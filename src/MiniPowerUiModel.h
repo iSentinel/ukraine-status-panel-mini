@@ -1,0 +1,30 @@
+#pragma once
+#include "MiniPowerView.h"
+namespace uspmini {
+struct PowerBoundary {
+  bool valid=false,tomorrow=false,active=false;
+  PowerSlot kind=PowerSlot::Unknown;
+  uint16_t start=0,end=0,left=0;
+};
+inline int kyivPowerMinute(int64_t now) {
+  if(!powerEpochValid(now))return -1;
+  const uint32_t local=uint32_t(now)+uint32_t(kyivOffset(now))*60u;
+  return int((local%86400u)/60u);
+}
+inline bool powerDayReported(const PowerSnapshot& s,bool tomorrow,int64_t now,bool online) {
+  if(!powerEpochValid(now)||powerView(s,now,online)!=PowerViewState::Reported)return false;
+  const auto date=tomorrow?nextDay(kyivDay(now)):kyivDay(now);
+  const auto& d=tomorrow?s.tomorrow:s.today;
+  return reportOnlyDay(d,date);
+}
+inline uint8_t powerProgressPercent(const PowerBoundary& b,int minute) {
+  if(!b.valid||!b.active||b.tomorrow||b.end<=b.start||minute<b.start)return 0;
+  const unsigned elapsed=minute>=b.end?b.end-b.start:minute-b.start;
+  return uint8_t(elapsed*100u/(b.end-b.start));
+}
+struct PowerUiUpdate { bool minute,colon,timeline; };
+inline PowerUiUpdate powerUiUpdate(bool full,int second,int previous,int marker,int oldMarker) {
+  return {full||(second<0)!=(previous<0)||(second>=0&&second/60!=previous/60),
+          full||second!=previous,full||marker!=oldMarker};
+}
+}

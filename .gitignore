@@ -1,0 +1,11 @@
+# Build output of PlatformIO and of tools/build_release_set.py
+.pio/
+dist/
+# Python caches
+__pycache__/
+*.pyc
+# Editor settings
+.vscode/
+# Settings exports hold Wi-Fi passwords: never commit them
+config.json
+*.export.json

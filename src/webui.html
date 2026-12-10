@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ukraine Status Panel Mini</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJjNTVlIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNyIgeT0iMTMiIHdpZHRoPSI1MCIgaGVpZ2h0PSIzOCIgcng9IjYiLz48cG9seWxpbmUgcG9pbnRzPSIxNSwzOCAyMywzMCAzMCwzNCAzNywyMiA0NCwyOCA1MCwyMCIvPjxwYXRoIGQ9Ik0yNCA1MXY2TTQwIDUxdjZNMjAgNTdoOE0zNiA1N2g4Ii8+PC9nPjwvc3ZnPg==">
+<style>
+:root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
+header{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;font-weight:600}
+header .logo{width:26px;height:26px;flex:0 0 auto}
+header .dot{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+header .dot.ok{background:var(--acc)}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:8px;overflow-x:auto;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{background:none;border:0;color:var(--mut);padding:8px 12px;border-radius:8px;font-size:14px;cursor:pointer;white-space:nowrap}
+nav button[hidden]{display:none}
+nav button.active{background:var(--card);color:var(--fg)}
+main{padding:16px;max-width:680px;margin:0 auto}
+[hidden]{display:none!important}
+.tab{display:none}.tab.active{display:block}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 12px}
+label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}
+input[type=text],input[type=password],input[type=number],input[type=url],select{
+ width:100%;padding:9px 10px;background:#0b0e13;border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
+input[type=range]{width:100%}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:8px;margin:8px 0}
+.chk input{width:18px;height:18px}
+.chk label{margin:0;color:var(--fg);font-size:14px}
+.req{border:1px solid var(--bd);background:#0b0e13;border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--mut)}
+.req b{color:var(--fg);font-weight:600}
+button.btn{background:var(--acc);color:#04130a;border:0;padding:10px 16px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer}
+button.btn.sec{background:#222b36;color:var(--fg)}
+button.btn.danger{background:var(--red);color:#1a0606}
+button.btn:disabled{opacity:.5}
+.muted{color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse}
+td{padding:6px 4px}
+.symrow input{margin:0}
+.kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)}
+.kv:last-child{border:0}.kv b{font-weight:600}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0e13;border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+.net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
+.net:hover{border-color:var(--acc2)}
+.bar{height:8px;background:#0b0e13;border-radius:6px;overflow:hidden;margin-top:8px}
+.bar>div{height:100%;width:0;background:var(--acc2);transition:.2s}
+.color-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:12px}
+.color-controls label{margin-top:0}
+.color-controls input[type=color]{width:100%;height:42px;padding:4px;cursor:pointer}
+small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
+.chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
+</style></head>
+<body>
+<header><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="50" height="38" rx="6"/><polyline points="15,38 23,30 30,34 37,22 44,28 50,20"/><path d="M24 51v6M40 51v6M20 57h8M36 57h8"/></g></svg><span id="dot" class="dot"></span><h1>Ukraine Status Panel Mini</h1><span id="chip" class="chip" style="display:none"></span><span id="hi" class="muted"></span></header>
+<nav>
+ <button data-t="status" class="active">Status</button>
+ <button data-t="wifi">WiFi</button>
+ <button data-t="placeSettings">Place</button>
+ <button data-t="screenSettings">Screens</button>
+ <button data-t="brightnessSettings">Brightness</button>
+ <button data-t="alertSettings" id="navAlerts">Alerts</button>
+ <button data-t="powerSettings" id="navPower">Power</button>
+ <button data-t="update">System</button>
+</nav>
+<main>
+ <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
+ <!-- STATUS -->
+ <section id="status" class="tab active">
+  <div class="card"><h2>Device</h2><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+ </section>
+
+ <!-- WIFI -->
+ <section id="wifi" class="tab">
+  <div class="card"><h2>Saved networks</h2>
+   <button class="btn sec" onclick="scan()">Scan networks</button>
+   <div id="scanList"></div>
+   <table id="wifiTable"></table>
+   <button class="btn sec" style="margin-top:10px" onclick="addWifi()">+ Add network</button>
+   <div style="margin-top:14px"><button class="btn" id="saveWifiBtn" disabled onclick="saveWifi()">Save &amp; connect (reboots)</button></div>
+   <small class="hint">2.4&nbsp;GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.</small>
+  </div>
+  <div class="card"><h2>Device name</h2>
+   <label>Hostname</label><input id="hostname" type="text" placeholder="usp-mini">
+   <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Use a unique hostname for each panel. Saving a new name reboots the device.</small>
+  </div>
+  <div class="card"><h2>Setup hotspot (AP)</h2>
+   <label>AP name</label><input id="apSsid" type="text">
+   <label>AP password <span class="muted">(min 8 chars)</span></label>
+   <input id="apPass" type="password" maxlength="63" placeholder="(unchanged)">
+   <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label>No password (open hotspot)</label></div>
+   <small class="hint">The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.</small>
+  </div>
+ </section>
+
+ <!-- PLACE: one location drives weather, sun times, time zone, alert region and power operator -->
+ <section id="placeSettings" class="tab">
+  <div class="card"><h2>Place</h2>
+   <div id="miniWeatherCity">
+    <label for="weatherCity">Weather city / Місто погоди / Город погоды</label>
+    <select id="weatherCity" onchange="miniPresetChanged()"><option value="255" data-en="Custom location" data-uk="Інше місце" data-ru="Другое место">Інше місце</option><option value="0" data-en="KYIV" data-uk="КИЇВ" data-ru="КИЕВ">КИЇВ</option><option value="1" data-en="VINNYTSIA" data-uk="ВІННИЦЯ" data-ru="ВИННИЦА">ВІННИЦЯ</option><option value="2" data-en="LUTSK" data-uk="ЛУЦЬК" data-ru="ЛУЦК">ЛУЦЬК</option><option value="3" data-en="DNIPRO" data-uk="ДНІПРО" data-ru="ДНЕПР">ДНІПРО</option><option value="4" data-en="DONETSK" data-uk="ДОНЕЦЬК" data-ru="ДОНЕЦК">ДОНЕЦЬК</option><option value="5" data-en="ZHYTOMYR" data-uk="ЖИТОМИР" data-ru="ЖИТОМИР">ЖИТОМИР</option><option value="6" data-en="UZHHOROD" data-uk="УЖГОРОД" data-ru="УЖГОРОД">УЖГОРОД</option><option value="7" data-en="ZAPORIZHZHIA" data-uk="ЗАПОРІЖЖЯ" data-ru="ЗАПОРОЖЬЕ">ЗАПОРІЖЖЯ</option><option value="8" data-en="IVANO-FRANKIVSK" data-uk="ІВАНО-ФРАНКІВСЬК" data-ru="ИВАНО-ФРАНКОВСК">ІВАНО-ФРАНКІВСЬК</option><option value="9" data-en="KROPYVNYTSKYI" data-uk="КРОПИВНИЦЬКИЙ" data-ru="КРОПИВНИЦКИЙ">КРОПИВНИЦЬКИЙ</option><option value="10" data-en="LUHANSK" data-uk="ЛУГАНСЬК" data-ru="ЛУГАНСК">ЛУГАНСЬК</option><option value="11" data-en="LVIV" data-uk="ЛЬВІВ" data-ru="ЛЬВОВ">ЛЬВІВ</option><option value="12" data-en="MYKOLAIV" data-uk="МИКОЛАЇВ" data-ru="НИКОЛАЕВ">МИКОЛАЇВ</option><option value="13" data-en="ODESA" data-uk="ОДЕСА" data-ru="ОДЕССА">ОДЕСА</option><option value="14" data-en="POLTAVA" data-uk="ПОЛТАВА" data-ru="ПОЛТАВА">ПОЛТАВА</option><option value="15" data-en="RIVNE" data-uk="РІВНЕ" data-ru="РОВНО">РІВНЕ</option><option value="16" data-en="SUMY" data-uk="СУМИ" data-ru="СУМЫ">СУМИ</option><option value="17" data-en="TERNOPIL" data-uk="ТЕРНОПІЛЬ" data-ru="ТЕРНОПОЛЬ">ТЕРНОПІЛЬ</option><option value="18" data-en="KHARKIV" data-uk="ХАРКІВ" data-ru="ХАРЬКОВ">ХАРКІВ</option><option value="19" data-en="KHERSON" data-uk="ХЕРСОН" data-ru="ХЕРСОН">ХЕРСОН</option><option value="20" data-en="KHMELNYTSKYI" data-uk="ХМЕЛЬНИЦЬКИЙ" data-ru="ХМЕЛЬНИЦКИЙ">ХМЕЛЬНИЦЬКИЙ</option><option value="21" data-en="CHERKASY" data-uk="ЧЕРКАСИ" data-ru="ЧЕРКАССЫ">ЧЕРКАСИ</option><option value="22" data-en="CHERNIVTSI" data-uk="ЧЕРНІВЦІ" data-ru="ЧЕРНОВЦЫ">ЧЕРНІВЦІ</option><option value="23" data-en="CHERNIHIV" data-uk="ЧЕРНІГІВ" data-ru="ЧЕРНИГОВ">ЧЕРНІГІВ</option><option value="24" data-en="SIMFEROPOL" data-uk="СІМФЕРОПОЛЬ" data-ru="СИМФЕРОПОЛЬ">СІМФЕРОПОЛЬ</option><option value="25" data-en="SEVASTOPOL" data-uk="СЕВАСТОПОЛЬ" data-ru="СЕВАСТОПОЛЬ">СЕВАСТОПОЛЬ</option></select>
+    <label for="miniQuery">Find a place by name, postal code or GeoNames ID</label>
+    <input id="miniQuery" type="text" maxlength="120" onkeydown="if(event.key==='Enter')miniFind(false)">
+    <button type="button" class="btn sec" onclick="miniFind(false)">Search places</button>
+    <button type="button" class="btn sec" onclick="miniFind(true)">Look up ID</button>
+    <select id="miniMatches" hidden onchange="miniPick()"></select>
+    <small id="miniFindStatus" role="status"></small>
+    <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone and, in Ukraine, the alert region and power operator from this place / Також виставити часовий пояс, регіон тривог і оператора світла / Также выставить часовой пояс, регион тревог и оператора света</label></div>
+    <small id="cityApplyStatus" role="status"></small>
+    <div id="miniCustom" hidden>
+     <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text">
+     <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0"></div>
+      <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0"></div></div>
+     <small>Enter coordinates directly for offline setup. Save settings to apply.</small>
+    </div>
+    <small class="hint">Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.</small>
+   </div>
+   <div id="miniWeatherOptions">
+   <label>Timezone</label>
+   <select id="tz"></select>
+   <div class="muted" id="clockNow" style="margin:8px 0">Clock: -</div>
+  </div>
+ </section>
+
+ <!-- SCREENS: what the panel shows and how -->
+ <section id="screenSettings" class="tab">
+  <div class="card" id="miniRotation"><h2>Screen rotation / Ротація / Ротация</h2>
+    <small class="hint">Screens shown one after another. A screen that is not set up (no power operator and group) is skipped. With nothing ticked the clock stays on. The alert screen can interrupt the rotation.</small>
+    <div class="chk"><input id="scrTime" type="checkbox" checked><label for="scrTime">Clock / Годинник / Часы</label></div>
+    <div class="chk"><input id="scrWeather" type="checkbox" checked><label for="scrWeather">Weather / Погода / Погода</label></div>
+    <div class="chk" id="scrPowerBox"><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2"><label for="scrPower">Power / Електрика / Электричество</label></div>
+    <div class="chk" id="scrVoltageBox"><input id="scrVoltage" type="checkbox"><label for="scrVoltage">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></div>
+    <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
+    <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
+  </div>
+  <div class="card"><h2>Clock / Годинник / Часы</h2>
+   <div id="miniClockFormats">
+    <label for="miniTimeFormat">Time format / Формат часу / Формат времени</label>
+    <select id="miniTimeFormat"><option value="0">HH:MM</option><option value="1">HH:MM:SS</option><option value="2">HH:MM:ss (compact seconds)</option></select>
+    <label for="miniDateFormat">Date format / Формат дати / Формат даты</label>
+    <select id="miniDateFormat"><option value="0">DD.MM</option><option value="1">DD.MM.YY</option><option value="2">DD.MM.YYYY</option></select>
+    <label for="clock2Tz">Second clock / Другий годинник / Вторые часы</label>
+    <select id="clock2Tz" onchange="clock2Picked()"></select>
+    <input id="clock2Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город" onkeydown="if(event.key==='Enter')clock2Find()">
+    <button type="button" class="btn sec" onclick="clock2Find()">Search / Пошук / Поиск</button>
+    <select id="clock2Matches" hidden onchange="clock2Pick()"></select>
+    <small id="clock2Status" role="status"></small>
+    <label for="clock2Label">Second clock name on screen / Назва на екрані / Название на экране</label>
+    <input id="clock2Label" maxlength="12" placeholder="ПЕКІН">
+    <div class="muted">Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
+   </div>
+  </div>
+  <div class="card"><h2>Weather / Погода / Погода</h2>
+    <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
+    <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
+   </div>
+  </div>
+  </div>
+ </section>
+
+ <!-- BRIGHTNESS: normal, automatic, night and sun schedule -->
+ <section id="brightnessSettings" class="tab">
+  <div class="card"><h2>Brightness</h2>
+   <label>Brightness: <span id="brVal"></span>%</label>
+   <input id="brightness" type="range" min="0" max="100" oninput="brVal.textContent=this.value">
+   <div class="chk"><input id="autoBrightness" type="checkbox" onchange="autoToggled()"><label>Auto-brightness (light sensor on A0)</label></div>
+  </div>
+  <div class="card"><h2>Night &amp; sunrise brightness</h2>
+   <div class="chk"><input id="nightEnabled" type="checkbox"><label>Dim or blank the screen on a nightly schedule</label></div>
+   <div class="row">
+    <div><label>From</label><input id="nightStart" type="time"></div>
+    <div><label>To</label><input id="nightEnd" type="time"></div>
+   </div>
+   <label>Night brightness: <span id="nlVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <input id="nightLevel" type="range" min="0" max="100" oninput="nlVal.textContent=this.value">
+   <small class="hint">Needs internet once to set the clock over NTP. While the window is active it overrides the brightness and auto-brightness above, except when the sun schedule below is on: then its "When night mode is also on" choice decides. Times are local to the selected timezone; DST is handled automatically. After a reboot the schedule resumes once the clock re-syncs, so the screen may show normal brightness for a few seconds.</small>
+   <div class="chk"><input id="sunEnabled" type="checkbox" onchange="sunToggled()"><label>Follow sunrise and sunset (needs the device location)</label></div>
+   <label>Lowest brightness: <span id="slVal"></span>% <span class="muted">(0 = screen off)</span></label>
+   <input id="sunLow" type="range" min="0" max="100" oninput="slVal.textContent=this.value">
+   <div class="row">
+    <div><label>Sunrise fade (minutes)</label><input id="sunRise" type="number" min="0" max="120"></div>
+    <div><label>Sunset fade (minutes)</label><input id="sunSet" type="number" min="0" max="120"></div>
+   </div>
+   <label>When night mode is also on</label>
+   <select id="sunOverlap"><option value="0">Night mode first</option><option value="1">Sun schedule first</option><option value="2">The darker of the two</option></select>
+   <small class="hint" id="sunNow">The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.</small>
+  </div>
+ </section>
+ <section id="alertSettings" class="tab">
+  <div class="card" id="miniAlertOptions"><h2>Alerts / Тривоги / Тревоги</h2>
+    <div class="chk"><input id="miniAlerts" type="checkbox" checked onchange="offAbroad&=~1"><label for="miniAlerts">Alerts on / Тривоги увімкнено / Тревоги включены</label></div>
+    <small class="hint">Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).</small>
+    <div class="chk"><input id="miniAlertDuration" type="checkbox" checked><label for="miniAlertDuration">Alert timer / Таймер тривоги / Таймер тревоги</label></div>
+    <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
+    <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
+    <select id="miniAlertRegion"><option value="31">м. Київ</option><option value="13">Івано-Франківська область</option><option value="9999">Автономна Республіка Крим</option><option value="8">Волинська область</option><option value="4">Вінницька область</option><option value="9">Дніпропетровська область</option><option value="28">Донецька область</option><option value="10">Житомирська область</option><option value="11">Закарпатська область</option><option value="12">Запорізька область</option><option value="14">Київська область</option><option value="15">Кіровоградська область</option><option value="16">Луганська область</option><option value="27">Львівська область</option><option value="17">Миколаївська область</option><option value="18">Одеська область</option><option value="19">Полтавська область</option><option value="5">Рівненська область</option><option value="20">Сумська область</option><option value="21">Тернопільська область</option><option value="22">Харківська область</option><option value="23">Херсонська область</option><option value="3">Хмельницька область</option><option value="24">Черкаська область</option><option value="26">Чернівецька область</option><option value="25">Чернігівська область</option></select>
+    <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. The threat type is shown only in the build without Shelly. Check official notifications.</small>
+    <div class="chk"><input id="miniAlertPriority" type="checkbox" checked><label for="miniAlertPriority">Priority alert screen / Пріоритетний екран тривоги / Приоритетный экран тревоги</label></div>
+    <small class="hint">When off, alerts keep normal rotation with a colored background and threat icon. Alerts are never hidden. / Вимкнено: ротація триває, колір та значок тривоги залишаються. / Выключено: ротация продолжается, цвет и значок тревоги сохраняются.</small>
+    <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
+    <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
+  </div>
+ </section>
+
+ <section id="powerSettings" class="tab">
+  <div class="card"><h2>Power / Електрика / Электричество</h2>
+   <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
+   <label for="miniPowerOperator">Operator / Оператор / Оператор</label>
+   <input id="miniPowerOperator" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
+   <datalist id="miniPowerOperators"></datalist>
+   <button class="btn sec" onclick="powerLoadOperators()">Load operators</button>
+   <label for="miniPowerGroup">Group / Черга / Группа</label>
+   <input id="miniPowerGroup" maxlength="12" placeholder="1.1">
+   <div class="muted" id="miniPowerLookupStatus"></div>
+   <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>. Verify your group with the official operator.</small>
+  </div>
+  <div class="card" id="miniShellyCard"><h2>Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</h2>
+   <small class="hint">Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.</small>
+   <label for="miniShellyHost">Shelly IP address / IP-адреса / IP-адрес</label>
+   <input id="miniShellyHost" maxlength="15" placeholder="192.168.1.50" oninput="if(this.value.trim())sc('scrVoltage',true)">
+   <label for="miniShellyType">Model / Модель / Модель</label>
+   <select id="miniShellyType" onchange="shellyPhaseShown()">
+    <option value="0">Pro 3EM (3 phases)</option>
+    <option value="1">Pro EM-50, EM Gen3</option>
+    <option value="2">PM Mini</option>
+    <option value="3">1PM, Plus 1PM, 1PM Mini</option>
+   </select>
+   <div id="miniShellyPhaseBox">
+    <label for="miniShellyPhase">Phase / Фаза / Фаза</label>
+    <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
+   </div>
+   <div class="muted" id="miniShellyStatus"></div>
+  </div>
+ </section>
+ <section id="update" class="tab">
+  <div class="card"><h2>Language / Мова / Язык</h2>
+   <label for="lang">Display language</label>
+   <select id="lang" onchange="weatherCityLabels();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
+   <small class="hint">Language of the panel screens and of this page. The page switches right away; the panel after saving.</small>
+  </div>
+  <div class="card"><h2>Manual update (OTA)</h2>
+   <div class="muted">Installed: <b id="fwVer">-</b></div>
+   <input id="fw" type="file" accept=".bin">
+   <div style="margin-top:12px"><button class="btn" onclick="upload()" id="upBtn">Upload &amp; flash</button></div>
+   <div class="bar"><div id="upBar"></div></div>
+   <div id="upMsg" class="muted" style="margin-top:8px"></div>
+   <small class="hint">Upload a firmware.bin from the <a href="https://github.com/iSentinel/ukraine-status-panel-mini/releases" target="_blank">releases page</a> or a local build. The device reboots when done.</small>
+  </div>
+  <div class="card"><h2>Settings backup</h2>
+   <button class="btn sec" onclick="location.href='/api/export'">Export settings</button>
+   <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
+   <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
+   <small class="hint">The export is the stored <code>config.json</code>, including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.</small>
+  </div>
+  <div class="card"><h2>Password</h2>
+   <div id="authState" class="muted"></div>
+   <label>Username</label><input id="authUser" type="text" autocomplete="off" placeholder="admin">
+   <label>Password</label><input id="authPass" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <label>Password again</label><input id="authPass2" type="password" autocomplete="new-password" placeholder="(unchanged)">
+   <button id="authRemoveBtn" class="btn danger" style="display:none;margin-top:8px" onclick="authRemove()">Remove password</button>
+   <small class="hint">Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again. <b>There is no password recovery.</b> Forget it and the only way back in is to reflash the device over USB or the UART header, so write it down before you save.</small>
+  </div>
+  <div class="card"><h2>Panel</h2>
+   <label>Orientation</label>
+   <select id="rotation"><option value="0">0&deg;</option><option value="1">90&deg;</option>
+    <option value="2">180&deg;</option><option value="3">270&deg;</option></select>
+   <div class="chk"><input id="backlightInverted" type="checkbox"><label>Backlight is active-low (try if screen stays dark)</label></div>
+  </div>
+  <div class="card"><h2>Colour</h2>
+   <label>Colour order</label>
+   <select id="colorOrder">
+    <option value="auto">Panel default</option>
+    <option value="rgb">RGB</option>
+    <option value="bgr">BGR (swap red and blue)</option>
+   </select>
+   <div class="chk" style="margin-top:10px"><input id="colorInvert" type="checkbox"><label>Invert the panel</label></div>
+   <label>Red: <span id="rgVal"></span>%</label>
+   <input id="rGain" type="range" min="50" max="150" oninput="rgVal.textContent=this.value">
+   <label>Green: <span id="ggVal"></span>%</label>
+   <input id="gGain" type="range" min="50" max="150" oninput="ggVal.textContent=this.value">
+   <label>Blue: <span id="bgVal"></span>%</label>
+   <input id="bGain" type="range" min="50" max="150" oninput="bgVal.textContent=this.value">
+   <div style="margin-top:10px"><button class="btn sec" onclick="resetColors()">Reset to 100%</button></div>
+   <small class="hint">The panels shipped in these devices are not the same part, so the same firmware can look warm on one unit and green on another. Turn a channel down to pull that cast out. If red and blue come out swapped, switch the colour order; if the whole screen looks like a negative, tick Invert. Saving applies it immediately, so you can watch the screen while you adjust.</small>
+  </div>
+  <div class="card"><h2>Maintenance</h2>
+   <button class="btn sec" onclick="reboot()">Reboot</button>
+   <button class="btn danger" style="margin-left:8px" onclick="factory()">Factory reset</button>
+  </div>
+ </section>
+</main>
+
+<div style="text-align:center;padding:0 0 16px"><button class="btn" id="saveSettings" disabled onclick="saveAll()">Save settings</button></div>
+<div style="text-align:center;padding:0 0 24px;font-size:12px">
+ <a id="footRepo" href="https://github.com/iSentinel/ukraine-status-panel-mini" target="_blank" style="color:var(--acc2);text-decoration:none">GitHub: Ukraine Status Panel Mini</a>
+ <span id="footVer" class="muted"></span>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+var C={},configReady=false,configRead=null;
+function $(id){return document.getElementById(id)}
+// null-safe field helpers: a lean build removes some feature tabs entirely
+function sv(id,v){var e=$(id);if(e)e.value=(v!=null?v:'')}
+function sc(id,v){var e=$(id);if(e)e.checked=!!v}
+function gv(id){var e=$(id);return e?e.value:''}
+function gc(id){var e=$(id);return e?e.checked:false}
+// sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
+function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
+let miniPlaceId=0, miniSearchSequence=0, miniMatches=[];
+function miniPresetChanged(){
+ $('miniCustom').hidden=gv('weatherCity')!=='255';
+}
+function miniFillPlace(place){
+ miniPlaceId=place.id;
+ sv('miniPlaceLabel',place.label); sv('miniLat',place.lat); sv('miniLon',place.lon);
+}
+function miniLocation(){
+ const rawLat=gv('miniLat').trim(), rawLon=gv('miniLon').trim();
+ const lat=Number(rawLat), lon=Number(rawLon);
+ if(!rawLat || !rawLon || !Number.isFinite(lat) || !Number.isFinite(lon) ||
+    Math.abs(lat)>90 || Math.abs(lon)>180) throw Error('Enter valid latitude and longitude.');
+ const label=gv('miniPlaceLabel').trim() || (lat+', '+lon);
+ if(new TextEncoder().encode(label).length>64 || /[\x00-\x1f\x7f]/.test(label))
+   throw Error('Use a place name of up to 64 UTF-8 bytes without control characters.');
+ return {id:miniPlaceId,label:label,lat:lat,lon:lon};
+}
+function miniPick(){
+ const place=miniMatches[Number(gv('miniMatches'))];
+ if(!place || gv('miniMatches')==='')return;
+ sv('weatherCity',255); miniPresetChanged();
+ miniFillPlace({id:place.id,label:place.name,lat:place.latitude,lon:place.longitude});
+ cityApply(place);
+}
+// Place search through Open-Meteo (GeoNames data), in the browser.
+// byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
+// an Error with a short message when the search fails.
+async function geoSearch(query,byId,lang){
+ if(!query || (byId && !/^[1-9]\d{0,9}$/.test(query)))throw Error('Enter a place name, postal code or valid GeoNames ID.');
+ const url=new URL('https://geocoding-api.open-meteo.com/v1/'+(byId?'get':'search'));
+ url.searchParams.set(byId?'id':'name',query);
+ url.searchParams.set('language',lang);
+ if(!byId)url.searchParams.set('count','5');
+ let d;
+ try{const res=await fetch(url);if(!res.ok)throw Error();d=await res.json();}
+ catch(e){throw Error('Search unavailable. Use a preset or enter coordinates.')}
+ const rows=byId?[d]:d.results||[];
+ return rows.filter(p=>p && typeof p.name==='string' && p.name.trim() &&
+   Number.isInteger(p.id) && p.id>0 && p.id<=4294967295 &&
+   Number.isFinite(p.latitude) && Math.abs(p.latitude)<=90 &&
+   Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
+   (!byId || p.id===Number(query))).slice(0,5);
+}
+async function miniFind(byId){
+ const attempt=++miniSearchSequence, query=gv('miniQuery').trim();
+ const msg=$('miniFindStatus'), list=$('miniMatches');
+ miniMatches=[]; list.replaceChildren(); list.hidden=true;
+ msg.textContent='Searching…';
+ let rows;
+ try{rows=await geoSearch(query,byId,gv('lang')||'uk');}
+ catch(e){if(attempt===miniSearchSequence)msg.textContent=e.message;return}
+ if(attempt!==miniSearchSequence)return;
+ miniMatches=rows;
+ if(!miniMatches.length){msg.textContent='No matching place found.';return}
+ list.add(new Option('Select a place',''));
+ miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
+ list.hidden=false; msg.textContent='Select a result, then save settings.';
+}
+// ---- Main city: time zone, alert region and power operator ------------------
+// Ukrainian place name in lower case without "м."/"місто" (city) and
+// "(автономна) республіка": "Місто Київ" -> "київ", "Республіка Крим" -> "крим".
+function uaName(name){return String(name||'').toLowerCase().trim()
+ .replace(/^(м\.\s*|місто\s+|автономна\s+республіка\s+|республіка\s+)/,'')}
+// True for a city with its own region ("м. Київ", "Місто Севастополь").
+function uaIsCity(name){return /^(м\.|місто\s)/.test(String(name||'').toLowerCase().trim())}
+// First word of the name, at most `len` letters: "Львівська Область" -> "львів".
+function uaStem(name,len){return uaName(name).split(/[\s-]/)[0].slice(0,len)}
+// Same place name start: "київ" (Київ) and "київсь" (Київська) match.
+function sameStem(a,b){const n=Math.min(a.length,b.length);return n>=4&&a.slice(0,n)===b.slice(0,n)}
+// Alert region id for a Ukrainian place, from its oblast name in Ukrainian
+// (GeoNames "admin1"), or '' when there is no single clear match.
+function alertRegionFor(admin1){
+ const stem=uaStem(admin1,6), city=uaIsCity(admin1);
+ if(!stem)return '';
+ if(/^(крим|севаст)/.test(stem))return '9999';   // Crimea and Sevastopol
+ const hit=Array.from($('miniAlertRegion').options).filter(function(o){
+  return sameStem(uaStem(o.textContent,6),stem) && uaIsCity(o.textContent)===city});
+ return hit.length===1?hit[0].value:'';
+}
+// Power operators whose Ukrainian name starts like the place's oblast. Six
+// letters first (keeps Чернівці and Чернігів apart), then four letters.
+// Some operators are not named after their oblast: then nothing is found.
+// Returns null when the operator catalogue could not be loaded.
+async function powerOperatorsFor(admin1){
+ const ops=await powerLoadOperators();
+ if(!ops)return null;
+ for(const len of [6,4]){
+  const stem=uaStem(admin1,len);
+  if(stem.length<4)return [];
+  const hit=ops.filter(function(v){return String(v.name_uk||'').toLowerCase().indexOf(stem)>=0});
+  if(hit.length)return hit;
+ }
+ return [];
+}
+// Set the power operator after a new place was picked. `ops`: operators that
+// fit the place (null: catalogue not loaded). `sameRegion`: the alert region
+// did not change. The group belongs to one operator, so it never stays with
+// another one. An empty power page is simply skipped. Returns a status note.
+//  1. Same region and an operator is set: keep operator and group.
+//  2. Exactly one operator fits: set it (group cleared if it changed).
+//  3. Otherwise clear both.
+function powerApply(ops,sameRegion){
+ if(!ops)return 'power operator not changed: catalogue unavailable';
+ const current=gv('miniPowerOperator').trim();
+ if(sameRegion&&current)return 'power operator kept: '+current;
+ if(ops.length===1){
+  if(ops[0].id!==current)sv('miniPowerGroup','');
+  sv('miniPowerOperator',ops[0].id);
+  return 'power operator set: '+ops[0].id+' (check your group)';
+ }
+ sv('miniPowerOperator','');sv('miniPowerGroup','');
+ if(ops.length>1)return 'power operator cleared: choose one of '+ops.map(function(v){return v.id}).join(', ');
+ return 'power operator cleared: none found for this place, choose it in Power';
+}
+// What the page switched off for a place outside Ukraine: bit 1 alerts,
+// bit 2 the power screen. Saved on the panel ("miniOffAbroad"), so that only
+// these are switched back on for a place in Ukraine, even after a reload.
+// Changing one of these boxes by hand clears its bit.
+var offAbroad=0;
+// Place outside Ukraine: switch alerts and the power screen off. The alert
+// region, operator and group are kept for when the panel is back home.
+function abroadOff(){
+ if(gc('miniAlerts')){sc('miniAlerts',false);offAbroad|=1;}
+ if(gc('scrPower')){sc('scrPower',false);offAbroad|=2;}
+ return 'outside Ukraine: alerts and power schedule turned off (turn them back on in Alerts and Screens)';
+}
+// Place in Ukraine: switch back on what abroadOff() switched off.
+function abroadBack(){
+ if(!offAbroad)return '';
+ const on=[];
+ if(offAbroad&1){sc('miniAlerts',true);on.push('alerts');}
+ if(offAbroad&2){sc('scrPower',true);on.push('power schedule');}
+ offAbroad=0;
+ return on.join(' and ')+' switched back on';
+}
+// After a place is picked for the weather: also set the time zone and, for a
+// place in Ukraine, the alert region and power operator. The power group
+// depends on the street address, so it always stays a manual choice.
+async function cityApply(place){
+ const msg=$('cityApplyStatus'); msg.textContent='';
+ if(!gc('cityAll'))return;
+ const done=[];
+ const rule=place.timezone&&(zonePosix(place.timezone)||tzPosixFor(place.timezone));
+ if(rule){tzSelect('tz',place.timezone,rule);done.push('time zone set: '+place.timezone);}
+ if(place.country_code==='UA'){
+  let ua=place;
+  try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
+  const before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
+  if(region){sv('miniAlertRegion',region);done.push('alert region set');}
+  else done.push('alert region NOT changed, choose it in Alerts');
+  let ops=null;
+  try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
+  done.push(powerApply(ops,!region||region===before));
+  const back=abroadBack(); if(back)done.push(back);
+ } else if(place.country_code)done.push(abroadOff());
+ if(!rule)done.unshift('time zone not found, pick it in Clock');
+ msg.textContent=done.join('; ')+'. Save settings to apply.';
+}
+function weatherCityLabels(){var e=$('weatherCity');if(!e)return;var lang=gv('lang');Array.from(e.options).forEach(function(o){o.textContent=o.getAttribute('data-'+lang)||o.getAttribute('data-uk');});}
+function sunToggled(){if(gc('sunEnabled'))sc('autoBrightness',false)}
+function autoToggled(){if(gc('autoBrightness'))sc('sunEnabled',false)}
+// The line under the schedule, from the settings (c) and the status reply (s).
+// null: the schedule is off, leave the hint alone. s.bl is the backlight level
+// 0..255; it reads -1 until the first write after boot (and is missing on an
+// older firmware), so it is left out until then instead of showing "-1%".
+function sunNowText(c,s){
+ if(!c||!c.sunEnabled)return null;
+ if(!s.sun)return (c.lat||c.lon)?'Waiting for the clock (NTP)...':'Set the device location on the Place tab.';
+ var t='Today: '+s.sun+'. Fades start at sunrise and at sunset.';
+ if(s.bl>=0)t+=' Brightness now: '+Math.round(s.bl*100/255)+'%.';
+ return t}
+function numIn(v,def,lo,hi){var n=parseInt(v); return isNaN(n)?def:Math.min(hi,Math.max(lo,n))}
+// sun end
+function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2200)}
+function j(url,opt){return fetch(url,opt).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Request failed');return d})})}
+
+// tabs
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){
+ document.querySelectorAll('nav button').forEach(function(x){x.classList.remove('active')});
+ document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
+ b.classList.add('active');$(b.dataset.t).classList.add('active');
+}});
+
+// IANA -> POSIX TZ. The device stores/uses the POSIX rule; this map lives in the
+// browser so the firmware carries no tz database (same idea as the cash finder).
+var TZMAP={
+ '':'UTC0','UTC':'UTC0',
+ 'Europe/London':'GMT0BST,M3.5.0/1,M10.5.0','Europe/Dublin':'GMT0IST,M3.5.0/1,M10.5.0',
+ 'Europe/Lisbon':'WET0WEST,M3.5.0/1,M10.5.0',
+ 'Europe/Rome':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Paris':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Berlin':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Madrid':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Amsterdam':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Brussels':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Zurich':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Vienna':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Warsaw':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Prague':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Stockholm':'CET-1CEST,M3.5.0,M10.5.0/3','Europe/Oslo':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Copenhagen':'CET-1CEST,M3.5.0,M10.5.0/3',
+ 'Europe/Athens':'EET-2EEST,M3.5.0/3,M10.5.0/4','Europe/Helsinki':'EET-2EEST,M3.5.0/3,M10.5.0/4',
+ 'Europe/Bucharest':'EET-2EEST,M3.5.0/3,M10.5.0/4','Europe/Kyiv':'EET-2EEST,M3.5.0/3,M10.5.0/4',
+ 'Europe/Istanbul':'<+03>-3','Europe/Moscow':'MSK-3',
+ 'America/New_York':'EST5EDT,M3.2.0,M11.1.0','America/Toronto':'EST5EDT,M3.2.0,M11.1.0',
+ 'America/Chicago':'CST6CDT,M3.2.0,M11.1.0','America/Denver':'MST7MDT,M3.2.0,M11.1.0',
+ 'America/Phoenix':'MST7','America/Los_Angeles':'PST8PDT,M3.2.0,M11.1.0',
+ 'America/Anchorage':'AKST9AKDT,M3.2.0,M11.1.0','America/Sao_Paulo':'<-03>3',
+ 'America/Mexico_City':'CST6','America/Bogota':'<-05>5','America/Argentina/Buenos_Aires':'<-03>3',
+ 'Asia/Dubai':'<+04>-4','Asia/Karachi':'PKT-5','Asia/Kolkata':'IST-5:30',
+ 'Asia/Dhaka':'<+06>-6','Asia/Bangkok':'<+07>-7','Asia/Jakarta':'WIB-7',
+ 'Asia/Shanghai':'CST-8','Asia/Hong_Kong':'HKT-8','Asia/Singapore':'<+08>-8',
+ 'Asia/Taipei':'CST-8','Asia/Tokyo':'JST-9','Asia/Seoul':'KST-9',
+ 'Australia/Perth':'AWST-8','Australia/Sydney':'AEST-10AEDT,M10.1.0,M4.1.0/3',
+ 'Australia/Adelaide':'ACST-9:30ACDT,M10.1.0,M4.1.0/3','Australia/Brisbane':'AEST-10',
+ 'Pacific/Auckland':'NZST-12NZDT,M9.5.0,M4.1.0/3','Pacific/Honolulu':'HST10'};
+function fillTz(){var s=$('tz');if(!s)return;var keys=Object.keys(TZMAP).filter(function(k){return k!==''});
+ keys.sort();var opts=keys.map(function(k){return '<option value="'+k+'">'+k+'</option>'}).join('');
+ s.innerHTML='<option value="">UTC</option>'+opts;
+ var s2=$('clock2Tz');if(s2)s2.innerHTML='<option value="">Off / Вимкнено / Выключено</option>'+opts;}
+// ---- City time zone -> clock rule ------------------------------------------
+// The panel's clock needs a POSIX TZ rule ("EET-2EEST,M3.5.0/3,M10.5.0/4"),
+// while place search returns a zone name ("Europe/Kyiv"). The browser knows
+// every zone, so the rule is worked out here from the dates of the coming year.
+// Offset of `zone` from UTC at time `ms`, in minutes (east is positive).
+var tzFormatters={};   // one date formatter per zone: creating one is slow
+function tzOffsetAt(zone,ms){
+ var f=tzFormatters[zone]||(tzFormatters[zone]=new Intl.DateTimeFormat('en-US',{timeZone:zone,
+  hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+ var p={};f.formatToParts(new Date(ms)).forEach(function(x){p[x.type]=Number(x.value)});
+ var wall=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
+ return Math.round((wall-Math.floor(ms/1000)*1000)/60000);
+}
+// POSIX writes offsets west-positive: +8h -> "-8", +5:30 -> "-5:30".
+function tzPosixOffset(min){var a=Math.abs(min),h=Math.floor(a/60),m=a%60;
+ return (min>0?'-':'')+h+(m?':'+String(m).padStart(2,'0'):'')}
+// Neutral zone name such as "<+0530>", allowed by POSIX for any offset.
+function tzPosixName(min){var a=Math.abs(min);
+ return '<'+(min<0?'-':'+')+String(Math.floor(a/60)).padStart(2,'0')+(a%60?String(a%60).padStart(2,'0'):'')+'>'}
+// First moment (to the minute) in [lo,hi) where the offset differs from lo's.
+function tzFindChange(zone,lo,hi){var before=tzOffsetAt(zone,lo);
+ while(hi-lo>60000){var mid=lo+Math.floor((hi-lo)/120000)*60000;
+  if(tzOffsetAt(zone,mid)===before)lo=mid;else hi=mid;}
+ return hi}
+// "Mm.w.d/time" for a change at UTC moment `ms`, while `before` (minutes)
+// is the offset in force just before it. w=5 means "last" in the month.
+function tzRule(ms,before){var t=new Date(ms+before*60000);
+ var day=t.getUTCDate(),last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();
+ var week=day+7>last?5:Math.ceil(day/7),mins=t.getUTCHours()*60+t.getUTCMinutes();
+ return 'M'+(t.getUTCMonth()+1)+'.'+week+'.'+t.getUTCDay()+'/'+Math.floor(mins/60)+(mins%60?':'+String(mins%60).padStart(2,'0'):'')}
+// The POSIX rule of an IANA zone for the coming year (from today), or ''
+// when the zone has no simple yearly rule (for example Morocco).
+function tzPosixFor(zone){
+ try{
+  var now=new Date(),start=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()),
+   changes=[],prev=tzOffsetAt(zone,start);
+  for(var d=1;d<=366;d++){var ms=start+d*86400000,cur=tzOffsetAt(zone,ms);
+   if(cur!==prev){var at=tzFindChange(zone,ms-86400000,ms);changes.push({at:at,before:prev,after:cur});prev=cur;}}
+  if(!changes.length)return tzPosixName(prev)+tzPosixOffset(prev);
+  if(changes.length!==2)return '';            // not a simple yearly summer time
+  var on=changes[0].after>changes[0].before?changes[0]:changes[1],off=on===changes[0]?changes[1]:changes[0];
+  var std=off.after,dst=on.after;
+  return tzPosixName(std)+tzPosixOffset(std)+tzPosixName(dst)+(dst-std===60?'':tzPosixOffset(dst))+
+   ','+tzRule(on.at,on.before)+','+tzRule(off.at,off.before);
+ }catch(e){return ''}
+}
+// Zones outside TZMAP: picked through place search, or read from the panel.
+var EXTRA_TZ={};
+function zonePosix(zone){return TZMAP[zone]||EXTRA_TZ[zone]||''}
+// Select `zone` in the zone list `id`, adding it when it is not listed yet.
+// `posix` is its rule when the zone is not in TZMAP.
+function tzSelect(id,zone,posix){var e=$(id);if(!e)return;
+ if(zone&&!(zone in TZMAP)&&posix)EXTRA_TZ[zone]=posix;
+ if(zone&&!Array.from(e.options).some(function(o){return o.value===zone}))e.add(new Option(zone,zone));
+ e.value=zone||'';}
+// Second clock: suggest a screen name from the city part of the zone name
+// ("Asia/Shanghai" -> "SHANGHAI") when the name field is still empty.
+function clock2Picked(){var z=gv('clock2Tz'),l=$('clock2Label');if(!l||l.value.trim()||!z)return;
+ l.value=z.split('/').pop().replace(/_/g,' ').toUpperCase().slice(0,12);}
+// The "clock2" object sent to the panel. No zone selected = second clock off.
+function clock2Settings(){var z=gv('clock2Tz'),p=zonePosix(z);
+ if(!z||!p)return {tz:'',tzPosix:'',label:''};
+ return {tz:z,tzPosix:p,label:gv('clock2Label').trim().slice(0,12)};}
+// Second clock found by city search: only its time is used.
+var clock2Places=[];
+async function clock2Find(){var msg=$('clock2Status'),list=$('clock2Matches');
+ list.replaceChildren();list.hidden=true;msg.textContent='Searching…';
+ try{clock2Places=(await geoSearch(gv('clock2Query').trim(),false,gv('lang')||'uk'))
+   .filter(function(p){return typeof p.timezone==='string'});}
+ catch(e){msg.textContent=e.message;return}
+ if(!clock2Places.length){msg.textContent='No matching place found.';return}
+ list.add(new Option('Select a place',''));
+ clock2Places.forEach(function(p,i){list.add(new Option(placeLabel(p)+' ('+p.timezone+')',String(i)))});
+ list.hidden=false;msg.textContent='';}
+function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
+ if(!p||gv('clock2Matches')==='')return;
+ var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);
+ if(!rule){$('clock2Status').textContent='This time zone has no simple rule; pick a zone from the list.';return}
+ tzSelect('clock2Tz',p.timezone,rule);
+ sv('clock2Label',p.name.toUpperCase().slice(0,12));
+ $('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
+
+// The AP password is never read back into the form, so a blank field cannot be
+// told apart from "the user cleared it". Blank therefore keeps the stored one,
+// as the WiFi rows do, and the checkbox is the explicit way to clear it.
+function apOpenChanged(){var o=$('apOpen'),p=$('apPass');if(!o||!p)return;
+ p.disabled=o.checked; if(o.checked)p.value='';}
+
+// panel colour gains: slider + its live percentage label
+function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.textContent=n}
+// Gains only: colour order and invert describe how the panel is wired, so a
+// unit that needs them keeps needing them after the sliders are put back.
+function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
+ toast('Gains reset — press Save settings to apply')}
+function loadConfig(){
+ if(configRead)return configRead;
+ configReady=false; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
+ $('configNotice').hidden=false; $('configMessage').textContent='Loading settings…'; $('retryConfig').disabled=true;
+ var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},20000);
+ configRead=j('/api/config',{cache:'no-store',signal:ac.signal}).then(function(c){
+ if(!c||c.mode!=='mini'||!c.clock||typeof c.brightness!=='number')throw Error('Invalid Mini configuration');
+ C=c;
+ // shared
+ ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
+ renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
+ $('brightness').value=c.brightness; $('brVal').textContent=c.brightness;
+ $('rotation').value=c.rotation;
+ $('autoBrightness').checked=!!c.autoBrightness;
+ $('backlightInverted').checked=!!c.backlightInverted;
+ // panel colour slice
+ var dp=c.display||{};
+ sv('colorOrder',dp.colorOrder||'auto'); sc('colorInvert',!!dp.invert);
+ setGain('rGain','rgVal',dp.rGain); setGain('gGain','ggVal',dp.gGain); setGain('bGain','bgVal',dp.bGain);
+ // header chip = which chip this firmware was built for
+ var chipName={esp8266:'ESP8266',esp32c2:'ESP32-C2',esp32:'ESP32'}[c.chip]||'';
+ var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
+ // clock slice
+ fillTz(); var ck=c.clock||{};
+ tzSelect('tz',ck.tz||'',ck.tzPosix); var c2=ck.clock2||{}; tzSelect('clock2Tz',c2.tz||'',c2.tzPosix); sv('clock2Label',c2.label||''); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
+ sv('nightStart',ck.nightStart||'22:00'); sv('nightEnd',ck.nightEnd||'07:00');
+ sv('nightLevel',ck.nightLevel!=null?ck.nightLevel:0); $('nlVal')&&($('nlVal').textContent=(ck.nightLevel!=null?ck.nightLevel:0));
+ {
+  const place=ck.weatherLocation;
+  sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
+  miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
+ } weatherCityLabels();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays);
+ sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
+ sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
+ var au=c.auth||{};
+ sv('authUser',au.user||'admin'); authShow(!!au.passSet);
+ var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
+ sc('apOpen',!c.apPassSet); apOpenChanged();
+ configReady=true; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
+ $('configNotice').hidden=true;
+ }).catch(function(e){
+  C={};configReady=false; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
+  $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry');
+  throw e;
+ }).finally(function(){clearTimeout(kill);configRead=null;$('retryConfig').disabled=false});
+ return configRead;
+}
+
+function esc(s){return (''+(s==null?'':s)).replace(/[<>&"]/g,function(c){return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]})}
+function authProblem(){
+ if(gv('authPass')!==gv('authPass2'))return 'The two passwords are not the same. Nothing was saved.';
+ return ''}
+// Shows what the device says: is a password set? Clears both fields.
+function authShow(set){
+ var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
+ sv('authPass','');sv('authPass2','');
+ var p=$('authPass');if(p)p.placeholder=set?'(unchanged)':'set a password';
+ var p2=$('authPass2');if(p2)p2.placeholder=set?'(unchanged)':'type it again';
+ var s=$('authState');if(s)s.textContent=set?'A password is set: this page asks for it.':'No password is set: anyone on your network can open this page.'}
+// Its own request: a blank field only ever keeps the stored password.
+function authRemove(){
+ if(!confirm(T('Remove the password? Anyone on your network will be able to open this page.')))return;
+ j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:{removePass:true}})})
+  .then(function(){authShow(false);toast('Password removed: the page is open again')})
+  .catch(function(e){toast('Could not remove the password: '+e.message)})}
+// password end
+function collect(){
+ var o={
+  mode:'mini',
+  brightness:parseInt(gv('brightness'))||0,
+  rotation:parseInt(gv('rotation')),
+  autoBrightness:gc('autoBrightness'),
+  backlightInverted:gc('backlightInverted'),
+  hostname:gv('hostname'), apSsid:gv('apSsid'),
+  display:{colorOrder:gv('colorOrder')||'auto', invert:gc('colorInvert'),
+   rGain:parseInt(gv('rGain'))||100, gGain:parseInt(gv('gGain'))||100, bGain:parseInt(gv('bGain'))||100},
+  wifi:collectWifi()};
+ // Web UI password: same blank-keeps-stored rule as everywhere else. A saved
+ // password is the lock, so there is no "enabled" to send; removing it is its
+ // own request (authRemove). saveAll() checks the two fields match first.
+ if($('authUser')){var _a={user:gv('authUser')||'admin'};
+  var _ap2=gv('authPass'); if(_ap2)_a.pass=_ap2; o.auth=_a;}
+ // Only send apPass when there is something to say: the typed value, or an
+ // explicit empty string when the user asked for an open hotspot. Sending the
+ // blank field unconditionally used to wipe the stored password on every save.
+ if(gc('apOpen')) o.apPass='';
+ else { var _ap=gv('apPass'); if(_ap) o.apPass=_ap; }
+ // clock slice
+ if($('tz')){var _tzn=gv('tz'); var _tzp=zonePosix(_tzn)||'UTC0';
+  o.clock={tz:_tzn,tzPosix:_tzp,lang:gv('lang')||'en',
+  nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
+  nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
+  sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays'));}}
+ return o;
+}
+// The "miniPower" object sent to the panel. An operator without a group
+// cannot show a schedule, so it is saved as "power off" (both empty) and the
+// rest of the settings are still saved; the note says what to do.
+// Throws only for values the panel would refuse.
+function powerLocation(){
+ var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim(),note=$('miniPowerLookupStatus');
+ if(note)note.textContent='';
+ if(!op||!group){
+  if(op&&note)note.textContent='Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу';
+  return {operator:'',group:''};
+ }
+ if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!/^\d+\.\d+$/.test(group)){
+  var msg='Invalid power operator or group (e.g. 1.1) / Невірний оператор або група (напр. 1.1) / Неверный оператор или группа (напр. 1.1)';
+  if(note)note.textContent=msg;
+  throw Error(msg);
+ }
+ return {operator:op,group:group};
+}
+// The phase choice matters only for the three-phase Pro 3EM.
+// A firmware built without a feature (Shelly, power schedule) sends no
+// status for it: then its settings and its screen choice are hidden (but kept).
+function featureShown(ids,built){
+ ids.forEach(function(id){var e=$(id);if(e)e.hidden=!built})}
+function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=gv('miniShellyType')==='0'?'':'none'}
+// The "miniShelly" object sent to the panel. Throws for an address the
+// panel would refuse (only a plain IPv4 address such as 192.168.1.50).
+function shellySettings(){
+ var host=gv('miniShellyHost').trim(),note=$('miniShellyStatus');
+ if(note)note.textContent='';
+ var ok=!host||(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(function(p){return Number(p)<=255}));
+ if(!ok){
+  var msg='Invalid Shelly IP address / Невірна IP-адреса Shelly / Неверный IP-адрес Shelly';
+  if(note)note.textContent=msg;
+  throw Error(msg);
+ }
+ return {host:host,type:Number(gv('miniShellyType'))||0,phase:Number(gv('miniShellyPhase'))||0};
+}
+async function powerLoadOperators(){
+ var status=$('miniPowerLookupStatus');status.textContent='Loading…';
+ try{
+  var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  var d=await r.json();if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
+  var list=$('miniPowerOperators');list.textContent='';
+  var valid=d.operators.filter(function(v){
+   return typeof v.id==='string'&&v.id.length<=40&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v.id)});
+  valid.forEach(function(v){
+   var option=document.createElement('option');option.value=v.id;option.label=String(v.name_uk||v.id)+(v.stale?' (stale)':'');
+   list.appendChild(option);
+  });
+  status.textContent='Operators: '+list.children.length+'. Verify your group with the operator.';
+  return valid;
+ }catch(e){status.textContent='Catalogue unavailable';return null;}
+}
+// The configuration endpoint owns reboot scheduling. Never request
+// a second reboot just because a settings save succeeded.
+function configSaved(r){
+ if(!r.ok){toast(r.error||'Save failed');return false}
+ if(r.reboot){
+  toast('Saved — rebooting...');
+  setTimeout(function(){location.reload()},6000);
+ }else if(r.deferred){
+  toast('Saved — changes deferred until normal boot (safe mode)');
+ }else toast('Saved');
+ return true;
+}
+function saveAll(){if(!configReady){toast('Load settings first');return;}
+ var ap=gv('apPass');
+ if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot');return;}
+ if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
+ if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes');return;}}
+try{powerLocation();shellySettings()}catch(e){toast(e.message);return;}if(gv('weatherCity')==='255'){
+ try{miniLocation()}catch(e){toast(e.message);return}
+ }var bad=authProblem();if(bad){toast(bad);return}
+ var typed=!!gv('authPass');
+ j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())})
+ .then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
+ .catch(function(e){toast('Save failed: '+e.message)})}
+
+function saveWifi(){
+ if(!configReady){toast("Load settings first");return;}
+ var o={wifi:collectWifi()};
+ j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
+  if(configSaved(r)&&!r.reboot)loadStatus();
+ }).catch(function(e){toast('Save failed: '+e.message)});
+}
+
+// wifi networks (up to 4)
+function renderWifi(arr){var t=$('wifiTable');if(!t)return;t.innerHTML='';arr.forEach(addWifiRow);if(!arr.length)addWifiRow({})}
+function addWifiRow(o){var t=$('wifiTable');var tr=document.createElement('tr');tr.className='symrow';
+ tr.innerHTML='<td style="width:44%"><input class="ws" type="text" autocomplete="off" placeholder="SSID" value="'+esc(o.ssid||'')+'"></td>'+
+  '<td><input class="wp" type="password" autocomplete="off" placeholder="'+(o.passSet?'(unchanged)':'password')+'"></td>'+
+  '<td style="width:34px"><button class="btn sec" style="padding:6px 10px" onclick="this.closest(\'tr\').remove()">&times;</button></td>';
+ t.appendChild(tr);}
+function addWifi(){if(document.querySelectorAll('#wifiTable tr').length>=4){toast('Max 4');return}addWifiRow({})}
+function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEach(function(tr){
+ var s=tr.querySelector('.ws').value;if(!s.trim())return; // SSIDs may end in spaces: keep them as typed
+ var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
+function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
+ for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
+ if(!tr){if(rows.length>=4){toast('Max 4');return}addWifiRow({});tr=$('wifiTable').lastChild}
+ tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
+
+// symbols
+function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
+ j('/api/scan').then(function(l){var h='';l.sort(function(a,b){return b.rssi-a.rssi});
+  l.forEach(function(n){h+='<div class="net" onclick="scanPick(this.dataset.s)" data-s="'+
+   esc(n.ssid)+'"><span>'+(n.enc?'🔒 ':'')+esc(n.ssid)+'</span><span class="muted">'+n.rssi+' dBm</span></div>'});
+  $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';})}
+
+// status
+// The device answers one request at a time and keeps the others waiting in
+// its small memory, so the status is read politely: the next read is timed
+// from the end of the last one (a slow device is not asked again while it is
+// still answering), a lost reply is given up after STATUS_TIMEOUT_MS, and a
+// hidden tab stops asking until it is shown again.
+var STATUS_MS=5000,STATUS_TIMEOUT_MS=8000,statusTimer=0,statusRead=null;
+var lastStatusAt=null;
+function statusUnavailable(){
+ var notice=$('statusNotice');
+ var message=lastStatusAt?'Panel unavailable. Last response at '+lastStatusAt.toLocaleTimeString()+'.':'Waiting for a response from the panel.';
+ if(notice.textContent!==message)notice.textContent=message;
+ notice.hidden=false;
+ $('statusBox').hidden=true;
+ $('dot').className='dot';
+ $('hi').textContent='Panel unavailable';
+ $('clockNow').hidden=true;
+ $('sunNow').hidden=true;
+}
+function loadStatus(){
+ clearTimeout(statusTimer);statusTimer=0;
+ if(statusRead)return statusRead;   // one is under way; it schedules the next
+ var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
+ statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
+  if(!s || typeof s.mode!=='string' || typeof s.connected!=='boolean' ||
+     typeof s.fw!=='string' || typeof s.version!=='string')throw Error('Invalid panel status');
+  showStatus(s);
+  lastStatusAt=new Date();
+  $('statusBox').hidden=false;
+  $('statusNotice').hidden=true;
+  $('clockNow').hidden=false;
+  $('sunNow').hidden=false;
+ }).catch(statusUnavailable).then(function(){
+  clearTimeout(kill);statusRead=null;statusNext()});
+ return statusRead;
+}
+function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden)statusTimer=setTimeout(loadStatus,STATUS_MS)}
+document.addEventListener('visibilitychange',function(){
+ if(document.hidden){clearTimeout(statusTimer);statusTimer=0}else loadStatus()});
+function recoveryStatus(s){
+ var safe=s.miniSafeMode===true;
+ var known=typeof s.miniSafeMode==='boolean';
+ var display=typeof s.miniDisplayReady==='boolean'?(s.miniDisplayReady?'Initialized':'Unavailable'):'Unknown';
+ return {boot:known?(safe?'Safe mode':'Normal'):'Unknown',display:display,
+  clock:safe?'Clock: disabled in safe mode':'Clock: '+(s.synced?(s.time||'synced'):'waiting for NTP…'),
+  header:(safe?'SAFE MODE · ':'')+(s.mode==='ap'?'setup mode':(s.ip||''))};
+}
+function showStatus(s){
+ var recovery=recoveryStatus(s);
+ $('dot').className='dot'+(s.connected?' ok':'');
+ $('hi').textContent=recovery.header;
+ var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
+ var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
+ var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
+ var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
+ featureShown(['miniShellyCard','scrVoltageBox'],s.miniShelly!==undefined);
+ featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
+ if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
+ $('statusBox').innerHTML=
+  kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+kv('Mode',s.mode.toUpperCase())+
+  kv('Boot mode',recovery.boot)+kv('LCD init',recovery.display)+
+  kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(C.hostname||'usp-mini')+'.local'))+
+  kv('Signal',s.rssi?s.rssi+' dBm':'-')+
+  (s.wifiFail?kv('Last join failure',esc(s.wifiFail)):'')+
+  kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',esc(s.reset||'-'))+
+  (s.lastCrash?kv('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
+  (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
+    kv('Current screen',s.miniScreen||'-')+
+    kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
+    kv('Alert display',s.miniAlertPriority===false?'Rotation + color/icon':'Priority screen')+
+    kv('Threat type',esc(s.miniAlertType||'-'))+
+    kv('Weather city',esc(s.miniWeatherCity||'-'))+
+    kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
+    kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
+    kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
+    kv('Weather fetch',s.miniWeatherError||'OK')+
+    (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+
+    (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
+    (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
+    kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
+}
+// The measured values come after the old ones; a key the device left out is not shown.
+function crashLine(x){
+ var t=x.reason+(x.epc?', cause '+x.exccause+', epc '+x.epc+', addr '+x.addr:'')+', fw '+x.fw+(x.uptime!=null?', up '+fmtUp(x.uptime):'');
+ if(x.heap!=null)t+=', heap '+x.heap;
+ if(x.maxBlock!=null)t+=', block '+x.maxBlock;
+ if(x.failSize)t+=', failed alloc '+x.failSize+' B from '+x.failAddr;
+ if(x.lowHeap!=null)t+=', low heap '+x.lowHeap;
+ if(x.lowBlk!=null)t+=', low block '+x.lowBlk;
+ if(x.trace&&x.trace.length)t+=', trace '+x.trace.join(' ');
+ if(x.more)t+=', '+x.more+' earlier';
+ return t}
+function clearCrash(){j('/api/crash/clear',{method:'POST'}).then(function(){toast('Crash record cleared');loadStatus()}).catch(function(e){toast(e.message)})}
+function kv(k,v){return '<div class="kv"><span class="muted">'+k+'</span><b>'+v+'</b></div>'}
+function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+ return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
+
+// settings backup
+function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
+ var r=new FileReader();
+ r.onload=function(){var txt=r.result;
+  try{JSON.parse(txt)}catch(e){toast('Not valid JSON');return}
+  if(!confirm(T('Apply this configuration and reboot?')))return;
+  j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt})
+   .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
+   .catch(function(){toast('Import failed')});
+ };
+ r.readAsText(f);}
+
+// maintenance
+function reboot(){if(confirm(T('Reboot device?')))j('/api/reboot',{method:'POST'}).then(function(){toast('Rebooting...')})}
+function factory(){if(confirm(T('Erase ALL settings and reboot?')))j('/api/factory',{method:'POST'}).then(function(d){if(!d.ok)throw new Error('Reset not saved');toast('Reset, rebooting...')}).catch(function(e){toast(e.message||'Reset failed')})}
+
+// OTA
+function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');return}
+ var fd=new FormData();fd.append('firmware',f,f.name);
+ var x=new XMLHttpRequest();x.open('POST','/update');
+ $('upBtn').disabled=true;
+ x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';$('upMsg').textContent='Uploading '+p+'%'}};
+ x.onload=function(){$('upBtn').disabled=false;if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
+ x.onerror=function(){$('upBtn').disabled=false;$('upMsg').textContent='Upload error'};
+ x.send(fd);
+}
+
+loadConfig().then(loadStatus,loadStatus);   // the status polls on, whatever the config did
+
+// ---------------------------------------------------------------------------
+// Page language. The page is written in English. When Ukrainian or Russian is
+// picked in "Display language", every English text on the page is swapped for
+// its translation from the tables below. This runs only in the browser: the
+// panel itself stores and sends nothing extra.
+//
+// A label that already holds all languages ("Clock / Годинник / Часы") shows
+// only the part for the picked language. A text that is not in the tables
+// stays in English, so a missing translation never breaks the page.
+// ---------------------------------------------------------------------------
+
+// Fixed texts: [English, Ukrainian, Russian].
+var I18N=[
+ // tabs and common words
+ ['Status','Стан','Состояние'],['WiFi','Wi-Fi','Wi-Fi'],['Place','Місце','Место'],
+ ['Screens','Екрани','Экраны'],['Brightness','Яскравість','Яркость'],['Panel','Панель','Панель'],
+ ['Weather','Погода','Погода'],['Alerts','Тривоги','Тревоги'],
+ ['Power','Електрика','Электричество'],['System','Система','Система'],
+ ['Loading settings…','Завантаження налаштувань…','Загрузка настроек…'],
+ ['Retry','Повторити','Повторить'],['Device','Пристрій','Устройство'],
+ ['Loading...','Завантаження...','Загрузка...'],['Loading…','Завантаження…','Загрузка…'],
+ ['Save settings','Зберегти налаштування','Сохранить настройки'],
+ // WiFi tab
+ ['Saved networks','Збережені мережі','Сохранённые сети'],
+ ['Scan networks','Шукати мережі','Искать сети'],
+ ['+ Add network','+ Додати мережу','+ Добавить сеть'],
+ ['Save & connect (reboots)','Зберегти й підключитися (перезавантаження)','Сохранить и подключиться (перезагрузка)'],
+ ['2.4 GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.',
+  'Лише 2,4 ГГц. До 4 мереж; під час запуску пристрій підключається до найсильнішої з доступних. Натисніть на знайдену мережу, щоб заповнити рядок. Залиште пароль порожнім, щоб зберегти поточний.',
+  'Только 2,4 ГГц. До 4 сетей; при запуске устройство подключается к самой сильной из доступных. Нажмите на найденную сеть, чтобы заполнить строку. Оставьте пароль пустым, чтобы сохранить текущий.'],
+ ['Scanning...','Пошук...','Поиск...'],['No networks found','Мереж не знайдено','Сети не найдены'],
+ ['password','пароль','пароль'],['(unchanged)','(без змін)','(без изменений)'],
+ ['Device name',"Ім'я пристрою",'Имя устройства'],["Hostname","Ім'я в мережі",'Имя в сети'],
+ ['Reachable as','Доступний за адресою','Доступно по адресу'],
+ ['via mDNS. Use a unique hostname for each panel. Saving a new name reboots the device.',
+  "через mDNS. Дайте кожній панелі своє ім'я. Після збереження нового імені пристрій перезавантажиться.",
+  'через mDNS. Дайте каждой панели своё имя. После сохранения нового имени устройство перезагрузится.'],
+ ['Setup hotspot (AP)','Точка доступу для налаштування','Точка доступа для настройки'],
+ ['AP name','Назва точки доступу','Имя точки доступа'],['AP password','Пароль точки доступу','Пароль точки доступа'],
+ ['(min 8 chars)','(мінімум 8 символів)','(минимум 8 символов)'],
+ ['No password (open hotspot)','Без пароля (відкрита точка)','Без пароля (открытая точка)'],
+ ['The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.',
+  "Точка доступу з'являється, коли Wi-Fi не налаштовано або підключитися не вдалося. Як і з паролями Wi-Fi вище, порожнє поле зберігає поточний пароль; позначте пункт, щоб прибрати пароль і залишити точку відкритою.",
+  'Точка доступа появляется, когда Wi-Fi не настроен или подключиться не удалось. Как и с паролями Wi-Fi выше, пустое поле сохраняет текущий пароль; отметьте пункт, чтобы убрать пароль и оставить точку открытой.'],
+ // Brightness tab and the Panel and Colour cards in System
+ ['Brightness:','Яскравість:','Яркость:'],
+ ['Auto-brightness (light sensor on A0)','Автояскравість (датчик світла на A0)','Автояркость (датчик света на A0)'],
+ ['Orientation','Поворот','Поворот'],
+ ['Backlight is active-low (try if screen stays dark)','Інверсне підсвічування (спробуйте, якщо екран темний)','Инверсная подсветка (попробуйте, если экран тёмный)'],
+ ['Colour','Колір','Цвет'],['Colour order','Порядок кольорів','Порядок цветов'],
+ ['Panel default','Як у панелі','Как у панели'],['BGR (swap red and blue)','BGR (поміняти червоний і синій)','BGR (поменять красный и синий)'],
+ ['Invert the panel','Інвертувати кольори','Инвертировать цвета'],
+ ['Red:','Червоний:','Красный:'],['Green:','Зелений:','Зелёный:'],['Blue:','Синій:','Синий:'],
+ ['Reset to 100%','Скинути до 100%','Сбросить до 100%'],
+ ['The panels shipped in these devices are not the same part, so the same firmware can look warm on one unit and green on another. Turn a channel down to pull that cast out. If red and blue come out swapped, switch the colour order; if the whole screen looks like a negative, tick Invert. Saving applies it immediately, so you can watch the screen while you adjust.',
+  'У цих пристроях стоять різні екрани, тому та сама прошивка на одному виглядає теплою, а на іншому зеленуватою. Зменште канал, щоб прибрати відтінок. Якщо червоний і синій переплутані, змініть порядок кольорів; якщо весь екран схожий на негатив, позначте «Інвертувати». Збереження діє одразу, тож можна дивитися на екран під час налаштування.',
+  'В этих устройствах стоят разные экраны, поэтому одна и та же прошивка на одном выглядит тёплой, а на другом зеленоватой. Уменьшите канал, чтобы убрать оттенок. Если красный и синий перепутаны, смените порядок цветов; если весь экран похож на негатив, отметьте «Инвертировать». Сохранение действует сразу, так что можно смотреть на экран во время настройки.'],
+ ['Screens shown one after another. A screen that is not set up (no power operator and group) is skipped. With nothing ticked the clock stays on. The alert screen can interrupt the rotation.',
+  'Екрани показуються по черзі. Неналаштований екран (немає оператора й черги) пропускається. Якщо нічого не позначено, лишається годинник. Екран тривоги може перервати ротацію.',
+  'Экраны показываются по очереди. Ненастроенный экран (нет оператора и группы) пропускается. Если ничего не отмечено, остаются часы. Экран тревоги может прервать ротацию.'],
+ ['Night & sunrise brightness','Нічна яскравість і світанок','Ночная яркость и рассвет'],
+ ['Dim or blank the screen on a nightly schedule','Притемнювати або вимикати екран уночі за розкладом','Притемнять или выключать экран ночью по расписанию'],
+ ['From','З','С'],['To','До','До'],['Night brightness:','Яскравість уночі:','Яркость ночью:'],
+ ['(0 = screen off)','(0 = екран вимкнено)','(0 = экран выключен)'],
+ ['Needs internet once to set the clock over NTP. While the window is active it overrides the brightness and auto-brightness above, except when the sun schedule below is on: then its "When night mode is also on" choice decides. Times are local to the selected timezone; DST is handled automatically. After a reboot the schedule resumes once the clock re-syncs, so the screen may show normal brightness for a few seconds.',
+  'Потрібен інтернет, щоб один раз виставити час через NTP. У нічні години цей розклад замінює яскравість і автояскравість вище, крім випадку, коли увімкнено розклад за сонцем нижче: тоді вирішує пункт «Коли нічний режим теж увімкнено». Час місцевий для вибраного часового поясу; перехід на літній час враховується сам. Після перезавантаження розклад відновиться, щойно годинник синхронізується, тож кілька секунд екран може світити звичайно.',
+  'Нужен интернет, чтобы один раз выставить время через NTP. В ночные часы это расписание заменяет яркость и автояркость выше, кроме случая, когда включено расписание по солнцу ниже: тогда решает пункт «Когда ночной режим тоже включён». Время местное для выбранного часового пояса; переход на летнее время учитывается сам. После перезагрузки расписание продолжится, как только часы синхронизируются, поэтому несколько секунд экран может светить обычно.'],
+ ['Follow sunrise and sunset (needs the device location)','За схід і захід сонця (потрібне місце пристрою)','По восходу и закату (нужно место устройства)'],
+ ['Lowest brightness:','Найменша яскравість:','Наименьшая яркость:'],
+ ['Sunrise fade (minutes)','Світанок (хвилин)','Рассвет (минут)'],['Sunset fade (minutes)','Сутінки (хвилин)','Сумерки (минут)'],
+ ['When night mode is also on','Коли нічний режим теж увімкнено','Когда ночной режим тоже включён'],
+ ['Night mode first','Спершу нічний режим','Сначала ночной режим'],['Sun schedule first','Спершу розклад за сонцем','Сначала расписание по солнцу'],
+ ['The darker of the two','Темніший із двох','Более тёмный из двух'],
+ ['The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.',
+  'Під час світанку екран плавно світлішає від найменшої до звичайної яскравості (повзунок вище), а під час сутінків темнішає назад. Схід і захід сонця рахує сам пристрій. Замінює автояскравість.',
+  'Во время рассвета экран плавно светлеет от наименьшей до обычной яркости (ползунок выше), а в сумерки темнеет обратно. Восход и закат считает само устройство. Заменяет автояркость.'],
+ ['Waiting for the clock (NTP)...','Очікування часу (NTP)...','Ожидание времени (NTP)...'],
+ ['Set the device location on the Place tab.','Вкажіть місце пристрою на вкладці «Місце».','Укажите место устройства на вкладке «Место».'],
+ // Place, Screens and System tabs
+ ['Timezone','Часовий пояс','Часовой пояс'],['Display language','Мова','Язык'],
+ ['Language of the panel screens and of this page. The page switches right away; the panel after saving.',
+  'Мова екранів панелі та цієї сторінки. Сторінка перемикається одразу, панель — після збереження.',
+  'Язык экранов панели и этой страницы. Страница переключается сразу, панель — после сохранения.'],
+ ['HH:MM:ss (compact seconds)','ГГ:ХХ:сс (дрібні секунди)','ЧЧ:ММ:сс (мелкие секунды)'],
+ ['Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.',
+  'Показується під датою, напр. «ПЕКІН 19:32 +1». +1 / -1: у тому місті вже інша дата. Лише латинські й кириличні літери.',
+  'Показывается под датой, напр. «ПЕКІН 19:32 +1». +1 / -1: в том городе уже другая дата. Только латинские и кириллические буквы.'],
+ ['This time zone has no simple rule; pick a zone from the list.','Для цього поясу немає простого правила; виберіть пояс зі списку.','Для этого пояса нет простого правила; выберите пояс из списка.'],
+ ['Time zone','Часовий пояс','Часовой пояс'],
+ // Weather tab
+ ['Find a place by name, postal code or GeoNames ID','Знайти місце за назвою, поштовим індексом або GeoNames ID','Найти место по названию, почтовому индексу или GeoNames ID'],
+ ['Search places','Шукати місце','Искать место'],['Look up ID','Знайти за ID','Найти по ID'],
+ ['Select a place','Виберіть місце','Выберите место'],
+ ['Place name','Назва місця','Название места'],['Latitude','Широта','Широта'],['Longitude','Довгота','Долгота'],
+ ['Enter coordinates directly for offline setup. Save settings to apply.','Введіть координати вручну, якщо немає інтернету. Збережіть налаштування, щоб застосувати.','Введите координаты вручную, если нет интернета. Сохраните настройки, чтобы применить.'],
+ ['Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.',
+  'Пошук місця працює у вашому браузері через Open-Meteo і GeoNames. Погода, схід і захід сонця беруться для цього місця. Якщо пункт вище позначено, вибране місце також задає часовий пояс, а в Україні ще й регіон тривог та оператора світла.',
+  'Поиск места работает в вашем браузере через Open-Meteo и GeoNames. Погода, восход и закат берутся для этого места. Если пункт выше отмечен, выбранное место также задаёт часовой пояс, а в Украине ещё и регион тревог и оператора света.'],
+ ['Enter valid latitude and longitude.','Введіть правильні широту й довготу.','Введите правильные широту и долготу.'],
+ ['Use a place name of up to 64 UTF-8 bytes without control characters.','Назва місця: до 64 байтів UTF-8, без службових символів.','Название места: до 64 байт UTF-8, без служебных символов.'],
+ ['Enter a place name, postal code or valid GeoNames ID.','Введіть назву місця, поштовий індекс або правильний GeoNames ID.','Введите название места, почтовый индекс или правильный GeoNames ID.'],
+ ['Search unavailable. Use a preset or enter coordinates.','Пошук недоступний. Виберіть місто зі списку або введіть координати.','Поиск недоступен. Выберите город из списка или введите координаты.'],
+ ['Searching…','Пошук…','Поиск…'],['No matching place found.','Нічого не знайдено.','Ничего не найдено.'],
+ ['Select a result, then save settings.','Виберіть результат і збережіть налаштування.','Выберите результат и сохраните настройки.'],
+ ['alert region set','регіон тривог вибрано','регион тревог выбран'],
+ ['alert region NOT changed, choose it in Alerts','регіон тривог НЕ змінено, виберіть його на вкладці «Тривоги»','регион тревог НЕ изменён, выберите его на вкладке «Тревоги»'],
+ ['time zone not found, pick it in Clock','часовий пояс не знайдено, виберіть його на вкладці «Годинник»','часовой пояс не найден, выберите его на вкладке «Часы»'],
+ ['power operator not changed: catalogue unavailable','оператора світла не змінено: список недоступний','оператор света не изменён: список недоступен'],
+ ['power operator cleared: none found for this place, choose it in Power','оператора світла скинуто: для цього місця не знайдено, виберіть на вкладці «Електрика»','оператор света сброшен: для этого места не найден, выберите на вкладке «Электричество»'],
+ ['outside Ukraine: alerts and power schedule turned off (turn them back on in Alerts and Screens)','поза Україною: тривоги й графік світла вимкнено (увімкнути знову можна на вкладках «Тривоги» та «Екрани»)','вне Украины: тревоги и график света выключены (включить снова можно на вкладках «Тревоги» и «Экраны»)'],
+ ['alerts','тривоги','тревоги'],['power schedule','графік світла','график света'],
+ ['alerts and power schedule','тривоги й графік світла','тревоги и график света'],
+ // Alerts tab
+ ['Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).','Вимкнено: без рядка тривоги, кольору й екрана тривоги, і без завантаження тривог (для панелі поза Україною).','Выключено: без строки тревоги, цвета и экрана тревоги, и без загрузки тревог (для панели вне Украины).'],
+ ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
+ ['Kyiv city: Kyiv Digital. Other regions: experimental','Київ: Kyiv Digital. Інші регіони: експериментальні дані','Киев: Kyiv Digital. Другие регионы: экспериментальные данные'],
+ ['reports; no confirmed all-clear. The threat type is shown only in the build without Shelly. Check official notifications.','— без підтвердженого відбою. Тип загрози показує лише збірка без Shelly. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Тип угрозы показывает только сборка без Shelly. Проверяйте официальные оповещения.'],
+ // Power tab
+ ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
+ ['Load operators','Завантажити операторів','Загрузить операторов'],['Source:','Джерело:','Источник:'],
+ ['. Verify your group with the official operator.','. Перевірте свою чергу в офіційного оператора.','. Проверьте свою группу у официального оператора.'],
+ ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
+ ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
+ ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
+ // System tab
+ ['Manual update (OTA)','Оновлення вручну (OTA)','Обновление вручную (OTA)'],['Installed:','Встановлено:','Установлено:'],
+ ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],
+ ['Upload a firmware.bin from the','Завантажте firmware.bin зі','Загрузите firmware.bin со'],
+ ['releases page','сторінки випусків','страницы выпусков'],
+ ['or a local build. The device reboots when done.','або власну збірку. Після цього пристрій перезавантажиться.','или свою сборку. После этого устройство перезагрузится.'],
+ ['Settings backup','Резервна копія налаштувань','Резервная копия настроек'],
+ ['Export settings','Експортувати налаштування','Экспортировать настройки'],['Import & reboot','Імпортувати й перезавантажити','Импортировать и перезагрузить'],
+ ['The export is the stored','Експорт — це збережений','Экспорт — это сохранённый'],
+ [', including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.',
+  ', разом із паролями Wi-Fi; нікому його не передавайте. Імпорт застосовує відомі налаштування й перезавантажує пристрій. Застарілі налаштування пропускаються й зникають після наступного збереження.',
+  ', вместе с паролями Wi-Fi; никому его не передавайте. Импорт применяет известные настройки и перезагружает устройство. Устаревшие настройки пропускаются и исчезают после следующего сохранения.'],
+ ['Password','Пароль','Пароль'],['Username',"Ім'я користувача",'Имя пользователя'],['Password again','Пароль ще раз','Пароль ещё раз'],
+ ['Remove password','Прибрати пароль','Убрать пароль'],['set a password','задайте пароль','задайте пароль'],['type it again','повторіть його','повторите его'],
+ ['Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again.',
+  'Типово вимкнено, тож сторінку може відкрити будь-хто у вашій мережі. Збережений пароль закриває сторінку налаштувань, API і завантаження прошивки (HTTP digest), а сам пароль мережею не передається. Введіть новий пароль двічі; якщо поля різняться, нічого не збережеться. Залиште обидва поля порожніми, щоб зберегти поточний пароль. «Прибрати пароль» знову відкриває сторінку.',
+  'По умолчанию выключено, поэтому страницу может открыть кто угодно в вашей сети. Сохранённый пароль закрывает страницу настроек, API и загрузку прошивки (HTTP digest), а сам пароль по сети не передаётся. Введите новый пароль дважды; если поля различаются, ничего не сохранится. Оставьте оба поля пустыми, чтобы сохранить текущий пароль. «Убрать пароль» снова открывает страницу.'],
+ ['There is no password recovery.','Відновити пароль неможливо.','Восстановить пароль нельзя.'],
+ ['Forget it and the only way back in is to reflash the device over USB or the UART header, so write it down before you save.','Якщо забудете, повернути доступ можна лише перепрошивкою через USB або UART, тож запишіть пароль перед збереженням.','Если забудете, вернуть доступ можно только перепрошивкой через USB или UART, поэтому запишите пароль перед сохранением.'],
+ ['A password is set: this page asks for it.','Пароль задано: сторінка його запитує.','Пароль задан: страница его спрашивает.'],
+ ['No password is set: anyone on your network can open this page.','Пароль не задано: будь-хто у вашій мережі може відкрити цю сторінку.','Пароль не задан: кто угодно в вашей сети может открыть эту страницу.'],
+ ['The two passwords are not the same. Nothing was saved.','Паролі не збігаються. Нічого не збережено.','Пароли не совпадают. Ничего не сохранено.'],
+ ['Maintenance','Обслуговування','Обслуживание'],['Reboot','Перезавантажити','Перезагрузить'],['Factory reset','Скинути до заводських','Сбросить до заводских'],
+ // messages
+ ['Gains reset — press Save settings to apply','Підсилення скинуто — натисніть «Зберегти налаштування»','Усиление сброшено — нажмите «Сохранить настройки»'],
+ ['Invalid Mini configuration','Неправильні налаштування','Неправильные настройки'],
+ ['Settings unavailable — use Retry','Налаштування недоступні — натисніть «Повторити»','Настройки недоступны — нажмите «Повторить»'],
+ ['Remove the password? Anyone on your network will be able to open this page.','Прибрати пароль? Будь-хто у вашій мережі зможе відкрити цю сторінку.','Убрать пароль? Кто угодно в вашей сети сможет открыть эту страницу.'],
+ ['Password removed: the page is open again','Пароль прибрано: сторінка знову відкрита','Пароль убран: страница снова открыта'],
+ ['Saved — rebooting...','Збережено — перезавантаження...','Сохранено — перезагрузка...'],
+ ['Saved — changes deferred until normal boot (safe mode)','Збережено — зміни діятимуть після звичайного запуску (безпечний режим)','Сохранено — изменения заработают после обычного запуска (безопасный режим)'],
+ ['Saved','Збережено','Сохранено'],['Save failed','Не вдалося зберегти','Не удалось сохранить'],
+ ['Load settings first','Спершу завантажте налаштування','Сначала загрузите настройки'],
+ ['Enter an AP password or select open hotspot','Введіть пароль точки доступу або виберіть відкриту точку','Введите пароль точки доступа или выберите открытую точку'],
+ ['AP password: 8–63 bytes','Пароль точки доступу: 8–63 байти','Пароль точки доступа: 8–63 байта'],
+ ['Max 4','Не більше 4','Не больше 4'],['Panel unavailable','Панель недоступна','Панель недоступна'],
+ ['Invalid panel status','Неправильна відповідь панелі','Неправильный ответ панели'],
+ ['Waiting for a response from the panel.','Очікування відповіді панелі.','Ожидание ответа панели.'],
+ ['Crash record cleared','Запис про збій очищено','Запись о сбое очищена'],['clear record','очистити запис','очистить запись'],
+ ['clear','відбій','отбой'],['active','тривога','тревога'],['stale-active','тривога (дані застаріли)','тревога (данные устарели)'],
+ ['Pick a config .json first','Спершу виберіть файл .json','Сначала выберите файл .json'],
+ ['Not valid JSON','Файл не є правильним JSON','Файл не является правильным JSON'],
+ ['Apply this configuration and reboot?','Застосувати ці налаштування й перезавантажити?','Применить эти настройки и перезагрузить?'],
+ ['Imported, rebooting...','Імпортовано, перезавантаження...','Импортировано, перезагрузка...'],['Import failed','Не вдалося імпортувати','Не удалось импортировать'],
+ ['Reboot device?','Перезавантажити пристрій?','Перезагрузить устройство?'],['Rebooting...','Перезавантаження...','Перезагрузка...'],
+ ['Erase ALL settings and reboot?','Стерти ВСІ налаштування й перезавантажити?','Стереть ВСЕ настройки и перезагрузить?'],
+ ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
+ ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
+ ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
+ ['Done. Rebooting...','Готово. Перезавантаження...','Готово. Перезагрузка...'],['Upload error','Помилка завантаження','Ошибка загрузки'],
+ ['Request failed','Запит не вдався','Запрос не удался'],
+ ['Power on','Увімкнення живлення','Включение питания'],['External System','Зовнішній сигнал','Внешний сигнал'],
+ ['Software/System restart','Програмний перезапуск','Программный перезапуск'],['Deep-Sleep Wake','Вихід зі сну','Выход из сна'],
+ ['Hardware Watchdog','Апаратний сторож (зависання)','Аппаратный сторож (зависание)'],
+ ['Software Watchdog','Програмний сторож (зависання)','Программный сторож (зависание)'],['Exception','Збій програми','Сбой программы'],
+ ['AP password must be empty or 8-63 bytes','Пароль точки доступу: порожній або 8–63 байти','Пароль точки доступа: пустой или 8–63 байта'],
+ ['Invalid power operator/group','Невірний оператор або черга','Неверный оператор или группа'],
+ ['Invalid forecast days','Невірна кількість днів прогнозу','Неверное число дней прогноза'],
+ ['Invalid alert region','Невірний регіон тривог','Неверный регион тревог'],
+ ['Invalid weather location','Невірне місце для погоди','Неверное место для погоды'],
+ ['not enough memory','не вистачає пам\'яті','не хватает памяти'],
+ ['not enough memory to send this, try again','не вистачає пам\'яті, спробуйте ще раз','не хватает памяти, попробуйте ещё раз'],
+ // status rows
+ ['Firmware','Прошивка','Прошивка'],['Mode','Режим','Режим'],['Boot mode','Режим запуску','Режим запуска'],
+ ['LCD init','Екран','Экран'],['Network','Мережа','Сеть'],['Signal','Сигнал','Сигнал'],
+ ['Last join failure','Остання помилка підключення','Последняя ошибка подключения'],
+ ['Free heap',"Вільна пам'ять",'Свободная память'],['Uptime','Час роботи','Время работы'],
+ ['Last reset','Причина запуску','Причина запуска'],['Last crash','Останній збій','Последний сбой'],
+ ['Alert region','Регіон тривог','Регион тревог'],['Alert source','Джерело тривог','Источник тревог'],
+ ['Alert state','Стан тривоги','Состояние тревоги'],['Alert fetch','Отримання тривог','Получение тревог'],
+ ['Current screen','Поточний екран','Текущий экран'],['Alert observed seconds','Секунд від виявлення тривоги','Секунд с обнаружения тревоги'],
+ ['Alert display','Показ тривоги','Показ тревоги'],['Rotation + color/icon','Ротація + колір/значок','Ротация + цвет/значок'],
+ ['Priority screen','Пріоритетний екран','Приоритетный экран'],['Threat type','Тип загрози','Тип угрозы'],
+ ['Weather city','Місто погоди','Город погоды'],['Forecast','Прогноз','Прогноз'],['Current only','Лише поточна','Только текущая'],
+ ['Stack now','Стек зараз','Стек сейчас'],['Power report','Графік світла','График света'],
+ ['reported schedule (not live power state)','отримано графік (не стан світла наживо)','получен график (не текущее состояние света)'],
+ ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
+ ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
+ ['Alert transport','Зʼєднання тривог','Соединение тревог'],['Weather transport',"Зʼєднання погоди",'Соединение погоды'],
+ ['Flash chip','Флеш-пам’ять','Флеш-память'],['Free sketch space','Вільно для прошивки','Свободно для прошивки'],
+
+ ['fresh','свіжа','свежая'],['stale','застаріла','устаревшая'],['unavailable','недоступна','недоступна'],
+ ['unknown','невідомо','неизвестно'],['Unknown','Невідомо','Неизвестно'],['Normal','Звичайний','Обычный'],
+ ['Safe mode','Безпечний режим','Безопасный режим'],['Initialized','Готовий','Готов'],['Unavailable','Недоступний','Недоступен'],
+ ['setup mode','режим налаштування','режим настройки'],['Clock: disabled in safe mode','Годинник: вимкнено в безпечному режимі','Часы: выключены в безопасном режиме'],
+ ['waiting for NTP…','очікування NTP…','ожидание NTP…'],['synced','синхронізовано','синхронизировано']
+];
+
+// Texts with a changing part: [pattern, Ukrainian, Russian]. Each $1 is the
+// changing part, which is translated too when the tables know it.
+var I18N_RX=[
+ [/^(.+)\. Save settings to apply\.$/,'$1. Збережіть налаштування, щоб застосувати.','$1. Сохраните настройки, чтобы применить.'],
+ [/^Time zone (.+)$/,'Часовий пояс $1','Часовой пояс $1'],
+ [/^time zone set: (.+)$/,'часовий пояс: $1','часовой пояс: $1'],
+ [/^power operator kept: (.+)$/,'оператора світла залишено: $1','оператор света оставлен: $1'],
+ [/^power operator set: (.+) \(check your group\)$/,'оператор світла: $1 (перевірте чергу)','оператор света: $1 (проверьте группу)'],
+ [/^power operator cleared: choose one of (.+)$/,'оператора світла скинуто: виберіть одного з $1','оператор света сброшен: выберите одного из $1'],
+ [/^(.+) switched back on$/,'знову увімкнено: $1','снова включено: $1'],
+ [/^Clock: (.+)$/,'Годинник: $1','Часы: $1'],
+ [/^SAFE MODE · (.*)$/,'БЕЗПЕЧНИЙ РЕЖИМ · $1','БЕЗОПАСНЫЙ РЕЖИМ · $1'],
+ [/^Panel unavailable\. Last response at (.+)\.$/,'Панель недоступна. Остання відповідь о $1.','Панель недоступна. Последний ответ в $1.'],
+ [/^Today: (.+?)\. Fades start at sunrise and at sunset\.\s*(.*)$/,'Сьогодні: $1. Зміна яскравості починається на сході й заході сонця. $2','Сегодня: $1. Смена яркости начинается на восходе и закате. $2'],
+ [/^Brightness now: (.+)\.$/,'Яскравість зараз: $1.','Яркость сейчас: $1.'],
+ [/^Operators: (\d+)\. Verify your group with the operator\.$/,'Операторів: $1. Перевірте свою чергу в оператора.','Операторов: $1. Проверьте свою группу у оператора.'],
+ [/^Could not remove the password: (.*)$/,'Не вдалося прибрати пароль: $1','Не удалось убрать пароль: $1'],
+ [/^Save failed: (.*)$/,'Не вдалося зберегти: $1','Не удалось сохранить: $1'],
+ [/^Uploading (\d+%)$/,'Завантаження $1','Загрузка $1'],
+ [/^Failed: (.*)$/,'Помилка: $1','Ошибка: $1'],
+ [/^(\d+) B$/,'$1 Б','$1 Б'],
+ [/^(\d+) days$/,'$1 дні','$1 дня'],
+ [/^(\d+) B \((\d+) B largest block\)$/,'$1 Б (найбільший блок $2 Б)','$1 Б (наибольший блок $2 Б)']
+];
+
+var pageLang='en',i18nIndex=null;
+var i18nShown=new WeakMap();   // text node or element -> {orig, shown}
+
+// Column of the picked language in the tables: 0 English, 1 Ukrainian,
+// 2 Russian.
+function i18nCol(){return pageLang==='uk'?1:pageLang==='ru'?2:0}
+
+// Fast lookup from the English text to its row, built on first use.
+function i18nRow(key){
+ if(!i18nIndex){i18nIndex={};I18N.forEach(function(r){i18nIndex[r[0]]=r})}
+ return i18nIndex[key]}
+
+// True for a label that already holds every language: "English / Українська
+// [/ Русский]". The English part has no Cyrillic letters, the others do.
+function isMultiLang(parts){
+ var cyr=/[А-Яа-яІіЇїЄєҐґЁё]/;
+ if(parts.length<2||parts.length>3||cyr.test(parts[0]))return false;
+ return parts.slice(1).every(function(p){return cyr.test(p)})}
+
+// Returns the text for the picked language. Unknown text comes back as it is.
+function T(s){
+ var key=String(s).replace(/\s+/g,' ').trim(),col=i18nCol();
+ if(!key)return s;
+ var parts=key.split(' / ');
+ if(isMultiLang(parts))return parts[Math.min(col,parts.length-1)];
+ if(!col)return s;
+ var row=i18nRow(key);
+ if(row)return row[col];
+ // Several short messages joined with "; " are translated one by one.
+ if(key.indexOf('; ')>0)return key.split('; ').map(T).join('; ');
+ for(var i=0;i<I18N_RX.length;i++){
+  var m=key.match(I18N_RX[i][0]);
+  if(m)return I18N_RX[i][col].replace(/\$(\d)/g,function(_,n){return T(m[n]||'')});
+ }
+ return s}
+
+// Places whose text must stay as it is: city and region names (the page
+// reads them back), language names, code samples and scripts.
+var I18N_SKIP='#weatherCity,#miniAlertRegion,#lang,datalist,code,script,style';
+
+// Translates one text node, or one element's placeholder. The English text
+// is kept, so switching back to English or to another language works.
+function i18nApply(target,read,write){
+ var was=i18nShown.get(target),now=read();
+ var orig=(was&&was.shown===now)?was.orig:now;
+ var text=String(T(orig));
+ if(text!==orig||was){
+  // Keep the spaces around the text: they separate it from its neighbours.
+  var lead=orig.match(/^\s*/)[0],tail=orig.match(/\s*$/)[0];
+  if(text!==orig)text=lead+text.trim()+tail;
+  i18nShown.set(target,{orig:orig,shown:text});
+  if(text!==now)write(text)}}
+
+// Translates every text and placeholder inside "root".
+function i18nTree(root){
+ if(root.nodeType===3){
+  var p=root.parentElement;
+  if(p&&!p.closest(I18N_SKIP))i18nApply(root,function(){return root.nodeValue},function(v){root.nodeValue=v});
+  return}
+ if(root.nodeType!==1||root.closest(I18N_SKIP))return;
+ if(root.hasAttribute('placeholder'))i18nApply(root,function(){return root.getAttribute('placeholder')},
+  function(v){root.setAttribute('placeholder',v)});
+ for(var c=root.firstChild;c;c=c.nextSibling)i18nTree(c)}
+
+// Switches the page to a language ("uk", "ru" or "en") and remembers it in
+// this browser, so the next visit starts in the same language.
+function applyLang(lang){
+ pageLang=(lang==='uk'||lang==='ru')?lang:'en';
+ document.documentElement.lang=pageLang;
+ try{localStorage.setItem('uspLang',pageLang)}catch(e){}
+ i18nTree(document.body)}
+
+// Texts the page writes later (messages, the status list) are translated as
+// soon as they appear.
+new MutationObserver(function(list){list.forEach(function(m){
+ if(m.type==='childList')m.addedNodes.forEach(i18nTree);else i18nTree(m.target)})})
+ .observe(document.body,{childList:true,characterData:true,subtree:true,
+  attributes:true,attributeFilter:['placeholder']});
+try{applyLang(localStorage.getItem('uspLang')||'en')}catch(e){applyLang('en')}
+</script>
+</body></html>

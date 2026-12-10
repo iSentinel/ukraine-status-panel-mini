@@ -1,0 +1,764 @@
+#include "WebPortal.h"
+#include "config.h"
+#include "MiniApPolicy.h"
+#include "MiniNetworkIdentity.h"
+#include "MiniSettingsIntegrity.h"
+#include "Platform.h"
+#include "WebGuard.h"
+#include "DigestAuth.h"
+#include "UploadLatch.h"
+#include "UpdateBuffer.h"
+#include <MD5Builder.h>
+#include <bearssl/bearssl_hash.h>   // br_sha256_*: BearSSL's hash, already linked for TLS
+#include <ArduinoJson.h>
+#include <LittleFS.h>
+#include "webui.h"
+#include "StatusJson.h"
+#include "MiniClient.h"
+#include "MiniCurrentStack.h"
+#include "MiniCities.h"
+#include "MiniMode.h"
+#include "TlsGate.h"
+#include "Net.h"
+#include "Gfx.h"
+#include "BuildInfo.h"
+#include "Clock.h"
+#include "SettingsTransaction.h"
+
+// Defined in main.cpp — re-init every mode + force a repaint after a config change.
+extern void appInvalidate();
+extern bool appApplyMiniSettings();
+extern bool appMiniSafeMode();
+extern const char* appResetReason();   // last reset reason (diagnostics)
+extern void appApplyBrightness();   // main.cpp: re-resolve effective brightness now
+extern int  appBacklightSteps();    // main.cpp: backlight level now, 0..255
+
+// The web server, with one more question answered: is the request in hand
+// HTTP/1.0? Neither core has a public way to ask (the version is a protected
+// member, `_currentVersion`, 0 for "1.0"). A reply of unknown length is sent
+// chunked only to a client of HTTP/1.1 or above (the cores' _prepareHeader), so
+// handleStatus needs to know which of the two it is writing.
+class PortalServer : public WebServerClass {
+ public:
+  explicit PortalServer(int port) : WebServerClass(port) {}
+  bool requestIsHttp10() const { return _currentVersion == 0; }
+  // Whether a multipart upload is being parsed, so that server.upload() points
+  // at one. A request without an upload object must never reach upload code.
+  bool uploadInProgress() const { return _currentUpload != nullptr; }
+};
+static PortalServer     server(80);
+static Settings*        S = nullptr;
+static bool             g_reboot = false;
+static uint32_t         g_rebootAt = 0;
+
+static void scheduleReboot(uint32_t inMs) {
+  g_reboot = true;
+  g_rebootAt = millis() + inMs;
+}
+
+// ---- CSRF and DNS-rebinding guard ------------------------------------------
+// Every handler goes through requireAuth(), which calls this first. The OTA
+// upload callback runs before its final handler, so they only ask guardAllowed() and write nothing
+// when it says no; the final handler then answers 403 through requireAuth().
+// Rules in WebGuard.h.
+//   - Host: checked on every request, but not in AP mode. There the phone's
+//     captive-portal probe arrives with whatever name it is checking
+//     (connectivitycheck.gstatic.com, captive.apple.com, ...) and must get the
+//     redirect; the network is the device's own, so nothing can rebind to it.
+//   - Origin / Sec-Fetch-Site: checked on anything that is not GET/HEAD/OPTIONS.
+//     A request carrying neither (curl, scripts) passes.
+// guardReject() returns the refusal text, or nullptr when the request may
+// proceed. It answers nothing, so it is safe inside an upload callback.
+static const char* guardReject() {
+  if(S->integrityFailed)return "Configuration integrity unavailable";
+  if(g_reboot)return "Reboot pending";
+  String host = server.hostHeader();
+  if (netMode() != NET_AP) {
+    const char* name = S->hostname.length() ? S->hostname.c_str() : DEFAULT_HOSTNAME;
+    if (!webguard::hostAllowed(host.c_str(), name)) return "Forbidden: unexpected Host header";
+  }
+  HTTPMethod m = server.method();
+  if (m != HTTP_GET && m != HTTP_HEAD && m != HTTP_OPTIONS) {
+    String origin = server.header("Origin");
+    String site   = server.header("Sec-Fetch-Site");
+    if (!webguard::originAllowed(origin.c_str(), site.c_str(), host.c_str()))
+      return "Forbidden: cross-site request";
+  }
+  return nullptr;
+}
+
+static bool guardAllowed() { return guardReject() == nullptr; }
+
+// Returns true when the request may proceed; on false it has already answered.
+static bool guardRequest() {
+  const char* why = guardReject();
+  if (!why) return true;
+  server.send(403, "text/plain", why);
+  return false;
+}
+
+// ---- optional web UI password ---------------------------------------------
+// Off by default. While a password is stored, every handler below starts with
+// this line and every page and endpoint needs the credentials. Digest, not basic, so the password
+// is never sent over a plain-HTTP LAN. One deliberate exception: the
+// captive-portal probes, which a phone fires before anyone can type a
+// password and which only ever redirect.
+//
+// On the ESP8266 the Digest check is ours (DigestAuth.h), not the library's: the
+// library keeps ONE nonce for the whole server and replaces it on every 401, so a
+// second client logs the first one out (esp8266/Arduino#9349). Ours signs the
+// nonce with a key drawn from the hardware RNG at boot (and again whenever
+// millis() wraps, every 49.7 days) and keeps nothing, so any number of clients
+// stay logged in. A Basic login still goes to the library's check.
+static uint32_t g_digestKey[digestauth::kKeyLen / 4];   // random per boot and per millis() wrap, never saved
+static digestauth::WrapWatch g_wrapWatch;
+
+// The hardware RNG is a real one while the radio is on, which it is here.
+static void drawDigestKey() {
+  for (size_t i = 0; i < sizeof g_digestKey / sizeof g_digestKey[0]; i++) g_digestKey[i] = ESP.random();
+}
+
+static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[33]) {
+  MD5Builder md5;
+  md5.begin();
+  for (size_t i = 0; i < count; i++) md5.add(reinterpret_cast<const uint8_t*>(parts[i].p), (uint16_t)parts[i].n);
+  md5.calculate();
+  md5.getChars(out);
+}
+
+// The streaming SHA-256 that digestauth::hmac16Sha256() runs on: BearSSL's own
+// hash (already linked for TLS), called directly. The context lives in the caller's frame.
+struct DigestSha256 {
+  br_sha256_context ctx;
+  void begin() { br_sha256_init(&ctx); }
+  void add(const void* p, size_t n) { br_sha256_update(&ctx, p, n); }
+  void finish(uint8_t out[32]) { br_sha256_out(&ctx, out); }
+};
+
+// The crypto policy of DigestAuth.h. Direct calls only, so the stack tools can follow them.
+struct DigestCrypto {
+  void md5Hex(const digestauth::Piece* parts, size_t count, char out[33]) const { digestMd5Hex(parts, count, out); }
+  void hmac16(const uint8_t key[digestauth::kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
+    DigestSha256 sha;
+    digestauth::hmac16Sha256(sha, key, msg, len, out);
+  }
+};
+
+// The method names are flash text (RAM is tight, DigestAuth.h): digestLogin
+// copies the one it needs into a small buffer, because the hash reads RAM.
+static digestauth::PStr methodName(HTTPMethod m) {
+  switch (m) {
+    case HTTP_POST:    return DIGESTAUTH_P("POST");
+    case HTTP_PUT:     return DIGESTAUTH_P("PUT");
+    case HTTP_DELETE:  return DIGESTAUTH_P("DELETE");
+    case HTTP_HEAD:    return DIGESTAUTH_P("HEAD");
+    case HTTP_PATCH:   return DIGESTAUTH_P("PATCH");
+    case HTTP_OPTIONS: return DIGESTAUTH_P("OPTIONS");
+    default:           return DIGESTAUTH_P("GET");
+  }
+}
+
+// The stack is tight, so each step below is a sibling that returns
+// before the next one starts, and none holds a String or a big buffer
+// while a deeper call runs. The deepest chain from requireAuth() (frames from
+// -fstack-usage, added up along the direct calls of the linked image) stays
+// under 1,000 B.
+
+// -1: the request has no Digest header (the library's check decides). Else the
+// digestauth::Result of checking it. The Authorization String is read here, in a
+// frame that is gone before the check's hashes start.
+static int __attribute__((noinline)) digestLogin() {
+  const String& auth = server.header(F("Authorization"));
+  if (!digestauth::isDigestScheme(auth.c_str(), auth.length())) return -1;
+  // 8 bytes: the longest name, OPTIONS, and its NUL
+  char method[8];
+  digestauth::copyP(method, sizeof method, methodName(server.method()));
+  return digestauth::check(
+      DigestCrypto(), reinterpret_cast<const uint8_t*>(g_digestKey), millis(), auth.c_str(), auth.length(),
+      method, server.uri().c_str(), S->auth.user.c_str(), S->auth.pass.c_str(), AUTH_REALM);
+}
+
+// The library's own check (Basic login).
+static bool __attribute__((noinline)) basicLogin() {
+  return server.authenticate(S->auth.user.c_str(), S->auth.pass.c_str());
+}
+
+// Is this request logged in? Sends nothing, so the two upload callbacks can ask
+// it too. `stale` (may be null) is set when the password was right but the
+// nonce is expired or from another boot: the 401 then says stale=true and the
+// browser asks again without showing the password box.
+static bool loginValid(bool* stale) {
+  if (stale) *stale = false;
+  int r = digestLogin();
+  if (r >= 0) {
+    if (stale) *stale = (r == digestauth::Stale);
+    return r == digestauth::Ok;
+  }
+  return basicLogin();
+}
+
+// Adds the WWW-Authenticate header. Its own frame (the text buffer), which is
+// gone before the 401 is sent, so the buffer never sits under the send.
+static void __attribute__((noinline)) addChallengeHeader(const char* nonce, bool stale) {
+  char value[104];
+  // "Digest realm=\"" 14 + realm + "\", qop=\"auth\", nonce=\"" 22 + nonce 40 + "\", stale=true" 13 + NUL
+  static_assert(sizeof(AUTH_REALM) + 89 <= sizeof value, "the challenge text must fit: there is no fallback");
+  if (digestauth::challenge(value, sizeof value, AUTH_REALM, nonce, stale)) server.sendHeader(F("WWW-Authenticate"), value);
+}
+
+// The 401 that asks for a login. Not inlined into requireAuth: its nonce buffer
+// would sit in requireAuth's frame while the login check runs.
+static void __attribute__((noinline)) sendChallenge(bool stale) {
+  char nonce[digestauth::kNonceLen + 1];
+  digestauth::makeNonce(DigestCrypto(), reinterpret_cast<const uint8_t*>(g_digestKey), millis(), nonce);
+  addChallengeHeader(nonce, stale);
+  server.send_P(401, "text/html", PSTR("Authentication required"));
+}
+
+// Returns true when the request may proceed; on false it has already answered.
+static bool requireAuth() {
+  if (!guardRequest()) return false;
+  if (!S->auth.pass.length()) return true;   // a stored password is the lock
+  bool stale = false;
+  if (loginValid(&stale)) return true;
+  sendChallenge(stale);
+  return false;
+}
+
+
+// ---------------------------------------------------------------------------
+static void sendJson(JsonDocument& doc, int code = 200) {
+  // On a low heap the document can drop members, or the String can stop
+  // growing part way. Either would reach the page as a 200 with incomplete
+  // settings, so refuse it and let the page show the error instead.
+  String out;
+  size_t expected = measureJson(doc);
+  if (doc.overflowed() || !out.reserve(expected) ||
+      serializeJson(doc, out) != expected || out.length() != expected) {
+    server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+    return;
+  }
+  server.send(code, "application/json", out);
+}
+
+// The settings page. The browser may keep a copy, but must ask every time
+// whether it is still current ("no-cache" + ETag). When the page has not
+// changed since that copy, the answer is a short "304 Not Modified" instead
+// of about 23 KB, which saves time and memory while the panel starts up.
+static void handleRoot() {
+  if (!requireAuth()) return;
+  server.sendHeader("Cache-Control", "no-cache");
+  server.sendHeader("ETag", WEBUI_HTML_GZ_ETAG);
+  if (server.header("If-None-Match") == WEBUI_HTML_GZ_ETAG) {
+    server.send(304);
+    return;
+  }
+  server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui.h is generated)
+  server.send_P(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
+}
+
+static void handleGetConfig() {
+  if (!requireAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  JsonDocument doc;
+  JsonObject root = doc.to<JsonObject>();
+  settingsToJson(*S, root, /*includeSecrets=*/false);
+  // Which chip this build runs on (the UI warns about per-chip limitations).
+  root["chip"] = "esp8266";
+  sendJson(doc);
+}
+
+// The client of the status reply, for smalltv::ChunkedSink (JsonStream.h): the
+// pieces go straight to it, with a pause after each write (CONTRIBUTING: a
+// loop over input-sized data yields). sendContent() does the same bytes but
+// does not say when a write came up short, so a client that stopped reading
+// was never noticed and every piece waited for the send timeout.
+struct StatusClient {
+  size_t write(const uint8_t* data, size_t count) {
+    const size_t taken = server.client().write(data, count);
+    yield();
+    return taken;
+  }
+  // stop() would only queue a FIN and leave the unsent data on the heap for
+  // minutes; abort() frees the connection at once (ESP8266 core 3.1.2).
+  void abandon() {
+    server.client().abort();
+  }
+};
+// 128 bytes that no client takes for this long: the client is gone (the wait
+// restarts each time some bytes are taken). The core's 5 s per write held up
+// every other request that long.
+constexpr uint32_t StatusSendTimeoutMs = 1500;
+
+// GET /api/status. The reply is written in 128-byte pieces as the values are
+// read, never built whole (StatusJson.h): its length is not known before the
+// last value, and uptime and heap change meanwhile, so it goes out chunked.
+// 3.2.1 built a document and a String of it; six requests at once then left
+// the ESP8266 with a 648-byte largest block, and a diag build crashed.
+// The TLS gate keys (TlsGate.h); a sibling for the same reason as statusFetch.
+__attribute__((noinline)) static void statusTls(smalltv::PieceWriter<128>& out) {
+  const TlsGateStats& g = tlsGateStats();
+  smalltv::writeStatusTls(out, g.free, g.block, g.skipped);
+}
+// The heap readings (lows since boot; heap and block at the last install's
+// validation); a sibling for the same reason as statusFetch. Reads only.
+__attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& out) {
+  uint16_t heap, blk;
+  platformLows(heap, blk);
+  smalltv::writeStatusLows(out, heap, blk);
+}
+static void handleStatus() {
+  if (!requireAuth()) return;
+  const String ssid = netSSID(), ip = netIP();
+  const String clockText = clockTimeStr();
+  smalltv::StatusData d;
+  d.fw = FW_NAME;
+  d.version = FW_VERSION_FULL;
+  d.variant = FW_VARIANT;   // which release image this is
+  d.repo = REPO_URL;
+  d.mode = (netMode() == NET_AP) ? "ap" : "sta";
+  d.connected = netConnected();
+  d.ssid = ssid.c_str();
+  d.ip = ip.c_str();
+  d.rssi = netRSSI();
+  d.wifiFail = netFailReason();
+  d.heap = ESP.getFreeHeap();
+  d.maxblk = platformMaxFreeBlock();     // largest contiguous block (TLS handshake needs one)
+  d.contstk = platformFreeContStack();   // primary stack headroom (ESP8266)
+  d.uptime = millis() / 1000;
+  d.reset = appResetReason();
+  d.synced = clockSynced();
+  d.time = clockText.c_str();
+  d.tz = S->clock.tz.c_str();
+  d.night = clockNightActive();          // dimming now
+  d.nightHeld = clockNightHeld();        // in the window but waiting for a fresh NTP sync
+  d.clockFresh = clockTrusted();         // last NTP sync within the trust window
+  char sunText[24] = "";
+  if (!clockSunText(*S, sunText, sizeof(sunText))) sunText[0] = 0;
+  d.sun = sunText;                       // today's sunrise-sunset; left out when empty
+  d.bl = appBacklightSteps();            // backlight level now, 0..255
+
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  server.client().setTimeout(StatusSendTimeoutMs);
+  StatusClient client;
+  // An HTTP/1.0 client gets no chunked reply from the web server, so the
+  // pieces go out unframed there (JsonStream.h, ChunkedSink).
+  smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
+  smalltv::PieceWriter<128> out(sink);
+  smalltv::writeStatusHead(out, d);
+  PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
+  if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
+  statusTls(out);
+  smalltv::statusout::member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
+  smalltv::statusout::member(out, PSTR(",\"miniDisplayReady\":"), gfxDev()!=nullptr);
+  smalltv::statusout::member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+  smalltv::statusout::member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
+  smalltv::statusout::member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
+  smalltv::statusout::member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
+  smalltv::statusout::member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+  // Power schedule. A build without it (USP_MINI_POWER 0) sends none of
+  // these fields, and the web page then hides the Power settings.
+  if(USP_MINI_POWER) {
+    smalltv::statusout::member(out, PSTR(",\"miniPowerEnabled\":"), uspmini::miniClient.powerEnabled());
+    smalltv::statusout::member(out, PSTR(",\"miniPowerAllocated\":"), uspmini::miniClient.powerAllocated());
+    smalltv::statusout::member(out, PSTR(",\"miniPowerState\":"), unsigned(uspmini::miniClient.powerState()));
+    smalltv::statusout::member(out, PSTR(",\"miniPowerError\":"), uspmini::miniClient.powerError());
+    smalltv::statusout::member(out, PSTR(",\"miniPowerBodyBytes\":"), uspmini::miniClient.powerBodyBytes());
+    // Last schedule request: HTTP code, TLS error, handshake and total time.
+    const auto powerDiag=uspmini::miniClient.powerDiag();
+    smalltv::statusout::member(out, PSTR(",\"miniPowerHttp\":"), powerDiag.status);
+    smalltv::statusout::member(out, PSTR(",\"miniPowerTls\":"), powerDiag.tls);
+    smalltv::statusout::member(out, PSTR(",\"miniPowerHandshakeMs\":"), powerDiag.handshakeMs);
+    smalltv::statusout::member(out, PSTR(",\"miniPowerElapsedMs\":"), powerDiag.elapsedMs);
+  }
+  smalltv::statusout::member(out, PSTR(",\"miniAlertRegion\":"), uspmini::miniClient.regionalMode()?"NEPTUN regional":"Kyiv city");
+  smalltv::statusout::member(out, PSTR(",\"miniAlertRegionId\":"), uspmini::miniClient.alertRegion());
+  smalltv::statusout::member(out, PSTR(",\"miniAlertSource\":"), uspmini::miniClient.regionalMode()?"NEPTUN experimental":"Kyiv Digital");
+  smalltv::statusout::member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(uspmini::miniClient.regionalDisplay()));
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
+  smalltv::statusout::member(out, PSTR(",\"miniAlert\":"), uspmini::alertName(uspmini::miniClient.alert()));
+  smalltv::statusout::member(out, PSTR(",\"miniAlertThreatMask\":"), uspmini::miniClient.threats());
+  smalltv::statusout::member(out, PSTR(",\"miniAlertType\":"), uspmini::miniClient.alert()==uspmini::Alert::Clear?"none":uspmini::threatName(uspmini::miniClient.threats()));
+#if USP_MINI_TARGETS
+  // NEPTUN target list (regional alerts): last error, "" after a good read.
+  smalltv::statusout::member(out, PSTR(",\"miniAlertTargetsError\":"), uspmini::miniClient.targetsError());
+#endif
+  smalltv::statusout::member(out, PSTR(",\"miniAlertError\":"), uspmini::miniClient.alertError());
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherFresh\":"), uspmini::miniClient.weatherFresh());
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherError\":"), uspmini::miniClient.weatherError());
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherSeen\":"), uspmini::miniClient.weatherSeen());
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherAgeSec\":"), uspmini::miniClient.weatherAgeSec());
+#if USP_MINI_SHELLY
+  // Shelly voltage (voltage screen): state, phases read and the last error.
+  static const char* const kShellyViews[]={"off","unknown","reported","stale"};
+  const auto& shelly=uspmini::miniClient.shelly();
+  smalltv::statusout::member(out, PSTR(",\"miniShelly\":"), kShellyViews[unsigned(uspmini::miniClient.shellyView())&3]);
+  smalltv::statusout::member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count?shelly.volts[S->clock.miniShellyType==0?S->clock.miniShellyPhase%3:0]:0.0f);
+  smalltv::statusout::member(out, PSTR(",\"miniShellyError\":"), uspmini::miniClient.shellyError());
+#endif
+  const auto& alertDiag=uspmini::miniClient.alertDiag();
+  smalltv::statusout::member(out, PSTR(",\"miniAlertStatus\":"), alertDiag.status);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertTls\":"), alertDiag.tls);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertBodyResult\":"), alertDiag.bodyResult);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertBodyBytes\":"), alertDiag.bodyBytes);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertRx\":"), alertDiag.rx);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertElapsedMs\":"), alertDiag.elapsedMs);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertHandshakeMs\":"), alertDiag.handshakeMs);
+  const auto& weatherDiag=uspmini::miniClient.weatherDiag();
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherStatus\":"), weatherDiag.status);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherTls\":"), weatherDiag.tls);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherBodyResult\":"), weatherDiag.bodyResult);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherBodyBytes\":"), weatherDiag.bodyBytes);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherRx\":"), weatherDiag.rx);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherElapsedMs\":"), weatherDiag.elapsedMs);
+  smalltv::statusout::member(out, PSTR(",\"miniWeatherHandshakeMs\":"), weatherDiag.handshakeMs);
+  smalltv::statusout::member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipRealSize());
+  smalltv::statusout::member(out, PSTR(",\"flashConfiguredBytes\":"), ESP.getFlashChipSize());
+  smalltv::statusout::member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
+  statusReadings(out);
+  smalltv::writeStatusEnd(out);
+  // A piece the client did not take ended the reply and gave the connection
+  // up; otherwise the web server writes the last chunk (a chunked reply only:
+  // an HTTP/1.0 reply just ends when the connection closes).
+  if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
+  // The lows a crash records are not reset here: they cover the time since
+  // boot or since the last crash clear, however often the status is read.
+}
+
+// Fingerprint of everything network-identity related: the WiFi list and the
+// hostname. Changing any of it needs a reboot, because the connection and the
+// mDNS registration are established once at boot.
+
+// A settings body that could not be parsed. Running out of heap is reported
+// as that: on the ESP8266 it is the usual cause, and "bad json" sent people
+// looking for a syntax error that was not there.
+static void sendParseError(DeserializationError err) {
+  if (err == DeserializationError::NoMemory)
+    server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"not enough memory\"}"));
+  else
+    server.send(400, "application/json", String("{\"ok\":false,\"error\":\"bad json (") + err.c_str() + ")\"}");
+}
+
+static bool validMiniPlace(const JsonDocument& doc) {
+  const auto ap=doc["apPass"];
+  if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
+     (ap.isUnbound()&&!uspmini::apCredentialUsable(*S))){
+    server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"AP password must be empty or 8-63 bytes"})"));
+    appInvalidate();return false;
+  }
+  auto clock = doc["clock"].as<JsonObjectConst>();
+  if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>())) {
+    server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
+    appInvalidate();return false;
+  }
+  if(!clock["miniForecastDays"].isUnbound()) {
+    const auto days=clock["miniForecastDays"];
+    if(!days.is<int>() || !uspmini::validForecastDays(days.as<int>())) {
+      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
+      appInvalidate();
+      return false;
+    }
+  }
+  if(!clock["miniAlertRegion"].isUnbound()) {
+    const auto id=clock["miniAlertRegion"];
+    if(!id.is<int>() || id.as<int>()<0 || id.as<int>()>65535 ||
+       !uspmini::validRegion(uint16_t(id.as<int>()))) {
+      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
+      appInvalidate();
+      return false;
+    }
+  }
+  if (clock["weatherLocation"].isUnbound() ||
+      ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>())) return true;
+  server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
+  appInvalidate();
+  return false;
+}
+
+static bool persistWebSettings(const Settings& settings){
+  return saveSettings(settings);
+}
+static void handlePostConfig() {
+  if (!requireAuth()) return;
+  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return; }
+
+  JsonDocument doc;
+  if (DeserializationError err = deserializeJson(doc, server.arg("plain"))) {
+    sendParseError(err);
+    return;
+  }
+  if (!validMiniPlace(doc)) return;
+
+  bool wifiChanged=false;
+
+  // The request is freed once applied, before saveSettings() builds its own
+  // document: the two together do not fit on the ESP8266.
+  if (!uspmini::checkedSettingsTransaction(*S,
+        [&](Settings& settings) {
+          settingsApplyJson(settings,doc.as<JsonObjectConst>());
+          doc.clear();return uspmini::settingsUsable(settings);
+        },
+        [](const Settings& settings) { return persistWebSettings(settings); },
+        [&](const Settings& before,const Settings& after) {
+          wifiChanged=before.apBlocked!=after.apBlocked||!uspmini::sameNetworkIdentity(before,after);
+        })) {
+    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    return;
+  }
+
+  // Live apply only on a normal Mini boot; safe mode preserves web recovery.
+  const bool liveApplied=appApplyMiniSettings();
+
+  // Fixed response: no second JSON document or response allocation.
+  if(wifiChanged){
+    scheduleReboot(800);
+    server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
+  }else if(!liveApplied){
+    server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));
+  }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
+}
+
+static void handleScan() {
+  if (!requireAuth()) return;
+  int n = WiFi.scanNetworks();
+  JsonDocument doc;
+  JsonArray arr = doc.to<JsonArray>();
+  for (int i = 0; i < n && i < 25; i++) {
+    JsonObject o = arr.add<JsonObject>();
+    o["ssid"] = WiFi.SSID(i);
+    o["rssi"] = WiFi.RSSI(i);
+    o["enc"] = !platformScanIsOpen(i);
+  }
+  WiFi.scanDelete();
+  sendJson(doc);
+}
+
+static void handleReboot() {
+  if (!requireAuth()) return;
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  scheduleReboot(400);
+}
+
+static void handleCrashClear() {
+  if (!requireAuth()) return;
+  platformCrashRecordClear();
+  platformCrashLowsReset();   // a new record starts with new lows
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+}
+
+static void handleFactory() {
+  if (!requireAuth()) return;
+  const bool saved=factoryReset(*S);
+  if(!saved){
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
+    return;
+  }
+  // Block any further request before sending success with cleared auth.
+  scheduleReboot(400);
+  server.send_P(200,"application/json",PSTR("{\"ok\":true}"));
+}
+
+// Full settings backup: stream the persisted config.json verbatim. It includes
+// the WiFi passwords — same trust domain as typing them into this page.
+static void handleExport() {
+  if (!requireAuth()) return;
+  File f = LittleFS.open("/config.json", "r");
+  if (!f) { server.send_P(404, "text/plain", PSTR("no config saved yet")); return; }
+  server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
+  server.streamFile(f, "application/json");
+  f.close();
+}
+
+// Restore a backup: apply everything, persist, reboot (WiFi/hostname may change).
+static void handleImport() {
+  if (!requireAuth()) return;
+  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return; }
+  JsonDocument doc;
+  if (DeserializationError err = deserializeJson(doc, server.arg("plain"))) {
+    sendParseError(err);
+    return;
+  }
+  if (!validMiniPlace(doc)) return;
+  if (!uspmini::checkedSettingsTransaction(*S,
+        [&](Settings& settings) {
+          settingsApplyJson(settings,doc.as<JsonObjectConst>());
+          doc.clear();return uspmini::settingsUsable(settings);
+        },
+        [](const Settings& settings) { return persistWebSettings(settings); },
+        [](const Settings&,const Settings&){})) {
+    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    return;
+  }
+  scheduleReboot(800);
+  server.send_P(200, "application/json", PSTR("{\"ok\":true,\"reboot\":true}"));
+}
+
+// Ordinary Web OTA, protected by the web password.
+// ---- OTA ------------------------------------------------------------------
+// The core's updater asks for one buffer in one piece and gives up if the
+// heap has none (UpdateBuffer.h). A refused start is remembered here, so the
+// final handler can say why instead of "OK" or a generic failure.
+static bool g_updateRefused = false;
+static uint32_t g_refusedFree = 0;
+static uint32_t g_refusedBlock = 0;
+
+// The firmware upload's guard and login, decided once at UPLOAD_FILE_START
+// (see UploadLatch.h) and used by every chunk and by the final handler.
+static UploadLatch g_updateLatch;
+// Set when the request carried a firmware file, so that a POST without one is
+// answered 400 instead of "OK" and a reboot.
+static bool g_updateHadFile = false;
+
+static void handleUpdateDone() {
+  // Taken before the login check, so that a refused request does not leave the
+  // flag set for the next one.
+  bool hadFile = g_updateHadFile;
+  g_updateHadFile = false;
+  // An upload's own check at its start stands for the whole request: its Digest
+  // nonce may have run out while the image streamed in, and that must not make
+  // a finished upload fail. A request with no upload of its own logs in here.
+  if (!g_updateLatch.finish() && !requireAuth()) return;
+  if (!hadFile) {
+    server.sendHeader("Connection", "close");
+    server.send(400, "text/plain", "No firmware file in the request");
+    return;
+  }
+  if (g_updateRefused) {
+    g_updateRefused = false;
+    char msg[200];
+    updatebuf::refusalText(msg, sizeof(msg), g_refusedFree, g_refusedBlock);
+    server.sendHeader("Connection", "close");
+    server.send(500, "text/plain", msg);
+    return;
+  }
+  bool ok = !Update.hasError();
+  server.sendHeader("Connection", "close");
+  server.send(ok ? 200 : 500, "text/plain", ok ? "OK" : platformUpdateError().c_str());
+  if (ok) scheduleReboot(1200);
+}
+
+// The upload callback runs while the body streams in, ahead of
+// handleUpdateDone, so the password has to be checked here too: guarding only
+// the final handler would let an unauthenticated POST write a whole image to
+// flash and merely lose the 200 at the end. The guard and the login are checked
+// once, at UPLOAD_FILE_START, and latched for the request: the headers cannot
+// change while the body streams in, and a Digest nonce that runs out during a
+// long upload must not cut it off.
+static void handleUpdateUpload() {
+  // A body that is not a multipart form has no upload object.
+  if (!server.uploadInProgress()) return;
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    g_updateHadFile = true;
+    g_updateLatch.start(guardAllowed() && (!S->auth.pass.length() || loginValid(nullptr)));
+  }
+  if (!g_updateLatch.allows()) {
+    if (up.status != UPLOAD_FILE_START) Update.end();
+    return;
+  }
+  if (up.status == UPLOAD_FILE_START) {
+    WiFiUDP::stopAll();   // free UDP sockets so the OTA has max contiguous flash/heap
+    g_updateRefused = false;
+    // Read after stopAll(): these are the numbers Update.begin() will see.
+    uint32_t freeNow = ESP.getFreeHeap();
+    uint32_t blockNow = ESP.getMaxFreeBlockSize();
+    if (!updatebuf::uploadCanStart(freeNow, blockNow)) {
+      g_updateRefused = true;
+      g_refusedFree = freeNow;
+      g_refusedBlock = blockNow;
+      return;
+    }
+    uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+    if (!Update.begin(maxSpace)) Update.printError(Serial);
+  }
+  else if (g_updateRefused) {
+    // Refused at the start: nothing was begun, so the chunks, the end and
+    // the abort have nothing to act on.
+  }
+  else if (up.status == UPLOAD_FILE_WRITE) {
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) Update.printError(Serial);
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!Update.end(true)) Update.printError(Serial);
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    Update.end();
+  }
+  // An abort closes the latch (the final handler does not run): nothing stays
+  // open for the next request.
+  if (up.status == UPLOAD_FILE_ABORTED) {
+    g_updateLatch.abort();
+    g_updateHadFile = false;
+  }
+  yield();
+}
+
+// Serves one round of web requests. The firmware-upload latch is closed
+// first so that it never outlives its own request (see dev-025 notes).
+// The name matches the diagnostic build so the main loop stays shared.
+static void handleVerifiedOtaVisit(){
+  g_updateLatch.abort();
+  server.handleClient();
+}
+
+// ---- captive portal -------------------------------------------------------
+static void handleNotFound() {
+  if (netMode() == NET_AP) {
+    // Redirect everything to the config page so the captive portal pops.
+    server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString(), true);
+    server.send(302, "text/plain", "");
+  } else {
+    server.send_P(404, "text/plain", PSTR("Not found"));
+  }
+}
+
+// ---------------------------------------------------------------------------
+void webPortalBegin(Settings& settings) {
+  S = &settings;
+  // The Digest nonce key: fresh at every boot (and at every millis() wrap, in
+  // webPortalLoop), kept in RAM only.
+  drawDigestKey();
+
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/api/config", HTTP_GET, handleGetConfig);
+  server.on("/api/config", HTTP_POST, handlePostConfig);
+  server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/scan", HTTP_GET, handleScan);
+  server.on("/api/reboot", HTTP_POST, handleReboot);
+  server.on("/api/factory", HTTP_POST, handleFactory);
+  server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
+  server.on("/api/export", HTTP_GET, handleExport);
+  server.on("/api/import", HTTP_POST, handleImport);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+
+  // Common captive-portal probe endpoints
+  server.on("/generate_204", handleNotFound);
+  server.on("/gen_204", handleNotFound);
+  server.on("/hotspot-detect.html", handleNotFound);
+  server.on("/connecttest.txt", handleNotFound);
+  server.onNotFound(handleNotFound);
+
+  // Headers the guard reads; the server drops all others.
+  server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match");   // variadic, keeps Authorization
+
+  server.begin();
+}
+
+void webPortalLoop() {
+  // A new Digest key when millis() wraps (49.7 days), before the next request is
+  // served: the nonce's time stamp repeats after a wrap, and with the old key a
+  // header sniffed earlier would open the device again.
+  if (g_wrapWatch.wrapped(millis())) drawDigestKey();
+  // A latch never outlives its request. One request (the upload callbacks and the
+  // final handler) runs inside one handleClient() call, but the core can drop a
+  // request after a finished upload part without ABORTED and without the final
+  // handler (Parsing-impl.h: a read timeout in the next form field returns false,
+  // CLIENT_MUST_STOP). The latch would stay open and let the next POST /update
+  // through without a login. So it is closed before every call.
+  handleVerifiedOtaVisit();
+
+}
+
+bool webPortalRebootDue() {
+  return g_reboot && (int32_t)(millis() - g_rebootAt) >= 0;
+}

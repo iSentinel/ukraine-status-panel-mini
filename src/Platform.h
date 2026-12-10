@@ -1,0 +1,94 @@
+// Platform.h — ESP8266 SDK headers and small helpers around the chip:
+// reset reason, heap figures, time sync and the crash record.
+#pragma once
+#include "CrashRecord.h"
+#include <Arduino.h>
+#include <time.h>
+
+// ================================= ESP8266 =================================
+#include <ESP8266WiFi.h>
+#include <WiFiClientSecure.h>
+#include <ESP8266HTTPClient.h>
+#include <ESP8266WebServer.h>
+#include <ESP8266mDNS.h>
+#include <WiFiUdp.h>
+extern "C" {
+#include <user_interface.h>   // struct rst_info + REASON_* (reset cause / crash PC)
+}
+
+using WebServerClass = ESP8266WebServer;
+// On the ESP8266, BearSSL::WiFiClientSecure derives from WiFiClient, so WiFiClient
+// is the base that can hold either a plain or a TLS client.
+using NetClient      = WiFiClient;
+
+static inline void platformSetHostname(const char* h) { WiFi.hostname(h); }
+static inline void platformTimeBegin(const char* tz, const char* s1, const char* s2) {
+  configTime(tz, s1, s2);     // ESP8266 core: TZ-string overload, sets TZ + starts SNTP
+}
+static inline void platformMdnsUpdate() { MDNS.update(); }
+static inline bool platformScanIsOpen(int i) { return WiFi.encryptionType(i) == ENC_TYPE_NONE; }
+static inline String platformUpdateError() { return Update.getErrorString(); }
+static inline uint32_t platformChipId() { return ESP.getChipId(); }
+
+// Reset / crash info from the ESP8266 boot ROM (Xtensa exception PC + fault addr).
+struct PlatformReset { String reason; bool wasCrash; char epc[16]; char addr[16]; };
+static inline PlatformReset platformResetInfo() {
+  PlatformReset r; r.wasCrash = false; r.epc[0] = 0; r.addr[0] = 0;
+  r.reason = ESP.getResetReason();
+  struct rst_info* ri = ESP.getResetInfoPtr();
+  if (ri && ri->reason == REASON_EXCEPTION_RST) {
+    r.wasCrash = true;
+    snprintf(r.epc,  sizeof(r.epc),  "0x%08x", (unsigned)ri->epc1);
+    snprintf(r.addr, sizeof(r.addr), "0x%08x", (unsigned)ri->excvaddr);
+  }
+  return r;
+}
+
+using TlsSession = BearSSL::Session;
+
+// Diagnostics for the TLS memory squeeze (largest contiguous heap block the
+// handshake must find, and the separate primary "cont" stack headroom).
+static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxFreeBlockSize(); }
+static inline uint32_t platformFreeContStack() { return ESP.getFreeContStack(); }
+
+// ---- common: wall-clock time (SNTP) ---------------------------------------
+// True once SNTP has set the clock (epoch past 2021-01-01). Until then the
+// caller must treat time as unknown (night mode stays off = fail-safe on).
+static inline bool platformTimeValid() { return time(nullptr) > 1609459200; }
+
+// Register a callback fired on every successful SNTP sync (the "NTP was just
+// reachable and set the clock" signal used to trust the clock for night mode).
+// Defined per core in Platform.cpp. Call once, after platformTimeBegin.
+void platformOnTimeSync(void (*cb)());
+
+// ---- common: record of the last crash --------------------------------------
+// What the previous abnormal reset (exception, watchdog, abort() or stack
+// overflow) left behind. On the ESP8266 it lives in RTC user memory, so it
+// survives a normal restart, and also a power-on reset as long as the RTC
+// contents are still valid (a brief dip in power). It is kept until
+// platformCrashRecordClear() or until power is really lost; no flash is
+// written.
+// The fields are described at CrashSnapshot (CrashRecord.h).
+typedef CrashSnapshot PlatformCrashRecord;
+// Call once at boot, before anything can reset the chip again. On the ESP8266
+// it also starts the 100 ms sampler of the heap lows.
+void platformCrashRecordBegin();
+// Start the lows over: at boot and on POST /api/crash/clear, never on a status
+// read.
+void platformCrashLowsReset();
+// The lows so far, as the sampler holds them (the same values a crash would
+// store): lowest free heap and lowest largest block since boot or the last
+// clear. 0xFFFF each when there is no sample yet. Changes nothing.
+void platformLows(uint16_t& heap, uint16_t& blk);
+bool platformCrashRecordGet(PlatformCrashRecord& out);
+void platformCrashRecordClear();
+
+// ---- quick restart counter (RTC memory, survives a restart) ---------------
+// platformQuickBootCount() adds this boot and returns how many boots in a row
+// ended before platformQuickBootClear() was called (the panel calls it after
+// it has run for a while). Only restarts by the panel itself count: a crash,
+// a watchdog or a software restart. Switching the power on (also after a
+// short power dip) starts again from 0, so flickering mains cannot trigger
+// the rescue mode.
+uint8_t platformQuickBootCount();
+void platformQuickBootClear();

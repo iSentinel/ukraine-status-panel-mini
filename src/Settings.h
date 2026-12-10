@@ -1,0 +1,143 @@
+// Settings.h — persisted configuration (LittleFS /config.json)
+//
+// Device and network fields live at the top level of config.json; the clock,
+// weather, alert and power settings are in "clock", the panel colours in
+// "display" and the web password in "auth".
+#pragma once
+#include <Arduino.h>
+#include <ArduinoJson.h>
+#include "config.h"
+
+// One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
+// joins the strongest visible one at boot (hidden SSIDs are tried last).
+struct WifiCred {
+  String ssid;
+  String pass;
+};
+
+// ---- Clock / night mode slice (device-wide) --------------------------------
+struct ClockSettings {
+  String   tz;            // IANA display name, e.g. "Europe/Rome" (UI round-trip)
+  String   tzPosix;       // POSIX TZ rule the device feeds SNTP
+  String   lang;          // screen language: "uk", "ru" or "en"
+  bool     nightEnabled;  // dim/blank on a nightly schedule
+  uint16_t nightStartMin; // minutes since local midnight (0..1439)
+  uint16_t nightEndMin;
+  uint8_t  nightLevel;    // 0..100, 0 = backlight off
+  // Location (0,0 = not set), used by the weather and the sun schedule.
+  float    lat, lon;
+  uint8_t weatherCity;  // 255 selects a custom forecast location.
+  uint32_t weatherId;
+  char weatherName[65];
+  static bool validWeatherLocation(JsonObjectConst location);
+  uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
+  uint16_t miniRotateSec;
+  bool miniAlertPriority;
+  bool miniAlertsOn;      // false: no alert fetch, no alert line or colour (e.g. abroad)
+  uint8_t miniOffAbroad;  // what the web page switched off for a place abroad:
+                          // bit 1 alerts, bit 2 power screen (so it can switch them back on)
+  uint16_t miniAlertRegion;
+  uint8_t miniTimeFormat,miniDateFormat;
+  bool miniAlertDuration;
+  bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
+  uint8_t miniForecastDays;
+  char miniPowerOperator[41],miniPowerGroup[13];
+  static bool validPowerLocation(JsonObjectConst loc);
+  // Shelly meter for the voltage screen (MiniShelly.h). An empty host
+  // switches the screen off.
+  char miniShellyHost[16];   // IPv4 address, e.g. "192.168.1.50"
+  uint8_t miniShellyType;    // uspmini::ShellyType
+  uint8_t miniShellyPhase;   // 0..2 = A..C (Pro 3EM only)
+  bool shellyFromJson(JsonObjectConst o);
+  // Second clock on the clock screen. An empty clock2Posix turns it off.
+  char clock2Tz[41];      // IANA name, e.g. "Asia/Shanghai" (only for the web page)
+  char clock2Posix[49];   // POSIX TZ rule used to compute the time, e.g. "CST-8"
+  char clock2Label[37];   // city name shown on the screen, UTF-8, e.g. "ПЕКІН"
+  bool clock2FromJson(JsonObjectConst o);
+  // Brightness that follows sunrise and sunset (see SunTimes.h)
+  bool     sunEnabled;
+  uint8_t  sunLow;        // 0..100 %, brightness at night (0 = off)
+  uint8_t  sunRise;       // sunrise fade, 0..120 minutes
+  uint8_t  sunSet;        // sunset fade, 0..120 minutes
+  uint8_t  sunOverlap;    // with night mode: 0 night first, 1 sun first, 2 darker
+
+  bool setDefaults();
+  void toJson(JsonObject o) const;
+  bool fromJson(JsonObjectConst o);
+};
+
+// ---- Web UI password slice (device-wide) -----------------------------------
+// Off by default: the settings page is open on the LAN, as it always was.
+// A stored password is what locks it: every page and every API endpoint is then
+// behind HTTP digest auth, with the exceptions listed in WebPortal.cpp. There is
+// no separate on/off switch. Like the other secrets here, the password reaches
+// the config file and the settings export, never the web API.
+struct AuthSettings {
+  String user;
+  String pass;
+
+  bool setDefaults();
+  void toJson(JsonObject o, bool includeSecrets) const;
+  bool fromJson(JsonObjectConst o);
+};
+
+// ---- Panel colour slice (device-wide) --------------------------------------
+// Same firmware, different panels: the SmallTV variants and even units of one
+// variant render the same RGB565 value differently, and a few have red and blue
+// swapped in the controller. These settings correct that per device.
+struct DisplaySettings {
+  uint8_t colorOrder;   // COLOR_ORDER_AUTO / _RGB / _BGR (auto = board default)
+  bool    invert;       // flip the panel's inversion bit (washed-out / negative panels)
+  uint8_t rGain;        // per-channel gain in percent, 50..150, 100 = untouched
+  uint8_t gGain;
+  uint8_t bGain;
+
+  void setDefaults();
+  void toJson(JsonObject o) const;
+  void fromJson(JsonObjectConst o);
+};
+
+// ---- Physical button slice (device-wide) -----------------------------------
+// Only acted on where BTN_PIN exists, but the fields persist everywhere so a
+// config export/import round-trips across boards. sensitivity is the touch press
+// threshold as a percent of the idle baseline; shortAction/longAction are BTN_ACT_*.
+// ---- Top-level settings ----------------------------------------------------
+struct Settings {
+  // --- WiFi station networks (the device joins one of these) ---
+  WifiCred wifi[MAX_WIFI_NETS];
+  uint8_t  wifiCount;
+
+  // --- Access point (config / fallback hotspot) ---
+  String apSsid;
+  String apPass;        // empty => open network
+  bool integrityFailed=false; // unverified persisted configuration
+  bool apBlocked=false; // volatile policy state, never serialized as a credential
+  String hostname;      // mDNS name => http://<hostname>.local
+
+  uint8_t mode;         // always MODE_MINI, kept for older settings files
+
+  // --- Display ---
+  uint8_t  brightness;        // 0..100 %
+  bool     autoBrightness;    // use LDR on A0
+  bool     backlightInverted; // active-low backlight
+  uint8_t  rotation;          // 0..3 screen orientation
+
+  // --- Feature slices ---
+  ClockSettings   clock;
+  DisplaySettings display;   // panel colour correction
+  AuthSettings    auth;      // optional web UI password
+
+  void setDefaults();
+};
+
+// Persistence
+bool settingsBegin();                       // mount LittleFS
+bool settingsMounted();                     // last settingsBegin result, not media health
+bool loadSettings(Settings& s);             // false => defaults applied
+bool saveSettings(const Settings& s);
+bool factoryReset(Settings& s);             // commit defaults; false on failure
+
+// JSON <-> struct. `includeSecrets=false` masks passwords for the web API.
+void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets);
+bool settingsValidApPassword(JsonVariantConst value);
+void settingsApplyJson(Settings& s, JsonObjectConst root); // partial update allowed

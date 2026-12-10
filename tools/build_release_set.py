@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Build every release image of USP Mini and collect them in one folder.
+
+The release set (always built together):
+    usp-mini-<version>.bin          main build: no Shelly, with alert target
+                                    kinds, weather and the power schedule
+    usp-mini-<version>-shelly.bin   with the Shelly voltage screen
+    usp-mini-<version>-nopower.bin  alerts and weather, no power schedule
+    smalltv-mod-loader-v3.17.0.bin  the loader for the first install
+                                    (only with --loader)
+
+Each image is checked with tools/verify_usp_mini_image.py. The folder also
+gets a SHA256SUMS file. Nothing is uploaded or flashed.
+
+Examples:
+    python tools/build_release_set.py
+    python tools/build_release_set.py --loader ~/Downloads/loader.bin
+    python tools/build_release_set.py --skip-build --out dist
+"""
+import argparse
+import hashlib
+import re
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+from loguru import logger
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from verify_usp_mini_image import verify  # noqa: E402
+
+# PlatformIO environment -> file name suffix in the release ("" = main).
+IMAGES = {
+    "usp_mini_release_noshelly": "",
+    "usp_mini_release": "-shelly",
+    "usp_mini_release_nopower": "-nopower",
+}
+LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
+# SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
+LOADER_SHA256 = (
+    "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923")
+
+
+def parse_args():
+    """Read the command line options.
+
+    Returns:
+        argparse.Namespace: the options chosen by the user.
+    """
+    parser = argparse.ArgumentParser(
+        description="Build, check and collect all USP Mini release images.")
+    parser.add_argument("--out", type=Path, default=ROOT / "dist",
+                        help="folder for the release files (default: dist)")
+    parser.add_argument("--loader", type=Path,
+                        help="loader file to add after its SHA-256 check")
+    parser.add_argument("--skip-build", action="store_true",
+                        help="use the images already in .pio/build")
+    return parser.parse_args()
+
+
+def firmware_version():
+    """Read FW_VERSION from src/config.h, for example "0.4.0"."""
+    text = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
+    match = re.search(r'#define\s+FW_VERSION\s+"([^"]+)"', text)
+    if not match:
+        sys.exit("FW_VERSION not found in src/config.h")
+    return match.group(1)
+
+
+def sha256_of(path):
+    """Return the SHA-256 of a file as a hex string."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build(env):
+    """Build one PlatformIO environment; stop the script if it fails."""
+    logger.info("Building {}", env)
+    result = subprocess.run(["pio", "run", "-e", env], cwd=ROOT)
+    if result.returncode != 0:
+        sys.exit(f"build failed: {env}")
+
+
+def collect_image(env, suffix, version, out):
+    """Check one built image and copy it into the release folder.
+
+    Returns:
+        Path: the copied file.
+    """
+    image = ROOT / ".pio" / "build" / env / "firmware.bin"
+    if not image.is_file():
+        sys.exit(f"image not found: {image}")
+    try:
+        report = verify(image.read_bytes(), None)
+    except (ValueError, OSError, struct.error) as exc:
+        sys.exit(f"image check failed for {env}: {exc}")
+    target = out / f"usp-mini-{version}{suffix}.bin"
+    shutil.copyfile(image, target)
+    logger.info("{}: {} bytes, crc {}, check {}", target.name,
+                report["bytes"], report["crc"], report["status"])
+    return target
+
+
+def collect_loader(loader, out):
+    """Copy the loader after checking that it is the official file.
+
+    Returns:
+        Path: the copied file.
+    """
+    digest = sha256_of(loader)
+    if digest != LOADER_SHA256:
+        sys.exit(f"loader SHA-256 {digest} is not the official v3.17.0 file")
+    target = out / LOADER_NAME
+    shutil.copyfile(loader, target)
+    logger.info("{}: official file, SHA-256 checked", LOADER_NAME)
+    return target
+
+
+def write_sums(files, out):
+    """Write SHA256SUMS for the release files (sha256sum -c can read it)."""
+    lines = [f"{sha256_of(path)}  {path.name}\n" for path in files]
+    (out / "SHA256SUMS").write_text("".join(lines), encoding="utf-8")
+    logger.info("SHA256SUMS written for {} files", len(files))
+
+
+def main():
+    """Build all images, check them and fill the release folder."""
+    args = parse_args()
+    version = firmware_version()
+    args.out.mkdir(parents=True, exist_ok=True)
+    files = []
+    for env, suffix in IMAGES.items():
+        if not args.skip_build:
+            build(env)
+        files.append(collect_image(env, suffix, version, args.out))
+    if args.loader:
+        files.append(collect_loader(args.loader, args.out))
+    else:
+        logger.warning("No --loader given: the loader is not in the set")
+    write_sums(files, args.out)
+    logger.success("Release set {} is in {}", version, args.out)
+
+
+if __name__ == "__main__":
+    main()

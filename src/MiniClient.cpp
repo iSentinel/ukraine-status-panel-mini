@@ -1,0 +1,759 @@
+// Release build: the schedule summary is parsed while it streams in.
+#include "StreamingSummary.h"
+#include "MiniClient.h"
+#include "config.h"
+#include "MiniTrust.h"
+#include "MiniPollPolicy.h"
+#include "MiniHttpBody.h"
+#include "MiniRegionalFraming.h"
+#include "MiniRegionalTargets.h"
+#include "MiniCities.h"
+#include "Clock.h"
+#include "Net.h"
+#include "TlsGate.h"
+#include "Platform.h"
+#include "MiniCurrentStack.h"
+#include "MiniPowerBudget.h"
+#include "MiniPowerSpan.h"
+#include <ESP8266HTTPClient.h>
+#include <WiFiClientSecureBearSSL.h>
+#include <memory>
+#include <new>
+#include <string.h>
+
+namespace uspmini {
+namespace {
+constexpr size_t kBodyMax = 2048;
+constexpr uint32_t kHandshakeMs = 20000;
+constexpr uint32_t kHttpMs = 6000;
+constexpr uint32_t kNetworkGapMs = 2000;
+constexpr uint32_t kWeatherFreshMs = 2700000;
+constexpr char kAlertUrl[] = "https://kyiv.digital/open-api/air-alert/state";
+constexpr char kRegionalUrl[] = "https://neptun.in.ua/api/v1/alerts";
+constexpr char kPowerBase[] = "https://svitlopulse.andrewboyko.name/api/v1";
+constexpr uint32_t kPowerStackGate=1800;
+constexpr uint32_t kPowerHeapGate=24576;
+// After a watchdog or crash restart the first schedule request waits this
+// long, so a failing request cannot keep the panel in a restart loop.
+constexpr uint32_t kPowerFaultHoldMs=900000;
+
+/** Return true when the last restart came from a watchdog or a crash. */
+bool restartedAfterFault() {
+  const rst_info* info=ESP.getResetInfoPtr();
+  return info&&(info->reason==REASON_WDT_RST||
+                info->reason==REASON_EXCEPTION_RST||
+                info->reason==REASON_SOFT_WDT_RST);
+}
+constexpr size_t kRegionalMax=65535;
+#if USP_MINI_TARGETS
+// NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
+// It is a "nice to have": it never delays an alert check, never runs when
+// memory is short, and is asked at most every 90 seconds.
+constexpr char kTargetsUrl[]="https://neptun.in.ua/api/v1/threats";
+constexpr uint16_t kTargetsRx=4096;          // fixed: never grows like alertRx_
+constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
+constexpr uint32_t kTargetsRetryMs=180000;   // after a failed request
+constexpr uint32_t kTargetsFreshMs=300000;   // older kinds are no longer shown
+constexpr uint32_t kTargetsBudgetMs=7000;    // whole request, hard limit
+constexpr uint32_t kTargetsHttpMs=4000;      // waiting for one answer
+constexpr uint32_t kTargetsWorstMs=7500;     // budget plus closing the link
+constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
+#endif  // USP_MINI_TARGETS
+#if USP_MINI_SHELLY
+// Shelly in the home network (plain HTTP, MiniShelly.h).
+constexpr uint16_t kShellyTimeoutMs=1500;    // a Shelly answers in well under that
+constexpr uint32_t kShellyPollMs=15000;
+constexpr uint32_t kShellyRetryMs=60000;     // after two failed requests in a row
+constexpr uint32_t kShellyIdleMs=300000;     // after 3 failures in a row
+constexpr uint32_t kShellyFreshMs=60000;     // older than this: "old data"
+constexpr size_t kShellyBodyMax=2048;
+// Longest a Shelly request can take when the meter hangs (connect, headers
+// and body each wait up to kShellyTimeoutMs), with some spare time.
+constexpr uint32_t kShellyWorstMs=5000;
+#endif  // USP_MINI_SHELLY
+/**
+ * Saved TLS session of one server, used to skip the full handshake next time.
+ *
+ * The server decides how long it accepts a saved session; when it no longer
+ * does, the handshake simply runs in full and saves a new session. The saved
+ * session is dropped only after a failed request, so a broken session is
+ * never offered twice.
+ */
+struct SessionCache {
+  BearSSL::Session session;
+  bool initialized=false;
+  /** Return the saved session, or a new empty one after clear(). */
+  BearSSL::Session* get() {
+    if (!initialized) {
+      session=BearSSL::Session{};
+      initialized=true;
+    }
+    return &session;
+  }
+  /** Forget the saved session (called after a failed request). */
+  void clear() { initialized=false; }
+};
+SessionCache alertSession, weatherSession;
+// HTTPClient clones WiFiClient. Preserve the derived type and share timing
+// state with the original client. The state outlives HTTPClient and its clone.
+struct DeadlineState {
+  uint32_t start=millis();
+  uint32_t budget=kHandshakeMs;
+  uint32_t handshakeMs=0;
+  uint32_t httpBudget=kHttpMs;
+};
+class DeadlineClient final : public BearSSL::WiFiClientSecure {
+ public:
+  explicit DeadlineClient(DeadlineState& state) : state_(state) {}
+  std::unique_ptr<WiFiClient> clone() const override {
+    return std::unique_ptr<WiFiClient>(new DeadlineClient(*this));
+  }
+  bool expired() const { return uint32_t(millis()-state_.start)>=state_.budget; }
+  uint32_t handshakeMs() const { return state_.handshakeMs; }
+  using WiFiClientSecure::connect;
+  int connect(const char* host,uint16_t port) override {
+    if (expired()) return 0;
+    setTimeout(state_.budget);
+    const uint32_t started=millis();
+    const int ok=WiFiClientSecure::connect(host,port);
+    state_.handshakeMs=millis()-started;
+    if (!ok || expired()) return 0;
+    state_.start=millis();
+    state_.budget=state_.httpBudget;
+    setTimeout(state_.httpBudget);
+    return ok;
+  }
+  int available() override { return expired()?0:WiFiClientSecure::available(); }
+  uint8_t connected() override { return expired()?0:WiFiClientSecure::connected(); }
+  int read() override { return expired()?-1:WiFiClientSecure::read(); }
+  int read(uint8_t* p,size_t n) override {
+    return expired()?-1:WiFiClientSecure::read(p,n);
+  }
+  int peek() override { return expired()?-1:WiFiClientSecure::peek(); }
+  size_t peekAvailable() override {
+    return expired()?0:WiFiClientSecure::peekAvailable();
+  }
+  size_t write(uint8_t c) override { return write(&c,1); }
+  size_t write(const uint8_t* p,size_t n) override {
+    return expired()?0:WiFiClientSecure::write(p,n);
+  }
+ private:
+  DeadlineState& state_;
+};
+
+// Use the original client's shared TLS context to read bounded body bytes.
+// This avoids HTTPClient's sendSize/peek-buffer transfer path.
+class BodyReader {
+ public:
+  explicit BodyReader(DeadlineClient& client) : client_(client) {}
+  int next() {
+    while (!client_.expired()) {
+      if (client_.available()>0) return client_.read();
+      if (!client_.connected()) return -1;
+      delay(1);
+    }
+    return -1;
+  }
+ private:
+  DeadlineClient& client_;
+};
+
+constexpr size_t kSummaryMax=StreamingSummary::kCap;
+
+/**
+ * Read the whole schedule summary from the network and check it.
+ *
+ * Every byte goes through a small streaming JSON checker, so the full
+ * summary never has to be held in memory at once.
+ *
+ * @param framed  reader that removes HTTP chunk markers.
+ * @param out     receives the summary revision and time when valid.
+ * @return true only for a complete, well-formed and recent summary.
+ */
+template<class Reader> bool readSummary(Reader& framed,PowerSummary& out) {
+  std::unique_ptr<StreamingSummary> parser(new(std::nothrow) StreamingSummary);
+  if(!parser)return false;
+  for(int c=framed.next();c>=0;c=framed.next()){
+    const char byte=char(c);
+    if(!parser->feed(&byte,1))return false;
+  }
+  // Clock was checked before the request; the parser also checks freshness.
+  return parser->finish(int64_t(time(nullptr)),out)&&out.real;
+}
+
+/**
+ * Read a streamed body with `Parser` (RegionalParser or TargetScanner)
+ * without storing it, and note the result in `diag`.
+ *
+ * @return true only for a complete, valid body that came before the deadline.
+ */
+template<template<class> class Parser,class Out>
+bool streamBody(BodyReader& reader,int expected,bool chunked,uint32_t limit,
+                uint16_t selected,Out& out,DeadlineClient& client,
+                FetchDiag& diag,bool& recordTooLarge) {
+  using Framed=FramedReader<BodyReader>;
+  Framed framed(reader,expected,chunked,limit);
+  // The parser lives on the heap: the loop stack is small.
+  std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
+  const bool complete=parser && parser->parse(selected,out) &&
+      framed.complete() && !client.expired();
+  const uint32_t bytes=framed.bytes();
+  diag.bodyBytes=uint16_t(bytes>0xFFFF?0xFFFF:bytes);
+  diag.bodyResult=complete?int(bytes):-1;
+  diag.tls=client.getLastSSLError();
+  recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+  return complete;
+}
+
+bool fetchBody(const char* url, const char* trust, uint16_t rx,
+               std::unique_ptr<char[]>* body,size_t& size,const char*& error,int& status,
+               bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
+               RegionalFrame* regional=nullptr,uint16_t selected=31,bool power=false,
+               PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr) {
+  status=0;
+  recordTooLarge=false;
+  if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
+  // Trust objects use heap too: construct after an initial conservative gate.
+  if (!tlsHeapReady(rx+4096, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) { error="TLS heap"; return false; }
+  BearSSL::X509List roots(trust);
+  if (roots.getCount()==0 || !tlsHeapReady(rx+2048, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) {
+    error="trust or TLS heap"; return false;
+  }
+  DeadlineState deadline;
+  if(power){deadline.budget=kPowerHandshakeMs;deadline.httpBudget=kPowerHttpMs;}
+#if USP_MINI_TARGETS
+  if(targets){deadline.budget=kTargetsBudgetMs;deadline.httpBudget=kTargetsHttpMs;}
+#endif
+  DeadlineClient client(deadline);
+  client.setTrustAnchors(&roots);
+  client.setSession(session.get());
+  client.setX509Time(time(nullptr));
+  client.setBufferSizes(rx,512);
+  client.setTimeout(deadline.budget);
+  HTTPClient http;
+  http.setTimeout(deadline.httpBudget);
+  http.useHTTP10(false);
+  http.setReuse(false);
+  http.setUserAgent("USP-Mini/" FW_VERSION);
+  if (!http.begin(client,url)) { error="HTTP begin"; return false; }
+  const char* headers[]={"Age","Transfer-Encoding","Content-Encoding"};
+  http.collectHeaders(headers,3);
+  http.addHeader("Accept","application/json");
+  http.addHeader("Cache-Control","no-cache");
+  status=http.GET();
+  diag.status=status;
+  diag.handshakeMs=client.handshakeMs();
+  diag.tls=client.getLastSSLError();
+  if (status!=HTTP_CODE_OK || client.expired()) {
+    recordTooLarge=status<0 && diag.tls==BR_ERR_TOO_LARGE;
+    error=status==429?"rate limited":status==403?"access denied":
+          client.expired()?"request deadline":status<0?"HTTP transport":"HTTP status";
+    return false;
+  }
+  const String age=http.header("Age");
+  size_t limit=regional?kRegionalMax:summary?kSummaryMax:kBodyMax;
+  if(targets)limit=kTargetsMaxBytes;
+  if ((http.hasHeader("Age") && !ageAcceptable(age.c_str(),15)) ||
+      http.getSize()>int(limit)) {
+    error="stale or oversized"; return false;
+  }
+  const int expected=http.getSize();
+  const String transfer=http.header("Transfer-Encoding");
+  const String encoding=http.header("Content-Encoding");
+  const bool chunked=transfer.equalsIgnoreCase("chunked");
+  if ((!encoding.isEmpty() && !encoding.equalsIgnoreCase("identity")) ||
+      (!transfer.isEmpty() && !chunked) ||
+      (chunked ? expected>=0 : expected<=0)) {
+    error="unsupported body framing"; return false;
+  }
+  BodyReader reader(client);
+  if(summary) {
+    // The summary (about 2.3 KB) is larger than the normal body buffer, so
+    // it is checked byte by byte and never stored as a whole.
+    FramedReader<BodyReader> framed(reader,expected,chunked,kSummaryMax);
+    const bool complete=readSummary(framed,*summary)&&framed.complete()&&
+        !client.expired();
+    diag.bodyBytes=uint16_t(framed.bytes());
+    diag.bodyResult=complete?int(framed.bytes()):-1;
+    diag.tls=client.getLastSSLError();
+    recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+    http.end();
+    if(!complete){error="summary incomplete or invalid";return false;}
+    size=framed.bytes();
+    return true;
+  }
+  if(regional) {
+    const bool complete=streamBody<RegionalParser>(reader,expected,chunked,
+        kRegionalMax,selected,*regional,client,diag,recordTooLarge);
+    http.end();
+    if(!complete){error="regional body incomplete or invalid";return false;}
+    size=size_t(diag.bodyResult);
+    return true;
+  }
+#if USP_MINI_TARGETS
+  if(targets) {
+    const bool complete=streamBody<TargetScanner>(reader,expected,chunked,
+        kTargetsMaxBytes,selected,*targets,client,diag,recordTooLarge);
+    http.end();
+    if(!complete){error="target list incomplete or invalid";return false;}
+    size=size_t(diag.bodyResult);
+    return true;
+  }
+#endif  // USP_MINI_TARGETS
+  const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
+  if(!body||!capacity){error="body framing";return false;}
+  body->reset(new(std::nothrow) char[capacity+1]);
+  if(!*body){error="body allocation";return false;}
+  const int bytes=readHttpBody(reader,expected,chunked,body->get(),capacity);
+  diag.bodyResult=bytes;
+  diag.bodyBytes=bytes>0?uint16_t(bytes):0;
+  diag.tls=client.getLastSSLError();
+  recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+  const bool complete=bytes>0 && !client.expired();
+  http.end();
+  if (!complete) { error="body incomplete"; return false; }
+  size=static_cast<size_t>(bytes);
+  (*body)[size]=0;
+  return true;
+}
+
+#if USP_MINI_SHELLY
+/**
+ * Ask the Shelly for its status over plain HTTP and read the voltages.
+ *
+ * Only the voltage fields are kept from the answer (a JSON filter), so the
+ * parse needs a few hundred bytes. The short timeout keeps a switched-off
+ * Shelly from holding the panel.
+ */
+bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
+                 const char*& error) {
+  WiFiClient client;
+  client.setTimeout(kShellyTimeoutMs);
+  HTTPClient http;
+  http.setTimeout(kShellyTimeoutMs);
+  http.setReuse(false);
+  http.useHTTP10(true);   // a plain body, never chunked
+  if(!http.begin(client,url)){error="HTTP begin";return false;}
+  const int status=http.GET();
+  if(status!=HTTP_CODE_OK){
+    error=status==401?"Shelly asks for a password":status<0?"Shelly not reachable":"HTTP status";
+    http.end();return false;
+  }
+  if(http.getSize()>int(kShellyBodyMax)){error="answer too large";http.end();return false;}
+  JsonDocument filter,doc;
+  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
+  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
+  const auto result=deserializeJson(doc,http.getStream(),DeserializationOption::Filter(filter));
+  http.end();
+  if(result){error="invalid JSON";return false;}
+  for(uint8_t i=0;i<phases;++i){
+    const auto v=doc[shellyField(type,i)];
+    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error="no voltage in the answer";return false;}
+    out.volts[i]=v.as<float>();
+  }
+  out.count=phases;
+  error="";
+  return true;
+}
+#endif  // USP_MINI_SHELLY
+
+// TLS objects are destroyed before allocating the JSON parser's storage.
+bool fetch(const char* url,const char* trust,uint16_t rx,JsonDocument& result,
+           const char*& error,int& status,bool& recordTooLarge, FetchDiag& diag, SessionCache& session) {
+  status=0;
+  recordTooLarge=false;
+  diag=FetchDiag{};
+  diag.rx=rx;
+  const uint32_t start=millis();
+  std::unique_ptr<char[]> body;
+  size_t size=0;
+  const bool ok=fetchBody(url,trust,rx,&body,size,error,status,recordTooLarge,diag,session);
+  diag.elapsedMs=millis()-start;
+  if (!ok) { session.clear(); return false; }
+  if (deserializeJson(result,body.get(),size)) {
+    error="invalid JSON"; return false;
+  }
+  error="";
+  return true;
+}
+}  // namespace
+
+struct PowerRuntime {
+  PowerSnapshot snapshot;
+  PowerSummary summary;
+  PowerPoll poll;
+  SessionCache session;
+  FetchDiag diag;
+  char op[41]{},group[13]{};
+  uint16_t rx=4096;
+};
+MiniClient miniClient;
+
+const char* alertName(Alert state) {
+  switch (state) {
+    case Alert::Clear: return "clear";
+    case Alert::Active: return "active";
+    case Alert::StaleActive: return "stale-active";
+    default: return "unknown";
+  }
+}
+
+void MiniClient::setAlertRegion(uint16_t region) {
+  if(region==alertRegion() || !regional_.select(region))return;
+  resetAlerts("region changed");
+}
+void MiniClient::setAlertsEnabled(bool enabled) {
+  // When alerts come back on, an old alert from before must not flash on
+  // the screen, so everything known about alerts is forgotten.
+  if(enabled && !alertsEnabled_) {
+    regional_.clear();
+    resetAlerts("alerts switched on");
+  }
+  alertsEnabled_=enabled;
+}
+void MiniClient::resetAlerts(const char* reason) {
+  alerts_=AlertState{};
+  alertTried_=false;
+  alertRx_=4096;
+  alertSession.clear();
+  alertDiag_=FetchDiag{};
+  alertError_=reason;
+#if USP_MINI_TARGETS
+  forgetTargets();
+#endif
+}
+RegionalDisplay MiniClient::regionalDisplay() const {
+  return regional_.state(millis(),netConnected() && clockSynced());
+}
+uint8_t MiniClient::threats() const {
+  if(!alertsEnabled_)return 0;
+  if(!regionalMode())return alerts_.threats();
+#if USP_MINI_TARGETS
+  // Kinds of targets inside the region, while its alert is reported and
+  // the target list is recent. 0: the cause is not known.
+  const bool recent=targetsKnown_&&uint32_t(millis()-targetsGood_)<kTargetsFreshMs;
+  if(recent&&regionalDisplay()==RegionalDisplay::ReportedActive)return targets_;
+#endif
+  return 0;
+}
+Alert MiniClient::alert() const {
+  // Alerts switched off (for example abroad): nothing alert-based may reach
+  // the screen, the brightness or the power schedule.
+  if(!alertsEnabled_)return Alert::Clear;
+  if(regionalMode()) {
+    const auto state=regionalDisplay();
+    if(state==RegionalDisplay::Clear)return Alert::Clear;
+    if(state==RegionalDisplay::ReportedWarning || state==RegionalDisplay::ReportedActive)
+      return Alert::Active;
+    if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
+      return Alert::StaleActive;
+    return Alert::Unknown;
+  }
+  return alerts_.state(millis(),netConnected() && clockSynced());
+}
+bool MiniClient::weatherFresh() const {
+  if (weatherSeen_ && uint32_t(millis()-weatherGood_)>=kWeatherFreshMs)
+    weatherExpired_=true;
+  return weatherSeen_ && !weatherExpired_;
+}
+
+void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days) {
+  if(!validForecastDays(days))return;
+  if (latitude_!=lat || longitude_!=lon || locationId_!=id || forecastDays_!=days) {
+    forecastDays_=days;
+    latitude_=lat;
+    longitude_=lon;
+    locationId_=id;
+    weatherSeen_=false;
+    weatherExpired_=false;
+    weatherTried_=false;
+    weatherError_="city changed";
+    weatherDiag_=FetchDiag{};
+    ++revision_;
+  }
+}
+
+void MiniClient::setPower(bool enabled,const char* op,const char* group) {
+  // A build without the schedule (USP_MINI_POWER 0) keeps it switched off.
+  enabled=USP_MINI_POWER&&enabled&&safeId(op,false)&&safeId(group,true);
+  if(!enabled){
+    if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;++powerRevision_;}
+    powerEnabled_=false;powerAllocationTried_=false;powerError_="disabled";return;
+  }
+  if(powerRuntime_&&!strcmp(op,powerRuntime_->op)&&!strcmp(group,powerRuntime_->group))return;
+  if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;powerAllocationTried_=false;++powerRevision_;}
+  powerEnabled_=true;
+  const uint32_t now=millis();
+  if(powerAllocationTried_&&uint32_t(now-powerAllocationAt_)<60000)return;
+  powerAllocationTried_=true;powerAllocationAt_=now;
+  if(ESP.getFreeHeap()>=kPowerHeapGate+sizeof(PowerRuntime)&&
+     ESP.getMaxFreeBlockSize()>=8192)powerRuntime_=new(std::nothrow) PowerRuntime;
+  if(!powerRuntime_){powerError_="Power allocation gate";return;}
+  strcpy(powerRuntime_->op,op);strcpy(powerRuntime_->group,group);
+  powerRuntime_->poll.reset(now);
+  powerError_="not checked";++powerRevision_;
+}
+#if USP_MINI_SHELLY
+void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase) {
+  if(!enabled||!validShellyHost(host)||type>=kShellyTypeCount||phase>2)host="";
+  const ShellyType t=ShellyType(type<kShellyTypeCount?type:0);
+  if(!strcmp(host,shellyHost_)&&t==shellyType_&&phase==shellyPhase_)return;
+  // Another meter: what the old one said no longer applies.
+  strlcpy(shellyHost_,host,sizeof(shellyHost_));
+  shellyType_=t;shellyPhase_=phase;
+  shelly_=ShellyStatus{};
+  shellyFails_=0;shellyDelay_=0;shellyAt_=millis();
+  shellyError_=host[0]?"not checked":"disabled";
+  ++shellyRevision_;
+}
+ShellyView MiniClient::shellyView() const {
+  if(!shellyHost_[0])return ShellyView::Off;
+  if(!shelly_.count)return ShellyView::Unknown;
+  const bool fresh=uint32_t(millis()-shelly_.goodAt)<kShellyFreshMs;
+  return fresh&&netConnected()?ShellyView::Reported:ShellyView::Stale;
+}
+// One reading. Repeated failures slow the requests down (1 minute after the
+// second, 5 minutes after three in a row), so an unplugged Shelly costs
+// almost nothing.
+void MiniClient::serviceShelly() {
+  char url[64];
+  ShellyStatus reading;
+  bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
+  if(!ok)shellyError_="Shelly address";
+  else ok=fetchShelly(url,shellyType_,reading,shellyError_);
+  if(ok){
+    reading.goodAt=millis();
+    shelly_=reading;
+    shellyFails_=0;
+    ++shellyRevision_;
+  } else if(shellyFails_<255)++shellyFails_;
+  // No network gap after a Shelly request: it is short and in the home
+  // network, so the alert, weather and power requests are not held back.
+  shellyAt_=millis();
+  // One failure is retried at the normal pace, so a single lost answer does
+  // not show "no answer" on the screen.
+  if(ok||shellyFails_==1)shellyDelay_=kShellyPollMs;
+  else shellyDelay_=shellyFails_>=3?kShellyIdleMs:kShellyRetryMs;
+}
+#endif  // USP_MINI_SHELLY
+const PowerSnapshot* MiniClient::power() const {
+  return powerRuntime_?&powerRuntime_->snapshot:nullptr;
+}
+uint16_t MiniClient::powerBodyBytes() const {
+  return powerRuntime_?powerRuntime_->diag.bodyBytes:0;
+}
+FetchDiag MiniClient::powerDiag() const {
+  return powerRuntime_?powerRuntime_->diag:FetchDiag{};
+}
+PowerViewState MiniClient::powerState() const {
+  if(!powerRuntime_||!clockTrusted())return PowerViewState::Unknown;
+  return powerView(powerRuntime_->snapshot,int64_t(time(nullptr)),netConnected());
+}
+void MiniClient::servicePower(uint32_t now) {
+  if(!powerRuntime_)return;
+  auto& p=*powerRuntime_;
+  // The schedule has the lowest priority: it is fetched only with a trusted
+  // clock and enough stack and heap left.
+  if(!clockTrusted()||currentStack()<kPowerStackGate||
+     ESP.getFreeHeap()<kPowerHeapGate||ESP.getMaxFreeBlockSize()<8192) {
+    powerError_="resource or clock gate";return;
+  }
+  // Alerts come first: while an alert is on, the schedule is fetched only
+  // when the panel has no current one (for example after a restart during
+  // the alert). The caller already makes sure the request ends before the
+  // next alert check.
+  const Alert current=alert();
+  if((current==Alert::Active||current==Alert::StaleActive)&&
+     powerState()==PowerViewState::Reported){
+    powerError_="paused during alert";return;
+  }
+  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs){
+    powerError_="paused after fault restart";return;
+  }
+  const auto request=p.poll.next(now,true,true,false);
+  if(request==PowerRequest::None)return;
+  const bool summary=request==PowerRequest::Summary;
+  std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
+  std::unique_ptr<char[]> body;
+  size_t size=0;int status=0;bool recordTooLarge=false,valid=false;
+  p.diag=FetchDiag{};p.diag.rx=p.rx;
+  const uint32_t started=millis();
+  if(!url)powerError_="allocation";
+  else {
+    if(summary)snprintf(url.get(),160,"%s/summary",kPowerBase);
+    else snprintf(url.get(),160,"%s/groups/%s/%s",kPowerBase,p.op,p.group);
+    PowerSummary streamed;
+    const bool received=fetchBody(url.get(),kWeatherRoots,p.rx,
+        summary?nullptr:&body,size,powerError_,status,recordTooLarge,p.diag,
+        p.session,nullptr,31,true,summary?&streamed:nullptr);
+    // TLS context has been destroyed before JSON allocation.
+    if(received&&currentStack()>=kPowerStackGate&&ESP.getFreeHeap()>=12000&&
+       ESP.getMaxFreeBlockSize()>=6144) {
+      const int64_t epoch=time(nullptr);
+      // The summary was already checked while it was streamed in.
+      if(summary){p.summary=streamed;valid=true;}
+      else {
+        const bool parsed=spanGroup(body.get(),size,p.op,p.group,epoch,
+            p.summary,p.snapshot);
+        valid=parsed&&p.snapshot.matchingSummary&&p.snapshot.fresh;
+        ++powerRevision_;
+        // Say exactly which check failed, for /api/status.
+        powerError_=valid?"":!parsed?"invalid group data":
+            !p.snapshot.matchingSummary?"snapshot mismatch":"stale group data";
+      }
+      if(summary)powerError_="";
+    } else if(received)powerError_="parser resource gate";
+    if(!received)p.session.clear();
+  }
+  if(!valid){
+    // A failed transaction must not keep a reported schedule looking current.
+    if(p.snapshot.fresh){p.snapshot.fresh=false;++powerRevision_;}
+    p.session.clear();
+  }
+  p.diag.elapsedMs=millis()-started;
+  p.rx=nextRx(p.rx,recordTooLarge);
+  p.poll.finish(request,millis(),valid,status);
+  networkDone_=millis();networkTried_=true;
+}
+
+#if USP_MINI_SHELLY
+// True when a Shelly request, even a hung one, ends before the next alert
+// check is due.
+bool MiniClient::shellyFits(uint32_t now) const {
+  if(!alertsEnabled_)return true;
+  const uint32_t elapsed=now-alertAt_;
+  return elapsed<alertDelay_ && alertDelay_-elapsed>=kShellyWorstMs;
+}
+#endif  // USP_MINI_SHELLY
+
+#if USP_MINI_TARGETS
+void MiniClient::forgetTargets() {
+  targets_=0;
+  targetsKnown_=targetsTried_=false;
+  targetsError_="not checked";
+}
+// True when the target list should be read now: during a reported regional
+// alert, not more often than planned, only when the request surely ends
+// before the next alert check, and only with enough free memory.
+bool MiniClient::targetsDue(uint32_t now) {
+  if(!alertsEnabled_||!regionalMode()||
+     regionalDisplay()!=RegionalDisplay::ReportedActive) {
+    if(targetsTried_)forgetTargets();   // the next alert starts afresh
+    return false;
+  }
+  if(targetsTried_&&uint32_t(now-targetsAt_)<targetsDelay_)return false;
+  const uint32_t elapsed=now-alertAt_;
+  if(elapsed>=alertDelay_||alertDelay_-elapsed<kTargetsWorstMs)return false;
+  return ESP.getMaxFreeBlockSize()>=kTargetsMinBlock;   // checked last: slow
+}
+// Read the target list once and keep the kinds found in the region.
+void MiniClient::serviceTargets() {
+  targetsTried_=true;
+  RegionalTargets found;
+  FetchDiag diag;
+  diag.rx=kTargetsRx;
+  size_t size=0;
+  int status=0;
+  bool tooLarge=false;
+  const bool ok=fetchBody(kTargetsUrl,kAlertRoots,kTargetsRx,nullptr,size,
+      targetsError_,status,tooLarge,diag,alertSession,nullptr,alertRegion(),
+      false,nullptr,&found);
+  if(ok) {
+    targets_=found.bits;
+    targetsKnown_=true;
+    targetsGood_=millis();
+    targetsError_="";
+  } else if(diag.tls!=0 && !tooLarge) {
+    alertSession.clear();   // only a TLS fault spoils the shared saved session
+  }
+  targetsAt_=networkDone_=millis();
+  networkTried_=true;
+  targetsDelay_=ok?kTargetsPollMs:kTargetsRetryMs;
+}
+#endif  // USP_MINI_TARGETS
+
+void MiniClient::service() {
+  uint32_t now=millis();
+  if (!netConnected() || !clockSynced()) return;
+  if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
+  if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
+    alertTried_=true;
+    JsonDocument doc;
+    bool active=false, recordTooLarge=false;
+    int status=0;
+    if(regionalMode()) {
+      RegionalFrame frame;
+      size_t size=0;
+      alertDiag_=FetchDiag{};
+      alertDiag_.rx=alertRx_;
+      const uint32_t started=millis();
+      const bool ok=fetchBody(kRegionalUrl,kAlertRoots,alertRx_,nullptr,size,
+          alertError_,status,recordTooLarge,alertDiag_,alertSession,&frame,alertRegion());
+      alertDiag_.elapsedMs=millis()-started;
+      if(ok) {
+        if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
+        else alertError_="regional conflicting frame";
+      } else alertSession.clear();
+      alertRx_=nextRx(alertRx_,recordTooLarge);
+      alertAt_=networkDone_=millis();
+      networkTried_=true;
+      alertDelay_=retryDelay(status,true,!alertError_[0]);
+      return;
+    }
+    const bool ok=fetch(kAlertUrl,kAlertRoots,alertRx_,doc,alertError_,status,
+                        recordTooLarge,alertDiag_,alertSession);
+    alertRx_=nextRx(alertRx_,recordTooLarge);
+    if (ok) {
+      uint8_t threats=0;
+      if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
+        alerts_.accept(active,millis(),threats);
+      } else alertError_="invalid alert";
+    }
+    alertAt_=networkDone_=millis();
+    networkTried_=true;
+    alertDelay_=retryDelay(status,true,!alertError_[0]);
+    return;  // no simultaneous TLS clients
+  }
+#if USP_MINI_TARGETS
+  if (targetsDue(now)) { serviceTargets(); return; }
+#endif
+  if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_)) {
+    weatherTried_=true;
+    JsonDocument doc;
+    bool recordTooLarge=false;
+    int status=0;
+    std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
+    if (!url || !weatherUrl(latitude_,longitude_,url.get(),320,forecastDays_)) {
+      weatherError_="weather URL";
+    } else if (fetch(url.get(),kWeatherRoots,weatherRx_,doc,weatherError_,status,
+                     recordTooLarge,weatherDiag_,weatherSession)) {
+      if (parseWeather(doc.as<JsonVariantConst>(),weather_,forecastDays_)) {
+        weatherSeen_=true;
+        weatherExpired_=false;
+        weatherGood_=millis();
+        ++revision_;
+      } else weatherError_="invalid weather";
+    }
+    weatherRx_=nextRx(weatherRx_,recordTooLarge);
+    weatherAt_=networkDone_=millis();
+    networkTried_=true;
+    weatherDelay_=retryDelay(status,false,!weatherError_[0]);
+    return;
+  }
+#if USP_MINI_SHELLY
+  // The Shelly is in the home network and answers fast (plain HTTP). It is
+  // asked only when the next alert check is more than kShellyWorstMs away,
+  // so even a hung meter never makes an alert check late.
+  if (shellyHost_[0] && uint32_t(now-shellyAt_)>=shellyDelay_ && shellyFits(now)) {
+    serviceShelly();
+    return;
+  }
+#endif  // USP_MINI_SHELLY
+  // A TLS connect can run past its deadline, so a schedule request starts
+  // only when it fits before the next alert (and weather) check.
+  const bool alertClear=!alertsEnabled_||powerWindow(now,alertAt_,alertDelay_);
+  const bool weatherClear=!weatherEnabled_||powerWindow(now,weatherAt_,weatherDelay_);
+  if(alertClear&&weatherClear)
+    servicePower(now);
+}
+}

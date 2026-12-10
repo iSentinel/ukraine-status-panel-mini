@@ -1,0 +1,64 @@
+#pragma once
+#include "Settings.h"
+#include "MiniClient.h"
+#include "MiniCities.h"
+#include "MiniRotation.h"
+#include "MiniClockDisplay.h"
+
+/**
+ * The panel screens: clock, weather, power schedule and the alert screen.
+ *
+ * service() is called from the main loop. It downloads data when due
+ * (MiniClient) and redraws only the parts of the screen that changed.
+ */
+class MiniMode {
+ public:
+  /** Fetch data when due and update the screen. */
+  void service(const Settings&);
+  /** Settings changed: redraw the whole screen on the next service(). */
+  void invalidate(const Settings&) { drawn_=false; }
+  bool alertAttention() const;
+  uspmini::Page page() const { return lastPage_; }
+  uint32_t durationSeconds() const { return duration_.seconds(); }
+  struct View;   // what one screen update shows (defined in MiniMode.cpp)
+ private:
+  // One screen update, in steps: read the state, decide if everything has
+  // to be drawn again, draw what changed, keep the values for next time.
+  void render(const Settings&,uspmini::Language);
+  View read(const Settings&,uspmini::Language);
+  void noteAlertEnd(View&);
+  bool needsRepaint(const View&) const;
+  void drawFull(const View&);
+  void drawTimeParts(const View&,bool repaint);
+  void drawPowerParts(const View&,bool repaint);
+  void drawCommonParts(const View&,bool repaint);
+  void remember(const View&);
+  uspmini::Rotation rotation_;
+  uspmini::AlertDuration duration_;
+  uint32_t lastDuration_=UINT32_MAX;
+  uint32_t lastPanelIP_=0;
+  uint8_t lastTimeFormat_=255,lastDateFormat_=255;
+  bool lastShowDuration_=false;
+  bool lastAlertFrame_=false;
+  bool drawn_=false;
+  uspmini::Language lastLang_=uspmini::Language::En;
+  uint8_t lastCity_=255;
+  int lastDate_=-2;
+  int lastSecond_=-2;
+  uspmini::Page lastPage_=uspmini::Page::Time;
+  uspmini::Alert lastAlert_=uspmini::Alert::Unknown;
+  uint8_t lastThreats_=0;
+  uint16_t lastRegion_=0;
+  uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
+  bool lastWeather_=false;
+  uint32_t lastRevision_=0,lastPowerRevision_=0;
+  int lastPowerMinute_=-1;
+  uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
+  uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
+  uint32_t lastShellyRevision_=0;
+  uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
+  bool alertEnded_=false;       // a Kyiv alert ended since start-up
+  uint32_t alertEndedAt_=0;     // millis() when it ended
+  int lastAgoKey_=-1;           // footer "last alert" text last drawn
+};
+extern MiniMode g_miniMode;

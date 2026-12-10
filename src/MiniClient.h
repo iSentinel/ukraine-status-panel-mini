@@ -1,0 +1,126 @@
+#pragma once
+#include "MiniAlertState.h"
+#include "MiniData.h"
+#include "MiniRegionalState.h"
+#include "MiniRegionalTargets.h"
+#include "MiniPowerView.h"
+#include "MiniPowerPoll.h"
+#include "MiniPowerBudget.h"
+#include "MiniShelly.h"
+
+namespace uspmini {
+struct PowerRuntime;
+struct FetchDiag {
+  int status = 0;
+  int tls = 0;
+  int bodyResult = 0;
+  uint16_t bodyBytes = 0;
+  uint16_t rx = 0;
+  uint32_t elapsedMs = 0;
+  uint32_t handshakeMs = 0;
+};
+class MiniClient {
+ public:
+  void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
+  /** Turn weather downloads on or off (off while the weather screen is hidden). */
+  void setWeatherEnabled(bool enabled) { weatherEnabled_=enabled; }
+  void setAlertsEnabled(bool enabled);   // false: alerts are not fetched or shown
+  void service();
+  void setPower(bool enabled,const char* op,const char* group);
+  bool powerEnabled() const { return powerEnabled_; }
+  PowerViewState powerState() const;
+  const PowerSnapshot* power() const;
+  const char* powerError() const { return powerError_; }
+  uint16_t powerBodyBytes() const;
+  // Details of the last power schedule request, for /api/status.
+  FetchDiag powerDiag() const;
+  bool powerAllocated() const { return powerRuntime_!=nullptr; }
+  uint32_t powerRevision() const { return powerRevision_; }
+  void setAlertRegion(uint16_t region);
+  uint16_t alertRegion() const { return regional_.region(); }
+  bool regionalMode() const { return alertRegion()!=31; }
+  RegionalDisplay regionalDisplay() const;
+  Alert alert() const;
+  /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
+   *  USP_MINI_TARGETS) kinds of targets inside the region; 0 when unknown. */
+  uint8_t threats() const;
+  bool weatherFresh() const;
+  const Weather& weather() const { return weather_; }
+  const char* alertError() const { return alertError_; }
+  const char* weatherError() const { return weatherError_; }
+  uint32_t revision() const { return revision_; }
+  const FetchDiag& alertDiag() const { return alertDiag_; }
+  const FetchDiag& weatherDiag() const { return weatherDiag_; }
+  bool weatherSeen() const { return weatherSeen_; }
+#if USP_MINI_SHELLY
+  /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
+  void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
+  const ShellyStatus& shelly() const { return shelly_; }
+  ShellyView shellyView() const;
+  uint32_t shellyRevision() const { return shellyRevision_; }
+  const char* shellyError() const { return shellyError_; }
+#else
+  // Built without Shelly support: nothing is asked and nothing is shown.
+  void setShelly(bool,const char*,uint8_t,uint8_t) {}
+  ShellyView shellyView() const { return ShellyView::Off; }
+  uint32_t shellyRevision() const { return 0; }
+#endif
+#if USP_MINI_TARGETS
+  const char* targetsError() const { return targetsError_; }
+#endif
+  uint32_t weatherAgeSec() const { return weatherSeen_ ? (millis()-weatherGood_)/1000 : 0; }
+ private:
+  void resetAlerts(const char* reason);   // forget all alert data and fetch again
+#if USP_MINI_SHELLY
+  void serviceShelly();
+  bool shellyFits(uint32_t now) const;
+#endif
+  void servicePower(uint32_t now);
+#if USP_MINI_TARGETS
+  void forgetTargets();
+  bool targetsDue(uint32_t now);
+  void serviceTargets();
+#endif
+  PowerRuntime* powerRuntime_=nullptr;
+  bool powerEnabled_=false;
+  bool powerAllocationTried_=false;
+  uint32_t powerAllocationAt_=0,powerRevision_=0;
+  const char* powerError_="disabled";
+  AlertState alerts_;
+  RegionalState regional_;
+  Weather weather_;
+  bool weatherSeen_ = false;
+  float latitude_=91, longitude_=181;
+  uint32_t locationId_=0;
+  uint8_t forecastDays_=0;
+  mutable bool weatherExpired_=false;
+  bool alertTried_ = false, weatherTried_ = false;
+  bool weatherEnabled_ = true;
+  bool alertsEnabled_ = true;
+  uint16_t alertRx_=4096, weatherRx_=4096;
+  uint32_t networkDone_=0;
+  bool networkTried_=false;
+  FetchDiag alertDiag_, weatherDiag_;
+  uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
+  uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
+  uint32_t revision_ = 0;
+  const char* alertError_ = "not checked";
+  const char* weatherError_ = "not checked";
+#if USP_MINI_TARGETS
+  uint8_t targets_ = 0;                   // ThreatBits of the last good list
+  bool targetsTried_ = false, targetsKnown_ = false;
+  uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
+  const char* targetsError_ = "not checked";
+#endif
+#if USP_MINI_SHELLY
+  char shellyHost_[16] = "";              // "" while switched off
+  ShellyType shellyType_ = ShellyType::ThreePhase;
+  uint8_t shellyPhase_ = 0, shellyFails_ = 0;
+  ShellyStatus shelly_;
+  uint32_t shellyAt_ = 0, shellyDelay_ = 0, shellyRevision_ = 0;
+  const char* shellyError_ = "disabled";
+#endif
+};
+extern MiniClient miniClient;
+const char* alertName(Alert state);
+}

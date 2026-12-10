@@ -1,0 +1,39 @@
+#pragma once
+#include <stdint.h>
+namespace uspmini {
+enum class PowerRequest : uint8_t { None, Summary, Group };
+// Policy only: never start a concurrent HTTPS session. Caller owns network
+// readiness, higher-priority alerts/weather and the actual TLS client.
+class PowerPoll {
+ public:
+  void reset(uint32_t now){
+    at_=now;delay_=0;phase_=PowerRequest::Summary;enabled_=false;running_=false;
+  }
+  PowerRequest next(uint32_t now,bool enabled,bool networkReady,bool higherDue){
+    if(!enabled){reset(now);return PowerRequest::None;}
+    if(!enabled_){reset(now);enabled_=true;}
+    if(running_)return PowerRequest::None;
+    if(phase_==PowerRequest::Group&&uint32_t(now-at_)>=15000){
+      phase_=PowerRequest::Summary;at_=now;delay_=60000;
+    }
+    if(!networkReady||higherDue||uint32_t(now-at_)<delay_)return PowerRequest::None;
+    running_=true;return phase_;
+  }
+  bool finish(PowerRequest request,uint32_t now,bool valid,int http){
+    if(!enabled_||!running_||request!=phase_)return false;
+    running_=false;at_=now;
+    if(valid&&http==200&&request==PowerRequest::Summary){
+      phase_=PowerRequest::Group;delay_=2000;return true;
+    }
+    phase_=PowerRequest::Summary;
+    // After a failure wait 5 minutes (10 when the server asks to slow down),
+    // so a slow or broken server cannot keep the panel busy.
+    delay_=valid&&http==200?900000:(http==403||http==429?600000:300000);
+    return true;
+  }
+ private:
+  uint32_t at_=0,delay_=0;
+  PowerRequest phase_=PowerRequest::Summary;
+  bool enabled_=false,running_=false;
+};
+}

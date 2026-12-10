@@ -1,0 +1,286 @@
+# Ukraine Status Panel Mini 0.4.0
+
+## Changes in 0.4.0
+
+- **Voltage screen (Shelly).** Enter the IP address of a Shelly meter in
+  your home network (Power settings -> Voltage), its model and, for a Pro
+  3EM, the phase. A new "Напруга" screen shows the voltage large, in green
+  (207-253 V), yellow (a little outside) or red (far outside or none),
+  with all three phases below for a Pro 3EM. The panel asks the Shelly
+  about every 20 seconds over plain HTTP in the home network (no internet, no
+  encryption, a few hundred bytes); when the Shelly does not answer it
+  asks less often (every minute, then every 5 minutes). Without an
+  address nothing changes: no screen, no dot, no requests. The Shelly must
+  have no password.
+- **Build without Shelly.** `pio run -e usp_mini_release_noshelly` builds
+  the same firmware without the voltage screen: no Shelly requests, no
+  voltage screen or status fields, and the web page hides the Shelly
+  settings. It keeps a little more memory free. The status shows the
+  variant `esp8266-noshelly`. Shelly settings stay in the config file, so
+  exports and imports work between the two builds.
+  This build also shows what is flying in the region during a regional
+  alert (NEPTUN): about every 90 seconds it reads the NEPTUN target list
+  and writes, for example, "БПЛА" or "РАКЕТИ І БПЛА" instead of "ТРИВОГА".
+  The list is read only when the request surely ends before the next alert
+  check and enough memory is free; otherwise, or with no target in the
+  region, the panel just says "ТРИВОГА". These are tracked targets, not an
+  official cause of the alert.
+- **Build with alerts but without the power schedule.**
+  `pio run -e usp_mini_release_nopower` builds the firmware without Shelly
+  and without the power outage schedule: no schedule requests, no Power
+  screen, and the web page hides the Power settings. The status shows the
+  variant `esp8266-nopower`. Saved power settings stay in the config file.
+- **Release set.** `tools/build_release_set.py` builds all release images
+  (main, Shelly, without power schedule), checks them and writes
+  `SHA256SUMS`; with `--loader` it also adds the checked loader file.
+- **Alert frame (optional).** Alerts -> "Alert colour as a frame": during
+  an alert the screens keep their normal dark background and only a 4 px
+  frame of the alert colour (red, or yellow for drones) runs round the
+  edges. Off by default: the whole background is coloured, as before. The
+  priority alert screen is always fully coloured.
+- **All alert causes are shown.** When a Kyiv alert has both missiles (or
+  ballistic missiles) and drones, the bottom line and the alert screen say
+  both, for example "РАКЕТИ І БПЛА". The colour follows the most dangerous
+  cause. Kyiv Digital keeps every cause of an alert until the all-clear, so
+  the panel no longer seems to "stick" on missiles when drones come later.
+- **Regional alerts say "ТРИВОГА".** For a region (NEPTUN feed) the panel
+  now writes "ТРИВОГА" instead of "Є ПОВІДОМЛЕННЯ". This feed has no
+  cause, so no cause is shown.
+- **Power plan readable during an alert.** On a red, yellow or purple
+  alert background the plan bands sit on a dark card, so their colours stay
+  easy to see. Without an alert the page looks as before.
+- **Power plan loads during an alert when missing.** Before, no schedule
+  was requested during an alert at all, so after a restart in the middle
+  of an alert the Power screen said "no data" until the all-clear. Now,
+  during an alert, the panel loads the schedule only when it has no
+  current one (none yet, or older than 45 minutes), and only when the
+  request ends before the next alert check. With a current schedule
+  nothing changes.
+- **Settings page in your language.** The language picked under System ->
+  Language (moved there from Clock) now also switches the settings page: Ukrainian,
+  Russian or English, right away and without saving. The translation runs
+  in the browser only, so the panel's memory and speed do not change; the
+  firmware file grows by about 14 KB. A text without a translation stays
+  in English.
+- **Settings tabs rearranged.** Status, Wi-Fi, Place, Screens,
+  Brightness, Alerts, Power, System. Place holds the city search and the
+  time zone; Screens holds the screen rotation, clock formats, second clock
+  and forecast; Brightness holds brightness, night mode and the sun
+  schedule; the panel orientation, backlight and colours moved to System.
+  Saved settings do not change. On a phone the tabs wrap onto two rows
+  instead of scrolling sideways.
+- **New screen design.** Large clock digits and text use a smooth font.
+  The clock screen shows the panel address small in the top left, the
+  main city name above the clock, the week day with the date, and the
+  second clock as a small city name with its time in blue. Four status
+  dots in the top right corner of the clock, weather and power screens
+  show Wi-Fi, alerts, weather and power data: green fine, yellow old or
+  not known yet, red not working or an alert, gray off. The power page
+  has the title "Електрика · group", a larger countdown, and tomorrow's
+  plan as a thin band at the bottom once it is published (until then
+  the "plan, not live" note). When a Kyiv alert has ended since the
+  panel started, the bottom line says how long ago ("КИЇВ - ОСТАННЯ
+  2 ГОД ТОМУ").
+- **Rescue mode.** If the panel restarts itself 3 times in a row, each time
+  within 30 seconds of starting (a crash or a watchdog during start-up), it
+  starts in rescue mode: factory settings in memory only (your saved
+  settings are not touched), the `USP-mini-Setup` hotspot with the password
+  shown on the screen (a new random one each time), and the web page for a
+  firmware update. Power cuts and restarts you ask for in the web page do
+  not count, so flickering mains or saving settings cannot cause it. After 10 minutes with nobody joined to the hotspot the panel
+  restarts normally with your settings.
+- **Faster web page.** The settings page is kept by the browser and only
+  checked for changes (ETag), so opening it again is quicker and lighter
+  on the panel.
+- **New network name.** The panel now answers at `http://usp-mini.local/`
+  (was `smalltv-XXXX.local`). A panel that still has the old default name
+  switches to the new one; a name you chose yourself is kept. With two
+  panels on one network, give the second one its own name in Wi-Fi settings.
+- **Pick a city, not a time zone.** In the web page, a place picked in
+  the weather search now also sets the panel's time zone and, for a place
+  in Ukraine, the alert region and (when only one fits) the power
+  operator. The power group still has to be entered, because it depends on
+  the street address. Untick the box under the search to set only the
+  weather. Any city in the world works: the browser works out the time
+  zone rule, including summer time, from the dates of the coming year.
+  Zones whose summer time does not follow a fixed weekday rule (Israel,
+  Morocco) are correct for one year; pick the city again after that.
+- **All-clear for regions other than Kyiv.** When your region has been
+  missing from the NEPTUN alert feed for about a minute (at least 3
+  good downloads and at least 60 seconds), the panel shows "no alert".
+  A failed or broken download never counts toward this. So night
+  dimming and the power schedule now also work outside Kyiv. An alert
+  that stays in the feed now stays shown as current instead of turning
+  "stale" after 30 seconds.
+- **Alerts can be switched off** (Alerts -> "Alerts on"): no alert line,
+  colour, alert screen or alert downloads. Picking a place outside Ukraine
+  switches alerts and the power screen off; picking a place in Ukraine again
+  switches back on only what was switched off that way.
+- **Power operator without a group** is saved as "power off" and the rest
+  of the settings are saved; such an operator is not kept after a reload.
+- **Second clock.** The clock screen can show the time of a second city
+  under the date, for example "ПЕКІН 19:32 +1". Find the city by name (or
+  pick a time zone from the list) and set its name in Settings -> Clock. "+1" or "-1" means that city already has
+  the next day (or still has the previous one). Summer time is handled
+  by the time zone rule. Off by default.
+- **Install straight from the factory firmware.** On a first install the
+  panel now prepares its own storage. If the storage area is blank or
+  holds data left by the factory firmware (no LittleFS volume header at
+  the start, or a volume that is provably empty), it is formatted, the
+  factory defaults are saved and the open setup hotspot with its QR code
+  is shown. This allows the path factory firmware -> loader -> USP Mini
+  without installing smalltv-mod first. A storage area that was already
+  used by USP Mini is never formatted automatically: if its settings are
+  damaged or missing, the panel still shows "CONFIG OFF" as before.
+  Any read error means "do not format". Every normal start and every
+  settings save also writes the small marker file `/usp-mini`.
+- **Faster HTTPS.** The panel now also trusts the intermediate certificates
+  the servers send today (Let's Encrypt YE1, YE2; Google WE1), so a
+  certificate is checked only up to the first one the panel already knows.
+  This skips most of the slow P-384 signature checks on the schedule and
+  weather servers. The old roots stay as a fallback. ISRG Root YE is not
+  kept, to save about 0.8 KB of memory during each connection. Watch
+  `miniPowerHandshakeMs`, `miniWeatherHandshakeMs` and `miniAlertHandshakeMs`
+  in `/api/status`.
+- **Wi-Fi stays awake** (no modem sleep), so server replies are not held
+  until the next beacon of the access point.
+- **Saved TLS sessions are kept** until a request fails, instead of being
+  dropped every 15 minutes.
+- **Choose the screens.** "Screens -> Screen rotation" has check boxes for
+  the clock, weather and power screens. The power screen is skipped when no
+  operator and group are set. Data is downloaded only for shown screens.
+- **Cleaner clock screen.** The "WiFi dBm | RAM KB" line is gone; the IP
+  stays, the clock and the date moved up.
+- **Name and version.** The boot screen says "USP Mini"; the servers see
+  the real firmware version in the User-Agent.
+- **Smaller source.** Diagnostic (QA) code, experiments and leftovers of the
+  smalltv-mod features (ticker, radar, rain, Home Assistant, WireGuard,
+  GitHub update) are removed: about 14,000 lines. One build environment is
+  left in platformio.ini. `/api/status` no longer has `updateMsg`,
+  `githubUpdate`, `wg`, `miniPowerSelfTest*`, `miniPowerTransport` and
+  `miniPageCount`.
+
+## Changes in 0.3.2
+
+- **Honest "no outages".** The green "no outages" line is shown only when
+  tomorrow's plan is published and has no outages. When today's outages are
+  over and tomorrow's plan is not out yet, the card says "no more today".
+  "No data" is now gray.
+- **Default brightness 50 %.** A new or reset panel starts at half
+  brightness. A brightness already saved in the panel settings is kept.
+
+## Changes in 0.3.1 (after testing 0.3.0 on the panel)
+
+- **Schedule in two bands.** Today's plan is drawn as two 12-hour bands
+  (00-12 and 12-24) with hour labels every 3 hours, so each hour is twice
+  as wide. Planned "on" hours from the operator are green, planned off
+  is orange, "maybe" is gray, unknown time stays dark gray.
+- **Larger text.** Title, group, hour labels, the card title and the
+  "plan, not live" note now use double-size text.
+- **Clearer card.** The top line says what the countdown counts to:
+  "off in", "off ends in", "maybe in", "no outages", "no data" or
+  "stale data", in a matching color. The Kyiv clock moved into the card.
+  The operator line and the small status chip are gone.
+
+## Changes in 0.3.0
+
+- **New power page design.** The page now shows a large Kyiv clock
+  (HH:MM), a countdown to the next planned outage or to the end of the
+  current one, a progress bar for the current interval, a colored status
+  chip (planned off / maybe / no plan), the operator with the data age in
+  minutes, and the note "plan, not live". Only today's line is drawn.
+  The countdown can count past midnight when tomorrow's plan is known.
+- **Less redrawing.** The page is no longer cleared every minute; only
+  the clock, countdown and current-time marker are updated.
+- Memory: no new buffers. The page code is about 4 KB larger in flash.
+
+
+## Changes in 0.2.4
+
+- The power page shows only today's schedule; the "tomorrow" line is gone.
+
+
+## Changes in 0.2.3 (after testing 0.2.2 on the panel)
+
+- **Schedule is accepted.** The server publishes a new snapshot about every
+  30 s, so the group answer often came from a newer snapshot than the
+  summary and was thrown away. Now the same snapshot or one of the next two
+  (at most 90 s newer) is accepted. All freshness checks stay.
+- **Clear error text.** `miniPowerError` now says `invalid group data`,
+  `snapshot mismatch` or `stale group data` instead of `unqualified response`.
+
+
+## Changes in 0.2.2 (after the first test of 0.2.0 on the panel)
+
+- **Clock stays trusted.** 0.2.0 synced the time only once an hour, but the
+  schedule is loaded only when the last sync is under 5 minutes old, so the
+  panel stopped trying after 5 minutes. The time is now synced every 2 minutes.
+- **More time for the schedule server.** The TLS connection may take up to
+  8 s (it was 4 s), the answer up to 2 s. Such a request can delay the next
+  alert check by at most 3 s, twice per schedule refresh.
+- **Calmer retries.** After a failed schedule request the panel waits
+  5 minutes (10 minutes if the server asks to slow down) instead of 1 minute.
+- **No restart loop.** After a watchdog or crash restart the panel waits
+  15 minutes before the first schedule request.
+- **Alerts first.** No schedule requests while an air raid alert is active.
+- **Visible timing.** `/api/status` now shows `miniPowerHttp`, `miniPowerTls`,
+  `miniPowerHandshakeMs` and `miniPowerElapsedMs` for the last request.
+
+## Changes in 0.2.0
+
+Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
+240 x 240 ST7789 screen). Built from the dev-057 source with every
+diagnostic (QA) feature switched off.
+
+- **Power schedule page works on its own.** When the page is turned on and an
+  operator and group are chosen, the panel downloads the schedule every
+  15 minutes (summary first, then your group). After an error it waits
+  1 or 2 minutes and tries again. Air raid alerts and weather are always
+  checked first; the schedule is only loaded in the quiet time between them.
+- **Large schedule summary is supported.** The summary from the provider is
+  about 2.3 KB, more than the old 2 KB buffer. It is now checked while it
+  arrives and is never kept in memory as a whole.
+- **Normal Web OTA is back.** The dev-057 code refused every firmware upload
+  (the signed update path was never finished). 0.2.0 uses the same upload
+  as dev-025: one file through "System -> Firmware update", protected by the
+  web password when one is set.
+- **No diagnostic code.** Challenge/arm/bench routes, test keys and
+  measurement counters are not part of this build.
+
+## Build
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install platformio==6.1.19
+pio run -e usp_mini_release
+python tools/verify_usp_mini_image.py .pio/build/usp_mini_release/firmware.bin
+```
+
+The image is `.pio/build/usp_mini_release/firmware.bin`.
+
+## Install (Web OTA)
+
+1. Make a settings backup: System -> Settings backup -> Export settings.
+   Keep the file private, it contains Wi-Fi passwords.
+2. Keep a known-good firmware image (for example dev-025) at hand to
+   return to the previous version the same way.
+3. Upload with the browser (System -> Firmware update) or with the script:
+
+   ```bash
+   pip install requests loguru
+   python tools/ota_upload.py --host <panel IP> \
+       --image .pio/build/usp_mini_release/firmware.bin
+   ```
+
+   Run `python tools/ota_upload.py --help` for all options. Use
+   `--check-only` to run the checks without uploading.
+
+## Known limits
+
+- There is no recovery without opening the case (UART). If the new image does
+  not start, the panel can only be fixed with a USB-UART adapter.
+- Free memory is tight. Watch `heap`, `lowHeap` and `miniPowerError` in
+  `/api/status` during the first day.
+- The schedule is an operator plan, not a measurement of real power.
+- Do not use the panel as your only source of air raid alerts.

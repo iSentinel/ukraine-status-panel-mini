@@ -1,0 +1,139 @@
+# Ukraine Status Panel Mini
+
+Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
+240 x 240 screen). The panel shows, one screen after another:
+
+- **Clock** with the date and the panel IP address.
+- **Weather** for a chosen city (Open-Meteo).
+- **Power** – today's planned outage schedule for your group (SvitloPulse).
+
+An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the
+bottom of every screen and can take over the whole screen.
+
+## Settings
+
+Open `http://usp-mini.local/` or `http://<panel IP>/` in a browser. The IP
+is shown on the clock screen.
+The page follows the language picked under **System -> Language**
+(Ukrainian, Russian or English).
+
+Without a Shelly meter you can use the build without the voltage screen
+(`pio run -e usp_mini_release_noshelly`): it keeps a little more memory
+free. Its status shows the variant `esp8266-noshelly`, and the web page
+hides the Shelly settings. Settings exports work in both builds. During a
+regional alert this build also names the kinds of targets in the region
+(from the NEPTUN target list), for example "БПЛА".
+
+For alerts only, without the power outage schedule, use
+`pio run -e usp_mini_release_nopower`: the build without Shelly, minus the
+Power screen and its requests (variant `esp8266-nopower`). The web page
+hides the Power settings.
+
+- **Wi-Fi**: saved networks, device name, setup hotspot.
+- **Place**: find your city (weather and sunrise/sunset use it); it can
+  also set the time zone, the alert region and the power operator for you.
+  The time zone can be changed here too.
+- **Screens**: **Screen rotation** (which screens to show and how many
+  seconds each one stays), time and date format, an optional **second
+  clock** (another city's time under the date) and the weather forecast.
+- **Brightness**: brightness, auto-brightness, night mode and the
+  sunrise/sunset schedule.
+- **Alerts**, **Power**: alert region, power operator and group. Leave the
+  operator and group empty to hide the power screen.
+  Under Power there is also **Voltage (Shelly)**: the IP address, model and
+  phase of a Shelly meter for the voltage screen (empty: no screen).
+  Under Alerts, **Alert colour as a frame** shows an alert as a red or
+  yellow frame round the screen edges instead of a coloured background.
+- **System**: language, firmware update, settings backup, web password,
+  panel orientation and backlight, colours, reboot and factory reset.
+
+`GET /api/status` returns the panel state as JSON, including how long the
+last HTTPS handshakes took (`miniPowerHandshakeMs`, `miniWeatherHandshakeMs`,
+`miniAlertHandshakeMs`) and the lowest free memory since boot (`lowHeap`).
+
+## Build and update
+
+Needs [PlatformIO](https://platformio.org/).
+
+```
+pio run -e usp_mini_release
+```
+
+The image is `.pio/build/usp_mini_release/firmware.bin`. Upload it in the
+web page (System -> Firmware update) or with the script:
+
+```
+pip install requests loguru
+python tools/ota_upload.py --host <panel IP> --image .pio/build/usp_mini_release/firmware.bin
+```
+
+`tools/ota_upload.py` and `tools/verify_usp_mini_image.py` explain their options with `--help`.
+
+### Rescue mode
+
+If the panel keeps restarting by itself (3 times in a row, each within
+30 seconds), it starts in rescue mode: the `USP-mini-Setup` hotspot (its
+password is on the screen, a new random one each time) and the web page at `http://192.168.4.1/` for a
+firmware update. Saved settings are not changed. Power cuts and restarts
+you ask for in the web page do not count.
+After 10 minutes with nobody joined to the hotspot it restarts normally.
+
+### First install
+
+On the first start the panel checks its storage. If the storage is blank
+or only holds data left by another firmware (for example the factory one)
+and no LittleFS volume, it is formatted and the panel starts the open `USP-mini-Setup` hotspot with a
+QR code on the screen. Connect to it and enter your Wi-Fi in the web page.
+Storage that USP Mini already used is never formatted automatically.
+
+## Release files
+
+`python tools/build_release_set.py` builds every release image, checks each
+one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
+`SHA256SUMS` file:
+
+| File | What it is |
+|---|---|
+| `usp-mini-<version>.bin` | main build: alerts with target kinds, weather, power schedule (no Shelly) |
+| `usp-mini-<version>-shelly.bin` | with the Shelly voltage screen |
+| `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
+| `smalltv-mod-loader-v3.17.0.bin` | the loader for the first install from the factory firmware (with `--loader`) |
+
+The loader is the unchanged file from the
+[smalltv-mod v3.17.0 release](https://github.com/giovi321/smalltv-mod/releases/tag/v3.17.0)
+(WTFPL). The script checks its SHA-256 before copying it.
+
+How to install on a panel with the factory firmware (loader, then the
+panel firmware): see [INSTALL.md](INSTALL.md).
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `src/main.cpp` | Start-up order and the main loop |
+| `src/MiniMode.cpp` | Drawing of all screens |
+| `src/MiniClient.cpp` | Downloads: alerts, weather, power schedule |
+| `src/MiniTrust.h` | Certificates the panel trusts |
+| `src/WebPortal.cpp`, `src/webui.html` | Web page and its API |
+| `src/Settings.cpp` | Settings file (`/config.json`) |
+| `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
+| `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
+| `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
+| `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
+| `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
+| `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
+| `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
+| `tools/verify_usp_mini_image.py` | Checks a firmware image file |
+| `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
+| `INSTALL.md` | First install over the factory firmware (in Russian) |
+| `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
+
+After editing `src/webui.html` run `python tools/gzip_webui.py`.
+
+### Screen fonts
+
+The smooth fonts are made from DejaVu Sans Bold (free to use and to embed,
+see https://dejavu-fonts.github.io/License.html). To change their sizes or
+characters, edit the list at the top of `tools/make_fonts.py` and run
+`python tools/make_fonts.py` (needs `pillow` and `loguru`;
+`--help` lists the options). It writes `src/MiniSmoothFont.h`.

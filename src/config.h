@@ -1,0 +1,103 @@
+// config.h — compile-time constants of Ukraine Status Panel Mini.
+//
+// Hardware: GeekMagic SmallTV Ultra, ESP-12F (ESP8266, 4 MiB flash) with a
+// 1.54" 240x240 ST7789 IPS screen. The pin map lives in board_esp8266.h.
+#pragma once
+
+// ---------------------------------------------------------------------------
+// Firmware identity (shown in the web UI and in /api/status)
+// ---------------------------------------------------------------------------
+#define FW_NAME     "USP Mini"
+#define FW_VERSION  "0.4.0"
+// 1: planned power outage schedule (Power screen). 0: a build with alerts
+// but without the schedule: no schedule requests, no Power screen, and the
+// web page hides the Power settings.
+#ifndef USP_MINI_POWER
+#define USP_MINI_POWER 1
+#endif
+// Shown in the status, so a panel tells which image it runs.
+#if USP_MINI_POWER == 0
+#define FW_VARIANT  "esp8266-nopower"
+#elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
+#define FW_VARIANT  "esp8266-noshelly"
+#else
+#define FW_VARIANT  "esp8266"
+#endif
+#define REPO_URL    "https://github.com/iSentinel/ukraine-status-panel-mini"
+
+// ---------------------------------------------------------------------------
+// Display wiring (TFT_* pins, TFT_BGR, HAS_LDR/LDR_PIN/ADC_MAX)
+// ---------------------------------------------------------------------------
+#include "board_esp8266.h"
+
+#define TFT_WIDTH  240
+#define TFT_HEIGHT 240
+
+// Panel RAM offsets per rotation pair (Arduino_GFX: offset1 -> rotation 0/1,
+// offset2 -> rotation 2/3). The ST7789 is a 240x320 controller but the 1.54"
+// glass only uses RAM rows 0-239. When the picture is turned by 180 degrees
+// the controller scans from the other end, so the row offset must be 80 or
+// the image slides 80 px off the glass.
+#define TFT_COL_OFFSET1 0
+#define TFT_ROW_OFFSET1 0
+#define TFT_COL_OFFSET2 0
+#define TFT_ROW_OFFSET2 80
+
+// ---------------------------------------------------------------------------
+// Limits
+// ---------------------------------------------------------------------------
+#define MAX_WIFI_NETS 4   // saved Wi-Fi networks; the strongest visible one wins
+
+// ---------------------------------------------------------------------------
+// Web UI password (off by default). Digest auth, so the password itself is
+// never sent over the network even though the page is plain HTTP.
+// AUTH_REALM stays "SmallTV": browsers keep saved passwords per realm.
+// ---------------------------------------------------------------------------
+#define MAX_AUTH_USER_LEN 32
+#define MAX_AUTH_PASS_LEN 64
+#define DEFAULT_AUTH_USER "admin"
+#define AUTH_REALM        "SmallTV"
+
+// ---------------------------------------------------------------------------
+// Display mode. The panel has one mode; the number is kept in the settings
+// for compatibility with older settings files.
+// ---------------------------------------------------------------------------
+#define MODE_MINI    8
+#define DEFAULT_MODE MODE_MINI
+
+// ---------------------------------------------------------------------------
+// Defaults (used on first boot and after a factory reset)
+// ---------------------------------------------------------------------------
+#define DEFAULT_AP_SSID    "USP-mini-Setup"
+#define DEFAULT_AP_PASS    ""     // empty => open setup hotspot
+#define DEFAULT_HOSTNAME   "usp-mini"   // web page at http://usp-mini.local/
+#define DEFAULT_BRIGHTNESS 50     // 0..100 %; used until a value is saved in the settings
+
+// --- Panel colour correction ---
+// Panels differ in white balance, and some have red and blue swapped. AUTO
+// keeps the board header's TFT_BGR default; RGB/BGR force the colour order.
+#define COLOR_ORDER_AUTO     0
+#define COLOR_ORDER_RGB      1
+#define COLOR_ORDER_BGR      2
+#define DEFAULT_COLOR_ORDER  COLOR_ORDER_AUTO
+#define DEFAULT_COLOR_INVERT false
+#define DEFAULT_COLOR_GAIN   100  // percent per channel; 50..150 accepted
+#define MIN_COLOR_GAIN       50
+#define MAX_COLOR_GAIN       150
+
+// --- Clock and night mode ---
+#define NTP_SERVER1             "pool.ntp.org"
+#define NTP_SERVER2             "time.nist.gov"
+#define DEFAULT_TZ_NAME         "Europe/Kyiv"
+#define DEFAULT_TZ_POSIX        "EET-2EEST,M3.5.0/3,M10.5.0/4"
+#define DEFAULT_NIGHT_ENABLED   false
+#define DEFAULT_NIGHT_START_MIN 1320  // 22:00
+#define DEFAULT_NIGHT_END_MIN   420   // 07:00
+#define DEFAULT_NIGHT_LEVEL     0     // 0..100, 0 = backlight fully off
+
+// Night mode only starts when the clock was confirmed by a time sync within
+// NIGHT_NTP_TRUST_MS (otherwise the clock may be wrong and the screen stays
+// on). While waiting for such a sync, a new one is requested every
+// NIGHT_NTP_RESYNC_MS. Once night mode is on, it stays on until morning.
+#define NIGHT_NTP_TRUST_MS  300000UL  // 5 min
+#define NIGHT_NTP_RESYNC_MS 30000UL

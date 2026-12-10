@@ -1,0 +1,678 @@
+#include "Settings.h"
+#include "MiniApPolicy.h"
+#include "MiniSettingsIntegrity.h"
+#include "MiniFactoryReset.h"
+#include "MiniWifiSettingsApply.h"
+#include "MiniCities.h"
+#include "MiniRotation.h"
+#include "MiniRegionalEvidence.h"
+#include "MiniPowerIds.h"
+#include "MiniShelly.h"
+#include "AtomicJson.h"
+#include "Platform.h"   // platformChipId(): recognise the old default network name
+#include <LittleFS.h>
+#include <flash_hal.h>  // FS_PHYS_ADDR / FS_PHYS_BLOCK: where LittleFS lives in flash
+#include <string.h>
+#include <ctype.h>
+#include <stdlib.h>
+
+static const char* CONFIG_PATH = "/config.json";
+
+// ===========================================================================
+// Clock / night mode slice
+// ===========================================================================
+static uint16_t hhmmToMin(const char* s, uint16_t fallback) {
+  if (!s || !s[0]) return fallback;
+  int h = 0, m = 0;
+  if (sscanf(s, "%d:%d", &h, &m) != 2) return fallback;
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+  return (uint16_t)(h * 60 + m);
+}
+// Write exactly HH:MM using a local mutable buffer. ArduinoJson 7.4.3
+// copies mutable RAM strings into the document.
+static void minToHhmm(uint16_t v,char (&out)[6]) {
+  if(v>1439)v=0;
+  const unsigned h=v/60,m=v%60;
+  out[0]='0'+h/10;out[1]='0'+h%10;out[2]=':';
+  out[3]='0'+m/10;out[4]='0'+m%10;out[5]=0;
+}
+
+bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
+  if(loc.isNull()||!loc["operator"].is<const char*>()||!loc["group"].is<const char*>())return false;
+  auto op=loc["operator"].as<JsonString>(), group=loc["group"].as<JsonString>();
+  if(!op.c_str()||!group.c_str()||strlen(op.c_str())!=op.size()||strlen(group.c_str())!=group.size())return false;
+  return (op.size()==0&&group.size()==0)||
+      (uspmini::safeId(op.c_str(),false)&&uspmini::safeId(group.c_str(),true));
+}
+bool ClockSettings::setDefaults() {
+  const bool tzOk=uspmini::checkedText(tz,DEFAULT_TZ_NAME,strlen(DEFAULT_TZ_NAME));
+  const bool posixOk=uspmini::checkedText(tzPosix,DEFAULT_TZ_POSIX,strlen(DEFAULT_TZ_POSIX));
+  const bool langOk=uspmini::checkedText(lang,"uk",2);
+  weatherCity   = 0;
+  weatherId = 0;
+  weatherName[0] = 0;
+  miniScreens   = uspmini::kPageMask;
+  miniPowerOperator[0]=miniPowerGroup[0]=0;
+  miniShellyHost[0]=0;
+  miniShellyType=miniShellyPhase=0;
+  clock2Tz[0]=clock2Posix[0]=clock2Label[0]=0;
+  miniRotateSec = 15;
+  miniAlertPriority = true;
+  miniAlertsOn = true;
+  miniOffAbroad = 0;
+  miniAlertRegion = 31;
+  miniTimeFormat = 2;
+  miniDateFormat = 2;
+  miniAlertDuration = true;
+  miniAlertFrame = false;
+  miniForecastDays = 0;
+  nightEnabled  = DEFAULT_NIGHT_ENABLED;
+  nightStartMin = DEFAULT_NIGHT_START_MIN;
+  nightEndMin   = DEFAULT_NIGHT_END_MIN;
+  nightLevel    = DEFAULT_NIGHT_LEVEL;
+  lat = lon     = 0;
+  lat=uspmini::city(weatherCity).lat;
+  lon=uspmini::city(weatherCity).lon;
+  sunEnabled    = false;
+  sunLow        = 5;
+  sunRise = sunSet = 60;
+  sunOverlap    = 0;
+  return tzOk&&posixOk&&langOk;
+}
+
+void ClockSettings::toJson(JsonObject o) const {
+  o["tz"]           = tz;
+  o["tzPosix"]      = tzPosix;
+  o["lang"]         = lang;
+  if (uspmini::validCity(weatherCity)) {
+    o["weatherCity"] = weatherCity;
+  } else {
+    auto place = o["weatherLocation"].to<JsonObject>();
+    place["id"] = weatherId;
+    place["label"] = weatherName;
+    place["lat"] = lat;
+    place["lon"] = lon;
+  }
+  o["miniScreens"]  = miniScreens;
+  o["miniRotateSec"] = miniRotateSec;
+  o["miniAlertPriority"] = miniAlertPriority;
+  o["miniAlerts"] = miniAlertsOn;
+  o["miniOffAbroad"] = miniOffAbroad;
+  o["miniAlertRegion"] = miniAlertRegion;
+  o["miniTimeFormat"] = miniTimeFormat;
+  o["miniDateFormat"] = miniDateFormat;
+  o["miniAlertDuration"] = miniAlertDuration;
+  o["miniAlertFrame"] = miniAlertFrame;
+  o["miniForecastDays"] = miniForecastDays;
+  auto power=o["miniPower"].to<JsonObject>();
+  power["operator"]=miniPowerOperator;
+  power["group"]=miniPowerGroup;
+  auto shelly=o["miniShelly"].to<JsonObject>();
+  shelly["host"]=miniShellyHost;
+  shelly["type"]=miniShellyType;
+  shelly["phase"]=miniShellyPhase;
+  auto second=o["clock2"].to<JsonObject>();
+  second["tz"]=clock2Tz;
+  second["tzPosix"]=clock2Posix;
+  second["label"]=clock2Label;
+  o["nightEnabled"] = nightEnabled;
+  char hhmm[6];
+  minToHhmm(nightStartMin,hhmm);o["nightStart"]=hhmm;
+  minToHhmm(nightEndMin,hhmm);o["nightEnd"]=hhmm;
+  o["nightLevel"]   = nightLevel;
+  o["lat"]          = lat;
+  o["lon"]          = lon;
+  o["sunEnabled"]   = sunEnabled;
+  o["sunLow"]       = sunLow;
+  o["sunRise"]      = sunRise;
+  o["sunSet"]       = sunSet;
+  o["sunOverlap"]   = sunOverlap;
+}
+
+// True when `text` (of `size` bytes) is well-formed UTF-8 without control
+// characters. Used for names that are shown on the screen.
+static bool validUtf8Text(const char* text, size_t size) {
+  if (!text || strlen(text) != size) return false;
+  const auto* data = reinterpret_cast<const uint8_t*>(text);
+  for (size_t i = 0; i < size;) {
+    const uint8_t a = data[i++];
+    if (a < 0x20 || a == 0x7f) return false;
+    if (a < 0x80) continue;
+    if (a < 0xc2 || a > 0xf4) return false;
+    const size_t n = a < 0xe0 ? 1 : a < 0xf0 ? 2 : 3;
+    if (size - i < n) return false;
+    const uint8_t b = data[i];
+    if ((a == 0xe0 && b < 0xa0) || (a == 0xed && b >= 0xa0) ||
+        (a == 0xf0 && b < 0x90) || (a == 0xf4 && b >= 0x90)) return false;
+    for (size_t k = 0; k < n; ++k)
+      if ((data[i++] & 0xc0) != 0x80) return false;
+  }
+  return true;
+}
+
+// True when the JSON string `v` fits in `N` bytes (with its end mark) and
+// passes `ok`. Nothing is copied, so no extra stack space is needed.
+template <size_t N, class Check>
+static bool fitsChecked(const char (&)[N], JsonVariantConst v, Check ok) {
+  const auto text = v.as<JsonString>();
+  return text.c_str() && text.size() < N && ok(text.c_str(), text.size());
+}
+
+// Copy a JSON string that fitsChecked() has accepted.
+template <size_t N>
+static void copyText(char (&out)[N], JsonVariantConst v) {
+  const auto text = v.as<JsonString>();
+  memcpy(out, text.c_str(), text.size() + 1);
+}
+
+// Printable ASCII only: POSIX time zone rules and IANA names.
+static bool printableAscii(const char* text, size_t size) {
+  if (strlen(text) != size) return false;
+  for (size_t i = 0; i < size; i++)
+    if (text[i] < 0x21 || text[i] > 0x7e) return false;
+  return true;
+}
+
+// Read the "clock2" object: {"tz": IANA name, "tzPosix": rule, "label": name}.
+// All three must be present (empty strings are fine). An empty "tzPosix"
+// turns the second clock off. A bad object is ignored as
+// a whole, so the screen never shows half of an old and half of a new city.
+bool ClockSettings::clock2FromJson(JsonObjectConst o) {
+  if (o.isNull()) return false;
+  // Check all three first, so a bad object changes nothing.
+  if (!fitsChecked(clock2Tz, o["tz"], printableAscii) ||
+      !fitsChecked(clock2Posix, o["tzPosix"], printableAscii) ||
+      !fitsChecked(clock2Label, o["label"], validUtf8Text)) return false;
+  copyText(clock2Tz, o["tz"]);
+  copyText(clock2Posix, o["tzPosix"]);
+  copyText(clock2Label, o["label"]);
+  return true;
+}
+
+// Shelly meter: an IPv4 address (or "" for off), a known model and a phase.
+// Checked as a whole, so a bad object changes nothing.
+bool ClockSettings::shellyFromJson(JsonObjectConst o) {
+  if (o.isNull() || !o["host"].is<const char*>() || !o["type"].is<int>() ||
+      !o["phase"].is<int>()) return false;
+  const char* host = o["host"];
+  const int type = o["type"], phase = o["phase"];
+  if ((host[0] && !uspmini::validShellyHost(host)) || type < 0 ||
+      type >= uspmini::kShellyTypeCount || phase < 0 || phase > 2) return false;
+  strlcpy(miniShellyHost, host, sizeof(miniShellyHost));
+  miniShellyType = uint8_t(type);
+  miniShellyPhase = uint8_t(phase);
+  return true;
+}
+
+bool ClockSettings::validWeatherLocation(JsonObjectConst loc) {
+  auto label = loc["label"].as<JsonString>();
+  if (!label || !label.size() || label.size() >= sizeof(weatherName) ||
+      !loc["id"].is<uint32_t>() || !loc["lat"].is<double>() ||
+      !loc["lon"].is<double>()) return false;
+  const double lat = loc["lat"], lon = loc["lon"];
+  if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return false;
+  return validUtf8Text(label.c_str(), label.size());
+}
+
+bool ClockSettings::fromJson(JsonObjectConst o) {
+  if(!uspmini::optionalText(o["tz"])||!uspmini::optionalText(o["tzPosix"])||
+     !uspmini::optionalText(o["lang"]))return false;
+  if(!o["tz"].isUnbound()&&!uspmini::jsonText(tz,o["tz"]))return false;
+  if(!o["tzPosix"].isUnbound()&&!uspmini::jsonText(tzPosix,o["tzPosix"]))return false;
+  if(!o["lang"].isUnbound()){
+    const auto v=o["lang"].as<JsonString>();
+    if(!v.c_str()||strlen(v.c_str())!=v.size())return false;
+    if((!strcmp(v.c_str(),"uk")||!strcmp(v.c_str(),"en")||!strcmp(v.c_str(),"ru"))&&
+       !uspmini::checkedText(lang,v.c_str(),v.size()))return false;
+  }
+  if (o["nightEnabled"].is<bool>())       nightEnabled = o["nightEnabled"];
+  if (o["nightStart"].is<const char*>())  nightStartMin = hhmmToMin(o["nightStart"], nightStartMin);
+  if (o["nightEnd"].is<const char*>())    nightEndMin   = hhmmToMin(o["nightEnd"], nightEndMin);
+  if (o["nightLevel"].is<int>())          nightLevel = constrain((int)o["nightLevel"], 0, 100);
+  if (o["miniAlertPriority"].is<bool>()) miniAlertPriority=o["miniAlertPriority"].as<bool>();
+  if (o["miniAlerts"].is<bool>()) miniAlertsOn=o["miniAlerts"].as<bool>();
+  if (o["miniOffAbroad"].is<int>() && o["miniOffAbroad"].as<int>()>=0 && o["miniOffAbroad"].as<int>()<=3)
+    miniOffAbroad=uint8_t(o["miniOffAbroad"].as<int>());
+  if(o["miniTimeFormat"].is<int>() && o["miniTimeFormat"].as<int>()>=0 && o["miniTimeFormat"].as<int>()<=2)
+    miniTimeFormat=o["miniTimeFormat"].as<int>();
+  if(o["miniDateFormat"].is<int>() && o["miniDateFormat"].as<int>()>=0 && o["miniDateFormat"].as<int>()<=2)
+    miniDateFormat=o["miniDateFormat"].as<int>();
+  if(o["miniAlertDuration"].is<bool>())miniAlertDuration=o["miniAlertDuration"].as<bool>();
+  if(o["miniAlertFrame"].is<bool>())miniAlertFrame=o["miniAlertFrame"].as<bool>();
+  if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
+    miniForecastDays=o["miniForecastDays"].as<int>();
+  if (o["miniAlertRegion"].is<int>()) {
+    const int id=o["miniAlertRegion"].as<int>();
+    if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id))) miniAlertRegion=uint16_t(id);
+  }
+  if(!o["miniPower"].isUnbound()) {
+    auto loc=o["miniPower"].as<JsonObjectConst>();
+    if(validPowerLocation(loc)) {
+      const char* op=loc["operator"];const char* group=loc["group"];
+      memcpy(miniPowerOperator,op,strlen(op)+1);
+      memcpy(miniPowerGroup,group,strlen(group)+1);
+    }
+  }
+  if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+  if(!o["miniShelly"].isUnbound())shellyFromJson(o["miniShelly"].as<JsonObjectConst>());
+  // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
+  // dropped; with none left the clock stays on.
+  if (o["miniScreens"].is<int>()) {
+    const int mask=o["miniScreens"].as<int>();
+    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::visibleScreens(uint16_t(mask));
+  }
+  if (o["miniRotateSec"].is<int>()) {
+    const int sec=o["miniRotateSec"].as<int>();
+    if (sec>=5 && sec<=300) miniRotateSec=uint16_t(sec);
+  }
+  if (!o["weatherLocation"].isUnbound()) {
+    auto loc = o["weatherLocation"].as<JsonObjectConst>();
+    if (validWeatherLocation(loc)) {
+      weatherCity = 255;
+      weatherId = loc["id"];
+      auto label = loc["label"].as<JsonString>();
+      memcpy(weatherName, label.c_str(), label.size()+1);
+      lat = loc["lat"];
+      lon = loc["lon"];
+    }
+  } else if (o["weatherCity"].is<int>() && uspmini::validCity(o["weatherCity"].as<int>())) {
+    weatherCity = o["weatherCity"].as<int>();
+    weatherId = 0;
+    weatherName[0] = 0;
+    const auto preset = uspmini::city(weatherCity);
+    lat = preset.lat;
+    lon = preset.lon;
+  }
+  if (o["sunEnabled"].is<bool>())         sunEnabled = o["sunEnabled"];
+  if (o["sunLow"].is<int>())              sunLow = constrain((int)o["sunLow"], 0, 100);
+  if (o["sunRise"].is<int>())             sunRise = constrain((int)o["sunRise"], 0, 120);
+  if (o["sunSet"].is<int>())              sunSet = constrain((int)o["sunSet"], 0, 120);
+  if (o["sunOverlap"].is<int>())          sunOverlap = constrain((int)o["sunOverlap"], 0, 2);
+  return true;
+}
+
+// ===========================================================================
+// Physical button slice
+// ===========================================================================
+// ===========================================================================
+// Web UI password slice
+// ===========================================================================
+bool AuthSettings::setDefaults() {
+  const bool u=uspmini::checkedText(user,DEFAULT_AUTH_USER,strlen(DEFAULT_AUTH_USER));
+  const bool p=uspmini::checkedText(pass,"",0);
+  return u&&p;
+}
+
+void AuthSettings::toJson(JsonObject o, bool includeSecrets) const {
+  // "enabled" is no setting any more: it mirrors the password. It is still
+  // written (and sent to the page) so that older firmware, which reads it, and
+  // older pages treat a locked device as locked.
+  o["enabled"] = pass.length() > 0;
+  o["user"]    = user;
+  o["passSet"] = pass.length() > 0;
+  if (includeSecrets) o["pass"] = pass;
+}
+
+// One parser for the stored file, a save from the page and an import.
+// A stored password is what locks the page. Rules:
+//  - "removePass": true takes the password off. It is the only way to do so;
+//    a blank "pass" keeps the stored one, as everywhere else in this file.
+//  - "enabled": false next to a "pass" means that password was never in force
+//    (older firmware let you store one with the box unticked). It is ignored,
+//    so an update does not start locking a device whose owner may have
+//    forgotten it. On its own, "enabled" (true or false) changes nothing: an
+//    old page or script cannot unlock or lock the device with it.
+//  - A password with no "enabled" key counts (a hand-edited file).
+bool AuthSettings::fromJson(JsonObjectConst o) {
+  // Retain legacy disabled-password semantics; reject malformed input
+  // instead of interpreting it as an unlocked Web UI.
+  for(const char* k:{"enabled","removePass","passSet"})
+    if(!o[k].isUnbound()&&!o[k].is<bool>())return false;
+  for(const char* k:{"user","pass"})
+    if(!o[k].isUnbound()&&!o[k].is<const char*>())return false;
+  if(o["user"].is<const char*>()){
+    const JsonString v=o["user"].as<JsonString>();
+    if(!uspmini::checkedText(user,v.c_str(),v.size()))return false;
+  }
+  if(o["removePass"]|false){
+    if(!uspmini::checkedText(pass,"",0))return false;
+  }
+  const bool neverInForce=o["enabled"].is<bool>()&&!o["enabled"].as<bool>();
+  if(!neverInForce&&o["pass"].is<const char*>()){
+    const JsonString v=o["pass"].as<JsonString>();
+    if(v.size()&&!uspmini::checkedText(pass,v.c_str(),v.size()))return false;
+  }
+  if(user.length()>=MAX_AUTH_USER_LEN)user.remove(MAX_AUTH_USER_LEN-1);
+  if(pass.length()>=MAX_AUTH_PASS_LEN)pass.remove(MAX_AUTH_PASS_LEN-1);
+  if(!user.length()&&!uspmini::checkedText(user,DEFAULT_AUTH_USER,strlen(DEFAULT_AUTH_USER)))return false;
+  return true;
+}
+
+// ===========================================================================
+// Panel colour slice
+// ===========================================================================
+void DisplaySettings::setDefaults() {
+  colorOrder = DEFAULT_COLOR_ORDER;
+  invert     = DEFAULT_COLOR_INVERT;
+  rGain = gGain = bGain = DEFAULT_COLOR_GAIN;
+}
+
+void DisplaySettings::toJson(JsonObject o) const {
+  o["colorOrder"] = (colorOrder == COLOR_ORDER_RGB) ? "rgb"
+                  : (colorOrder == COLOR_ORDER_BGR) ? "bgr" : "auto";
+  o["invert"] = invert;
+  o["rGain"]  = rGain;
+  o["gGain"]  = gGain;
+  o["bGain"]  = bGain;
+}
+
+void DisplaySettings::fromJson(JsonObjectConst o) {
+  if (o["colorOrder"].is<const char*>()) {
+    const char* c=o["colorOrder"];
+    colorOrder=!strcasecmp(c,"rgb")?COLOR_ORDER_RGB:
+               !strcasecmp(c,"bgr")?COLOR_ORDER_BGR:COLOR_ORDER_AUTO;
+  }
+  if (o["invert"].is<bool>()) invert = o["invert"];
+  if (o["rGain"].is<int>()) rGain = constrain((int)o["rGain"], MIN_COLOR_GAIN, MAX_COLOR_GAIN);
+  if (o["gGain"].is<int>()) gGain = constrain((int)o["gGain"], MIN_COLOR_GAIN, MAX_COLOR_GAIN);
+  if (o["bGain"].is<int>()) bGain = constrain((int)o["bGain"], MIN_COLOR_GAIN, MAX_COLOR_GAIN);
+}
+
+// ===========================================================================
+// Top-level settings
+// ===========================================================================
+void Settings::setDefaults() {
+  wifiCount=0;
+  integrityFailed=false;apBlocked=false;
+  for(auto& w:wifi){
+    if(!uspmini::checkedText(w.ssid,"",0)||!uspmini::checkedText(w.pass,"",0))
+      integrityFailed=true;
+  }
+  if(!uspmini::checkedText(hostname,DEFAULT_HOSTNAME,strlen(DEFAULT_HOSTNAME))||
+     !uspmini::checkedText(apSsid,DEFAULT_AP_SSID,strlen(DEFAULT_AP_SSID)))
+    integrityFailed=true;
+  if(!uspmini::assignApCredential(*this,DEFAULT_AP_PASS,strlen(DEFAULT_AP_PASS)))
+    integrityFailed=true;
+
+  mode = DEFAULT_MODE;
+
+  brightness = DEFAULT_BRIGHTNESS;
+  autoBrightness = false;
+  backlightInverted = TFT_BL_DEFAULT_INVERTED;
+  rotation = 0;
+
+  if(!clock.setDefaults())integrityFailed=true;
+  display.setDefaults();
+  if(!auth.setDefaults())integrityFailed=true;
+}
+
+// ---------------------------------------------------------------------------
+static bool g_settingsMounted=false;
+// True when settingsBegin() has just prepared an empty filesystem for a
+// first install. loadSettings() then saves the factory defaults once.
+static bool g_firstInstall=false;
+static const char* TMP_PATH = "/config.json.tmp";
+// A small file that says "this filesystem belongs to USP Mini". Every save
+// and every good load writes it, so a volume of ours is never empty.
+static const char* MARKER_PATH = "/usp-mini";
+// Text that every LittleFS volume keeps near the start of block 0 or 1.
+static const char LFS_MAGIC[] = "littlefs";
+
+bool settingsMounted(){return g_settingsMounted;}
+
+// Look for a LittleFS volume header at the start of our flash area.
+// Returns true when either of the two header blocks holds the "littlefs"
+// text, which means a real LittleFS volume of ours was here.
+static bool hasLittleFsHeader() {
+  uint32_t buf[16];                    // first 64 bytes of a block
+  const size_t magicLen = sizeof(LFS_MAGIC) - 1;
+  for (uint32_t block = 0; block < 2; block++) {
+    const uint32_t addr = FS_PHYS_ADDR + block * FS_PHYS_BLOCK;
+    // A read error counts as "header found": we never erase what we
+    // could not read.
+    if (!ESP.flashRead(addr, buf, sizeof(buf))) return true;
+    const uint8_t* bytes = reinterpret_cast<const uint8_t*>(buf);
+    for (size_t i = 0; i + magicLen <= sizeof(buf); i++) {
+      if (!memcmp(bytes + i, LFS_MAGIC, magicLen)) return true;
+    }
+  }
+  return false;
+}
+
+// True only when the mounted volume is provably empty: exactly the two
+// LittleFS header blocks are in use AND the root folder can be opened and
+// lists no entries. The block count is the real safety check: info() never
+// fails, a read error there gives a huge usedBytes, and a settings file
+// (about 1 KB, more than the 64-byte inline limit) always takes a block of
+// its own. Keep the comparison "== 2 blocks", never "<= 2". A read error
+// inside root.next() looks like "no more entries", so the folder check on
+// its own would not be enough.
+static bool volumeIsEmpty() {
+  FSInfo info;
+  if(!LittleFS.info(info)||info.usedBytes!=2*info.blockSize)return false;
+  Dir root=LittleFS.openDir("/");
+  if(!root.rewind())return false;   // the root folder could not be opened
+  return !root.next();
+}
+
+// Mount LittleFS. Formats the area only on a first install:
+//  - the mount fails AND there is no LittleFS header (blank flash or data
+//    left by the factory firmware), or
+//  - the mount works and the volume is provably empty.
+// A volume of ours that fails to mount, or that lost its settings file,
+// is left untouched: the device then stays in "CONFIG OFF" for service.
+bool settingsBegin() {
+  g_settingsMounted=false;
+  g_firstInstall=false;
+  if(!LittleFS.setConfig(LittleFSConfig(false)))return false;
+  if(LittleFS.begin()){
+    if(!volumeIsEmpty())return g_settingsMounted=true;
+    LittleFS.end();
+  } else if(hasLittleFsHeader()) {
+    return false;
+  }
+  Serial.println("[settings] first install: formatting the filesystem");
+  if(!LittleFS.format()||!LittleFS.begin())return false;
+  g_firstInstall=true;
+  return g_settingsMounted=true;
+}
+
+// Write the marker file if it is missing. A failure is only reported,
+// never fatal: the settings are already loaded or saved at this point.
+static void writeMarker() {
+  if(LittleFS.exists(MARKER_PATH))return;
+  File f=LittleFS.open(MARKER_PATH,"w");
+  if(!f||f.print("USP Mini\n")==0)Serial.println("[settings] marker not saved");
+  f.close();
+}
+
+static bool saveSettingsImpl(const Settings& s);
+
+// First install: save the factory defaults (open setup hotspot, no Wi-Fi)
+// so the next boot finds a normal settings file.
+static bool saveFirstInstallDefaults(Settings& s) {
+  g_firstInstall=false;
+  if(saveSettingsImpl(s))return true;
+  s.integrityFailed=s.apBlocked=true;
+  return false;
+}
+
+// Devices set up before 0.4.0 got the default network name "smalltv-XXXX"
+// (XXXX from the chip number). That old default is replaced by the new one;
+// a name the user chose is kept. This is only cosmetic, so a failure is
+// never fatal: an empty name makes the network code use the default anyway.
+static void upgradeOldHostname(Settings& s) {
+  char old[16];
+  snprintf(old,sizeof(old),"smalltv-%lx",static_cast<unsigned long>(platformChipId()&0xffff));
+  if(s.hostname!=old&&s.hostname!="smalltv")return;
+  if(!uspmini::checkedText(s.hostname,DEFAULT_HOSTNAME,strlen(DEFAULT_HOSTNAME)))
+    Serial.println("[settings] network name not renamed");
+}
+
+bool loadSettings(Settings& s) {
+  s.setDefaults();
+  if(s.integrityFailed){s.apBlocked=true;return false;}
+  // Mount success alone is not evidence of an initialized configuration.
+  if(!g_settingsMounted){s.integrityFailed=s.apBlocked=true;return false;}
+  if(g_firstInstall)return saveFirstInstallDefaults(s);
+  File f = LittleFS.open(CONFIG_PATH, "r");
+  if (!f) {
+    // Arduino FS collapses missing files and media errors. Neither may
+    // implicitly authorize factory defaults or an open setup network.
+    s.integrityFailed=s.apBlocked=true;
+    return false;
+  }
+
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f);
+  f.close();
+  if (err || !doc.is<JsonObject>()) {
+    s.integrityFailed=s.apBlocked=true;
+    return false;
+  }
+
+  settingsApplyJson(s, doc.as<JsonObjectConst>());
+  upgradeOldHostname(s);
+  // On disk, an asserted enabled password must be present and nonempty.
+  const auto auth=doc["auth"].as<JsonObjectConst>();
+  if((!doc["auth"].isUnbound()&&auth.isNull())||
+     ((auth["enabled"]|false)&&!s.auth.pass.length())||
+     ((auth["passSet"]|false)&&!(auth["enabled"].is<bool>()&&!auth["enabled"].as<bool>())&&!s.auth.pass.length()))
+    s.integrityFailed=true;
+  if(s.integrityFailed){s.apBlocked=true;return false;}
+
+  // Independent of String allocation, legacy invalid input stays blocked.
+  if(!doc["apPass"].isUnbound()&&!settingsValidApPassword(doc["apPass"]))
+    s.apBlocked=true;
+
+  const char* previousMode=doc["mode"] | "";
+  if (strcmp(previousMode,"mini")) {
+    if(!uspmini::checkedText(s.clock.lang,"uk",2))s.integrityFailed=true;
+    if (!s.clock.tz.length() || s.clock.tzPosix=="UTC0") {
+      if(!uspmini::checkedText(s.clock.tz,DEFAULT_TZ_NAME,strlen(DEFAULT_TZ_NAME))||
+         !uspmini::checkedText(s.clock.tzPosix,DEFAULT_TZ_POSIX,strlen(DEFAULT_TZ_POSIX)))
+        s.integrityFailed=true;
+    }
+    if(s.integrityFailed){s.apBlocked=true;return false;}
+  }
+  writeMarker();   // protect this volume from the first-install format
+  return true;
+}
+
+static bool saveSettingsImpl(const Settings& s) {
+  if(!uspmini::settingsUsable(s))return false;
+  JsonDocument doc;
+  JsonObject root = doc.to<JsonObject>();
+  settingsToJson(s, root, /*includeSecrets=*/true);
+
+  // Never truncate the working settings when a full disk or interrupted
+  // save prevents writing the replacement.
+  if (!saveJsonAtomicallyVerified(LittleFS,doc,CONFIG_PATH,TMP_PATH))return false;
+  writeMarker();
+  return true;
+}
+
+bool saveSettings(const Settings& s){
+  return saveSettingsImpl(s);
+}
+static bool factoryResetImpl(Settings& s) {
+  if(!settingsMounted())return false;
+  return uspmini::factoryResetAtomically(s,saveSettingsImpl);
+}
+
+bool factoryReset(Settings& s){
+  return factoryResetImpl(s);
+}
+
+
+// ---------------------------------------------------------------------------
+void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
+  root["hostname"]   = s.hostname;
+
+  // WiFi networks. Passwords only reach the config file, never the web API.
+  JsonArray wf = root["wifi"].to<JsonArray>();
+  for (uint8_t i = 0; i < s.wifiCount; i++) {
+    JsonObject e = wf.add<JsonObject>();
+    e["ssid"]    = s.wifi[i].ssid;
+    e["passSet"] = s.wifi[i].pass.length() > 0;
+    if (includeSecrets) e["pass"] = s.wifi[i].pass;
+  }
+  // Legacy mirror of the primary network, kept for one release so a firmware
+  // downgrade still finds its WiFi in config.json.
+  if(s.wifiCount)root["staSsid"]=s.wifi[0].ssid;
+  else root["staSsid"]="";
+  root["staPassSet"] = s.wifiCount && s.wifi[0].pass.length() > 0;
+  root["apSsid"]     = s.apSsid;
+  root["apPassSet"]  = s.apBlocked || s.apPass.length() > 0;
+  if (includeSecrets) {
+    if(s.wifiCount)root["staPass"]=s.wifi[0].pass;
+    else root["staPass"]="";
+    root["apPass"]   = s.apPass;
+  }
+
+  // Mode + shared HTTP/display
+  root["mode"] = "mini";
+  root["brightness"]        = s.brightness;
+  root["autoBrightness"]    = s.autoBrightness;
+  root["backlightInverted"] = s.backlightInverted;
+  root["rotation"]          = s.rotation;
+
+  // Feature slices
+  s.clock.toJson(root["clock"].to<JsonObject>());
+  s.display.toJson(root["display"].to<JsonObject>());
+  s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
+}
+
+// Apply only the keys that are present (partial update friendly). Accepts both
+// the nested layout and the legacy flat layout (feature keys at the top level).
+bool settingsValidApPassword(JsonVariantConst value) {
+  if(!value.is<const char*>())return false;
+  const JsonString text=value.as<JsonString>();
+  return uspmini::validApPassword(text.c_str(),text.size());
+}
+
+void settingsApplyJson(Settings& s, JsonObjectConst root) {
+  if(s.integrityFailed)return;
+  if(!uspmini::optionalText(root["hostname"])||!uspmini::optionalText(root["apSsid"])||
+     (!root["hostname"].isUnbound()&&!uspmini::jsonText(s.hostname,root["hostname"]))||
+     !uspmini::applyWifiSettings(s,root)||
+     (!root["apSsid"].isUnbound()&&!uspmini::jsonText(s.apSsid,root["apSsid"]))){
+    s.integrityFailed=true;return;
+  }
+  if(s.apSsid=="SmallTV-Setup"||!s.apSsid.length())
+    if(!uspmini::checkedText(s.apSsid,DEFAULT_AP_SSID,strlen(DEFAULT_AP_SSID))){
+      s.integrityFailed=true;return;
+    }
+  // Invalid submissions never replace an existing credential.
+  if(settingsValidApPassword(root["apPass"])){
+    const JsonString pass=root["apPass"].as<JsonString>();
+    uspmini::assignApCredential(s,pass.c_str(),pass.size());
+  }
+
+  s.mode = MODE_MINI;
+
+  if (root["brightness"].is<int>())         s.brightness = constrain((int)root["brightness"], 0, 100);
+  if (root["autoBrightness"].is<bool>())    s.autoBrightness = root["autoBrightness"];
+  if (root["backlightInverted"].is<bool>()) s.backlightInverted = root["backlightInverted"];
+  if (root["rotation"].is<int>())           s.rotation = (uint8_t)(((int)root["rotation"]) & 3);
+
+  // Nested settings objects; each is applied only when present.
+  if(!root["clock"].isUnbound()&&
+     (!root["clock"].is<JsonObjectConst>()||!s.clock.fromJson(root["clock"].as<JsonObjectConst>())))
+    s.integrityFailed=true;
+  if (root["display"].is<JsonObjectConst>()) s.display.fromJson(root["display"].as<JsonObjectConst>());
+  if(!root["auth"].isUnbound()&&
+     (!root["auth"].is<JsonObjectConst>()||!s.auth.fromJson(root["auth"].as<JsonObjectConst>())))
+    s.integrityFailed=true;
+
+  // The sun schedule and the light sensor each pick the brightness alone: not
+  // both. Whichever this save turned on wins; if both arrive on (or both were
+  // already stored), the sun schedule wins.
+  if (s.autoBrightness && s.clock.sunEnabled) {
+    JsonObjectConst c = root["clock"].as<JsonObjectConst>();
+    bool autoNew = root["autoBrightness"].is<bool>() && root["autoBrightness"].as<bool>();
+    bool sunNew = c["sunEnabled"].is<bool>() && c["sunEnabled"].as<bool>();
+    if (autoNew && !sunNew) s.clock.sunEnabled = false;
+    else s.autoBrightness = false;
+  }
+}
