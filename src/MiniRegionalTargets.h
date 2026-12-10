@@ -12,7 +12,8 @@
 #include "MiniThreat.h"
 
 // Build switch: 1 reads the target list during regional alerts. It is on in
-// the firmware without Shelly (platformio.ini), where memory was freed.
+// the firmware without Shelly, where memory was freed, and in the full
+// build with Shelly (platformio.ini).
 #ifndef USP_MINI_TARGETS
 #define USP_MINI_TARGETS 0
 #endif

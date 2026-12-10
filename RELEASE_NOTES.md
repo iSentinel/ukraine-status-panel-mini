@@ -1,4 +1,14 @@
-# Ukraine Status Panel Mini 0.4.1
+# Ukraine Status Panel Mini 0.4.2
+
+## Changes in 0.4.2
+
+- **Choice of build in the online update.** System -> Firmware update ->
+  "Check for updates" now shows a "Build" list with every build on GitHub.
+  The panel's own build is picked first; another build can be installed
+  the same way (no loader needed, settings are kept).
+- **Full build** `pio run -e usp_mini_release_full` (variant
+  `esp8266-full`): Shelly voltage screen and the kinds of targets in the
+  region together. It needs the most memory.
 
 ## Changes in 0.4.1
 

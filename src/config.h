@@ -8,7 +8,7 @@
 // Firmware identity (shown in the web UI and in /api/status)
 // ---------------------------------------------------------------------------
 #define FW_NAME     "USP Mini"
-#define FW_VERSION  "0.4.1"
+#define FW_VERSION  "0.4.2"
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule: no schedule requests, no Power screen, and the
 // web page hides the Power settings.
@@ -20,6 +20,8 @@
 #define FW_VARIANT  "esp8266-nopower"
 #elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
 #define FW_VARIANT  "esp8266-noshelly"
+#elif defined(USP_MINI_TARGETS) && USP_MINI_TARGETS
+#define FW_VARIANT  "esp8266-full"   // Shelly and the target kinds together
 #else
 #define FW_VARIANT  "esp8266"
 #endif
