@@ -70,7 +70,7 @@ You can switch between the three builds at any time; settings are kept.
 | 📘 Guide | [README_UA.md](README_UA.md) | [README_RU.md](README_RU.md) | [README_EN.md](README_EN.md) |
 | 🧰 First install over the factory firmware | [INSTALL_UA.md](INSTALL_UA.md) | [INSTALL_RU.md](INSTALL_RU.md) | [INSTALL_EN.md](INSTALL_EN.md) |
 
-Already running USP Mini? Upload the new `.bin` in the web page: **System → Manual update (OTA)**.
+Already running USP Mini? In the web page open **System → Firmware update** and press **Check for updates** (from 0.4.1), or upload a `.bin` there (0.4.0: **System → Manual update (OTA)**).
 
 ## For developers
 

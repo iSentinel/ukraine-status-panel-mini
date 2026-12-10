@@ -113,7 +113,7 @@ try another browser.
    build has no such tab), **System** (language, page password).
 
 The loader is no longer needed: later versions are installed in the panel's
-web page, **System** → **Manual update (OTA)**.
+web page, **System** → **Firmware update** (0.4.0: **Manual update (OTA)**).
 
 ## 🩺 If something goes wrong
 
