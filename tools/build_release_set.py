@@ -10,7 +10,10 @@ The release set (always built together):
                                     (only with --loader)
 
 Each image is checked with tools/verify_usp_mini_image.py. The folder also
-gets a SHA256SUMS file. Nothing is uploaded or flashed.
+gets a SHA256SUMS file and latest.json: the version and, for each build,
+its file name, size and SHA-256. The "Check for updates" button of the
+panel's web page reads latest.json from firmware/latest.json in the GitHub
+repository. Nothing is uploaded or flashed.
 
 Examples:
     python tools/build_release_set.py
@@ -19,6 +22,7 @@ Examples:
 """
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import struct
@@ -32,11 +36,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from verify_usp_mini_image import verify  # noqa: E402
 
-# PlatformIO environment -> file name suffix in the release ("" = main).
+# PlatformIO environment -> (file name suffix in the release ("" = main),
+# build name that the panel reports as "variant" in its status).
 IMAGES = {
-    "usp_mini_release_noshelly": "",
-    "usp_mini_release": "-shelly",
-    "usp_mini_release_nopower": "-nopower",
+    "usp_mini_release_noshelly": ("", "esp8266-noshelly"),
+    "usp_mini_release": ("-shelly", "esp8266"),
+    "usp_mini_release_nopower": ("-nopower", "esp8266-nopower"),
 }
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
@@ -125,21 +130,39 @@ def write_sums(files, out):
     logger.info("SHA256SUMS written for {} files", len(files))
 
 
+def write_latest(version, images, out):
+    """Write latest.json for the online update of the web page.
+
+    Args:
+        version: firmware version, for example "0.4.1".
+        images: build name ("variant") -> copied image file.
+        out: the release folder.
+    """
+    files = {variant: {"name": path.name, "size": path.stat().st_size,
+                       "sha256": sha256_of(path)}
+             for variant, path in images.items()}
+    text = json.dumps({"version": version, "files": files}, indent=2)
+    (out / "latest.json").write_text(text + "\n", encoding="utf-8")
+    logger.info("latest.json written for {} builds", len(files))
+
+
 def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
-    files = []
-    for env, suffix in IMAGES.items():
+    images = {}
+    for env, (suffix, variant) in IMAGES.items():
         if not args.skip_build:
             build(env)
-        files.append(collect_image(env, suffix, version, args.out))
+        images[variant] = collect_image(env, suffix, version, args.out)
+    files = list(images.values())
     if args.loader:
         files.append(collect_loader(args.loader, args.out))
     else:
         logger.warning("No --loader given: the loader is not in the set")
     write_sums(files, args.out)
+    write_latest(version, images, args.out)
     logger.success("Release set {} is in {}", version, args.out)
 
 

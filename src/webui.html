@@ -242,8 +242,13 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <select id="lang" onchange="weatherCityLabels();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
    <small class="hint">Language of the panel screens and of this page. The page switches right away; the panel after saving.</small>
   </div>
-  <div class="card"><h2>Manual update (OTA)</h2>
+  <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
+   <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()">Check for updates</button>
+    <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
+   <div id="onlMsg" class="muted" style="margin-top:8px"></div>
+   <small class="hint">The firmware for this panel's build is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
+   <label for="fw">Or upload a file</label>
    <input id="fw" type="file" accept=".bin">
    <div style="margin-top:12px"><button class="btn" onclick="upload()" id="upBtn">Upload &amp; flash</button></div>
    <div class="bar"><div id="upBar"></div></div>
@@ -883,6 +888,7 @@ function showStatus(s){
  var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
+ fwStatus={version:s.version,variant:s.variant||'esp8266'};
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox'],s.miniShelly!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
@@ -944,15 +950,99 @@ function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .js
 function reboot(){if(confirm(T('Reboot device?')))j('/api/reboot',{method:'POST'}).then(function(){toast('Rebooting...')})}
 function factory(){if(confirm(T('Erase ALL settings and reboot?')))j('/api/factory',{method:'POST'}).then(function(d){if(!d.ok)throw new Error('Reset not saved');toast('Reset, rebooting...')}).catch(function(e){toast(e.message||'Reset failed')})}
 
-// OTA
+// OTA: a firmware file picked on this computer.
 function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');return}
- var fd=new FormData();fd.append('firmware',f,f.name);
- var x=new XMLHttpRequest();x.open('POST','/update');
  $('upBtn').disabled=true;
+ sendFirmware(f,f.name,function(){$('upBtn').disabled=false});
+}
+// Uploads a firmware file to the panel and shows the progress. `done` runs
+// when the upload has ended, well or not. On success the panel restarts.
+function sendFirmware(file,name,done){
+ var fd=new FormData();fd.append('firmware',file,name);
+ var x=new XMLHttpRequest();x.open('POST','/update');
  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';$('upMsg').textContent='Uploading '+p+'%'}};
- x.onload=function(){$('upBtn').disabled=false;if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
- x.onerror=function(){$('upBtn').disabled=false;$('upMsg').textContent='Upload error'};
+ x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
+ x.onerror=function(){done();$('upMsg').textContent='Upload error'};
  x.send(fd);
+}
+
+// Online update. The release files and their list (latest.json: version,
+// and for each build its file name, size and SHA-256) are in the project's
+// GitHub repository. raw.githubusercontent.com lets any page read them, so
+// this browser downloads the file, checks it and uploads it to the panel.
+var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/';
+var fwStatus=null;    // version and build of this panel, from its status
+var onlineFile=null;  // the file offered by "Install"
+
+// -1, 0 or 1 when version a ("0.4.1") is older than, the same as, or newer than b.
+function versionOrder(a,b){
+ var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
+ for(var i=0;i<Math.max(x.length,y.length);i++){
+  var d=(x[i]||0)-(y[i]||0);
+  if(d)return d>0?1:-1;
+ }
+ return 0;
+}
+// Reads latest.json and offers the file for this panel's build, if any.
+function checkOnline(){
+ if(!fwStatus){toast('Panel status not loaded yet');return}
+ onlineFile=null;$('onlBtn').hidden=true;$('onlMsg').textContent='Checking GitHub…';
+ fetch(FW_BASE+'latest.json',{cache:'no-store'}).then(function(r){
+  if(!r.ok)throw Error();return r.json();
+ }).then(function(m){
+  var f=m.files&&m.files[fwStatus.variant];
+  if(!f||!/^[0-9a-f]{64}$/.test(f.sha256)||!/^[\w.-]+\.bin$/.test(f.name)){$('onlMsg').textContent='No update for this build on GitHub';return}
+  var order=versionOrder(m.version,fwStatus.version);
+  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
+  onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
+  $('onlMsg').textContent=(order>0?'New version: ':'This version is installed: ')+m.version;
+  $('onlBtn').textContent=order>0?'Install':'Install again';
+  $('onlBtn').hidden=false;
+ }).catch(function(){$('onlMsg').textContent='Could not read GitHub'});
+}
+// Downloads the offered file, checks its size and SHA-256, then uploads it.
+function installOnline(){
+ var f=onlineFile;
+ if(!f||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
+ var done=function(){$('onlBtn').disabled=false};
+ $('onlBtn').disabled=true;$('onlMsg').textContent='Downloading from GitHub…';
+ fetch(f.url,{cache:'no-store'}).then(function(r){
+  if(!r.ok)throw Error('Download failed');return r.arrayBuffer();
+ }).then(function(buf){
+  if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
+  $('onlMsg').textContent='Checksum OK';
+  sendFirmware(new Blob([buf]),f.name,done);
+ }).catch(function(e){
+  done();
+  $('onlMsg').textContent=/^Checksum/.test(e.message)?e.message:'Download failed';
+ });
+}
+// SHA-256 of an ArrayBuffer as 64 hex digits. The browser's own crypto
+// works only on https pages and this page is plain http, so it is done here.
+// The constants are the standard ones: fractions of square and cube roots
+// of the first prime numbers.
+function sha256Hex(buf){
+ var K=[],H=[],p=2,ror=function(x,n){return x>>>n|x<<32-n};
+ while(K.length<64){
+  var prime=true;for(var q=2;q*q<=p;q++)if(p%q===0)prime=false;
+  if(prime){if(H.length<8)H.push(Math.pow(p,1/2)%1*4294967296|0);K.push(Math.pow(p,1/3)%1*4294967296|0)}
+  p++;
+ }
+ var n=buf.byteLength,size=(n+72>>6)<<6,m=new Uint8Array(size),v=new DataView(m.buffer),w=new Int32Array(64);
+ m.set(new Uint8Array(buf));m[n]=128;
+ v.setUint32(size-8,Math.floor(n/536870912));v.setUint32(size-4,n*8>>>0);
+ for(var off=0;off<size;off+=64){
+  for(var i=0;i<64;i++)w[i]=i<16?v.getUint32(off+i*4):
+   w[i-16]+(ror(w[i-15],7)^ror(w[i-15],18)^w[i-15]>>>3)+w[i-7]+(ror(w[i-2],17)^ror(w[i-2],19)^w[i-2]>>>10)|0;
+  var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+  for(i=0;i<64;i++){
+   var t1=h+(ror(e,6)^ror(e,11)^ror(e,25))+(e&f^~e&g)+K[i]+w[i]|0;
+   var t2=(ror(a,2)^ror(a,13)^ror(a,22))+(a&b^a&c^b&c)|0;
+   h=g;g=f;f=e;e=d+t1|0;d=c;c=b;b=a;a=t1+t2|0;
+  }
+  H=[H[0]+a|0,H[1]+b|0,H[2]+c|0,H[3]+d|0,H[4]+e|0,H[5]+f|0,H[6]+g|0,H[7]+h|0];
+ }
+ return H.map(function(x){return ('0000000'+(x>>>0).toString(16)).slice(-8)}).join('');
 }
 
 loadConfig().then(loadStatus,loadStatus);   // the status polls on, whatever the config did
@@ -1082,7 +1172,7 @@ var I18N=[
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
  // System tab
- ['Manual update (OTA)','Оновлення вручну (OTA)','Обновление вручную (OTA)'],['Installed:','Встановлено:','Установлено:'],
+ ['Firmware update','Оновлення прошивки','Обновление прошивки'],['Installed:','Встановлено:','Установлено:'],
  ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],
  ['Upload a firmware.bin from the','Завантажте firmware.bin зі','Загрузите firmware.bin со'],
  ['releases page','сторінки випусків','страницы выпусков'],
@@ -1130,6 +1220,21 @@ var I18N=[
  ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
+ ['Check for updates','Перевірити оновлення','Проверить обновление'],
+ ['Install','Встановити','Установить'],['Install again','Встановити ще раз','Установить ещё раз'],
+ ['Or upload a file','Або завантажте файл','Или загрузите файл'],
+ ['Panel status not loaded yet','Стан панелі ще не отримано','Состояние панели ещё не получено'],
+ ['Checking GitHub…','Перевіряю GitHub…','Проверяю GitHub…'],
+ ['No update for this build on GitHub','На GitHub немає оновлення для цієї збірки','На GitHub нет обновления для этой сборки'],
+ ['Could not read GitHub','Не вдалося прочитати GitHub','Не удалось прочитать GitHub'],
+ ['Download the firmware from GitHub and install it? The panel restarts.','Завантажити прошивку з GitHub і встановити? Панель перезапуститься.','Скачать прошивку с GitHub и установить? Панель перезапустится.'],
+ ['Downloading from GitHub…','Завантажую з GitHub…','Скачиваю с GitHub…'],
+ ['Checksum OK','Контрольна сума збігається','Контрольная сумма совпадает'],
+ ['Checksum does not match; nothing was installed','Контрольна сума не збігається; нічого не встановлено','Контрольная сумма не совпадает; ничего не установлено'],
+ ['Download failed','Не вдалося завантажити','Не удалось скачать'],
+ ["The firmware for this panel's build is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.",
+  'Прошивка для збірки цієї панелі завантажується зі сторінки проєкту на GitHub, браузер перевіряє її суму SHA-256 і передає панелі. Браузеру потрібен інтернет; сама панель нічого не завантажує.',
+  'Прошивка для сборки этой панели скачивается со страницы проекта на GitHub, браузер проверяет её сумму SHA-256 и передаёт панели. Браузеру нужен интернет; сама панель ничего не скачивает.'],
  ['Done. Rebooting...','Готово. Перезавантаження...','Готово. Перезагрузка...'],['Upload error','Помилка завантаження','Ошибка загрузки'],
  ['Request failed','Запит не вдався','Запрос не удался'],
  ['Power on','Увімкнення живлення','Включение питания'],['External System','Зовнішній сигнал','Внешний сигнал'],
@@ -1189,6 +1294,9 @@ var I18N_RX=[
  [/^Save failed: (.*)$/,'Не вдалося зберегти: $1','Не удалось сохранить: $1'],
  [/^Uploading (\d+%)$/,'Завантаження $1','Загрузка $1'],
  [/^Failed: (.*)$/,'Помилка: $1','Ошибка: $1'],
+ [/^New version: (.*)$/,'Нова версія: $1','Новая версия: $1'],
+ [/^This version is installed: (.*)$/,'Ця версія вже встановлена: $1','Эта версия уже установлена: $1'],
+ [/^The panel has a newer version than GitHub: (.*)$/,'На панелі новіша версія, ніж на GitHub: $1','На панели более новая версия, чем на GitHub: $1'],
  [/^(\d+) B$/,'$1 Б','$1 Б'],
  [/^(\d+) days$/,'$1 дні','$1 дня'],
  [/^(\d+) B \((\d+) B largest block\)$/,'$1 Б (найбільший блок $2 Б)','$1 Б (наибольший блок $2 Б)']

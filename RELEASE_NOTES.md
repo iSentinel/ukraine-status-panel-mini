@@ -1,4 +1,20 @@
-# Ukraine Status Panel Mini 0.4.0
+# Ukraine Status Panel Mini 0.4.1
+
+## Changes in 0.4.1
+
+- **Larger clock when there is no second clock.** With the second clock
+  switched off, the clock screen uses the free space: the city name is
+  almost twice as large (24 px, or smaller when a long name does not fit),
+  the hours and minutes are 20 % larger, the seconds stand under them, and
+  everything is centred on the screen. With a second clock the screen stays
+  as it was. The firmware is about 40 KB larger (two more fonts).
+- **Update from GitHub in the web page.** System -> Firmware update ->
+  "Check for updates" reads the list of the latest release from GitHub
+  (`firmware/latest.json`), offers the file for this panel's build, checks
+  its size and SHA-256 sum in the browser and uploads it like a manual
+  update. The browser downloads the file, not the panel, so the panel needs
+  no extra memory and no new internet address. With a page password the
+  browser asks for it as for a manual update.
 
 ## Changes in 0.4.0
 

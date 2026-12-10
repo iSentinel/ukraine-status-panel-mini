@@ -38,6 +38,7 @@ class MiniMode {
   uint32_t lastDuration_=UINT32_MAX;
   uint32_t lastPanelIP_=0;
   uint8_t lastTimeFormat_=255,lastDateFormat_=255;
+  bool lastSecondClock_=false;  // a second clock was set at the last repaint
   bool lastShowDuration_=false;
   bool lastAlertFrame_=false;
   bool drawn_=false;
