@@ -64,8 +64,11 @@ screen do not fit in one build.
   [INSTALL_EN.md](INSTALL_EN.md). It takes two steps: the loader, then the
   panel firmware.
 - **USP Mini already installed**: open the panel's web page,
-  **System → Manual update (OTA)**, choose the `.bin` file and press
-  **Upload & flash**. Settings are kept.
+  **System → Firmware update** and press **Check for updates**: the page
+  downloads the file for your build from GitHub, checks its SHA-256 sum and
+  installs it (from 0.4.1; the computer with the page needs internet).
+  Or choose a `.bin` file yourself and press **Upload & flash** (in 0.4.0
+  the section is called **Manual update (OTA)**). Settings are kept.
 
 ## ⚙️ Settings
 
