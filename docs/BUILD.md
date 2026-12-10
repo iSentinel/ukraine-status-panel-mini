@@ -116,9 +116,12 @@ panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
    `RELEASE_NOTES.md`.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel.
-3. Copy `dist/*` to `firmware/<version>/` and write
+3. Copy `dist/*` except `latest.json` to `firmware/<version>/`, copy
+   `dist/latest.json` to `firmware/latest.json`, and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
-   changes in Ukrainian, Russian and English).
+   changes in Ukrainian, Russian and English). Panels see the new version
+   under **Check for updates** as soon as `firmware/latest.json` is on the
+   main branch (GitHub may serve the old list for up to 5 minutes).
 4. Commit and push. Then either push the tag
    (`git tag v<version> && git push origin v<version>`), or open the
    **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
