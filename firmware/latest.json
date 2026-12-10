@@ -1,0 +1,20 @@
+{
+  "version": "0.4.1",
+  "files": {
+    "esp8266-noshelly": {
+      "name": "usp-mini-0.4.1.bin",
+      "size": 790720,
+      "sha256": "4d4e9f43dea466734c79ab24744129036aa623cfe92dea6673be93ea124e2e9e"
+    },
+    "esp8266": {
+      "name": "usp-mini-0.4.1-shelly.bin",
+      "size": 796192,
+      "sha256": "853d9e6e04c549f771b4f00ba6e760c1197e64ce99af075c0c56acbbc564a62e"
+    },
+    "esp8266-nopower": {
+      "name": "usp-mini-0.4.1-nopower.bin",
+      "size": 789824,
+      "sha256": "b2a05035b58ee6ca13f439e52aa425a9b9648bf0b8872ae945e3d3599ae8c3f5"
+    }
+  }
+}
