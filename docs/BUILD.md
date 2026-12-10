@@ -119,8 +119,10 @@ panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 3. Copy `dist/*` to `firmware/<version>/` and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
    changes in Ukrainian, Russian and English).
-4. Commit and push, then push the tag:
-   `git tag v<version> && git push origin v<version>`.
+4. Commit and push. Then either push the tag
+   (`git tag v<version> && git push origin v<version>`), or open the
+   **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
+   type the version (for example `0.4.0`).
 
 The `Release` workflow (`.github/workflows/release.yml`) checks the sums
 and the images again and publishes the GitHub release with these files and

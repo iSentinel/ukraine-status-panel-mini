@@ -1,4 +1,9 @@
-# Publishes a GitHub release when a tag like v0.4.0 is pushed.
+# Publishes a GitHub release with the firmware files of one version.
+#
+# Two ways to start it:
+#   - push a tag such as v0.4.0;
+#   - or open the Actions tab, pick "Release", press "Run workflow" and type
+#     the version, for example 0.4.0. The tag v0.4.0 is then made by this job.
 #
 # The firmware files are not built here: they are the files that were built
 # and checked with tools/build_release_set.py and committed to
@@ -9,9 +14,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example 0.4.0"
+        required: true
 
 permissions:
   contents: write
+
+env:
+  # The version without the "v": typed in by hand, or taken from the tag
+  VERSION: ${{ inputs.version || github.ref_name }}
 
 jobs:
   release:
@@ -22,7 +36,7 @@ jobs:
       - name: Check the release files
         run: |
           # Folder of this version, for example firmware/0.4.0
-          dir="firmware/${GITHUB_REF_NAME#v}"
+          dir="firmware/${VERSION#v}"
           test -f "$dir/RELEASE.md" || { echo "missing $dir/RELEASE.md"; exit 1; }
           (cd "$dir" && sha256sum -c SHA256SUMS)
           # Every panel image must pass the image check
@@ -35,8 +49,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dir="firmware/${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" \
-            --title "Ukraine Status Panel Mini ${GITHUB_REF_NAME#v}" \
+          version="${VERSION#v}"
+          dir="firmware/$version"
+          # --target makes the tag on this commit when it does not exist yet
+          gh release create "v$version" --target "$GITHUB_SHA" \
+            --title "Ukraine Status Panel Mini $version" \
             --notes-file "$dir/RELEASE.md" \
             "$dir"/*.bin "$dir/SHA256SUMS"
