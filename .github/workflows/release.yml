@@ -1,0 +1,42 @@
+# Publishes a GitHub release when a tag like v0.4.0 is pushed.
+#
+# The firmware files are not built here: they are the files that were built
+# and checked with tools/build_release_set.py and committed to
+# firmware/<version>/ together with SHA256SUMS and RELEASE.md (the release
+# text). This job checks them again and attaches them to the release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the release files
+        run: |
+          # Folder of this version, for example firmware/0.4.0
+          dir="firmware/${GITHUB_REF_NAME#v}"
+          test -f "$dir/RELEASE.md" || { echo "missing $dir/RELEASE.md"; exit 1; }
+          (cd "$dir" && sha256sum -c SHA256SUMS)
+          # Every panel image must pass the image check
+          for image in "$dir"/usp-mini-*.bin; do
+            python3 tools/verify_usp_mini_image.py "$image" > /dev/null
+            echo "image check passed: $image"
+          done
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dir="firmware/${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" \
+            --title "Ukraine Status Panel Mini ${GITHUB_REF_NAME#v}" \
+            --notes-file "$dir/RELEASE.md" \
+            "$dir"/*.bin "$dir/SHA256SUMS"

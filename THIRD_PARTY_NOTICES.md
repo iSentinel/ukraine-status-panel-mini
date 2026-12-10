@@ -3,6 +3,7 @@
 | Part | Where | License |
 |---|---|---|
 | [smalltv-mod](https://github.com/giovi321/smalltv-mod) by giovi321: this firmware started as a fork of it | whole project | WTFPL (see `LICENSE`) |
+| Device photos shown in the README, linked from smalltv-mod (`docs/public/assets/product-*.png`), not stored here | README links only | see smalltv-mod |
 | smalltv-mod loader v3.17.0, unchanged file | release files only, `smalltv-mod-loader-v3.17.0.bin` | WTFPL |
 | `ESP8266mDNS` (LEAmDNS) from the [ESP8266 Arduino core](https://github.com/esp8266/Arduino) 3.1.2, with two changes | `lib/ESP8266mDNS/` (see its `README-SMALLTV.md`) | MIT, headers kept in every file |
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) 7.4.3 | downloaded by PlatformIO at build time | MIT |

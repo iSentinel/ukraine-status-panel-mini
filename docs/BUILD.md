@@ -110,6 +110,23 @@ How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
 
+### Publishing a release
+
+1. Raise `FW_VERSION` in `src/config.h` and add the changes to
+   `RELEASE_NOTES.md`.
+2. `python tools/build_release_set.py --loader <loader file>`; test the
+   images on a panel.
+3. Copy `dist/*` to `firmware/<version>/` and write
+   `firmware/<version>/RELEASE.md`: the release text (files table and the
+   changes in Ukrainian, Russian and English).
+4. Commit and push, then push the tag:
+   `git tag v<version> && git push origin v<version>`.
+
+The `Release` workflow (`.github/workflows/release.yml`) checks the sums
+and the images again and publishes the GitHub release with these files and
+the text. It does not rebuild the firmware, so the release holds exactly
+the files that were tested.
+
 ## Files
 
 | Path | What it is |

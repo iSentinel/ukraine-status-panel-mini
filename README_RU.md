@@ -7,6 +7,16 @@
 воздушные тревоги, погоду и график отключений света, экран за экраном.
 Настройка — на веб-странице на украинском, русском или английском.
 
+## 📟 Устройства
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ проверено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 тот же чип и экран, не проверено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не проверено</td></tr>
+</table>
+
+У всех трёх — ESP-12F (ESP8266) с 4 МБ памяти и экран 1,54" 240×240 ST7789. **Не подходят:** SmallTV Pro, NM-TV-154 и версии на ESP32-C2 / ESP8684 (другой чип).
+<sub>Фото устройств: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
+
 ## 📺 Экраны
 
 | Экран | Что на нём |
@@ -29,7 +39,9 @@
   большой экран с таймером и «ПРОЙДИТЕ В УКРЫТИЕ». Если его выключить,
   экраны сменяются дальше с цветным фоном или цветной рамкой.
 - Цвет тревоги — по самой опасной угрозе: фиолетовый для баллистики,
-  красный для ракет и тревоги, жёлтый, если только БПЛА.
+  красный для ракет и тревоги, жёлтый, если только БПЛА (Киев). В областях
+  тревога только с БПЛА остаётся красной: список целей NEPTUN может быть
+  неполным.
 
 > ⚠️ Панель — это напоминание, а не официальная система оповещения. Всегда
 > действуйте по официальным сигналам тревоги.
@@ -42,7 +54,7 @@
 | `usp-mini-<версия>-shelly.bin` | ✅ | — | ✅ | ✅ |
 | `usp-mini-<версия>-nopower.bin` | ✅ | ✅ | — | — |
 
-Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases).
+Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) или в папке [firmware/0.4.0](firmware/0.4.0/).
 Памяти в кубике мало, поэтому тип угрозы в областях и экран Shelly в одну
 сборку не помещаются.
 

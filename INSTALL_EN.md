@@ -16,7 +16,8 @@ everything is done over Wi‑Fi in a browser, in two steps.
 
 ## 📦 Files to download
 
-All files are on the repository's **Releases** page.
+All files are on the [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) page. They are also in the
+repository folder [firmware/0.4.0](firmware/0.4.0/) (open a file and press **Download raw file**).
 
 | File | What it is |
 |---|---|

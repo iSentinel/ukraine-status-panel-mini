@@ -7,6 +7,16 @@ desk cube (ESP8266, 240×240 screen). It shows air raid alerts, the weather and
 the power outage schedule, one screen after another. You set it up in a web
 page in Ukrainian, Russian or English.
 
+## 📟 Supported devices
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td></tr>
+</table>
+
+All three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 screen. **Not supported:** SmallTV Pro, NM-TV-154 and the ESP32-C2 / ESP8684 versions (another chip).
+<sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
+
 ## 📺 Screens
 
 | Screen | What you see |
@@ -29,7 +39,9 @@ The bottom line of every screen shows the alert state for your city or region.
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
 - The alert colour follows the most dangerous threat: purple for ballistic
-  missiles, red for missiles and alerts, yellow for drones only.
+  missiles, red for missiles and alerts, yellow for drones only (Kyiv). In
+  regions an alert with drones only stays red: the NEPTUN target list can
+  miss targets.
 
 > ⚠️ The panel is a reminder, not an official warning system. Always follow
 > official alerts.
@@ -42,7 +54,7 @@ The bottom line of every screen shows the alert state for your city or region.
 | `usp-mini-<version>-shelly.bin` | ✅ | — | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases).
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.0](firmware/0.4.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 

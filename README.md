@@ -31,6 +31,16 @@
 </p>
 <p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code, with made-up data.</sub></p>
 
+## Supported devices
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td></tr>
+</table>
+
+All three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 screen. **Not supported:** SmallTV Pro, NM-TV-154 and the ESP32-C2 / ESP8684 versions (another chip).
+<sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
+
 ## What it does
 
 <table>
@@ -50,7 +60,7 @@
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
 | `smalltv-mod-loader-v3.17.0.bin` | loader for the first install over the factory firmware | | | |
 
-All files are on the [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) page, with `SHA256SUMS`.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.4.0](firmware/0.4.0/) folder, with `SHA256SUMS`.
 You can switch between the three builds at any time; settings are kept.
 
 ## Install
@@ -72,7 +82,7 @@ Already running USP Mini? Upload the new `.bin` in the web page: **System → Ma
 
 - 🔒 No passwords, keys or home addresses in the source or the release files.
 - 🔌 Shelly is read only: the panel never switches anything.
-- 📶 The panel talks only to the alert, weather and schedule services it shows, and to your Shelly in the home network.
+- 📶 The panel talks only to the alert, weather and schedule services it shows, to time servers (`pool.ntp.org`, `time.nist.gov`) and to your Shelly in the home network.
 - ⚠️ Alerts on the panel are a reminder, not an official warning system. Follow official alerts.
 
 ---
