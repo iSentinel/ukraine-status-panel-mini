@@ -1,4 +1,9 @@
-# Ukraine Status Panel Mini 0.4.4
+# Ukraine Status Panel Mini 0.4.5
+
+## Changes in 0.4.5
+
+0.4.3 and 0.4.4 were not released on their own: 0.4.5 brings all
+their changes, listed below. Nothing else is new.
 
 ## Changes in 0.4.4
 
@@ -91,6 +96,8 @@
   inner checksum and SHA-256 are checked before installing, and the stored
   copy is read back once more. A bad file changes nothing. The smalltv-mod
   loader stays in the release as a spare. See `src/loader/README.md`.
+  Not in the 0.4.5 release yet: it comes once it has been tested on a
+  panel. Until then the first install uses the smalltv-mod loader.
 
 ## Changes in 0.4.2
 
