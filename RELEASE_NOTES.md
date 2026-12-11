@@ -9,7 +9,9 @@
   districts no longer count. The screen names the district
   ("NEPTUN Бучанський р-н"). The kinds of targets stay for the whole
   region: the NEPTUN target list does not say the district. Kyiv city has
-  no districts. Costs about 2 KB of flash and 100 bytes of memory.
+  no districts. Costs about 3 KB of flash and 240 bytes of memory.
+  Changing the region through the settings file or the API without a
+  district resets the district to "whole region".
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
 

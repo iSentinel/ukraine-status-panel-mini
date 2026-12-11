@@ -259,7 +259,12 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     miniForecastDays=o["miniForecastDays"].as<int>();
   if (o["miniAlertRegion"].is<int>()) {
     const int id=o["miniAlertRegion"].as<int>();
-    if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id))) miniAlertRegion=uint16_t(id);
+    if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id)) && id!=miniAlertRegion) {
+      miniAlertRegion=uint16_t(id);
+      // A district belongs to one region: a new region without a new
+      // district means the whole region.
+      if(o["miniDistrict"].isUnbound()) miniDistrictKey[0]=miniDistrictName[0]=0;
+    }
   }
   if(!o["miniPower"].isUnbound()) {
     auto loc=o["miniPower"].as<JsonObjectConst>();

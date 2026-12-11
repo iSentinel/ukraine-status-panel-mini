@@ -201,7 +201,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. Check official notifications.</small>
     <label for="miniDistrict">District (NEPTUN) / Район (NEPTUN) / Район (NEPTUN)</label>
     <select id="miniDistrict"></select>
-    <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region.</small>
+    <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.</small>
     <div class="chk"><input id="miniAlertPriority" type="checkbox" checked><label for="miniAlertPriority">Priority alert screen / Пріоритетний екран тривоги / Приоритетный экран тревоги</label></div>
     <small class="hint">When off, alerts keep normal rotation with a colored background and threat icon. Alerts are never hidden. / Вимкнено: ротація триває, колір та значок тривоги залишаються. / Выключено: ротация продолжается, цвет и значок тревоги сохраняются.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
@@ -424,7 +424,7 @@ function fillDistricts(chosen){
  var sel=$('miniDistrict'),keys=(DISTRICTS[gv('miniAlertRegion')]||'').split(' ').filter(Boolean);
  keys.sort(function(a,b){return districtName(a).localeCompare(districtName(b),'uk')});
  sel.innerHTML='';
- sel.add(new Option('— вся область —',''));
+ sel.add(new Option(keys.length?'— вся область —':'— без районів —',''));
  keys.forEach(function(k){
   var label=districtName(k)+(DISTRICT_RENAMED[k]?' ('+keyToName(k)+')':'');
   sel.add(new Option(label,k));
@@ -1233,7 +1233,7 @@ var I18N=[
  ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
  ['Kyiv city: Kyiv Digital. Other regions: experimental','Київ: Kyiv Digital. Інші регіони: експериментальні дані','Киев: Kyiv Digital. Другие регионы: экспериментальные данные'],
  ['reports; no confirmed all-clear. Check official notifications.','— без підтвердженого відбою. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Проверяйте официальные оповещения.'],
- ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области.'],
+ ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області. Якщо NEPTUN колись перейменує район, виберіть його знову після оновлення прошивки.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области. Если NEPTUN когда-нибудь переименует район, выберите его снова после обновления прошивки.'],
  // Power tab
  ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
  ['Load operators','Завантажити операторів','Загрузить операторов'],['Source:','Джерело:','Источник:'],
