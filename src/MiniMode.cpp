@@ -545,7 +545,7 @@ void weatherTitle(Language lang,const ClockSettings& place,uint16_t bg) {
 void drawSunTimes(const ClockSettings& place,uint16_t bg) {
   SunTimes sun;
   if(!clockSunToday(place,sun)||sun.kind!=SUN_NORMAL)return;
-  char line[16];
+  char line[24];   // 14 characters; room so the compiler sees no cut
   snprintf(line,sizeof(line),"\x18%02d:%02d  \x19%02d:%02d",sun.rise/60,sun.rise%60,
            sun.set/60,sun.set%60);
   constexpr int kScale=2,kCharWidth=6*kScale,kTop=30;   // between title and temperature
