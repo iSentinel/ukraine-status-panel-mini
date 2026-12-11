@@ -136,6 +136,12 @@ python tools/verify_sdc2_image.py .pio/build/usp_mini_sdc2_noshelly/firmware.bin
 ```
 
 The first build downloads the ESP32 platform and can take 20-40 minutes.
+Keep the project in a folder whose path has no spaces. The SDC2 builds
+rebuild the Espressif libraries with the options in `custom_sdkconfig`, and
+that rebuild fails on a path with spaces; PlatformIO then quietly uses the
+old libraries. Check that
+`~/.platformio/packages/framework-arduinoespressif32-libs/esp32c2/qio_qspi/include/sdkconfig.h`
+has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
 `usp_mini_sdc2_nopower`. `python tools/build_release_set.py --sdc2` adds
