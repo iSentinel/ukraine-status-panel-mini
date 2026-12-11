@@ -7,6 +7,14 @@
   separate full build of 0.4.2 is gone: it was the same thing. Panels
   running the 0.4.2 full build are offered the `-shelly` file as their
   update (latest.json lists it under both names).
+- **Our own loader for the first install** (`usp-mini-loader-0.4.3.bin`,
+  about 355 KB). It goes through the factory update page, opens the open
+  Wi-Fi network **USP-mini-Loader** with a QR code on the screen, and the
+  upload page opens on the phone by itself (Ukrainian, Russian, English).
+  The file is installed only when it is a whole ESP8266 firmware: size,
+  inner checksum and SHA-256 are checked before installing, and the stored
+  copy is read back once more. A bad file changes nothing. The smalltv-mod
+  loader stays in the release as a spare. See `src/loader/README.md`.
 
 ## Changes in 0.4.2
 
