@@ -58,7 +58,8 @@ All three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 
 | `usp-mini-<version>.bin` | ✅ | ✅ | ✅ | — |
 | `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
-| `smalltv-mod-loader-v3.17.0.bin` | loader for the first install over the factory firmware | | | |
+| `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | |
+| `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | |
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.4.5](firmware/0.4.5/) folder, with `SHA256SUMS`.
 You can switch between the three builds at any time; settings are kept.

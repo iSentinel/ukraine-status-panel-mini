@@ -10,9 +10,8 @@ everything is done over Wi‑Fi in a browser, in two steps.
 > can only come back from a backup taken over UART before the install (see
 > "Backup" at the end). You do this at your own risk.
 >
-> The path "factory → loader → panel" is checked against the code, but has
-> not yet been tried on a real cube with the factory firmware. Keep a UART
-> adapter at hand for the first install.
+> Our loader `usp-mini-loader` has been tried on a real cube. For the first
+> install it is still good to have a UART adapter at hand.
 
 ## 📦 Files to download
 
@@ -21,7 +20,8 @@ repository folder [firmware/0.4.5](firmware/0.4.5/) (open a file and press **Dow
 
 | File | What it is |
 |---|---|
-| `smalltv-mod-loader-v3.17.0.bin` | The loader, step 1. Unchanged file from the [smalltv-mod v3.17.0 release](https://github.com/giovi321/smalltv-mod/releases/tag/v3.17.0) (WTFPL license). |
+| `usp-mini-loader-<version>.bin` | The loader, step 1. Shows its network and a QR code on the screen and checks the file before installing it. |
+| `smalltv-mod-loader-v3.17.0.bin` | Spare loader (see the end of step 2). Unchanged file from the [smalltv-mod v3.17.0 release](https://github.com/giovi321/smalltv-mod/releases/tag/v3.17.0) (WTFPL license). |
 | `usp-mini-<version>-shelly.bin` | Full firmware: alerts with target kinds, weather, power outage schedule and the Shelly voltage screen. |
 | `usp-mini-<version>.bin` | Without Shelly. During an alert in a region it shows what is flying (drones, missiles and so on). |
 | `usp-mini-<version>-nopower.bin` | Alerts and weather, without the power schedule and without Shelly. |
@@ -30,8 +30,10 @@ repository folder [firmware/0.4.5](firmware/0.4.5/) (open a file and press **Dow
 Step 2 needs **one** of the three panel firmwares. You can switch to
 another one later at any time in the panel's web page; settings are kept.
 
-**Check the files before step 2, this is required.** The loader checks only
-the first byte of the file and its size, so it will write a damaged file.
+**Check the files before step 2.** Our loader itself checks the size and
+the inner checksum of the file, and also its SHA‑256 if you paste the one
+from `SHA256SUMS`. The spare loader checks only the first byte of the file
+and its size, so with it checking the sum is required.
 On Windows: `certutil -hashfile <file> SHA256`, on macOS or Linux:
 `shasum -a 256 *.bin`. The sum must match the line in `SHA256SUMS`.
 
@@ -59,41 +61,61 @@ shows `CONFIG OFF`. Then only a UART recovery helps (end of this guide).
 ## ❓ Why two steps
 
 The factory firmware leaves about 528 KB for an update, and the panel
-firmware is about 750 KB. So a small loader (316 KB) goes first, and the
-loader then takes the panel firmware.
+firmware is about 800 KB. So a small loader (about 350 KB) goes first, and
+the loader then takes the panel firmware.
 
 ## 1️⃣ Step 1. The loader through the factory firmware
 
 1. Switch the cube on and wait until it joins your Wi‑Fi (2.4 GHz only).
    Find its address (IP), for example `192.168.1.57`.
 2. On a computer in the same network open `http://<cube-address>/update`.
-3. Choose `smalltv-mod-loader-v3.17.0.bin` and press **Update** (not
+3. Choose `usp-mini-loader-<version>.bin` and press **Update** (not
    "Update FileSystem").
-4. The cube restarts and **the screen goes dark: this is normal**, the
-   loader does not use the screen. After about a minute an open Wi‑Fi
-   network **SmallTV-Loader** appears.
+4. The cube restarts and shows the open Wi‑Fi network **USP-mini-Loader**
+   on the screen, with a QR code for joining it and the address
+   `http://192.168.4.1`.
 
 `Not Enough Space` means the wrong file was chosen: this step needs the
 loader. **SDPro** accepts only files whose name starts with `SDP`: rename
-the loader to `SDP_loader.bin`. If the page says "Failed" and the cube works
-as before, switch off the GIF animation in the factory firmware and try
-again.
+the loader, for example to `SDP_usp-mini-loader.bin`. If the page says
+"Failed" and the cube works as before, switch off the GIF animation in the
+factory firmware and try again.
 
 ## 2️⃣ Step 2. The panel firmware through the loader
 
-1. Connect the computer to the open network **SmallTV-Loader**. It has no
-   internet, that is fine; do not let the computer leave it.
-2. Open **`http://192.168.4.1/update`** (with `/update`).
-3. The page has two forms. In the top one, **Firmware**, choose the checked
-   panel firmware file and press **Update Firmware**. Leave the
-   **FileSystem** form alone.
-4. `Update Success! Rebooting...` means everything is written.
-   **Do not unplug the power** until the panel screen appears (up to
-   2 minutes).
+1. Download the checked panel firmware file to the phone or computer
+   **beforehand**: the loader's network has no internet.
+2. Join the open network **USP-mini-Loader**: with a phone through the QR
+   code on the screen, or by hand. Do not let the device leave it.
+3. The loader page opens by itself. If it does not, open
+   `http://192.168.4.1`.
+4. If the file button does nothing, the page is open in the network
+   sign-in window, not in a browser. Open `http://192.168.4.1` in Chrome or
+   Safari while staying on **USP-mini-Loader** (the page has a **Copy**
+   button for the address):
+   - Android: in that window open the menu (⋮) and choose "Use this network
+     as is";
+   - iPhone: press "Cancel" and choose "Use Without Internet".
+5. Choose the file, paste its SHA‑256 from `SHA256SUMS` if you like, and
+   press **Install**.
+6. "Installed" means the file was checked and written. **Do not unplug the
+   power** until the panel screen appears (up to 2 minutes).
 
-`Update error: …` means writing failed; switch the cube off and on and
-repeat step 2. If the browser drops the upload (`ERR_CONNECTION_RESET`),
-try another browser.
+If the page reports an error, nothing was installed: the loader keeps
+running, so you can simply try again.
+
+### Spare loader: smalltv-mod
+
+If our loader does not work for you, install
+`smalltv-mod-loader-v3.17.0.bin` in step 1 instead. After it **the screen
+goes dark: this is normal**, and after about a minute an open network
+**SmallTV-Loader** appears. Connect the computer to it and open
+**`http://192.168.4.1/update`** (with `/update`). In the top form,
+**Firmware**, choose the checked panel firmware file and press **Update
+Firmware**; leave the **FileSystem** form alone.
+`Update Success! Rebooting...` means everything is written. `Update error: …`
+means writing failed: switch the cube off and on and try again. If the
+browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
 
 ## 3️⃣ Step 3. First setup
 
@@ -119,10 +141,11 @@ web page, **System** → **Firmware update** (0.4.0: **Manual update (OTA)**).
 
 | What you see | What to do |
 |---|---|
-| The screen is dark after step 1 | That is expected. Look for the `SmallTV-Loader` network. |
-| The loader page does not open | Use `http://192.168.4.1/update`, with `/update`. |
-| The loader says `Update error: …` | Writing failed. Check the file's sum, switch the cube off and on, repeat step 2. |
-| The `SmallTV-Loader` network is gone after a failed upload | Switch the cube off and on, the loader starts again. |
+| The file button does nothing | Open `http://192.168.4.1` in Chrome or Safari while staying on `USP-mini-Loader` (step 2, point 4). |
+| The loader page does not open by itself | Open `http://192.168.4.1` by hand. |
+| The loader reports an error | Nothing was installed. Check the file's sum against `SHA256SUMS` and try again. |
+| The screen is dark after the spare loader | That is expected. Look for the `SmallTV-Loader` network, address `http://192.168.4.1/update`. |
+| The loader's network is gone | Switch the cube off and on, the loader starts again. |
 | The screen says `CONFIG OFF / Service required` | The panel could not prepare its storage safely. Only a UART recovery fixes this (below). |
 | The panel does not join the home network | The network must be 2.4 GHz and the password right. |
 | The panel keeps restarting | After 3 such restarts in a row it starts rescue mode: the `USP-mini-Setup` network with the password on the screen and the page `http://192.168.4.1/` for a firmware update. |

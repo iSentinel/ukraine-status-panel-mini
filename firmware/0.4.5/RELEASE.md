@@ -5,7 +5,8 @@
 | `usp-mini-0.4.5.bin` | ✅ | ✅ | ✅ | — |
 | `usp-mini-0.4.5-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-0.4.5-nopower.bin` | ✅ | ✅ | — | — |
-| `smalltv-mod-loader-v3.17.0.bin` | завантажувач / загрузчик / loader | | | |
+| `usp-mini-loader-0.4.5.bin` | завантажувач / загрузчик / loader | | | |
+| `smalltv-mod-loader-v3.17.0.bin` | запасний / запасной / spare | | | |
 
 🚨 тривоги / тревоги / alerts · 🎯 тип загрози в областях / тип угрозы в областях / threat type in regions · ⚡ графік відключень / график отключений / power schedule · 🔌 Shelly
 
@@ -28,6 +29,7 @@
 - 💡 **«Інверсна підсвітка» діє одразу**, без перезапуску.
 - 🔔 **Оновлення через сторінку суворіше**: старішу версію не пропонує, завантаження має ліміт часу.
 - 🔌 **`-shelly` показує типи цілей**, як інші збірки.
+- 📲 **Наш завантажувач** для першого встановлення: QR‑код на екрані, сторінка на телефоні, перевірка файлу до запису.
 
 ### 🇷🇺 Что нового в 0.4.5
 
@@ -39,6 +41,7 @@
 - 💡 **«Инверсная подсветка» действует сразу**, без перезапуска.
 - 🔔 **Обновление через страницу строже**: более старую версию не предлагает, загрузка ограничена по времени.
 - 🔌 **`-shelly` показывает типы целей**, как другие сборки.
+- 📲 **Наш загрузчик** для первой установки: QR‑код на экране, страница на телефоне, проверка файла до записи.
 
 ### 🇬🇧 What's new in 0.4.5
 
@@ -50,6 +53,7 @@
 - 💡 **"Inverted backlight" works at once**, no restart needed.
 - 🔔 **Stricter online update**: no older version is offered; downloads have a time limit.
 - 🔌 **`-shelly` shows the target kinds** like the other builds.
+- 📲 **Our own loader** for the first install: QR code on the screen, upload page on the phone, the file is checked before it is written.
 
 0.4.3 і 0.4.4 окремо не виходили. / 0.4.3 и 0.4.4 отдельно не выходили. / 0.4.3 and 0.4.4 were not released on their own.
 

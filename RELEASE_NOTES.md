@@ -96,8 +96,6 @@ their changes, listed below. Nothing else is new.
   inner checksum and SHA-256 are checked before installing, and the stored
   copy is read back once more. A bad file changes nothing. The smalltv-mod
   loader stays in the release as a spare. See `src/loader/README.md`.
-  Not in the 0.4.5 release yet: it comes once it has been tested on a
-  panel. Until then the first install uses the smalltv-mod loader.
 
 ## Changes in 0.4.2
 
