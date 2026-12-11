@@ -74,10 +74,11 @@ def check_files(folder, version, sums):
     for name, digest in sorted(sums.items()):
         if sha256_of(folder / name) != digest:
             raise ReleaseError(f"SHA-256 of {name} differs from SHA256SUMS")
-        # Panel images are named usp-mini-<version>[-build].bin; the loaders
-        # (usp-mini-loader-*, smalltv-mod-loader-*) are not panel images.
+        # Panel images are named usp-mini-<version>[-build...].bin, where the
+        # build part can have several pieces, such as "-sdc2-shelly"; the
+        # loaders (usp-mini-loader-*, smalltv-mod-loader-*) are not panel images.
         is_panel = name.startswith("usp-mini-") and not name.startswith("usp-mini-loader-")
-        if is_panel and not re.fullmatch(rf"usp-mini-{re.escape(version)}(-[a-z]+)?\.bin", name):
+        if is_panel and not re.fullmatch(rf"usp-mini-{re.escape(version)}(-[a-z0-9]+)*\.bin", name):
             raise ReleaseError(f"{name} does not carry the version {version}")
         logger.info("ok: {}", name)
 
