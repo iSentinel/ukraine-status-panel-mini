@@ -228,8 +228,8 @@ void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
   const auto state=miniClient.regionalDisplay();
   if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
     labelFlash(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE REPORT"),y,scale,color);
-  else if(state==RegionalDisplay::ReportedWarning)
-    labelFlash(lang,MINI_LABEL_LITERAL("ПОПЕРЕДЖЕННЯ"),MINI_LABEL_LITERAL("ПРЕДУПРЕЖДЕНИЕ"),MINI_LABEL_LITERAL("WARNING REPORT"),y,scale,color);
+  else if(state==RegionalDisplay::ReportedWarning)   // "yellow": the NEPTUN map says "Тривога: жовтий рівень"
+    labelFlash(lang,MINI_LABEL_LITERAL("ЖОВТА ТРИВОГА"),MINI_LABEL_LITERAL("ЖЁЛТАЯ ТРЕВОГА"),MINI_LABEL_LITERAL("YELLOW ALERT"),y,scale,color);
   else   // "red" in the NEPTUN feed: an air alert; the feed gives no cause
     labelFlash(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"),y,scale,color);
 }
