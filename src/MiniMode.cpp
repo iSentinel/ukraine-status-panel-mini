@@ -35,14 +35,17 @@ uint16_t muted() { return gfxTint(0x9D36); }
 struct AlarmPalette { uint16_t bg,card,fg; };
 // Bits that choose the alert colour. Kyiv: the causes of the alert. A
 // regional (NEPTUN) alert of either level: the kinds of targets in the
-// region (yellow drones, red missiles, purple ballistic); with no known
-// kind it stays red. Missiles that NEPTUN has not placed in any region yet
-// count as ours during their first minute: the screen is red (or purple)
-// until NEPTUN says where they are.
+// region (yellow drones, red missiles, purple ballistic). Missiles that
+// NEPTUN has not placed in any region yet count as ours during their first
+// minute: the screen is red (or purple) until NEPTUN says where they are.
+// With no known kind the colour follows the NEPTUN level: its yellow level
+// is yellow, its red level red.
 uint8_t colourBits(uint8_t bits) {
   if(!miniClient.regionalMode())return bits;
-  const uint8_t known=miniClient.colourTargets();
-  return known?known|miniClient.unplacedThreats():uspmini::Other;
+  const uint8_t seen=miniClient.colourTargets()|miniClient.unplacedThreats();
+  if(seen)return seen;
+  const bool yellow=miniClient.regionalDisplay()==uspmini::RegionalDisplay::ReportedWarning;
+  return yellow?uspmini::Drone:uspmini::Other;
 }
 AlarmPalette alarmPalette(uint8_t bits) {
   using uspmini::ThreatColor;

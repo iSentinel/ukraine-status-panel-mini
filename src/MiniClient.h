@@ -105,6 +105,7 @@ class MiniClient {
   void noteUnplaced(const RegionalTargets& found);
 #endif
   bool targetsRecent() const;   // the last good target list is recent
+  bool targetsUsable() const;
   PowerRuntime* powerRuntime_=nullptr;
   bool powerEnabled_=false;
   bool powerAllocationTried_=false;

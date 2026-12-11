@@ -464,9 +464,14 @@ bool MiniClient::targetsRecent() const {
   return false;
 #endif
 }
+// The target list may colour the screen: a recent list during a reported
+// NEPTUN alert (either level).
+bool MiniClient::targetsUsable() const {
+  return alertsEnabled_&&regionalMode()&&targetsRecent()&&regionalReported();
+}
 uint8_t MiniClient::colourTargets() const {
 #if USP_MINI_TARGETS
-  if(alertsEnabled_&&regionalMode()&&targetsRecent()&&regionalReported())return targets_;
+  if(targetsUsable())return targets_;
 #endif
   return 0;
 }
@@ -475,7 +480,7 @@ uint8_t MiniClient::colourTargets() const {
 // counted (the screen does not turn yellow on old data).
 uint8_t MiniClient::unplacedThreats() const {
 #if USP_MINI_TARGETS
-  if(!unplaced_.unplaced || !colourTargets())return 0;   // only with a recent list
+  if(!unplaced_.unplaced || !targetsUsable())return 0;   // only with a recent list
   const bool checked=uint32_t(targetsGood_-unplacedSince_)>=kUnplacedWaitMs;
   return checked?0:unplaced_.unplaced;
 #else
