@@ -22,7 +22,9 @@
   when no kind is known. A missile that NEPTUN has not yet placed in any
   region counts as ours for its first minute (the screen stays red or
   purple); the target list is then read again after one minute. If the
-  missile is still without a region, it no longer counts.
+  missile is still without a region, it no longer counts. The same applies
+  to a NEPTUN "yellow" alert: its targets are read too, so with only drones
+  it is yellow; its text stays "ЖОВТА ТРИВОГА".
 - **The alert frame has the alert's colour.** With "alert as a frame" the
   frame was red for ballistic missiles; now it is purple, like the full
   alert screen (yellow for drones, red for the rest, as before).

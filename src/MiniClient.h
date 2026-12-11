@@ -54,6 +54,11 @@ class MiniClient {
    *  first minute (regional mode); 0 otherwise. They colour the screen as a
    *  possible danger but are not named as a cause. */
   uint8_t unplacedThreats() const;
+  /** Kinds of targets in the region for the alert colour: like threats(),
+   *  but also during a yellow-level report (whose screen names no cause). */
+  uint8_t colourTargets() const;
+  /** A fresh NEPTUN report of the red or the yellow level. */
+  bool regionalReported() const;
   bool weatherFresh() const;
   const Weather& weather() const { return weather_; }
   const char* alertError() const { return alertError_; }

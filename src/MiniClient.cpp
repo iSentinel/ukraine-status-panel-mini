@@ -452,9 +452,21 @@ uint8_t MiniClient::threats() const {
 #endif
   return 0;
 }
+bool MiniClient::regionalReported() const {
+  const auto state=regionalDisplay();
+  return state==RegionalDisplay::ReportedActive ||
+         state==RegionalDisplay::ReportedWarning;
+}
+uint8_t MiniClient::colourTargets() const {
+#if USP_MINI_TARGETS
+  const bool recent=targetsKnown_&&uint32_t(millis()-targetsGood_)<kTargetsFreshMs;
+  if(alertsEnabled_&&regionalMode()&&recent&&regionalReported())return targets_;
+#endif
+  return 0;
+}
 uint8_t MiniClient::unplacedThreats() const {
 #if USP_MINI_TARGETS
-  if(!unplaced_ || !threats())return 0;   // counts only with a recent list
+  if(!unplaced_ || !colourTargets())return 0;   // counts only with a recent list
   return uint32_t(millis()-unplacedSince_)<kUnplacedWaitMs?unplaced_:0;
 #else
   return 0;
@@ -689,11 +701,11 @@ void MiniClient::forgetTargets() {
   targetsError_="not checked";
 }
 // True when the target list should be read now: during a reported regional
-// alert, not more often than planned, only when the request surely ends
-// before the next alert check, and only with enough free memory.
+// alert (red or yellow level), not more often than planned, only when the
+// request surely ends before the next alert check, and only with enough
+// free memory.
 bool MiniClient::targetsDue(uint32_t now) {
-  if(!alertsEnabled_||!regionalMode()||
-     regionalDisplay()!=RegionalDisplay::ReportedActive) {
+  if(!alertsEnabled_||!regionalMode()||!regionalReported()) {
     if(targetsTried_)forgetTargets();   // the next alert starts afresh
     return false;
   }
