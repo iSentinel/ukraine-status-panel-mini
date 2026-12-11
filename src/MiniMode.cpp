@@ -538,18 +538,40 @@ void weatherTitle(Language lang,const ClockSettings& place,uint16_t bg) {
   fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
 }
-// Today's sunrise and sunset under the place name: "↑07:49  ↓15:55" (the
-// built-in font has both arrows, 0x18 and 0x19). Worked out on the panel
-// from the place's coordinates, so it needs no download. Not shown without
-// a place, before the clock is set, or on a polar day or night.
+// A small sun on the horizon, 22 x 12 pixels: half a disc with five rays
+// above a line. `x` is its left edge, `horizon` the row of the line.
+void sunHorizonIcon(int x,int horizon,uint16_t bg) {
+  auto* d=gfxDev();
+  const uint16_t sun=gfxTint(0xFE25);    // the same yellow as the weather sun
+  const int cx=x+11;
+  d->fillCircle(cx,horizon,5,sun);
+  d->fillRect(x,horizon+1,22,6,bg);      // hide the half below the horizon
+  // Rays from the left to the right: low, high, up, high, low. Each is
+  // {x, y} of its inner end and of its outer end, from the disc's centre.
+  static const int8_t rays[5][4]={{-7,-2,-10,-3},{-5,-5,-7,-7},{0,-7,0,-10},
+                                  {5,-5,7,-7},{7,-2,10,-3}};
+  for(const auto& r:rays)d->drawLine(cx+r[0],horizon+r[1],cx+r[2],horizon+r[3],sun);
+  d->drawFastHLine(x,horizon,22,sun);
+}
+// Today's sunrise and sunset under the place name: a sun on the horizon,
+// then "↑07:49", and again for "↓15:55" (the built-in font has both
+// arrows, 0x18 and 0x19). Worked out on the panel from the place's
+// coordinates, so it needs no download. Not shown without a place, before
+// the clock is set, or on a polar day or night.
 void drawSunTimes(const ClockSettings& place,uint16_t bg) {
   SunTimes sun;
   if(!clockSunToday(place,sun)||sun.kind!=SUN_NORMAL)return;
-  char line[24];   // 14 characters; room so the compiler sees no cut
-  snprintf(line,sizeof(line),"\x18%02d:%02d  \x19%02d:%02d",sun.rise/60,sun.rise%60,
-           sun.set/60,sun.set%60);
-  constexpr int kScale=2,kCharWidth=6*kScale,kTop=30;   // between title and temperature
-  textAt(line,(240-kCharWidth*int(strlen(line)))/2,kTop,kScale,accent(),bg);
+  constexpr int kScale=2,kTop=30;          // text row between title and temperature
+  constexpr int kIcon=24,kText=6*6*kScale,kGap=16;   // icon, "↑07:49", space between
+  const int16_t times[]={sun.rise,sun.set};
+  int x=(240-2*(kIcon+kText)-kGap)/2;
+  for(int i=0;i<2;++i) {
+    char part[12];   // 6 characters; room so the compiler sees no cut
+    snprintf(part,sizeof(part),"%c%02d:%02d",i?0x19:0x18,times[i]/60,times[i]%60);
+    sunHorizonIcon(x,kTop+13,bg);
+    textAt(part,x+kIcon,kTop,kScale,accent(),bg);
+    x+=kIcon+kText+kGap;
+  }
 }
 void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
   weatherTitle(lang,place,bg);
