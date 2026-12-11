@@ -8,6 +8,7 @@
 // window ends (morning). clockService() drives this; clockNightActive() reads it.
 #pragma once
 #include "Settings.h"
+#include "SunTimes.h"
 #include <time.h>
 
 void   clockBegin(const Settings& s);        // arm SNTP + register sync callback (once WiFi is up)
@@ -25,6 +26,9 @@ bool   clockNowIn(const char* posix, struct tm& out);  // same, in another zone 
 // clock not set yet): the caller then uses the normal brightness.
 bool   clockSunSteps(const Settings& s, uint8_t highSteps, uint8_t& steps);
 bool   clockSunText(const Settings& s, char* buf, size_t n);   // "07:12-17:03", "polar day", "polar night"
+// Today's sunrise and sunset at the weather place, for the screen, whether
+// or not the brightness follows them. False: no place, or clock not set.
+bool   clockSunToday(const ClockSettings& c, SunTimes& out);
 
 bool   clockNightActive();                   // night mode is on right now (from clockService)
 bool   clockNightHeld();                     // in the window but held off waiting for a fresh NTP sync

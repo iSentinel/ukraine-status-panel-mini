@@ -538,8 +538,22 @@ void weatherTitle(Language lang,const ClockSettings& place,uint16_t bg) {
   fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
 }
+// Today's sunrise and sunset under the place name: "↑07:49  ↓15:55" (the
+// built-in font has both arrows, 0x18 and 0x19). Worked out on the panel
+// from the place's coordinates, so it needs no download. Not shown without
+// a place, before the clock is set, or on a polar day or night.
+void drawSunTimes(const ClockSettings& place,uint16_t bg) {
+  SunTimes sun;
+  if(!clockSunToday(place,sun)||sun.kind!=SUN_NORMAL)return;
+  char line[16];
+  snprintf(line,sizeof(line),"\x18%02d:%02d  \x19%02d:%02d",sun.rise/60,sun.rise%60,
+           sun.set/60,sun.set%60);
+  constexpr int kScale=2,kCharWidth=6*kScale,kTop=30;   // between title and temperature
+  textAt(line,(240-kCharWidth*int(strlen(line)))/2,kTop,kScale,accent(),bg);
+}
 void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
   weatherTitle(lang,place,bg);
+  drawSunTimes(place,bg);
   if(!fresh){unavailable(lang,97);return;}
   const auto& w=miniClient.weather();
   const bool forecast=w.forecastDays!=0;

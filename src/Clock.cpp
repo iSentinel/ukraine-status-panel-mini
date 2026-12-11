@@ -186,12 +186,11 @@ void clockService(const Settings& s) {
 // ---- sun schedule -----------------------------------------------------------
 static SunCache s_sunCache;   // today's sunrise and sunset (SunTimes.h)
 
-// Today's sun times, or null when the schedule cannot run: switched off, no
-// location, or the clock was never set by NTP since boot (then the screen
-// keeps its normal brightness, like night mode does).
-static const SunTimes* sunToday(const Settings& s, struct tm& local) {
-  if (!s.clock.sunEnabled || !s_haveSync) return nullptr;
-  if (s.clock.lat == 0.0f && s.clock.lon == 0.0f) return nullptr;
+// Today's sun times at the place of the weather, or null when they are not
+// known: no location, or the clock was never set by NTP since boot.
+static const SunTimes* sunAtPlace(const ClockSettings& c, struct tm& local) {
+  if (!s_haveSync) return nullptr;
+  if (c.lat == 0.0f && c.lon == 0.0f) return nullptr;
   if (!platformTimeValid()) return nullptr;
   // One reading of the clock for both, so the offset cannot be off by a
   // minute when the minute changes between two reads.
@@ -199,8 +198,22 @@ static const SunTimes* sunToday(const Settings& s, struct tm& local) {
   localtime_r(&now, &local);
   struct tm utc;
   gmtime_r(&now, &utc);
-  return &sunCacheGet(s_sunCache, s.clock.lat, s.clock.lon, local.tm_year + 1900,
+  return &sunCacheGet(s_sunCache, c.lat, c.lon, local.tm_year + 1900,
                       local.tm_mon + 1, local.tm_mday, sunUtcOffsetMin(local, utc));
+}
+
+// The same for the brightness schedule, which also needs to be switched on
+// (otherwise the screen keeps its normal brightness, like night mode does).
+static const SunTimes* sunToday(const Settings& s, struct tm& local) {
+  return s.clock.sunEnabled ? sunAtPlace(s.clock, local) : nullptr;
+}
+
+bool clockSunToday(const ClockSettings& c, SunTimes& out) {
+  struct tm l;
+  const SunTimes* t = sunAtPlace(c, l);
+  if (!t) return false;
+  out = *t;
+  return true;
 }
 
 // The loop asks every pass; the level only changes once a second, so it is
