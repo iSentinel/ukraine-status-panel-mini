@@ -184,6 +184,26 @@ void conditionLine(Language lang,uint8_t code,int y) {
     default: labelFlash(lang,MINI_LABEL_LITERAL("НЕВІДОМО"),MINI_LABEL_LITERAL("НЕИЗВЕСТНО"),MINI_LABEL_LITERAL("UNKNOWN"),y,2,muted());break;
   }
 }
+// Snowflake for snow weather, drawn with lines only (no picture in memory).
+// Six arms around the centre, each arm with a small "V" near its tip.
+void snowflakeIcon(int x,int y,uint16_t col) {
+  auto* d=gfxDev();
+  // Arm tips relative to the centre, going round in 60 degree steps.
+  static const int8_t ax[]={0,14,14,0,-14,-14};
+  static const int8_t ay[]={-16,-8,8,16,8,-8};
+  const int cx=x+20, cy=y+20;
+  for(int i=0;i<6;++i) {
+    d->drawLine(cx,cy,cx+ax[i],cy+ay[i],col);
+    d->drawLine(cx+1,cy,cx+1+ax[i],cy+ay[i],col);  // second line: thicker arm
+    // Small "V": from a point on the arm towards both neighbour arms.
+    const int bx=cx+ax[i]*5/8, by=cy+ay[i]*5/8;
+    for(int k=1;k<6;k+=4) {
+      const int j=(i+k)%6;
+      d->drawLine(bx,by,bx+ax[j]*5/16,by+ay[j]*5/16,col);
+    }
+  }
+  d->fillCircle(cx,cy,3,col);
+}
 // Original procedural RGB565 icons, 40x40 logical pixels, no image buffer.
 void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
   auto* d=gfxDev();
@@ -200,6 +220,7 @@ void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
     }
     return;
   }
+  if(c==Condition::Snow){snowflakeIcon(x,y,cloud);return;}
   if(c==Condition::Cloud && code==1)d->fillCircle(x+27,y+11,9,sun);
   d->fillCircle(x+12,y+16,8,cloud);
   d->fillCircle(x+23,y+12,10,cloud);
@@ -209,11 +230,6 @@ void weatherIcon(int x,int y,uint8_t code,uint16_t bg) {
     for(int i=0;i<2;++i)d->drawFastHLine(x+7,y+31+i*5,28,muted());
   } else if(c==Condition::Rain || c==Condition::Drizzle) {
     for(int i=0;i<3;++i)d->drawLine(x+12+i*9,y+29,x+9+i*9,y+36,accent());
-  } else if(c==Condition::Snow) {
-    for(int i=0;i<3;++i) {
-      d->drawFastHLine(x+8+i*10,y+33,7,ink());
-      d->drawFastVLine(x+11+i*10,y+30,7,ink());
-    }
   } else if(c==Condition::Storm) {
     d->fillTriangle(x+22,y+27,x+15,y+34,x+23,y+34,sun);
     d->fillTriangle(x+19,y+32,x+28,y+32,x+18,y+39,sun);
