@@ -38,11 +38,15 @@ ESP8266 has one radio, so a second network would move the loader's own
 network to another channel and drop the phone.
 
 The new file is written to the last 1020 KB before the panel's storage
-area (`kRoom` in `LoaderConfig.h`), away from the loader itself. If the
-power fails while the boot loader copies it into place, the copy starts
-again from an intact source.
+area (`kRoom` in `LoaderConfig.h`), away from the loader itself. If the chip
+restarts while the boot loader copies it into place, the copy is repeated
+from an intact source. A power cut during that copy (about 30 seconds after
+the restart) is not covered: the copy order is kept in memory that needs
+power, and a half-copied firmware can only be repaired over UART. So keep
+the panel powered until the new firmware shows its screen.
 
-The screen texts are in English: the screen font has Latin letters only.
+The screen texts are in English, with the small built-in font, to keep the
+loader small.
 
 The loader writes nothing else: the Wi‑Fi saved in the chip, the settings
 of the panel firmware and its storage stay as they are. It accepts any

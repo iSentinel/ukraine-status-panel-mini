@@ -17,8 +17,10 @@ constexpr char kApUrl[] = "http://192.168.4.1";
 // Room for the new firmware: the last 1020 KB before the storage area of
 // the panel (flash 0x201000..0x300000). The new file is written there, far
 // from the loader itself at the start of the flash, so the two never
-// overlap: if the power fails while the boot loader copies the new file into
-// place, the copy starts again from an intact source on the next start.
+// overlap: if the chip restarts while the boot loader copies the new file
+// into place, the copy is repeated from an intact source. A power cut is
+// different: the copy order lives in memory that is lost without power, so
+// a cut during the copy leaves a half-written firmware (repair over UART).
 // Every panel file fits: the largest program the flash layout allows is
 // 1044464 bytes (tools/verify_usp_mini_image.py).
 constexpr uint32_t kRoom = 0xFF000;

@@ -69,6 +69,7 @@ bool storedCopyMatches(const char* wanted) {
     if (!ESP.flashRead(start + at, buf, n)) return false;
     if (at == 0) buf[kFlashModeByte] = g_up.flashMode;
     br_sha256_update(&sha, buf, n);
+    if ((at & 0xFFFF) == 0) yield();   // let Wi-Fi work every 64 KB
   }
   char got[kShaHex + 1];
   shaHex(sha, got);
