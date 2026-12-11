@@ -43,7 +43,8 @@
 - **Sunrise and sunset on the weather screen.** Under the place name: a
   small sun on the horizon before each time, "↑07:49" and "↓15:55". The panel works them out itself from the place's
   coordinates (no download), also when the brightness does not follow the
-  sun. Not shown before the clock is set or without a place.
+  sun. Not shown before the clock is set or without a place. The small
+  clock that was on the weather screen is gone: the sun line took its row.
 - **Loader page: help when "Choose file" does nothing.** The window that
   a phone opens by itself on joining the loader's Wi‑Fi often cannot pick
   files. The page now says so right under the button, tells how to open
