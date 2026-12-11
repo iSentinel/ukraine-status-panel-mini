@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  Upload page of the USP Mini loader. Source of src/loader/loader_page.h:
+  after a change run  python tools/gzip_webui.py
+  The texts are in the TX table below, in English, Ukrainian and Russian.
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>USP Mini loader</title>
+<style>
+body{font:16px/1.45 system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:16px}
+main{max-width:520px;margin:auto}
+h1{font-size:22px;margin:0 0 4px}
+.langs{float:right}.langs button{background:none;border:1px solid #555;color:#ccc;border-radius:6px;padding:2px 8px;margin-left:4px}
+.card{background:#1d1d1d;border-radius:12px;padding:16px;margin-top:12px}
+label{display:block;margin-top:12px;color:#aaa;font-size:14px}
+input{width:100%;box-sizing:border-box;margin-top:4px;font-size:15px}
+input[type=text]{background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:6px;font-family:monospace;font-size:12px}
+#go{width:100%;margin-top:16px;padding:12px;font-size:18px;border:0;border-radius:8px;background:#2e7d32;color:#fff}
+#go:disabled{background:#444}
+progress{width:100%;height:14px;margin-top:12px}
+#msg{margin-top:10px;min-height:1.4em}.bad{color:#ff7a7a}.good{color:#7dde84}
+#sha{font-family:monospace;font-size:11px;word-break:break-all;color:#999}
+small{color:#888;display:block;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+<span class="langs"><button data-l="uk">UA</button><button data-l="ru">RU</button><button data-l="en">EN</button></span>
+<h1 data-t="title"></h1>
+<div id="ver"></div>
+<div class="card">
+ <p data-t="intro"></p>
+ <label data-t="file"></label>
+ <input type="file" id="file" accept=".bin">
+ <label data-t="want"></label>
+ <input type="text" id="want" autocomplete="off" spellcheck="false" placeholder="sha256">
+ <button id="go" data-t="install"></button>
+ <progress id="bar" max="100" value="0" hidden></progress>
+ <div id="msg"></div>
+ <div id="sha"></div>
+</div>
+<small data-t="where"></small>
+<small data-t="picker"></small>
+</main>
+<script>
+// All texts of the page. A reason code from the panel (LoaderUpload.h)
+// is a key here as well.
+var TX={
+ en:{title:'USP Mini loader',
+  intro:'Choose a firmware file (.bin) and press Install. The file is checked before it is installed; a bad file changes nothing.',
+  file:'Firmware file (.bin)',want:'SHA-256 from SHA256SUMS of the release (optional)',install:'Install',
+  where:'The usual file is usp-mini-<version>.bin from the Releases page of the project on GitHub. Download it before you join the loader\'s Wi-Fi: that network has no Internet.',
+  picker:'If the file picker does not open in this window, open http://192.168.4.1 in your normal browser.',
+  version:'Loader version',fileSha:'SHA-256 of the file: ',
+  reading:'Reading the file…',sending:'Sending: ',checking:'Checking on the panel…',
+  done:'Installed. The panel restarts and starts the new firmware in about a minute. Do not unplug it.',
+  nofile:'Choose a file first.',again:' Nothing was installed; you can try again.',
+  gzip:'A .bin.gz file is not accepted: choose the .bin file.','not-esp8266':'This is not a firmware file for this panel (ESP8266).',
+  size:'The file size is wrong, or the file does not fit.',crc:'The file is damaged: its checksum does not match.',
+  truncated:'The file arrived incomplete.',sha256:'The file was damaged on the way to the panel (SHA-256 differs).',
+  'sha-user':'The SHA-256 of the file differs from the one you entered: it is not the release file.',
+  'sha-format':'The SHA-256 must be 64 characters 0-9 and a-f.',flash:'The panel could not write the file to its memory.',
+  aborted:'The upload was interrupted.','no-file':'The panel received no file.',network:'The connection to the panel was lost.'},
+ uk:{title:'Завантажувач USP Mini',
+  intro:'Оберіть файл прошивки (.bin) і натисніть «Встановити». Файл перевіряється до встановлення; поганий файл нічого не змінить.',
+  file:'Файл прошивки (.bin)',want:'SHA-256 з файлу SHA256SUMS релізу (необов\'язково)',install:'Встановити',
+  where:'Зазвичай це usp-mini-<версія>.bin зі сторінки Releases проєкту на GitHub. Завантажте його до підключення до Wi-Fi завантажувача: у цій мережі немає Інтернету.',
+  picker:'Якщо вибір файлу не відкривається в цьому вікні, відкрийте http://192.168.4.1 у звичайному браузері.',
+  version:'Версія завантажувача',fileSha:'SHA-256 файлу: ',
+  reading:'Читаю файл…',sending:'Надсилаю: ',checking:'Перевірка на панелі…',
+  done:'Встановлено. Панель перезапуститься й увімкне нову прошивку приблизно за хвилину. Не вимикайте її.',
+  nofile:'Спочатку оберіть файл.',again:' Нічого не встановлено, можна спробувати ще раз.',
+  gzip:'Файл .bin.gz не приймається: оберіть файл .bin.','not-esp8266':'Це не файл прошивки для цієї панелі (ESP8266).',
+  size:'Неправильний розмір файлу, або файл не поміщається.',crc:'Файл пошкоджений: контрольна сума не збігається.',
+  truncated:'Файл надійшов не повністю.',sha256:'Файл пошкодився дорогою до панелі (SHA-256 відрізняється).',
+  'sha-user':'SHA-256 файлу відрізняється від введеного: це не файл релізу.',
+  'sha-format':'SHA-256 має складатися з 64 символів 0-9 і a-f.',flash:'Панель не змогла записати файл у пам\'ять.',
+  aborted:'Надсилання перервано.','no-file':'Панель не отримала файл.',network:'Зв\'язок з панеллю втрачено.'},
+ ru:{title:'Загрузчик USP Mini',
+  intro:'Выберите файл прошивки (.bin) и нажмите «Установить». Файл проверяется до установки; плохой файл ничего не изменит.',
+  file:'Файл прошивки (.bin)',want:'SHA-256 из файла SHA256SUMS релиза (необязательно)',install:'Установить',
+  where:'Обычно это usp-mini-<версия>.bin со страницы Releases проекта на GitHub. Скачайте его до подключения к Wi-Fi загрузчика: в этой сети нет Интернета.',
+  picker:'Если выбор файла не открывается в этом окне, откройте http://192.168.4.1 в обычном браузере.',
+  version:'Версия загрузчика',fileSha:'SHA-256 файла: ',
+  reading:'Читаю файл…',sending:'Отправляю: ',checking:'Проверка на панели…',
+  done:'Установлено. Панель перезапустится и включит новую прошивку примерно через минуту. Не выключайте её.',
+  nofile:'Сначала выберите файл.',again:' Ничего не установлено, можно попробовать ещё раз.',
+  gzip:'Файл .bin.gz не принимается: выберите файл .bin.','not-esp8266':'Это не файл прошивки для этой панели (ESP8266).',
+  size:'Неверный размер файла, или файл не помещается.',crc:'Файл повреждён: контрольная сумма не совпадает.',
+  truncated:'Файл пришёл не полностью.',sha256:'Файл повредился по пути к панели (SHA-256 отличается).',
+  'sha-user':'SHA-256 файла отличается от введённого: это не файл релиза.',
+  'sha-format':'SHA-256 должен состоять из 64 символов 0-9 и a-f.',flash:'Панель не смогла записать файл в память.',
+  aborted:'Отправка прервана.','no-file':'Панель не получила файл.',network:'Связь с панелью потеряна.'}
+};
+var lang=(navigator.language||'en').slice(0,2),version='';
+if(!TX[lang])lang='en';
+function $(id){return document.getElementById(id)}
+function T(key){return TX[lang][key]||TX.en[key]||key}
+
+// Put the texts of the chosen language into the page.
+function render(){
+ document.documentElement.lang=lang;
+ document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=T(e.dataset.t)});
+ $('ver').textContent=version?T('version')+': '+version:'';
+}
+document.querySelectorAll('[data-l]').forEach(function(b){
+ b.onclick=function(){lang=b.dataset.l;render()};
+});
+
+// Show a message; kind is 'bad', 'good' or '' (plain).
+function say(text,kind){$('msg').textContent=text;$('msg').className=kind||''}
+
+// A reason code (or an Error) as a message in the reader's language.
+function sayFault(e){
+ var code=e&&e.message!==undefined?e.message:String(e);
+ say(T(TX.en[code]?code:'network')+T('again'),'bad');
+}
+
+// Quick look at the first bytes before the long work: same rules as the panel.
+function firstBytesFault(b){
+ if(b.length<4120)return 'size';
+ if(b[0]===0x1f)return 'gzip';
+ if(b[0]!==0xe9||b[4096]!==0xe9)return 'not-esp8266';
+ return '';
+}
+
+// Send the file with its SHA-256; the panel compares it with what it got.
+function send(file,sha){
+ return new Promise(function(ok,fail){
+  var x=new XMLHttpRequest(),form=new FormData();
+  x.open('POST','/update?sha256='+sha);
+  x.upload.onprogress=function(ev){
+   if(!ev.lengthComputable)return;
+   var p=Math.floor(ev.loaded*100/ev.total);$('bar').value=p;
+   say(p<100?T('sending')+p+'%':T('checking'));
+  };
+  x.onload=function(){x.status===200?ok():fail(Error(x.responseText.trim()||'network'))};
+  x.onerror=function(){fail(Error('network'))};
+  form.append('firmware',file,file.name);
+  x.send(form);
+ });
+}
+
+function install(){
+ var file=$('file').files[0];
+ if(!file){say(T('nofile'),'bad');return}
+ $('go').disabled=true;$('bar').hidden=false;$('bar').value=0;$('sha').textContent='';
+ say(T('reading'));
+ file.arrayBuffer().then(function(buf){
+  var fault=firstBytesFault(new Uint8Array(buf));
+  if(fault)throw Error(fault);
+  var sha=sha256Hex(buf),want=$('want').value.trim().toLowerCase();
+  $('sha').textContent=T('fileSha')+sha;
+  if(want&&want!==sha)throw Error(/^[0-9a-f]{64}$/.test(want)?'sha-user':'sha-format');
+  return send(file,sha);
+ }).then(function(){say(T('done'),'good')},function(e){$('go').disabled=false;sayFault(e)});
+}
+$('go').onclick=install;
+
+//@include web/sha256.js
+
+render();
+fetch('/info').then(function(r){return r.json()}).then(function(i){
+ version=i.version;render();
+}).catch(function(){});
+</script>
+</body>
+</html>

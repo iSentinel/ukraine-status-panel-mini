@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate src/webui.h from src/webui.html.
+"""Regenerate src/webui.h (and the loader page) from their HTML sources.
 
 The web UI ships as a gzip-compressed byte array in PROGMEM and is served with
 `Content-Encoding: gzip` (see handleRoot in src/WebPortal.cpp). src/webui.html
@@ -10,6 +10,14 @@ is the source of truth: edit it, then rerun:
 The header also gets {name}_ETAG, a short hash of the page source. The
 panel sends it as the page's ETag, so a browser that already has this page
 gets "304 Not Modified" instead of the whole page again.
+
+Code used by more than one page lives in its own file under src/web/. A
+page pulls it in with a line of its own:
+
+    //@include web/sha256.js
+
+The whole line is replaced with the file (path relative to src/) before
+compression, so each page still ships as one self-contained file.
 
 Python 3 stdlib only. Output is deterministic (gzip header mtime=0), so
 re-running without changes leaves the headers untouched on the same machine.
@@ -30,8 +38,13 @@ FILES = [
     ("webui.html", "webui.h", "WEBUI_HTML_GZ",
      "Gzip-compressed single-page config UI, served from PROGMEM with\n"
      "// `Content-Encoding: gzip` by handleRoot in WebPortal.cpp."),
-
+    ("loader/loader.html", "loader/loader_page.h", "LOADER_HTML_GZ",
+     "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
+     "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp."),
 ]
+
+# A line that pulls in a shared file, for example "//@include web/sha256.js".
+INCLUDE = re.compile(rb"^[ \t]*//@include ([\w./-]+)[ \t]*$", re.MULTILINE)
 
 HEADER = """\
 // GENERATED FILE -- do not edit by hand.
@@ -46,9 +59,20 @@ static const uint8_t {name}[] PROGMEM = {{
 """
 
 
+def read_lf(path: pathlib.Path) -> bytes:
+    """Read a file with LF line ends.
+
+    The repo stores LF; a Windows checkout with core.autocrlf has CRLF.
+    """
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
 def source(src: str) -> bytes:
-    # The repo stores LF; a Windows checkout with core.autocrlf has CRLF.
-    return (ROOT / "src" / src).read_bytes().replace(b"\r\n", b"\n")
+    """The page as it is served: its file with every include line filled in."""
+    def include(match):
+        # The file's last line end is dropped: the include line keeps its own.
+        return read_lf(ROOT / "src" / match.group(1).decode()).rstrip(b"\n")
+    return INCLUDE.sub(include, read_lf(ROOT / "src" / src))
 
 
 def etag(raw: bytes) -> str:

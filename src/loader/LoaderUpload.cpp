@@ -1,0 +1,132 @@
+// LoaderUpload.cpp — see LoaderUpload.h.
+#include "LoaderUpload.h"
+#include <ESP8266WebServer.h>
+#include <Updater.h>
+#include <bearssl/bearssl_hash.h>
+#include "ImageCheck.h"
+#include "LoaderScreen.h"
+
+namespace loader {
+
+namespace {
+
+constexpr size_t kShaHex = 64;   // a SHA-256 written as hex digits
+
+// Everything about the upload in progress.
+struct Upload {
+  imagecheck::Checker image;
+  br_sha256_context sha;
+  char wantSha[kShaHex + 1];   // from the page; empty = not checked
+  const char* fault;           // the reason code once something failed
+  bool started;                // a file has started to arrive
+  bool busy;                   // the file is still arriving
+  bool installed;              // the new firmware is marked for installation
+  uint8_t percent;             // shown on the screen
+};
+
+Upload g_up;
+
+// Copy the page's SHA-256 (64 hex digits, any case). Returns false when the
+// value is there but is not a SHA-256.
+bool readWantedSha(const String& text) {
+  g_up.wantSha[0] = 0;
+  if (!text.length()) return true;
+  if (text.length() != kShaHex) return false;
+  for (size_t i = 0; i < kShaHex; i++) {
+    char c = tolower(text[i]);
+    if (!isxdigit(c)) return false;
+    g_up.wantSha[i] = c;
+  }
+  g_up.wantSha[kShaHex] = 0;
+  return true;
+}
+
+// The SHA-256 of everything received, as lowercase hex.
+void shaHex(char (&out)[kShaHex + 1]) {
+  uint8_t digest[32];
+  br_sha256_out(&g_up.sha, digest);
+  for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", digest[i]);
+}
+
+// Stop the upload: nothing is installed, the loader keeps running.
+void fail(const char* code) {
+  if (!g_up.fault) g_up.fault = code;
+  if (Update.isRunning()) Update.end();   // without "true": installs nothing
+  screenFailed(g_up.fault);
+}
+
+// The first piece: reset everything and prepare the free flash area.
+void start(ESP8266WebServer& server) {
+  g_up.fault = nullptr;
+  g_up.started = g_up.busy = true;
+  g_up.installed = false;
+  g_up.percent = 0;
+  br_sha256_init(&g_up.sha);
+  // Room for the new file: the free flash minus one sector, in whole sectors.
+  const uint32_t room = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+  g_up.image.begin(room);
+  if (Update.isRunning()) Update.end();   // left over from a broken attempt
+  Serial.printf("[loader] upload %s\n", server.upload().filename.c_str());
+  screenBusy();
+  if (!readWantedSha(server.arg("sha256"))) return fail("sha-format");
+  if (!Update.begin(room, U_FLASH)) fail("flash");
+}
+
+// One piece of the file: check it, count it, write it.
+void write(ESP8266WebServer& server) {
+  HTTPUpload& up = server.upload();
+  if (g_up.fault) return;   // already refused: let the rest arrive, ignore it
+  imagecheck::Fault f = g_up.image.feed(up.buf, up.currentSize);
+  if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
+  br_sha256_update(&g_up.sha, up.buf, up.currentSize);
+  if (Update.write(up.buf, up.currentSize) != up.currentSize) return fail("flash");
+  if (!up.contentLength) return;
+  uint8_t percent = (uint64_t)up.totalSize * 100 / up.contentLength;
+  if (percent != g_up.percent) screenProgress(g_up.percent = percent);
+}
+
+// The last piece arrived: final checks, then mark the new firmware.
+void end() {
+  g_up.busy = false;
+  if (g_up.fault) return;
+  imagecheck::Fault f = g_up.image.finish();
+  if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
+  char got[kShaHex + 1];
+  shaHex(got);
+  Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
+                (unsigned)g_up.image.received(), got);
+  if (g_up.wantSha[0] && strcmp(got, g_up.wantSha) != 0) return fail("sha256");
+  // "true": the file is shorter than the room asked for in Update.begin().
+  g_up.installed = Update.end(true);
+  if (!g_up.installed) fail("flash");
+}
+
+}  // namespace
+
+void uploadPiece(ESP8266WebServer& server) {
+  switch (server.upload().status) {
+    case UPLOAD_FILE_START:   start(server); break;
+    case UPLOAD_FILE_WRITE:   write(server); break;
+    case UPLOAD_FILE_END:     end(); break;
+    case UPLOAD_FILE_ABORTED: g_up.busy = false; fail("aborted"); break;
+  }
+}
+
+void uploadFinish(ESP8266WebServer& server) {
+  if (!g_up.started) g_up.fault = "no-file";
+  g_up.started = false;
+  if (!g_up.installed) {
+    server.send(400, "text/plain", g_up.fault ? g_up.fault : "flash");
+    return;
+  }
+  screenDone();
+  server.client().setNoDelay(true);
+  server.send(200, "text/plain", "ok");
+  delay(200);   // let the reply leave before the restart
+  server.client().stop();
+  ESP.restart();
+}
+
+bool uploadBusy() { return g_up.busy; }
+
+}  // namespace loader

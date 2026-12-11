@@ -205,16 +205,18 @@ void gfxBoot(const char* line1, const char* line2) {
   if (line2 && line2[0]) gfxDrawCentered(line2, 130, 2, C_GRAY);
 }
 
-static void gfxSetupQR(const char* ssid,const char* ip) {
+void gfxQrScreen(const char* title,const char* ssid,const uint32_t* rows,
+                 const char* caption,const char* url) {
   using namespace uspmini;
   constexpr int x=(240-kSetupQrPixels)/2,y=43;
+  if (!gfx) return;
   gfx->fillScreen(C_BLACK);
-  gfxDrawCentered("WI-FI SETUP",5,2,C_YELLOW);
+  gfxDrawCentered(title,5,2,C_YELLOW);
   gfxDrawCentered(ssid,24,2,C_WHITE);
   // Raw black/white, four-module quiet zone and integer module size.
   gfx->fillRect(x,y,kSetupQrPixels,kSetupQrPixels,C_WHITE);
   for(int row=0;row<kSetupQrSize;++row){
-    const uint32_t bits=setupQrRow(row);
+    const uint32_t bits=qrRow(rows,row);
     for(int col=0;col<kSetupQrSize;){
       if(!(bits&(1u<<(kSetupQrSize-1-col)))){++col;continue;}
       const int first=col;
@@ -224,14 +226,17 @@ static void gfxSetupQR(const char* ssid,const char* ip) {
                     (col-first)*kSetupQrScale,kSetupQrScale,C_BLACK);
     }
   }
-  gfxDrawCentered("Scan to join Wi-Fi",196,1,C_GRAY);
-  char url[24];snprintf(url,sizeof(url),"http://%s",ip?ip:"-");
+  gfxDrawCentered(caption,196,1,C_GRAY);
   gfxDrawCentered(url,216,gfxFitSize(url,232,2),C_GREEN);
 }
 void gfxApInfo(const char* ssid, const char* pass, const char* ip, const char* why) {
   if (!gfx) return;
   gfx->fillScreen(C_BLACK);
-  if(uspmini::setupQrMatches(ssid,pass)){gfxSetupQR(ssid,ip);return;}
+  if(uspmini::setupQrMatches(ssid,pass)){
+    char url[24];snprintf(url,sizeof(url),"http://%s",ip?ip:"-");
+    gfxQrScreen("WI-FI SETUP",ssid,uspmini::kSetupQrRows,"Scan to join Wi-Fi",url);
+    return;
+  }
   gfxDrawCentered("SETUP MODE", 18, 3, C_YELLOW);
   if (why && why[0]) gfxDrawCentered(why, 44, gfxFitSize(why, 232, 2), C_RED);
   gfxDrawCentered("Join WiFi:", 64, 2, C_GRAY);

@@ -100,11 +100,23 @@ one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
 | `usp-mini-<version>.bin` | main build: alerts with target kinds, weather, power schedule (no Shelly) |
 | `usp-mini-<version>-shelly.bin` | everything, with the Shelly voltage screen (most memory) |
 | `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
-| `smalltv-mod-loader-v3.17.0.bin` | the loader for the first install from the factory firmware (with `--loader`) |
+| `usp-mini-loader-<version>.bin` | our loader for the first install from the factory firmware ([src/loader](../src/loader/README.md)) |
+| `smalltv-mod-loader-v3.17.0.bin` | the older loader, kept as a spare (with `--loader`) |
 
-The loader is the unchanged file from the
+Our loader is built with `pio run -e usp_mini_loader`; the script builds
+it with the images. It is checked like them, listed in `SHA256SUMS`, and
+never put into `latest.json`, so a panel never offers it as an update.
+
+The spare loader is the unchanged file from the
 [smalltv-mod v3.17.0 release](https://github.com/giovi321/smalltv-mod/releases/tag/v3.17.0)
 (WTFPL). The script checks its SHA-256 before copying it.
+
+The file check of our loader can be tried on a computer with real files:
+
+```
+g++ -std=c++17 -Wall -Wextra -I src tests/test_image_check.cpp -o /tmp/test_image_check
+/tmp/test_image_check dist/usp-mini-<version>.bin
+```
 
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)

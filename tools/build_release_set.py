@@ -6,14 +6,17 @@ The release set (always built together):
                                     kinds, weather and the power schedule
     usp-mini-<version>-shelly.bin   everything, with the Shelly voltage screen
     usp-mini-<version>-nopower.bin  alerts and weather, no power schedule
-    smalltv-mod-loader-v3.17.0.bin  the loader for the first install
-                                    (only with --loader)
+    usp-mini-loader-<version>.bin   our loader for the first install over
+                                    the factory firmware (src/loader)
+    smalltv-mod-loader-v3.17.0.bin  the older loader of smalltv-mod, kept
+                                    as a spare (only with --loader)
 
 Each image is checked with tools/verify_usp_mini_image.py. The folder also
 gets a SHA256SUMS file and latest.json: the version and, for each build,
 its file name, size and SHA-256. The "Check for updates" button of the
 panel's web page reads latest.json from firmware/latest.json in the GitHub
-repository. Nothing is uploaded or flashed.
+repository. The loaders are never listed in latest.json: the panel must
+not offer them as an update. Nothing is uploaded or flashed.
 
 Examples:
     python tools/build_release_set.py
@@ -48,6 +51,8 @@ IMAGES = {
 FORMER_BUILDS = {
     "esp8266-full": "esp8266",   # 0.4.2 full build: now the Shelly build
 }
+# Our loader: built and checked like the images, but kept out of latest.json.
+LOADER_ENV = "usp_mini_loader"
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
 LOADER_SHA256 = (
@@ -65,7 +70,8 @@ def parse_args():
     parser.add_argument("--out", type=Path, default=ROOT / "dist",
                         help="folder for the release files (default: dist)")
     parser.add_argument("--loader", type=Path,
-                        help="loader file to add after its SHA-256 check")
+                        help="smalltv-mod loader file to add as a spare, "
+                             "after its SHA-256 check")
     parser.add_argument("--skip-build", action="store_true",
                         help="use the images already in .pio/build")
     return parser.parse_args()
@@ -93,8 +99,13 @@ def build(env):
         sys.exit(f"build failed: {env}")
 
 
-def collect_image(env, suffix, version, out):
+def collect_image(env, name, out):
     """Check one built image and copy it into the release folder.
+
+    Args:
+        env: PlatformIO environment that built the image.
+        name: file name in the release, for example "usp-mini-0.4.3.bin".
+        out: the release folder.
 
     Returns:
         Path: the copied file.
@@ -106,15 +117,15 @@ def collect_image(env, suffix, version, out):
         report = verify(image.read_bytes(), None)
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
-    target = out / f"usp-mini-{version}{suffix}.bin"
+    target = out / name
     shutil.copyfile(image, target)
     logger.info("{}: {} bytes, crc {}, check {}", target.name,
                 report["bytes"], report["crc"], report["status"])
     return target
 
 
-def collect_loader(loader, out):
-    """Copy the loader after checking that it is the official file.
+def collect_spare_loader(loader, out):
+    """Copy the smalltv-mod loader after checking that it is the official file.
 
     Returns:
         Path: the copied file.
@@ -162,12 +173,18 @@ def main():
     for env, (suffix, variant) in IMAGES.items():
         if not args.skip_build:
             build(env)
-        images[variant] = collect_image(env, suffix, version, args.out)
+        images[variant] = collect_image(
+            env, f"usp-mini-{version}{suffix}.bin", args.out)
+    if not args.skip_build:
+        build(LOADER_ENV)
     files = list(images.values())
+    files.append(collect_image(
+        LOADER_ENV, f"usp-mini-loader-{version}.bin", args.out))
     if args.loader:
-        files.append(collect_loader(args.loader, args.out))
+        files.append(collect_spare_loader(args.loader, args.out))
     else:
-        logger.warning("No --loader given: the loader is not in the set")
+        logger.warning("No --loader given: the spare smalltv-mod loader "
+                       "is not in the set")
     write_sums(files, args.out)
     write_latest(version, images, args.out)
     logger.success("Release set {} is in {}", version, args.out)

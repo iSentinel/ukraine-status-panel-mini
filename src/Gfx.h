@@ -56,5 +56,9 @@ void gfxBoot(const char* line1, const char* line2);
 // `why` (optional): the last failed join, shown under the title.
 void gfxApInfo(const char* ssid, const char* pass, const char* ip, const char* why = nullptr);
 void gfxStaInfo(const char* ssid, const char* ip, const char* host);
+// A QR code screen: `title` on top, the network name, the code (a row table
+// from MiniSetup.h), a small `caption` and the address `url` at the bottom.
+void gfxQrScreen(const char* title, const char* ssid, const uint32_t* rows,
+                 const char* caption, const char* url);
 void gfxMessage(const char* title, const char* msg, uint16_t titleColor);
 void gfxCrash(const char* epc, const char* addr, const char* ip);  // safe-mode diag
