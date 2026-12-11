@@ -108,7 +108,7 @@ void ClockSettings::toJson(JsonObject o) const {
   o["miniDateFormat"] = miniDateFormat;
   o["miniAlertDuration"] = miniAlertDuration;
   o["miniAlertFrame"] = miniAlertFrame;
-  char calm[8] = "";
+  char calm[12] = "";   // "#rrggbb"; room so the compiler sees no cut
   if (miniCalmFrame != kNoCalmFrame) snprintf(calm, sizeof(calm), "#%06x", unsigned(miniCalmFrame));
   o["miniCalmFrame"] = calm;
   o["miniForecastDays"] = miniForecastDays;
@@ -173,7 +173,6 @@ static void copyText(char (&out)[N], JsonVariantConst v) {
   memcpy(out, text.c_str(), text.size() + 1);
 }
 
-// Printable ASCII only: POSIX time zone rules and IANA names.
 // The calm frame colour from JSON: "" means no frame, "#rrggbb" a colour.
 // Anything else (or no value) keeps `out` as it is.
 static void calmFrameFromJson(JsonVariantConst v, uint32_t& out) {
@@ -185,6 +184,7 @@ static void calmFrameFromJson(JsonVariantConst v, uint32_t& out) {
   out = strtoul(text + 1, nullptr, 16);
 }
 
+// Printable ASCII only: POSIX time zone rules and IANA names.
 static bool printableAscii(const char* text, size_t size) {
   if (strlen(text) != size) return false;
   for (size_t i = 0; i < size; i++)
