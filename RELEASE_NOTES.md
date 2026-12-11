@@ -35,13 +35,13 @@
   alert screen (yellow for drones, red for the rest, as before).
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
-- **Your own background colour.** Alerts tab: tick "Background colour
-  without an alert" and pick a colour. When there is no alert, the screen
-  background has that colour; texts, icons and cards keep their own. A
-  bright colour is darkened (same hue) so the light text stays readable.
-  During an alert (whole screen or frame) and while the alert state is
-  unknown, the usual colours are used. Saved as `miniBackground`
-  ("#rrggbb", "" for the usual dark background).
+- **Your own background colour.** Screens tab -> "Background": tick "Own
+  background colour" and pick a colour. It is the background of every
+  screen; texts, icons and cards keep their own colours. A bright colour is
+  darkened (same hue) so the light text stays readable. Only an alert that
+  colours the whole screen (not "as a frame") and the alert screen use the
+  alert colour instead. Saved as `miniBackground` ("#rrggbb", "" for the
+  usual dark background).
 - **Sunrise and sunset on the weather screen.** Under the place name: a
   small sun on the horizon before each time, "↑07:49" and "↓15:55". The panel works them out itself from the place's
   coordinates (no download), also when the brightness does not follow the

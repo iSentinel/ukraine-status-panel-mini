@@ -49,7 +49,7 @@ struct ClockSettings {
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
-  // Screen background when there is no alert, 0xRRGGBB, or
+  // Background of the screens (except a full-screen alert), 0xRRGGBB, or
   // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
   uint32_t miniBackground;
   uint8_t miniForecastDays;

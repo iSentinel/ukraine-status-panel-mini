@@ -42,7 +42,7 @@ void dimTo(uint32_t& r,uint32_t& g,uint32_t& b,uint32_t value,uint32_t limit) {
   if(value<=limit)return;
   r=r*limit/value;g=g*limit/value;b=b*limit/value;
 }
-// Background when there is no alert: the owner's colour (miniBackground) or
+// Background of the screens: the owner's colour (miniBackground) or
 // the usual dark one. A bright colour is darkened, keeping its hue, so the
 // light text stays readable (grey text keeps a contrast of at least 3).
 uint16_t quietBackground(const ClockSettings& c) {
@@ -1098,11 +1098,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   s_alarmScreen=v.alarm&&!frame;
-  // The owner's background only when the alert state is known to be clear
-  // (or alerts are off); while it is unknown, or with an alert frame, the
-  // usual dark one, so the frame and the warning stand out.
-  v.bg=s_alarmScreen?alarmPalette(v.threats).bg:
-       v.alert==Alert::Clear?quietBackground(settings.clock):base();
+  // The owner's background (or the usual dark one) everywhere, except when
+  // an alert colours the whole screen.
+  v.bg=s_alarmScreen?alarmPalette(v.threats).bg:quietBackground(settings.clock);
   // The frame has the card colour of the alert: yellow for drones, purple
   // for ballistic missiles, red for everything else.
   v.frame=!frame?0:alarmPalette(v.threats).card;
