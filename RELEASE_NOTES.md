@@ -12,6 +12,9 @@
   no districts. Costs about 3 KB of flash and 240 bytes of memory.
   Changing the region through the settings file or the API without a
   district resets the district to "whole region".
+- **The alert frame has the alert's colour.** With "alert as a frame" the
+  frame was red for ballistic missiles; now it is purple, like the full
+  alert screen (yellow for drones, red for the rest, as before).
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
 

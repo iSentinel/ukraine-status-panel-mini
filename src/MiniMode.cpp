@@ -1023,9 +1023,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   v.bg=v.alarm&&!frame?alarmPalette(v.threats).bg:base();
-  // The frame is yellow for drones and red for everything else.
-  const bool drones=uspmini::threatColor(colourBits(v.threats))==uspmini::ThreatColor::Drones;
-  v.frame=!frame?0:drones?alarmPalette(v.threats).card:C_RED;
+  // The frame has the card colour of the alert: yellow for drones, purple
+  // for ballistic missiles, red for everything else.
+  v.frame=!frame?0:alarmPalette(v.threats).card;
   return v;
 }
 
