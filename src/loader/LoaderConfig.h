@@ -14,8 +14,13 @@ constexpr char kNetwork[] = "USP-mini-Loader";
 // The loader's address in its own network.
 constexpr uint8_t kApIp[4] = {192, 168, 4, 1};
 constexpr char kApUrl[] = "http://192.168.4.1";
-// How long the loader tries the home Wi-Fi saved in the chip before it
-// gives up on it and keeps only its own network (milliseconds).
-constexpr uint32_t kHomeWifiWaitMs = 20000;
+// Room for the new firmware: the last 1020 KB before the storage area of
+// the panel (flash 0x201000..0x300000). The new file is written there, far
+// from the loader itself at the start of the flash, so the two never
+// overlap: if the power fails while the boot loader copies the new file into
+// place, the copy starts again from an intact source on the next start.
+// Every panel file fits: the largest program the flash layout allows is
+// 1044464 bytes (tools/verify_usp_mini_image.py).
+constexpr uint32_t kRoom = 0xFF000;
 
 }  // namespace loader

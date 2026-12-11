@@ -10,9 +10,6 @@ namespace loader {
 // Progress bar: a frame and a green fill inside it.
 constexpr int kBarX = 20, kBarY = 100, kBarW = 200, kBarH = 20;
 
-// Remembered for the failure screen, which repeats where to go.
-static String g_homeIp;
-
 // The panel settings that gfxBegin() reads, with the factory values of the
 // main firmware. The loader has no settings file of its own.
 static Settings screenSettings() {
@@ -31,14 +28,9 @@ void screenBegin() {
   gfxBoot("USP-mini", "loader " FW_VERSION);
 }
 
-void screenHome(const String& homeIp) {
-  g_homeIp = homeIp;
-  char caption[48];
-  if (homeIp.length())
-    snprintf(caption, sizeof(caption), "Home Wi-Fi: http://%s", homeIp.c_str());
-  else
-    snprintf(caption, sizeof(caption), "Scan to join, then open:");
-  gfxQrScreen("USP-mini LOADER", kNetwork, uspmini::kLoaderQrRows, caption, kApUrl);
+void screenHome() {
+  gfxQrScreen("USP-mini LOADER", kNetwork, uspmini::kLoaderQrRows,
+              "Scan to join, then open:", kApUrl);
 }
 
 void screenBusy() {
@@ -71,7 +63,6 @@ void screenFailed(const char* code) {
   gfxDrawCentered("Nothing was changed.", 100, 1, C_GRAY);
   gfxDrawCentered("Try again:", 140, 2, C_GRAY);
   gfxDrawCentered(kApUrl, 166, 2, C_GREEN);
-  if (g_homeIp.length()) gfxDrawCentered(g_homeIp.c_str(), 196, 2, C_GREEN);
 }
 
 void screenDone() {
@@ -82,6 +73,10 @@ void screenDone() {
   // The boot loader copies the new firmware into place after the restart;
   // the screen may stay dark for up to half a minute meanwhile.
   gfxDrawCentered("Do not unplug for 1 minute", 190, 1, C_YELLOW);
+}
+
+void screenNoWifi() {
+  gfxMessage("NO WI-FI", "Restarting...", C_RED);
 }
 
 }  // namespace loader

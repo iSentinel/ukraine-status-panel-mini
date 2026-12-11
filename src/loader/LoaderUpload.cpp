@@ -3,7 +3,10 @@
 #include <ESP8266WebServer.h>
 #include <Updater.h>
 #include <bearssl/bearssl_hash.h>
+#include <flash_hal.h>        // FS_PHYS_ADDR: where the storage area starts
+#include <eboot_command.h>    // eboot_command_clear(): cancel an installation
 #include "ImageCheck.h"
+#include "LoaderConfig.h"
 #include "LoaderScreen.h"
 
 namespace loader {
@@ -11,6 +14,10 @@ namespace loader {
 namespace {
 
 constexpr size_t kShaHex = 64;   // a SHA-256 written as hex digits
+// Byte 2 of a firmware file is its flash mode. The core's updater writes
+// the mode of the running firmware there instead (Updater::_writeBuffer),
+// so the read-back check puts the file's own byte back.
+constexpr uint32_t kFlashModeByte = 2;
 
 // Everything about the upload in progress.
 struct Upload {
@@ -19,8 +26,8 @@ struct Upload {
   char wantSha[kShaHex + 1];   // from the page; empty = not checked
   const char* fault;           // the reason code once something failed
   bool started;                // a file has started to arrive
-  bool busy;                   // the file is still arriving
   bool installed;              // the new firmware is marked for installation
+  uint8_t flashMode;           // byte 2 of the file, see kFlashModeByte
   uint8_t percent;             // shown on the screen
 };
 
@@ -41,11 +48,31 @@ bool readWantedSha(const String& text) {
   return true;
 }
 
-// The SHA-256 of everything received, as lowercase hex.
-void shaHex(char (&out)[kShaHex + 1]) {
+// A SHA-256 as lowercase hex.
+void shaHex(const br_sha256_context& sha, char (&out)[kShaHex + 1]) {
   uint8_t digest[32];
-  br_sha256_out(&g_up.sha, digest);
+  br_sha256_out(&sha, digest);
   for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", digest[i]);
+}
+
+// Read the stored copy back from the flash and compare its SHA-256 with
+// the SHA-256 of what arrived. The updater wrote it at the end of kRoom,
+// right below the storage area.
+bool storedCopyMatches(const char* wanted) {
+  const uint32_t start = FS_PHYS_ADDR - loader::kRoom;
+  const uint32_t size = g_up.image.received();
+  br_sha256_context sha;
+  br_sha256_init(&sha);
+  uint8_t buf[256];
+  for (uint32_t at = 0; at < size; at += sizeof(buf)) {
+    const uint32_t n = size - at < sizeof(buf) ? size - at : sizeof(buf);
+    if (!ESP.flashRead(start + at, buf, n)) return false;
+    if (at == 0) buf[kFlashModeByte] = g_up.flashMode;
+    br_sha256_update(&sha, buf, n);
+  }
+  char got[kShaHex + 1];
+  shaHex(sha, got);
+  return strcmp(got, wanted) == 0;
 }
 
 // Stop the upload: nothing is installed, the loader keeps running.
@@ -58,18 +85,16 @@ void fail(const char* code) {
 // The first piece: reset everything and prepare the free flash area.
 void start(ESP8266WebServer& server) {
   g_up.fault = nullptr;
-  g_up.started = g_up.busy = true;
+  g_up.started = true;
   g_up.installed = false;
   g_up.percent = 0;
   br_sha256_init(&g_up.sha);
-  // Room for the new file: the free flash minus one sector, in whole sectors.
-  const uint32_t room = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
-  g_up.image.begin(room);
+  g_up.image.begin(loader::kRoom);
   if (Update.isRunning()) Update.end();   // left over from a broken attempt
   Serial.printf("[loader] upload %s\n", server.upload().filename.c_str());
   screenBusy();
   if (!readWantedSha(server.arg("sha256"))) return fail("sha-format");
-  if (!Update.begin(room, U_FLASH)) fail("flash");
+  if (!Update.begin(loader::kRoom, U_FLASH)) fail("flash");
 }
 
 // One piece of the file: check it, count it, write it.
@@ -78,6 +103,9 @@ void write(ESP8266WebServer& server) {
   if (g_up.fault) return;   // already refused: let the rest arrive, ignore it
   imagecheck::Fault f = g_up.image.feed(up.buf, up.currentSize);
   if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
+  const uint32_t before = g_up.image.received() - up.currentSize;   // offset of this piece
+  if (before <= kFlashModeByte && kFlashModeByte < g_up.image.received())
+    g_up.flashMode = up.buf[kFlashModeByte - before];
   br_sha256_update(&g_up.sha, up.buf, up.currentSize);
   if (Update.write(up.buf, up.currentSize) != up.currentSize) return fail("flash");
   if (!up.contentLength) return;
@@ -87,18 +115,21 @@ void write(ESP8266WebServer& server) {
 
 // The last piece arrived: final checks, then mark the new firmware.
 void end() {
-  g_up.busy = false;
   if (g_up.fault) return;
   imagecheck::Fault f = g_up.image.finish();
   if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
   char got[kShaHex + 1];
-  shaHex(got);
+  shaHex(g_up.sha, got);
   Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
                 (unsigned)g_up.image.received(), got);
   if (g_up.wantSha[0] && strcmp(got, g_up.wantSha) != 0) return fail("sha256");
   // "true": the file is shorter than the room asked for in Update.begin().
   g_up.installed = Update.end(true);
-  if (!g_up.installed) fail("flash");
+  if (!g_up.installed) return fail("flash");
+  if (storedCopyMatches(got)) return;
+  eboot_command_clear();   // the copy in the flash is bad: install nothing
+  g_up.installed = false;
+  fail("flash");
 }
 
 }  // namespace
@@ -108,7 +139,7 @@ void uploadPiece(ESP8266WebServer& server) {
     case UPLOAD_FILE_START:   start(server); break;
     case UPLOAD_FILE_WRITE:   write(server); break;
     case UPLOAD_FILE_END:     end(); break;
-    case UPLOAD_FILE_ABORTED: g_up.busy = false; fail("aborted"); break;
+    case UPLOAD_FILE_ABORTED: fail("aborted"); break;
   }
 }
 
@@ -126,7 +157,5 @@ void uploadFinish(ESP8266WebServer& server) {
   server.client().stop();
   ESP.restart();
 }
-
-bool uploadBusy() { return g_up.busy; }
 
 }  // namespace loader

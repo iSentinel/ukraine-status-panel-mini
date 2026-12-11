@@ -9,11 +9,11 @@
 namespace loader {
 
 void screenBegin();
-// The start screen. `homeIp` is the address in the home Wi-Fi ("" = none).
-void screenHome(const String& homeIp);
+void screenHome();                     // network, QR code, address
 void screenBusy();                     // an upload has started
 void screenProgress(uint8_t percent);  // 0..100
 void screenFailed(const char* code);   // the file was refused: why
 void screenDone();                     // installed, restarting
+void screenNoWifi();                   // the loader's network did not start
 
 }  // namespace loader

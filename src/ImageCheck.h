@@ -11,7 +11,7 @@
 //   - offset 4096: the program, again starting with 0xE9;
 //   - offset 4112: the size of the whole file and a CRC-32 of the whole
 //     file, both 4 bytes, little-endian. The CRC is computed with these
-//     8 bytes taken as zero. The boot loader checks the same CRC at start.
+//     8 bytes taken as zero (the core's ESP.checkFlashCRC() uses it).
 // Byte 0 = 0x1F means a gzip file (.bin.gz): refused, because the core does
 // not check a packed file before it unpacks it over the old firmware.
 // Bytes 4..7 are the start address of the program; for an ESP8266 it lies

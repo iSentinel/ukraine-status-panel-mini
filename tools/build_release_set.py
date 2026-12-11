@@ -53,6 +53,10 @@ FORMER_BUILDS = {
 }
 # Our loader: built and checked like the images, but kept out of latest.json.
 LOADER_ENV = "usp_mini_loader"
+# The factory firmware leaves 540672 bytes for an update file. The loader
+# must stay well below that, so that factory versions with a little less
+# room still take it: the build stops above this size (464 KB).
+LOADER_LIMIT = 464 * 1024
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
 LOADER_SHA256 = (
@@ -124,6 +128,22 @@ def collect_image(env, name, out):
     return target
 
 
+def collect_loader(version, out):
+    """Check our built loader, its size included, and copy it.
+
+    Returns:
+        Path: the copied file.
+    """
+    target = collect_image(LOADER_ENV, f"usp-mini-loader-{version}.bin", out)
+    size = target.stat().st_size
+    if size > LOADER_LIMIT:
+        sys.exit(f"{target.name} is {size} bytes, more than the limit of "
+                 f"{LOADER_LIMIT}: the factory update page may refuse it")
+    logger.info("{}: {} bytes, within the limit of {}", target.name, size,
+                LOADER_LIMIT)
+    return target
+
+
 def collect_spare_loader(loader, out):
     """Copy the smalltv-mod loader after checking that it is the official file.
 
@@ -178,8 +198,7 @@ def main():
     if not args.skip_build:
         build(LOADER_ENV)
     files = list(images.values())
-    files.append(collect_image(
-        LOADER_ENV, f"usp-mini-loader-{version}.bin", args.out))
+    files.append(collect_loader(version, args.out))
     if args.loader:
         files.append(collect_spare_loader(args.loader, args.out))
     else:
