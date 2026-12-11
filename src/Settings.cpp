@@ -56,6 +56,7 @@ bool ClockSettings::setDefaults() {
   miniShellyHost[0]=0;
   miniShellyType=miniShellyPhase=0;
   clock2Tz[0]=clock2Posix[0]=clock2Label[0]=0;
+  miniDistrictKey[0]=miniDistrictName[0]=0;
   miniRotateSec = 15;
   miniAlertPriority = true;
   miniAlertsOn = true;
@@ -99,6 +100,9 @@ void ClockSettings::toJson(JsonObject o) const {
   o["miniAlerts"] = miniAlertsOn;
   o["miniOffAbroad"] = miniOffAbroad;
   o["miniAlertRegion"] = miniAlertRegion;
+  auto district=o["miniDistrict"].to<JsonObject>();
+  district["key"]=miniDistrictKey;
+  district["name"]=miniDistrictName;
   o["miniTimeFormat"] = miniTimeFormat;
   o["miniDateFormat"] = miniDateFormat;
   o["miniAlertDuration"] = miniAlertDuration;
@@ -189,6 +193,18 @@ bool ClockSettings::clock2FromJson(JsonObjectConst o) {
   return true;
 }
 
+// Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
+// Both empty = the whole region. Checked as a whole: a bad object changes
+// nothing.
+bool ClockSettings::districtFromJson(JsonObjectConst o) {
+  if (o.isNull() ||
+      !fitsChecked(miniDistrictKey, o["key"], validUtf8Text) ||
+      !fitsChecked(miniDistrictName, o["name"], validUtf8Text)) return false;
+  copyText(miniDistrictKey, o["key"]);
+  copyText(miniDistrictName, o["name"]);
+  return true;
+}
+
 // Shelly meter: an IPv4 address (or "" for off), a known model and a phase.
 // Checked as a whole, so a bad object changes nothing.
 bool ClockSettings::shellyFromJson(JsonObjectConst o) {
@@ -254,6 +270,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     }
   }
   if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+  if(!o["miniDistrict"].isUnbound())districtFromJson(o["miniDistrict"].as<JsonObjectConst>());
   if(!o["miniShelly"].isUnbound())shellyFromJson(o["miniShelly"].as<JsonObjectConst>());
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on.

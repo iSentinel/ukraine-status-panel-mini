@@ -47,6 +47,8 @@ inline uint8_t targetBits(const char* type) {
 // break it. Only a broken list (bad JSON, cut off, too long) fails.
 template<class Reader> class TargetScanner : public RegionalParser<Reader> {
   using Base=RegionalParser<Reader>;
+  using Base::text;        // the shared JSON helpers of RegionalParser
+  using Base::skipValue;
  public:
   explicit TargetScanner(Reader& input):Base(input,kTargetsMaxBytes){}
   // Same call as RegionalParser::parse, so the download code can use both.
@@ -96,55 +98,6 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
       if(out.matched<0xFFFF)++out.matched;
       out.bits|=targetBits(type_);
     }
-    return true;
-  }
-  // A JSON string. With `out` it is kept (as UTF-8); a text longer than
-  // `size` is kept as "" (no known name is that long). Without `out` it is
-  // only skipped.
-  bool text(char* out,size_t size) {
-    if(!this->take('"'))return false;
-    size_t n=0;
-    bool fits=out!=nullptr;
-    while(this->c_!='"') {
-      if(this->c_<32 || this->c_>255)return false;   // also the end of input
-      char part[5];
-      size_t count=0;
-      if(this->c_=='\\') {
-        this->advance();
-        if(this->c_=='u') {
-          this->advance();
-          if(!this->unicode(part,sizeof(part),count))return false;
-        } else if(this->c_<32 || this->c_>126) return false;
-        else { part[count++]=char(this->c_); this->advance(); }
-      } else { part[count++]=char(this->c_); this->advance(); }
-      fits=fits && n+count<size;
-      if(fits) { memcpy(out+n,part,count); n+=count; }
-    }
-    this->advance();
-    if(out)out[fits?n:0]=0;
-    return true;
-  }
-  // Any JSON value: text, number, true/false/null, object or array.
-  bool skipValue() {
-    this->whitespace();
-    if(this->c_=='"')return text(nullptr,0);
-    if(this->c_=='{' || this->c_=='[')return skipNested();
-    bool any=false;
-    while(this->c_=='-' || this->c_=='+' || this->c_=='.' ||
-          (this->c_>='0' && this->c_<='9') || (this->c_>='a' && this->c_<='z') ||
-          (this->c_>='A' && this->c_<='Z')) { this->advance(); any=true; }
-    return any;
-  }
-  // An object or an array, with everything inside, without recursion.
-  bool skipNested() {
-    unsigned depth=0;
-    do {
-      if(this->c_=='"') { if(!text(nullptr,0))return false; continue; }
-      if(this->c_<0)return false;
-      if(this->c_=='{' || this->c_=='[')++depth;
-      else if(this->c_=='}' || this->c_==']')--depth;
-      this->advance();
-    } while(depth>0);
     return true;
   }
 };

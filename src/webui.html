@@ -198,7 +198,10 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
     <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
     <select id="miniAlertRegion"><option value="31">м. Київ</option><option value="13">Івано-Франківська область</option><option value="9999">Автономна Республіка Крим</option><option value="8">Волинська область</option><option value="4">Вінницька область</option><option value="9">Дніпропетровська область</option><option value="28">Донецька область</option><option value="10">Житомирська область</option><option value="11">Закарпатська область</option><option value="12">Запорізька область</option><option value="14">Київська область</option><option value="15">Кіровоградська область</option><option value="16">Луганська область</option><option value="27">Львівська область</option><option value="17">Миколаївська область</option><option value="18">Одеська область</option><option value="19">Полтавська область</option><option value="5">Рівненська область</option><option value="20">Сумська область</option><option value="21">Тернопільська область</option><option value="22">Харківська область</option><option value="23">Херсонська область</option><option value="3">Хмельницька область</option><option value="24">Черкаська область</option><option value="26">Чернівецька область</option><option value="25">Чернігівська область</option></select>
-    <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. The threat type is shown only in the build without Shelly. Check official notifications.</small>
+    <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. Check official notifications.</small>
+    <label for="miniDistrict">District (NEPTUN) / Район (NEPTUN) / Район (NEPTUN)</label>
+    <select id="miniDistrict"></select>
+    <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region.</small>
     <div class="chk"><input id="miniAlertPriority" type="checkbox" checked><label for="miniAlertPriority">Priority alert screen / Пріоритетний екран тривоги / Приоритетный экран тревоги</label></div>
     <small class="hint">When off, alerts keep normal rotation with a colored background and threat icon. Alerts are never hidden. / Вимкнено: ротація триває, колір та значок тривоги залишаються. / Выключено: ротация продолжается, цвет и значок тревоги сохраняются.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
@@ -378,6 +381,64 @@ async function miniFind(byId){
  miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
  list.hidden=false; msg.textContent='Select a result, then save settings.';
 }
+// ---- Alert district (NEPTUN) ---------------------------------------------
+// The districts of each region (region id as in the list above), written as
+// the "key" of the NEPTUN alert list: that key, not the name, is what the
+// panel compares. Source: https://neptun.in.ua/raion-labels.geojson
+// (136 districts, December 2026). Kyiv city has none.
+var DISTRICTS={
+ 3:"кам'янець-подільський хмельницький шепетівський",
+ 4:"вінницький гайсинський жмеринський могилів-подільський тульчинський хмільницький",
+ 5:"вараський дубенський рівненський сарненський",
+ 8:"володимир-волинський камінь-каширський ковельський луцький",
+ 9:"дніпровський кам'янський криворізький новомосковський нікопольський павлоградський синельниківський",
+ 10:"бердичівський житомирський коростенський новоград-волинський",
+ 11:"берегівський мукачівський рахівський тячівський ужгородський хустський",
+ 12:"бердянський василівський запорізький мелітопольський пологівський",
+ 13:"верховинський калуський коломийський косівський надвірнянський івано-франківський",
+ 14:"бориспільський броварський бучанський білоцерківський вишгородський обухівський фастівський",
+ 15:"голованівський кропивницький новоукраїнський олександрійський",
+ 16:"алчевський довжанський луганський ровеньківський сватівський старобільський сєвєродонецький щастинський",
+ 17:"баштанський вознесенський миколаївський первомайський",
+ 18:"березівський болградський білгород-дністровський одеський подільський роздільнянський ізмаїльський",
+ 19:"кременчуцький лубенський миргородський полтавський",
+ 20:"конотопський охтирський роменський сумський шосткинський",
+ 21:"кременецький тернопільський чортківський",
+ 22:"богодухівський красноградський куп'янський лозівський харківський чугуївський ізюмський",
+ 23:"бериславський генічеський каховський скадовський херсонський",
+ 24:"звенигородський золотоніський уманський черкаський",
+ 25:"корюківський новгород-сіверський ніжинський прилуцький чернігівський",
+ 26:"вижницький дністровський чернівецький",
+ 27:"дрогобицький золочівський львівський самбірський стрийський червоноградський яворівський",
+ 28:"бахмутський волноваський горлівський донецький кальміуський краматорський маріупольський покровський",
+ 9999:"бахчисарайський білогірський джанкойський керченський курманський перекопський сімферопольський феодосійський ялтинський євпаторійський"
+};
+// Districts whose NEPTUN key still has the name from before a renaming.
+var DISTRICT_RENAMED={"новомосковський":"Самарівський","новоград-волинський":"Звягельський",
+ "володимир-волинський":"Володимирський","червоноградський":"Шептицький","красноградський":"Берестинський"};
+// Name of a district from its key: "могилів-подільський" -> "Могилів-Подільський".
+function keyToName(key){return key.replace(/(^|-)(.)/g,function(m,dash,c){return dash+c.toUpperCase()})}
+function districtName(key){return DISTRICT_RENAMED[key]||keyToName(key)}
+// Fill the district list for the chosen region and select `chosen` ("" = whole region).
+function fillDistricts(chosen){
+ var sel=$('miniDistrict'),keys=(DISTRICTS[gv('miniAlertRegion')]||'').split(' ').filter(Boolean);
+ keys.sort(function(a,b){return districtName(a).localeCompare(districtName(b),'uk')});
+ sel.innerHTML='';
+ sel.add(new Option('— вся область —',''));
+ keys.forEach(function(k){
+  var label=districtName(k)+(DISTRICT_RENAMED[k]?' ('+keyToName(k)+')':'');
+  sel.add(new Option(label,k));
+ });
+ sel.value=keys.indexOf(chosen)>=0?chosen:'';
+ sel.disabled=!keys.length;
+}
+// What the panel stores: the key, and the name for its screen.
+function districtSetting(){
+ var key=gv('miniDistrict');
+ return {key:key,name:key?districtName(key):''};
+}
+$('miniAlertRegion').addEventListener('change',function(){fillDistricts('')});
+
 // ---- Main city: time zone, alert region and power operator ------------------
 // Ukrainian place name in lower case without "м."/"місто" (city) and
 // "(автономна) республіка": "Місто Київ" -> "київ", "Республіка Крим" -> "крим".
@@ -468,7 +529,7 @@ async function cityApply(place){
   let ua=place;
   try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
   const before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
-  if(region){sv('miniAlertRegion',region);done.push('alert region set');}
+  if(region){sv('miniAlertRegion',region);if(region!==before)fillDistricts('');done.push('alert region set');}
   else done.push('alert region NOT changed, choose it in Alerts');
   let ops=null;
   try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
@@ -661,7 +722,7 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -724,7 +785,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays'));}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays'));}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -908,7 +969,7 @@ function showStatus(s){
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',esc(s.reset||'-'))+
   (s.lastCrash?kv('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
-  (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
+  (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:'')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
     kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
     kv('Alert display',s.miniAlertPriority===false?'Rotation + color/icon':'Priority screen')+
@@ -1171,7 +1232,8 @@ var I18N=[
  ['Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).','Вимкнено: без рядка тривоги, кольору й екрана тривоги, і без завантаження тривог (для панелі поза Україною).','Выключено: без строки тревоги, цвета и экрана тревоги, и без загрузки тревог (для панели вне Украины).'],
  ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
  ['Kyiv city: Kyiv Digital. Other regions: experimental','Київ: Kyiv Digital. Інші регіони: експериментальні дані','Киев: Kyiv Digital. Другие регионы: экспериментальные данные'],
- ['reports; no confirmed all-clear. The threat type is shown only in the build without Shelly. Check official notifications.','— без підтвердженого відбою. Тип загрози показує лише збірка без Shelly. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Тип угрозы показывает только сборка без Shelly. Проверяйте официальные оповещения.'],
+ ['reports; no confirmed all-clear. Check official notifications.','— без підтвердженого відбою. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Проверяйте официальные оповещения.'],
+ ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области.'],
  // Power tab
  ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
  ['Load operators','Завантажити операторів','Загрузить операторов'],['Source:','Джерело:','Источник:'],
@@ -1355,7 +1417,7 @@ function T(s){
 
 // Places whose text must stay as it is: city and region names (the page
 // reads them back), language names, code samples and scripts.
-var I18N_SKIP='#weatherCity,#miniAlertRegion,#lang,datalist,code,script,style';
+var I18N_SKIP='#weatherCity,#miniAlertRegion,#miniDistrict,#lang,datalist,code,script,style';
 
 // Translates one text node, or one element's placeholder. The English text
 // is kept, so switching back to English or to another language works.

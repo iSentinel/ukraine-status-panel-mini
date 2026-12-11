@@ -38,6 +38,11 @@ class MiniClient {
   bool powerAllocated() const { return powerRuntime_!=nullptr; }
   uint32_t powerRevision() const { return powerRevision_; }
   void setAlertRegion(uint16_t region);
+  /** One district of the region: its NEPTUN key ("" = the whole region)
+   *  and its name for the screen. */
+  void setAlertDistrict(const char* key,const char* name);
+  const char* alertDistrict() const { return alertDistrict_; }
+  const char* alertDistrictName() const { return alertDistrictName_; }
   uint16_t alertRegion() const { return regional_.region(); }
   bool regionalMode() const { return alertRegion()!=31; }
   RegionalDisplay regionalDisplay() const;
@@ -96,6 +101,8 @@ class MiniClient {
   const char* powerError_="disabled";
   AlertState alerts_;
   RegionalState regional_;
+  char alertDistrict_[kDistrictKeySize]={};       // see setAlertDistrict()
+  char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;
   bool weatherSeen_ = false;
   float latitude_=91, longitude_=181;

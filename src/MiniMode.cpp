@@ -213,9 +213,13 @@ void threatIcon(int x,int y,uint8_t bits,uint16_t fg,uint16_t bg) {
       break;
   }
 }
+// "NEPTUN" and the place watched: the district when one is chosen
+// (its name and "р-н"), otherwise the region.
 void regionalRegionLine(int y,uint16_t color) {
   char region[72]="NEPTUN ";
-  if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
+  if(miniClient.alertDistrict()[0])
+    snprintf(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
+  else if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
     snprintf(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
   miniUaCentered(region,y,1,color);
 }
@@ -909,6 +913,8 @@ void MiniMode::service(const Settings& settings) {
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
       settings.clock.lang=="en"?Language::En:Language::Uk;
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
+  miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
+                              settings.clock.miniDistrictName);
   miniClient.setWeatherLocation(settings.clock.lat,settings.clock.lon,settings.clock.weatherId,settings.clock.miniForecastDays);
   // Data is downloaded only for screens that are shown.
   const uint16_t screens=activeScreens(settings.clock);

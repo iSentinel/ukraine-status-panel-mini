@@ -73,6 +73,18 @@ inline uint16_t regionId(const char* name) {
   }
   return 0;
 }
+// A district is stored as its NEPTUN key (lowercase Ukrainian, the longest
+// "білгород-дністровський" is 43 bytes in UTF-8) and its name for the screen
+// without the word "район" (the longest is 45 bytes).
+constexpr size_t kDistrictKeySize=48;
+constexpr size_t kDistrictNameSize=48;
+// Where the panel watches alerts: a region id and, optionally, the NEPTUN
+// key of one of its districts (see RegionalParser::setDistrict()).
+struct RegionalChoice {
+  RegionalChoice(uint16_t r=31,const char* d=nullptr):region(r),district(d){}
+  uint16_t region;
+  const char* district;
+};
 inline bool validRegion(uint16_t id) {
   return id==3 || id==4 || id==5 || (id>=8 && id<=28) ||
       id==31 || id==9999;
@@ -85,6 +97,12 @@ template<class Reader> class RegionalParser {
   // maxBytes: the longest body that is read; a longer one fails.
   explicit RegionalParser(Reader& input,uint32_t maxBytes=65536)
       :input_(input),maxBytes_(maxBytes){advance();}
+  // Optional district: the NEPTUN "key" of one raion of the selected
+  // region, for example "бучанський" (nullptr or "" = the whole region).
+  // With a district, a record of the "raions" list counts only when its key
+  // is this one; a record of the "oblasts" list (an alert for the whole
+  // region) always counts. The text must outlive parse().
+  void setDistrict(const char* key){district_=key&&key[0]?key:nullptr;}
   bool parse(uint16_t selected,RegionalFrame& output) {
     if(!validRegion(selected) || !take('{'))return false;
     RegionalFrame frame;
@@ -98,9 +116,11 @@ template<class Reader> class RegionalParser {
       } else if(!strcmp(key,"updatedAt")) {
         bit=2;if(!string(frame.updatedAt,sizeof(frame.updatedAt)) || !frame.updatedAt[0])return false;
       } else if(!strcmp(key,"raions")) {
-        bit=4;if(!array(selected,frame))return false;
+        bit=4;raionList_=true;if(!array(selected,frame))return false;
       } else if(!strcmp(key,"oblasts")) {
-        bit=8;if(!array(selected,frame))return false;
+        bit=8;raionList_=false;if(!array(selected,frame))return false;
+      } else if(skipValue()) {
+        continue;   // a field the panel does not use: skipped
       } else return false;
       if(fields&bit)return false;
       fields|=bit;
@@ -118,6 +138,8 @@ template<class Reader> class RegionalParser {
   uint32_t bytes_=0;
   bool overflow_=false;
   char token_[96]={};
+  const char* district_=nullptr;   // see setDistrict()
+  bool raionList_=false;           // reading the "raions" list now
   void advance() {
     c_=input_.next();
     if(c_>=0 && ++bytes_>maxBytes_) {overflow_=true;c_=-1;}
@@ -192,10 +214,60 @@ template<class Reader> class RegionalParser {
     }
     advance();out[n]=0;return validUtf8(out,n);
   }
+  // A JSON string. With `out` it is kept (as UTF-8); a text longer than
+  // `size` is kept as "" (no known name is that long). Without `out` it is
+  // only skipped.
+  bool text(char* out,size_t size) {
+    if(!this->take('"'))return false;
+    size_t n=0;
+    bool fits=out!=nullptr;
+    while(this->c_!='"') {
+      if(this->c_<32 || this->c_>255)return false;   // also the end of input
+      char part[5];
+      size_t count=0;
+      if(this->c_=='\\') {
+        this->advance();
+        if(this->c_=='u') {
+          this->advance();
+          if(!this->unicode(part,sizeof(part),count))return false;
+        } else if(this->c_<32 || this->c_>126) return false;
+        else { part[count++]=char(this->c_); this->advance(); }
+      } else { part[count++]=char(this->c_); this->advance(); }
+      fits=fits && n+count<size;
+      if(fits) { memcpy(out+n,part,count); n+=count; }
+    }
+    this->advance();
+    if(out)out[fits?n:0]=0;
+    return true;
+  }
+  // Any JSON value: text, number, true/false/null, object or array.
+  bool skipValue() {
+    this->whitespace();
+    if(this->c_=='"')return text(nullptr,0);
+    if(this->c_=='{' || this->c_=='[')return skipNested();
+    bool any=false;
+    while(this->c_=='-' || this->c_=='+' || this->c_=='.' ||
+          (this->c_>='0' && this->c_<='9') || (this->c_>='a' && this->c_<='z') ||
+          (this->c_>='A' && this->c_<='Z')) { this->advance(); any=true; }
+    return any;
+  }
+  // An object or an array, with everything inside, without recursion.
+  bool skipNested() {
+    unsigned depth=0;
+    do {
+      if(this->c_=='"') { if(!text(nullptr,0))return false; continue; }
+      if(this->c_<0)return false;
+      if(this->c_=='{' || this->c_=='[')++depth;
+      else if(this->c_=='}' || this->c_==']')--depth;
+      this->advance();
+    } while(depth>0);
+    return true;
+  }
   bool record(uint16_t selected,RegionalFrame& frame) {
     if(!take('{') || frame.entries>=512)return false;
     unsigned fields=0;
     uint16_t region=0;
+    bool ownDistrict=false;   // the record's key is the chosen district
     RegionalEvidence evidence=RegionalEvidence::Unknown;
     do {
       if(!string(token_,sizeof(token_)) || !take(':'))return false;
@@ -205,17 +277,20 @@ template<class Reader> class RegionalParser {
       else if(!strcmp(token_,"oblast"))bit=4;
       else if(!strcmp(token_,"level"))bit=8;
       else if(!strcmp(token_,"since"))bit=16;
+      else if(skipValue())continue;   // a newer field (e.g. "reasons"): not needed
       else return false;
       if(fields&bit)return false;
       fields|=bit;
       if(!string(token_,sizeof(token_)) || !token_[0])return false;
+      if(bit==1)ownDistrict=district_ && !strcmp(token_,district_);
       if(bit==4)region=regionId(token_);
       if(bit==8)evidence=!strcmp(token_,"red")?RegionalEvidence::Active:
           !strcmp(token_,"yellow")?RegionalEvidence::Warning:RegionalEvidence::Unknown;
     }while(take(','));
     if(fields!=31 || !take('}') || !region || evidence==RegionalEvidence::Unknown)return false;
     ++frame.entries;
-    if(region==selected){
+    // A district narrows only the "raions" list (see setDistrict()).
+    if(region==selected && (!district_ || !raionList_ || ownDistrict)){
       ++frame.matched;
       if(uint8_t(evidence)>uint8_t(frame.evidence))frame.evidence=evidence;
     }

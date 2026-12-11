@@ -378,6 +378,7 @@ static void handleStatus() {
   }
   smalltv::statusout::member(out, PSTR(",\"miniAlertRegion\":"), uspmini::miniClient.regionalMode()?"NEPTUN regional":"Kyiv city");
   smalltv::statusout::member(out, PSTR(",\"miniAlertRegionId\":"), uspmini::miniClient.alertRegion());
+  smalltv::statusout::member(out, PSTR(",\"miniAlertDistrict\":"), uspmini::miniClient.alertDistrict());
   smalltv::statusout::member(out, PSTR(",\"miniAlertSource\":"), uspmini::miniClient.regionalMode()?"NEPTUN experimental":"Kyiv Digital");
   smalltv::statusout::member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(uspmini::miniClient.regionalDisplay()));
   smalltv::statusout::member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);

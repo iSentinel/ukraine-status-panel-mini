@@ -189,13 +189,14 @@ template<class Reader> bool readSummary(Reader& framed,PowerSummary& out) {
  */
 template<template<class> class Parser,class Out>
 bool streamBody(BodyReader& reader,int expected,bool chunked,uint32_t limit,
-                uint16_t selected,Out& out,DeadlineClient& client,
+                RegionalChoice selected,Out& out,DeadlineClient& client,
                 FetchDiag& diag,bool& recordTooLarge) {
   using Framed=FramedReader<BodyReader>;
   Framed framed(reader,expected,chunked,limit);
   // The parser lives on the heap: the loop stack is small.
   std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-  const bool complete=parser && parser->parse(selected,out) &&
+  if(parser)parser->setDistrict(selected.district);
+  const bool complete=parser && parser->parse(selected.region,out) &&
       framed.complete() && !client.expired();
   const uint32_t bytes=framed.bytes();
   diag.bodyBytes=uint16_t(bytes>0xFFFF?0xFFFF:bytes);
@@ -208,7 +209,7 @@ bool streamBody(BodyReader& reader,int expected,bool chunked,uint32_t limit,
 bool fetchBody(const char* url, const char* trust, uint16_t rx,
                std::unique_ptr<char[]>* body,size_t& size,const char*& error,int& status,
                bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
-               RegionalFrame* regional=nullptr,uint16_t selected=31,bool power=false,
+               RegionalFrame* regional=nullptr,RegionalChoice selected=31,bool power=false,
                PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
                uint32_t maxAgeSec=15) {
   status=0;
@@ -407,6 +408,14 @@ const char* alertName(Alert state) {
 void MiniClient::setAlertRegion(uint16_t region) {
   if(region==alertRegion() || !regional_.select(region))return;
   resetAlerts("region changed");
+}
+void MiniClient::setAlertDistrict(const char* key,const char* name) {
+  if(!key)key="";
+  strlcpy(alertDistrictName_,name?name:"",sizeof(alertDistrictName_));
+  if(!strcmp(key,alertDistrict_))return;
+  strlcpy(alertDistrict_,key,sizeof(alertDistrict_));
+  regional_.clear();   // reports about the old place no longer count
+  resetAlerts("district changed");
 }
 void MiniClient::setAlertsEnabled(bool enabled) {
   // When alerts come back on, an old alert from before must not flash on
@@ -725,7 +734,8 @@ void MiniClient::service() {
       alertDiag_.rx=alertRx_;
       const uint32_t started=millis();
       const bool ok=fetchBody(kRegionalUrl,kAlertRoots,alertRx_,nullptr,size,
-          alertError_,status,recordTooLarge,alertDiag_,alertSession,&frame,alertRegion());
+          alertError_,status,recordTooLarge,alertDiag_,alertSession,&frame,
+          RegionalChoice(alertRegion(),alertDistrict_));
       alertDiag_.elapsedMs=millis()-started;
       if(ok) {
         if(regional_.observe(alertRegion(),frame,millis()))alertError_="";

@@ -1,4 +1,17 @@
-# Ukraine Status Panel Mini 0.4.3
+# Ukraine Status Panel Mini 0.4.4
+
+## Changes in 0.4.4
+
+- **Alerts for one district.** Alerts tab -> "District (NEPTUN)": keep
+  "whole region", or pick one of its districts (136 districts of NEPTUN).
+  With a district the panel shows an alert only when it is announced in
+  that district or for the whole region; alerts in the neighbouring
+  districts no longer count. The screen names the district
+  ("NEPTUN Бучанський р-н"). The kinds of targets stay for the whole
+  region: the NEPTUN target list does not say the district. Kyiv city has
+  no districts. Costs about 2 KB of flash and 100 bytes of memory.
+- **NEPTUN fields the panel does not use are skipped** instead of making
+  the whole alert list unreadable (for example a future "reasons" field).
 
 ## Changes in 0.4.3
 

@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "config.h"
+#include "MiniRegionalEvidence.h"   // district sizes
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -37,6 +38,11 @@ struct ClockSettings {
   uint8_t miniOffAbroad;  // what the web page switched off for a place abroad:
                           // bit 1 alerts, bit 2 power screen (so it can switch them back on)
   uint16_t miniAlertRegion;
+  // One district of the alert region (NEPTUN only): its key, as the alert
+  // list writes it ("" = the whole region), and its name for the screen.
+  char miniDistrictKey[uspmini::kDistrictKeySize];
+  char miniDistrictName[uspmini::kDistrictNameSize];
+  bool districtFromJson(JsonObjectConst o);
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
