@@ -10,7 +10,7 @@
 // Firmware identity (shown in the web UI and in /api/status)
 // ---------------------------------------------------------------------------
 #define FW_NAME     "USP Mini"
-#define FW_VERSION  "0.4.5"
+#define FW_VERSION  "0.5.0"
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule: no schedule requests, no Power screen, and the
 // web page hides the Power settings.

@@ -2,9 +2,9 @@
 
 [Українська](INSTALL_SDC2_UA.md) · [Русский](INSTALL_SDC2_RU.md) · [Home](README_EN.md)
 
-> ⚠️ **Test build.** The SDC2 firmware builds and passes every check on a
-> computer, but has not run on a real clock yet. Use a spare clock for the
-> first install if you can.
+> ✅ **Tested on one SDC2 clock**: an hour with alerts, weather and the
+> power schedule, no failures. This is the first version for this board,
+> so tell us if something is wrong (list below).
 
 > ⚠️ **No way back without a backup.** The CAW Clock installer changes the
 > clock's flash layout. The factory firmware is not published anywhere, so
@@ -28,14 +28,13 @@ ESP8266 files on an SDC2 board, or the other way round.
 | File | From | What it is |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | CAW Clock installer, step 1. 626000 bytes, SHA-256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Do not rename it. |
-| `usp-mini-<version>-sdc2-shelly.bin` | our release | Everything: alerts, weather, power schedule, Shelly voltage screen. |
-| `usp-mini-<version>-sdc2.bin` | our release | The same without Shelly. |
-| `usp-mini-<version>-sdc2-nopower.bin` | our release | Alerts and weather, no power schedule. |
+| `usp-mini-<version>-sdc2-shelly.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Everything: alerts, weather, power schedule, Shelly voltage screen. |
+| `usp-mini-<version>-sdc2.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | The same without Shelly. |
+| `usp-mini-<version>-sdc2-nopower.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Alerts and weather, no power schedule. |
 
-Until a release has the SDC2 files, build the firmware yourself (see
-[docs/BUILD.md](docs/BUILD.md)): the file is
-`.pio/build/usp_mini_sdc2/firmware.bin`. Use `firmware.bin`, not
-`firmware.factory.bin`.
+The SDC2 files are in the [release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest)
+and in the [firmware/0.5.0](firmware/0.5.0/) folder, with the sums in
+`SHA256SUMS`. SDC2 needs the file without `factory` in its name.
 
 Check a firmware file on your computer:
 

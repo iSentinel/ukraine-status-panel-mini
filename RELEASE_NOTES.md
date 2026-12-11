@@ -1,4 +1,23 @@
-# Ukraine Status Panel Mini 0.4.5
+# Ukraine Status Panel Mini 0.5.0
+
+## Changes in 0.5.0
+
+- **Second board: SDC2 (ESP32-C2 / ESP8684).** JUZIPi SD PRO clocks with
+  the SDC2 board get their own three builds: `usp-mini-<version>-sdc2.bin`,
+  `-sdc2-shelly.bin` and `-sdc2-nopower.bin`, with the same screens and web
+  page. The first install goes through the CAW Clock installer, see
+  `INSTALL_SDC2_EN.md`. A panel offers only files for its own board in
+  "Check for updates".
+- **SDC2 memory.** The TLS send buffer is 4 KB instead of 16 KB (the panel
+  sends only short requests), and the memory check before a download uses
+  the measured need of one download (about 52 KB). One hour on an SDC2:
+  the lowest free memory went from 1.9 KB to 15.8 KB, no restarts.
+- **Snowflake on the weather screen.** Snow (WMO codes 71-77, 85, 86) is
+  drawn as a snowflake instead of a cloud with plus signs.
+- **Three layouts of the power screen.** Power -> "Screen layout": two
+  12-hour bands (as before, the default), a list of the next outages with a
+  thin band of today, or a grid of 24 hours where each cell is coloured by
+  its exact minutes.
 
 ## Changes in 0.4.5
 

@@ -2,9 +2,9 @@
 
 [English](INSTALL_SDC2_EN.md) · [Русский](INSTALL_SDC2_RU.md) · [Головна](README_UA.md)
 
-> ⚠️ **Пробна збірка.** Прошивка для SDC2 збирається і проходить усі
-> перевірки на комп'ютері, але на живому годиннику ще не запускалася.
-> Перше встановлення краще робити на запасному годиннику.
+> ✅ **Перевірено на одному годиннику SDC2**: година роботи з тривогами,
+> погодою й графіком без збоїв. Це перша версія для цієї плати, тож
+> напишіть нам, якщо щось не так (список нижче).
 
 > ⚠️ **Назад дороги немає без резервної копії.** Встановлювач CAW Clock
 > переробляє розмітку пам'яті годинника. Заводська прошивка ніде не
@@ -27,14 +27,13 @@ SDC2 ставити не можна, і навпаки.
 | Файл | Звідки | Що це |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | Встановлювач CAW Clock, крок 1. 626000 байт, SHA‑256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Ім'я файлу не змінюйте. |
-| `usp-mini-<версія>-sdc2-shelly.bin` | наш випуск | Повна прошивка: тривоги, погода, графік відключень, екран напруги Shelly. |
-| `usp-mini-<версія>-sdc2.bin` | наш випуск | Те саме без Shelly. |
-| `usp-mini-<версія>-sdc2-nopower.bin` | наш випуск | Тривоги й погода, без графіка відключень. |
+| `usp-mini-<версія>-sdc2-shelly.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Повна прошивка: тривоги, погода, графік відключень, екран напруги Shelly. |
+| `usp-mini-<версія>-sdc2.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Те саме без Shelly. |
+| `usp-mini-<версія>-sdc2-nopower.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тривоги й погода, без графіка відключень. |
 
-Поки файлів SDC2 немає у випуску, прошивку можна зібрати самому (розділ
-про збірку в [docs/BUILD.md](docs/BUILD.md)): файл
-`.pio/build/usp_mini_sdc2/firmware.bin`. Потрібен саме `firmware.bin`, а
-не `firmware.factory.bin`.
+Файли SDC2 є у [випуску](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest)
+і в теці [firmware/0.5.0](firmware/0.5.0/), суми в `SHA256SUMS`. Для
+SDC2 потрібен файл без `factory` у назві.
 
 Перевірити файл прошивки на комп'ютері:
 

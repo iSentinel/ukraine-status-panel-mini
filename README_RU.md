@@ -10,11 +10,11 @@
 ## 📟 Устройства
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ проверено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 тот же чип и экран, не проверено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не проверено</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center">⌚</td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ проверено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 тот же чип и экран, не проверено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не проверено</td><td align="center"><b>JUZIPi SD PRO</b> (плата SDC2, ESP32-C2)<br>✅ проверено · <a href="INSTALL_SDC2_RU.md">установка</a></td></tr>
 </table>
 
-У всех трёх — ESP-12F (ESP8266) с 4 МБ памяти и экран 1,54" 240×240 ST7789. **Не подходят:** SmallTV Pro, NM-TV-154 и версии на ESP32-C2 / ESP8684 (другой чип), кроме платы **SDC2**: для неё есть тестовая сборка, см. [INSTALL_SDC2_RU.md](INSTALL_SDC2_RU.md).
+У первых трёх — ESP-12F (ESP8266) с 4 МБ памяти и экран 1,54" 240×240 ST7789. **JUZIPi SD PRO с платой SDC2** (ESP32-C2 / ESP8684, 4 МБ) имеет свои сборки с `-sdc2` в названии и свою инструкцию: [INSTALL_SDC2_RU.md](INSTALL_SDC2_RU.md). **Не подходят:** SmallTV Pro, NM-TV-154 и другие версии на ESP32-C2 / ESP8684.
 <sub>Фото устройств: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Экраны
@@ -54,7 +54,9 @@
 | `usp-mini-<версия>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<версия>-nopower.bin` | ✅ | ✅ | — | — |
 
-Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) или в папке [firmware/0.4.5](firmware/0.4.5/).
+Для платы SDC2 те же три сборки с `-sdc2` в названии, например `usp-mini-<версия>-sdc2-shelly.bin`.
+
+Файлы — в разделе [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) или в папке [firmware/0.5.0](firmware/0.5.0/).
 Памяти в кубике мало, поэтому тип угрозы в областях и экран Shelly в одну
 сборку не помещаются.
 

@@ -10,11 +10,11 @@ page in Ukrainian, Russian or English.
 ## 📟 Supported devices
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center">⌚</td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td><td align="center"><b>JUZIPi SD PRO</b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
 </table>
 
-All three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 screen. **Not supported:** SmallTV Pro, NM-TV-154 and the ESP32-C2 / ESP8684 versions (another chip), except the **SDC2** board: there is a test build for it, see [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md).
+The first three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 screen. **JUZIPi SD PRO with the SDC2 board** (ESP32-C2 / ESP8684, 4 MB) has its own builds with `-sdc2` in the name and its own install guide: [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md). **Not supported:** SmallTV Pro, NM-TV-154 and other ESP32-C2 / ESP8684 versions.
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Screens
@@ -54,7 +54,9 @@ The bottom line of every screen shows the alert state for your city or region.
 | `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.5](firmware/0.4.5/) folder.
+For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
+
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.0](firmware/0.5.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 
