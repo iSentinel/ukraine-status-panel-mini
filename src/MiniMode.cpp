@@ -37,15 +37,21 @@ struct AlarmPalette { uint16_t bg,card,fg; };
 // Some texts are drawn lighter then; on any other background they keep
 // their usual colours.
 bool s_alarmScreen=false;
+// Scale r, g and b by the same part so that `value` becomes at most `limit`.
+void dimTo(uint32_t& r,uint32_t& g,uint32_t& b,uint32_t value,uint32_t limit) {
+  if(value<=limit)return;
+  r=r*limit/value;g=g*limit/value;b=b*limit/value;
+}
 // Background when there is no alert: the owner's colour (miniBackground) or
 // the usual dark one. A bright colour is darkened, keeping its hue, so the
-// light text stays readable.
+// light text stays readable (grey text keeps a contrast of at least 3).
 uint16_t quietBackground(const ClockSettings& c) {
   if(c.miniBackground==kDefaultBackground)return base();
   uint32_t r=(c.miniBackground>>16)&0xFF,g=(c.miniBackground>>8)&0xFF,b=c.miniBackground&0xFF;
-  constexpr uint32_t kMaxLight=70;   // brightness limit, 0..255
-  const uint32_t light=(r*299+g*587+b*114)/1000;
-  if(light>kMaxLight){r=r*kMaxLight/light;g=g*kMaxLight/light;b=b*kMaxLight/light;}
+  constexpr uint32_t kMaxLight=60;     // overall brightness limit, 0..255
+  constexpr uint32_t kMaxChannel=110;  // limit of the strongest of r, g, b
+  dimTo(r,g,b,(r*299+g*587+b*114)/1000,kMaxLight);
+  dimTo(r,g,b,r>g?(r>b?r:b):(g>b?g:b),kMaxChannel);
   return gfxTint(uint16_t(((r&0xF8)<<8)|((g&0xFC)<<3)|(b>>3)));   // to 5-6-5 bits
 }
 // Bits that choose the alert colour. Kyiv: the causes of the alert. A
