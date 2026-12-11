@@ -18,11 +18,11 @@
 // minus the lowest point during it: at most 16,208 B with a 512 B receive
 // buffer. That figure less the buffer, rounded up.
 #if defined(ARDUINO_ARCH_ESP32)
-// ESP32-C2 (mbedTLS): not measured yet. mbedTLS keeps a 16 KB receive and a
-// 4 KB send buffer, plus the certificate check and the HTTP client, so the
-// gate starts from a safe estimate. Check "tls" in /api/status on a panel
-// and lower these only with measured figures.
-#define TLS_HANDSHAKE_COST 36000u
+// ESP32-C2 (mbedTLS, 16 KB receive and 4 KB send buffer). Measured on an
+// SDC2 over one hour: free heap before a fetch 68,304 B, lowest point
+// 15,788 B, so a fetch takes about 52,500 B. That less the 4 KB receive
+// buffer, rounded up.
+#define TLS_HANDSHAKE_COST 48500u
 // The 16 KB receive buffer is the largest single allocation.
 #define TLS_LARGEST_BLOCK   17000u
 #else
