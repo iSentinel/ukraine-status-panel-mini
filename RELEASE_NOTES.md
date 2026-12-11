@@ -35,6 +35,12 @@
   alert screen (yellow for drones, red for the rest, as before).
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
+- **Loader page: help when "Choose file" does nothing.** The window that
+  a phone opens by itself on joining the loader's Wi‑Fi often cannot pick
+  files. The page now says so right under the button, tells how to open
+  the address in Chrome (Android) or Safari (iPhone) without leaving the
+  loader's network, and has a Copy button for the address. The file type
+  filter of the button is gone, so phones no longer hide .bin files.
 - **Online update is stricter** (from an outside code review of 0.4.2):
   an older version is no longer offered for any build (before, another
   build of an older version was offered); going back is done on purpose

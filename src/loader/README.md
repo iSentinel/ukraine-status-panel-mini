@@ -17,6 +17,14 @@ panel's "Check for updates" button.
 2. A phone that joins **USP-mini-Loader** opens the upload page by itself
    (like the sign-in page of a hotel Wi‑Fi). The page is in Ukrainian,
    Russian and English.
+
+   That sign-in window often cannot choose files: the **Choose file**
+   button does nothing (seen on Android and iPhone). Then open
+   `http://192.168.4.1` in Chrome or Safari while staying on
+   **USP-mini-Loader**. On Android, first choose "Use this network as is"
+   in the window's menu (⋮); on iPhone, press "Cancel" and then "Use
+   Without Internet". The page says this under the button and has a
+   **Copy** button for the address.
 3. Choose the file and press **Install**. Before anything is installed:
    - the page reads the file, checks its first bytes and computes its
      SHA‑256; if you pasted the SHA‑256 from the release's `SHA256SUMS`,

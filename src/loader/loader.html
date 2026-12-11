@@ -13,6 +13,11 @@
 body{font:16px/1.45 system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:16px}
 main{max-width:520px;margin:auto}
 h1{font-size:22px;margin:0 0 4px}
+.tip{border:1px solid #6b5a1e;background:#2a2412;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:14px}
+.tip p{margin:6px 0}
+.tip input{width:auto;flex:1;background:#111;color:#fff;border:1px solid #555;border-radius:6px;padding:6px;font-size:16px;margin:0}
+.tip div{display:flex;gap:6px}
+.tip button{background:#555;color:#fff;border:0;border-radius:6px;padding:6px 10px}
 .langs{float:right}.langs button{background:none;border:1px solid #555;color:#ccc;border-radius:6px;padding:2px 8px;margin-left:4px}
 .card{background:#1d1d1d;border-radius:12px;padding:16px;margin-top:12px}
 label{display:block;margin-top:12px;color:#aaa;font-size:14px}
@@ -34,7 +39,14 @@ small{color:#888;display:block;margin-top:12px}
 <div class="card">
  <p data-t="intro"></p>
  <label data-t="file"></label>
- <input type="file" id="file" accept=".bin">
+ <input type="file" id="file">
+ <div class="tip">
+  <b data-t="tipHead"></b>
+  <p data-t="tipWhy"></p>
+  <p data-t="tipAndroid"></p>
+  <p data-t="tipIos"></p>
+  <div><input type="text" id="addr" readonly><button id="copy" data-t="copy"></button></div>
+ </div>
  <label data-t="want"></label>
  <input type="text" id="want" autocomplete="off" spellcheck="false" placeholder="sha256">
  <button id="go" data-t="install"></button>
@@ -43,7 +55,6 @@ small{color:#888;display:block;margin-top:12px}
  <div id="sha"></div>
 </div>
 <small data-t="where"></small>
-<small data-t="picker"></small>
 </main>
 <script>
 // All texts of the page. A reason code from the panel (LoaderUpload.h)
@@ -53,7 +64,11 @@ var TX={
   intro:'Choose a firmware file (.bin) and press Install. The file is checked before it is installed; a bad file changes nothing.',
   file:'Firmware file (.bin)',want:'SHA-256 from SHA256SUMS of the release (optional)',install:'Install',
   where:'The usual file is usp-mini-<version>.bin from the Releases page of the project on GitHub. Download it before you join the loader\'s Wi-Fi: that network has no Internet.',
-  picker:'If the file picker does not open in this window, open http://192.168.4.1 in your normal browser.',
+  tipHead:'The button does not open the file picker?',
+  tipWhy:'This is the phone\'s network sign-in window: it cannot choose files. Open the address below in Chrome or Safari, staying on the loader\'s Wi-Fi.',
+  tipAndroid:'Android: in this window open the menu (⋮) and choose "Use this network as is", then open the address in Chrome.',
+  tipIos:'iPhone: press "Cancel" and choose "Use Without Internet", then open the address in Safari.',
+  copy:'Copy',copied:'Copied',
   version:'Loader version',fileSha:'SHA-256 of the file: ',
   reading:'Reading the file…',sending:'Sending: ',checking:'Checking on the panel…',
   done:'Installed. The panel restarts and starts the new firmware in about a minute. Do not unplug it.',
@@ -68,7 +83,11 @@ var TX={
   intro:'Оберіть файл прошивки (.bin) і натисніть «Встановити». Файл перевіряється до встановлення; поганий файл нічого не змінить.',
   file:'Файл прошивки (.bin)',want:'SHA-256 з файлу SHA256SUMS релізу (необов\'язково)',install:'Встановити',
   where:'Зазвичай це usp-mini-<версія>.bin зі сторінки Releases проєкту на GitHub. Завантажте його до підключення до Wi-Fi завантажувача: у цій мережі немає Інтернету.',
-  picker:'Якщо вибір файлу не відкривається в цьому вікні, відкрийте http://192.168.4.1 у звичайному браузері.',
+  tipHead:'Кнопка не відкриває вибір файлу?',
+  tipWhy:'Це вікно входу в мережу телефона: у ньому не можна вибрати файл. Відкрийте адресу нижче в Chrome або Safari, не відключаючись від Wi-Fi завантажувача.',
+  tipAndroid:'Android: у цьому вікні відкрийте меню (⋮) і виберіть «Використовувати цю мережу як є», потім відкрийте адресу в Chrome.',
+  tipIos:'iPhone: натисніть «Скасувати» і виберіть «Використовувати без Інтернету», потім відкрийте адресу в Safari.',
+  copy:'Копіювати',copied:'Скопійовано',
   version:'Версія завантажувача',fileSha:'SHA-256 файлу: ',
   reading:'Читаю файл…',sending:'Надсилаю: ',checking:'Перевірка на панелі…',
   done:'Встановлено. Панель перезапуститься й увімкне нову прошивку приблизно за хвилину. Не вимикайте її.',
@@ -83,7 +102,11 @@ var TX={
   intro:'Выберите файл прошивки (.bin) и нажмите «Установить». Файл проверяется до установки; плохой файл ничего не изменит.',
   file:'Файл прошивки (.bin)',want:'SHA-256 из файла SHA256SUMS релиза (необязательно)',install:'Установить',
   where:'Обычно это usp-mini-<версия>.bin со страницы Releases проекта на GitHub. Скачайте его до подключения к Wi-Fi загрузчика: в этой сети нет Интернета.',
-  picker:'Если выбор файла не открывается в этом окне, откройте http://192.168.4.1 в обычном браузере.',
+  tipHead:'Кнопка не открывает выбор файла?',
+  tipWhy:'Это окно входа в сеть телефона: в нём нельзя выбрать файл. Откройте адрес ниже в Chrome или Safari, не отключаясь от Wi-Fi загрузчика.',
+  tipAndroid:'Android: в этом окне откройте меню (⋮) и выберите «Использовать эту сеть как есть», затем откройте адрес в Chrome.',
+  tipIos:'iPhone: нажмите «Отменить» и выберите «Использовать без Интернета», затем откройте адрес в Safari.',
+  copy:'Копировать',copied:'Скопировано',
   version:'Версия загрузчика',fileSha:'SHA-256 файла: ',
   reading:'Читаю файл…',sending:'Отправляю: ',checking:'Проверка на панели…',
   done:'Установлено. Панель перезапустится и включит новую прошивку примерно через минуту. Не выключайте её.',
@@ -159,6 +182,15 @@ function install(){
  }).then(function(){say(T('done'),'good')},function(e){$('go').disabled=false;sayFault(e)});
 }
 $('go').onclick=install;
+
+// The address of this page, to open in a normal browser. Copying uses the
+// old selection way: the modern clipboard needs https, which the loader has not.
+$('addr').value=/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)?location.origin:'http://192.168.4.1';
+$('copy').onclick=function(){
+ $('addr').select();
+ $('addr').setSelectionRange(0,99);
+ try{if(document.execCommand('copy'))$('copy').textContent=T('copied')}catch(e){}
+};
 
 //@include web/sha256.js
 
