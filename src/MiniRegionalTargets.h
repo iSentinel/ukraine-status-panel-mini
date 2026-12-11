@@ -5,8 +5,8 @@
 // "ТРИВОГА" (the alert list of NEPTUN has no cause).
 //
 // The list is read as a stream and nothing of it is kept. For every target
-// only its "type" and "region" are read, and the kinds found in the chosen
-// region are added up as ThreatBits. So a list of any length needs the same
+// only its "type", "region" and "id" are read, and the kinds found in the
+// chosen region are added up as ThreatBits. So a list of any length needs the same
 // small amount of memory (the scanner object, about 250 bytes).
 #include "MiniRegionalEvidence.h"
 #include "MiniThreat.h"
@@ -21,6 +21,8 @@ namespace uspmini {
 // Longest target list that is read. A longer one (a very large attack) is
 // not read at all: the panel then just says "ТРИВОГА".
 constexpr uint32_t kTargetsMaxBytes=98304;
+// How many missiles without a region are told apart by their "id".
+constexpr uint8_t kUnplacedIdsMax=8;
 
 struct RegionalTargets {
   uint8_t bits=0;        // ThreatBits of the targets inside the region
@@ -30,7 +32,32 @@ struct RegionalTargets {
   // yet: their kinds and how many. Any of them may be heading for us.
   uint8_t unplaced=0;
   uint16_t unplacedCount=0;
+  // Short fingerprints (idPrint) of the "id" of the first of them, so a new
+  // missile can be told apart from one that was already in the list.
+  uint32_t unplacedIds[kUnplacedIdsMax]={};
 };
+
+// Short fingerprint of a target "id" (FNV-1a hash of its text).
+inline uint32_t idPrint(const char* id) {
+  uint32_t hash=2166136261u;
+  for(;*id;++id)hash=(hash^uint8_t(*id))*16777619u;
+  return hash;
+}
+
+// True when `now` has a missile without a region that `before` did not
+// have: there are more of them, or one has an "id" not seen before. So a
+// missile that got its region meanwhile does not hide a new one.
+inline bool newUnplaced(const RegionalTargets& now,const RegionalTargets& before) {
+  if(now.unplacedCount>before.unplacedCount)return true;
+  const uint16_t fresh=now.unplacedCount<kUnplacedIdsMax?now.unplacedCount:kUnplacedIdsMax;
+  const uint16_t seen=before.unplacedCount<kUnplacedIdsMax?before.unplacedCount:kUnplacedIdsMax;
+  for(uint16_t i=0;i<fresh;++i) {
+    bool known=false;
+    for(uint16_t j=0;j<seen && !known;++j)known=now.unplacedIds[i]==before.unplacedIds[j];
+    if(!known)return true;
+  }
+  return false;
+}
 
 // Kind of one target, from its "type" in the list. The site of NEPTUN knows
 // uav, fpv, recon, missile (cruise), ballistic, kab, mig31k and unknown. A
@@ -53,6 +80,7 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
   using Base=RegionalParser<Reader>;
   using Base::text;        // the shared JSON helpers of RegionalParser
   using Base::skipValue;
+  using Base::scalar;
  public:
   explicit TargetScanner(Reader& input):Base(input,kTargetsMaxBytes){}
   // Same call as RegionalParser::parse, so the download code can use both.
@@ -73,7 +101,7 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
   }
 
  private:
-  char key_[16]={}, type_[16]={}, region_[64]={};
+  char key_[16]={}, type_[16]={}, region_[64]={}, id_[48]={};
 
   // The array of targets.
   bool targets(uint16_t region,RegionalTargets& out) {
@@ -82,19 +110,23 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
     do { if(!target(region,out))return false; } while(this->take(','));
     return this->take(']');
   }
-  // One target: only "type" and "region" are kept, the rest is skipped.
+  // One "key": value pair of a target. "type", "region" and "id" are kept,
+  // the rest is skipped. The id may be a text or a number.
+  bool field() {
+    if(!text(key_,sizeof(key_)) || !this->take(':'))return false;
+    char* keep=!strcmp(key_,"type")?type_:!strcmp(key_,"region")?region_:
+               !strcmp(key_,"id")?id_:nullptr;
+    const size_t size=keep==type_?sizeof(type_):keep==id_?sizeof(id_):sizeof(region_);
+    this->whitespace();
+    if(keep==id_ && this->c_!='"')return scalar(id_,sizeof(id_)) || skipValue();
+    return keep && this->c_=='"'?text(keep,size):skipValue();
+  }
+  // One target: its kind is added to the region or to the unplaced missiles.
   bool target(uint16_t region,RegionalTargets& out) {
-    type_[0]=region_[0]=0;
+    type_[0]=region_[0]=id_[0]=0;
     if(!this->take('{'))return false;
     if(!this->take('}')) {
-      do {
-        if(!text(key_,sizeof(key_)) || !this->take(':'))return false;
-        char* keep=!strcmp(key_,"type")?type_:!strcmp(key_,"region")?region_:nullptr;
-        const size_t size=keep==type_?sizeof(type_):sizeof(region_);
-        this->whitespace();
-        const bool ok=keep && this->c_=='"'?text(keep,size):skipValue();
-        if(!ok)return false;
-      } while(this->take(','));
+      do { if(!field())return false; } while(this->take(','));
       if(!this->take('}'))return false;
     }
     if(out.total<0xFFFF)++out.total;
@@ -104,6 +136,8 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
       out.bits|=kind;
     } else if(!region_[0] && (kind&(Missile|Ballistic))) {
       out.unplaced|=kind;
+      if(out.unplacedCount<kUnplacedIdsMax)
+        out.unplacedIds[out.unplacedCount]=idPrint(id_);
       if(out.unplacedCount<0xFFFF)++out.unplacedCount;
     }
     return true;

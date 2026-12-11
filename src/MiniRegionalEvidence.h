@@ -245,11 +245,21 @@ template<class Reader> class RegionalParser {
     this->whitespace();
     if(this->c_=='"')return text(nullptr,0);
     if(this->c_=='{' || this->c_=='[')return skipNested();
-    bool any=false;
+    return scalar(nullptr,0);
+  }
+  // A number, true, false or null. With `out` its text is kept (cut to
+  // `size`); without `out` it is only skipped.
+  bool scalar(char* out,size_t size) {
+    size_t n=0;
     while(this->c_=='-' || this->c_=='+' || this->c_=='.' ||
           (this->c_>='0' && this->c_<='9') || (this->c_>='a' && this->c_<='z') ||
-          (this->c_>='A' && this->c_<='Z')) { this->advance(); any=true; }
-    return any;
+          (this->c_>='A' && this->c_<='Z')) {
+      if(out && n+1<size)out[n]=char(this->c_);
+      ++n;
+      this->advance();
+    }
+    if(out && size)out[n<size?n:size-1]=0;
+    return n>0;
   }
   // An object or an array, with everything inside, without recursion.
   bool skipNested() {

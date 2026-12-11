@@ -447,8 +447,7 @@ uint8_t MiniClient::threats() const {
 #if USP_MINI_TARGETS
   // Kinds of targets inside the region, while its alert is reported and
   // the target list is recent. 0: the cause is not known.
-  const bool recent=targetsKnown_&&uint32_t(millis()-targetsGood_)<kTargetsFreshMs;
-  if(recent&&regionalDisplay()==RegionalDisplay::ReportedActive)return targets_;
+  if(targetsRecent()&&regionalDisplay()==RegionalDisplay::ReportedActive)return targets_;
 #endif
   return 0;
 }
@@ -457,17 +456,28 @@ bool MiniClient::regionalReported() const {
   return state==RegionalDisplay::ReportedActive ||
          state==RegionalDisplay::ReportedWarning;
 }
+// The last good target list is recent enough to colour or name the alert.
+bool MiniClient::targetsRecent() const {
+#if USP_MINI_TARGETS
+  return targetsKnown_&&uint32_t(millis()-targetsGood_)<kTargetsFreshMs;
+#else
+  return false;
+#endif
+}
 uint8_t MiniClient::colourTargets() const {
 #if USP_MINI_TARGETS
-  const bool recent=targetsKnown_&&uint32_t(millis()-targetsGood_)<kTargetsFreshMs;
-  if(alertsEnabled_&&regionalMode()&&recent&&regionalReported())return targets_;
+  if(alertsEnabled_&&regionalMode()&&targetsRecent()&&regionalReported())return targets_;
 #endif
   return 0;
 }
+// Missiles without a region count until a list read after their minute
+// shows them still without a region. A late or failed read keeps them
+// counted (the screen does not turn yellow on old data).
 uint8_t MiniClient::unplacedThreats() const {
 #if USP_MINI_TARGETS
-  if(!unplaced_ || !colourTargets())return 0;   // counts only with a recent list
-  return uint32_t(millis()-unplacedSince_)<kUnplacedWaitMs?unplaced_:0;
+  if(!unplaced_.unplaced || !colourTargets())return 0;   // only with a recent list
+  const bool checked=uint32_t(targetsGood_-unplacedSince_)>=kUnplacedWaitMs;
+  return checked?0:unplaced_.unplaced;
 #else
   return 0;
 #endif
@@ -695,8 +705,8 @@ bool MiniClient::shellyFits(uint32_t now) const {
 
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
-  targets_=unplaced_=0;
-  unplacedCount_=0;
+  targets_=0;
+  unplaced_=RegionalTargets{};
   targetsKnown_=targetsTried_=false;
   targetsError_="not checked";
 }
@@ -728,9 +738,9 @@ void MiniClient::serviceTargets() {
       false,nullptr,&found);
   if(ok) {
     targets_=found.bits;
-    noteUnplaced(found);
     targetsKnown_=true;
     targetsGood_=millis();
+    noteUnplaced(found);   // uses the time of this list (targetsGood_)
     targetsError_="";
   } else if(diag.tls!=0 && !tooLarge) {
     alertSession.clear();   // only a TLS fault spoils the shared saved session
@@ -739,19 +749,18 @@ void MiniClient::serviceTargets() {
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
 }
-// Missiles without a region: the minute starts when they first appear, and
-// again when more of them appear. With none left the record is cleared.
-// The list is then read again after one minute (see serviceTargets()), so a
-// missile that NEPTUN places meanwhile is counted where it belongs.
+// Missiles without a region: the minute starts when one first appears, and
+// again when a new one appears (newUnplaced() tells them apart by "id").
+// With none left the record is cleared. The list is then read again after
+// one minute (see serviceTargets()), so a missile that NEPTUN places
+// meanwhile is counted where it belongs.
 void MiniClient::noteUnplaced(const RegionalTargets& found) {
   if(!found.unplaced) {
-    unplaced_=0;
-    unplacedCount_=0;
+    unplaced_=RegionalTargets{};
     return;
   }
-  if(found.unplacedCount>unplacedCount_)unplacedSince_=millis();
-  unplaced_=found.unplaced;
-  unplacedCount_=found.unplacedCount;
+  if(newUnplaced(found,unplaced_))unplacedSince_=targetsGood_;
+  unplaced_=found;
 }
 #endif  // USP_MINI_TARGETS
 

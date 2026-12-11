@@ -15,14 +15,17 @@
 - **A NEPTUN "yellow" alert is named as NEPTUN names it.** The screen says
   "ЖОВТА ТРИВОГА" ("ЖЁЛТАЯ ТРЕВОГА", "YELLOW ALERT") instead of
   "ПОПЕРЕДЖЕННЯ", which sounded milder than the NEPTUN map ("Тривога:
-  жовтий рівень"). The colour stays red: yellow on the panel means drones.
+  жовтий рівень"). Its colour follows the targets, as below.
 - **Regional alert colour follows the targets.** In a NEPTUN alert the
   screen is yellow when only drones are seen in the region, red with
   missiles (or guided bombs, MiG), purple with ballistic missiles, and red
   when no kind is known. A missile that NEPTUN has not yet placed in any
   region counts as ours for its first minute (the screen stays red or
   purple); the target list is then read again after one minute. If the
-  missile is still without a region, it no longer counts. The same applies
+  missile is still without a region, it no longer counts. If that reading
+  is late or fails, the missile keeps counting until a list is read. A new
+  missile without a region (told apart by its NEPTUN id) gets its own
+  minute, even when another one got its region meanwhile. The same applies
   to a NEPTUN "yellow" alert: its targets are read too, so with only drones
   it is yellow; its text stays "ЖОВТА ТРИВОГА".
 - **The alert frame has the alert's colour.** With "alert as a frame" the

@@ -104,6 +104,7 @@ class MiniClient {
   void serviceTargets();
   void noteUnplaced(const RegionalTargets& found);
 #endif
+  bool targetsRecent() const;   // the last good target list is recent
   PowerRuntime* powerRuntime_=nullptr;
   bool powerEnabled_=false;
   bool powerAllocationTried_=false;
@@ -137,9 +138,8 @@ class MiniClient {
   uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
-  uint8_t unplaced_ = 0;                  // see unplacedThreats()
-  uint16_t unplacedCount_ = 0;
-  uint32_t unplacedSince_ = 0;            // when unplaced missiles were first seen
+  RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()
+  uint32_t unplacedSince_ = 0;            // the list that first showed one of them
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";
