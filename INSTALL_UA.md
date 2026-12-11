@@ -17,7 +17,7 @@
 ## 📦 Які файли завантажити
 
 Усі файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases). Вони ж є в теці
-репозиторію [firmware/0.4.0](firmware/0.4.0/) (відкрийте файл і натисніть **Download raw file**).
+репозиторію [firmware/0.4.5](firmware/0.4.5/) (відкрийте файл і натисніть **Download raw file**).
 
 | Файл | Що це |
 |---|---|

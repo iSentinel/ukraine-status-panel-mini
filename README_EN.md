@@ -54,7 +54,7 @@ The bottom line of every screen shows the alert state for your city or region.
 | `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.0](firmware/0.4.0/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.5](firmware/0.4.5/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 

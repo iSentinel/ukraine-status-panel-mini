@@ -53,7 +53,7 @@
 | `usp-mini-<версія>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<версія>-nopower.bin` | ✅ | ✅ | — | — |
 
-Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.4.0](firmware/0.4.0/).
+Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.4.5](firmware/0.4.5/).
 Пам'яті в кубику мало, тому тип загрози в областях і екран Shelly в одну
 збірку не вміщаються.
 
