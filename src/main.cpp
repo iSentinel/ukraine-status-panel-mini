@@ -1,5 +1,5 @@
 // Ukraine Status Panel Mini: firmware for the GeekMagic SmallTV Ultra
-// (ESP-12F / ESP8266, 240 x 240 screen).
+// (ESP-12F / ESP8266, 240 x 240 screen) and the SDC2 board (ESP32-C2).
 //
 // The panel shows a clock, the weather, air raid alerts and the planned
 // power outage schedule (MiniMode.cpp). This file starts the parts in order
@@ -137,15 +137,19 @@ static void loadSettingsOrRescue() {
   // Hardware random number, mixed with the start-up time for good measure.
   char pass[16];
   snprintf(pass, sizeof(pass), "usp-%08lx",
-           static_cast<unsigned long>(ESP.random() ^ micros()));
+           static_cast<unsigned long>(platformRandom() ^ micros()));
   uspmini::assignApCredential(g_settings, pass, strlen(pass));
 }
 
 // Called from loop(): after kStableMs of running, this start counts as good.
+// On the SDC2 board the boot loader is also told that this firmware works,
+// so it does not go back to the previous one (Platform.h). Not in rescue or
+// safe mode: a firmware that keeps crashing should still be undone.
 static void markStableStart() {
   static bool done = false;
   if (done || millis() < kStableMs) return;
   platformQuickBootClear();
+  if (!g_safeMode) platformConfirmFirmware();
   done = true;
 }
 

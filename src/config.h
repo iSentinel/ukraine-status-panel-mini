@@ -1,7 +1,9 @@
 // config.h — compile-time constants of Ukraine Status Panel Mini.
 //
 // Hardware: GeekMagic SmallTV Ultra, ESP-12F (ESP8266, 4 MiB flash) with a
-// 1.54" 240x240 ST7789 IPS screen. The pin map lives in board_esp8266.h.
+// 1.54" 240x240 ST7789 IPS screen; pin map in board_esp8266.h.
+// Or, built with -D USP_BOARD_SDC2: the JUZIPi SD PRO "SDC2" board, ESP8684H
+// (ESP32-C2) with the same screen on other pins; pin map in board_sdc2.h.
 #pragma once
 
 // ---------------------------------------------------------------------------
@@ -15,20 +17,31 @@
 #ifndef USP_MINI_POWER
 #define USP_MINI_POWER 1
 #endif
-// Shown in the status, so a panel tells which image it runs.
-#if USP_MINI_POWER == 0
-#define FW_VARIANT  "esp8266-nopower"
-#elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
-#define FW_VARIANT  "esp8266-noshelly"
+// Shown in the status, so a panel tells which image it runs. The update
+// check looks for exactly this name in latest.json, so a panel is never
+// offered a file built for the other board.
+#if defined(USP_BOARD_SDC2)
+#define FW_BOARD    "sdc2"
 #else
-#define FW_VARIANT  "esp8266"
+#define FW_BOARD    "esp8266"
+#endif
+#if USP_MINI_POWER == 0
+#define FW_VARIANT  FW_BOARD "-nopower"
+#elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
+#define FW_VARIANT  FW_BOARD "-noshelly"
+#else
+#define FW_VARIANT  FW_BOARD
 #endif
 #define REPO_URL    "https://github.com/iSentinel/ukraine-status-panel-mini"
 
 // ---------------------------------------------------------------------------
 // Display wiring (TFT_* pins, TFT_BGR, HAS_LDR/LDR_PIN/ADC_MAX)
 // ---------------------------------------------------------------------------
+#if defined(USP_BOARD_SDC2)
+#include "board_sdc2.h"
+#else
 #include "board_esp8266.h"
+#endif
 
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 240

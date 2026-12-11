@@ -15,8 +15,10 @@
 #include "MiniCurrentStack.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
+#if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
+#endif
 #include <memory>
 #include <new>
 #include <string.h>
@@ -38,12 +40,7 @@ constexpr uint32_t kPowerHeapGate=24576;
 constexpr uint32_t kPowerFaultHoldMs=900000;
 
 /** Return true when the last restart came from a watchdog or a crash. */
-bool restartedAfterFault() {
-  const rst_info* info=ESP.getResetInfoPtr();
-  return info&&(info->reason==REASON_WDT_RST||
-                info->reason==REASON_EXCEPTION_RST||
-                info->reason==REASON_SOFT_WDT_RST);
-}
+bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
@@ -80,6 +77,12 @@ constexpr uint32_t kShellyWorstMs=5000;
  * session is dropped only after a failed request, so a broken session is
  * never offered twice.
  */
+#if defined(ARDUINO_ARCH_ESP32)
+// The ESP32 TLS client keeps no session between requests: nothing to save.
+struct SessionCache {
+  void clear() {}
+};
+#else
 struct SessionCache {
   BearSSL::Session session;
   bool initialized=false;
@@ -94,6 +97,7 @@ struct SessionCache {
   /** Forget the saved session (called after a failed request). */
   void clear() { initialized=false; }
 };
+#endif
 SessionCache alertSession, weatherSession;
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
@@ -103,6 +107,51 @@ struct DeadlineState {
   uint32_t handshakeMs=0;
   uint32_t httpBudget=kHttpMs;
 };
+#if defined(ARDUINO_ARCH_ESP32)
+/**
+ * TLS client of the ESP32 with one time limit for the whole request: first
+ * the connection and handshake, then the HTTP answer (DeadlineState).
+ * Certificates are checked against the list given with setCACert().
+ */
+class DeadlineClient final : public NetworkClientSecure {
+ public:
+  explicit DeadlineClient(DeadlineState& state) : state_(state) {}
+  bool expired() const { return uint32_t(millis()-state_.start)>=state_.budget; }
+  uint32_t handshakeMs() const { return state_.handshakeMs; }
+  /** The last TLS error code (0: none). */
+  int lastTlsError() { return lastError(nullptr,0); }
+  using NetworkClientSecure::connect;
+  // HTTPClient connects with this one (host, port, time limit).
+  int connect(const char* host,uint16_t port,int32_t) override {
+    if (expired()) return 0;
+    const uint32_t left=state_.budget-uint32_t(millis()-state_.start);
+    setHandshakeTimeout((left+999)/1000);   // whole seconds
+    const uint32_t started=millis();
+    const int ok=NetworkClientSecure::connect(host,port,int32_t(left));
+    state_.handshakeMs=millis()-started;
+    if (!ok || expired()) return 0;
+    state_.start=millis();
+    state_.budget=state_.httpBudget;
+    setTimeout(state_.httpBudget);
+    return ok;
+  }
+  int available() override { return expired()?0:NetworkClientSecure::available(); }
+  uint8_t connected() override { return expired()?0:NetworkClientSecure::connected(); }
+  int read() override { return expired()?-1:NetworkClientSecure::read(); }
+  int read(uint8_t* p,size_t n) override {
+    return expired()?-1:NetworkClientSecure::read(p,n);
+  }
+  int peek() override { return expired()?-1:NetworkClientSecure::peek(); }
+  size_t write(uint8_t c) override { return write(&c,1); }
+  size_t write(const uint8_t* p,size_t n) override {
+    return expired()?0:NetworkClientSecure::write(p,n);
+  }
+ private:
+  DeadlineState& state_;
+};
+// The ESP32 has no "record too large" error: its buffer takes any record.
+constexpr int kTlsTooLarge=0x7FFFFFFF;
+#else
 class DeadlineClient final : public BearSSL::WiFiClientSecure {
  public:
   explicit DeadlineClient(DeadlineState& state) : state_(state) {}
@@ -138,9 +187,14 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   size_t write(const uint8_t* p,size_t n) override {
     return expired()?0:WiFiClientSecure::write(p,n);
   }
+  /** The last TLS error code (0: none). */
+  int lastTlsError() { return getLastSSLError(); }
  private:
   DeadlineState& state_;
 };
+// BearSSL's error for a TLS record larger than the receive buffer.
+constexpr int kTlsTooLarge=BR_ERR_TOO_LARGE;
+#endif
 
 // Use the original client's shared TLS context to read bounded body bytes.
 // This avoids HTTPClient's sendSize/peek-buffer transfer path.
@@ -202,8 +256,8 @@ bool streamBody(BodyReader& reader,int expected,bool chunked,uint32_t limit,
   const uint32_t bytes=framed.bytes();
   diag.bodyBytes=uint16_t(bytes>0xFFFF?0xFFFF:bytes);
   diag.bodyResult=complete?int(bytes):-1;
-  diag.tls=client.getLastSSLError();
-  recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+  diag.tls=client.lastTlsError();
+  recordTooLarge=diag.tls==kTlsTooLarge;
   return complete;
 }
 
@@ -218,20 +272,29 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
   // Trust objects use heap too: construct after an initial conservative gate.
   if (!tlsHeapReady(rx+4096, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) { error="TLS heap"; return false; }
+#if defined(ARDUINO_ARCH_ESP8266)
   BearSSL::X509List roots(trust);
   if (roots.getCount()==0 || !tlsHeapReady(rx+2048, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) {
     error="trust or TLS heap"; return false;
   }
+#endif
   DeadlineState deadline;
   if(power){deadline.budget=kPowerHandshakeMs;deadline.httpBudget=kPowerHttpMs;}
 #if USP_MINI_TARGETS
   if(targets){deadline.budget=kTargetsBudgetMs;deadline.httpBudget=kTargetsHttpMs;}
 #endif
   DeadlineClient client(deadline);
+#if defined(ARDUINO_ARCH_ESP32)
+  // mbedTLS reads the certificate list itself and checks the dates against
+  // the system clock (synced above); the receive buffer size is fixed.
+  client.setCACert(trust);
+  (void)session;
+#else
   client.setTrustAnchors(&roots);
   client.setSession(session.get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rx,512);
+#endif
   client.setTimeout(deadline.budget);
   HTTPClient http;
   http.setTimeout(deadline.httpBudget);
@@ -246,9 +309,9 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
   status=http.GET();
   diag.status=status;
   diag.handshakeMs=client.handshakeMs();
-  diag.tls=client.getLastSSLError();
+  diag.tls=client.lastTlsError();
   if (status!=HTTP_CODE_OK || client.expired()) {
-    recordTooLarge=status<0 && diag.tls==BR_ERR_TOO_LARGE;
+    recordTooLarge=status<0 && diag.tls==kTlsTooLarge;
     error=status==429?"rate limited":status==403?"access denied":
           client.expired()?"request deadline":status<0?"HTTP transport":"HTTP status";
     return false;
@@ -279,8 +342,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
         !client.expired();
     diag.bodyBytes=uint16_t(framed.bytes());
     diag.bodyResult=complete?int(framed.bytes()):-1;
-    diag.tls=client.getLastSSLError();
-    recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+    diag.tls=client.lastTlsError();
+    recordTooLarge=diag.tls==kTlsTooLarge;
     http.end();
     if(!complete){error="summary incomplete or invalid";return false;}
     size=framed.bytes();
@@ -311,8 +374,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
   const int bytes=readHttpBody(reader,expected,chunked,body->get(),capacity);
   diag.bodyResult=bytes;
   diag.bodyBytes=bytes>0?uint16_t(bytes):0;
-  diag.tls=client.getLastSSLError();
-  recordTooLarge=diag.tls==BR_ERR_TOO_LARGE;
+  diag.tls=client.lastTlsError();
+  recordTooLarge=diag.tls==kTlsTooLarge;
   const bool complete=bytes>0 && !client.expired();
   http.end();
   if (!complete) { error="body incomplete"; return false; }
@@ -538,7 +601,7 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   if(powerAllocationTried_&&uint32_t(now-powerAllocationAt_)<60000)return;
   powerAllocationTried_=true;powerAllocationAt_=now;
   if(ESP.getFreeHeap()>=kPowerHeapGate+sizeof(PowerRuntime)&&
-     ESP.getMaxFreeBlockSize()>=8192)powerRuntime_=new(std::nothrow) PowerRuntime;
+     platformMaxFreeBlock()>=8192)powerRuntime_=new(std::nothrow) PowerRuntime;
   if(!powerRuntime_){powerError_="Power allocation gate";return;}
   strcpy(powerRuntime_->op,op);strcpy(powerRuntime_->group,group);
   powerRuntime_->poll.reset(now);
@@ -606,7 +669,7 @@ void MiniClient::servicePower(uint32_t now) {
   // The schedule has the lowest priority: it is fetched only with a trusted
   // clock and enough stack and heap left.
   if(!clockTrusted()||currentStack()<kPowerStackGate||
-     ESP.getFreeHeap()<kPowerHeapGate||ESP.getMaxFreeBlockSize()<8192) {
+     ESP.getFreeHeap()<kPowerHeapGate||platformMaxFreeBlock()<8192) {
     powerError_="resource or clock gate";return;
   }
   // Alerts come first: while an alert is on, the schedule is fetched only
@@ -639,7 +702,7 @@ void MiniClient::servicePower(uint32_t now) {
         p.session,nullptr,31,true,summary?&streamed:nullptr);
     // TLS context has been destroyed before JSON allocation.
     if(received&&currentStack()>=kPowerStackGate&&ESP.getFreeHeap()>=12000&&
-       ESP.getMaxFreeBlockSize()>=6144) {
+       platformMaxFreeBlock()>=6144) {
       const int64_t epoch=time(nullptr);
       // The summary was already checked while it was streamed in.
       if(summary){p.summary=streamed;valid=true;}
@@ -676,7 +739,7 @@ bool MiniClient::updateDue(uint32_t now) const {
   if(alert()!=Alert::Clear)return false;   // an alert, or its state unknown
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
-  return ESP.getFreeHeap()>=kPowerHeapGate&&ESP.getMaxFreeBlockSize()>=8192;
+  return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
 }
 // Read the release list once (MiniUpdateCheck.h). A failed check keeps the
 // version found before (for 2 days at most) and is tried again in an hour.
@@ -739,7 +802,7 @@ bool MiniClient::targetsDue(uint32_t now) {
   if(targetsTried_&&uint32_t(now-targetsAt_)<targetsDelay_)return false;
   const uint32_t elapsed=now-alertAt_;
   if(elapsed>=alertDelay_||alertDelay_-elapsed<kTargetsWorstMs)return false;
-  return ESP.getMaxFreeBlockSize()>=kTargetsMinBlock;   // checked last: slow
+  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
 }
 // Read the target list once and keep the kinds found in the region.
 void MiniClient::serviceTargets() {

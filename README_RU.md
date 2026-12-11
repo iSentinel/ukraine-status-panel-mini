@@ -14,7 +14,7 @@
 <tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ проверено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 тот же чип и экран, не проверено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не проверено</td></tr>
 </table>
 
-У всех трёх — ESP-12F (ESP8266) с 4 МБ памяти и экран 1,54" 240×240 ST7789. **Не подходят:** SmallTV Pro, NM-TV-154 и версии на ESP32-C2 / ESP8684 (другой чип).
+У всех трёх — ESP-12F (ESP8266) с 4 МБ памяти и экран 1,54" 240×240 ST7789. **Не подходят:** SmallTV Pro, NM-TV-154 и версии на ESP32-C2 / ESP8684 (другой чип), кроме платы **SDC2**: для неё есть тестовая сборка, см. [INSTALL_SDC2_RU.md](INSTALL_SDC2_RU.md).
 <sub>Фото устройств: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Экраны

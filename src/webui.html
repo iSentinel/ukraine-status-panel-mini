@@ -1055,7 +1055,12 @@ function sendFirmware(file,name,done){
 var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/';
 var fwStatus=null;    // version and build of this panel, from its status
 var onlineFile=null;  // the file offered by "Install"
-var FW_MAX=1044464;        // largest firmware the panel's flash layout (4 MB, 1 MB storage) takes
+// Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
+// storage) and the SDC2 board (ESP32-C2, one 1.5 MB program slot).
+var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864};
+// The board a build name is for: the part before the first "-".
+function boardOf(v){return String(v).split('-')[0]}
+function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
 var FW_LIST_MS=20000;      // time limits: reading latest.json,
 var FW_DOWNLOAD_MS=120000; // downloading a firmware file,
 var FW_UPLOAD_MS=240000;   // and sending it to the panel
@@ -1084,7 +1089,7 @@ function fetchWithin(url,ms,read){
 // SHA-256 and a size the panel can take.
 function goodFile(f,version){
  return !!f&&/^[0-9a-f]{64}$/.test(f.sha256)&&Number.isSafeInteger(f.size)&&
-  f.size>0&&f.size<=FW_MAX&&typeof f.name==='string'&&
+  f.size>0&&f.size<=fwMax()&&typeof f.name==='string'&&
   f.name.indexOf('usp-mini-'+version)===0&&/^[\w.-]+\.bin$/.test(f.name);
 }
 // What each build has, as shown in the "Build" list.
@@ -1092,11 +1097,15 @@ var BUILD_NAMES={
  'esp8266-noshelly':'Main: alerts, target kinds, power schedule',
  'esp8266':'With Shelly: alerts, target kinds, power schedule, voltage',
  'esp8266-nopower':'Alerts only, without the power schedule',
- 'esp8266-full':'Full: everything (needs the most memory)'};
+ 'esp8266-full':'Full: everything (needs the most memory)',
+ 'sdc2-noshelly':'Main: alerts, target kinds, power schedule',
+ 'sdc2':'With Shelly: alerts, target kinds, power schedule, voltage',
+ 'sdc2-nopower':'Alerts only, without the power schedule'};
 var onlineList=null;  // latest.json as read from GitHub
 
 // Reads latest.json and fills the "Build" list with the known builds it
-// has, this panel's own build picked first. A file listed under two build
+// has for this panel's board (never a file for the other board), this
+// panel's own build picked first. A file listed under two build
 // names (a former build pointing to the one that replaced it) is shown once.
 // Only the answer of the latest check is used.
 var onlineCheck=0;
@@ -1114,7 +1123,8 @@ function checkOnline(){
    $('onlMsg').textContent='The list on GitHub is not valid';return}
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
-   return BUILD_NAMES.hasOwnProperty(v)&&goodFile(m.files[v],m.version)})
+   return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
+    goodFile(m.files[v],m.version)})
    .sort(function(a,b){return (b===own)-(a===own)})
    .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}

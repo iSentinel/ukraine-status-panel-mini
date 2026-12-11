@@ -7,7 +7,9 @@
 #include <new>
 #include <Arduino_GFX_Library.h>
 #include <SPI.h>
+#if defined(ARDUINO_ARCH_ESP8266)
 #include <sigma_delta.h>   // ESP8266 core: the hardware sigma-delta generator
+#endif
 
 // The SmallTV's ST7789 has its CS line tied to GND and only latches SPI in
 // **mode 3**. Arduino_GFX's stock Arduino_ST7789 forces SPI_MODE2 on the ESP8266
@@ -94,6 +96,13 @@ void gfxWindowEnd() {
 // shows as a flash at low levels. The generator needs no interrupt. The pin is
 // never written while it is attached to the generator (BacklightPlan.h says
 // why the two ends are a fixed level and not duty 0 or 255).
+#if defined(ARDUINO_ARCH_ESP32)
+// The ESP32 PWM (LEDC) runs in hardware, so analogWrite has no such flashes.
+static void backlightBegin() {}
+static void backlightSet(uint8_t steps, bool inverted) {
+  analogWrite(TFT_BL, inverted ? 255 - steps : steps);
+}
+#else
 static smalltv::BacklightPlan s_plan;
 static bool s_planValid = false;
 
@@ -115,6 +124,7 @@ static void backlightSet(uint8_t steps, bool inverted) {
   s_plan = plan;
   s_planValid = true;
 }
+#endif
 
 // ---------------------------------------------------------------------------
 void gfxBegin(const Settings& s) {
@@ -134,7 +144,15 @@ void gfxBegin(const Settings& s) {
   MiniDisplayBus* miniBus=nullptr;
   Arduino_ST7789_SmallTV* miniPanel=nullptr;
   if(!uspmini::initDisplayOwner(miniBus,miniPanel,
-      [](){return new(std::nothrow) MiniDisplayBus(TFT_DC,TFT_CS);},
+      // ESP32: SPI on the board's own pins (TFT_SCLK, TFT_MOSI); no MISO.
+      // ESP8266: the fixed hardware SPI pins.
+      [](){
+#if defined(ARDUINO_ARCH_ESP32)
+        return new(std::nothrow) MiniDisplayBus(TFT_DC,TFT_CS,TFT_SCLK,TFT_MOSI,GFX_NOT_DEFINED,&SPI);
+#else
+        return new(std::nothrow) MiniDisplayBus(TFT_DC,TFT_CS);
+#endif
+      },
       [](MiniDisplayBus* b){
         return new(std::nothrow) Arduino_ST7789_SmallTV(
             b,TFT_RST,0,true,TFT_WIDTH,TFT_HEIGHT,

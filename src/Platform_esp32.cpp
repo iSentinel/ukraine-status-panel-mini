@@ -1,0 +1,195 @@
+// Platform_esp32.cpp — the chip helpers of Platform.h for the ESP32-C2
+// (SDC2 board): time sync, reset reason, the quick restart counter, the
+// crash record and the "firmware works" confirmation for the boot loader.
+// The ESP8266 versions are in Platform.cpp.
+//
+// Memory that survives a restart: the ESP32-C2 has no RTC user memory like
+// the ESP8266. Variables marked __NOINIT_ATTR are left alone by the start-up
+// code, so they keep their value over a software restart, a crash and a
+// watchdog reset. After a power cut they hold random data, so each one
+// carries a magic number and a check.
+#if defined(ARDUINO_ARCH_ESP32)
+#include "Platform.h"
+#include "config.h"
+#include "CrashRecord.h"
+
+#include <esp_attr.h>
+#include <esp_heap_caps.h>
+#include <esp_ota_ops.h>
+#include <esp_sntp.h>
+#include <esp_timer.h>
+
+// ---- time sync ----------------------------------------------------------------
+// How often the clock asks the time server: every 2 minutes, as on the
+// ESP8266 (MiniNtpCadence.cpp says why).
+static const uint32_t kSntpIntervalMs = 120000;
+
+void platformTimeBegin(const char* tz, const char* s1, const char* s2) {
+  sntp_set_sync_interval(kSntpIntervalMs);
+  configTzTime(tz, s1, s2);   // sets the time zone and starts time sync
+}
+
+static void (*s_syncCb)() = nullptr;
+// Called by the time sync service each time it has set the clock.
+static void sntpSyncNotify(struct timeval*) {
+  if (s_syncCb) s_syncCb();
+}
+
+void platformOnTimeSync(void (*cb)()) {
+  s_syncCb = cb;
+  sntp_set_time_sync_notification_cb(sntpSyncNotify);
+}
+
+// ---- reset reason ---------------------------------------------------------------
+// A short text for each reset reason, and whether it counts as a crash.
+static const char* resetText(esp_reset_reason_t why, bool& crash) {
+  crash = false;
+  switch (why) {
+    case ESP_RST_POWERON:   return "Power on";
+    case ESP_RST_EXT:       return "External reset";
+    case ESP_RST_SW:        return "Software restart";
+    case ESP_RST_BROWNOUT:  return "Brownout";
+    case ESP_RST_DEEPSLEEP: return "Deep-sleep wake";
+    case ESP_RST_PANIC:     crash = true; return "Exception/panic";
+    case ESP_RST_INT_WDT:   crash = true; return "Interrupt watchdog";
+    case ESP_RST_TASK_WDT:  crash = true; return "Task watchdog";
+    case ESP_RST_WDT:       crash = true; return "Watchdog";
+    default:                return "Unknown";
+  }
+}
+
+PlatformReset platformResetInfo() {
+  PlatformReset r;
+  r.epc[0] = 0;
+  r.addr[0] = 0;
+  r.reason = resetText(esp_reset_reason(), r.wasCrash);
+  return r;
+}
+
+bool platformRestartedAfterFault() {
+  bool crash = false;
+  resetText(esp_reset_reason(), crash);
+  return crash;
+}
+
+// The crash record's reason code for this reset, or 0 for a normal one.
+static uint8_t crashCode(esp_reset_reason_t why) {
+  if (why == ESP_RST_PANIC) return CRASH_RST_PANIC;
+  if (why == ESP_RST_INT_WDT || why == ESP_RST_TASK_WDT || why == ESP_RST_WDT) return CRASH_RST_ANY_WDT;
+  return 0;
+}
+
+// ---- firmware confirmation -------------------------------------------------------
+// A firmware installed by an updater whose boot loader can go back starts in
+// the "pending verify" state. If it is not confirmed before the next
+// restart, the boot loader starts the previous firmware again.
+//
+// The ESP32 core would confirm at once, before setup(). This tells it not to:
+// the panel confirms itself after it has run normally for a while
+// (platformConfirmFirmware() from main.cpp), so a new firmware that crashes
+// right at start is undone by the boot loader.
+extern "C" bool verifyRollbackLater() { return true; }
+
+void platformConfirmFirmware() {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  esp_ota_img_states_t state;
+  if (!running || esp_ota_get_state_partition(running, &state) != ESP_OK) return;
+  if (state != ESP_OTA_IMG_PENDING_VERIFY) return;
+  if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK)
+    Serial.println("[boot] firmware confirmed");
+}
+
+// ---- quick restart counter -------------------------------------------------------
+static const uint32_t QUICK_BOOT_MAGIC = 0x51424331;   // "QBC1"
+static __NOINIT_ATTR uint32_t s_quickBoot[2];           // magic, count
+
+uint8_t platformQuickBootCount() {
+  const bool counts = esp_reset_reason() == ESP_RST_SW || crashCode(esp_reset_reason()) != 0;
+  const bool valid = s_quickBoot[0] == QUICK_BOOT_MAGIC && s_quickBoot[1] < 255;
+  const uint32_t count = !counts ? 0 : valid ? s_quickBoot[1] + 1 : 1;
+  s_quickBoot[0] = QUICK_BOOT_MAGIC;
+  s_quickBoot[1] = count;
+  return uint8_t(count);
+}
+
+void platformQuickBootClear() {
+  s_quickBoot[0] = QUICK_BOOT_MAGIC;
+  s_quickBoot[1] = 0;
+}
+
+// ---- crash record ------------------------------------------------------------------
+// The same record as on the ESP8266 (CrashRecord.h), kept in memory that
+// survives a restart. The ESP32 has no crash callback here, so the record
+// is written at the next start from the reset reason only: no registers,
+// no uptime and no heap figures (the status shows the live heap lows).
+static __NOINIT_ATTR CrashRtc s_record;
+static CrashLowWater s_lows;
+static esp_timer_handle_t s_lowsTimer = nullptr;
+
+// Free heap and largest free block of the internal RAM.
+static uint32_t freeHeapNow() { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+static uint32_t blockNow() { return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
+
+// Every 100 ms: the free heap, and once a second the largest block.
+static void lowsTick(void*) {
+  if (s_lows.blockDue()) s_lows.sample(freeHeapNow(), blockNow());
+  else s_lows.sampleHeap(freeHeapNow());
+}
+
+void platformCrashLowsReset() { s_lows.reset(); }
+
+void platformLows(uint16_t& heap, uint16_t& blk) {
+  heap = uint16_t(s_lows.heap());
+  blk = uint16_t(s_lows.block());
+}
+
+static bool crashLoad(CrashRtc& r) {
+  r = s_record;
+  return r.magic == CRASH_MAGIC && r.check == crashCheck(r);
+}
+
+static void crashStore(CrashRtc& r) {
+  r.magic = CRASH_MAGIC;
+  r.check = crashCheck(r);
+  s_record = r;
+}
+
+// Write the record of the crash that caused this start.
+static void crashCapture(uint8_t code) {
+  CrashRtc r;
+  const bool have = crashLoad(r);
+  const uint32_t more = crashMoreAfter(have, r.more);
+  memset(&r, 0, sizeof(r));
+  r.more = more;
+  r.rstReason = code;
+  strlcpy(r.fw, FW_VERSION, sizeof(r.fw));   // the started image, maybe not the crashed one
+  crashStore(r);
+}
+
+// Start the 100 ms sampler of the heap lows.
+static void startLowsTimer() {
+  const esp_timer_create_args_t args = {lowsTick, nullptr, ESP_TIMER_TASK, "lows", false};
+  if (!s_lowsTimer && esp_timer_create(&args, &s_lowsTimer) != ESP_OK) return;
+  esp_timer_start_periodic(s_lowsTimer, 100000);   // microseconds
+}
+
+void platformCrashRecordBegin() {
+  const esp_reset_reason_t why = esp_reset_reason();
+  const uint8_t code = crashCode(why);
+  // After a power cut the surviving memory holds random data: start clean.
+  if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT) memset(&s_record, 0, sizeof(s_record));
+  if (code) crashCapture(code);
+  s_lows.reset();
+  startLowsTimer();
+}
+
+bool platformCrashRecordGet(PlatformCrashRecord& out) {
+  CrashRtc r;
+  if (!crashLoad(r)) return false;
+  crashToSnapshot(r, out);
+  return true;
+}
+
+void platformCrashRecordClear() { memset(&s_record, 0, sizeof(s_record)); }
+
+#endif  // ARDUINO_ARCH_ESP32

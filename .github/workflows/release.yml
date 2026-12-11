@@ -61,9 +61,13 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_release_dir.py "${VERSION#v}"
           dir="firmware/${VERSION#v}"
-          # Every panel image must pass the image check
+          # Every panel image must pass the image check of its board:
+          # files with "-sdc2" are for the SDC2 board (ESP32-C2)
           for image in "$dir"/usp-mini-*.bin; do
-            python3 tools/verify_usp_mini_image.py "$image" > /dev/null
+            case "$image" in
+              *-sdc2*) python3 tools/verify_sdc2_image.py "$image" > /dev/null ;;
+              *)       python3 tools/verify_usp_mini_image.py "$image" > /dev/null ;;
+            esac
             echo "image check passed: $image"
           done
 

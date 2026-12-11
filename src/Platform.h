@@ -1,10 +1,68 @@
-// Platform.h — ESP8266 SDK headers and small helpers around the chip:
+// Platform.h — chip SDK headers and small helpers around the chip:
 // reset reason, heap figures, time sync and the crash record.
+//
+// Two chips: the ESP8266 (GeekMagic SmallTV Ultra) and the ESP32-C2 (SDC2
+// board, built with -D USP_BOARD_SDC2). The rest of the firmware calls the
+// helpers below and does not need to know which chip it runs on.
 #pragma once
 #include "CrashRecord.h"
 #include <Arduino.h>
 #include <time.h>
 
+#if defined(ARDUINO_ARCH_ESP32)
+// ================================ ESP32-C2 =================================
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <HTTPClient.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <Update.h>
+#include <esp_system.h>
+#include <esp_random.h>
+
+using WebServerClass = WebServer;
+// On the ESP32 the plain and the TLS client are both NetworkClient.
+using NetClient      = NetworkClient;
+
+static inline void platformSetHostname(const char* h) { WiFi.setHostname(h); }
+// Sets the time zone and starts time sync; the sync interval is set in
+// Platform_esp32.cpp (the ESP8266 asks MiniNtpCadence.cpp for it).
+void platformTimeBegin(const char* tz, const char* s1, const char* s2);
+// mDNS answers from its own task on the ESP32: nothing to do in the loop.
+static inline void platformMdnsUpdate() {}
+static inline bool platformScanIsOpen(int i) { return WiFi.encryptionType(i) == WIFI_AUTH_OPEN; }
+static inline String platformUpdateError() { return String(Update.errorString()); }
+static inline uint32_t platformChipId() { return uint32_t(ESP.getEfuseMac()); }
+// A random number from the hardware generator (real random while the radio is on).
+static inline uint32_t platformRandom() { return esp_random(); }
+
+// Radio settings before every Wi-Fi join: keep the radio awake (see Net.cpp).
+static inline void platformWifiRadioDefaults() { WiFi.setSleep(false); }
+
+// Why the chip started. The ESP32 gives no fault address, so epc and addr
+// stay empty; a crash or a watchdog still counts as a crash.
+struct PlatformReset { String reason; bool wasCrash; char epc[16]; char addr[16]; };
+PlatformReset platformResetInfo();
+// True when the last restart came from a watchdog or a crash.
+bool platformRestartedAfterFault();
+
+// The ESP32 keeps no TLS session between requests: an empty stand-in.
+struct TlsSession {};
+
+// Heap figures for the TLS and update checks (largest block in one piece).
+static inline uint32_t platformFreeHeap() { return ESP.getFreeHeap(); }
+static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxAllocHeap(); }
+// ESP8266 only (a separate main stack): 0 here, and the status leaves it out.
+static inline uint32_t platformFreeContStack() { return 0; }
+
+// Tell the boot loader that this firmware works. The boot loader that the
+// CAW Clock installer leaves on the SDC2 board can go back to the previous
+// firmware when a new one never says so. Call once the panel has run
+// normally for a while (main.cpp). Does nothing when there is nothing to
+// confirm.
+void platformConfirmFirmware();
+
+#else
 // ================================= ESP8266 =================================
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecure.h>
@@ -29,6 +87,15 @@ static inline void platformMdnsUpdate() { MDNS.update(); }
 static inline bool platformScanIsOpen(int i) { return WiFi.encryptionType(i) == ENC_TYPE_NONE; }
 static inline String platformUpdateError() { return Update.getErrorString(); }
 static inline uint32_t platformChipId() { return ESP.getChipId(); }
+static inline uint32_t platformRandom() { return ESP.random(); }
+
+// Put the PHY mode and TX power back to the SDK defaults and keep the radio
+// awake before every join (Net.cpp, beginJoin() says why).
+static inline void platformWifiRadioDefaults() {
+  WiFi.setPhyMode(WIFI_PHY_MODE_11N);
+  WiFi.setOutputPower(20.5f);
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+}
 
 // Reset / crash info from the ESP8266 boot ROM (Xtensa exception PC + fault addr).
 struct PlatformReset { String reason; bool wasCrash; char epc[16]; char addr[16]; };
@@ -44,12 +111,24 @@ static inline PlatformReset platformResetInfo() {
   return r;
 }
 
+// True when the last restart came from a watchdog or a crash.
+static inline bool platformRestartedAfterFault() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  return info && (info->reason == REASON_WDT_RST || info->reason == REASON_EXCEPTION_RST ||
+                  info->reason == REASON_SOFT_WDT_RST);
+}
+
 using TlsSession = BearSSL::Session;
 
 // Diagnostics for the TLS memory squeeze (largest contiguous heap block the
 // handshake must find, and the separate primary "cont" stack headroom).
+static inline uint32_t platformFreeHeap() { return ESP.getFreeHeap(); }
 static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxFreeBlockSize(); }
 static inline uint32_t platformFreeContStack() { return ESP.getFreeContStack(); }
+// The ESP8266 boot loader has no "confirm" step.
+static inline void platformConfirmFirmware() {}
+
+#endif
 
 // ---- common: wall-clock time (SNTP) ---------------------------------------
 // True once SNTP has set the clock (epoch past 2021-01-01). Until then the
