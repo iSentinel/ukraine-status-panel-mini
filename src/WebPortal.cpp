@@ -358,6 +358,9 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
   smalltv::statusout::member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   smalltv::statusout::member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+  // Newer firmware of this build on GitHub ("" when none) and the last error.
+  smalltv::statusout::member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
+  smalltv::statusout::member(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
   // Power schedule. A build without it (USP_MINI_POWER 0) sends none of
   // these fields, and the web page then hides the Power settings.
   if(USP_MINI_POWER) {

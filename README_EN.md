@@ -53,6 +53,7 @@ The bottom line of every screen shows the alert state for your city or region.
 | `usp-mini-<version>.bin` | ✅ | ✅ | ✅ | — |
 | `usp-mini-<version>-shelly.bin` | ✅ | — | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
+| `usp-mini-<version>-full.bin` | ✅ | ✅ | ✅ | ✅ |
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.0](firmware/0.4.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
@@ -69,6 +70,8 @@ screen do not fit in one build.
   installs it (from 0.4.1; the computer with the page needs internet).
   Or choose a `.bin` file yourself and press **Upload & flash** (in 0.4.0
   the section is called **Manual update (OTA)**). Settings are kept.
+  From 0.4.2 the panel itself looks for a newer version of its build every
+  12 hours and shows "↑0.4.x" after the IP address on the clock screen.
 
 ## ⚙️ Settings
 

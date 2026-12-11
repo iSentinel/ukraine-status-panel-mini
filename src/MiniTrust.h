@@ -11,7 +11,9 @@
 //
 // Alert servers (kyiv.digital, neptun.in.ua):
 //   GTS WE1 (P-256, until 2029-02-20), then roots GTS Root R4, GlobalSign.
-// Schedule and weather servers (Let's Encrypt):
+// Schedule and weather servers, and the firmware list on GitHub
+// (raw.githubusercontent.com: YR2 and ISRG Root YR up to ISRG Root X1)
+// (Let's Encrypt):
 //   YE1 and YE2 (until 2028-09-02), then roots ISRG Root X2 and X1.
 //   ISRG Root YE (the issuer of YE1/YE2) is left out to save about 0.8 KB
 //   of memory during each connection: a new YE intermediate still works

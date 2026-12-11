@@ -244,10 +244,13 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   </div>
   <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
+   <div id="updNote" hidden style="margin-top:6px;color:var(--acc)"></div>
    <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
+   <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
+    <select id="onlBuild" onchange="showOnline()"></select></div>
    <div id="onlMsg" class="muted" style="margin-top:8px"></div>
-   <small class="hint">The firmware for this panel's build is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
+   <small class="hint">The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
    <label for="fw">Or upload a file</label>
    <input id="fw" type="file" accept=".bin">
    <div style="margin-top:12px"><button class="btn" onclick="upload()" id="upBtn">Upload &amp; flash</button></div>
@@ -889,12 +892,15 @@ function showStatus(s){
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
  fwStatus={version:s.version,variant:s.variant||'esp8266'};
+ // The panel checks GitHub itself about every 12 hours (its own build only).
+ var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox'],s.miniShelly!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
-  kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+kv('Mode',s.mode.toUpperCase())+
+  kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
+  (s.miniUpdate?kv('Firmware update',esc(s.miniUpdate)):'')+kv('Mode',s.mode.toUpperCase())+
   kv('Boot mode',recovery.boot)+kv('LCD init',recovery.display)+
   kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(C.hostname||'usp-mini')+'.local'))+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
@@ -983,22 +989,46 @@ function versionOrder(a,b){
  }
  return 0;
 }
-// Reads latest.json and offers the file for this panel's build, if any.
+// What each build has, as shown in the "Build" list.
+var BUILD_NAMES={
+ 'esp8266-noshelly':'Main: alerts, target kinds, power schedule',
+ 'esp8266':'With Shelly: alerts, power schedule, voltage',
+ 'esp8266-nopower':'Alerts only, without the power schedule',
+ 'esp8266-full':'Full: everything (needs the most memory)'};
+var onlineList=null;  // latest.json as read from GitHub
+
+// Reads latest.json and fills the "Build" list with the builds it has,
+// this panel's own build picked first.
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
- onlineFile=null;$('onlBtn').hidden=true;$('onlMsg').textContent='Checking GitHub…';
+ onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
+ $('onlMsg').textContent='Checking GitHub…';
  fetch(FW_BASE+'latest.json',{cache:'no-store'}).then(function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
-  var f=m.files&&m.files[fwStatus.variant];
-  if(!f||!/^[0-9a-f]{64}$/.test(f.sha256)||!/^[\w.-]+\.bin$/.test(f.name)){$('onlMsg').textContent='No update for this build on GitHub';return}
-  var order=versionOrder(m.version,fwStatus.version);
-  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
-  onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
-  $('onlMsg').textContent=(order>0?'New version: ':'This version is installed: ')+m.version;
-  $('onlBtn').textContent=order>0?'Install':'Install again';
-  $('onlBtn').hidden=false;
+  var names=Object.keys(m.files||{}).filter(function(v){var f=m.files[v];
+   return f&&/^[0-9a-f]{64}$/.test(f.sha256)&&/^[\w.-]+\.bin$/.test(f.name)});
+  if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}
+  onlineList=m;
+  $('onlBuild').innerHTML=names.map(function(v){
+   return '<option value="'+esc(v)+'">'+esc(BUILD_NAMES[v]||v)+'</option>'}).join('');
+  $('onlBuild').value=names.indexOf(fwStatus.variant)>=0?fwStatus.variant:names[0];
+  $('onlBuildBox').hidden=false;
+  showOnline();
  }).catch(function(){$('onlMsg').textContent='Could not read GitHub'});
+}
+// Offers the build picked in the list. The panel's own build is offered
+// only when GitHub has the same or a newer version; another build always.
+function showOnline(){
+ var m=onlineList,v=$('onlBuild').value,f=m&&m.files[v];
+ if(!f)return;
+ var own=v===fwStatus.variant,order=versionOrder(m.version,fwStatus.version);
+ onlineFile=null;$('onlBtn').hidden=true;
+ if(own&&order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
+ onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
+ $('onlMsg').textContent=(!own?'Another build, version ':order>0?'New version: ':'This version is installed: ')+m.version;
+ $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
+ $('onlBtn').hidden=false;
 }
 // Downloads the offered file, checks its size and SHA-256, then uploads it.
 function installOnline(){
@@ -1221,7 +1251,12 @@ var I18N=[
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
  ['Check for updates','Перевірити оновлення','Проверить обновление'],
- ['Install','Встановити','Установить'],['Install again','Встановити ще раз','Установить ещё раз'],
+ ['Install','Встановити','Установить'],['Install this build','Встановити цю збірку','Установить эту сборку'],
+ ['Build','Збірка','Сборка'],
+ ['Main: alerts, target kinds, power schedule','Основна: тривоги, типи цілей, графік відключень','Основная: тревоги, типы целей, график отключений'],
+ ['With Shelly: alerts, power schedule, voltage','З Shelly: тривоги, графік відключень, напруга','С Shelly: тревоги, график отключений, напряжение'],
+ ['Alerts only, without the power schedule','Лише тривоги, без графіка відключень','Только тревоги, без графика отключений'],
+ ['Full: everything (needs the most memory)','Повна: усе разом (потребує найбільше пам’яті)','Полная: всё вместе (нужно больше всего памяти)'],['Install again','Встановити ще раз','Установить ещё раз'],
  ['Or upload a file','Або завантажте файл','Или загрузите файл'],
  ['Panel status not loaded yet','Стан панелі ще не отримано','Состояние панели ещё не получено'],
  ['Checking GitHub…','Перевіряю GitHub…','Проверяю GitHub…'],
@@ -1232,9 +1267,9 @@ var I18N=[
  ['Checksum OK','Контрольна сума збігається','Контрольная сумма совпадает'],
  ['Checksum does not match; nothing was installed','Контрольна сума не збігається; нічого не встановлено','Контрольная сумма не совпадает; ничего не установлено'],
  ['Download failed','Не вдалося завантажити','Не удалось скачать'],
- ["The firmware for this panel's build is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.",
-  'Прошивка для збірки цієї панелі завантажується зі сторінки проєкту на GitHub, браузер перевіряє її суму SHA-256 і передає панелі. Браузеру потрібен інтернет; сама панель нічого не завантажує.',
-  'Прошивка для сборки этой панели скачивается со страницы проекта на GitHub, браузер проверяет её сумму SHA-256 и передаёт панели. Браузеру нужен интернет; сама панель ничего не скачивает.'],
+ ["The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.",
+  'Вибрана збірка (спершу та, що стоїть на панелі) завантажується зі сторінки проєкту на GitHub, браузер перевіряє її суму SHA-256 і передає панелі. Браузеру потрібен інтернет; сама панель нічого не завантажує.',
+  'Выбранная сборка (сначала та, что стоит на панели) скачивается со страницы проекта на GitHub, браузер проверяет её сумму SHA-256 и передаёт панели. Браузеру нужен интернет; сама панель ничего не скачивает.'],
  ['Done. Rebooting...','Готово. Перезавантаження...','Готово. Перезагрузка...'],['Upload error','Помилка завантаження','Ошибка загрузки'],
  ['Request failed','Запит не вдався','Запрос не удался'],
  ['Power on','Увімкнення живлення','Включение питания'],['External System','Зовнішній сигнал','Внешний сигнал'],
@@ -1295,6 +1330,8 @@ var I18N_RX=[
  [/^Uploading (\d+%)$/,'Завантаження $1','Загрузка $1'],
  [/^Failed: (.*)$/,'Помилка: $1','Ошибка: $1'],
  [/^New version: (.*)$/,'Нова версія: $1','Новая версия: $1'],
+ [/^New version on GitHub: (.*)$/,'Нова версія на GitHub: $1','Новая версия на GitHub: $1'],
+ [/^Another build, version (.*)$/,'Інша збірка, версія $1','Другая сборка, версия $1'],
  [/^This version is installed: (.*)$/,'Ця версія вже встановлена: $1','Эта версия уже установлена: $1'],
  [/^The panel has a newer version than GitHub: (.*)$/,'На панелі новіша версія, ніж на GitHub: $1','На панели более новая версия, чем на GitHub: $1'],
  [/^(\d+) B$/,'$1 Б','$1 Б'],

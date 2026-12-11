@@ -6,6 +6,7 @@ The release set (always built together):
                                     kinds, weather and the power schedule
     usp-mini-<version>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-nopower.bin  alerts and weather, no power schedule
+    usp-mini-<version>-full.bin     everything: Shelly and alert target kinds
     smalltv-mod-loader-v3.17.0.bin  the loader for the first install
                                     (only with --loader)
 
@@ -42,6 +43,7 @@ IMAGES = {
     "usp_mini_release_noshelly": ("", "esp8266-noshelly"),
     "usp_mini_release": ("-shelly", "esp8266"),
     "usp_mini_release_nopower": ("-nopower", "esp8266-nopower"),
+    "usp_mini_release_full": ("-full", "esp8266-full"),
 }
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
