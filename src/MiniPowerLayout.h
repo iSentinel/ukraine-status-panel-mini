@@ -23,7 +23,9 @@ constexpr unsigned kPowerEventRows = 3;
 
 /** One outage in the list: planned (Off) or possible (Possible). */
 struct PowerEvent {
-  uint16_t start = 0, end = 0;  // minutes of the day, end 1440 = midnight
+  // Minutes of the day. end 1440 = midnight; above 1440 the outage goes on
+  // into the next day (1560 = 02:00 tomorrow).
+  uint16_t start = 0, end = 0;
   PowerSlot kind = PowerSlot::Unknown;
   bool tomorrow = false;        // true: the outage is on the next day
 };
@@ -33,23 +35,30 @@ struct PowerEventList {
   PowerEvent items[kPowerEventRows];
   uint8_t shown = 0;
   uint8_t more = 0;
+  // True when the plan has no gap from now to its end, so "no more
+  // outages" can be said; false when some time is not covered by the plan.
+  bool complete = false;
 };
 
 /**
  * Add the outages of one day that have not ended at `minute`.
  *
  * Pieces of the same kind that touch (16:00-18:00 and 18:00-20:00) are
- * joined into one outage, as the countdown does. Gaps are never joined:
- * a gap means "no information", not "power on".
+ * joined into one outage, as the countdown does. An outage that runs to
+ * midnight and goes on at 00:00 of the next day with the same kind is one
+ * outage too (22:00-02:00, 4 hours). Gaps are never joined: a gap means
+ * "no information", not "power on".
  *
  * @param day       a validated day (validDay).
  * @param minute    minute of the day now; -1 keeps every outage.
  * @param tomorrow  true when `day` is the next day.
  * @param list      list to fill; only the first rows are stored.
  * @param total     number of outages found so far, counted up.
+ * @param carry     kind of the previous day's last outage when it runs to
+ *                  midnight, else Unknown; updated for the next day.
  */
 inline void addPowerEvents(const PowerDay& day, int minute, bool tomorrow,
-                           PowerEventList& list, unsigned& total) {
+                           PowerEventList& list, unsigned& total, PowerSlot& carry) {
   for (unsigned i = 0; i < day.count; ++i) {
     PowerInterval v = day.slots[i];
     if (v.kind != PowerSlot::Off && v.kind != PowerSlot::Possible) continue;
@@ -58,6 +67,13 @@ inline void addPowerEvents(const PowerDay& day, int minute, bool tomorrow,
            day.slots[i + 1].start == v.end)
       v.end = day.slots[++i].end;
     if (int(v.end) <= minute) continue;  // already over
+    const bool goesOn = tomorrow && total && v.start == 0 && v.kind == carry;
+    carry = !tomorrow && v.end == 1440 ? v.kind : PowerSlot::Unknown;
+    if (goesOn) {
+      // The outage of the evening before goes on: lengthen it, do not count it.
+      if (total <= kPowerEventRows) list.items[total - 1].end = uint16_t(1440 + v.end);
+      continue;
+    }
     if (total < kPowerEventRows) list.items[total] = {v.start, v.end, v.kind, tomorrow};
     ++total;
   }
@@ -69,15 +85,19 @@ inline void addPowerEvents(const PowerDay& day, int minute, bool tomorrow,
  *
  * Up to 3 outages fill the 3 rows. With 4 or more, 2 rows show the
  * nearest ones and the third row tells how many more there are.
+ * `complete` tells whether the plan covers all the time from now on.
  */
 inline PowerEventList powerEvents(const PowerDay* today, const PowerDay* tomorrow,
                                   int minute) {
   PowerEventList list;
   unsigned total = 0;
-  if (today) addPowerEvents(*today, minute, false, list, total);
-  if (tomorrow) addPowerEvents(*tomorrow, -1, true, list, total);
+  PowerSlot carry = PowerSlot::Unknown;
+  if (today) addPowerEvents(*today, minute, false, list, total, carry);
+  if (tomorrow) addPowerEvents(*tomorrow, -1, true, list, total, carry);
   list.shown = uint8_t(total <= kPowerEventRows ? total : kPowerEventRows - 1);
   list.more = uint8_t(total - list.shown);
+  list.complete = today && coveredFrom(*today, minute < 0 ? 0u : unsigned(minute)) &&
+                  (!tomorrow || coveredFrom(*tomorrow, 0));
   return list;
 }
 

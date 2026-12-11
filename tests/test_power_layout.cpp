@@ -7,7 +7,8 @@
 // Checks that outages already over are left out, that touching pieces of
 // the same kind join into one outage, that 3 outages fill the 3 rows, that
 // with 4 or more the last row counts the rest, and that tomorrow's
-// outages come after today's.
+// outages come after today's. Also checks that an outage across midnight
+// is one row, and that a plan with a gap is not called complete.
 #include <cstdio>
 #include <initializer_list>
 #include "MiniPowerLayout.h"
@@ -99,6 +100,46 @@ static int testTomorrow() {
   return failed;
 }
 
+static int testMidnight() {
+  int failed = 0;
+  // 22:00-24:00 today and 00:00-02:00 tomorrow: one outage, 4 hours.
+  const PowerDay today = day({{0, 1320, kOn}, {1320, 1440, kOff}});
+  const PowerDay next = day({{0, 120, kOff}, {120, 600, kOn}, {600, 660, kMaybe}, {660, 1440, kOn}});
+  PowerEventList l = powerEvents(&today, &next, 1000);
+  failed += check("midnight: one outage", l.shown == 2 && l.more == 0);
+  failed += check("midnight: 22:00 to 02:00", l.items[0].start == 1320 && l.items[0].end == 1560 &&
+                                                 !l.items[0].tomorrow);
+  failed += check("midnight: next outage stays", l.items[1].start == 600 && l.items[1].tomorrow);
+  // A possible outage after midnight is another kind: two rows.
+  const PowerDay maybe = day({{0, 120, kMaybe}, {120, 1440, kOn}});
+  l = powerEvents(&today, &maybe, 1000);
+  failed += check("midnight: other kind stays apart", l.shown == 2 && l.items[0].end == 1440);
+  // Tomorrow unknown: the outage ends at midnight as far as the plan says.
+  l = powerEvents(&today, nullptr, 1000);
+  failed += check("midnight: unknown tomorrow", l.shown == 1 && l.items[0].end == 1440);
+  return failed;
+}
+
+static int testComplete() {
+  int failed = 0;
+  const PowerDay full = day({{0, 1440, kOn}});
+  const PowerDay holes = day({{0, 600, kOn}, {700, 1440, kOn}});
+  failed += check("whole day covered", uspmini::coveredFrom(full, 0));
+  failed += check("gap found", !uspmini::coveredFrom(holes, 0));
+  failed += check("gap already over", uspmini::coveredFrom(holes, 700));
+  failed += check("empty day not covered", !uspmini::coveredFrom(day({}), 0));
+  failed += check("midnight always covered", uspmini::coveredFrom(day({}), 1440));
+  PowerEventList l = powerEvents(&full, &full, 100);
+  failed += check("full plan is complete", l.shown == 0 && l.complete);
+  l = powerEvents(&holes, &full, 100);
+  failed += check("gap today: not complete", l.shown == 0 && !l.complete);
+  l = powerEvents(&full, &holes, 100);
+  failed += check("gap tomorrow: not complete", !l.complete);
+  l = powerEvents(&full, nullptr, 100);
+  failed += check("tomorrow unknown: today complete", l.complete);
+  return failed;
+}
+
 static int testLayoutValues() {
   int failed = 0;
   failed += check("layouts 0..2 are valid", uspmini::validPowerLayout(0) &&
@@ -111,7 +152,7 @@ static int testLayoutValues() {
 
 int main() {
   const int failed = testFourOutages() + testThreeAndJoin() + testTomorrow() +
-                     testLayoutValues();
+                     testMidnight() + testComplete() + testLayoutValues();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

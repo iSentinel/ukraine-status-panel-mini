@@ -90,13 +90,19 @@ static uint8_t crashCode(esp_reset_reason_t why) {
 // right at start is undone by the boot loader.
 extern "C" bool verifyRollbackLater() { return true; }
 
-void platformConfirmFirmware() {
+bool platformConfirmFirmware() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   esp_ota_img_states_t state;
-  if (!running || esp_ota_get_state_partition(running, &state) != ESP_OK) return;
-  if (state != ESP_OTA_IMG_PENDING_VERIFY) return;
-  if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK)
-    Serial.println("[boot] firmware confirmed");
+  // No state stored (a firmware written over the cable, or a boot loader
+  // without the "go back" feature): there is nothing to confirm.
+  if (!running || esp_ota_get_state_partition(running, &state) != ESP_OK) return true;
+  if (state != ESP_OTA_IMG_PENDING_VERIFY) return true;
+  if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
+    Serial.println("[boot] firmware confirmation failed, will try again");
+    return false;
+  }
+  Serial.println("[boot] firmware confirmed");
+  return true;
 }
 
 // ---- quick restart counter -------------------------------------------------------

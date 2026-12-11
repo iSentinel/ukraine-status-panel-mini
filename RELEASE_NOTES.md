@@ -1,5 +1,30 @@
 # Ukraine Status Panel Mini 0.5.0
 
+## Changes after 0.5.0 (not released yet)
+
+From the outside code review of 0.5.0:
+
+- **"No outages" only for a whole plan.** When the plan of the operator
+  leaves some time out (a gap between its intervals), the power card no
+  longer says "БЕЗ ВІДКЛЮЧЕНЬ" or "СЬОГОДНІ ВСЕ": it says "ПЛАН НЕПОВНИЙ"
+  ("PLAN INCOMPLETE") in gray. The List layout says "Відомих відключень
+  немає" ("No known outages") instead of "no more outages in the plan".
+- **An outage across midnight is one row** in the List layout, as in the
+  countdown: "22:00-02:00, 4 год" instead of 22:00-24:00 and 00:00-02:00.
+- **The Grid layout draws less.** Each minute nothing on the grid is drawn
+  again; when the hour changes only the two cells whose white frame moves.
+- **SDC2: the firmware is confirmed later and more carefully.** A new
+  firmware tells the boot loader "it works" 2 minutes after its start-up
+  has finished (was 30 seconds from power-on), not in rescue or safe mode
+  and not with unreadable settings ("CONFIG OFF"). A failed confirmation is
+  tried again every minute. The setup hotspot counts as working; no
+  Internet is needed. The rescue mode counter is unchanged (30 seconds).
+- **The "↑ new version" notice goes away after 2 days without a working
+  update check** also while the panel is offline or holds checks back
+  (before, it was only looked at when a check ran).
+- **The file check test fails without a file** or with a missing file,
+  instead of passing with nothing checked.
+
 ## Changes in 0.5.0
 
 - **Second board: SDC2 (ESP32-C2 / ESP8684).** JUZIPi SD PRO clocks with

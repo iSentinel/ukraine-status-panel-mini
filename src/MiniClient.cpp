@@ -758,13 +758,17 @@ void MiniClient::serviceUpdate() {
     updateGood_=millis();
     updateChecked_=true;
     showUpdate(found);
-  } else if(updateChecked_ && uint32_t(millis()-updateGood_)>=kUpdateNoticeMs) {
-    showUpdate("");   // no check has worked for 2 days: the notice may be old
   }
   updateRx_=nextRx(updateRx_,tooLarge);
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=updateError_[0]?kUpdateRetryMs:kUpdatePollMs;
+}
+// Hide the found new version when no update check has worked for 2 days:
+// it may be old by now. Called on every service() pass, so the notice goes
+// away even while the panel is offline or checks are held back.
+void MiniClient::expireUpdateNotice(uint32_t now) {
+  if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
 // Show `version` as the newer firmware ("" shows none).
 void MiniClient::showUpdate(const char* version) {
@@ -846,6 +850,7 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 
 void MiniClient::service() {
   uint32_t now=millis();
+  expireUpdateNotice(now);
   if (!netConnected() || !clockSynced()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {

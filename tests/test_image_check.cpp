@@ -42,6 +42,13 @@ static void checkFile(const char* path) {
   std::ifstream in(path, std::ios::binary);
   std::vector<uint8_t> good((std::istreambuf_iterator<char>(in)), {});
   std::printf("%s (%zu bytes)\n", path, good.size());
+  // A file that is missing or empty is a failed check, not a skipped one.
+  if (!in.good() && !in.eof()) good.clear();
+  if (good.size() < 200) {
+    std::printf("  FAIL cannot read the file, or it is too small\n");
+    g_failed++;
+    return;
+  }
   const uint32_t room = 1 << 20;
   expect("good", run(good, room), Fault::None);
   auto bad = good;
@@ -63,6 +70,11 @@ static void checkFile(const char* path) {
 }
 
 int main(int argc, char** argv) {
+  // Without a file nothing would be checked: that must not look like a pass.
+  if (argc < 2) {
+    std::printf("usage: %s <firmware.bin>...\n", argv[0]);
+    return 2;
+  }
   for (int i = 1; i < argc; i++) checkFile(argv[i]);
   std::printf(g_failed ? "%d FAILED\n" : "all passed\n", g_failed);
   return g_failed ? 1 : 0;

@@ -58,9 +58,10 @@ static inline uint32_t platformFreeContStack() { return 0; }
 // Tell the boot loader that this firmware works. The boot loader that the
 // CAW Clock installer leaves on the SDC2 board can go back to the previous
 // firmware when a new one never says so. Call once the panel has run
-// normally for a while (main.cpp). Does nothing when there is nothing to
-// confirm.
-void platformConfirmFirmware();
+// normally for a while (main.cpp). Gives true when the firmware is now
+// confirmed or had nothing to confirm, false when the confirmation failed
+// (the caller tries again later).
+bool platformConfirmFirmware();
 
 #else
 // ================================= ESP8266 =================================
@@ -125,8 +126,8 @@ using TlsSession = BearSSL::Session;
 static inline uint32_t platformFreeHeap() { return ESP.getFreeHeap(); }
 static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxFreeBlockSize(); }
 static inline uint32_t platformFreeContStack() { return ESP.getFreeContStack(); }
-// The ESP8266 boot loader has no "confirm" step.
-static inline void platformConfirmFirmware() {}
+// The ESP8266 boot loader has no "confirm" step: nothing to confirm.
+static inline bool platformConfirmFirmware() { return true; }
 
 #endif
 

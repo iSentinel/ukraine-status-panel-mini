@@ -20,8 +20,11 @@
 #if defined(ARDUINO_ARCH_ESP32)
 // ESP32-C2 (mbedTLS, 16 KB receive and 4 KB send buffer). Measured on an
 // SDC2 over one hour: free heap before a fetch 68,304 B, lowest point
-// 15,788 B, so a fetch takes about 52,500 B. That less the 4 KB receive
-// buffer, rounded up.
+// 15,788 B, so a fetch takes about 52,500 B. tlsHeapReady() adds the
+// fetch's own `rxBuf` on top (about 4 KB or more), so the cost here is the
+// measured need less 4 KB, rounded up. The real mbedTLS buffers (16 KB
+// receive, 4 KB send) are inside this measured cost; `rxBuf` is only the
+// number the fetch asks for, kept so both boards use the same check.
 #define TLS_HANDSHAKE_COST 48500u
 // The 16 KB receive buffer is the largest single allocation.
 #define TLS_LARGEST_BLOCK   17000u

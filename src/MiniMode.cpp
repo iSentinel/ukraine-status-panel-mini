@@ -735,6 +735,9 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
   // Neutral color: tomorrow's plan is not known yet, so nothing is promised.
   if(title==PowerTitle::DoneToday)
     return {MINI_LABEL_LITERAL("СЬОГОДНІ ВСЕ"),MINI_LABEL_LITERAL("СЕГОДНЯ ВСЁ"),MINI_LABEL_LITERAL("NO MORE TODAY"),ink()};
+  // Some time ahead is not in the plan: nothing is promised, gray like "no data".
+  if(title==PowerTitle::Incomplete)
+    return {MINI_LABEL_LITERAL("ПЛАН НЕПОВНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕПОЛНЫЙ"),MINI_LABEL_LITERAL("PLAN INCOMPLETE"),muted()};
   return {MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),MINI_LABEL_LITERAL("NO DATA"),muted()};
 }
 
@@ -902,8 +905,10 @@ void powerEventRow(Language lang,const uspmini::PowerEvent& e,int y,uint16_t car
     x=smoothText(kSmoothSmall,day,x,y+4,muted(),card)+6;
   }
   char span[16],length[32];
+  // An outage that goes on after midnight ends at a time of the next day.
+  const unsigned end=e.end>1440?e.end-1440:e.end;
   snprintf(span,sizeof(span),"%02u:%02u-%02u:%02u",unsigned(e.start/60),unsigned(e.start%60),
-           unsigned(e.end/60),unsigned(e.end%60));
+           end/60,end%60);
   // A possible outage is written in gray, a planned one in white.
   x=smoothText(kSmoothText,span,x,y+2,e.kind==PowerSlot::Off?ink():muted(),card);
   powerDuration(lang,e.end-e.start,length);
@@ -931,8 +936,13 @@ void powerListRows(Language lang,const uspmini::PowerEventList& list,uint16_t ca
   using uspmini::copyFlashLabel;
   char word[48],text[56];
   if(!list.shown){
-    copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("Більше відключень у плані немає"),
-        MINI_LABEL_LITERAL("Больше отключений в плане нет"),MINI_LABEL_LITERAL("No more outages in the plan")));
+    // With a gap in the plan only "no known outages" is true.
+    if(list.complete)
+      copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("Більше відключень у плані немає"),
+          MINI_LABEL_LITERAL("Больше отключений в плане нет"),MINI_LABEL_LITERAL("No more outages in the plan")));
+    else
+      copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("Відомих відключень немає"),
+          MINI_LABEL_LITERAL("Известных отключений нет"),MINI_LABEL_LITERAL("No known outages")));
     powerNoteRow(text,kPowerRowY,card);
     return;
   }
@@ -987,6 +997,30 @@ void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
   const bool known=powerDayKnown(s,state,epoch,false);
   const int hour=known?uspmini::kyivPowerMinute(epoch)/60:-1;
   for(int h=0;h<24;++h)powerGridCell(known?&s->today:nullptr,h,h==hour);
+}
+
+/**
+ * Move the white frame of the grid to the new hour: only the cell of the
+ * hour before and the cell of this hour are drawn again, not all 24.
+ * Gives false when the whole grid has to be drawn instead (no plan, or a
+ * new day began).
+ *
+ * @param oldMinute  minute of the day of the last drawn marker, -1 for none.
+ * @param minute     minute of the day now, -1 for none.
+ */
+bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
+    int64_t epoch,int oldMinute,int minute,uint16_t bg){
+  if(oldMinute<0||minute<0||minute<oldMinute)return false;
+  const int before=oldMinute/60,hour=minute/60;
+  if(before==hour)return true;   // same hour: nothing on the grid changed
+  if(!powerDayKnown(s,state,epoch,false))return false;
+  // The frame is drawn 1 pixel outside the cell: clear it with the background.
+  const int x=8+before%8*(kPowerCellW+kPowerCellGap);
+  const int y=kPowerCellY+before/8*(kPowerCellH+kPowerCellGap);
+  gfxDev()->drawRect(x-1,y-1,kPowerCellW+2,kPowerCellH+2,bg);
+  powerGridCell(&s->today,before,false);
+  powerGridCell(&s->today,hour,true);
+  return true;
 }
 #if USP_MINI_SHELLY
 // ---------------------------------------------------------------------------
@@ -1352,8 +1386,12 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     powerList(v.lang,v.power,v.powerState,v.powerEpoch,chart);
     return;
   }
-  if(layout==uspmini::PowerLayout::Grid)powerGrid(v.power,v.powerState,v.powerEpoch,chart);
-  else{
+  if(layout==uspmini::PowerLayout::Grid){
+    // Each minute only the hour frame may move; the rest stays as drawn.
+    if(!repaint&&powerGridHour(v.power,v.powerState,v.powerEpoch,lastPowerMinute_,v.powerMinute,chart))
+      return;
+    powerGrid(v.power,v.powerState,v.powerEpoch,chart);
+  }else{
     powerBand(v.power,v.powerState,v.powerEpoch,0,chart);
     powerBand(v.power,v.powerState,v.powerEpoch,1,chart);
   }

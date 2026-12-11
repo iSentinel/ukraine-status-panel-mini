@@ -122,6 +122,13 @@ static void showSetupNetwork() {
 // normally; a real restart loop brings it back here after 3 more restarts.
 static const uint8_t  kRescueBoots  = 3;
 static const uint32_t kStableMs     = 30000;
+// A new firmware on the SDC2 board is confirmed to its boot loader only
+// after it has run this long once setup() has finished, so a firmware that
+// fails a little later than at start is still undone. A failed confirmation
+// is tried again every kConfirmRetryMs.
+static const uint32_t kConfirmMs      = 120000;  // 2 minutes
+static const uint32_t kConfirmRetryMs = 60000;   // 1 minute
+static uint32_t g_setupDoneMs = 0;               // millis() at the end of setup()
 static const uint32_t kRescueIdleMs = 600000;   // 10 minutes
 
 static void loadSettingsOrRescue() {
@@ -141,16 +148,27 @@ static void loadSettingsOrRescue() {
   uspmini::assignApCredential(g_settings, pass, strlen(pass));
 }
 
-// Called from loop(): after kStableMs of running, this start counts as good.
-// On the SDC2 board the boot loader is also told that this firmware works,
-// so it does not go back to the previous one (Platform.h). Not in rescue or
-// safe mode: a firmware that keeps crashing should still be undone.
+// Called from loop(). After kStableMs of running, this start no longer
+// counts toward rescue mode. After kConfirmMs from the end of setup() the
+// SDC2 boot loader is also told that this firmware works, so it does not go
+// back to the previous one (Platform.h). Setup mode (the setup hotspot)
+// counts as working: the loop runs and the web page answers. Not in rescue
+// or safe mode, and not when the settings could not be read ("CONFIG OFF"):
+// such a firmware should still be undone. An Internet outage does not hold
+// the confirmation back.
 static void markStableStart() {
-  static bool done = false;
-  if (done || millis() < kStableMs) return;
-  platformQuickBootClear();
-  if (!g_safeMode) platformConfirmFirmware();
-  done = true;
+  static bool cleared = false, confirmed = false;
+  static uint32_t lastTry = 0;
+  const uint32_t now = millis();
+  if (!cleared && now >= kStableMs) {
+    platformQuickBootClear();
+    cleared = true;
+  }
+  if (confirmed || g_safeMode || g_settings.integrityFailed) return;
+  if (now - g_setupDoneMs < kConfirmMs) return;
+  if (lastTry && now - lastTry < kConfirmRetryMs) return;
+  lastTry = now;
+  confirmed = platformConfirmFirmware();
 }
 
 // Called from loop() in rescue mode: leave it by a normal restart once
@@ -231,6 +249,7 @@ void setup() {
     gfxStaInfo(netSSID().c_str(), netIP().c_str(), g_settings.hostname.c_str());
     delay(3500);
   }
+  g_setupDoneMs = millis();   // the confirmation time counts from here
 }
 
 void loop() {

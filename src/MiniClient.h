@@ -98,6 +98,7 @@ class MiniClient {
   void servicePower(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
+  void expireUpdateNotice(uint32_t now);
   void showUpdate(const char* version);
 #if USP_MINI_TARGETS
   void forgetTargets();

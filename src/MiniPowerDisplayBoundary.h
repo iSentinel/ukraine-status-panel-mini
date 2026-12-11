@@ -38,7 +38,7 @@ inline PowerBoundary nextDisplayPowerBoundary(const PowerSnapshot& s,
 }
 
 // What the top line of the power card has to say.
-enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages };
+enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incomplete };
 
 /**
  * Choose the message for the top line of the power card.
@@ -46,6 +46,8 @@ enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages };
  * An empty list for tomorrow means "not published yet": the server sends
  * the same empty list before the plan is out. So "no outages" is promised
  * only when tomorrow's list has entries and none of them is an outage.
+ * A plan with a gap (time the operator said nothing about) never gets a
+ * "no outages" or "no more today" line: it says "plan incomplete" instead.
  *
  * @param s      last received plan, or nullptr.
  * @param state  overall state of the plan.
@@ -59,7 +61,11 @@ inline PowerTitle powerTitle(const PowerSnapshot* s,PowerViewState state,
     if(!s||state!=PowerViewState::Reported||!powerDayReported(*s,false,now,true))
         return PowerTitle::NoData;
     if(b.valid)return PowerTitle::Countdown;
+    // No outage is coming in the known plan: is the rest of today covered?
+    const int minute=kyivPowerMinute(now);
+    if(minute<0||!coveredFrom(s->today,unsigned(minute)))return PowerTitle::Incomplete;
     const bool tomorrowKnown=s->tomorrow.count>0&&powerDayReported(*s,true,now,true);
-    return tomorrowKnown?PowerTitle::NoOutages:PowerTitle::DoneToday;
+    if(!tomorrowKnown||!coveredFrom(s->tomorrow,0))return PowerTitle::DoneToday;
+    return PowerTitle::NoOutages;
 }
 }
