@@ -919,7 +919,9 @@ void powerEventRow(Language lang,const uspmini::PowerEvent& e,int y,uint16_t car
 /** A row with one gray line of text, e.g. "more outages: 2". */
 void powerNoteRow(const char* text,int y,uint16_t card){
   gfxDev()->fillRoundRect(8,y,224,kPowerRowH,5,card);
-  uspmini::smoothText(kSmoothSmall,text,26,y+4,muted(),card);
+  // Centred in the row, so a long note keeps a margin on both sides.
+  const int width=uspmini::smoothWidth(kSmoothSmall,text);
+  uspmini::smoothText(kSmoothSmall,text,width<224?8+(224-width)/2:8,y+4,muted(),card);
 }
 
 /** Today's whole plan, 00-24, as one thin band with the "now" marker. */
