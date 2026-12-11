@@ -50,6 +50,10 @@ class MiniClient {
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
    *  USP_MINI_TARGETS) kinds of targets inside the region; 0 when unknown. */
   uint8_t threats() const;
+  /** Kinds of missiles not yet placed in any region by NEPTUN, during their
+   *  first minute (regional mode); 0 otherwise. They colour the screen as a
+   *  possible danger but are not named as a cause. */
+  uint8_t unplacedThreats() const;
   bool weatherFresh() const;
   const Weather& weather() const { return weather_; }
   const char* alertError() const { return alertError_; }
@@ -93,6 +97,7 @@ class MiniClient {
   void forgetTargets();
   bool targetsDue(uint32_t now);
   void serviceTargets();
+  void noteUnplaced(const RegionalTargets& found);
 #endif
   PowerRuntime* powerRuntime_=nullptr;
   bool powerEnabled_=false;
@@ -127,6 +132,9 @@ class MiniClient {
   uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
+  uint8_t unplaced_ = 0;                  // see unplacedThreats()
+  uint16_t unplacedCount_ = 0;
+  uint32_t unplacedSince_ = 0;            // when unplaced missiles were first seen
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";

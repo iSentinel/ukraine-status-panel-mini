@@ -50,6 +50,7 @@ class MiniMode {
   uspmini::Page lastPage_=uspmini::Page::Time;
   uspmini::Alert lastAlert_=uspmini::Alert::Unknown;
   uint8_t lastThreats_=0;
+  uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false;

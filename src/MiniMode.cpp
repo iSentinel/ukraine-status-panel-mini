@@ -33,11 +33,14 @@ uint16_t tile() { return gfxTint(0x1925); }
 uint16_t accent() { return gfxTint(0x4DFF); }
 uint16_t muted() { return gfxTint(0x9D36); }
 struct AlarmPalette { uint16_t bg,card,fg; };
-// Bits that choose the alert colour. A regional (NEPTUN "red") alert stays
-// red even when only drones are seen in the region: the target list is not
-// complete (some targets have no region), so it must not soften the colour.
+// Bits that choose the alert colour. A regional (NEPTUN) alert with no
+// known kind of target stays red. With known kinds the colour follows them
+// (yellow drones, red missiles, purple ballistic). Missiles that NEPTUN has
+// not placed in any region yet count as ours during their first minute:
+// the screen is red (or purple) until NEPTUN says where they are.
 uint8_t colourBits(uint8_t bits) {
-  return miniClient.regionalMode()?bits|uspmini::Other:bits;
+  if(!miniClient.regionalMode())return bits;
+  return bits?bits|miniClient.unplacedThreats():uspmini::Other;
 }
 AlarmPalette alarmPalette(uint8_t bits) {
   using uspmini::ThreatColor;
@@ -1061,6 +1064,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_)return true;
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
+     v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(v.page!=Page::Weather&&v.date!=lastDate_))return true;
   if(v.page==Page::Power&&(v.powerState!=lastPowerState_||v.powerRevision!=lastPowerRevision_))
@@ -1136,6 +1140,7 @@ void MiniMode::remember(const View& v) {
   lastAlertFrame_=c.miniAlertFrame;
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastDate_=v.date; lastSecond_=v.second; lastAlert_=v.alert; lastThreats_=v.threats;
+  lastBg_=v.bg; lastFrame_=v.frame;
   lastWeather_=v.weather; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;

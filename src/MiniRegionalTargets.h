@@ -26,6 +26,10 @@ struct RegionalTargets {
   uint8_t bits=0;        // ThreatBits of the targets inside the region
   uint16_t total=0;      // targets in the whole list
   uint16_t matched=0;    // targets inside the region
+  // Missiles (cruise or ballistic) that NEPTUN has not placed in any region
+  // yet: their kinds and how many. Any of them may be heading for us.
+  uint8_t unplaced=0;
+  uint16_t unplacedCount=0;
 };
 
 // Kind of one target, from its "type" in the list. The site of NEPTUN knows
@@ -94,9 +98,13 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
       if(!this->take('}'))return false;
     }
     if(out.total<0xFFFF)++out.total;
+    const uint8_t kind=targetBits(type_);
     if(region_[0] && regionId(region_)==region) {
       if(out.matched<0xFFFF)++out.matched;
-      out.bits|=targetBits(type_);
+      out.bits|=kind;
+    } else if(!region_[0] && (kind&(Missile|Ballistic))) {
+      out.unplaced|=kind;
+      if(out.unplacedCount<0xFFFF)++out.unplacedCount;
     }
     return true;
   }

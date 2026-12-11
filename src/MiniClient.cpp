@@ -52,6 +52,7 @@ constexpr size_t kRegionalMax=65535;
 constexpr char kTargetsUrl[]="https://neptun.in.ua/api/v1/threats";
 constexpr uint16_t kTargetsRx=4096;          // fixed: never grows like alertRx_
 constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
+constexpr uint32_t kUnplacedWaitMs=60000;    // how long a missile without a region counts
 constexpr uint32_t kTargetsRetryMs=180000;   // after a failed request
 constexpr uint32_t kTargetsFreshMs=300000;   // older kinds are no longer shown
 constexpr uint32_t kTargetsBudgetMs=7000;    // whole request, hard limit
@@ -451,6 +452,14 @@ uint8_t MiniClient::threats() const {
 #endif
   return 0;
 }
+uint8_t MiniClient::unplacedThreats() const {
+#if USP_MINI_TARGETS
+  if(!unplaced_ || !threats())return 0;   // counts only with a recent list
+  return uint32_t(millis()-unplacedSince_)<kUnplacedWaitMs?unplaced_:0;
+#else
+  return 0;
+#endif
+}
 Alert MiniClient::alert() const {
   // Alerts switched off (for example abroad): nothing alert-based may reach
   // the screen, the brightness or the power schedule.
@@ -674,7 +683,8 @@ bool MiniClient::shellyFits(uint32_t now) const {
 
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
-  targets_=0;
+  targets_=unplaced_=0;
+  unplacedCount_=0;
   targetsKnown_=targetsTried_=false;
   targetsError_="not checked";
 }
@@ -706,6 +716,7 @@ void MiniClient::serviceTargets() {
       false,nullptr,&found);
   if(ok) {
     targets_=found.bits;
+    noteUnplaced(found);
     targetsKnown_=true;
     targetsGood_=millis();
     targetsError_="";
@@ -714,7 +725,21 @@ void MiniClient::serviceTargets() {
   }
   targetsAt_=networkDone_=millis();
   networkTried_=true;
-  targetsDelay_=ok?kTargetsPollMs:kTargetsRetryMs;
+  targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
+}
+// Missiles without a region: the minute starts when they first appear, and
+// again when more of them appear. With none left the record is cleared.
+// The list is then read again after one minute (see serviceTargets()), so a
+// missile that NEPTUN places meanwhile is counted where it belongs.
+void MiniClient::noteUnplaced(const RegionalTargets& found) {
+  if(!found.unplaced) {
+    unplaced_=0;
+    unplacedCount_=0;
+    return;
+  }
+  if(found.unplacedCount>unplacedCount_)unplacedSince_=millis();
+  unplaced_=found.unplaced;
+  unplacedCount_=found.unplacedCount;
 }
 #endif  // USP_MINI_TARGETS
 
