@@ -1,6 +1,8 @@
 // Platform.cpp — the few things that need a real definition (not header-inline)
 // but are still core-specific. Keeps the per-chip SNTP callback wiring out of the
 // feature code, same as the inline shims in Platform.h.
+// ESP8266 only; the ESP32-C2 versions are in Platform_esp32.cpp.
+#if defined(ARDUINO_ARCH_ESP8266)
 #include "Platform.h"
 #include "config.h"
 #include "CrashRecord.h"
@@ -178,28 +180,7 @@ void platformCrashRecordBegin() {
 bool platformCrashRecordGet(PlatformCrashRecord& out) {
   CrashRtc r;
   if (!crashLoad(r)) return false;
-  memset(&out, 0, sizeof(out));
-  strlcpy(out.reason, crashReasonLabel(r.rstReason), sizeof(out.reason));
-  crashCopyFw(out.fw, sizeof(out.fw), r);
-  out.hasRegisters = crashHasRegisters(r.rstReason);
-  out.exccause    = r.exccause;
-  out.epc1        = r.epc1;
-  out.excvaddr    = r.excvaddr;
-  out.uptimeS     = r.uptimeS;
-  out.uptimeKnown = r.uptimeKnown != 0;
-  out.hasDetail   = (r.flags & CRASH_DETAIL) != 0;
-  if (out.hasDetail) {
-    out.heap     = r.heapBlock & 0xFFFF;
-    out.hasBlock = crashBlockKnown(r.heapBlock >> 16);
-    out.maxBlock = r.heapBlock >> 16;
-    out.failSize = r.failSize;
-    out.failAddr = r.failAddr;
-    out.hasLows  = r.low != 0;
-    out.lowHeap  = r.low & 0xFFFF;
-    out.lowBlk   = r.low >> 16;
-    for (unsigned i = 0; i < CRASH_TRACE_WORDS; i++) out.trace[i] = r.trace[i];
-  }
-  out.more = r.more;
+  crashToSnapshot(r, out);
   return true;
 }
 
@@ -207,3 +188,5 @@ void platformCrashRecordClear() {
   uint32_t zero[sizeof(CrashRtc) / 4] = {0};
   ESP.rtcUserMemoryWrite(CRASH_RTC_WORD, zero, sizeof(zero));
 }
+
+#endif  // ARDUINO_ARCH_ESP8266

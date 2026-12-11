@@ -11,7 +11,11 @@
 #include "AtomicJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_partition.h>   // the "spiffs" partition that holds LittleFS
+#else
 #include <flash_hal.h>  // FS_PHYS_ADDR / FS_PHYS_BLOCK: where LittleFS lives in flash
+#endif
 #include <string.h>
 #include <ctype.h>
 #include <stdlib.h>
@@ -459,6 +463,62 @@ static const char LFS_MAGIC[] = "littlefs";
 
 bool settingsMounted(){return g_settingsMounted;}
 
+#if defined(ARDUINO_ARCH_ESP32)
+// ---- ESP32-C2 (SDC2) --------------------------------------------------------
+// The same rules as the ESP8266 version below, with the ESP32 file system
+// calls. One rule more: CAW Clock (or another firmware used before) can
+// leave its own LittleFS volume here, often nearly full of its pictures. A
+// volume with files but without our marker and without a settings file is
+// not ours: it is formatted, as on a first install. It holds nothing of ours
+// to lose, and that firmware was replaced on purpose.
+static const uint32_t LFS_BLOCK = 4096;   // LittleFS block size on the ESP32
+
+// Look for a LittleFS volume header in the first two blocks of the
+// partition. A read error counts as "header found": we never erase what we
+// could not read.
+static bool hasLittleFsHeader() {
+  const esp_partition_t* part = esp_partition_find_first(
+      ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
+  if (!part) return true;
+  uint8_t buf[64];
+  const size_t magicLen = sizeof(LFS_MAGIC) - 1;
+  for (uint32_t block = 0; block < 2; block++) {
+    if (esp_partition_read(part, block * LFS_BLOCK, buf, sizeof(buf)) != ESP_OK) return true;
+    for (size_t i = 0; i + magicLen <= sizeof(buf); i++)
+      if (!memcmp(buf + i, LFS_MAGIC, magicLen)) return true;
+  }
+  return false;
+}
+
+// An empty volume, or one left by another firmware: no marker and no
+// settings file.
+static bool volumeIsForeign() {
+  return !LittleFS.exists(MARKER_PATH) && !LittleFS.exists(CONFIG_PATH);
+}
+
+// Mount LittleFS. Formats the area only on a first install:
+//  - the mount fails AND there is no LittleFS header (blank flash or data
+//    left by the factory firmware), or
+//  - the mount works and the volume is empty or foreign (see above).
+// A volume of ours that fails to mount, or that lost its settings file,
+// is left untouched: the device then stays in "CONFIG OFF" for service.
+bool settingsBegin() {
+  g_settingsMounted = false;
+  g_firstInstall = false;
+  if (LittleFS.begin(false)) {
+    if (!volumeIsForeign()) return g_settingsMounted = true;
+    LittleFS.end();
+  } else if (hasLittleFsHeader()) {
+    return false;
+  }
+  Serial.println("[settings] first install: formatting the filesystem");
+  if (!LittleFS.format() || !LittleFS.begin(false)) return false;
+  g_firstInstall = true;
+  return g_settingsMounted = true;
+}
+
+#else
+// ---- ESP8266 -------------------------------------------------------------------
 // Look for a LittleFS volume header at the start of our flash area.
 // Returns true when either of the two header blocks holds the "littlefs"
 // text, which means a real LittleFS volume of ours was here.
@@ -515,6 +575,8 @@ bool settingsBegin() {
   g_firstInstall=true;
   return g_settingsMounted=true;
 }
+
+#endif
 
 // Write the marker file if it is missing. A failure is only reported,
 // never fatal: the settings are already loaded or saved at this point.

@@ -17,11 +17,21 @@
 // Measured on a SmallTV Ultra (smalltv-mod) as free heap before the fetch
 // minus the lowest point during it: at most 16,208 B with a 512 B receive
 // buffer. That figure less the buffer, rounded up.
+#if defined(ARDUINO_ARCH_ESP32)
+// ESP32-C2 (mbedTLS): not measured yet. mbedTLS keeps a 16 KB receive and a
+// 4 KB send buffer, plus the certificate check and the HTTP client, so the
+// gate starts from a safe estimate. Check "tls" in /api/status on a panel
+// and lower these only with measured figures.
+#define TLS_HANDSHAKE_COST 36000u
+// The 16 KB receive buffer is the largest single allocation.
+#define TLS_LARGEST_BLOCK   17000u
+#else
 #define TLS_HANDSHAKE_COST 15700u
 // The largest single allocation of that fetch, measured on the same run: the
 // 6,200 B BearSSL stack thunk, in every fetch. Plus the allocator's header,
 // rounded up.
 #define TLS_LARGEST_BLOCK   6400u
+#endif
 
 // True when a handshake with an `rxBuf`-byte receive buffer fits and still
 // leaves WifiReserveFreeHeap (WifiReserve.h), and the largest block holds

@@ -9,7 +9,7 @@
 //
 // Checks that only versions of exactly three numbers are accepted, that
 // versions compare number by number, and that latest.json offers a newer
-// version of the panel's own build only.
+// version of the panel's own build only (never the other board's file).
 #include <cstdio>
 #include "MiniUpdateCheck.h"
 
@@ -19,11 +19,13 @@ static int check(const char* name, bool ok) {
   return ok ? 0 : 1;
 }
 
-// The version that latest.json `text` offers to a panel running `current`.
-static bool offer(const char* text, const char* current, char (&out)[uspmini::kUpdateVersionMax]) {
+// The version that latest.json `text` offers to a panel running `current`
+// with the build name `variant` (FW_VARIANT).
+static bool offer(const char* text, const char* current, char (&out)[uspmini::kUpdateVersionMax],
+                  const char* variant = "esp8266") {
   JsonDocument doc;
   if (deserializeJson(doc, text)) return false;
-  return uspmini::newerFirmware(doc.as<JsonVariantConst>(), "esp8266", current, out);
+  return uspmini::newerFirmware(doc.as<JsonVariantConst>(), variant, current, out);
 }
 
 int main() {
@@ -45,5 +47,10 @@ int main() {
   failed += check("test build: nothing offered", offer(list, "dev-56", out) && !out[0]);
   failed += check("bad version in the list refused", !offer("{\"version\":\"0.4.\"}", "0.4.4", out));
   failed += check("no file for this build: nothing", offer("{\"version\":\"0.5.0\",\"files\":{}}", "0.4.4", out) && !out[0]);
+  // The two boards never take each other's file.
+  const char* sdc2 = "{\"version\":\"0.5.0\",\"files\":{\"sdc2\":{\"name\":\"usp-mini-0.5.0-sdc2-shelly.bin\",\"sha256\":\"ab\"}}}";
+  failed += check("SDC2 file not offered to ESP8266", offer(sdc2, "0.4.5", out) && !out[0]);
+  failed += check("SDC2 file offered to SDC2", offer(sdc2, "0.4.5", out, "sdc2") && !strcmp(out, "0.5.0"));
+  failed += check("ESP8266 file not offered to SDC2", offer(list, "0.4.4", out, "sdc2") && !out[0]);
   return failed;
 }

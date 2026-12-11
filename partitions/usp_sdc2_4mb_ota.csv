@@ -1,0 +1,11 @@
+# Flash layout of the SDC2 board (ESP32-C2, 4 MiB) as the CAW Clock installer
+# leaves it: two 1.5 MiB program slots and 960 KiB for the settings files.
+# The same layout as CAW Clock and smalltv-mod use on this board, so an
+# update never has to change it. The storage partition is named "spiffs"
+# but holds LittleFS: the Arduino LittleFS library looks for that name.
+# Name,   Type, SubType, Offset,   Size,
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xE000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x180000,
+app1,     app,  ota_1,   0x190000, 0x180000,
+spiffs,   data, spiffs,  0x310000, 0xF0000,

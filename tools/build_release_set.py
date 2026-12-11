@@ -11,6 +11,12 @@ The release set (always built together):
     smalltv-mod-loader-v3.17.0.bin  the older loader of smalltv-mod, kept
                                     as a spare (only with --loader)
 
+With --sdc2 the set also gets the three builds for the SDC2 board
+(ESP32-C2), checked with tools/verify_sdc2_image.py:
+    usp-mini-<version>-sdc2.bin          main build
+    usp-mini-<version>-sdc2-shelly.bin   with the Shelly voltage screen
+    usp-mini-<version>-sdc2-nopower.bin  alerts and weather only
+
 Each image is checked with tools/verify_usp_mini_image.py. The folder also
 gets a SHA256SUMS file and latest.json: the version and, for each build,
 its file name, size and SHA-256. The "Check for updates" button of the
@@ -22,6 +28,7 @@ Examples:
     python tools/build_release_set.py
     python tools/build_release_set.py --loader ~/Downloads/loader.bin
     python tools/build_release_set.py --skip-build --out dist
+    python tools/build_release_set.py --sdc2
 """
 import argparse
 import hashlib
@@ -38,6 +45,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from verify_usp_mini_image import verify  # noqa: E402
+from verify_sdc2_image import verify as verify_sdc2  # noqa: E402
 
 # PlatformIO environment -> (file name suffix in the release ("" = main),
 # build name that the panel reports as "variant" in its status).
@@ -45,6 +53,13 @@ IMAGES = {
     "usp_mini_release_noshelly": ("", "esp8266-noshelly"),
     "usp_mini_release": ("-shelly", "esp8266"),
     "usp_mini_release_nopower": ("-nopower", "esp8266-nopower"),
+}
+# The same three builds for the SDC2 board (ESP32-C2), only with --sdc2.
+# Their names start with "sdc2", so a panel never takes the other board's file.
+SDC2_IMAGES = {
+    "usp_mini_sdc2_noshelly": ("-sdc2", "sdc2-noshelly"),
+    "usp_mini_sdc2": ("-sdc2-shelly", "sdc2"),
+    "usp_mini_sdc2_nopower": ("-sdc2-nopower", "sdc2-nopower"),
 }
 # Builds that are no longer made -> the build that replaces them. Panels
 # running them are offered the replacing file in latest.json.
@@ -78,6 +93,8 @@ def parse_args():
                              "after its SHA-256 check")
     parser.add_argument("--skip-build", action="store_true",
                         help="use the images already in .pio/build")
+    parser.add_argument("--sdc2", action="store_true",
+                        help="also build and collect the SDC2 (ESP32-C2) images")
     return parser.parse_args()
 
 
@@ -103,13 +120,14 @@ def build(env):
         sys.exit(f"build failed: {env}")
 
 
-def collect_image(env, name, out):
+def collect_image(env, name, out, check=verify):
     """Check one built image and copy it into the release folder.
 
     Args:
         env: PlatformIO environment that built the image.
         name: file name in the release, for example "usp-mini-0.4.3.bin".
         out: the release folder.
+        check: the image check for the board (ESP8266 or SDC2).
 
     Returns:
         Path: the copied file.
@@ -118,13 +136,13 @@ def collect_image(env, name, out):
     if not image.is_file():
         sys.exit(f"image not found: {image}")
     try:
-        report = verify(image.read_bytes(), None)
+        report = check(image.read_bytes(), None)
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
     shutil.copyfile(image, target)
-    logger.info("{}: {} bytes, crc {}, check {}", target.name,
-                report["bytes"], report["crc"], report["status"])
+    logger.info("{}: {} bytes, check {}", target.name, report["bytes"],
+                report["status"])
     return target
 
 
@@ -184,17 +202,35 @@ def write_latest(version, images, out):
     logger.info("latest.json written for {} builds", len(files))
 
 
+def collect_set(envs, version, args, check):
+    """Build (unless --skip-build), check and copy one board's images.
+
+    Args:
+        envs: PlatformIO environment -> (file name suffix, build name).
+        version: firmware version, for example "0.5.0".
+        args: the command line options.
+        check: the image check for this board.
+
+    Returns:
+        dict: build name ("variant") -> copied image file.
+    """
+    images = {}
+    for env, (suffix, variant) in envs.items():
+        if not args.skip_build:
+            build(env)
+        images[variant] = collect_image(
+            env, f"usp-mini-{version}{suffix}.bin", args.out, check)
+    return images
+
+
 def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
-    images = {}
-    for env, (suffix, variant) in IMAGES.items():
-        if not args.skip_build:
-            build(env)
-        images[variant] = collect_image(
-            env, f"usp-mini-{version}{suffix}.bin", args.out)
+    images = collect_set(IMAGES, version, args, verify)
+    if args.sdc2:
+        images.update(collect_set(SDC2_IMAGES, version, args, verify_sdc2))
     if not args.skip_build:
         build(LOADER_ENV)
     files = list(images.values())

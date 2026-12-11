@@ -128,6 +128,21 @@ How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
 
+### SDC2 board (ESP32-C2 / ESP8684), test build
+
+```
+pio run -e usp_mini_sdc2_noshelly
+python tools/verify_sdc2_image.py .pio/build/usp_mini_sdc2_noshelly/firmware.bin
+```
+
+The first build downloads the ESP32 platform and can take 20-40 minutes.
+Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
+app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
+`usp_mini_sdc2_nopower`. `python tools/build_release_set.py --sdc2` adds
+`usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and `-sdc2-nopower.bin`
+to `dist/`. A panel offers updates only for its own board.
+How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
+
 ### Publishing a release
 
 1. Raise `FW_VERSION` in `src/config.h` and add the changes to

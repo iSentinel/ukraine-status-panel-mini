@@ -42,6 +42,19 @@ static void onStaDisconnected(uint16_t reason) {
   if (reason != 8 && reason != 36) g_lastReason = reason;
 }
 
+#if defined(ARDUINO_ARCH_ESP32)
+// ESP32: one event handler for all Wi-Fi events.
+static void netHookEvents() {
+  static bool hooked = false;
+  if (hooked) return;
+  hooked = true;
+  WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
+    if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
+    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+      onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
+  });
+}
+#else
 static WiFiEventHandler g_evConnected, g_evDisconnected;   // must stay alive
 static void netHookEvents() {
   if (g_evDisconnected) return;
@@ -50,6 +63,7 @@ static void netHookEvents() {
   g_evDisconnected = WiFi.onStationModeDisconnected(
       [](const WiFiEventStationModeDisconnected& e) { onStaDisconnected((uint16_t)e.reason); });
 }
+#endif
 
 // Reason codes shared by the ESP8266 SDK and ESP-IDF (200+ are Espressif's own).
 // PSTR: on the ESP8266 a plain literal would sit in RAM, which is heap there.
@@ -91,13 +105,12 @@ static void beginJoin(const WifiCred& n) {
   // A SmallTV-ultra was refused by a FRITZ! mesh with reason 203 until this and
   // the boot scan in netBegin() went in together (not tested apart). Setting
   // the defaults changes nothing for a device that already uses them.
-  WiFi.setPhyMode(WIFI_PHY_MODE_11N);
-  WiFi.setOutputPower(20.5f);
+  // (ESP8266 only: the ESP32 keeps no RF settings from other firmware.)
   // Keep the radio awake. In the default modem-sleep mode every server reply
   // waits for the next access point beacon (about 100 ms), several times per
   // TLS handshake. The panel runs from mains power, so the extra current
   // (roughly 15-20 mA) does not matter.
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  platformWifiRadioDefaults();
   WiFi.begin(n.ssid.c_str(), n.pass.c_str());
 }
 

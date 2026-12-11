@@ -9,7 +9,11 @@
 #include "UploadLatch.h"
 #include "UpdateBuffer.h"
 #include <MD5Builder.h>
+#if defined(ARDUINO_ARCH_ESP32)
+#include <mbedtls/sha256.h>         // mbedTLS's hash, already linked for TLS
+#else
 #include <bearssl/bearssl_hash.h>   // br_sha256_*: BearSSL's hash, already linked for TLS
+#endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
 #include "webui.h"
@@ -115,7 +119,7 @@ static digestauth::WrapWatch g_wrapWatch;
 
 // The hardware RNG is a real one while the radio is on, which it is here.
 static void drawDigestKey() {
-  for (size_t i = 0; i < sizeof g_digestKey / sizeof g_digestKey[0]; i++) g_digestKey[i] = ESP.random();
+  for (size_t i = 0; i < sizeof g_digestKey / sizeof g_digestKey[0]; i++) g_digestKey[i] = platformRandom();
 }
 
 static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[33]) {
@@ -128,12 +132,22 @@ static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[
 
 // The streaming SHA-256 that digestauth::hmac16Sha256() runs on: BearSSL's own
 // hash (already linked for TLS), called directly. The context lives in the caller's frame.
+#if defined(ARDUINO_ARCH_ESP32)
+// ESP32: the same, with mbedTLS's hash (is224 = 0: SHA-256).
+struct DigestSha256 {
+  mbedtls_sha256_context ctx;
+  void begin() { mbedtls_sha256_init(&ctx); mbedtls_sha256_starts(&ctx, 0); }
+  void add(const void* p, size_t n) { mbedtls_sha256_update(&ctx, static_cast<const uint8_t*>(p), n); }
+  void finish(uint8_t out[32]) { mbedtls_sha256_finish(&ctx, out); mbedtls_sha256_free(&ctx); }
+};
+#else
 struct DigestSha256 {
   br_sha256_context ctx;
   void begin() { br_sha256_init(&ctx); }
   void add(const void* p, size_t n) { br_sha256_update(&ctx, p, n); }
   void finish(uint8_t out[32]) { br_sha256_out(&ctx, out); }
 };
+#endif
 
 // The crypto policy of DigestAuth.h. Direct calls only, so the stack tools can follow them.
 struct DigestCrypto {
@@ -264,7 +278,11 @@ static void handleGetConfig() {
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(*S, root, /*includeSecrets=*/false);
   // Which chip this build runs on (the UI warns about per-chip limitations).
+#if defined(ARDUINO_ARCH_ESP32)
+  root["chip"] = "esp32c2";   // the web page shows it in its header
+#else
   root["chip"] = "esp8266";
+#endif
   sendJson(doc);
 }
 
@@ -282,7 +300,11 @@ struct StatusClient {
   // stop() would only queue a FIN and leave the unsent data on the heap for
   // minutes; abort() frees the connection at once (ESP8266 core 3.1.2).
   void abandon() {
+#if defined(ARDUINO_ARCH_ESP32)
+    server.client().stop();   // the ESP32 client has no abort(); stop() frees it
+#else
     server.client().abort();
+#endif
   }
 };
 // 128 bytes that no client takes for this long: the client is gone (the wait
@@ -418,7 +440,12 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniWeatherRx\":"), weatherDiag.rx);
   smalltv::statusout::member(out, PSTR(",\"miniWeatherElapsedMs\":"), weatherDiag.elapsedMs);
   smalltv::statusout::member(out, PSTR(",\"miniWeatherHandshakeMs\":"), weatherDiag.handshakeMs);
+#if defined(ARDUINO_ARCH_ESP32)
+  // The ESP32 core reads the real size from the flash chip itself.
+  smalltv::statusout::member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipSize());
+#else
   smalltv::statusout::member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipRealSize());
+#endif
   smalltv::statusout::member(out, PSTR(",\"flashConfiguredBytes\":"), ESP.getFlashChipSize());
   smalltv::statusout::member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
   statusReadings(out);
@@ -663,19 +690,27 @@ static void handleUpdateUpload() {
     return;
   }
   if (up.status == UPLOAD_FILE_START) {
+#if defined(ARDUINO_ARCH_ESP8266)
     WiFiUDP::stopAll();   // free UDP sockets so the OTA has max contiguous flash/heap
+#endif
     g_updateRefused = false;
     // Read after stopAll(): these are the numbers Update.begin() will see.
     uint32_t freeNow = ESP.getFreeHeap();
-    uint32_t blockNow = ESP.getMaxFreeBlockSize();
+    uint32_t blockNow = platformMaxFreeBlock();
     if (!updatebuf::uploadCanStart(freeNow, blockNow)) {
       g_updateRefused = true;
       g_refusedFree = freeNow;
       g_refusedBlock = blockNow;
       return;
     }
+#if defined(ARDUINO_ARCH_ESP32)
+    // ESP32: the update goes to the other program slot; the library takes
+    // its size and checks the image (chip type, checksum) at the end.
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
+#else
     uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
     if (!Update.begin(maxSpace)) Update.printError(Serial);
+#endif
   }
   else if (g_updateRefused) {
     // Refused at the start: nothing was begun, so the chunks, the end and
@@ -743,7 +778,13 @@ void webPortalBegin(Settings& settings) {
   server.onNotFound(handleNotFound);
 
   // Headers the guard reads; the server drops all others.
+#if defined(ARDUINO_ARCH_ESP32)
+  // The ESP32 server takes a list; it keeps Authorization by itself.
+  static const char* headers[] = {"Origin", "Sec-Fetch-Site", "If-None-Match"};
+  server.collectHeaders(headers, 3);
+#else
   server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match");   // variadic, keeps Authorization
+#endif
 
   server.begin();
 }

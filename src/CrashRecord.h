@@ -14,6 +14,9 @@ enum CrashReasonCode : uint8_t {
   CRASH_RST_SOFT_WDT    = 3,
   CRASH_RST_STACK_SMASH = 253,  // core: stack smashing detected
   CRASH_RST_SW_EXC      = 254,  // core: abort(), panic(), out of memory
+  // ESP32 only (Platform_esp32.cpp). The ESP32 reports no registers.
+  CRASH_RST_PANIC       = 4,    // exception, abort() or out of memory
+  CRASH_RST_ANY_WDT     = 5,    // task, interrupt or hardware watchdog
 };
 
 // "CRS2". The 3.5.0 record ("CRSH", 12 words at word 96) is never read as this
@@ -209,6 +212,10 @@ static inline const char* crashReasonLabel(uint8_t reason) {
     case CRASH_RST_WDT:         return "Hardware watchdog";
     case CRASH_RST_SW_EXC:      return "Abort/out of memory";
     case CRASH_RST_STACK_SMASH: return "Stack overflow";
+#if !defined(ARDUINO_ARCH_ESP8266)   // on the ESP8266 two more texts would take RAM
+    case CRASH_RST_PANIC:       return "Panic";
+    case CRASH_RST_ANY_WDT:     return "Watchdog";
+#endif
     default:                    return "Unknown";
   }
 }
@@ -216,8 +223,37 @@ static inline const char* crashReasonLabel(uint8_t reason) {
 // The core zeroes rst_info before it calls custom_crash_callback() for an
 // abort and for a stack smash, so there is no exccause, epc1 or excvaddr to
 // report for them: showing 0x0 would read as a real fault at address 0.
+// The ESP32 reasons have no registers either.
 static inline bool crashHasRegisters(uint8_t reason) {
-  return reason != CRASH_RST_SW_EXC && reason != CRASH_RST_STACK_SMASH;
+  return reason != CRASH_RST_SW_EXC && reason != CRASH_RST_STACK_SMASH &&
+         reason != CRASH_RST_PANIC && reason != CRASH_RST_ANY_WDT;
+}
+
+// The stored record as the rest of the firmware reads it. Used by both
+// chips' platformCrashRecordGet() once the record passed its check.
+static inline void crashToSnapshot(const CrashRtc& r, CrashSnapshot& out) {
+  memset(&out, 0, sizeof(out));
+  strlcpy(out.reason, crashReasonLabel(r.rstReason), sizeof(out.reason));
+  crashCopyFw(out.fw, sizeof(out.fw), r);
+  out.hasRegisters = crashHasRegisters(r.rstReason);
+  out.exccause    = r.exccause;
+  out.epc1        = r.epc1;
+  out.excvaddr    = r.excvaddr;
+  out.uptimeS     = r.uptimeS;
+  out.uptimeKnown = r.uptimeKnown != 0;
+  out.hasDetail   = (r.flags & CRASH_DETAIL) != 0;
+  if (out.hasDetail) {
+    out.heap     = r.heapBlock & 0xFFFF;
+    out.hasBlock = crashBlockKnown(r.heapBlock >> 16);
+    out.maxBlock = r.heapBlock >> 16;
+    out.failSize = r.failSize;
+    out.failAddr = r.failAddr;
+    out.hasLows  = r.low != 0;
+    out.lowHeap  = r.low & 0xFFFF;
+    out.lowBlk   = r.low >> 16;
+    for (unsigned i = 0; i < CRASH_TRACE_WORDS; i++) out.trace[i] = r.trace[i];
+  }
+  out.more = r.more;
 }
 
 // What platformCrashRecordBegin() does with the record at boot.
