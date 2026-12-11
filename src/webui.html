@@ -1068,10 +1068,12 @@ function versionOrder(a,b){
  for(var i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;
  return 0;
 }
-// fetch() that gives up after `ms` milliseconds.
-function fetchWithin(url,ms){
+// Downloads `url` and reads its body with `read` (for example r.json());
+// gives up when the whole download, body included, takes over `ms` ms.
+function fetchWithin(url,ms,read){
  var stop=new AbortController(),timer=setTimeout(function(){stop.abort()},ms);
- return fetch(url,{cache:'no-store',signal:stop.signal}).finally(function(){clearTimeout(timer)});
+ return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
+  .finally(function(){clearTimeout(timer)});
 }
 // True for a usable entry of latest.json: the expected file name, a
 // SHA-256 and a size the panel can take.
@@ -1099,7 +1101,7 @@ function checkOnline(){
  var check=++onlineCheck;
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
  $('onlMsg').textContent='Checking GitHub…';
- fetchWithin(FW_BASE+'latest.json',FW_LIST_MS).then(function(r){
+ fetchWithin(FW_BASE+'latest.json',FW_LIST_MS,function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
   if(check!==onlineCheck)return;
@@ -1141,7 +1143,7 @@ function installOnline(){
  if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
  var done=function(){setFwBusy(false)};
  setFwBusy(true);$('onlMsg').textContent='Downloading from GitHub…';
- fetchWithin(f.url,FW_DOWNLOAD_MS).then(function(r){
+ fetchWithin(f.url,FW_DOWNLOAD_MS,function(r){
   if(!r.ok)throw Error('Download failed');return r.arrayBuffer();
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');

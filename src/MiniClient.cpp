@@ -687,7 +687,6 @@ void MiniClient::serviceUpdate() {
   int status=0;
   bool tooLarge=false;
   char found[kUpdateVersionMax];
-  diag.rx=updateRx_;
   const bool received=fetch(kUpdateUrl,kWeatherRoots,updateRx_,doc,updateError_,
       status,tooLarge,diag,session,true,kUpdateMaxAgeSec);
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
