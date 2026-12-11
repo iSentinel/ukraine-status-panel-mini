@@ -98,6 +98,7 @@ class MiniClient {
   void servicePower(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
+  void showUpdate(const char* version);
 #if USP_MINI_TARGETS
   void forgetTargets();
   bool targetsDue(uint32_t now);
@@ -137,6 +138,9 @@ class MiniClient {
   char updateVersion_[kUpdateVersionMax] = "";
   const char* updateError_ = "not checked";
   uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
+  uint32_t updateGood_ = 0;               // when a check last worked
+  bool updateChecked_ = false;            // a check has worked since the start
+  uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()

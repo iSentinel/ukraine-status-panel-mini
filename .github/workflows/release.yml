@@ -38,12 +38,29 @@ jobs:
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
           git checkout --quiet "$GITHUB_SHA"
 
+      - name: Check where the tag goes
+        run: |
+          version="${VERSION#v}"
+          # Started by hand: the branch must still be at the commit checked
+          # here, or a commit pushed meanwhile would get the tag
+          if [ "$GITHUB_REF_TYPE" = "branch" ]; then
+            head=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+            test "$head" = "$GITHUB_SHA" || {
+              echo "$GITHUB_REF_NAME moved to $head while the job started; run it again"; exit 1; }
+          fi
+          # A tag that already exists must point at this same commit
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            test "$(git rev-parse "v$version^{commit}")" = "$GITHUB_SHA" || {
+              echo "tag v$version points at another commit"; exit 1; }
+          fi
+
       - name: Check the release files
         run: |
-          # Folder of this version, for example firmware/0.4.0
+          # Folder of this version, for example firmware/0.4.0: version
+          # format, SHA256SUMS, no extra files, latest.json (see the script)
+          pip install --quiet loguru
+          python3 tools/check_release_dir.py "${VERSION#v}"
           dir="firmware/${VERSION#v}"
-          test -f "$dir/RELEASE.md" || { echo "missing $dir/RELEASE.md"; exit 1; }
-          (cd "$dir" && sha256sum -c SHA256SUMS)
           # Every panel image must pass the image check
           for image in "$dir"/usp-mini-*.bin; do
             python3 tools/verify_usp_mini_image.py "$image" > /dev/null

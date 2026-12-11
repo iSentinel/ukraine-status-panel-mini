@@ -667,16 +667,19 @@ void MiniClient::servicePower(uint32_t now) {
   networkDone_=millis();networkTried_=true;
 }
 
-// True when it is time to look for a newer firmware: on its schedule, with
-// no alert on, and with as much free memory as a power schedule request.
+// True when it is time to look for a newer firmware: on its schedule, only
+// when the alert state is known to be clear (or alerts are off), not in the
+// first 15 minutes after a crash restart, and with as much free memory and
+// stack as a power schedule request.
 bool MiniClient::updateDue(uint32_t now) const {
   if(uint32_t(now-updateAt_)<updateDelay_||!clockTrusted())return false;
-  const Alert current=alert();
-  if(current==Alert::Active||current==Alert::StaleActive)return false;
+  if(alert()!=Alert::Clear)return false;   // an alert, or its state unknown
+  if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
+  if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&ESP.getMaxFreeBlockSize()>=8192;
 }
 // Read the release list once (MiniUpdateCheck.h). A failed check keeps the
-// version found before and is tried again in an hour.
+// version found before (for 2 days at most) and is tried again in an hour.
 void MiniClient::serviceUpdate() {
   JsonDocument doc;
   SessionCache session;   // one request in 12 hours: no saved session
@@ -684,18 +687,28 @@ void MiniClient::serviceUpdate() {
   int status=0;
   bool tooLarge=false;
   char found[kUpdateVersionMax];
-  if(fetch(kUpdateUrl,kWeatherRoots,kUpdateRx,doc,updateError_,status,tooLarge,
-           diag,session,true,kUpdateMaxAgeSec)) {
-    if(!newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
-      updateError_="invalid update list";
-    else if(strcmp(found,updateVersion_)) {
-      strlcpy(updateVersion_,found,sizeof(updateVersion_));
-      ++updateRevision_;
-    }
+  diag.rx=updateRx_;
+  const bool received=fetch(kUpdateUrl,kWeatherRoots,updateRx_,doc,updateError_,
+      status,tooLarge,diag,session,true,kUpdateMaxAgeSec);
+  if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
+    updateError_="invalid update list";
+  if(received && !updateError_[0]) {
+    updateGood_=millis();
+    updateChecked_=true;
+    showUpdate(found);
+  } else if(updateChecked_ && uint32_t(millis()-updateGood_)>=kUpdateNoticeMs) {
+    showUpdate("");   // no check has worked for 2 days: the notice may be old
   }
+  updateRx_=nextRx(updateRx_,tooLarge);
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=updateError_[0]?kUpdateRetryMs:kUpdatePollMs;
+}
+// Show `version` as the newer firmware ("" shows none).
+void MiniClient::showUpdate(const char* version) {
+  if(!strcmp(version,updateVersion_))return;
+  strlcpy(updateVersion_,version,sizeof(updateVersion_));
+  ++updateRevision_;
 }
 
 #if USP_MINI_SHELLY

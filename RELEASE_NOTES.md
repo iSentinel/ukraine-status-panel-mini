@@ -20,7 +20,8 @@
   screen is yellow when only drones are seen in the region, red with
   missiles (or guided bombs, MiG), purple with ballistic missiles. When no
   target is seen, the colour follows the NEPTUN level: yellow for its
-  yellow level, red for its red level. A missile that NEPTUN has not yet placed in any
+  yellow level (also in the last minute, while the panel waits to be sure
+  the alert is over), red for its red level. A missile that NEPTUN has not yet placed in any
   region counts as ours for its first minute (the screen stays red or
   purple); the target list is then read again after one minute. If the
   missile is still without a region, it no longer counts. If that reading
@@ -34,6 +35,25 @@
   alert screen (yellow for drones, red for the rest, as before).
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
+- **Online update is stricter** (from an outside code review of 0.4.2):
+  an older version is no longer offered for any build (before, another
+  build of an older version was offered); going back is done on purpose
+  with a file. Versions must be three plain numbers (0.4.4) in the panel
+  and in the page; a file in latest.json needs the expected name and a
+  size the panel can take. Only one upload runs at a time (all update
+  buttons are off meanwhile), and reading GitHub, downloading and
+  uploading have time limits instead of waiting forever.
+- **The panel's own update check is more careful.** It waits while the
+  alert state is unknown (not only during an alert), during the first 15
+  minutes after a crash restart, and when the free stack is low, like the
+  power schedule. When GitHub's answer does not fit the receive buffer, the
+  next check uses a larger one. A found new version is no longer shown
+  when no check has worked for 2 days.
+- **A long address and a long version no longer run into the status
+  dots** on the clock screen: then only the arrow is shown.
+- **The release job checks more** (`tools/check_release_dir.py`): version
+  format, no file outside SHA256SUMS, latest.json matching the files, and
+  that the tag goes to the commit that was checked.
 
 ## Changes in 0.4.3
 

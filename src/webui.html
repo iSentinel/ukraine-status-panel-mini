@@ -248,7 +248,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
    <div id="updNote" hidden style="margin-top:6px;color:var(--acc)"></div>
-   <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()">Check for updates</button>
+   <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()" id="onlCheck">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
     <select id="onlBuild" onchange="showOnline()"></select></div>
@@ -1019,14 +1019,24 @@ function factory(){if(confirm(T('Erase ALL settings and reboot?')))j('/api/facto
 
 // OTA: a firmware file picked on this computer.
 function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');return}
- $('upBtn').disabled=true;
- sendFirmware(f,f.name,function(){$('upBtn').disabled=false});
+ if(fwBusy)return;
+ setFwBusy(true);
+ sendFirmware(f,f.name,function(){setFwBusy(false)});
 }
 // Uploads a firmware file to the panel and shows the progress. `done` runs
 // when the upload has ended, well or not. On success the panel restarts.
+// One firmware upload at a time: while it runs, every button and list that
+// could start another one (or change the chosen file) is switched off.
+var fwBusy=false;
+function setFwBusy(on){
+ fwBusy=on;
+ ['upBtn','onlBtn','onlBuild','onlCheck'].forEach(function(id){$(id).disabled=on});
+}
 function sendFirmware(file,name,done){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
+ x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
+ x.ontimeout=function(){done();$('upMsg').textContent='Upload timed out'};
  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';$('upMsg').textContent='Uploading '+p+'%'}};
  x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
  x.onerror=function(){done();$('upMsg').textContent='Upload error'};
@@ -1040,15 +1050,35 @@ function sendFirmware(file,name,done){
 var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/';
 var fwStatus=null;    // version and build of this panel, from its status
 var onlineFile=null;  // the file offered by "Install"
+var FW_MAX=1044464;        // largest firmware the panel's flash layout (4 MB, 1 MB storage) takes
+var FW_LIST_MS=20000;      // time limits: reading latest.json,
+var FW_DOWNLOAD_MS=120000; // downloading a firmware file,
+var FW_UPLOAD_MS=240000;   // and sending it to the panel
 
-// -1, 0 or 1 when version a ("0.4.1") is older than, the same as, or newer than b.
+// True for a version of exactly three numbers ("0.4.2"), each 1 to 3
+// digits, not starting with 0 (except 0 itself). The panel uses the same
+// rule (MiniUpdateCheck.h, plainVersion).
+function plainVersion(s){
+ return typeof s==='string'&&/^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/.test(s);
+}
+// -1, 0 or 1 when version a ("0.4.1") is older than, the same as, or newer
+// than b. Both must pass plainVersion().
 function versionOrder(a,b){
- var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);
- for(var i=0;i<Math.max(x.length,y.length);i++){
-  var d=(x[i]||0)-(y[i]||0);
-  if(d)return d>0?1:-1;
- }
+ var x=a.split('.').map(Number),y=b.split('.').map(Number);
+ for(var i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;
  return 0;
+}
+// fetch() that gives up after `ms` milliseconds.
+function fetchWithin(url,ms){
+ var stop=new AbortController(),timer=setTimeout(function(){stop.abort()},ms);
+ return fetch(url,{cache:'no-store',signal:stop.signal}).finally(function(){clearTimeout(timer)});
+}
+// True for a usable entry of latest.json: the expected file name, a
+// SHA-256 and a size the panel can take.
+function goodFile(f,version){
+ return !!f&&/^[0-9a-f]{64}$/.test(f.sha256)&&Number.isSafeInteger(f.size)&&
+  f.size>0&&f.size<=FW_MAX&&typeof f.name==='string'&&
+  f.name.indexOf('usp-mini-'+version)===0&&/^[\w.-]+\.bin$/.test(f.name);
 }
 // What each build has, as shown in the "Build" list.
 var BUILD_NAMES={
@@ -1058,19 +1088,26 @@ var BUILD_NAMES={
  'esp8266-full':'Full: everything (needs the most memory)'};
 var onlineList=null;  // latest.json as read from GitHub
 
-// Reads latest.json and fills the "Build" list with the builds it has,
-// this panel's own build picked first. A file listed under two build names
-// (a former build pointing to the one that replaced it) is shown once.
+// Reads latest.json and fills the "Build" list with the known builds it
+// has, this panel's own build picked first. A file listed under two build
+// names (a former build pointing to the one that replaced it) is shown once.
+// Only the answer of the latest check is used.
+var onlineCheck=0;
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
+ if(fwBusy)return;
+ var check=++onlineCheck;
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
  $('onlMsg').textContent='Checking GitHub…';
- fetch(FW_BASE+'latest.json',{cache:'no-store'}).then(function(r){
+ fetchWithin(FW_BASE+'latest.json',FW_LIST_MS).then(function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
+  if(check!==onlineCheck)return;
+  if(!m||!plainVersion(m.version)){
+   $('onlMsg').textContent='The list on GitHub is not valid';return}
   var own=fwStatus.variant,seen={};
-  var names=Object.keys(m.files||{}).filter(function(v){var f=m.files[v];
-   return f&&/^[0-9a-f]{64}$/.test(f.sha256)&&/^[\w.-]+\.bin$/.test(f.name)})
+  var names=Object.keys(m.files||{}).filter(function(v){
+   return BUILD_NAMES.hasOwnProperty(v)&&goodFile(m.files[v],m.version)})
    .sort(function(a,b){return (b===own)-(a===own)})
    .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}
@@ -1080,16 +1117,19 @@ function checkOnline(){
   $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();
- }).catch(function(){$('onlMsg').textContent='Could not read GitHub'});
+ }).catch(function(){if(check===onlineCheck)$('onlMsg').textContent='Could not read GitHub'});
 }
-// Offers the build picked in the list. The panel's own build is offered
-// only when GitHub has the same or a newer version; another build always.
+// Offers the build picked in the list, when GitHub has the same or a newer
+// version than the panel. An older version is never offered, for any build:
+// going back is done on purpose, with a file ("Or upload a file").
 function showOnline(){
  var m=onlineList,v=$('onlBuild').value,f=m&&m.files[v];
  if(!f)return;
- var own=v===fwStatus.variant,order=versionOrder(m.version,fwStatus.version);
+ // A panel version that is not plain (a test build) counts as older.
+ var own=v===fwStatus.variant;
+ var order=plainVersion(fwStatus.version)?versionOrder(m.version,fwStatus.version):1;
  onlineFile=null;$('onlBtn').hidden=true;
- if(own&&order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
+ if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
  onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
  $('onlMsg').textContent=(!own?'Another build, version ':order>0?'New version: ':'This version is installed: ')+m.version;
  $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
@@ -1098,10 +1138,10 @@ function showOnline(){
 // Downloads the offered file, checks its size and SHA-256, then uploads it.
 function installOnline(){
  var f=onlineFile;
- if(!f||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
- var done=function(){$('onlBtn').disabled=false};
- $('onlBtn').disabled=true;$('onlMsg').textContent='Downloading from GitHub…';
- fetch(f.url,{cache:'no-store'}).then(function(r){
+ if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
+ var done=function(){setFwBusy(false)};
+ setFwBusy(true);$('onlMsg').textContent='Downloading from GitHub…';
+ fetchWithin(f.url,FW_DOWNLOAD_MS).then(function(r){
   if(!r.ok)throw Error('Download failed');return r.arrayBuffer();
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
@@ -1302,6 +1342,8 @@ var I18N=[
  ['Checking GitHub…','Перевіряю GitHub…','Проверяю GitHub…'],
  ['No update for this build on GitHub','На GitHub немає оновлення для цієї збірки','На GitHub нет обновления для этой сборки'],
  ['Could not read GitHub','Не вдалося прочитати GitHub','Не удалось прочитать GitHub'],
+ ['The list on GitHub is not valid','Список на GitHub некоректний','Список на GitHub некорректен'],
+ ['Upload timed out','Час завантаження вичерпано','Время загрузки истекло'],
  ['Download the firmware from GitHub and install it? The panel restarts.','Завантажити прошивку з GitHub і встановити? Панель перезапуститься.','Скачать прошивку с GitHub и установить? Панель перезапустится.'],
  ['Downloading from GitHub…','Завантажую з GitHub…','Скачиваю с GitHub…'],
  ['Checksum OK','Контрольна сума збігається','Контрольная сумма совпадает'],

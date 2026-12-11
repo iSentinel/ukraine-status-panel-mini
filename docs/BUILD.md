@@ -118,6 +118,12 @@ g++ -std=c++17 -Wall -Wextra -I src tests/test_image_check.cpp -o /tmp/test_imag
 /tmp/test_image_check dist/usp-mini-<version>.bin
 ```
 
+The other tests in `tests/` run the same way; each file says at its top
+how to build it. `test_update_check.cpp` (version rules of the update
+check) also needs the one-file `ArduinoJson.h` 7.4.3 from the
+[ArduinoJson releases](https://github.com/bblanchon/ArduinoJson/releases):
+add `-I <its folder>`.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).

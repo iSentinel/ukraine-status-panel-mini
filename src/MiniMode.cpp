@@ -39,12 +39,17 @@ struct AlarmPalette { uint16_t bg,card,fg; };
 // NEPTUN has not placed in any region yet count as ours during their first
 // minute: the screen is red (or purple) until NEPTUN says where they are.
 // With no known kind the colour follows the NEPTUN level: its yellow level
-// is yellow, its red level red.
+// is yellow, its red level red. A yellow level whose data has just become
+// old (the region left the NEPTUN list, or NEPTUN is out of reach) stays
+// yellow, so the end of a yellow alert is not shown in red.
 uint8_t colourBits(uint8_t bits) {
+  using uspmini::RegionalDisplay;
   if(!miniClient.regionalMode())return bits;
   const uint8_t seen=miniClient.colourTargets()|miniClient.unplacedThreats();
   if(seen)return seen;
-  const bool yellow=miniClient.regionalDisplay()==uspmini::RegionalDisplay::ReportedWarning;
+  const RegionalDisplay level=miniClient.regionalDisplay();
+  const bool yellow=level==RegionalDisplay::ReportedWarning||
+                    level==RegionalDisplay::StaleWarning;
   return yellow?uspmini::Drone:uspmini::Other;
 }
 AlarmPalette alarmPalette(uint8_t bits) {
@@ -482,16 +487,21 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
 }
 // Panel address, small, in the top left corner. When GitHub has a newer
 // firmware of this build (`update`, such as "0.4.2"), an up arrow and that
-// version follow the address: "IP: 192.168.1.50 ↑0.4.2".
+// version follow the address: "IP: 192.168.1.50 ↑0.4.2". When a long
+// address and a long version do not fit before the status dots, only the
+// arrow is shown (the version is in the web page).
 void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
   using namespace uspmini;
+  constexpr int kCharWidth=6;   // built-in font, size 1
   char line[20];formatPanelIP(ip,line);
   gfxDev()->fillRect(kScreenEdge,kPanelIPClearY,kPanelIPClearWidth-kScreenEdge,kPanelIPClearHeight,bg);
   textAt(line,kPanelIPX,kPanelIPY,1,muted(),bg);
   if(!update[0])return;
   char mark[kUpdateVersionMax+1];
   snprintf(mark,sizeof(mark),"\x18%s",update);   // character 0x18 is an up arrow
-  textAt(mark,kPanelIPX+6*int(strlen(line)+1),kPanelIPY,1,accent(),bg);
+  const int x=kPanelIPX+kCharWidth*int(strlen(line)+1);
+  if(x+kCharWidth*int(strlen(mark))>kPanelIPClearWidth)mark[1]=0;   // the arrow alone
+  textAt(mark,x,kPanelIPY,1,accent(),bg);
 }
 void drawForecast(const uspmini::Weather& w) {
   auto* d=gfxDev();
