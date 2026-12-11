@@ -16,8 +16,8 @@ struct WifiCred {
   String pass;
 };
 
-// miniCalmFrame value for "no frame when there is no alert".
-constexpr uint32_t kNoCalmFrame = 0xFFFFFFFF;
+// miniBackground value for "the usual dark background".
+constexpr uint32_t kDefaultBackground = 0xFFFFFFFF;
 
 // ---- Clock / night mode slice (device-wide) --------------------------------
 struct ClockSettings {
@@ -49,9 +49,9 @@ struct ClockSettings {
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
-  // With miniAlertFrame: frame colour when there is no alert, 0xRRGGBB, or
-  // kNoCalmFrame (no frame). JSON: "#rrggbb" or "".
-  uint32_t miniCalmFrame;
+  // Screen background when there is no alert, 0xRRGGBB, or
+  // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
+  uint32_t miniBackground;
   uint8_t miniForecastDays;
   char miniPowerOperator[41],miniPowerGroup[13];
   static bool validPowerLocation(JsonObjectConst loc);

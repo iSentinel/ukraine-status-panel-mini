@@ -66,7 +66,7 @@ bool ClockSettings::setDefaults() {
   miniDateFormat = 2;
   miniAlertDuration = true;
   miniAlertFrame = false;
-  miniCalmFrame = kNoCalmFrame;
+  miniBackground = kDefaultBackground;
   miniForecastDays = 0;
   nightEnabled  = DEFAULT_NIGHT_ENABLED;
   nightStartMin = DEFAULT_NIGHT_START_MIN;
@@ -108,9 +108,10 @@ void ClockSettings::toJson(JsonObject o) const {
   o["miniDateFormat"] = miniDateFormat;
   o["miniAlertDuration"] = miniAlertDuration;
   o["miniAlertFrame"] = miniAlertFrame;
-  char calm[12] = "";   // "#rrggbb"; room so the compiler sees no cut
-  if (miniCalmFrame != kNoCalmFrame) snprintf(calm, sizeof(calm), "#%06x", unsigned(miniCalmFrame));
-  o["miniCalmFrame"] = calm;
+  char background[12] = "";   // "#rrggbb"; room so the compiler sees no cut
+  if (miniBackground != kDefaultBackground)
+    snprintf(background, sizeof(background), "#%06x", unsigned(miniBackground));
+  o["miniBackground"] = background;
   o["miniForecastDays"] = miniForecastDays;
   auto power=o["miniPower"].to<JsonObject>();
   power["operator"]=miniPowerOperator;
@@ -173,12 +174,12 @@ static void copyText(char (&out)[N], JsonVariantConst v) {
   memcpy(out, text.c_str(), text.size() + 1);
 }
 
-// The calm frame colour from JSON: "" means no frame, "#rrggbb" a colour.
-// Anything else (or no value) keeps `out` as it is.
-static void calmFrameFromJson(JsonVariantConst v, uint32_t& out) {
+// The background colour from JSON: "" means the usual dark background,
+// "#rrggbb" a colour. Anything else (or no value) keeps `out` as it is.
+static void backgroundFromJson(JsonVariantConst v, uint32_t& out) {
   if (!v.is<const char*>()) return;
   const char* text = v.as<const char*>();
-  if (!text[0]) { out = kNoCalmFrame; return; }
+  if (!text[0]) { out = kDefaultBackground; return; }
   if (text[0] != '#' || strlen(text) != 7) return;
   for (int i = 1; i < 7; i++) if (!isxdigit((unsigned char)text[i])) return;
   out = strtoul(text + 1, nullptr, 16);
@@ -270,7 +271,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     miniDateFormat=o["miniDateFormat"].as<int>();
   if(o["miniAlertDuration"].is<bool>())miniAlertDuration=o["miniAlertDuration"].as<bool>();
   if(o["miniAlertFrame"].is<bool>())miniAlertFrame=o["miniAlertFrame"].as<bool>();
-  calmFrameFromJson(o["miniCalmFrame"], miniCalmFrame);
+  backgroundFromJson(o["miniBackground"], miniBackground);
   if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
     miniForecastDays=o["miniForecastDays"].as<int>();
   if (o["miniAlertRegion"].is<int>()) {
