@@ -19,7 +19,7 @@ panel's "Check for updates" button.
    Russian and English.
 
    That sign-in window often cannot choose files: the **Choose file**
-   button does nothing (seen on Android and iPhone). Then open
+   button may do nothing, on Android and on iPhone. Then open
    `http://192.168.4.1` in Chrome or Safari while staying on
    **USP-mini-Loader**. On Android, first choose "Use this network as is"
    in the window's menu (⋮); on iPhone, press "Cancel" and then "Use
