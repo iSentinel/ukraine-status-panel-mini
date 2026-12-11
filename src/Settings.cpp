@@ -66,6 +66,7 @@ bool ClockSettings::setDefaults() {
   miniDateFormat = 2;
   miniAlertDuration = true;
   miniAlertFrame = false;
+  miniCalmFrame = kNoCalmFrame;
   miniForecastDays = 0;
   nightEnabled  = DEFAULT_NIGHT_ENABLED;
   nightStartMin = DEFAULT_NIGHT_START_MIN;
@@ -107,6 +108,9 @@ void ClockSettings::toJson(JsonObject o) const {
   o["miniDateFormat"] = miniDateFormat;
   o["miniAlertDuration"] = miniAlertDuration;
   o["miniAlertFrame"] = miniAlertFrame;
+  char calm[8] = "";
+  if (miniCalmFrame != kNoCalmFrame) snprintf(calm, sizeof(calm), "#%06x", unsigned(miniCalmFrame));
+  o["miniCalmFrame"] = calm;
   o["miniForecastDays"] = miniForecastDays;
   auto power=o["miniPower"].to<JsonObject>();
   power["operator"]=miniPowerOperator;
@@ -170,6 +174,17 @@ static void copyText(char (&out)[N], JsonVariantConst v) {
 }
 
 // Printable ASCII only: POSIX time zone rules and IANA names.
+// The calm frame colour from JSON: "" means no frame, "#rrggbb" a colour.
+// Anything else (or no value) keeps `out` as it is.
+static void calmFrameFromJson(JsonVariantConst v, uint32_t& out) {
+  if (!v.is<const char*>()) return;
+  const char* text = v.as<const char*>();
+  if (!text[0]) { out = kNoCalmFrame; return; }
+  if (text[0] != '#' || strlen(text) != 7) return;
+  for (int i = 1; i < 7; i++) if (!isxdigit((unsigned char)text[i])) return;
+  out = strtoul(text + 1, nullptr, 16);
+}
+
 static bool printableAscii(const char* text, size_t size) {
   if (strlen(text) != size) return false;
   for (size_t i = 0; i < size; i++)
@@ -255,6 +270,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     miniDateFormat=o["miniDateFormat"].as<int>();
   if(o["miniAlertDuration"].is<bool>())miniAlertDuration=o["miniAlertDuration"].as<bool>();
   if(o["miniAlertFrame"].is<bool>())miniAlertFrame=o["miniAlertFrame"].as<bool>();
+  calmFrameFromJson(o["miniCalmFrame"], miniCalmFrame);
   if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
     miniForecastDays=o["miniForecastDays"].as<int>();
   if (o["miniAlertRegion"].is<int>()) {

@@ -33,6 +33,13 @@ uint16_t tile() { return gfxTint(0x1925); }
 uint16_t accent() { return gfxTint(0x4DFF); }
 uint16_t muted() { return gfxTint(0x9D36); }
 struct AlarmPalette { uint16_t bg,card,fg; };
+// Frame colour when there is no alert (with "alert colour as a frame"):
+// the owner's calm colour, or 0 (no frame) when none is chosen.
+uint16_t calmFrame(const ClockSettings& c) {
+  if(c.miniCalmFrame==kNoCalmFrame)return 0;
+  const uint32_t rgb=c.miniCalmFrame;   // 0xRRGGBB to the screen's 5-6-5 bits
+  return gfxTint(uint16_t(((rgb>>8)&0xF800)|((rgb>>5)&0x07E0)|((rgb>>3)&0x001F)));
+}
 // Bits that choose the alert colour. Kyiv: the causes of the alert. A
 // regional (NEPTUN) alert of either level: the kinds of targets in the
 // region (yellow drones, red missiles, purple ballistic). Missiles that
@@ -1078,8 +1085,12 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   v.bg=v.alarm&&!frame?alarmPalette(v.threats).bg:base();
   // The frame has the card colour of the alert: yellow for drones, purple
-  // for ballistic missiles, red for everything else.
-  v.frame=!frame?0:alarmPalette(v.threats).card;
+  // for ballistic missiles, red for everything else. With no alert it has
+  // the owner's calm colour, if one is chosen.
+  // The calm frame only when the alert state is known to be clear (or
+  // alerts are off), never while it is unknown.
+  const bool calm=v.alert==Alert::Clear&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
+  v.frame=frame?alarmPalette(v.threats).card:calm?calmFrame(settings.clock):0;
   return v;
 }
 
