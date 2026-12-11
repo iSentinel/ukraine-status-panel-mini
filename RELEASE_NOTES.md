@@ -35,6 +35,9 @@
   alert screen (yellow for drones, red for the rest, as before).
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
+- **"Inverted backlight" takes effect at once.** Before, the checkbox
+  changed nothing until the brightness level changed or the panel
+  restarted, so it looked as if it did not work.
 - **Your own background colour.** Screens tab -> "Background": tick "Own
   background colour" and pick a colour. It is the background of every
   screen; texts, icons and cards keep their own colours. A bright colour is

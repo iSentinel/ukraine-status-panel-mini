@@ -63,12 +63,13 @@ static uint8_t appEffectiveBrightness() {
 
 int appBacklightSteps() { return g_lastBr; }   // last level written, 0..255 (-1: none yet)
 
+// The pin changes only when its output differs (backlightSet() in Gfx.cpp
+// compares the whole plan), so a new level and a new "inverted backlight"
+// setting both take effect at once.
 void appApplyBrightness() {
-  uint8_t t = appEffectiveBrightness();
-  if ((int)t != g_lastBr) {
-    g_lastBr = t;
-    gfxSetBrightnessSteps(t, g_settings.backlightInverted);
-  }
+  const uint8_t t = appEffectiveBrightness();
+  g_lastBr = t;
+  gfxSetBrightnessSteps(t, g_settings.backlightInverted);
 }
 
 // Exposed to the web portal (/api/status) so the last reset reason is visible.
