@@ -50,9 +50,8 @@
 | Файл | Тривоги | Тип загрози в областях | Графік відключень | Shelly |
 |---|:-:|:-:|:-:|:-:|
 | `usp-mini-<версія>.bin` | ✅ | ✅ | ✅ | — |
-| `usp-mini-<версія>-shelly.bin` | ✅ | — | ✅ | ✅ |
+| `usp-mini-<версія>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<версія>-nopower.bin` | ✅ | ✅ | — | — |
-| `usp-mini-<версія>-full.bin` | ✅ | ✅ | ✅ | ✅ |
 
 Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.4.0](firmware/0.4.0/).
 Пам'яті в кубику мало, тому тип загрози в областях і екран Shelly в одну

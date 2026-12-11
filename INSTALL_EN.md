@@ -22,10 +22,9 @@ repository folder [firmware/0.4.0](firmware/0.4.0/) (open a file and press **Dow
 | File | What it is |
 |---|---|
 | `smalltv-mod-loader-v3.17.0.bin` | The loader, step 1. Unchanged file from the [smalltv-mod v3.17.0 release](https://github.com/giovi321/smalltv-mod/releases/tag/v3.17.0) (WTFPL license). |
-| `usp-mini-<version>-shelly.bin` | Full firmware: alerts, weather, power outage schedule and the Shelly voltage screen. |
+| `usp-mini-<version>-shelly.bin` | Full firmware: alerts with target kinds, weather, power outage schedule and the Shelly voltage screen. |
 | `usp-mini-<version>.bin` | Without Shelly. During an alert in a region it shows what is flying (drones, missiles and so on). |
 | `usp-mini-<version>-nopower.bin` | Alerts and weather, without the power schedule and without Shelly. |
-| `usp-mini-<version>-full.bin` | Everything: alert target kinds, power schedule and Shelly. Uses the most memory. |
 | `SHA256SUMS` | Checksums of all files. |
 
 Step 2 needs **one** of the three panel firmwares. You can switch to

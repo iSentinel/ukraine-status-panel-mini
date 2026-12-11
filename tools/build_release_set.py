@@ -4,9 +4,8 @@
 The release set (always built together):
     usp-mini-<version>.bin          main build: no Shelly, with alert target
                                     kinds, weather and the power schedule
-    usp-mini-<version>-shelly.bin   with the Shelly voltage screen
+    usp-mini-<version>-shelly.bin   everything, with the Shelly voltage screen
     usp-mini-<version>-nopower.bin  alerts and weather, no power schedule
-    usp-mini-<version>-full.bin     everything: Shelly and alert target kinds
     smalltv-mod-loader-v3.17.0.bin  the loader for the first install
                                     (only with --loader)
 
@@ -43,7 +42,11 @@ IMAGES = {
     "usp_mini_release_noshelly": ("", "esp8266-noshelly"),
     "usp_mini_release": ("-shelly", "esp8266"),
     "usp_mini_release_nopower": ("-nopower", "esp8266-nopower"),
-    "usp_mini_release_full": ("-full", "esp8266-full"),
+}
+# Builds that are no longer made -> the build that replaces them. Panels
+# running them are offered the replacing file in latest.json.
+FORMER_BUILDS = {
+    "esp8266-full": "esp8266",   # 0.4.2 full build: now the Shelly build
 }
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
@@ -143,6 +146,8 @@ def write_latest(version, images, out):
     files = {variant: {"name": path.name, "size": path.stat().st_size,
                        "sha256": sha256_of(path)}
              for variant, path in images.items()}
+    for former, current in FORMER_BUILDS.items():
+        files[former] = files[current]
     text = json.dumps({"version": version, "files": files}, indent=2)
     (out / "latest.json").write_text(text + "\n", encoding="utf-8")
     logger.info("latest.json written for {} builds", len(files))

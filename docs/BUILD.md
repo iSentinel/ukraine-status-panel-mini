@@ -98,9 +98,8 @@ one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
 | File | What it is |
 |---|---|
 | `usp-mini-<version>.bin` | main build: alerts with target kinds, weather, power schedule (no Shelly) |
-| `usp-mini-<version>-shelly.bin` | with the Shelly voltage screen |
+| `usp-mini-<version>-shelly.bin` | everything, with the Shelly voltage screen (most memory) |
 | `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
-| `usp-mini-<version>-full.bin` | everything: Shelly and the alert target kinds (most memory) |
 | `smalltv-mod-loader-v3.17.0.bin` | the loader for the first install from the factory firmware (with `--loader`) |
 
 The loader is the unchanged file from the

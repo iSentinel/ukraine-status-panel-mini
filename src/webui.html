@@ -992,13 +992,14 @@ function versionOrder(a,b){
 // What each build has, as shown in the "Build" list.
 var BUILD_NAMES={
  'esp8266-noshelly':'Main: alerts, target kinds, power schedule',
- 'esp8266':'With Shelly: alerts, power schedule, voltage',
+ 'esp8266':'With Shelly: alerts, target kinds, power schedule, voltage',
  'esp8266-nopower':'Alerts only, without the power schedule',
  'esp8266-full':'Full: everything (needs the most memory)'};
 var onlineList=null;  // latest.json as read from GitHub
 
 // Reads latest.json and fills the "Build" list with the builds it has,
-// this panel's own build picked first.
+// this panel's own build picked first. A file listed under two build names
+// (a former build pointing to the one that replaced it) is shown once.
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
@@ -1006,13 +1007,16 @@ function checkOnline(){
  fetch(FW_BASE+'latest.json',{cache:'no-store'}).then(function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
+  var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){var f=m.files[v];
-   return f&&/^[0-9a-f]{64}$/.test(f.sha256)&&/^[\w.-]+\.bin$/.test(f.name)});
+   return f&&/^[0-9a-f]{64}$/.test(f.sha256)&&/^[\w.-]+\.bin$/.test(f.name)})
+   .sort(function(a,b){return (b===own)-(a===own)})
+   .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}
   onlineList=m;
   $('onlBuild').innerHTML=names.map(function(v){
    return '<option value="'+esc(v)+'">'+esc(BUILD_NAMES[v]||v)+'</option>'}).join('');
-  $('onlBuild').value=names.indexOf(fwStatus.variant)>=0?fwStatus.variant:names[0];
+  $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();
  }).catch(function(){$('onlMsg').textContent='Could not read GitHub'});
@@ -1254,7 +1258,7 @@ var I18N=[
  ['Install','Встановити','Установить'],['Install this build','Встановити цю збірку','Установить эту сборку'],
  ['Build','Збірка','Сборка'],
  ['Main: alerts, target kinds, power schedule','Основна: тривоги, типи цілей, графік відключень','Основная: тревоги, типы целей, график отключений'],
- ['With Shelly: alerts, power schedule, voltage','З Shelly: тривоги, графік відключень, напруга','С Shelly: тревоги, график отключений, напряжение'],
+ ['With Shelly: alerts, target kinds, power schedule, voltage','З Shelly: тривоги, типи цілей, графік відключень, напруга','С Shelly: тревоги, типы целей, график отключений, напряжение'],
  ['Alerts only, without the power schedule','Лише тривоги, без графіка відключень','Только тревоги, без графика отключений'],
  ['Full: everything (needs the most memory)','Повна: усе разом (потребує найбільше пам’яті)','Полная: всё вместе (нужно больше всего памяти)'],['Install again','Встановити ще раз','Установить ещё раз'],
  ['Or upload a file','Або завантажте файл','Или загрузите файл'],

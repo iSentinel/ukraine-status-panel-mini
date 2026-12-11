@@ -1,4 +1,12 @@
-# Ukraine Status Panel Mini 0.4.2
+# Ukraine Status Panel Mini 0.4.3
+
+## Changes in 0.4.3
+
+- **The Shelly build shows the target kinds too.** `-shelly` now reads the
+  NEPTUN target list during regional alerts, like the other builds. The
+  separate full build of 0.4.2 is gone: it was the same thing. Panels
+  running the 0.4.2 full build are offered the `-shelly` file as their
+  update (latest.json lists it under both names).
 
 ## Changes in 0.4.2
 

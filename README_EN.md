@@ -51,9 +51,8 @@ The bottom line of every screen shows the alert state for your city or region.
 | File | Alerts | Threat type in regions | Power schedule | Shelly |
 |---|:-:|:-:|:-:|:-:|
 | `usp-mini-<version>.bin` | ✅ | ✅ | ✅ | — |
-| `usp-mini-<version>-shelly.bin` | ✅ | — | ✅ | ✅ |
+| `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
-| `usp-mini-<version>-full.bin` | ✅ | ✅ | ✅ | ✅ |
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.4.0](firmware/0.4.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
