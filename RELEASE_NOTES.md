@@ -6,6 +6,12 @@
   "Check for updates" now shows a "Build" list with every build on GitHub.
   The panel's own build is picked first; another build can be installed
   the same way (no loader needed, settings are kept).
+- **The panel looks for updates itself.** About every 12 hours (first 10
+  minutes after start, never during an alert) it reads
+  `firmware/latest.json` from GitHub. When it lists a newer version of the
+  panel's own build (the same set of features), the clock screen shows
+  "↑0.4.x" after the IP address and the web page shows the new version.
+  The update is installed only with the button in the web page.
 - **Full build** `pio run -e usp_mini_release_full` (variant
   `esp8266-full`): Shelly voltage screen and the kinds of targets in the
   region together. It needs the most memory.

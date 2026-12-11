@@ -209,7 +209,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
                std::unique_ptr<char[]>* body,size_t& size,const char*& error,int& status,
                bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
                RegionalFrame* regional=nullptr,uint16_t selected=31,bool power=false,
-               PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr) {
+               PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
+               uint32_t maxAgeSec=15) {
   status=0;
   recordTooLarge=false;
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
@@ -253,7 +254,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
   const String age=http.header("Age");
   size_t limit=regional?kRegionalMax:summary?kSummaryMax:kBodyMax;
   if(targets)limit=kTargetsMaxBytes;
-  if ((http.hasHeader("Age") && !ageAcceptable(age.c_str(),15)) ||
+  // A cached answer older than maxAgeSec seconds is refused.
+  if ((http.hasHeader("Age") && !ageAcceptable(age.c_str(),maxAgeSec)) ||
       http.getSize()>int(limit)) {
     error="stale or oversized"; return false;
   }
@@ -358,8 +360,11 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
 #endif  // USP_MINI_SHELLY
 
 // TLS objects are destroyed before allocating the JSON parser's storage.
+// `shortDeadline` gives the request the short time limits of a power
+// schedule request, so it fits in the same gap between alert checks.
 bool fetch(const char* url,const char* trust,uint16_t rx,JsonDocument& result,
-           const char*& error,int& status,bool& recordTooLarge, FetchDiag& diag, SessionCache& session) {
+           const char*& error,int& status,bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
+           bool shortDeadline=false,uint32_t maxAgeSec=15) {
   status=0;
   recordTooLarge=false;
   diag=FetchDiag{};
@@ -367,7 +372,8 @@ bool fetch(const char* url,const char* trust,uint16_t rx,JsonDocument& result,
   const uint32_t start=millis();
   std::unique_ptr<char[]> body;
   size_t size=0;
-  const bool ok=fetchBody(url,trust,rx,&body,size,error,status,recordTooLarge,diag,session);
+  const bool ok=fetchBody(url,trust,rx,&body,size,error,status,recordTooLarge,diag,session,
+                          nullptr,31,shortDeadline,nullptr,nullptr,maxAgeSec);
   diag.elapsedMs=millis()-start;
   if (!ok) { session.clear(); return false; }
   if (deserializeJson(result,body.get(),size)) {
@@ -616,6 +622,37 @@ void MiniClient::servicePower(uint32_t now) {
   networkDone_=millis();networkTried_=true;
 }
 
+// True when it is time to look for a newer firmware: on its schedule, with
+// no alert on, and with as much free memory as a power schedule request.
+bool MiniClient::updateDue(uint32_t now) const {
+  if(uint32_t(now-updateAt_)<updateDelay_||!clockTrusted())return false;
+  const Alert current=alert();
+  if(current==Alert::Active||current==Alert::StaleActive)return false;
+  return ESP.getFreeHeap()>=kPowerHeapGate&&ESP.getMaxFreeBlockSize()>=8192;
+}
+// Read the release list once (MiniUpdateCheck.h). A failed check keeps the
+// version found before and is tried again in an hour.
+void MiniClient::serviceUpdate() {
+  JsonDocument doc;
+  SessionCache session;   // one request in 12 hours: no saved session
+  FetchDiag diag;
+  int status=0;
+  bool tooLarge=false;
+  char found[kUpdateVersionMax];
+  if(fetch(kUpdateUrl,kWeatherRoots,kUpdateRx,doc,updateError_,status,tooLarge,
+           diag,session,true,kUpdateMaxAgeSec)) {
+    if(!newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
+      updateError_="invalid update list";
+    else if(strcmp(found,updateVersion_)) {
+      strlcpy(updateVersion_,found,sizeof(updateVersion_));
+      ++updateRevision_;
+    }
+  }
+  updateAt_=networkDone_=millis();
+  networkTried_=true;
+  updateDelay_=updateError_[0]?kUpdateRetryMs:kUpdatePollMs;
+}
+
 #if USP_MINI_SHELLY
 // True when a Shelly request, even a hung one, ends before the next alert
 // check is due.
@@ -753,7 +790,9 @@ void MiniClient::service() {
   // only when it fits before the next alert (and weather) check.
   const bool alertClear=!alertsEnabled_||powerWindow(now,alertAt_,alertDelay_);
   const bool weatherClear=!weatherEnabled_||powerWindow(now,weatherAt_,weatherDelay_);
-  if(alertClear&&weatherClear)
-    servicePower(now);
+  if(!alertClear||!weatherClear)return;
+  // The firmware check is rare (every 12 hours) and comes last but one.
+  if(updateDue(now)){serviceUpdate();return;}
+  servicePower(now);
 }
 }

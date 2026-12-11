@@ -37,6 +37,7 @@ class MiniMode {
   uspmini::AlertDuration duration_;
   uint32_t lastDuration_=UINT32_MAX;
   uint32_t lastPanelIP_=0;
+  uint32_t lastUpdateRevision_=0;   // miniClient.updateRevision() last drawn
   uint8_t lastTimeFormat_=255,lastDateFormat_=255;
   bool lastSecondClock_=false;  // a second clock was set at the last repaint
   bool lastShowDuration_=false;

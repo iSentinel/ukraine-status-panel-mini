@@ -7,6 +7,7 @@
 #include "MiniPowerPoll.h"
 #include "MiniPowerBudget.h"
 #include "MiniShelly.h"
+#include "MiniUpdateCheck.h"
 
 namespace uspmini {
 struct PowerRuntime;
@@ -68,6 +69,11 @@ class MiniClient {
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
 #endif
+  /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
+  const char* updateVersion() const { return updateVersion_; }
+  const char* updateError() const { return updateError_; }
+  /** Grows each time updateVersion() changes, so the screen redraws it. */
+  uint32_t updateRevision() const { return updateRevision_; }
   uint32_t weatherAgeSec() const { return weatherSeen_ ? (millis()-weatherGood_)/1000 : 0; }
  private:
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
@@ -76,6 +82,8 @@ class MiniClient {
   bool shellyFits(uint32_t now) const;
 #endif
   void servicePower(uint32_t now);
+  bool updateDue(uint32_t now) const;
+  void serviceUpdate();
 #if USP_MINI_TARGETS
   void forgetTargets();
   bool targetsDue(uint32_t now);
@@ -106,6 +114,10 @@ class MiniClient {
   uint32_t revision_ = 0;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
+  // Check for a newer firmware (MiniUpdateCheck.h).
+  char updateVersion_[kUpdateVersionMax] = "";
+  const char* updateError_ = "not checked";
+  uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   bool targetsTried_ = false, targetsKnown_ = false;

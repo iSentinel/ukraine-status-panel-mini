@@ -468,12 +468,18 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,muted(),bg)+gap;
   smoothText(kSmoothMid,time,x,kTimeSecondTimeTop,accent(),bg);
 }
-// Panel address, small, in the top left corner.
-void drawPanelIP(uint32_t ip,uint16_t bg) {
+// Panel address, small, in the top left corner. When GitHub has a newer
+// firmware of this build (`update`, such as "0.4.2"), an up arrow and that
+// version follow the address: "IP: 192.168.1.50 ↑0.4.2".
+void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
   using namespace uspmini;
   char line[20];formatPanelIP(ip,line);
   gfxDev()->fillRect(kScreenEdge,kPanelIPClearY,kPanelIPClearWidth-kScreenEdge,kPanelIPClearHeight,bg);
   textAt(line,kPanelIPX,kPanelIPY,1,muted(),bg);
+  if(!update[0])return;
+  char mark[kUpdateVersionMax+1];
+  snprintf(mark,sizeof(mark),"\x18%s",update);   // character 0x18 is an up arrow
+  textAt(mark,kPanelIPX+6*int(strlen(line)+1),kPanelIPY,1,accent(),bg);
 }
 void drawForecast(const uspmini::Weather& w) {
   auto* d=gfxDev();
@@ -1075,8 +1081,11 @@ void MiniMode::drawFull(const View& v) {
 void MiniMode::drawTimeParts(const View& v,bool repaint) {
   const auto& c=*v.clock;
   const auto ip=netIPv4();
-  if(repaint||ip!=lastPanelIP_)drawPanelIP(ip,v.bg);
+  const uint32_t update=miniClient.updateRevision();
+  if(repaint||ip!=lastPanelIP_||update!=lastUpdateRevision_)
+    drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
+  lastUpdateRevision_=update;
   const bool minute=repaint||lastSecond_<0||v.second<0||lastSecond_/60!=v.second/60;
   if(repaint||v.second!=lastSecond_)
     timeFace(v.now,v.valid,v.bg,minute,c.miniTimeFormat,timeLayout(c));
