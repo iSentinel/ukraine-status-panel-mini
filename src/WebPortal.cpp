@@ -21,6 +21,7 @@
 #include "MiniClient.h"
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
+#include "MiniPowerLayout.h"
 #include "MiniMode.h"
 #include "TlsGate.h"
 #include "Net.h"
@@ -379,6 +380,7 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
   smalltv::statusout::member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
   smalltv::statusout::member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
+  smalltv::statusout::member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
   smalltv::statusout::member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   smalltv::statusout::member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
@@ -488,6 +490,15 @@ static bool validMiniPlace(const JsonDocument& doc) {
     const auto days=clock["miniForecastDays"];
     if(!days.is<int>() || !uspmini::validForecastDays(days.as<int>())) {
       server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
+      appInvalidate();
+      return false;
+    }
+  }
+  // Look of the Power screen: 0 bands, 1 list, 2 hour grid (MiniPowerLayout.h).
+  if(!clock["miniPowerLayout"].isUnbound()) {
+    const auto layout=clock["miniPowerLayout"];
+    if(!layout.is<int>() || !uspmini::validPowerLayout(layout.as<int>())) {
+      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
       appInvalidate();
       return false;
     }
