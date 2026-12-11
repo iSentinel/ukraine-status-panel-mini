@@ -84,7 +84,7 @@ Open `http://usp-mini.local/` or the IP address shown on the clock screen.
 | 🖥️ Screens | which screens to show and for how long, time and date format, second clock, forecast days |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
-| ⚡ Power | operator and group of the outage schedule; Shelly address and model |
+| ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
 
 ## 🛟 Rescue mode

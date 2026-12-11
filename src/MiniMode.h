@@ -56,6 +56,7 @@ class MiniMode {
   bool lastWeather_=false;
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;
+  uint8_t lastPowerLayout_=0;   // uspmini::PowerLayout last drawn
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
   uint32_t lastShellyRevision_=0;

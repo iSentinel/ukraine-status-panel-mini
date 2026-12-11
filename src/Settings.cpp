@@ -7,6 +7,7 @@
 #include "MiniRotation.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniPowerIds.h"
+#include "MiniPowerLayout.h"
 #include "MiniShelly.h"
 #include "AtomicJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
@@ -72,6 +73,7 @@ bool ClockSettings::setDefaults() {
   miniAlertFrame = false;
   miniBackground = kDefaultBackground;
   miniForecastDays = 0;
+  miniPowerLayout = 0;   // the original two-band screen
   nightEnabled  = DEFAULT_NIGHT_ENABLED;
   nightStartMin = DEFAULT_NIGHT_START_MIN;
   nightEndMin   = DEFAULT_NIGHT_END_MIN;
@@ -117,6 +119,7 @@ void ClockSettings::toJson(JsonObject o) const {
     snprintf(background, sizeof(background), "#%06x", unsigned(miniBackground));
   o["miniBackground"] = background;
   o["miniForecastDays"] = miniForecastDays;
+  o["miniPowerLayout"] = miniPowerLayout;
   auto power=o["miniPower"].to<JsonObject>();
   power["operator"]=miniPowerOperator;
   power["group"]=miniPowerGroup;
@@ -278,6 +281,8 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   backgroundFromJson(o["miniBackground"], miniBackground);
   if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
     miniForecastDays=o["miniForecastDays"].as<int>();
+  if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))
+    miniPowerLayout=uint8_t(o["miniPowerLayout"].as<int>());
   if (o["miniAlertRegion"].is<int>()) {
     const int id=o["miniAlertRegion"].as<int>();
     if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id)) && id!=miniAlertRegion) {
