@@ -39,9 +39,22 @@ struct AlarmPalette { uint16_t bg,card,fg; };
 uint8_t colourBits(uint8_t bits) {
   return miniClient.regionalMode()?bits|uspmini::Other:bits;
 }
+// True for a NEPTUN "yellow" report: a warning, not an air alert.
+bool regionalWarning() {
+  using uspmini::RegionalDisplay;
+  if(!miniClient.regionalMode())return false;
+  const auto state=miniClient.regionalDisplay();
+  return state==RegionalDisplay::ReportedWarning || state==RegionalDisplay::StaleWarning;
+}
+// The colour family of an alert. A warning takes the yellow colours (the
+// same as drones); its text "ПОПЕРЕДЖЕННЯ" tells the two apart.
+uspmini::ThreatColor alarmColour(uint8_t bits) {
+  if(regionalWarning())return uspmini::ThreatColor::Drones;
+  return uspmini::threatColor(colourBits(bits));
+}
 AlarmPalette alarmPalette(uint8_t bits) {
   using uspmini::ThreatColor;
-  switch(uspmini::threatColor(colourBits(bits))) {
+  switch(alarmColour(bits)) {
     case ThreatColor::Drones:return {gfxTint(0x6280),gfxTint(0xFE65),gfxTint(0x1080)};
     case ThreatColor::Ballistic:return {gfxTint(0x38AC),gfxTint(0x81D8),C_WHITE};
     default:return {gfxTint(0x7801),C_RED,C_WHITE};
@@ -1023,9 +1036,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   v.bg=v.alarm&&!frame?alarmPalette(v.threats).bg:base();
-  // The frame is yellow for drones and red for everything else.
-  const bool drones=uspmini::threatColor(colourBits(v.threats))==uspmini::ThreatColor::Drones;
-  v.frame=!frame?0:drones?alarmPalette(v.threats).card:C_RED;
+  // The frame is yellow for drones and NEPTUN warnings, red for the rest.
+  const bool yellow=alarmColour(v.threats)==uspmini::ThreatColor::Drones;
+  v.frame=!frame?0:yellow?alarmPalette(v.threats).card:C_RED;
   return v;
 }
 

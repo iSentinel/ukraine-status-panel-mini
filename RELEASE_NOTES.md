@@ -12,6 +12,9 @@
   no districts. Costs about 3 KB of flash and 240 bytes of memory.
   Changing the region through the settings file or the API without a
   district resets the district to "whole region".
+- **A NEPTUN warning is yellow.** A "yellow" report (ПОПЕРЕДЖЕННЯ, a
+  warning, not an air alert) now colours the screen, the card and the frame
+  yellow, like drones; a "red" alert stays red.
 - **NEPTUN fields the panel does not use are skipped** instead of making
   the whole alert list unreadable (for example a future "reasons" field).
 
