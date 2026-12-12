@@ -215,7 +215,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  </section>
 
  <section id="powerSettings" class="tab">
-  <div class="card"><h2>Power / Електрика / Электричество</h2>
+  <div class="card" id="miniPowerCard"><h2>Power / Електрика / Электричество</h2>
    <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
    <label for="miniPowerOperator">Operator / Оператор / Оператор</label>
    <input id="miniPowerOperator" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
@@ -244,6 +244,25 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
    </div>
    <div class="muted" id="miniShellyStatus"></div>
+  </div>
+  <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
+   <small class="hint">Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".</small>
+   <label for="miniSvitlobotMode">Power report / Звіт про світло / Отчёт о свете</label>
+   <select id="miniSvitlobotMode" onchange="svitlobotShown()">
+    <option value="0">Off / Вимкнено / Выключено</option>
+    <option value="1">Panel itself: it pings while it has power / Сама панель: пінгує, поки є живлення / Сама панель: пингует, пока есть питание</option>
+    <option value="2" id="svitloShellyOpt">By Shelly: panel and router on a UPS / За Shelly: панель і роутер на ДБЖ / По Shelly: панель и роутер на ИБП</option>
+   </select>
+   <div id="miniSvitlobotBox">
+    <label for="miniSvitlobotKey">Channel key / Ключ каналу / Ключ канала</label>
+    <input id="miniSvitlobotKey" type="password" maxlength="32" autocomplete="off" placeholder="channel key">
+    <div id="miniSvitlobotOffBox">
+     <label for="miniSvitlobotOffSec">"No power" after, seconds / "Світла немає" через, секунд / "Света нет" через, секунд</label>
+     <input id="miniSvitlobotOffSec" type="number" min="60" max="300" step="10" value="120">
+     <small class="hint">The Shelly must stay silent (or show no voltage) this long. Reserve a fixed IP address for the Shelly in the router: a changed address looks like an outage.</small>
+    </div>
+   </div>
+   <div class="muted" id="miniSvitlobotStatus"></div>
   </div>
  </section>
  <section id="update" class="tab">
@@ -729,7 +748,7 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -792,7 +811,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout'));}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout'));}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -831,6 +850,33 @@ function shellySettings(){
   throw Error(msg);
  }
  return {host:host,type:Number(gv('miniShellyType'))||0,phase:Number(gv('miniShellyPhase'))||0};
+}
+// SvitloBot card: the key and the delay are shown only when they are used.
+function svitlobotShown(){
+ var mode=gv('miniSvitlobotMode');
+ var box=$('miniSvitlobotBox');if(box)box.hidden=mode==='0';
+ var off=$('miniSvitlobotOffBox');if(off)off.hidden=mode!=='2'}
+// Fills the card from the "miniSvitlobot" settings. The panel never sends
+// the key back, only whether one is stored.
+function svitlobotLoad(sb){
+ sv('miniSvitlobotMode',sb.mode||0);sv('miniSvitlobotOffSec',sb.offSec||120);
+ var k=$('miniSvitlobotKey');if(k){k.value='';k.placeholder=sb.keySet?'(unchanged)':'channel key'}
+ svitlobotKeySet=!!sb.keySet;svitlobotShown()}
+var svitlobotKeySet=false;
+// The "miniSvitlobot" object sent to the panel. An empty key keeps the
+// stored one. Throws for a key the panel would refuse, or for a report
+// that cannot work (no key, or Shelly mode without a Shelly address).
+function svitlobotSettings(){
+ var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim();
+ var note=$('miniSvitlobotStatus');if(note)note.textContent='';
+ var msg='';
+ if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
+ else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
+ else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
+ if(msg){if(note)note.textContent=msg;throw Error(msg)}
+ var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300)};
+ if(key)o.key=key;
+ return o;
 }
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');status.textContent='Loading…';
@@ -963,8 +1009,8 @@ function showStatus(s){
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
- featureShown(['miniShellyCard','scrVoltageBox'],s.miniShelly!==undefined);
- featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
+ featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
+ featureShown(['miniPowerCard','scrPowerBox'],s.miniPowerEnabled!==undefined);
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
   kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
@@ -985,6 +1031,7 @@ function showStatus(s){
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
     (s.miniPowerEnabled?kv('Power report',s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
     (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+
@@ -1300,6 +1347,9 @@ var I18N=[
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
+ ['Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".','Повідомляє ваш Telegram-канал Світлобота (svitlobot.in.ua), коли світло зникає і з\'являється. Ключ каналу є в @SvitloUkraineBot, кнопка "Статус розгорнутий".','Сообщает в ваш Telegram-канал Світлобота (svitlobot.in.ua), когда свет пропадает и появляется. Ключ канала есть в @SvitloUkraineBot, кнопка "Статус розгорнутий".'],
+ ['The Shelly must stay silent (or show no voltage) this long. Reserve a fixed IP address for the Shelly in the router: a changed address looks like an outage.','Стільки часу Shelly має мовчати (або показувати, що напруги немає). Закріпіть за Shelly постійну IP-адресу в роутері: змінена адреса виглядає як відключення.','Столько времени Shelly должна молчать (или показывать, что напряжения нет). Закрепите за Shelly постоянный IP-адрес в роутере: изменённый адрес выглядит как отключение.'],
+ ['channel key','ключ каналу','ключ канала'],
  // System tab
  ['Firmware update','Оновлення прошивки','Обновление прошивки'],['Installed:','Встановлено:','Установлено:'],
  ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],

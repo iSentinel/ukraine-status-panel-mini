@@ -1,0 +1,129 @@
+// Tries the SvitloBot rules (src/MiniSvitlobot.h) on a computer.
+//
+// Build and run from the repository folder:
+//   g++ -std=c++17 -Wall -Wextra -I src tests/test_svitlobot.cpp -o /tmp/test_svitlobot
+//   /tmp/test_svitlobot
+//
+// Checks the key and the request addresses, when the Shelly checks mean
+// "no power", and when the panel pings or sends "no power". Every check
+// prints PASS or FAIL; the program ends with 1 when any check failed.
+#include <cstdio>
+#include <cstring>
+#include "MiniSvitlobot.h"
+
+using namespace uspmini;
+
+namespace {
+constexpr uint32_t kOffMs = 120000;   // the default "no power" delay
+
+// Prints one check and gives 1 when it failed.
+int check(const char* name, bool ok) {
+  std::printf("%-46s %s\n", name, ok ? "PASS" : "FAIL");
+  return ok ? 0 : 1;
+}
+
+// Channel keys: allowed characters and length.
+int testKeys() {
+  int failed = 0;
+  failed += check("key: letters, digits, - and _", validSvitlobotKey("aB3-_x9"));
+  failed += check("key: too short", !validSvitlobotKey("abc"));
+  failed += check("key: 32 characters", validSvitlobotKey(
+      "abcdefghijklmnopqrstuvwxyz012345"));
+  failed += check("key: 33 characters", !validSvitlobotKey(
+      "abcdefghijklmnopqrstuvwxyz0123456"));
+  failed += check("key: no & (it would break the address)",
+                  !validSvitlobotKey("abcd&x=1"));
+  failed += check("key: no space", !validSvitlobotKey("abcd efg"));
+  failed += check("key: missing", !validSvitlobotKey(nullptr));
+  return failed;
+}
+
+// Request addresses and the labels of FAQ 44.
+int testUrls() {
+  int failed = 0;
+  char url[200];
+  const bool ping = svitlobotUrl("KEY123", false, 0xabcdef, "SmallTV-Ultra",
+                                 "0.5.1", url, sizeof(url));
+  failed += check("ping address", ping && !strcmp(url,
+      "http://api.svitlobot.in.ua/channelPing?channel_key=KEY123"
+      "&device=e-00abcdef&model=SmallTV-Ultra&app=USP%20Mini%200.5.1"));
+  const bool off = svitlobotUrl("KEY123", true, 1, "SDC2", "0.5.1",
+                                url, sizeof(url));
+  failed += check("no power address", off && !strcmp(url,
+      "http://api.svitlobot.in.ua/channelPingOff?channel_key=KEY123"));
+  failed += check("address too long for the buffer",
+                  !svitlobotUrl("KEY123", true, 1, "SDC2", "0.5.1", url, 40));
+  return failed;
+}
+
+// "No power" needs the delay and 3 failed checks, never before a first good one.
+int testMains() {
+  int failed = 0;
+  MainsWatch w;
+  failed += check("mains: unknown at the start", w.state(0, kOffMs) == Mains::Unknown);
+  w.note(false, 15000);
+  w.note(false, 30000);
+  w.note(false, 200000);
+  failed += check("mains: never off before a good check",
+                  w.state(200000, kOffMs) == Mains::Unknown);
+  w.note(true, 300000);
+  failed += check("mains: on after a good check", w.state(300000, kOffMs) == Mains::On);
+  w.note(false, 315000);
+  w.note(false, 330000);
+  w.note(false, 345000);
+  failed += check("mains: 3 failures, 45 s: still on",
+                  w.state(345000, kOffMs) == Mains::On);
+  failed += check("mains: off after 120 s", w.state(420000, kOffMs) == Mains::Off);
+  MainsWatch slow;   // the panel was busy: only 2 checks in the whole time
+  slow.note(true, 0);
+  slow.note(false, 100000);
+  slow.note(false, 200000);
+  failed += check("mains: 2 failures only: still on",
+                  slow.state(300000, kOffMs) == Mains::On);
+  w.note(true, 500000);
+  failed += check("mains: on again after one good check",
+                  w.state(500000, kOffMs) == Mains::On);
+  w.reset();
+  failed += check("mains: unknown after reset", w.state(500000, kOffMs) == Mains::Unknown);
+  return failed;
+}
+
+// Pings every minute; one "no power" per outage; a ping at once when back.
+int testSender() {
+  int failed = 0;
+  SvitlobotSender s;
+  failed += check("send: nothing while unknown",
+                  s.due(Mains::Unknown, 0) == SvitlobotSend::None);
+  failed += check("send: first ping at once", s.due(Mains::On, 0) == SvitlobotSend::Ping);
+  s.sent(SvitlobotSend::Ping, true, 0);
+  failed += check("send: no ping after 30 s", s.due(Mains::On, 30000) == SvitlobotSend::None);
+  failed += check("send: ping after 60 s", s.due(Mains::On, 60000) == SvitlobotSend::Ping);
+  failed += check("send: no power at once",
+                  s.due(Mains::Off, 10000) == SvitlobotSend::PingOff);
+  s.sent(SvitlobotSend::PingOff, false, 10000);
+  failed += check("send: failed no power waits a minute",
+                  s.due(Mains::Off, 40000) == SvitlobotSend::None);
+  failed += check("send: failed no power is repeated",
+                  s.due(Mains::Off, 70000) == SvitlobotSend::PingOff);
+  s.sent(SvitlobotSend::PingOff, true, 70000);
+  failed += check("send: no power only once",
+                  s.due(Mains::Off, 900000) == SvitlobotSend::None);
+  failed += check("send: ping at once when power is back",
+                  s.due(Mains::On, 75000) == SvitlobotSend::Ping);
+  s.sent(SvitlobotSend::Ping, true, 75000);
+  failed += check("send: next outage gets its own no power",
+                  s.due(Mains::Off, 80000) == SvitlobotSend::PingOff);
+  failed += check("send: millis() wrap", [] {
+    SvitlobotSender w;
+    w.sent(SvitlobotSend::Ping, true, 0xFFFFF000u);
+    return w.due(Mains::On, 0xFFFFF000u + kSvitlobotPingMs) == SvitlobotSend::Ping;
+  }());
+  return failed;
+}
+}  // namespace
+
+int main() {
+  const int failed = testKeys() + testUrls() + testMains() + testSender();
+  std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
+  return failed ? 1 : 0;
+}

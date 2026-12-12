@@ -8,6 +8,7 @@
 #include <ArduinoJson.h>
 #include "config.h"
 #include "MiniRegionalEvidence.h"   // district sizes
+#include "MiniSvitlobot.h"          // SvitloBot key size
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -62,6 +63,13 @@ struct ClockSettings {
   uint8_t miniShellyType;    // uspmini::ShellyType
   uint8_t miniShellyPhase;   // 0..2 = A..C (Pro 3EM only)
   bool shellyFromJson(JsonObjectConst o);
+  // SvitloBot power reports (MiniSvitlobot.h). The key is a secret: like the
+  // passwords it reaches the config file and the settings export, never the
+  // web API (that only says whether a key is stored).
+  uint8_t miniSvitlobotMode;      // uspmini::SvitlobotMode (0 = off)
+  char miniSvitlobotKey[uspmini::kSvitlobotKeySize];  // channel key from @SvitloUkraineBot, "" = none
+  uint16_t miniSvitlobotOffSec;   // seconds without mains before "no power"
+  bool svitlobotFromJson(JsonObjectConst o);
   // Second clock on the clock screen. An empty clock2Posix turns it off.
   char clock2Tz[41];      // IANA name, e.g. "Asia/Shanghai" (only for the web page)
   char clock2Posix[49];   // POSIX TZ rule used to compute the time, e.g. "CST-8"
@@ -75,7 +83,8 @@ struct ClockSettings {
   uint8_t  sunOverlap;    // with night mode: 0 night first, 1 sun first, 2 darker
 
   bool setDefaults();
-  void toJson(JsonObject o) const;
+  // includeSecrets: also write the SvitloBot key (config file, not web API).
+  void toJson(JsonObject o, bool includeSecrets) const;
   bool fromJson(JsonObjectConst o);
 };
 

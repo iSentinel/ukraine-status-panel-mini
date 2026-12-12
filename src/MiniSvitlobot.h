@@ -1,0 +1,236 @@
+#pragma once
+// Power status for the SvitloBot service (https://svitlobot.in.ua).
+//
+// SvitloBot tells the subscribers of a Telegram channel when the power at
+// home goes off and on. A device in the home pings the service about once
+// a minute while there is power:
+//   http://api.svitlobot.in.ua/channelPing?channel_key=KEY
+// When the pings stop, the service reports "no power" by itself after about
+// 4 minutes. A device that keeps working without mains (on a UPS or a power
+// bank) can say it at once, a single time:
+//   http://api.svitlobot.in.ua/channelPingOff?channel_key=KEY
+// and pings again when the power is back (FAQ 20 and 44 on the site).
+//
+// The panel can do this in two ways (SvitlobotMode):
+//  - Panel: the panel itself is the sign of power. It pings while it works
+//    and goes silent with the mains. For a panel without a UPS.
+//  - Shelly: a Shelly meter in the home network is the sign of power. The
+//    panel (and the router) run on a UPS; when the Shelly stops answering,
+//    or reads no voltage, for the chosen time the panel sends "no power".
+//
+// This file holds only the rules (no network code), so they can be tried on
+// a computer: tests/test_svitlobot.cpp.
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+namespace uspmini {
+
+/** How the panel reports to SvitloBot. The numbers are stored in the
+ *  settings file, so they must not change. */
+enum class SvitlobotMode : uint8_t {
+  Off = 0,      // nothing is sent
+  Panel = 1,    // ping while the panel works
+  Shelly = 2,   // ping while the Shelly sees mains, "no power" when it does not
+};
+constexpr uint8_t kSvitlobotModeCount = 3;
+
+/** Room for the channel key, with its end mark. */
+constexpr size_t kSvitlobotKeySize = 33;
+
+/** "No power" is sent after this many seconds without mains (Shelly mode).
+ *  The default is 2 minutes: a Shelly that restarts after its own firmware
+ *  update can be silent for up to a minute. */
+constexpr uint16_t kSvitlobotOffMinSec = 60;
+constexpr uint16_t kSvitlobotOffMaxSec = 300;
+constexpr uint16_t kSvitlobotOffDefaultSec = 120;
+
+/** One ping a minute. The service allows at most 2 pings in 45 seconds per
+ *  channel, so a failed request is also repeated only after a minute. */
+constexpr uint32_t kSvitlobotPingMs = 60000;
+
+/** A Shelly reading below this voltage means "no mains" (the same limit as
+ *  VoltageLevel::None in MiniShelly.h). */
+constexpr float kMainsMinVolts = 50.0f;
+
+/** "No power" also needs this many failed Shelly checks in a row, so one
+ *  long pause of the panel (a slow download) is never taken for an outage. */
+constexpr uint8_t kMainsBadChecks = 3;
+
+/** True for a mode number the settings may hold. */
+inline bool validSvitlobotMode(int mode) {
+  return mode >= 0 && mode < kSvitlobotModeCount;
+}
+
+/** True for an accepted "no power" delay in seconds. */
+inline bool validSvitlobotOffSec(int sec) {
+  return sec >= kSvitlobotOffMinSec && sec <= kSvitlobotOffMaxSec;
+}
+
+/**
+ * True for a channel key the panel can send: 4 to 32 Latin letters, digits,
+ * "-" or "_". These characters need no escaping in an address.
+ */
+inline bool validSvitlobotKey(const char* key) {
+  if (!key) return false;
+  const size_t size = strlen(key);
+  if (size < 4 || size >= kSvitlobotKeySize) return false;
+  for (const char* p = key; *p; ++p) {
+    const bool letter = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z');
+    const bool digit = *p >= '0' && *p <= '9';
+    if (!letter && !digit && *p != '-' && *p != '_') return false;
+  }
+  return true;
+}
+
+/**
+ * The request address.
+ *
+ * A ping carries the labels of FAQ 44, so the channel's detailed status
+ * shows which device pings: "device" is "e-" (ESP) and 8 hex digits of the
+ * chip number, "model" names the board and "app" the firmware ("%20" is a
+ * space). "No power" carries only the key.
+ *
+ * @param key     channel key (validSvitlobotKey())
+ * @param off     true: "no power" (channelPingOff), false: a ping
+ * @param chipId  chip number of the panel
+ * @param model   board name without spaces, for example "SmallTV-Ultra"
+ * @param version firmware version, for example "0.5.1"
+ * @return false when the address does not fit in `out`
+ */
+inline bool svitlobotUrl(const char* key, bool off, uint32_t chipId,
+                         const char* model, const char* version,
+                         char* out, size_t size) {
+  static const char kBase[] = "http://api.svitlobot.in.ua/";
+  int n;
+  if (off) {
+    n = snprintf(out, size, "%schannelPingOff?channel_key=%s", kBase, key);
+  } else {
+    n = snprintf(out, size,
+                 "%schannelPing?channel_key=%s&device=e-%08lx&model=%s"
+                 "&app=USP%%20Mini%%20%s",
+                 kBase, key, (unsigned long)chipId, model, version);
+  }
+  return n > 0 && size_t(n) < size;
+}
+
+/** What the panel believes about the mains. */
+enum class Mains : uint8_t {
+  Unknown,  // not seen yet since the start (or since a settings change)
+  On,
+  Off,
+};
+
+/**
+ * Follows the mains through the Shelly checks (Shelly mode).
+ *
+ * "Off" needs both: no good check for `offMs`, and kMainsBadChecks failed
+ * checks in a row. Before the first good check after a start the state stays
+ * "Unknown": the panel then sends nothing, and the service decides by itself.
+ * This keeps a restart of the panel from ever sending a false "no power".
+ */
+class MainsWatch {
+ public:
+  /** Forget everything (new Shelly settings or a new mode). */
+  void reset() { *this = MainsWatch{}; }
+
+  /**
+   * Record one Shelly check.
+   * @param mains true when the Shelly answered with kMainsMinVolts or more
+   * @param now   millis() of the check
+   */
+  void note(bool mains, uint32_t now) {
+    if (mains) {
+      goodAt_ = now;
+      bad_ = 0;
+      seen_ = true;
+    } else if (bad_ < 255) {
+      ++bad_;
+    }
+  }
+
+  /** The mains state at `now`, with "no power" after `offMs`. */
+  Mains state(uint32_t now, uint32_t offMs) const {
+    if (!seen_) return Mains::Unknown;
+    if (bad_ >= kMainsBadChecks && uint32_t(now - goodAt_) >= offMs)
+      return Mains::Off;
+    return Mains::On;   // a short pause of the Shelly is not an outage
+  }
+
+ private:
+  uint32_t goodAt_ = 0;  // millis() of the last good check
+  uint8_t bad_ = 0;      // failed checks in a row
+  bool seen_ = false;    // a good check happened
+};
+
+/** The request to send now. */
+enum class SvitlobotSend : uint8_t { None, Ping, PingOff };
+
+/**
+ * Decides when to ping and when to send "no power".
+ *
+ *  - Mains on: a ping at once, then every kSvitlobotPingMs.
+ *  - Mains off: "no power" at once, and only once. A failed one is repeated
+ *    every kSvitlobotPingMs until the service takes it.
+ *  - Unknown: nothing.
+ * When the power comes back the first ping goes out at once.
+ */
+class SvitlobotSender {
+ public:
+  /** Forget what was sent (new key or new mode). */
+  void reset() { *this = SvitlobotSender{}; }
+
+  /** What to send at `now` for the mains state `mains`. */
+  SvitlobotSend due(Mains mains, uint32_t now) const {
+    if (mains == Mains::Unknown) return SvitlobotSend::None;
+    const SvitlobotSend want =
+        mains == Mains::On ? SvitlobotSend::Ping : SvitlobotSend::PingOff;
+    if (want == SvitlobotSend::PingOff && offDone_) return SvitlobotSend::None;
+    // The state changed since the last request: send at once.
+    if (!tried_ || last_ != want) return want;
+    return uint32_t(now - lastAt_) >= kSvitlobotPingMs ? want
+                                                       : SvitlobotSend::None;
+  }
+
+  /** Record a request: what it was, whether the service took it, when. */
+  void sent(SvitlobotSend what, bool ok, uint32_t now) {
+    tried_ = true;
+    last_ = what;
+    lastAt_ = now;
+    // A ping starts a new "power on" time: the next outage needs its own
+    // "no power" again.
+    offDone_ = what == SvitlobotSend::PingOff && ok;
+  }
+
+  /** The last request sent (None before the first one). */
+  SvitlobotSend last() const { return last_; }
+
+  /** millis() of the last request. */
+  uint32_t lastAt() const { return lastAt_; }
+
+ private:
+  uint32_t lastAt_ = 0;
+  SvitlobotSend last_ = SvitlobotSend::None;
+  bool tried_ = false;
+  bool offDone_ = false;   // the service took "no power" for this outage
+};
+
+/** Short English name of a mains state, for /api/status. */
+inline const char* mainsName(Mains mains) {
+  switch (mains) {
+    case Mains::On: return "power on";
+    case Mains::Off: return "power off";
+    default: return "waiting";
+  }
+}
+
+/** Short English name of a request, for /api/status. */
+inline const char* svitlobotSendName(SvitlobotSend what) {
+  switch (what) {
+    case SvitlobotSend::Ping: return "ping";
+    case SvitlobotSend::PingOff: return "ping off";
+    default: return "";
+  }
+}
+}  // namespace uspmini
