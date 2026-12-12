@@ -17,6 +17,16 @@ From the deep review of 0.5.2 (owner's choice: seconds and clock colours):
   panel shows it, with its colour gains) is not used; that part keeps its
   usual colour. Alerts, warnings and the alert line never use these
   colours (USP-075).
+- **New screen: exchange rates** (off by default; web page: Screens,
+  "Exchange rates", and the "Exchange rates" card). USD, EUR and PLN in
+  hryvnias, from PrivatBank (card rates), monobank or the National Bank
+  (official rate), asked once an hour as the lowest priority request
+  (never during an alert, never between the two power schedule requests).
+  monobank's PLN is shown as a cross rate, the National Bank's with its
+  day; PrivatBank has no PLN card rate ("-"). Rates older than 3 hours are
+  grey with a yellow "old" line; after a day they are dropped. The answers
+  are read item by item, so even monobank's 8.5 KB list needs little
+  memory; certificates are checked as for the other sources (USP-066..069).
 
 ## Changes in 0.5.2
 

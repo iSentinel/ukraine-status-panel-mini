@@ -4,13 +4,17 @@
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen).
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Alert=255 };
+enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
 constexpr uint16_t kVoltagePageMask=16;   // mains voltage from a Shelly
-constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
-constexpr Page kRotationOrder[]={Page::Time,Page::Weather,Page::Power,Page::Voltage};
+constexpr uint16_t kCurrencyPageMask=32;  // exchange rates (off by default)
+constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
+                             kCurrencyPageMask;
+// Screens switched on in a new panel (as before the currency screen).
+constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
+constexpr Page kRotationOrder[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,Page::Currency};
 
 /** Bit of one screen in the "miniScreens" mask. */
 constexpr uint16_t pageBit(Page page) { return uint16_t(1u<<uint8_t(page)); }
@@ -48,6 +52,7 @@ inline const char* pageName(Page page) {
     case Page::Weather:return "weather";
     case Page::Power:return "power";
     case Page::Voltage:return "voltage";
+    case Page::Currency:return "currency";
     case Page::Alert:return "alert";
     default:return "time";
   }

@@ -19,6 +19,8 @@ class PowerPoll {
     if(!networkReady||higherDue||uint32_t(now-at_)<delay_)return PowerRequest::None;
     running_=true;return phase_;
   }
+  /** True when the group request is the next one (after a good summary). */
+  bool groupNext() const { return enabled_&&phase_==PowerRequest::Group; }
   bool finish(PowerRequest request,uint32_t now,bool valid,int http){
     if(!enabled_||!running_||request!=phase_)return false;
     running_=false;at_=now;

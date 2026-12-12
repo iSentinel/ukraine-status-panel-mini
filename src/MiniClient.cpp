@@ -43,6 +43,14 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 /** Return true when the last restart came from a watchdog or a crash. */
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
+// Exchange rate sources (MiniCurrency.h), in CurrencySource order.
+constexpr const char* kCurrencyUrls[]={
+    "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11",
+    "https://api.monobank.ua/bank/currency",
+    "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json"};
+// The National Bank's answer comes through a cache (Cloudflare): it may be
+// up to an hour old, which is fine for a rate set once a day.
+constexpr uint32_t kCurrencyMaxAgeSec=3600;
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -279,12 +287,33 @@ bool streamBody(BodyReader& reader,int expected,bool chunked,uint32_t limit,
   return complete;
 }
 
+/**
+ * Read an exchange rate answer byte by byte into `scan` (MiniCurrency.h),
+ * without storing it, and note the result in `diag`.
+ *
+ * @return true when the whole answer came before the deadline and every
+ *         byte was accepted (scan.finish() then tells whether it had rates).
+ */
+bool scanCurrency(BodyReader& reader,int expected,bool chunked,CurrencyScan& scan,
+                  DeadlineClient& client,FetchDiag& diag,bool& recordTooLarge) {
+  FramedReader<BodyReader> framed(reader,expected,chunked,kCurrencyBodyMax);
+  bool accepted=true;
+  for(int c=framed.next();c>=0&&accepted;c=framed.next())accepted=scan.feed(char(c));
+  const bool complete=accepted&&framed.complete()&&!client.expired();
+  const uint32_t bytes=framed.bytes();
+  diag.bodyBytes=uint16_t(bytes>0xFFFF?0xFFFF:bytes);
+  diag.bodyResult=complete?int(bytes):-1;
+  diag.tls=client.lastTlsError();
+  recordTooLarge=diag.tls==kTlsTooLarge;
+  return complete;
+}
+
 bool fetchBody(const char* url, const char* trust, uint16_t rx,
                std::unique_ptr<char[]>* body,size_t& size,const char*& error,int& status,
                bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
                RegionalFrame* regional=nullptr,RegionalChoice selected=31,bool power=false,
                PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
-               uint32_t maxAgeSec=15) {
+               uint32_t maxAgeSec=15,CurrencyScan* currency=nullptr) {
   status=0;
   recordTooLarge=false;
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
@@ -337,6 +366,7 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
   const String age=http.header("Age");
   size_t limit=regional?kRegionalMax:summary?kSummaryMax:kBodyMax;
   if(targets)limit=kTargetsMaxBytes;
+  if(currency)limit=kCurrencyBodyMax;
   // A cached answer older than maxAgeSec seconds is refused.
   if ((http.hasHeader("Age") && !ageAcceptable(age.c_str(),maxAgeSec)) ||
       http.getSize()>int(limit)) {
@@ -385,6 +415,13 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
     return true;
   }
 #endif  // USP_MINI_TARGETS
+  if(currency) {
+    const bool complete=scanCurrency(reader,expected,chunked,*currency,client,diag,recordTooLarge);
+    http.end();
+    if(!complete){error="rates incomplete or invalid";return false;}
+    size=size_t(diag.bodyResult);
+    return true;
+  }
   const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
   if(!body||!capacity){error="body framing";return false;}
   body->reset(new(std::nothrow) char[capacity+1]);
@@ -793,7 +830,14 @@ void MiniClient::servicePower(uint32_t now) {
 // first 15 minutes after a crash restart, and with as much free memory and
 // stack as a power schedule request.
 bool MiniClient::updateDue(uint32_t now) const {
-  if(uint32_t(now-updateAt_)<updateDelay_||!clockTrusted())return false;
+  return uint32_t(now-updateAt_)>=updateDelay_&&lowPriorityReady();
+}
+// True when a request that is only "nice to have" (firmware check, exchange
+// rates) may run: with a trusted clock, no alert (and its state known), not
+// in the first 15 minutes after a crash restart, and with as much free
+// memory and stack as a power schedule request.
+bool MiniClient::lowPriorityReady() const {
+  if(!clockTrusted())return false;
   if(alert()!=Alert::Clear)return false;   // an alert, or its state unknown
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
@@ -828,6 +872,72 @@ void MiniClient::serviceUpdate() {
 void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
+// ---- Exchange rates (MiniCurrency.h) ---------------------------------------
+void MiniClient::setCurrency(bool enabled,uint8_t source) {
+  const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
+  if(chosen!=currencySource_) {
+    // Another source: its rates must not be shown under the new name.
+    currencySource_=chosen;
+    ratesKnown_=false;
+    currencyTried_=false;
+    currencyDiag_=FetchDiag{};
+    ++currencyRevision_;
+  }
+  if(enabled==currencyEnabled_)return;
+  currencyEnabled_=enabled;
+  currencyTried_=false;   // switched on again: ask soon
+  currencyError_=enabled?"not checked":"disabled";
+}
+// True when the rates should be asked now: the screen is on, the wait after
+// the last request is over and a low priority request may run.
+bool MiniClient::currencyDue(uint32_t now) const {
+  if(!currencyEnabled_)return false;
+  if(currencyTried_&&uint32_t(now-currencyAt_)<currencyDelay_)return false;
+  return lowPriorityReady();
+}
+// Ask the chosen source once. Good rates replace the old ones as a whole.
+void MiniClient::serviceCurrency() {
+  const uint8_t index=uint8_t(currencySource_);
+  const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
+  std::unique_ptr<CurrencyScan> scan(new(std::nothrow) CurrencyScan(currencySource_));
+  SessionCache session;   // one request an hour: no saved session
+  int status=0;size_t size=0;bool tooLarge=false;
+  currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
+  const uint32_t started=millis();
+  CurrencyRates fresh;
+  if(!scan)currencyError_="allocation";
+  else if(fetchBody(kCurrencyUrls[index],trust,currencyRx_,nullptr,size,currencyError_,status,
+                    tooLarge,currencyDiag_,session,nullptr,31,true,nullptr,nullptr,
+                    kCurrencyMaxAgeSec,scan.get())) {
+    if(scan->finish(fresh)) {
+      rates_=fresh;ratesKnown_=true;ratesAt_=millis();
+      ratesShownAge_=RatesAge::Fresh;
+      ++currencyRevision_;
+      currencyError_="";
+    } else currencyError_="no rates in the answer";
+  }
+  currencyDiag_.elapsedMs=millis()-started;
+  currencyRx_=nextRx(currencyRx_,tooLarge);
+  currencyTried_=true;
+  currencyAt_=networkDone_=millis();
+  networkTried_=true;
+  currencyDelay_=currencyDelay(!currencyError_[0],status);
+}
+// Tell the screen when the rates become old, and forget them after a day
+// (they then stay forgotten until a new answer, even when millis() wraps).
+void MiniClient::expireRates(uint32_t now) {
+  if(!ratesKnown_)return;
+  const RatesAge age=ratesAge(now-ratesAt_);
+  if(age==ratesShownAge_)return;
+  ratesShownAge_=age;
+  if(age==RatesAge::Expired)ratesKnown_=false;
+  ++currencyRevision_;
+}
+// True between the two power schedule requests (summary, then group).
+bool MiniClient::powerGroupNext() const {
+  return powerRuntime_&&powerRuntime_->poll.groupNext();
+}
+
 // Show `version` as the newer firmware ("" shows none).
 void MiniClient::showUpdate(const char* version) {
   if(!strcmp(version,updateVersion_))return;
@@ -1010,6 +1120,7 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 void MiniClient::service() {
   uint32_t now=millis();
   expireUpdateNotice(now);
+  expireRates(now);
   serviceHostWatch(now);   // in the background: needs no free network turn
   if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
@@ -1090,6 +1201,8 @@ void MiniClient::service() {
   if(!alertClear||!weatherClear)return;
   // The firmware check is rare (every 12 hours) and comes last but one.
   if(updateDue(now)){serviceUpdate();return;}
+  // Exchange rates come last but never between the two schedule requests.
+  if(currencyDue(now)&&!powerGroupNext()){serviceCurrency();return;}
   servicePower(now);
 }
 }

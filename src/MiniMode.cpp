@@ -1246,6 +1246,139 @@ void drawVoltage(Language lang,const ClockSettings& clock,uspmini::ShellyView vi
 void voltageTitle(Language,const ClockSettings&,uint16_t) {}
 void drawVoltage(Language,const ClockSettings&,uspmini::ShellyView,uint16_t) {}
 #endif  // USP_MINI_SHELLY
+// ---------------------------------------------------------------------------
+// Currency page, 240 x 240 (exchange rates, MiniCurrency.h):
+//   y   2..22   title "Курси валют" (left) and status dots (right)
+//   y  32..48   small clock, as on the voltage page
+//   y  55..70   the source: "ПриватБанк · картка", "monobank", "НБУ · офіційний"
+//   y  73..88   column names: "купівля", "продаж" (or "курс")
+//   y  92..181  one row per chosen currency: "USD   45.05   45.45"
+//   y 184..199  when the rates came: "оновлено 16:15", or that they are old
+// ---------------------------------------------------------------------------
+constexpr int kRateSourceTop=54,kRateHeadTop=72,kRateRowTop=92,kRateRowStep=30;
+constexpr int kRateAgeTop=183;
+constexpr int kRateBuyRight=128,kRateSellRight=228;   // right edges of the columns
+constexpr int kRateCodeX=12,kRateValueLeft=64;        // currency letters; values start
+
+// Title and the source name, drawn once per full repaint.
+void currencyTitle(Language lang,const ClockSettings& clock,uint16_t bg) {
+  using namespace uspmini;
+  char line[40];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Курси валют"),
+      MINI_LABEL_LITERAL("Курсы валют"),MINI_LABEL_LITERAL("Exchange rates")));
+  screenTitle(line,ink(),bg);
+  const auto source=CurrencySource(clock.miniCurrencySource);
+  if(source==CurrencySource::Mono)strlcpy(line,"monobank",sizeof(line));
+  else if(source==CurrencySource::Nbu)copyFlashLabel(line,pick(lang,
+      MINI_LABEL_LITERAL("НБУ · офіційний"),MINI_LABEL_LITERAL("НБУ · официальный"),
+      MINI_LABEL_LITERAL("NBU · official")));
+  else copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ПриватБанк · картка"),
+      MINI_LABEL_LITERAL("ПриватБанк · карта"),MINI_LABEL_LITERAL("PrivatBank · card")));
+  smoothCentered(kSmoothSmall,line,kRateSourceTop,muted(),bg);
+}
+// Text drawn with its right edge at `right`.
+void textRightAt(const SmoothFont& font,const char* text,int right,int top,uint16_t color,uint16_t bg) {
+  uspmini::smoothText(font,text,right-uspmini::smoothWidth(font,text),top,color,bg);
+}
+// Column names: "купівля" and "продаж" for bank rates, "курс" for the
+// National Bank's rate.
+void currencyHeads(Language lang,bool official,uint16_t bg) {
+  using namespace uspmini;
+  char text[24];
+  gfxDev()->fillRect(kScreenEdge,kRateHeadTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  if(official) {
+    copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("курс"),MINI_LABEL_LITERAL("курс"),
+        MINI_LABEL_LITERAL("rate")));
+    textRightAt(kSmoothSmall,text,kRateSellRight,kRateHeadTop,muted(),bg);
+    return;
+  }
+  copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("купівля"),MINI_LABEL_LITERAL("покупка"),
+      MINI_LABEL_LITERAL("buy")));
+  textRightAt(kSmoothSmall,text,kRateBuyRight,kRateHeadTop,muted(),bg);
+  copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("продаж"),MINI_LABEL_LITERAL("продажа"),
+      MINI_LABEL_LITERAL("sell")));
+  textRightAt(kSmoothSmall,text,kRateSellRight,kRateHeadTop,muted(),bg);
+}
+// A value with an optional small mark before it ("крос 11.0196"), centred
+// between the currency letters and the right edge: a cross rate or a
+// missing rate ("-") does not stand under the buy or sell column.
+void rateCentered(const char* mark,const char* value,int top,uint16_t color,uint16_t bg) {
+  using namespace uspmini;
+  const int gap=mark[0]?6:0;
+  const int width=smoothWidth(kSmoothSmall,mark)+gap+smoothWidth(kSmoothCity,value);
+  int x=(kRateValueLeft+kRateSellRight-width)/2;
+  x=smoothText(kSmoothSmall,mark,x,top+9,muted(),bg)+gap;
+  smoothText(kSmoothCity,value,x,top,color,bg);
+}
+// One row: currency letters, then its rates. Old rates are grey.
+void currencyRow(Language lang,int index,const uspmini::CurrencyRow& row,int top,
+                 bool fresh,uint16_t bg) {
+  using namespace uspmini;
+  const uint16_t color=fresh?ink():muted();
+  smoothText(kSmoothText,kCurrencyCodes[index],kRateCodeX,top+5,accent(),bg);
+  char buy[12],sell[12],mark[16]="";
+  switch(row.kind) {
+    case RateKind::BuySell:
+      // Two large values do not fit side by side: the sell rate (what a
+      // card payment costs) is large, the buy rate smaller.
+      formatRate(row.buy,2,buy);formatRate(row.sell,2,sell);
+      textRightAt(kSmoothText,buy,kRateBuyRight,top+5,color,bg);
+      textRightAt(kSmoothCity,sell,kRateSellRight,top,color,bg);
+      return;
+    case RateKind::Official:
+      formatRate(row.buy,4,buy);
+      textRightAt(kSmoothCity,buy,kRateSellRight,top,color,bg);
+      return;
+    case RateKind::Cross:
+      copyFlashLabel(mark,pick(lang,MINI_LABEL_LITERAL("крос"),MINI_LABEL_LITERAL("кросс"),
+          MINI_LABEL_LITERAL("cross")));
+      formatRate(row.buy,4,buy);
+      rateCentered(mark,buy,top,color,bg);
+      return;
+    default:
+      rateCentered("","-",top,muted(),bg);
+  }
+}
+// Bottom line: when the rates came ("оновлено 16:15"; the National Bank:
+// the day of the rate), that they are old (yellow), or that there are none.
+void currencyAgeLine(Language lang,const uspmini::CurrencyRates* rates,uspmini::RatesAge age,
+                     int secondOfDay,uint16_t bg) {
+  using namespace uspmini;
+  char when[16]="",format[40],line[56];
+  const bool official=rates&&rates->date[0];
+  if(rates&&official)strlcpy(when,rates->date,sizeof(when));
+  else if(rates&&secondOfDay>=0) {
+    const int came=int((secondOfDay-int32_t(miniClient.currencyAgeSec()%86400)+86400)%86400);
+    snprintf(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
+  }
+  if(!rates)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("немає даних"),
+      MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
+  else if(age!=RatesAge::Fresh)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("застаріло: %s"),
+      MINI_LABEL_LITERAL("устарело: %s"),MINI_LABEL_LITERAL("old: %s")));
+  else if(official)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("курс на %s"),
+      MINI_LABEL_LITERAL("курс на %s"),MINI_LABEL_LITERAL("rate for %s")));
+  else copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("оновлено %s"),
+      MINI_LABEL_LITERAL("обновлено %s"),MINI_LABEL_LITERAL("updated %s")));
+  snprintf(line,sizeof(line),format,when);
+  gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  smoothCentered(kSmoothSmall,line,kRateAgeTop,rates&&age!=RatesAge::Fresh?C_YELLOW:muted(),bg);
+}
+// Column names, rows and the bottom line; redrawn when new rates come or
+// they become old.
+void drawCurrency(Language lang,const ClockSettings& clock,int secondOfDay,uint16_t bg) {
+  using namespace uspmini;
+  const CurrencyRates* rates=miniClient.currency();
+  const bool fresh=rates&&miniClient.currencyAge()==RatesAge::Fresh;
+  currencyHeads(lang,CurrencySource(clock.miniCurrencySource)==CurrencySource::Nbu,bg);
+  gfxDev()->fillRect(kScreenEdge,kRateRowTop,240-2*kScreenEdge,3*kRateRowStep,bg);
+  int top=kRateRowTop;
+  for(int i=0;i<kCurrencyCount;i++) {
+    if(!(clock.miniCurrencyList&(1u<<i)))continue;
+    currencyRow(lang,i,rates?rates->rows[i]:CurrencyRow{},top,fresh,bg);
+    top+=kRateRowStep;
+  }
+  currencyAgeLine(lang,rates,miniClient.currencyAge(),secondOfDay,bg);
+}
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says and the region.
 void regionalCaution(Language lang,uint16_t color) {
@@ -1322,6 +1455,7 @@ void MiniMode::service(const Settings& settings) {
   const uint16_t screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
+  miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // The Shelly is read for the voltage screen and for SvitloBot in Shelly
   // mode (only with a saved channel key: without it nothing is reported).
@@ -1362,6 +1496,7 @@ struct MiniMode::View {
   uint16_t dots=0;
   uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
   uint32_t shellyRevision=0;
+  uint32_t currencyRevision=0;         // exchange rates (currency screen)
   int agoMinutes=-1;                   // minutes since the last alert ended
   uint16_t bg=0;
   uint16_t frame=0;                    // alert frame colour, 0: no frame
@@ -1432,6 +1567,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
+  v.currencyRevision=miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,v.weather);
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -1482,6 +1618,8 @@ bool MiniMode::needsRepaint(const View& v) const {
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(v.page!=Page::Weather&&v.date!=lastDate_))return true;
+  if(v.page==Page::Currency&&(c.miniCurrencySource!=lastCurrencySource_||
+                               c.miniCurrencyList!=lastCurrencyList_))return true;
   if(v.page==Page::Power&&(v.powerState!=lastPowerState_||v.powerRevision!=lastPowerRevision_||
                             c.miniPowerLayout!=lastPowerLayout_||
                             v.powerLook.cellH!=lastPowerCellH_))
@@ -1498,6 +1636,7 @@ void MiniMode::drawFull(const View& v) {
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
+  else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
   // Last: the page titles start at y=2, inside the edge band.
@@ -1575,6 +1714,8 @@ void MiniMode::remember(const View& v) {
   lastWeather_=v.weather; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;
+  lastCurrencyRevision_=v.currencyRevision;
+  lastCurrencySource_=c.miniCurrencySource; lastCurrencyList_=c.miniCurrencyList;
   lastPowerState_=v.powerState;lastPowerRevision_=v.powerRevision;lastPowerMinute_=v.powerMinute;
   lastPowerLayout_=c.miniPowerLayout;
   lastPowerCellH_=v.powerLook.cellH;
@@ -1592,6 +1733,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
+  if(v.page==Page::Currency&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
+    drawCurrency(v.lang,*v.clock,v.second,v.bg);
   drawCommonParts(v,repaint);
   remember(v);
 }

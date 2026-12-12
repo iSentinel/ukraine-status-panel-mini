@@ -426,6 +426,16 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count?shelly.volts[S->clock.miniShellyType==0?S->clock.miniShellyPhase%3:0]:0.0f);
   smalltv::statusout::member(out, PSTR(",\"miniShellyError\":"), uspmini::miniClient.shellyError());
 #endif
+  // Exchange rates (currency screen): last error ("" after a good answer),
+  // age of the rates and the details of the last request.
+  const auto& rateDiag=uspmini::miniClient.currencyDiag();
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyError\":"), uspmini::miniClient.currencyError());
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyAgeSec\":"), uspmini::miniClient.currencyAgeSec());
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyHttp\":"), rateDiag.status);
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyTls\":"), rateDiag.tls);
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyBytes\":"), rateDiag.bodyBytes);
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyMs\":"), rateDiag.elapsedMs);
+  smalltv::statusout::member(out, PSTR(",\"miniCurrencyHandshakeMs\":"), rateDiag.handshakeMs);
   // SvitloBot reports: what the panel believes about the mains, the last
   // request ("ping", "ping off" or ""), its HTTP code and the last error.
   smalltv::statusout::member(out, PSTR(",\"miniSvitlobot\":"), uspmini::miniClient.svitlobotEnabled()?uspmini::mainsName(uspmini::miniClient.svitlobotMains()):"off");
@@ -517,6 +527,12 @@ static bool validMiniPlace(const JsonDocument& doc) {
       appInvalidate();
       return false;
     }
+  }
+  // Currency screen: source 0..2 and a list of 1..7 (MiniCurrency.h).
+  if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"])) {
+    server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
+    appInvalidate();
+    return false;
   }
   if(!clock["miniAlertRegion"].isUnbound()) {
     const auto id=clock["miniAlertRegion"];

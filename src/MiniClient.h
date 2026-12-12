@@ -9,6 +9,7 @@
 #include "MiniShelly.h"
 #include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
+#include "MiniCurrency.h"
 
 namespace uspmini {
 struct PowerRuntime;
@@ -105,7 +106,28 @@ class MiniClient {
   /** Grows each time updateVersion() changes, so the screen redraws it. */
   uint32_t updateRevision() const { return updateRevision_; }
   uint32_t weatherAgeSec() const { return weatherSeen_ ? (millis()-weatherGood_)/1000 : 0; }
+  /**
+   * Download exchange rates (MiniCurrency.h) while `enabled`, from the
+   * CurrencySource number `source`. Another source forgets the old rates.
+   */
+  void setCurrency(bool enabled,uint8_t source);
+  /** The last good rates, or nullptr when none (none yet, or over a day old). */
+  const CurrencyRates* currency() const { return ratesKnown_?&rates_:nullptr; }
+  /** How old the last good rates are (only when currency() is not null);
+   *  changes together with currencyRevision(). */
+  RatesAge currencyAge() const { return ratesShownAge_; }
+  /** Seconds since the last good rates came (0 when there are none). */
+  uint32_t currencyAgeSec() const { return ratesKnown_?(millis()-ratesAt_)/1000:0; }
+  /** Grows each time the rates or their age class change, so the screen redraws. */
+  uint32_t currencyRevision() const { return currencyRevision_; }
+  const char* currencyError() const { return currencyError_; }
+  const FetchDiag& currencyDiag() const { return currencyDiag_; }
  private:
+  bool lowPriorityReady() const;
+  bool currencyDue(uint32_t now) const;
+  void serviceCurrency();
+  void expireRates(uint32_t now);
+  bool powerGroupNext() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
@@ -161,6 +183,16 @@ class MiniClient {
   uint32_t updateGood_ = 0;               // when a check last worked
   bool updateChecked_ = false;            // a check has worked since the start
   uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
+  // Exchange rates (MiniCurrency.h).
+  bool currencyEnabled_ = false, currencyTried_ = false, ratesKnown_ = false;
+  CurrencySource currencySource_ = CurrencySource::Privat;
+  CurrencyRates rates_;
+  RatesAge ratesShownAge_ = RatesAge::Fresh;  // age class last told to the screen
+  uint32_t ratesAt_ = 0;                  // millis() when the rates came
+  uint32_t currencyAt_ = 0, currencyDelay_ = 0, currencyRevision_ = 0;
+  uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
+  FetchDiag currencyDiag_;
+  const char* currencyError_ = "disabled";
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()
