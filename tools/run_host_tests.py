@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Build and run every host test in tests/ on a computer.
+
+Each tests/test_*.cpp is built with g++ and run; tests/test_*.py are run
+with Python. A test that fails to build or run fails the whole run, and so
+does an empty run. test_image_check.cpp is given the ESP8266 images and
+the loader of the release folder (--images). test_update_check.cpp needs
+the one-file ArduinoJson.h 7.4.3 (--arduinojson, the folder holding it).
+
+The release job (.github/workflows/release.yml) runs this before it
+publishes anything.
+
+Examples:
+    python3 tools/run_host_tests.py --arduinojson /tmp/aj743 --images firmware/0.5.0
+    python3 tools/run_host_tests.py --help
+
+Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).
+"""
+import argparse
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from loguru import logger
+
+ROOT = Path(__file__).resolve().parent.parent
+TESTS = ROOT / "tests"
+
+
+def image_files(folder):
+    """ESP8266 images and our loader of a release folder (not -sdc2)."""
+    if folder is None:
+        return []
+    return sorted(str(p) for p in Path(folder).glob("usp-mini-*.bin") if "-sdc2" not in p.name)
+
+
+def run_cpp(source, out_dir, arduinojson, images):
+    """Build one C++ test and run it; True when both worked."""
+    binary = Path(out_dir) / source.stem
+    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-I", str(ROOT / "src")]
+    if arduinojson:
+        command += ["-I", str(arduinojson)]
+    built = subprocess.run(command + [str(source), "-o", str(binary)],
+                           capture_output=True, text=True)
+    if built.returncode:
+        logger.error("{} does not build:\n{}", source.name, built.stderr[-2000:])
+        return False
+    args = images if source.stem == "test_image_check" else []
+    if source.stem == "test_image_check" and not images:
+        logger.error("test_image_check needs --images")
+        return False
+    result = subprocess.run([str(binary), *args], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        logger.error("{} failed:\n{}", source.name, result.stdout[-3000:])
+        return False
+    logger.info("{}: passed", source.name)
+    return True
+
+
+def run_python(script):
+    """Run one Python test; True when it passed."""
+    result = subprocess.run([sys.executable, str(script)], cwd=ROOT,
+                            capture_output=True, text=True)
+    if result.returncode:
+        logger.error("{} failed:\n{}{}", script.name, result.stdout[-3000:], result.stderr[-1000:])
+        return False
+    logger.info("{}: passed", script.name)
+    return True
+
+
+def main():
+    """Run all host tests; exit with 1 when any fails or none ran."""
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--arduinojson", type=Path, required=True,
+                        help="folder with ArduinoJson.h 7.4.3")
+    parser.add_argument("--images", type=Path, help="release folder for test_image_check")
+    args = parser.parse_args()
+    cpp = sorted(TESTS.glob("test_*.cpp"))
+    py = sorted(TESTS.glob("test_*.py"))
+    if not cpp and not py:
+        logger.error("no tests found in {}", TESTS)
+        sys.exit(1)
+    images = image_files(args.images)
+    with tempfile.TemporaryDirectory() as out_dir:
+        results = [run_cpp(s, out_dir, args.arduinojson, images) for s in cpp]
+    results += [run_python(s) for s in py]
+    failed = results.count(False)
+    if failed:
+        logger.error("{} of {} tests failed", failed, len(results))
+        sys.exit(1)
+    logger.success("all {} tests passed", len(results))
+
+
+if __name__ == "__main__":
+    main()

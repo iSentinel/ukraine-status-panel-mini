@@ -24,6 +24,28 @@ From the outside code review of 0.5.0:
   (before, it was only looked at when a check ran).
 - **The file check test fails without a file** or with a missing file,
   instead of passing with nothing checked.
+- **Stricter reading of the NEPTUN lists.** Fields the panel does not use
+  are still skipped, but they must be valid JSON: exact true/false/null,
+  real numbers, matching brackets, commas and colons, JSON escapes, valid
+  UTF-8, at most 16 levels deep. A broken list is not used at all (the
+  last good state stays, then turns stale). A field the panel uses must
+  not come twice.
+- **All-clear for a region needs fetches close together.** The region must
+  be missing from fetches no more than 65 s apart for a minute. After a
+  longer pause (offline, failed fetches) or a list that conflicts with the
+  one before, the minute starts again, and an all-clear already shown is
+  taken back until then.
+- **The update check reads latest.json exactly.** The entry for the
+  panel's build must have exactly that build's file name, a full SHA-256
+  and a whole size the board takes; otherwise the list counts as broken.
+  The web page uses the same table of builds and file names.
+- **The release job checks more before it publishes.** From 0.5.0 on the
+  folder must hold exactly the six panel images, our loader (at most
+  464 KB) and optionally the official spare loader; latest.json must be
+  for this version and list exactly the builds, never a loader. All host
+  tests run first (`tools/run_host_tests.py`). The tag is made by git on
+  the checked commit itself and checked on GitHub before the release is
+  created on it.
 
 ## Changes in 0.5.0
 

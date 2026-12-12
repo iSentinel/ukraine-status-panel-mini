@@ -124,6 +124,12 @@ check) also needs the one-file `ArduinoJson.h` 7.4.3 from the
 [ArduinoJson releases](https://github.com/bblanchon/ArduinoJson/releases):
 add `-I <its folder>`.
 
+All of them at once (the release job does the same before it publishes):
+
+```
+python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firmware/<version>
+```
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).

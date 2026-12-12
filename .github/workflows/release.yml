@@ -71,15 +71,44 @@ jobs:
             echo "image check passed: $image"
           done
 
+      - name: Run the host tests
+        run: |
+          # ArduinoJson 7.4.3 for the update check test, checked by its SHA-256
+          mkdir -p /tmp/arduinojson
+          curl -sSfL -o /tmp/arduinojson/ArduinoJson.h \
+            https://github.com/bblanchon/ArduinoJson/releases/download/v7.4.3/ArduinoJson-v7.4.3.h
+          echo "ab5fbb8268b846b5f4bc5a5fee11bb2c96f7b8b846f5bef6540afb6a9cc76a5b  /tmp/arduinojson/ArduinoJson.h" \
+            | sha256sum -c -
+          # Nothing is published when one test fails
+          python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "firmware/${VERSION#v}"
+
+      - name: Put the tag on the checked commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${VERSION#v}"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/$GITHUB_REPOSITORY.git"
+          # The tag is made here on the very commit that was checked above
+          # ($GITHUB_SHA), not on the branch name, which could have moved on.
+          # git itself pushes it, so the repository's SHA-256 commit ids work.
+          if ! git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            git tag "v$version" "$GITHUB_SHA"
+            git push --quiet "$remote" "refs/tags/v$version"
+          fi
+          # The tag on GitHub must now point at the checked commit
+          tagged=$(git ls-remote "$remote" "refs/tags/v$version" | cut -f1)
+          peeled=$(git ls-remote "$remote" "refs/tags/v$version^{}" | cut -f1)
+          test "${peeled:-$tagged}" = "$GITHUB_SHA" || {
+            echo "tag v$version on GitHub points at ${peeled:-$tagged}, not $GITHUB_SHA"; exit 1; }
+
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${VERSION#v}"
           dir="firmware/$version"
-          # --target makes the tag on the branch the job was started from
-          # (for example main) when the tag does not exist yet
-          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_REF_NAME" \
+          # --verify-tag: publish only on the tag made and checked above
+          gh release create "v$version" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Ukraine Status Panel Mini $version" \
             --notes-file "$dir/RELEASE.md" \
             "$dir"/*.bin "$dir/SHA256SUMS"

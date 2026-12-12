@@ -11,12 +11,20 @@ firmware/<version>/. It stops the release when:
 * the folder has a .bin file that SHA256SUMS does not name (a file left
   over from an older build would otherwise be published too);
 * a panel image does not carry the version in its name;
-* firmware/latest.json describes this version but a file, size or SHA-256
-  in it differs from the folder.
+* a file in the folder is a link (symlink) instead of a real file;
+* from 0.5.0 on, the set of files is not exactly the one of a release:
+  the six panel images (three for the ESP8266, three for the SDC2), our
+  loader (at most 464 KB) and, if present, the official smalltv-mod spare
+  loader (checked by its SHA-256);
+* firmware/latest.json is for another version (unless --historical is
+  given, to publish an older release again), or a file, size or SHA-256 in
+  it differs from the folder, or from 0.5.0 on it does not list exactly
+  the builds of the release (and never a loader).
 
 Usage:
-    python3 tools/check_release_dir.py 0.4.4
-    python3 tools/check_release_dir.py 0.4.4 --root firmware
+    python3 tools/check_release_dir.py 0.5.0
+    python3 tools/check_release_dir.py 0.5.0 --root firmware
+    python3 tools/check_release_dir.py 0.4.5 --historical
 
 Needs: Python 3.8+ and loguru (pip install loguru).
 """
@@ -31,6 +39,24 @@ from loguru import logger
 
 VERSION = re.compile(r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})")
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
+
+# Build name in latest.json -> end of its file name after "usp-mini-<version>".
+# The panel (src/MiniUpdateCheck.h) and the web page use the same table.
+BUILD_FILES = {
+    "esp8266-noshelly": "",
+    "esp8266": "-shelly",
+    "esp8266-nopower": "-nopower",
+    "esp8266-full": "-shelly",     # the 0.4.2 full build now gets -shelly
+    "sdc2-noshelly": "-sdc2",
+    "sdc2": "-sdc2-shelly",
+    "sdc2-nopower": "-sdc2-nopower",
+}
+# The full set of files is checked from this version on; older releases
+# had other sets (no SDC2, no own loader).
+INVENTORY_FROM = (0, 5, 0)
+LOADER_LIMIT = 464 * 1024
+SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
+SPARE_LOADER_SHA256 = "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923"
 
 
 class ReleaseError(Exception):
@@ -62,8 +88,42 @@ def read_sums(path):
     return sums
 
 
+def version_tuple(version):
+    """Return "0.5.0" as (0, 5, 0), for comparing versions."""
+    return tuple(int(part) for part in version.split("."))
+
+
+def release_files(version):
+    """Return the panel images and our loader that a release must have."""
+    images = {f"usp-mini-{version}{suffix}.bin" for suffix in BUILD_FILES.values()}
+    return images | {f"usp-mini-loader-{version}.bin"}
+
+
+def check_inventory(folder, version, sums):
+    """From 0.5.0 on: exactly the release files, the loaders checked."""
+    if version_tuple(version) < INVENTORY_FROM:
+        logger.info("release {} is older than the full file list: set not checked", version)
+        return
+    required = release_files(version)
+    missing = required - set(sums)
+    unknown = set(sums) - required - {SPARE_LOADER}
+    if missing:
+        raise ReleaseError(f"release files missing: {', '.join(sorted(missing))}")
+    if unknown:
+        raise ReleaseError(f"files that are not part of a release: {', '.join(sorted(unknown))}")
+    loader = folder / f"usp-mini-loader-{version}.bin"
+    if loader.stat().st_size > LOADER_LIMIT:
+        raise ReleaseError(f"{loader.name} is larger than {LOADER_LIMIT} bytes")
+    if SPARE_LOADER in sums and sums[SPARE_LOADER] != SPARE_LOADER_SHA256:
+        raise ReleaseError(f"{SPARE_LOADER} is not the official smalltv-mod v3.17.0 file")
+    logger.info("file set ok: {} files", len(sums))
+
+
 def check_files(folder, version, sums):
     """Compare the .bin files of the folder with SHA256SUMS."""
+    links = [path.name for path in folder.iterdir() if path.is_symlink()]
+    if links:
+        raise ReleaseError(f"links instead of files: {', '.join(sorted(links))}")
     present = {path.name for path in folder.glob("*.bin")}
     extra = present - set(sums)
     missing = set(sums) - present
@@ -83,14 +143,36 @@ def check_files(folder, version, sums):
         logger.info("ok: {}", name)
 
 
-def check_latest(latest_path, folder, version):
-    """When latest.json describes this version, its entries must match the folder."""
+def check_latest_builds(files, version):
+    """From 0.5.0 on: latest.json lists exactly the builds, with their names."""
+    if version_tuple(version) < INVENTORY_FROM:
+        return
+    if set(files) != set(BUILD_FILES):
+        raise ReleaseError("latest.json does not list exactly the builds "
+                           f"{', '.join(sorted(BUILD_FILES))}")
+    for build, suffix in BUILD_FILES.items():
+        if files[build].get("name") != f"usp-mini-{version}{suffix}.bin":
+            raise ReleaseError(f"latest.json {build}: not the file of this build")
+
+
+def check_latest(latest_path, folder, version, historical):
+    """latest.json must describe this version and match the folder.
+
+    With `historical` (publishing an older release again) a latest.json for
+    another version is accepted and not compared.
+    """
     latest = json.loads(latest_path.read_text(encoding="utf-8"))
     if latest.get("version") != version:
+        if not historical:
+            raise ReleaseError(f"latest.json is for {latest.get('version')}, not {version}")
         logger.info("latest.json is for {}, not {}: not compared",
                     latest.get("version"), version)
         return
-    for build, entry in latest.get("files", {}).items():
+    files = latest.get("files")
+    if not isinstance(files, dict) or not files:
+        raise ReleaseError("latest.json has no files")
+    check_latest_builds(files, version)
+    for build, entry in files.items():
         path = folder / str(entry.get("name", ""))
         if not path.is_file():
             raise ReleaseError(f"latest.json {build}: no file {path.name}")
@@ -107,6 +189,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("version", help="version to release, for example 0.4.4")
     parser.add_argument("--root", default="firmware", help="folder with the version folders")
+    parser.add_argument("--historical", action="store_true",
+                        help="an older release: latest.json may be for a newer version")
     args = parser.parse_args()
     version = args.version[1:] if args.version.startswith("v") else args.version
     root = Path(args.root)
@@ -118,7 +202,8 @@ def main():
             raise ReleaseError(f"missing {folder}/RELEASE.md")
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
-        check_latest(root / "latest.json", folder, version)
+        check_inventory(folder, version, sums)
+        check_latest(root / "latest.json", folder, version, args.historical)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)
