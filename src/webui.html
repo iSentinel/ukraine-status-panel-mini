@@ -1087,12 +1087,16 @@ function fetchWithin(url,ms,read){
  return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
   .finally(function(){clearTimeout(timer)});
 }
-// True for a usable entry of latest.json: the expected file name, a
-// SHA-256 and a size the panel can take.
-function goodFile(f,version){
- return !!f&&/^[0-9a-f]{64}$/.test(f.sha256)&&Number.isSafeInteger(f.size)&&
-  f.size>0&&f.size<=fwMax()&&typeof f.name==='string'&&
-  f.name.indexOf('usp-mini-'+version)===0&&/^[\w.-]+\.bin$/.test(f.name);
+// The end of each build's file name after "usp-mini-<version>". The panel
+// has the same table (MiniUpdateCheck.h, updateBuild).
+var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
+ 'esp8266-full':'-shelly','sdc2-noshelly':'-sdc2','sdc2':'-sdc2-shelly','sdc2-nopower':'-sdc2-nopower'};
+// True for a usable entry of latest.json for build `v`: exactly the file
+// name of that build and version, a SHA-256 and a size the panel can take.
+function goodFile(f,version,v){
+ return !!f&&BUILD_FILES.hasOwnProperty(v)&&/^[0-9a-f]{64}$/.test(f.sha256)&&
+  Number.isSafeInteger(f.size)&&f.size>0&&f.size<=fwMax()&&
+  f.name==='usp-mini-'+version+BUILD_FILES[v]+'.bin';
 }
 // What each build has, as shown in the "Build" list.
 var BUILD_NAMES={
@@ -1126,7 +1130,7 @@ function checkOnline(){
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
    return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
-    goodFile(m.files[v],m.version)})
+    goodFile(m.files[v],m.version,v)})
    .sort(function(a,b){return (b===own)-(a===own)})
    .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}

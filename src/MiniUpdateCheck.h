@@ -10,6 +10,7 @@
 // the button in the web page.
 #include <ArduinoJson.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -60,17 +61,69 @@ inline bool plainVersion(const char* text) {
   return *text == 0;
 }
 
+// One build in latest.json: its name there (FW_VARIANT), the end of its
+// file name after "usp-mini-<version>", and the largest file its board
+// takes. The web page (webui.html, BUILD_FILES) has the same table, and
+// tools/build_release_set.py makes the files with these names.
+struct UpdateBuild {
+  const char* variant;
+  const char* suffix;
+  uint32_t maxSize;
+};
+constexpr uint32_t kEsp8266MaxSize = 1044464;   // 4 MB flash, 1 MB storage
+constexpr uint32_t kSdc2MaxSize = 1572864;      // one SDC2 program slot
+
+// The build called `variant`, or nullptr for a name not in the table.
+inline const UpdateBuild* updateBuild(const char* variant) {
+  static const UpdateBuild kBuilds[] = {
+      {"esp8266-noshelly", "", kEsp8266MaxSize},
+      {"esp8266", "-shelly", kEsp8266MaxSize},
+      {"esp8266-nopower", "-nopower", kEsp8266MaxSize},
+      {"esp8266-full", "-shelly", kEsp8266MaxSize},   // 0.4.2 build, now -shelly
+      {"sdc2-noshelly", "-sdc2", kSdc2MaxSize},
+      {"sdc2", "-sdc2-shelly", kSdc2MaxSize},
+      {"sdc2-nopower", "-sdc2-nopower", kSdc2MaxSize}};
+  for (const auto& b : kBuilds)
+    if (variant && !strcmp(variant, b.variant)) return &b;
+  return nullptr;
+}
+
+// True for exactly 64 characters 0-9 and a-f: a SHA-256 written out.
+inline bool sha256Text(const char* s) {
+  if (!s) return false;
+  size_t n = 0;
+  for (; s[n]; ++n)
+    if (!((s[n] >= '0' && s[n] <= '9') || (s[n] >= 'a' && s[n] <= 'f'))) return false;
+  return n == 64;
+}
+
+// True when one file entry of latest.json is complete and right for
+// `build`: the exact file name of that build and version (so the other
+// board's file never fits), a SHA-256 and a whole size the board takes.
+inline bool validUpdateFile(JsonVariantConst file, const char* version, const UpdateBuild& build) {
+  const char* name = file["name"] | "";
+  char expected[48];
+  snprintf(expected, sizeof(expected), "usp-mini-%s%s.bin", version, build.suffix);
+  if (strcmp(name, expected) || !sha256Text(file["sha256"] | "")) return false;
+  if (!file["size"].is<uint32_t>()) return false;
+  const uint32_t size = file["size"].as<uint32_t>();
+  return size > 0 && size <= build.maxSize;
+}
+
 // Read latest.json. `out` gets the version from the list when the list has
 // a file for `variant` and that version is newer than `current`; otherwise
-// it is left empty. Returns false when the list is not valid.
+// it is left empty. Returns false when the list is not valid: no plain
+// version, no "files" object, or a broken entry for this panel's build.
+// A list without an entry for this build is valid and offers nothing.
 inline bool newerFirmware(JsonVariantConst list, const char* variant,
                           const char* current, char (&out)[kUpdateVersionMax]) {
   out[0] = 0;
   const char* version = list["version"] | "";
-  if (!plainVersion(version)) return false;
+  if (!plainVersion(version) || !list["files"].is<JsonObjectConst>()) return false;
   JsonVariantConst file = list["files"][variant];
-  if (!file["name"].is<const char*>() || !file["sha256"].is<const char*>())
-    return true;   // no file for this build: nothing to offer
+  const UpdateBuild* build = updateBuild(variant);
+  if (file.isNull() || !build) return true;   // nothing for this build
+  if (!validUpdateFile(file, version, *build)) return false;
   // A running version that is not plain (a test build) offers nothing.
   if (plainVersion(current) && compareVersions(version, current) > 0)
     strlcpy(out, version, sizeof(out));
