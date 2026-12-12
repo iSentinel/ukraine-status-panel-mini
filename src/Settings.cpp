@@ -42,6 +42,16 @@ static void minToHhmm(uint16_t v,char (&out)[6]) {
   out[0]='0'+h/10;out[1]='0'+h%10;out[2]=':';
   out[3]='0'+m/10;out[4]='0'+m%10;out[5]=0;
 }
+// A colour for JSON: "#rrggbb", or "" for "no own colour". Returns `out`
+// as a mutable string, so ArduinoJson copies it (the buffer is reused).
+static char* colorText(uint32_t color,char (&out)[12]) {
+  out[0]=0;   // 12 bytes: room enough that the compiler sees no cut
+  if(color!=uspmini::kNoOwnColor)snprintf(out,sizeof(out),"#%06x",unsigned(color&0xFFFFFF));
+  return out;
+}
+// JSON names of the clock screen parts, in uspmini::ClockRole order.
+static const char* const kClockRoleKeys[uspmini::kClockRoleCount]={
+    "digits","colon","seconds","date","city","second"};
 
 bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
   if(loc.isNull()||!loc["operator"].is<const char*>()||!loc["group"].is<const char*>())return false;
@@ -77,6 +87,8 @@ bool ClockSettings::setDefaults() {
   miniAlertDuration = true;
   miniAlertFrame = false;
   miniBackground = kDefaultBackground;
+  miniSecondsPosition = 0;   // as before 0.5.3
+  for (uint32_t& color : miniClockColors) color = uspmini::kNoOwnColor;
   miniForecastDays = 0;
   miniPowerLayout = 0;   // the original two-band screen
   miniPowerLargeCells = false;   // the grid as it was before 0.5.1
@@ -122,10 +134,12 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["miniDateFormat"] = miniDateFormat;
   o["miniAlertDuration"] = miniAlertDuration;
   o["miniAlertFrame"] = miniAlertFrame;
-  char background[12] = "";   // "#rrggbb"; room so the compiler sees no cut
-  if (miniBackground != kDefaultBackground)
-    snprintf(background, sizeof(background), "#%06x", unsigned(miniBackground));
-  o["miniBackground"] = background;
+  char color[12];
+  o["miniBackground"] = colorText(miniBackground, color);
+  o["miniSecondsPosition"] = miniSecondsPosition;
+  auto colors = o["miniClockColors"].to<JsonObject>();
+  for (int i = 0; i < uspmini::kClockRoleCount; i++)
+    colors[kClockRoleKeys[i]] = colorText(miniClockColors[i], color);
   o["miniForecastDays"] = miniForecastDays;
   o["miniPowerLayout"] = miniPowerLayout;
   o["miniPowerLargeCells"] = miniPowerLargeCells;
@@ -198,12 +212,12 @@ static void copyText(char (&out)[N], JsonVariantConst v) {
   memcpy(out, text.c_str(), text.size() + 1);
 }
 
-// The background colour from JSON: "" means the usual dark background,
-// "#rrggbb" a colour. Anything else (or no value) keeps `out` as it is.
-static void backgroundFromJson(JsonVariantConst v, uint32_t& out) {
+// A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
+// a colour. Anything else (or no value) keeps `out` as it is.
+static void colorFromJson(JsonVariantConst v, uint32_t& out) {
   if (!v.is<const char*>()) return;
   const char* text = v.as<const char*>();
-  if (!text[0]) { out = kDefaultBackground; return; }
+  if (!text[0]) { out = uspmini::kNoOwnColor; return; }
   if (text[0] != '#' || strlen(text) != 7) return;
   for (int i = 1; i < 7; i++) if (!isxdigit((unsigned char)text[i])) return;
   out = strtoul(text + 1, nullptr, 16);
@@ -317,7 +331,13 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     miniDateFormat=o["miniDateFormat"].as<int>();
   if(o["miniAlertDuration"].is<bool>())miniAlertDuration=o["miniAlertDuration"].as<bool>();
   if(o["miniAlertFrame"].is<bool>())miniAlertFrame=o["miniAlertFrame"].as<bool>();
-  backgroundFromJson(o["miniBackground"], miniBackground);
+  colorFromJson(o["miniBackground"], miniBackground);
+  if(o["miniSecondsPosition"].is<int>() && uspmini::validSecondsPosition(o["miniSecondsPosition"].as<int>()))
+    miniSecondsPosition=uint8_t(o["miniSecondsPosition"].as<int>());
+  // Each part on its own: a missing or wrong value keeps that part's colour.
+  JsonObjectConst colors=o["miniClockColors"];
+  for(int i=0;i<uspmini::kClockRoleCount;i++)
+    colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
     miniForecastDays=o["miniForecastDays"].as<int>();
   if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))
