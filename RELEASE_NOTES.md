@@ -1,5 +1,23 @@
 # Ukraine Status Panel Mini 0.5.2
 
+## Changes after 0.5.2
+
+From the deep review of 0.5.2 (owner's choice: seconds and clock colours):
+
+- **Compact seconds can go upper right or lower right** (web page: Clock,
+  "Compact seconds"). "As before" keeps the 0.5.2 look. Without a second
+  clock the right-hand places use the 56 px clock font, so HH:MM and the
+  seconds fit side by side (USP-071).
+- **Own colours on the clock screen:** hours and minutes, the colon,
+  seconds, date, city name and the second clock, each on its own (web
+  page: "Clock colours"). Ready sets: Standard, Pure black, Amber, Ice
+  blue, Terminal, Night red; a set fills the colours and the background,
+  which can then be changed (USP-072, USP-073).
+- **Colours stay readable:** a colour too dark for the background (as the
+  panel shows it, with its colour gains) is not used; that part keeps its
+  usual colour. Alerts, warnings and the alert line never use these
+  colours (USP-075).
+
 ## Changes in 0.5.2
 
 From the outside code review of 0.5.1:

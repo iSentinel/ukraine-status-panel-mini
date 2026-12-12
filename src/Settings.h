@@ -9,6 +9,7 @@
 #include "config.h"
 #include "MiniRegionalEvidence.h"   // district sizes
 #include "MiniSvitlobot.h"          // SvitloBot key size
+#include "MiniClockLook.h"          // clock screen colours and seconds place
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -19,6 +20,8 @@ struct WifiCred {
 
 // miniBackground value for "the usual dark background".
 constexpr uint32_t kDefaultBackground = 0xFFFFFFFF;
+static_assert(kDefaultBackground == uspmini::kNoOwnColor,
+              "Both mean: no own colour (saved as \"\")");
 
 // ---- Clock / night mode slice (device-wide) --------------------------------
 struct ClockSettings {
@@ -53,6 +56,12 @@ struct ClockSettings {
   // Background of the screens (except a full-screen alert), 0xRRGGBB, or
   // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
   uint32_t miniBackground;
+  // Where the compact seconds go: uspmini::SecondsPosition (0..2).
+  uint8_t miniSecondsPosition;
+  // Own colours of the clock screen parts, by uspmini::ClockRole: 0xRRGGBB,
+  // or uspmini::kNoOwnColor (the usual colour). JSON: "miniClockColors",
+  // {"digits": "#rrggbb" or "", ...}.
+  uint32_t miniClockColors[uspmini::kClockRoleCount];
   uint8_t miniForecastDays;
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)

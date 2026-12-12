@@ -416,7 +416,7 @@ const char kWeekdays[3][7][24] PROGMEM={
   {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"}};
 // "Четвер, 10.12.2026" (date as set in the web page), or a warning while the
 // time is not known yet.
-void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,uint16_t bg) {
+void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,uint16_t color,uint16_t bg) {
   char line[48];
   if(!valid) {
     uspmini::copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ЧАС НЕВІДОМИЙ"),
@@ -431,7 +431,7 @@ void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,uint16
   uspmini::formatDate(date,format,unsigned(now.tm_mday),
       unsigned(now.tm_mon+1),unsigned(now.tm_year+1900));
   snprintf(line,sizeof(line),"%s, %s",day,date);
-  fitCentered(line,y,ink(),bg);
+  fitCentered(line,y,color,bg);
 }
 void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int previous,uint8_t format) {
   const int second=valid?now.tm_hour*3600+now.tm_min*60+now.tm_sec:-1;
@@ -461,57 +461,102 @@ const uspmini::TimeLayout& timeLayout(const ClockSettings& clock) {
 int topFor(const SmoothFont& font,int mid) {
   return mid-(font.inkTop+font.inkBottom)/2;
 }
+// Colour of one part of the clock screen: the owner's colour, when one is
+// set and easy to read on `bg`, otherwise the usual colour (USP-072/075).
+uint16_t clockInk(const ClockSettings& clock,uspmini::ClockRole role,uint16_t bg) {
+  using uspmini::ClockRole;
+  const uint16_t usual=role==ClockRole::Seconds||role==ClockRole::City?muted():
+                       role==ClockRole::SecondClock?accent():ink();
+  const uint32_t own=clock.miniClockColors[int(role)];
+  if(own==uspmini::kNoOwnColor)return usual;
+  // The check uses the colours as the panel shows them (colour gains).
+  const uint16_t color=gfxTint(uspmini::rgb565(own));
+  return uspmini::readable(color,bg,uspmini::largeRole(role))?color:usual;
+}
+// Colours of the clock digits.
+struct ClockInks {
+  uint16_t digits,colon,seconds;
+};
+ClockInks clockInks(const ClockSettings& clock,uint16_t bg) {
+  using uspmini::ClockRole;
+  return {clockInk(clock,ClockRole::Digits,bg),clockInk(clock,ClockRole::Colon,bg),
+          clockInk(clock,ClockRole::Seconds,bg)};
+}
+// Draw a time such as "15:47" or ":32" from x: each ":" in the colour
+// `colon`, the digits in `digits`. Returns the x after the text.
+int clockText(const SmoothFont& font,const char* text,int x,int top,
+              uint16_t digits,uint16_t colon,uint16_t bg) {
+  if(digits==colon)return uspmini::smoothText(font,text,x,top,digits,bg);   // one call is quicker
+  char one[2]={0,0};
+  for(;*text;text++) {
+    one[0]=*text;
+    x=uspmini::smoothText(font,one,x,top,*text==':'?colon:digits,bg);
+  }
+  return x;
+}
 // Large clock of the clock screen in the smooth fonts. Time format 0:
-// "15:47"; 1: "15:47:32" (one size); 2: "15:47" and a smaller ":32", on
-// the right, or under a larger clock in the larger layout.
+// "15:47"; 1: "15:47:32" (one size); 2: "15:47" and a smaller ":32", where
+// the web page puts it (miniSecondsPosition): as before (on the right, or
+// under a larger clock) or on the right, upper or lower.
 // "HH:MM" is drawn only when the minute changed (or on a full repaint).
-void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,uint8_t format,
+void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const ClockSettings& clock,
               const uspmini::TimeLayout& at) {
   using namespace uspmini;
-  char hm[6]="--:--",ss[4]=":--",all[10]="--:--:--";
+  char hm[6]="--:--",ss[4]=":--";
   if(valid) {
     snprintf(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
     snprintf(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
-    snprintf(all,sizeof(all),"%s%s",hm,ss);
   }
-  if(format==1) {smoothCentered(kSmoothBig,all,at.longClockTop,ink(),bg);return;}
-  if(at.large) {
-    // A larger HH:MM fills the width, so the seconds go under it.
-    if(minuteChanged)smoothCentered(kSmoothHuge,hm,at.clockTop,ink(),bg);
-    if(format==2)smoothCentered(kSmoothMid,ss,at.secondsTop,muted(),bg);
+  const ClockInks k=clockInks(clock,bg);
+  const uint8_t format=clock.miniTimeFormat;
+  if(format==1) {
+    const int x=(240-smoothWidth(kSmoothBig,hm)-smoothWidth(kSmoothBig,ss))/2;
+    const int after=clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
+    clockText(kSmoothBig,ss,after,at.longClockTop,k.seconds,k.colon,bg);
     return;
   }
-  const int width=smoothWidth(kSmoothClock,hm);
+  const auto where=format==2?SecondsPosition(clock.miniSecondsPosition):SecondsPosition::Usual;
+  const ClockPlace p=clockPlace(at,where);
+  const SmoothFont& font=p.huge?kSmoothHuge:kSmoothClock;
+  const int width=smoothWidth(font,hm);
+  if(p.huge) {
+    // A larger HH:MM fills the width, so the seconds go under it.
+    if(minuteChanged)clockText(font,hm,(240-width)/2,p.clockTop,k.digits,k.colon,bg);
+    if(format==2)clockText(kSmoothMid,ss,(240-smoothWidth(kSmoothMid,ss))/2,p.secondsTop,
+                           k.seconds,k.colon,bg);
+    return;
+  }
   const int x=(240-width-(format==2?smoothWidth(kSmoothMid,ss):0))/2;
-  if(minuteChanged)smoothText(kSmoothClock,hm,x,at.clockTop,ink(),bg);
-  if(format==2)smoothText(kSmoothMid,ss,x+width,at.secondsTop,muted(),bg);
+  if(minuteChanged)clockText(font,hm,x,p.clockTop,k.digits,k.colon,bg);
+  if(format==2)clockText(kSmoothMid,ss,x+width,p.secondsTop,k.seconds,k.colon,bg);
 }
 // Main city name. In the larger layout it uses the largest font it fits
 // in (24, 17 or 13 px), otherwise the 13 px font. A name too long even for
 // the small font is cut.
-void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t bg) {
+void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t color,uint16_t bg) {
   using namespace uspmini;
   const int mid=at.cityMid;
   if(at.large) {
     const SmoothFont* const fonts[]={&kSmoothCity,&kSmoothText};
     for(const SmoothFont* font:fonts) {
       if(smoothWidth(*font,name)>228)continue;
-      smoothCentered(*font,name,topFor(*font,mid),muted(),bg);
+      smoothCentered(*font,name,topFor(*font,mid),color,bg);
       return;
     }
   }
   char shown[sizeof(ClockSettings::weatherName)];
   fitText(kSmoothSmall,name,shown,at.large?228:200);
-  smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),muted(),bg);
+  smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),color,bg);
 }
 // Static parts of the clock screen: main city name, line and date.
 void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg) {
   const uspmini::TimeLayout& at=timeLayout(clock);
   char name[sizeof(clock.weatherName)];
   placeName(lang,clock,name);
-  cityLine(name,at,bg);
+  cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
   gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
-  dateLine(lang,now,valid,at.dateTop,clock.miniDateFormat,bg);
+  dateLine(lang,now,valid,at.dateTop,clock.miniDateFormat,
+           clockInk(clock,uspmini::ClockRole::Date,bg),bg);
 }
 // Which way the second city's date differs from ours: +1, -1 or 0.
 int dayShift(const tm& home,const tm& there) {
@@ -535,8 +580,8 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   }
   const int gap=name[0]?8:0;
   int x=(240-smoothWidth(kSmoothSmall,name)-gap-smoothWidth(kSmoothMid,time))/2;
-  x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,muted(),bg)+gap;
-  smoothText(kSmoothMid,time,x,kTimeSecondTimeTop,accent(),bg);
+  x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,clockInk(clock,ClockRole::City,bg),bg)+gap;
+  smoothText(kSmoothMid,time,x,kTimeSecondTimeTop,clockInk(clock,ClockRole::SecondClock,bg),bg);
 }
 // Panel address, small, in the top left corner. When GitHub has a newer
 // firmware of this build (`update`, such as "0.4.2"), an up arrow and that
@@ -1431,7 +1476,8 @@ bool MiniMode::needsRepaint(const View& v) const {
   const auto& c=*v.clock;
   if(!drawn_||v.lang!=lastLang_||v.page!=lastPage_||c.miniTimeFormat!=lastTimeFormat_||
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
-     c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_)return true;
+     c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
+     uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
@@ -1469,7 +1515,7 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   lastUpdateRevision_=update;
   const bool minute=repaint||lastSecond_<0||v.second<0||lastSecond_/60!=v.second/60;
   if(repaint||v.second!=lastSecond_)
-    timeFace(v.now,v.valid,v.bg,minute,c.miniTimeFormat,timeLayout(c));
+    timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 }
 
@@ -1519,6 +1565,7 @@ void MiniMode::remember(const View& v) {
   const auto& c=*v.clock;
   lastDuration_=duration_.seconds();
   lastTimeFormat_=c.miniTimeFormat; lastDateFormat_=c.miniDateFormat;
+  lastClockLook_=uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors);
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
   lastAlertFrame_=c.miniAlertFrame;

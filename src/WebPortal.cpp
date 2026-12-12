@@ -509,6 +509,15 @@ static bool validMiniPlace(const JsonDocument& doc) {
       return false;
     }
   }
+  // Place of the compact seconds: 0 as before, 1 upper right, 2 lower right.
+  if(!clock["miniSecondsPosition"].isUnbound()) {
+    const auto where=clock["miniSecondsPosition"];
+    if(!where.is<int>() || !uspmini::validSecondsPosition(where.as<int>())) {
+      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+      appInvalidate();
+      return false;
+    }
+  }
   if(!clock["miniAlertRegion"].isUnbound()) {
     const auto id=clock["miniAlertRegion"];
     if(!id.is<int>() || id.as<int>()<0 || id.as<int>()>65535 ||

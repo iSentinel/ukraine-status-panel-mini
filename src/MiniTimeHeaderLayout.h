@@ -12,6 +12,9 @@
 // Without a second clock the screen has more room (kTimeAlone): a larger
 // city name around y=46, a larger HH:MM (digits y 69..121), the seconds
 // under it around y=141, the line at y=157 and the date around y=178.
+// With the seconds set to the right (upper or lower) the larger layout
+// uses the 56 px clock font instead, so HH:MM and :SS fit side by side.
+#include "MiniClockLook.h"
 namespace uspmini {
 constexpr int kPanelIPX=10;            // IP address, built-in font size 1
 constexpr int kPanelIPY=9;
@@ -49,6 +52,35 @@ constexpr TimeLayout kTimeWithSecondClock={false,kTimeCityTop+8,kTimeClockTop,kT
                                            kTimeLongClockTop,kTimeRuleY,kTimeDateTop};
 // Without a second clock: everything larger and lower, centred in y 24..200.
 constexpr TimeLayout kTimeAlone={true,46,56,127,74,157,168};
+// Rows of the letters of the clock fonts, counted from the top of a text
+// cell (MiniSmoothFont.h; tests/test_clock_look.cpp checks that they match).
+constexpr int kClockInkTop=10;         // 56 px font (HH:MM)
+constexpr int kClockInkBottom=53;
+constexpr int kMidInkTop=5;            // 24 px font (seconds)
+constexpr int kMidInkBottom=23;
+// Larger layout, seconds on the right: top of HH:MM. The digits (y 88..130)
+// sit in the middle of the room the larger clock and its seconds take.
+constexpr int kTimeAloneSideClockTop=78;
+// Where HH:MM and the compact seconds (time format 2) go.
+struct ClockPlace {
+  bool huge;       // the largest font for HH:MM, seconds centred under it
+  int clockTop;    // top of the HH:MM cells
+  int secondsTop;  // top of the seconds cells
+};
+constexpr ClockPlace clockPlace(const TimeLayout& at,SecondsPosition where) {
+  // As before: under a larger clock, or on the right with the same bottom.
+  if(where==SecondsPosition::Usual)
+    return at.large?ClockPlace{true,at.clockTop,at.secondsTop}
+                   :ClockPlace{false,at.clockTop,at.clockTop+kClockInkBottom-kMidInkBottom};
+  const int top=at.large?kTimeAloneSideClockTop:at.clockTop;
+  // Upper right: tops of the letters level; lower right: bottoms level.
+  return ClockPlace{false,top,where==SecondsPosition::UpperRight?top+kClockInkTop-kMidInkTop
+                                                                :top+kClockInkBottom-kMidInkBottom};
+}
+static_assert(kTimeClockTop+kClockInkBottom-kMidInkBottom==kTimeSecondsTop,
+              "The usual seconds keep their place");
+static_assert(kTimeAloneSideClockTop+kClockInkBottom<kTimeAlone.ruleY,
+              "The clock must stay above the line");
 static_assert(kStatusDotX-kStatusDotR>kPanelIPClearWidth,"The dots must not overlap the IP");
 static_assert(kTimeSecondClearY+kTimeSecondClearHeight<=200,
               "The second clock must stay above the alert footer");
