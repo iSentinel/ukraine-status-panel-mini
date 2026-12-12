@@ -1,5 +1,21 @@
 # Ukraine Status Panel Mini 0.5.2
 
+## Changes after 0.5.3
+
+- **Full-screen alert in rotation** (off by default; web page: Alerts,
+  "Full-screen alert in rotation"). With the priority alert screen off,
+  the large alert screen joins the rotation as the last screen while an
+  alert is on, also when the alert data is old (no network). After the
+  all-clear it is taken out; if it was on screen, the first screen follows
+  at once. The other screens keep their turn when the alert screen comes
+  or goes. With the priority screen on the box is greyed out and keeps its
+  value. Example: clock, weather and power at 15 s each give a 60 s cycle
+  with the alert screen a quarter of the time (USP-091, USP-092, USP-095).
+- Old settings without "miniAlertInRotation" work as before (USP-096).
+  New host test tests/test_rotation.cpp: active and old alert data, the
+  all-clear, switching the priority screen during an alert, a 24-hour
+  alert and millis() overflow (USP-097, USP-098).
+
 ## Changes after 0.5.2
 
 From the deep review of 0.5.2 (owner's choice: seconds and clock colours):

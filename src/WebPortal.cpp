@@ -377,6 +377,7 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniDisplayReady\":"), gfxDev()!=nullptr);
   smalltv::statusout::member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
   smalltv::statusout::member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
+  smalltv::statusout::member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   smalltv::statusout::member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
   smalltv::statusout::member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
   smalltv::statusout::member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);

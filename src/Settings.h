@@ -42,6 +42,8 @@ struct ClockSettings {
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
   bool miniAlertPriority;
+  bool miniAlertInRotation; // full-screen alert as one more rotation screen
+                            // (only while an alert is on and priority is off)
   bool miniAlertsOn;      // false: no alert fetch, no alert line or colour (e.g. abroad)
   uint8_t miniOffAbroad;  // what the web page switched off for a place abroad:
                           // bit 1 alerts, bit 2 power screen (so it can switch them back on)

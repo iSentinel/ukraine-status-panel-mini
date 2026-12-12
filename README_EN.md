@@ -38,6 +38,9 @@ The bottom line of every screen shows the alert state for your city or region.
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
+- **Full-screen alert in rotation** (off by default): with the priority
+  screen off, the large alert screen becomes one more screen of the
+  rotation while an alert is on, and goes away after the all-clear.
 - The alert colour follows the most dangerous threat: purple for ballistic
   missiles, red for missiles and alerts, yellow for drones only (Kyiv). In
   regions an alert with drones only stays red: the NEPTUN target list can

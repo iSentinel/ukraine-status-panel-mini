@@ -79,6 +79,7 @@ bool ClockSettings::setDefaults() {
   miniDistrictKey[0]=miniDistrictName[0]=0;
   miniRotateSec = 15;
   miniAlertPriority = true;
+  miniAlertInRotation = false;
   miniAlertsOn = true;
   miniOffAbroad = 0;
   miniAlertRegion = 31;
@@ -126,6 +127,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["miniScreens"]  = miniScreens;
   o["miniRotateSec"] = miniRotateSec;
   o["miniAlertPriority"] = miniAlertPriority;
+  o["miniAlertInRotation"] = miniAlertInRotation;
   o["miniAlerts"] = miniAlertsOn;
   o["miniOffAbroad"] = miniOffAbroad;
   o["miniAlertRegion"] = miniAlertRegion;
@@ -342,6 +344,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   if (o["nightEnd"].is<const char*>())    nightEndMin   = hhmmToMin(o["nightEnd"], nightEndMin);
   if (o["nightLevel"].is<int>())          nightLevel = constrain((int)o["nightLevel"], 0, 100);
   if (o["miniAlertPriority"].is<bool>()) miniAlertPriority=o["miniAlertPriority"].as<bool>();
+  if (o["miniAlertInRotation"].is<bool>()) miniAlertInRotation=o["miniAlertInRotation"].as<bool>();
   if (o["miniAlerts"].is<bool>()) miniAlertsOn=o["miniAlerts"].as<bool>();
   if (o["miniOffAbroad"].is<int>() && o["miniOffAbroad"].as<int>()>=0 && o["miniOffAbroad"].as<int>()<=3)
     miniOffAbroad=uint8_t(o["miniOffAbroad"].as<int>());
