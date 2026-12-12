@@ -34,6 +34,13 @@ From the screen feedback on 0.5.1:
   With the bar the card keeps its old height; with the note the bottom
   line stays and the title says "Електрика" again. The cells take the
   room that is left (24 to 35 points high).
+- **Weather screen easier to read** (USP-038…043): the weather name and
+  the two lines under it are 4 points higher, with 5 points more space
+  between "ВІДЧУВАЄТЬСЯ" and "ВОЛОГІСТЬ". In the forecast cards the day
+  temperature is larger (size 3, was 2), the night one too (size 2, was
+  1), and the date and both temperatures are in the middle of the card.
+  A value too wide for its card gets a smaller size. Checked from -33 to
+  +43 degrees, in all three languages.
 
 ## Changes in 0.5.1
 

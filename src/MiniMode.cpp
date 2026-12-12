@@ -556,20 +556,30 @@ void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
   if(x+kCharWidth*int(strlen(mark))>kPanelIPClearWidth)mark[1]=0;   // the arrow alone
   textAt(mark,x,kPanelIPY,1,accent(),bg);
 }
+// Text in the middle of a forecast card that starts at `x` and is `width`
+// points wide. A text too wide for `size` gets a smaller size (each letter
+// of the built-in font is 6 points wide at size 1).
+void cardText(const char* text,int x,int width,int y,int size,uint16_t color) {
+  const int room=width-8;   // 4 points free on each side
+  const int letters=int(strlen(text));
+  while(size>1&&letters*6*size>room)--size;
+  textAt(text,x+(width-letters*6*size)/2,y,size,color,tile());
+}
+// Forecast for 2 or 3 days in cards at y 140..196, each one with the date,
+// the day temperature (large) and the night temperature (smaller).
 void drawForecast(const uspmini::Weather& w) {
-  auto* d=gfxDev();
   const int count=w.forecastDays;
   if(count!=2 && count!=3)return;
   const int width=count==2?110:72;
   for(int i=0;i<count;++i) {
     const int x=8+(width+4)*i;
-    d->fillRoundRect(x,142,width,53,6,tile());
-    textAt(w.days[i].date,x+5,147,1,muted(),tile());
+    gfxDev()->fillRoundRect(x,140,width,57,6,tile());
+    cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
     snprintf(v,sizeof(v),"%+.0f",w.days[i].high);
-    textAt(v,x+5,159,2,ink(),tile());
+    cardText(v,x,width,155,3,ink());
     snprintf(v,sizeof(v),"%+.0f",w.days[i].low);
-    textAt(v,x+5,179,1,accent(),tile());
+    cardText(v,x,width,179,2,accent());
   }
 }
 // Two lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C" and "ВОЛОГІСТЬ: 78%"
@@ -581,7 +591,7 @@ void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint
   miniUaCentered(line,y,scale,color);
   snprintf(line,sizeof(line),"%s: %.0f%%",
       lang==Language::Ru?"ВЛАЖНОСТЬ":lang==Language::Uk?"ВОЛОГІСТЬ":"HUMIDITY",w.humidity);
-  miniUaCentered(line,y+9*scale,scale,color);
+  miniUaCentered(line,y+9*scale+5,scale,color);   // 5 points more space between the lines
 }
 // Place name at the top left of the weather screen (coordinates when the
 // place has no name), leaving room for the status dots on the right.
@@ -639,8 +649,8 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   char line[24];
   snprintf(line,sizeof(line),"%+.0f°C",w.temp);
   miniUaText(line,76,forecast?54:61,forecast?4:5,ink());
-  conditionLine(lang,w.code,forecast?98:116);
-  weatherDetails(lang,w,forecast?119:147,forecast?1:2,s_alarmScreen?ink():muted());
+  conditionLine(lang,w.code,forecast?94:112);
+  weatherDetails(lang,w,forecast?115:143,forecast?1:2,s_alarmScreen?ink():muted());
   if(forecast)drawForecast(w);
 }
 // ---------------------------------------------------------------------------
