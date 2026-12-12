@@ -33,7 +33,7 @@ ESP8266 files on an SDC2 board, or the other way round.
 | `usp-mini-<version>-sdc2-nopower.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Alerts and weather, no power schedule. |
 
 The SDC2 files are in the [release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest)
-and in the [firmware/0.5.1](firmware/0.5.1/) folder, with the sums in
+and in the [firmware/0.5.2](firmware/0.5.2/) folder, with the sums in
 `SHA256SUMS`. SDC2 needs the file without `factory` in its name.
 
 Check a firmware file on your computer:

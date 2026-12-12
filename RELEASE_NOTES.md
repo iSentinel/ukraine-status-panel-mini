@@ -1,6 +1,6 @@
-# Ukraine Status Panel Mini 0.5.1
+# Ukraine Status Panel Mini 0.5.2
 
-## Changes after 0.5.1 (not released yet)
+## Changes in 0.5.2
 
 From the outside code review of 0.5.1:
 
