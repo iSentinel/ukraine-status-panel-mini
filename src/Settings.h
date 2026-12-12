@@ -69,6 +69,7 @@ struct ClockSettings {
   uint8_t miniSvitlobotMode;      // uspmini::SvitlobotMode (0 = off)
   char miniSvitlobotKey[uspmini::kSvitlobotKeySize];  // channel key from @SvitloUkraineBot, "" = none
   uint16_t miniSvitlobotOffSec;   // seconds without mains before "no power"
+  char miniSvitlobotHost[16];     // IPv4 address of the device to ping (Host mode)
   bool svitlobotFromJson(JsonObjectConst o);
   // Second clock on the clock screen. An empty clock2Posix turns it off.
   char clock2Tz[41];      // IANA name, e.g. "Asia/Shanghai" (only for the web page)

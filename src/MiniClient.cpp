@@ -15,6 +15,7 @@
 #include "MiniCurrentStack.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
+#include "MiniHostPing.h"
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
@@ -77,6 +78,10 @@ constexpr uint16_t kSvitlobotTimeoutMs=2000;
 // from the last time). It starts only when this much time is left before
 // the next alert check.
 constexpr uint32_t kSvitlobotWorstMs=6000;
+// Ping of a home device (Host mode): every 15 seconds until "no power" is
+// decided, then once a minute until the device answers again.
+constexpr uint32_t kHostPollMs=15000;
+constexpr uint32_t kHostOffPollMs=60000;
 #if defined(ARDUINO_ARCH_ESP32)
 constexpr char kSvitlobotModel[]="SDC2";
 #else
@@ -834,18 +839,21 @@ bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {
   return elapsed<alertDelay_ && alertDelay_-elapsed>=worstMs;
 }
 
-void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec) {
+void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
   if(!validSvitlobotKey(key))m=SvitlobotMode::Off;
+  if(m!=SvitlobotMode::Host||!validShellyHost(host))host="";   // any IPv4 address
+  if(m==SvitlobotMode::Host&&!host[0])m=SvitlobotMode::Off;
   if(m==SvitlobotMode::Off)key="";
   const uint32_t offMs=uint32_t(validSvitlobotOffSec(offSec)?offSec:kSvitlobotOffDefaultSec)*1000;
-  if(m==svitloMode_&&!strcmp(key,svitloKey_)&&offMs==svitloOffMs_)return;
-  // Another channel or another way of reporting: start afresh.
+  if(m==svitloMode_&&!strcmp(key,svitloKey_)&&offMs==svitloOffMs_&&
+     !strcmp(host,svitloHost_))return;
+  // Another channel, device or way of reporting: start afresh.
   strlcpy(svitloKey_,key,sizeof(svitloKey_));
-#if USP_MINI_SHELLY
-  if(m!=svitloMode_)mains_.reset();
-#endif
+  if(m!=svitloMode_||strcmp(host,svitloHost_))mains_.reset();
+  strlcpy(svitloHost_,host,sizeof(svitloHost_));
+  hostDelay_=0;hostAt_=millis();   // the first ping check goes at once
   svitloMode_=m;svitloOffMs_=offMs;
   svitlo_.reset();
   svitloStatus_=0;
@@ -860,8 +868,26 @@ Mains MiniClient::svitlobotMains() const {
       // Without a Shelly address nothing is known.
       return shellyHost_[0]?mains_.state(millis(),svitloOffMs_):Mains::Unknown;
 #endif
+    case SvitlobotMode::Host: return mains_.state(millis(),svitloOffMs_);
     default: return Mains::Unknown;
   }
+}
+
+// Host mode: one ping check of the home device every kHostPollMs. The ping
+// runs in the background, so this never waits for the device.
+void MiniClient::serviceHostWatch(uint32_t now) {
+  const PingResult result=hostPingTake();   // also ends a check of an older setting
+  if(svitloMode_!=SvitlobotMode::Host||result==PingResult::Running)return;
+  if(result!=PingResult::Idle) {
+    mains_.note(result==PingResult::Reply,now);
+    hostAt_=now;
+    hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
+    return;
+  }
+  if(uint32_t(now-hostAt_)<hostDelay_)return;
+  hostAt_=now;
+  hostDelay_=kHostPollMs;   // if the ping cannot start, try again later
+  hostPingStart(svitloHost_);
 }
 
 // One SvitloBot request: a ping or "no power".
@@ -941,6 +967,7 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 void MiniClient::service() {
   uint32_t now=millis();
   if (!netConnected() || !clockSynced()) return;
+  serviceHostWatch(now);   // in the background: needs no free network turn
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
     alertTried_=true;

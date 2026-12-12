@@ -11,12 +11,15 @@
 //   http://api.svitlobot.in.ua/channelPingOff?channel_key=KEY
 // and pings again when the power is back (FAQ 20 and 44 on the site).
 //
-// The panel can do this in two ways (SvitlobotMode):
+// The panel can do this in three ways (SvitlobotMode):
 //  - Panel: the panel itself is the sign of power. It pings while it works
 //    and goes silent with the mains. For a panel without a UPS.
 //  - Shelly: a Shelly meter in the home network is the sign of power. The
 //    panel (and the router) run on a UPS; when the Shelly stops answering,
 //    or reads no voltage, for the chosen time the panel sends "no power".
+//  - Host: like Shelly, but the sign of power is any home device that
+//    answers ping and runs only from the mains (a TV, a computer, a smart
+//    plug). Works in every build, also without Shelly support.
 //
 // This file holds only the rules (no network code), so they can be tried on
 // a computer: tests/test_svitlobot.cpp.
@@ -33,8 +36,9 @@ enum class SvitlobotMode : uint8_t {
   Off = 0,      // nothing is sent
   Panel = 1,    // ping while the panel works
   Shelly = 2,   // ping while the Shelly sees mains, "no power" when it does not
+  Host = 3,     // ping while a home device answers ping, "no power" when it does not
 };
-constexpr uint8_t kSvitlobotModeCount = 3;
+constexpr uint8_t kSvitlobotModeCount = 4;
 
 /** Room for the channel key, with its end mark. */
 constexpr size_t kSvitlobotKeySize = 33;
@@ -123,7 +127,8 @@ enum class Mains : uint8_t {
 };
 
 /**
- * Follows the mains through the Shelly checks (Shelly mode).
+ * Follows the mains through the checks of a Shelly or of a device that
+ * answers ping (Shelly and Host modes).
  *
  * "Off" needs both: no good check for `offMs`, and kMainsBadChecks failed
  * checks in a row. Before the first good check after a start the state stays
@@ -136,8 +141,9 @@ class MainsWatch {
   void reset() { *this = MainsWatch{}; }
 
   /**
-   * Record one Shelly check.
-   * @param mains true when the Shelly answered with kMainsMinVolts or more
+   * Record one check.
+   * @param mains true when the Shelly answered with kMainsMinVolts or more,
+   *              or the device answered ping
    * @param now   millis() of the check
    */
   void note(bool mains, uint32_t now) {

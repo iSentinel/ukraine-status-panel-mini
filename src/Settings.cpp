@@ -64,6 +64,7 @@ bool ClockSettings::setDefaults() {
   miniSvitlobotMode=uint8_t(uspmini::SvitlobotMode::Off);
   miniSvitlobotKey[0]=0;
   miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
+  miniSvitlobotHost[0]=0;
   clock2Tz[0]=clock2Posix[0]=clock2Label[0]=0;
   miniDistrictKey[0]=miniDistrictName[0]=0;
   miniRotateSec = 15;
@@ -136,6 +137,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   svitlo["keySet"]=miniSvitlobotKey[0]!=0;
   if(includeSecrets)svitlo["key"]=miniSvitlobotKey;
   svitlo["offSec"]=miniSvitlobotOffSec;
+  svitlo["host"]=miniSvitlobotHost;
   auto second=o["clock2"].to<JsonObject>();
   second["tz"]=clock2Tz;
   second["tzPosix"]=clock2Posix;
@@ -252,7 +254,8 @@ bool ClockSettings::shellyFromJson(JsonObjectConst o) {
   return true;
 }
 
-// SvitloBot: {"mode": 0..2, "offSec": 60..300, "key": "..."}. Checked as a
+// SvitloBot: {"mode": 0..3, "offSec": 60..300, "key": "...", "host": IPv4
+// address or ""}. A missing "host" keeps the stored one. Checked as a
 // whole, so a bad object changes nothing. A missing or empty "key" keeps the
 // stored one (the web page never receives it, so it sends none back);
 // "removeKey": true deletes it.
@@ -263,6 +266,9 @@ bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
     return false;
   const char* key = o["key"].is<const char*>() ? o["key"].as<const char*>() : "";
   if (key[0] && !uspmini::validSvitlobotKey(key)) return false;
+  const char* host = o["host"].is<const char*>() ? o["host"].as<const char*>() : nullptr;
+  if (host && host[0] && !uspmini::validShellyHost(host)) return false;   // any IPv4 address
+  if (host) strlcpy(miniSvitlobotHost, host, sizeof(miniSvitlobotHost));
   miniSvitlobotMode = uint8_t(mode);
   miniSvitlobotOffSec = uint16_t(offSec);
   if (key[0]) strlcpy(miniSvitlobotKey, key, sizeof(miniSvitlobotKey));

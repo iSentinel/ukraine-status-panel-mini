@@ -113,6 +113,7 @@ int testSender() {
   s.sent(SvitlobotSend::Ping, true, 75000);
   failed += check("send: next outage gets its own no power",
                   s.due(Mains::Off, 80000) == SvitlobotSend::PingOff);
+  failed += check("mode: 4 modes, 0..3", validSvitlobotMode(3) && !validSvitlobotMode(4));
   failed += check("send: millis() wrap", [] {
     SvitlobotSender w;
     w.sent(SvitlobotSend::Ping, true, 0xFFFFF000u);

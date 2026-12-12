@@ -65,6 +65,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
  <button data-t="powerSettings" id="navPower">Power</button>
+ <button data-t="svitlobotSettings">SvitloBot</button>
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -215,7 +216,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  </section>
 
  <section id="powerSettings" class="tab">
-  <div class="card" id="miniPowerCard"><h2>Power / Електрика / Электричество</h2>
+  <div class="card"><h2>Power / Електрика / Электричество</h2>
    <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
    <label for="miniPowerOperator">Operator / Оператор / Оператор</label>
    <input id="miniPowerOperator" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
@@ -245,6 +246,8 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    </div>
    <div class="muted" id="miniShellyStatus"></div>
   </div>
+ </section>
+ <section id="svitlobotSettings" class="tab">
   <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
    <small class="hint">Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".</small>
    <label for="miniSvitlobotMode">Power report / Звіт про світло / Отчёт о свете</label>
@@ -252,14 +255,20 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <option value="0">Off / Вимкнено / Выключено</option>
     <option value="1">Panel itself: it pings while it has power / Сама панель: пінгує, поки є живлення / Сама панель: пингует, пока есть питание</option>
     <option value="2" id="svitloShellyOpt">By Shelly: panel and router on a UPS / За Shelly: панель і роутер на ДБЖ / По Shelly: панель и роутер на ИБП</option>
+    <option value="3">By ping of a home device: panel and router on a UPS / За пінгом пристрою вдома: панель і роутер на ДБЖ / По пингу устройства дома: панель и роутер на ИБП</option>
    </select>
    <div id="miniSvitlobotBox">
     <label for="miniSvitlobotKey">Channel key / Ключ каналу / Ключ канала</label>
     <input id="miniSvitlobotKey" type="password" maxlength="32" autocomplete="off" placeholder="channel key">
+    <div id="miniSvitlobotHostBox">
+     <label for="miniSvitlobotHost">Device IP address / IP-адреса пристрою / IP-адрес устройства</label>
+     <input id="miniSvitlobotHost" maxlength="15" placeholder="192.168.1.20">
+     <small class="hint">A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.</small>
+    </div>
     <div id="miniSvitlobotOffBox">
      <label for="miniSvitlobotOffSec">"No power" after, seconds / "Світла немає" через, секунд / "Света нет" через, секунд</label>
      <input id="miniSvitlobotOffSec" type="number" min="60" max="300" step="10" value="120">
-     <small class="hint">The Shelly must stay silent (or show no voltage) this long. Reserve a fixed IP address for the Shelly in the router: a changed address looks like an outage.</small>
+     <small class="hint">The device must stay silent (or the Shelly show no voltage) this long. Reserve a fixed IP address for it in the router: a changed address looks like an outage.</small>
     </div>
    </div>
    <div class="muted" id="miniSvitlobotStatus"></div>
@@ -843,7 +852,7 @@ function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=g
 function shellySettings(){
  var host=gv('miniShellyHost').trim(),note=$('miniShellyStatus');
  if(note)note.textContent='';
- var ok=!host||(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(function(p){return Number(p)<=255}));
+ var ok=!host||ipv4(host);
  if(!ok){
   var msg='Invalid Shelly IP address / Невірна IP-адреса Shelly / Неверный IP-адрес Shelly';
   if(note)note.textContent=msg;
@@ -851,15 +860,18 @@ function shellySettings(){
  }
  return {host:host,type:Number(gv('miniShellyType'))||0,phase:Number(gv('miniShellyPhase'))||0};
 }
-// SvitloBot card: the key and the delay are shown only when they are used.
+// True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
+function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
+// SvitloBot card: the key, the device and the delay are shown only when used.
 function svitlobotShown(){
  var mode=gv('miniSvitlobotMode');
  var box=$('miniSvitlobotBox');if(box)box.hidden=mode==='0';
- var off=$('miniSvitlobotOffBox');if(off)off.hidden=mode!=='2'}
+ var host=$('miniSvitlobotHostBox');if(host)host.hidden=mode!=='3';
+ var off=$('miniSvitlobotOffBox');if(off)off.hidden=mode!=='2'&&mode!=='3'}
 // Fills the card from the "miniSvitlobot" settings. The panel never sends
 // the key back, only whether one is stored.
 function svitlobotLoad(sb){
- sv('miniSvitlobotMode',sb.mode||0);sv('miniSvitlobotOffSec',sb.offSec||120);
+ sv('miniSvitlobotMode',sb.mode||0);sv('miniSvitlobotOffSec',sb.offSec||120);sv('miniSvitlobotHost',sb.host||'');
  var k=$('miniSvitlobotKey');if(k){k.value='';k.placeholder=sb.keySet?'(unchanged)':'channel key'}
  svitlobotKeySet=!!sb.keySet;svitlobotShown()}
 var svitlobotKeySet=false;
@@ -867,14 +879,15 @@ var svitlobotKeySet=false;
 // stored one. Throws for a key the panel would refuse, or for a report
 // that cannot work (no key, or Shelly mode without a Shelly address).
 function svitlobotSettings(){
- var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim();
+ var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim(),host=gv('miniSvitlobotHost').trim();
  var note=$('miniSvitlobotStatus');if(note)note.textContent='';
  var msg='';
  if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
  else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
  else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
+ else if(host&&!ipv4(host)||mode===3&&!host)msg='Enter the device IP address, such as 192.168.1.20 / Введіть IP-адресу пристрою, наприклад 192.168.1.20 / Введите IP-адрес устройства, например 192.168.1.20';
  if(msg){if(note)note.textContent=msg;throw Error(msg)}
- var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300)};
+ var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300),host:host};
  if(key)o.key=key;
  return o;
 }
@@ -1010,7 +1023,7 @@ function showStatus(s){
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
- featureShown(['miniPowerCard','scrPowerBox'],s.miniPowerEnabled!==undefined);
+ featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
   kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
@@ -1348,8 +1361,9 @@ var I18N=[
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
  ['Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".','Повідомляє ваш Telegram-канал Світлобота (svitlobot.in.ua), коли світло зникає і з\'являється. Ключ каналу є в @SvitloUkraineBot, кнопка "Статус розгорнутий".','Сообщает в ваш Telegram-канал Світлобота (svitlobot.in.ua), когда свет пропадает и появляется. Ключ канала есть в @SvitloUkraineBot, кнопка "Статус розгорнутий".'],
- ['The Shelly must stay silent (or show no voltage) this long. Reserve a fixed IP address for the Shelly in the router: a changed address looks like an outage.','Стільки часу Shelly має мовчати (або показувати, що напруги немає). Закріпіть за Shelly постійну IP-адресу в роутері: змінена адреса виглядає як відключення.','Столько времени Shelly должна молчать (или показывать, что напряжения нет). Закрепите за Shelly постоянный IP-адрес в роутере: изменённый адрес выглядит как отключение.'],
- ['channel key','ключ каналу','ключ канала'],
+ ['channel key','ключ каналу','ключ канала'],['SvitloBot','Світлобот','Світлобот'],
+ ['A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.','Пристрій, що живиться лише від мережі (не від ДБЖ) і відповідає на пінг: телевізор, комп\'ютер, розумна розетка, другий роутер.','Устройство, которое питается только от сети (не от ИБП) и отвечает на пинг: телевизор, компьютер, умная розетка, второй роутер.'],
+ ['The device must stay silent (or the Shelly show no voltage) this long. Reserve a fixed IP address for it in the router: a changed address looks like an outage.','Стільки часу пристрій має мовчати (або Shelly показувати, що напруги немає). Закріпіть за ним постійну IP-адресу в роутері: змінена адреса виглядає як відключення.','Столько времени устройство должно молчать (или Shelly показывать, что напряжения нет). Закрепите за ним постоянный IP-адрес в роутере: изменённый адрес выглядит как отключение.'],
  // System tab
  ['Firmware update','Оновлення прошивки','Обновление прошивки'],['Installed:','Встановлено:','Установлено:'],
  ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],

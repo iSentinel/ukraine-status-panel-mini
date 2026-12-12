@@ -1160,7 +1160,7 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
-                          settings.clock.miniSvitlobotOffSec);
+                          settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
   render(settings,lang);
   miniClient.service();
   render(settings,lang);
