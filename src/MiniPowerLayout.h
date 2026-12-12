@@ -17,6 +17,57 @@ enum class PowerLayout : uint8_t {
 /** True for a value the setting may hold (0, 1 or 2). */
 inline bool validPowerLayout(int value) { return value >= 0 && value <= 2; }
 
+// ---------------------------------------------------------------------------
+// Where the parts of the Power screen go, in screen points (240 x 240).
+// The alert footer starts at y=200, so nothing here goes below y=198.
+// ---------------------------------------------------------------------------
+constexpr int kPowerCardTop = 26;      // top of the countdown card
+constexpr int kPowerCardTall = 72;     // card with the progress bar
+constexpr int kPowerCardShort = 58;    // card without it ("large cells")
+constexpr int kPowerBottomLineY = 183; // tomorrow's band or the note
+constexpr int kPowerAreaEnd = 199;     // first row the plan may not use
+constexpr int kPowerCellGap = 2;       // space between two rows of cells
+
+/** Sizes that change with the "large cells" setting. */
+struct PowerGeometry {
+  int cardH;        // height of the countdown card
+  bool progress;    // true: the card has the progress bar
+  int cellY;        // top of the first row of hour cells (Grid)
+  int cellH;        // height of one hour cell (Grid)
+  bool bottomLine;  // true: tomorrow's band or the note is drawn at y 183
+};
+
+/**
+ * Sizes of the Power screen.
+ *
+ * Without "large cells" (or in the Bands and List layouts) the screen
+ * stays as it always was: a tall card with the progress bar, cells 24
+ * points high and the bottom line with tomorrow's band or the note
+ * "plan, not live".
+ *
+ * With "large cells" in the Grid layout the card loses its progress bar,
+ * the note is left out (the title then says "Plan") and tomorrow's band is
+ * drawn only when tomorrow's plan is known. The cells take all the room
+ * that is left: 35 points high without tomorrow's band, 29 with it.
+ *
+ * @param layout       the chosen layout.
+ * @param largeCells   the "large cells" setting.
+ * @param tomorrowKnown true when tomorrow's plan can be shown.
+ */
+inline PowerGeometry powerGeometry(PowerLayout layout, bool largeCells,
+                                   bool tomorrowKnown) {
+  if (layout != PowerLayout::Grid || !largeCells)
+    return {kPowerCardTall, true, 102, 24, true};
+  const int cellY = kPowerCardTop + kPowerCardShort + 4;
+  // Lowest row the white frame of the current hour may use (the frame is
+  // drawn 1 point round its cell): 3 points above tomorrow's band, as in
+  // the usual grid, or right above the alert footer.
+  const int frameEnd = tomorrowKnown ? kPowerBottomLineY - 4 : kPowerAreaEnd - 2;
+  // Three rows of cells and two gaps; the frame row comes right after them.
+  const int cellH = (frameEnd - cellY - 2 * kPowerCellGap) / 3;
+  return {kPowerCardShort, false, cellY, cellH, tomorrowKnown};
+}
+
 // Rows of the list. When there are more outages than rows, the last row
 // says "N more" instead, so the list never hides that more are coming.
 constexpr unsigned kPowerEventRows = 3;

@@ -9,6 +9,7 @@
 // with 4 or more the last row counts the rest, and that tomorrow's
 // outages come after today's. Also checks that an outage across midnight
 // is one row, and that a plan with a gap is not called complete.
+// Last, checks the sizes of the screen with and without "large cells".
 #include <cstdio>
 #include <initializer_list>
 #include "MiniPowerLayout.h"
@@ -150,9 +151,43 @@ static int testLayoutValues() {
   return failed;
 }
 
+// Bottom row used by the hour grid, counting the white frame of the
+// current hour that is drawn 1 point round its cell.
+static int gridFrameEnd(const uspmini::PowerGeometry& g) {
+  return g.cellY + 3 * g.cellH + 2 * uspmini::kPowerCellGap;
+}
+
+static int testGeometry() {
+  using uspmini::PowerLayout;
+  using uspmini::powerGeometry;
+  int failed = 0;
+  // Without "large cells", and in the other layouts, nothing changes.
+  for (const auto layout : {PowerLayout::Bands, PowerLayout::List, PowerLayout::Grid}) {
+    const auto g = powerGeometry(layout, layout != PowerLayout::Grid, false);
+    failed += check("usual screen unchanged", g.cardH == 72 && g.progress &&
+                                                  g.cellY == 102 && g.cellH == 24 &&
+                                                  g.bottomLine);
+  }
+  // Large cells without tomorrow's band: 26 x 35, right above the footer.
+  auto g = powerGeometry(PowerLayout::Grid, true, false);
+  failed += check("large cells: no progress bar", !g.progress && g.cardH == 58);
+  failed += check("large cells: 35 points high", g.cellH == 35 && g.cellY == 88);
+  failed += check("large cells: no bottom line", !g.bottomLine);
+  failed += check("large cells: above the footer", gridFrameEnd(g) <= 197);
+  failed += check("large cells: below the card",
+                  g.cellY - 1 > uspmini::kPowerCardTop + g.cardH);
+  // With tomorrow's band the cells leave its row free.
+  g = powerGeometry(PowerLayout::Grid, true, true);
+  failed += check("with tomorrow: 29 points high", g.cellH == 29 && g.bottomLine);
+  failed += check("with tomorrow: above its band",
+                  gridFrameEnd(g) < uspmini::kPowerBottomLineY - 3);
+  return failed;
+}
+
 int main() {
   const int failed = testFourOutages() + testThreeAndJoin() + testTomorrow() +
-                     testMidnight() + testComplete() + testLayoutValues();
+                     testMidnight() + testComplete() + testLayoutValues() +
+                     testGeometry();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

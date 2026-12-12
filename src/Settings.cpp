@@ -74,6 +74,7 @@ bool ClockSettings::setDefaults() {
   miniBackground = kDefaultBackground;
   miniForecastDays = 0;
   miniPowerLayout = 0;   // the original two-band screen
+  miniPowerLargeCells = false;   // the grid as it was before 0.5.1
   nightEnabled  = DEFAULT_NIGHT_ENABLED;
   nightStartMin = DEFAULT_NIGHT_START_MIN;
   nightEndMin   = DEFAULT_NIGHT_END_MIN;
@@ -120,6 +121,7 @@ void ClockSettings::toJson(JsonObject o) const {
   o["miniBackground"] = background;
   o["miniForecastDays"] = miniForecastDays;
   o["miniPowerLayout"] = miniPowerLayout;
+  o["miniPowerLargeCells"] = miniPowerLargeCells;
   auto power=o["miniPower"].to<JsonObject>();
   power["operator"]=miniPowerOperator;
   power["group"]=miniPowerGroup;
@@ -283,6 +285,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     miniForecastDays=o["miniForecastDays"].as<int>();
   if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))
     miniPowerLayout=uint8_t(o["miniPowerLayout"].as<int>());
+  if(o["miniPowerLargeCells"].is<bool>())miniPowerLargeCells=o["miniPowerLargeCells"].as<bool>();
   if (o["miniAlertRegion"].is<int>()) {
     const int id=o["miniAlertRegion"].as<int>();
     if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id)) && id!=miniAlertRegion) {

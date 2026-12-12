@@ -2,10 +2,12 @@
 #include "Gfx.h"
 #include <Arduino_GFX_Library.h>
 
-void miniUaCentered(const char* text, int y, int scale, uint16_t color) {
+// Draw `text` with its top left corner at (x, y). Latin letters, digits
+// and signs come from the screen's built-in font; Cyrillic letters and
+// the degree sign come from the small table in MiniFont.h (always
+// capitals). Nothing is drawn behind the letters.
+void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
   auto* screen=gfxDev();
-  while (scale>1 && uspmini::centeredWidth(text,scale)>236) --scale;
-  int x=(240-uspmini::centeredWidth(text,scale))/2;
   while (*text) {
     const uint16_t cp=uspmini::capitalGlyph(uspmini::nextGlyph(text));
     if (cp>32 && cp<127) {
@@ -24,4 +26,10 @@ void miniUaCentered(const char* text, int y, int scale, uint16_t color) {
     }
     x+=6*scale;
   }
+}
+
+// The same, centred across the screen; the size goes down until it fits.
+void miniUaCentered(const char* text, int y, int scale, uint16_t color) {
+  while (scale>1 && uspmini::centeredWidth(text,scale)>236) --scale;
+  miniUaText(text,(240-uspmini::centeredWidth(text,scale))/2,y,scale,color);
 }

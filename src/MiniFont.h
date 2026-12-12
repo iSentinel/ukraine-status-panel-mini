@@ -10,6 +10,7 @@ namespace uspmini {
 struct alignas(4) Glyph { uint16_t cp; uint8_t rows[7]; };
 static const Glyph kUaFont[] PROGMEM = {
   {0x2d, {0,0,0,31,0,0,0}},
+  {0xb0, {12,18,18,12,0,0,0}},   // degree sign, as in "+5°C"
   {0x401, {10,0,31,16,30,16,31}},
   {0x404, {15,16,16,30,16,16,15}},
   {0x406, {14,4,4,4,4,4,14}},

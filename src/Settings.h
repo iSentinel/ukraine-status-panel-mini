@@ -55,6 +55,7 @@ struct ClockSettings {
   uint8_t miniForecastDays;
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)
+  bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   static bool validPowerLocation(JsonObjectConst loc);
   // Shelly meter for the voltage screen (MiniShelly.h). An empty host
   // switches the screen off.

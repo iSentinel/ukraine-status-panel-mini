@@ -22,6 +22,7 @@ using uspmini::Page;
 using uspmini::miniClient;
 using uspmini::Condition;
 extern void miniUaCentered(const char*,int,int,uint16_t);
+extern void miniUaText(const char*,int,int,int,uint16_t);
 
 namespace {
 // Outer band of the screen, 4 points wide. Page parts that are redrawn
@@ -320,6 +321,20 @@ int threatText(Language lang,uint8_t bits,char (&out)[80]) {
   }
   return count;
 }
+// Rows of text in the alert footer (y 200..233, 34 points high). Letters
+// of the built-in font are 7 points high (14 when doubled), so:
+//  - a large first line and a small second line: 204..217 and 223..229,
+//    4 points free above and below;
+//  - three small lines (with the alert timer): 203, 213 and 223.
+constexpr int kFooterFirstY=204;   // large first line, no timer
+constexpr int kFooterLastY=223;    // last small line: place or timer
+// Top of the first line: large without the timer, small with it.
+int footerFirstY(bool duration,int scale){
+  if(duration)return kFooterLastY-20;
+  return scale==2?kFooterFirstY:kFooterFirstY+4;   // small: centred on the large line
+}
+// Top of the place line: last without the timer, middle with it.
+int footerPlaceY(bool duration){return duration?kFooterLastY-10:kFooterLastY;}
 // The cause line of the alert footer. Without the duration line it is large
 // when it fits. Returns false when the text is so wide that it reaches the
 // threat icon on the right (x 203): the icon is then left out.
@@ -330,14 +345,14 @@ bool footerCause(Language lang,uint8_t bits,bool duration,uint16_t color) {
         MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT")));
   const int room=2*(203-120);   // centred text must end before the icon
   const int scale=duration||uspmini::centeredWidth(text,2)>room?1:2;
-  label(lang,text,text,text,duration?201:203,scale,color);
+  label(lang,text,text,text,footerFirstY(duration,scale),scale,color);
   return uspmini::centeredWidth(text,scale)<=room;
 }
 void footerDuration(uint32_t seconds,uint8_t threats) {
   const auto p=alarmPalette(threats);
   char value[16];uspmini::formatDuration(value,seconds);
-  gfxDev()->fillRect(76,223,88,9,p.card);
-  textAt(value,(240-int(strlen(value))*6)/2,223,1,p.fg,p.card);
+  gfxDev()->fillRect(76,kFooterLastY-1,88,9,p.card);
+  textAt(value,(240-int(strlen(value))*6)/2,kFooterLastY,1,p.fg,p.card);
 }
 void alertFooter(Language lang,Alert state,uint8_t bits,bool duration) {
   auto* d=gfxDev();
@@ -346,21 +361,21 @@ void alertFooter(Language lang,Alert state,uint8_t bits,bool duration) {
   if(miniClient.regionalMode()) {
     // Kinds of targets in the region, when the build reads them (bits!=0).
     if(bits)footerCause(lang,bits,duration,p.fg);
-    else regionalWarningLine(lang,duration?201:203,p.fg,duration?1:2);
-    regionalRegionLine(duration?212:222,p.fg);
+    else regionalWarningLine(lang,footerFirstY(duration,duration?1:2),p.fg,duration?1:2);
+    regionalRegionLine(footerPlaceY(duration),p.fg);
     return;
   }
   if(footerCause(lang,bits,duration,p.fg))threatIcon(203,205,bits,p.fg,p.card);
   if(state==Alert::StaleActive)
-    labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("КИЕВ - ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("KYIV - STALE ALERT"),duration?212:222,1,p.fg);
-  else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - В УКРИТТЯ"),MINI_LABEL_LITERAL("КИЕВ - В УКРЫТИЕ"),MINI_LABEL_LITERAL("KYIV - GO TO SHELTER"),duration?212:222,1,p.fg);
+    labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("КИЕВ - ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("KYIV - STALE ALERT"),footerPlaceY(duration),1,p.fg);
+  else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ - В УКРИТТЯ"),MINI_LABEL_LITERAL("КИЕВ - В УКРЫТИЕ"),MINI_LABEL_LITERAL("KYIV - GO TO SHELTER"),footerPlaceY(duration),1,p.fg);
 }
 // Bottom line of the quiet footer: "КИЇВ", or "КИЇВ - ОСТАННЯ 2 ГОД ТОМУ"
 // when an alert ended `agoMinutes` minutes ago (-1: none since start-up).
 void footerPlace(Language lang,int agoMinutes) {
-  gfxDev()->fillRect(28,224,184,9,tile());
+  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
   if(agoMinutes<0) {
-    labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),225,1,muted());
+    labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),kFooterLastY,1,muted());
     return;
   }
   const bool days=agoMinutes>=48*60,hours=agoMinutes>=60;
@@ -375,7 +390,7 @@ void footerPlace(Language lang,int agoMinutes) {
   else uspmini::copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("ХВ ТОМУ"),
       MINI_LABEL_LITERAL("МИН НАЗАД"),MINI_LABEL_LITERAL("MIN AGO")));
   snprintf(line,sizeof(line),"%s %d %s",head,value,unit);
-  label(lang,line,line,line,225,1,muted());
+  label(lang,line,line,line,kFooterLastY,1,muted());
 }
 // Changes only when the text of footerPlace() changes.
 int footerPlaceKey(int agoMinutes) {
@@ -386,12 +401,12 @@ void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinut
   if(uspmini::alarmVisible(state)){alertFooter(lang,state,threats,duration);return;}
   auto* d=gfxDev();
   d->fillRoundRect(8,200,224,34,8,tile());
-  d->fillCircle(20,228,3,state==Alert::Clear?C_GREEN:C_YELLOW);
+  d->fillCircle(20,kFooterLastY+3,3,state==Alert::Clear?C_GREEN:C_YELLOW);
   labelFlash(lang,state==Alert::Clear?MINI_LABEL_LITERAL("ТРИВОГИ НЕМАЄ"):MINI_LABEL_LITERAL("СТАН НЕВІДОМИЙ"),
         state==Alert::Clear?MINI_LABEL_LITERAL("ТРЕВОГИ НЕТ"):MINI_LABEL_LITERAL("СТАТУС НЕИЗВЕСТЕН"),
         state==Alert::Clear?MINI_LABEL_LITERAL("NO ALERT REPORTED"):MINI_LABEL_LITERAL("ALERT UNKNOWN"),
-        207,2,state==Alert::Clear?C_GREEN:C_YELLOW);
-  if(miniClient.regionalMode())regionalRegionLine(225,muted());
+        kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
+  if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted());
   else footerPlace(lang,agoMinutes);
 }
 // Week day names, Sunday first (as in tm_wday): Ukrainian, Russian, English.
@@ -557,12 +572,14 @@ void drawForecast(const uspmini::Weather& w) {
     textAt(v,x+5,179,1,accent(),tile());
   }
 }
+// Two lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C" and "ВОЛОГІСТЬ: 78%"
+// (each one stands on its own, so the word is in its base form).
 void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint16_t color) {
   char line[56];
-  snprintf(line,sizeof(line),"%s %+.0f C",
+  snprintf(line,sizeof(line),"%s %+.0f°C",
       lang==Language::Ru?"ОЩУЩАЕТСЯ":lang==Language::Uk?"ВІДЧУВАЄТЬСЯ":"FEELS LIKE",w.feels);
   miniUaCentered(line,y,scale,color);
-  snprintf(line,sizeof(line),"%s %.0f%%",
+  snprintf(line,sizeof(line),"%s: %.0f%%",
       lang==Language::Ru?"ВЛАЖНОСТЬ":lang==Language::Uk?"ВОЛОГІСТЬ":"HUMIDITY",w.humidity);
   miniUaCentered(line,y+9*scale,scale,color);
 }
@@ -618,9 +635,10 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   const auto& w=miniClient.weather();
   const bool forecast=w.forecastDays!=0;
   weatherIcon(20,forecast?54:61,w.code,bg);
+  // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf(line,sizeof(line),"%+.0f C",w.temp);
-  textAt(line,76,forecast?54:61,forecast?4:5,ink(),bg);
+  snprintf(line,sizeof(line),"%+.0f°C",w.temp);
+  miniUaText(line,76,forecast?54:61,forecast?4:5,ink());
   conditionLine(lang,w.code,forecast?98:116);
   weatherDetails(lang,w,forecast?119:147,forecast?1:2,s_alarmScreen?ink():muted());
   if(forecast)drawForecast(w);
@@ -634,15 +652,18 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
 //   y 142..178  band 2: today 12:00-24:00 (kPowerBandY + kPowerBandStep)
 //   y 183..197  tomorrow's plan in one thin band, when it is published;
 //               otherwise a note that this is a plan, not a measurement
+// The Grid layout with "large cells" has a lower card and larger cells
+// (uspmini::powerGeometry in MiniPowerLayout.h).
 // ---------------------------------------------------------------------------
-constexpr int kPowerCardY=26,kPowerCardH=72;
+constexpr int kPowerCardY=uspmini::kPowerCardTop;
 constexpr int kPowerBandY=102,kPowerBandStep=40; // two 12-hour bands
 constexpr int kPowerBandBar=16,kPowerBandH=20;   // bar offset and height
 constexpr uint16_t kPowerHalfDay=720;            // minutes in one band
-constexpr int kPowerTomorrowY=183,kPowerTomorrowH=15; // tomorrow band or note
-// Area of the plan bands. Clears stay inside x 7..232, so they never cut
-// the rounded corners of the dark card drawn under the bands in an alert.
-constexpr int kPowerChartY=100,kPowerChartH=99;
+constexpr int kPowerTomorrowY=uspmini::kPowerBottomLineY,kPowerTomorrowH=15; // tomorrow band or note
+// Area of the plan bands: from 2 points above the cells down to y 198.
+// Clears stay inside x 7..232, so they never cut the rounded corners of
+// the dark card drawn under the bands in an alert.
+int powerChartY(const uspmini::PowerGeometry& g){return g.cellY-2;}
 constexpr int kPowerClearX=7,kPowerClearW=226;
 
 uint16_t powerGold(){return gfxTint(0xFE40);}
@@ -696,17 +717,24 @@ void screenTitle(const char* line,uint16_t color,uint16_t bg){
   smoothText(font,shown,8,big?2:4,color,bg);
 }
 // Static parts, drawn once per full repaint: the title "Електрика · 1.1"
-// (with the selected group) and the empty card.
-void powerFrame(Language lang,const ClockSettings& settings,uint16_t bg){
+// (with the selected group) and the empty card. Without the note "plan,
+// not live" (large cells) the title says "План · 1.1" instead, so it is
+// still clear that the screen shows a plan.
+void powerFrame(Language lang,const ClockSettings& settings,
+    const uspmini::PowerGeometry& g,uint16_t bg){
   using namespace uspmini;
   char title[24],line[48];
-  copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
+  if(g.progress)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
       MINI_LABEL_LITERAL("Электрика"),MINI_LABEL_LITERAL("Power")));
+  else copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("План"),
+      MINI_LABEL_LITERAL("План"),MINI_LABEL_LITERAL("Plan")));
   snprintf(line,sizeof(line),"%s · %s",title,settings.miniPowerGroup[0]?settings.miniPowerGroup:"--");
   screenTitle(line,powerGold(),bg);
-  gfxDev()->fillRoundRect(8,kPowerCardY,224,kPowerCardH,8,tile());
-  if(powerChartBg(bg)!=bg)   // alert colours: dark card under the bands
-    gfxDev()->fillRoundRect(kScreenEdge,kPowerChartY,240-2*kScreenEdge,kPowerChartH,6,tile());
+  gfxDev()->fillRoundRect(8,kPowerCardY,224,g.cardH,8,tile());
+  if(powerChartBg(bg)!=bg){   // alert colours: dark card under the bands
+    const int y=powerChartY(g);
+    gfxDev()->fillRoundRect(kScreenEdge,y,240-2*kScreenEdge,uspmini::kPowerAreaEnd-y,6,tile());
+  }
 }
 // One message in three languages, with its color.
 struct PowerTitleText { const char* uk;const char* ru;const char* en;uint16_t color; };
@@ -749,9 +777,12 @@ void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::Power
   gfxDev()->fillRect(16,kPowerCardY+3,208,20,tile());
   uspmini::smoothCentered(kSmoothText,line,kPowerCardY+3,text.color,tile());
 }
-// Card body, redrawn once a minute: title, countdown "HH:MM", progress bar.
+// Top of the big countdown "HH:MM": a little higher in the low card.
+int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}
+// Card body, redrawn once a minute: title, countdown "HH:MM" and, in the
+// tall card, the progress bar.
 void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
-    uspmini::PowerViewState state,int64_t epoch){
+    uspmini::PowerViewState state,int64_t epoch,const uspmini::PowerGeometry& g){
   using namespace uspmini;
   auto* d=gfxDev();
   const auto b=s&&state==PowerViewState::Reported?nextDisplayPowerBoundary(*s,epoch,true):PowerBoundary{};
@@ -759,17 +790,20 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   char cd[10]="--:--";
   if(b.valid)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
   // "--:--" is narrower than digits, so the old text is cleared first.
-  d->fillRect(16,kPowerCardY+27,140,30,tile());
-  smoothText(kSmoothBig,cd,16,kPowerCardY+20,b.valid?ink():muted(),tile());
+  const int top=powerDigitsY(g);
+  d->fillRect(16,top+7,140,30,tile());
+  smoothText(kSmoothBig,cd,16,top,b.valid?ink():muted(),tile());
+  if(!g.progress)return;
   // Progress of the outage that is going on now; empty otherwise.
-  const int y=kPowerCardY+kPowerCardH-12;
+  const int y=kPowerCardY+g.cardH-12;
   d->fillRoundRect(16,y,208,6,3,base());
   const int w=208*int(powerProgressPercent(b,kyivPowerMinute(epoch)))/100;
   if(w>0)d->fillRoundRect(16,y,w,6,3,powerColor(b.kind));
 }
-// Kyiv time "HH:MM" on the right side of the card; the colon blinks.
-void powerClock(const tm& now,bool valid,bool minute,bool colon){
-  const int x=164,y=kPowerCardY+33;
+// Kyiv time "HH:MM" on the right side of the card, level with the
+// countdown; the colon blinks.
+void powerClock(const tm& now,bool valid,bool minute,bool colon,const uspmini::PowerGeometry& g){
+  const int x=164,y=powerDigitsY(g)+13;
   if(minute){
     char hh[3]="--",mm[3]="--";
     if(valid){
@@ -869,11 +903,14 @@ void powerTomorrow(Language lang,const uspmini::PowerSnapshot* s,
 //                   exact minutes (an outage from 16:30 fills half a cell);
 //                   the current hour has a white frame
 //       y 183..197  tomorrow's band or the note, as on the band screen
+// Grid with "large cells": a lower card without the progress bar, then
+//       y  88..196  cells 35 points high, when tomorrow's plan is not known
+//       y  88..178  cells 29 points high, and tomorrow's band at y 183..197
 // ---------------------------------------------------------------------------
 constexpr int kPowerAreaY=101,kPowerAreaH=97;      // cleared before drawing
 constexpr int kPowerRowY=102,kPowerRowH=24,kPowerRowStep=27;
 constexpr int kPowerStripY=186,kPowerStripH=10;
-constexpr int kPowerCellY=102,kPowerCellW=26,kPowerCellH=24,kPowerCellGap=2;
+constexpr int kPowerCellW=26;   // the height comes from uspmini::powerGeometry
 
 /** Length of an outage: "4 год", "45 хв", "1 год 30 хв" (ru: ч, мин; en: h, min). */
 template <size_t N>
@@ -972,33 +1009,46 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerDayStrip(s->today,minute);
 }
 
+/** Left (x) and top (y) of the cell of `hour` in the grid. */
+struct PowerCellAt { int x,y; };
+PowerCellAt powerCellAt(const uspmini::PowerGeometry& g,int hour){
+  return {8+hour%8*(kPowerCellW+uspmini::kPowerCellGap),
+          g.cellY+hour/8*(g.cellH+uspmini::kPowerCellGap)};
+}
+
 /** One hour cell of the grid, its number on top; `now` frames it in white. */
-void powerGridCell(const uspmini::PowerDay* day,int hour,bool now){
+void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
+    const uspmini::PowerGeometry& g){
   auto* d=gfxDev();
-  const int x=8+hour%8*(kPowerCellW+kPowerCellGap);
-  const int y=kPowerCellY+hour/8*(kPowerCellH+kPowerCellGap);
-  d->fillRect(x,y,kPowerCellW,kPowerCellH,powerColor(uspmini::PowerSlot::Unknown));
-  if(day)paintSlots(*day,hour*60,60,x,y,kPowerCellW,kPowerCellH);
+  const auto at=powerCellAt(g,hour);
+  d->fillRect(at.x,at.y,kPowerCellW,g.cellH,powerColor(uspmini::PowerSlot::Unknown));
+  if(day)paintSlots(*day,hour*60,60,at.x,at.y,kPowerCellW,g.cellH);
   char number[4];
   snprintf(number,sizeof(number),"%02d",hour);
   // One colour only: the number is drawn over the cell colours, no box.
+  // The digits are 14 points high; they stay in the middle of the cell.
   d->setTextSize(2);
   d->setTextColor(C_WHITE);
-  d->setCursor(x+2,y+5);
+  d->setCursor(at.x+2,at.y+(g.cellH-14)/2);
   d->print(number);
   d->setTextColor(ink());
   if(!now)return;
-  d->drawRect(x-1,y-1,kPowerCellW+2,kPowerCellH+2,C_WHITE);
-  d->drawRect(x,y,kPowerCellW,kPowerCellH,C_WHITE);
+  d->drawRect(at.x-1,at.y-1,kPowerCellW+2,g.cellH+2,C_WHITE);
+  d->drawRect(at.x,at.y,kPowerCellW,g.cellH,C_WHITE);
 }
 
-/** "Grid" layout: today's 24 hours. Tomorrow's band is drawn after it. */
+/**
+ * "Grid" layout: today's 24 hours. Clears everything from the card down
+ * to tomorrow's band (or to the footer when there is no band), so a change
+ * of the cell size leaves no old pixels. Tomorrow's band is drawn after it.
+ */
 void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,uint16_t bg){
-  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerTomorrowY-kPowerAreaY,bg);
+    int64_t epoch,const uspmini::PowerGeometry& g,uint16_t bg){
+  const int top=g.cellY-1,end=g.bottomLine?kPowerTomorrowY:uspmini::kPowerAreaEnd-1;
+  gfxDev()->fillRect(kPowerClearX,top,kPowerClearW,end-top,bg);
   const bool known=powerDayKnown(s,state,epoch,false);
   const int hour=known?uspmini::kyivPowerMinute(epoch)/60:-1;
-  for(int h=0;h<24;++h)powerGridCell(known?&s->today:nullptr,h,h==hour);
+  for(int h=0;h<24;++h)powerGridCell(known?&s->today:nullptr,h,h==hour,g);
 }
 
 /**
@@ -1011,17 +1061,16 @@ void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
  * @param minute     minute of the day now, -1 for none.
  */
 bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,int oldMinute,int minute,uint16_t bg){
+    int64_t epoch,int oldMinute,int minute,const uspmini::PowerGeometry& g,uint16_t bg){
   if(oldMinute<0||minute<0||minute<oldMinute)return false;
   const int before=oldMinute/60,hour=minute/60;
   if(before==hour)return true;   // same hour: nothing on the grid changed
   if(!powerDayKnown(s,state,epoch,false))return false;
   // The frame is drawn 1 pixel outside the cell: clear it with the background.
-  const int x=8+before%8*(kPowerCellW+kPowerCellGap);
-  const int y=kPowerCellY+before/8*(kPowerCellH+kPowerCellGap);
-  gfxDev()->drawRect(x-1,y-1,kPowerCellW+2,kPowerCellH+2,bg);
-  powerGridCell(&s->today,before,false);
-  powerGridCell(&s->today,hour,true);
+  const auto at=powerCellAt(g,before);
+  gfxDev()->drawRect(at.x-1,at.y-1,kPowerCellW+2,g.cellH+2,bg);
+  powerGridCell(&s->today,before,false,g);
+  powerGridCell(&s->today,hour,true,g);
   return true;
 }
 #if USP_MINI_SHELLY
@@ -1220,6 +1269,7 @@ struct MiniMode::View {
   const uspmini::PowerSnapshot* power=nullptr;
   int64_t powerEpoch=0;
   int powerMinute=-1;
+  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
   uint16_t dots=0;
   uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
   uint32_t shellyRevision=0;
@@ -1251,6 +1301,10 @@ void readPower(MiniMode::View& v) {
   const bool today=v.power&&v.powerState==uspmini::PowerViewState::Reported&&
       uspmini::powerDayReported(*v.power,false,v.powerEpoch,true);
   v.powerMinute=today?uspmini::powerMarkerMinute(v.powerState,v.second):-1;
+  const bool tomorrow=powerDayKnown(v.power,v.powerState,v.powerEpoch,true)&&
+      v.power->tomorrow.count>0;
+  v.powerLook=uspmini::powerGeometry(uspmini::PowerLayout(v.clock->miniPowerLayout),
+      v.clock->miniPowerLargeCells,tomorrow);
 }
 uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;
@@ -1338,7 +1392,8 @@ bool MiniMode::needsRepaint(const View& v) const {
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(v.page!=Page::Weather&&v.date!=lastDate_))return true;
   if(v.page==Page::Power&&(v.powerState!=lastPowerState_||v.powerRevision!=lastPowerRevision_||
-                            c.miniPowerLayout!=lastPowerLayout_))
+                            c.miniPowerLayout!=lastPowerLayout_||
+                            v.powerLook.cellH!=lastPowerCellH_))
     return true;
   return v.page==Page::Weather&&(c.weatherCity!=lastCity_||v.weather!=lastWeather_||
                                  v.revision!=lastRevision_);
@@ -1350,7 +1405,7 @@ void MiniMode::drawFull(const View& v) {
   gfxDev()->fillScreen(v.bg);
   if(v.page==Page::Alert){drawAlarm(v.lang,v.alert,v.threats,c.miniAlertDuration);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
-  else if(v.page==Page::Power)powerFrame(v.lang,c,v.bg);
+  else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
@@ -1378,9 +1433,10 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   const auto update=uspmini::powerUiUpdate(repaint,v.second,lastSecond_,v.powerMinute,lastPowerMinute_);
   // Only today is drawn in the two 12-hour bands (owner's choice since
   // 0.2.4). The countdown may still use tomorrow's data across midnight.
-  if(update.minute||update.timeline)powerCountdown(v.lang,v.power,v.powerState,v.powerEpoch);
+  const auto& g=v.powerLook;
+  if(update.minute||update.timeline)powerCountdown(v.lang,v.power,v.powerState,v.powerEpoch,g);
   // The clock goes after the card body, which shares its background.
-  if(update.minute||update.colon)powerClock(v.now,v.valid,update.minute,update.colon);
+  if(update.minute||update.colon)powerClock(v.now,v.valid,update.minute,update.colon,g);
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
   const auto layout=uspmini::PowerLayout(v.clock->miniPowerLayout);
@@ -1390,14 +1446,14 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   }
   if(layout==uspmini::PowerLayout::Grid){
     // Each minute only the hour frame may move; the rest stays as drawn.
-    if(!repaint&&powerGridHour(v.power,v.powerState,v.powerEpoch,lastPowerMinute_,v.powerMinute,chart))
+    if(!repaint&&powerGridHour(v.power,v.powerState,v.powerEpoch,lastPowerMinute_,v.powerMinute,g,chart))
       return;
-    powerGrid(v.power,v.powerState,v.powerEpoch,chart);
+    powerGrid(v.power,v.powerState,v.powerEpoch,g,chart);
   }else{
     powerBand(v.power,v.powerState,v.powerEpoch,0,chart);
     powerBand(v.power,v.powerState,v.powerEpoch,1,chart);
   }
-  powerTomorrow(v.lang,v.power,v.powerState,v.powerEpoch,chart);
+  if(g.bottomLine)powerTomorrow(v.lang,v.power,v.powerState,v.powerEpoch,chart);
 }
 
 // Status dots, the "last alert" footer line and the alert duration.
@@ -1429,6 +1485,7 @@ void MiniMode::remember(const View& v) {
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;
   lastPowerState_=v.powerState;lastPowerRevision_=v.powerRevision;lastPowerMinute_=v.powerMinute;
   lastPowerLayout_=c.miniPowerLayout;
+  lastPowerCellH_=v.powerLook.cellH;
 }
 
 void MiniMode::render(const Settings& settings,Language lang) {

@@ -47,6 +47,21 @@ From the outside code review of 0.5.0:
   the checked commit itself and checked on GitHub before the release is
   created on it.
 
+From the screen feedback on 0.5.0:
+
+- **Large hour cells in the Grid layout** (Power -> "Large hour cells",
+  off by default). The countdown card loses its progress bar and the note
+  "ПЛАН, НЕ ФАКТ" is left out; the title then says "План · 2.1" instead of
+  "Електрика · 2.1", so it stays clear that this is a plan. Tomorrow's
+  band is drawn only when tomorrow's plan is known. The cells grow from
+  26 x 24 to 26 x 35 points (26 x 29 with tomorrow's band). Without the
+  setting, and in the Bands and List layouts, the screen is as before.
+- **The text of the alert footer is in the middle.** "ТРИВОГИ НЕМАЄ" and
+  "КИЇВ" (and the alert lines) now have the same free space above and
+  below; before, the text sat low with almost no space under it.
+- **Weather: "+5°C"** with a real degree sign (was "+5 C"), also in
+  "ВІДЧУВАЄТЬСЯ -1°C", and "ВОЛОГІСТЬ: 81%" with a colon.
+
 ## Changes in 0.5.0
 
 - **Second board: SDC2 (ESP32-C2 / ESP8684).** JUZIPi SD PRO clocks with
