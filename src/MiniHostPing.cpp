@@ -43,7 +43,8 @@ bool hostPingStart(const char* host) {
   esp_ping_callbacks_t callbacks = {};
   callbacks.on_ping_success = onReply;
   callbacks.on_ping_end = onEnd;
-  replied = ended = false;
+  replied = false;
+  ended = false;
   if (esp_ping_new_session(&config, &callbacks, &session) != ESP_OK) {
     session = nullptr;
     return false;
