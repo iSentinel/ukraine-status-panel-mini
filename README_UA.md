@@ -92,7 +92,7 @@
 
 Для плати SDC2 ті самі три збірки з `-sdc2` у назві, наприклад `usp-mini-<версія>-sdc2-shelly.bin`.
 
-Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.5.2](firmware/0.5.2/).
+Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.5.3](firmware/0.5.3/).
 Пам'яті в кубику мало, тому тип загрози в областях і екран Shelly в одну
 збірку не вміщаються.
 

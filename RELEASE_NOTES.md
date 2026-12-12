@@ -1,6 +1,6 @@
-# Ukraine Status Panel Mini 0.5.2
+# Ukraine Status Panel Mini 0.5.3
 
-## Changes after 0.5.2
+## Changes in 0.5.3
 
 From the deep review of 0.5.2 (owner's choice: seconds and clock colours):
 
