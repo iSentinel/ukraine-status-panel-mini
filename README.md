@@ -85,7 +85,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 
 - 🔒 No passwords, keys or home addresses in the source or the release files.
 - 🔌 Shelly is read only: the panel never switches anything.
-- 📶 The panel talks only to the alert, weather and schedule services it shows, to time servers (`pool.ntp.org`, `time.nist.gov`) and to your Shelly in the home network.
+- 📶 The panel talks only to the alert, weather and schedule services it shows, to time servers (`pool.ntp.org`, `time.nist.gov`), to your Shelly in the home network and, when you switch it on, to SvitloBot (`api.svitlobot.in.ua`, plain HTTP).
 - ⚠️ Alerts on the panel are a reminder, not an official warning system. Follow official alerts.
 
 ---

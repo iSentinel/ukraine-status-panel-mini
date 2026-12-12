@@ -45,6 +45,10 @@ hides the Power settings.
   operator and group empty to hide the power screen.
   Under Power there is also **Voltage (Shelly)**: the IP address, model and
   phase of a Shelly meter for the voltage screen (empty: no screen).
+  **SvitloBot** reports the power to a svitlobot.in.ua channel: "Panel
+  itself" pings once a minute while the panel works; "By Shelly" pings
+  while the Shelly sees mains and sends `channelPingOff` once after the
+  chosen time without it (see [README_EN.md](../README_EN.md)).
   Under Alerts, **Alert colour as a frame** shows an alert as a red or
   yellow frame round the screen edges instead of a coloured background.
 - **System**: language, firmware update, settings backup, web password,
@@ -53,6 +57,9 @@ hides the Power settings.
 `GET /api/status` returns the panel state as JSON, including how long the
 last HTTPS handshakes took (`miniPowerHandshakeMs`, `miniWeatherHandshakeMs`,
 `miniAlertHandshakeMs`) and the lowest free memory since boot (`lowHeap`).
+`miniSvitlobot` ("off", "waiting", "power on", "power off"),
+`miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
+SvitloBot reports. The channel key is never sent to the web page.
 
 ## Build and update
 
@@ -182,6 +189,7 @@ the files that were tested.
 | `src/WebPortal.cpp`, `src/webui.html` | Web page and its API |
 | `src/Settings.cpp` | Settings file (`/config.json`) |
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
+| `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |

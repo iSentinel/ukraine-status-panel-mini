@@ -46,6 +46,36 @@ The bottom line of every screen shows the alert state for your city or region.
 > ⚠️ The panel is a reminder, not an official warning system. Always follow
 > official alerts.
 
+## 💡 SvitloBot
+
+The panel can tell your [SvitloBot](https://svitlobot.in.ua/) Telegram
+channel when the power goes off and on. The channel key is in the
+`@SvitloUkraineBot` bot, button "📊 Статус розгорнутий". Settings:
+**Power → SvitloBot**, in every build.
+
+- **Panel itself**: for a panel without a UPS. While there is power the
+  panel pings once a minute. It goes off with the mains, and after about
+  4 silent minutes SvitloBot reports "no power" by itself.
+- **By Shelly**: for a panel and a router on a UPS (builds with Shelly).
+  The panel pings while the Shelly answers with 50 V or more. When the
+  Shelly is silent (or reads no voltage) for longer than the chosen time
+  (2 minutes by default, 1-5 possible) and missed 3 checks in a row, the
+  panel sends "no power" once, so the message comes at once. When the
+  Shelly answers again, the panel pings again.
+
+Good to know:
+- Reserve a fixed IP address for the Shelly in the router: a changed
+  address looks like an outage.
+- Until the Shelly has answered once after the panel starts, "no power" is
+  never sent, so a restart of the panel gives no false message.
+- With the router not on a UPS the internet goes with the power and nothing
+  can be sent. SvitloBot still notices the outage by itself in ~4 minutes.
+- The requests use plain HTTP (like the ESPHome SvitloBot firmware on the
+  ESP8266), so no memory goes to encryption. The channel key travels
+  unencrypted.
+- If another device (a phone, a router) pings the same channel, SvitloBot
+  may answer "too many requests" (at most 2 in 45 seconds).
+
 ## 📦 Which firmware
 
 | File | Alerts | Threat type in regions | Power schedule | Shelly |
@@ -86,7 +116,7 @@ Open `http://usp-mini.local/` or the IP address shown on the clock screen.
 | 🖥️ Screens | which screens to show and for how long, time and date format, second clock, forecast days |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
-| ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
+| ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model; power reports to SvitloBot |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
 
 ## 🛟 Rescue mode
