@@ -7,6 +7,7 @@
 #include "MiniPowerPoll.h"
 #include "MiniPowerBudget.h"
 #include "MiniShelly.h"
+#include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
 
 namespace uspmini {
@@ -83,6 +84,21 @@ class MiniClient {
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
 #endif
+  /**
+   * Report the power to SvitloBot (MiniSvitlobot.h).
+   * @param mode   SvitlobotMode number; Shelly mode needs a build with Shelly
+   *               and a Shelly address (see setShelly())
+   * @param key    channel key; an invalid key switches the reports off
+   * @param offSec seconds without mains before "no power" (Shelly and Host modes)
+   * @param host   IPv4 address of the device to ping (Host mode)
+   */
+  void setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host);
+  /** What the panel believes about the mains ("Unknown" while switched off). */
+  Mains svitlobotMains() const;
+  bool svitlobotEnabled() const { return svitloMode_!=SvitlobotMode::Off; }
+  SvitlobotSend svitlobotLast() const { return svitlo_.last(); }
+  int svitlobotStatus() const { return svitloStatus_; }
+  const char* svitlobotError() const { return svitloError_; }
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }
   const char* updateError() const { return updateError_; }
@@ -93,8 +109,10 @@ class MiniClient {
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
-  bool shellyFits(uint32_t now) const;
 #endif
+  bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+  void serviceSvitlobot(SvitlobotSend what);
+  void serviceHostWatch(uint32_t now);
   void servicePower(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
@@ -158,6 +176,16 @@ class MiniClient {
   uint32_t shellyAt_ = 0, shellyDelay_ = 0, shellyRevision_ = 0;
   const char* shellyError_ = "disabled";
 #endif
+  MainsWatch mains_;                      // mains seen by the Shelly or the ping (SvitloBot)
+  char svitloHost_[16] = "";              // device to ping (Host mode)
+  uint32_t hostAt_ = 0, hostDelay_ = 0;   // last ping check and the wait after it
+  // SvitloBot reports (MiniSvitlobot.h).
+  SvitlobotMode svitloMode_ = SvitlobotMode::Off;
+  char svitloKey_[kSvitlobotKeySize] = "";
+  uint32_t svitloOffMs_ = uint32_t(kSvitlobotOffDefaultSec)*1000;
+  SvitlobotSender svitlo_;
+  int svitloStatus_ = 0;                  // HTTP code of the last request
+  const char* svitloError_ = "disabled";
 };
 extern MiniClient miniClient;
 const char* alertName(Alert state);

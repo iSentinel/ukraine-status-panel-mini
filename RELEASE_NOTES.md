@@ -62,6 +62,22 @@ From the screen feedback on 0.5.0:
 - **Weather: "+5°C"** with a real degree sign (was "+5 C"), also in
   "ВІДЧУВАЄТЬСЯ -1°C", and "ВОЛОГІСТЬ: 81%" with a colon.
 
+## Changes for the next version
+
+- **SvitloBot power reports.** Own tab "SvitloBot": the panel tells a
+  svitlobot.in.ua Telegram channel when the power goes off and on.
+  "Panel itself" (every build) pings once a minute while the panel works.
+  "By Shelly" (builds with Shelly, panel and router on a UPS) pings while
+  the Shelly answers with 50 V or more, and sends "no power"
+  (`channelPingOff`) once when the Shelly has been silent or without
+  voltage for the chosen time (60-300 s, 120 by default) and missed 3
+  checks in a row. Nothing is sent before the Shelly's first answer after
+  a start. "By ping" (every build) works the same way with a home device
+  that answers ping and runs only from the mains; the ping runs in the
+  background every 15 seconds. Plain HTTP, one short request at a time:
+  no TLS memory. The channel key is kept like the passwords: in the
+  settings file and the export, never in the web API.
+
 ## Changes in 0.5.0
 
 - **Second board: SDC2 (ESP32-C2 / ESP8684).** JUZIPi SD PRO clocks with

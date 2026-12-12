@@ -1240,8 +1240,14 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
-  miniClient.setShelly(screens&uspmini::kVoltagePageMask,settings.clock.miniShellyHost,
+  // The Shelly is read for the voltage screen and for SvitloBot in Shelly
+  // mode (only with a saved channel key: without it nothing is reported).
+  const bool svitloShelly=settings.clock.miniSvitlobotMode==uint8_t(uspmini::SvitlobotMode::Shelly)&&
+      uspmini::validSvitlobotKey(settings.clock.miniSvitlobotKey);
+  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
+  miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
+                          settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
   render(settings,lang);
   miniClient.service();
   render(settings,lang);

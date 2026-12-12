@@ -45,6 +45,8 @@ td{padding:6px 4px}
 .kv:last-child{border:0}.kv b{font-weight:600}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0e13;border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
+.toast.err{border-color:var(--red);color:var(--red);font-weight:600}
+.muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
 .net:hover{border-color:var(--acc2)}
 .bar{height:8px;background:#0b0e13;border-radius:6px;overflow:hidden;margin-top:8px}
@@ -65,6 +67,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
  <button data-t="powerSettings" id="navPower">Power</button>
+ <button data-t="svitlobotSettings">SvitloBot</button>
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -155,7 +158,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <select id="clock2Matches" hidden onchange="clock2Pick()"></select>
     <small id="clock2Status" role="status"></small>
     <label for="clock2Label">Second clock name on screen / Назва на екрані / Название на экране</label>
-    <input id="clock2Label" maxlength="12" placeholder="ПЕКІН">
+    <input id="clock2Label" type="text" maxlength="12" placeholder="ПЕКІН">
     <div class="muted">Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
    </div>
   </div>
@@ -218,11 +221,11 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card"><h2>Power / Електрика / Электричество</h2>
    <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
    <label for="miniPowerOperator">Operator / Оператор / Оператор</label>
-   <input id="miniPowerOperator" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
+   <input id="miniPowerOperator" type="text" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
    <datalist id="miniPowerOperators"></datalist>
    <button class="btn sec" onclick="powerLoadOperators()">Load operators</button>
    <label for="miniPowerGroup">Group / Черга / Группа</label>
-   <input id="miniPowerGroup" maxlength="12" placeholder="1.1">
+   <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
    <select id="miniPowerLayout"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option></select>
@@ -233,7 +236,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card" id="miniShellyCard"><h2>Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</h2>
    <small class="hint">Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.</small>
    <label for="miniShellyHost">Shelly IP address / IP-адреса / IP-адрес</label>
-   <input id="miniShellyHost" maxlength="15" placeholder="192.168.1.50" oninput="if(this.value.trim())sc('scrVoltage',true)">
+   <input id="miniShellyHost" type="text" maxlength="15" placeholder="192.168.1.50" oninput="if(this.value.trim())sc('scrVoltage',true)">
    <label for="miniShellyType">Model / Модель / Модель</label>
    <select id="miniShellyType" onchange="shellyPhaseShown()">
     <option value="0">Pro 3EM (3 phases)</option>
@@ -246,6 +249,33 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
    </div>
    <div class="muted" id="miniShellyStatus"></div>
+  </div>
+ </section>
+ <section id="svitlobotSettings" class="tab">
+  <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
+   <small class="hint">Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".</small>
+   <label for="miniSvitlobotMode">Power report / Звіт про світло / Отчёт о свете</label>
+   <select id="miniSvitlobotMode" onchange="svitlobotShown()">
+    <option value="0">Off / Вимкнено / Выключено</option>
+    <option value="1">Panel itself: it pings while it has power / Сама панель: пінгує, поки є живлення / Сама панель: пингует, пока есть питание</option>
+    <option value="2" id="svitloShellyOpt">By Shelly: panel and router on a UPS / За Shelly: панель і роутер на ДБЖ / По Shelly: панель и роутер на ИБП</option>
+    <option value="3">By ping of a home device: panel and router on a UPS / За пінгом пристрою вдома: панель і роутер на ДБЖ / По пингу устройства дома: панель и роутер на ИБП</option>
+   </select>
+   <div id="miniSvitlobotBox">
+    <label for="miniSvitlobotKey">Channel key / Ключ каналу / Ключ канала</label>
+    <input id="miniSvitlobotKey" type="password" maxlength="32" autocomplete="off" placeholder="channel key">
+    <div id="miniSvitlobotHostBox">
+     <label for="miniSvitlobotHost">Device IP address / IP-адреса пристрою / IP-адрес устройства</label>
+     <input id="miniSvitlobotHost" type="text" maxlength="15" placeholder="192.168.1.20">
+     <small class="hint">A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.</small>
+    </div>
+    <div id="miniSvitlobotOffBox">
+     <label for="miniSvitlobotOffSec">"No power" after, seconds / "Світла немає" через, секунд / "Света нет" через, секунд</label>
+     <input id="miniSvitlobotOffSec" type="number" min="60" max="300" step="10" value="120">
+     <small class="hint">The device must stay silent (or the Shelly show no voltage) this long. Reserve a fixed IP address for it in the router: a changed address looks like an outage.</small>
+    </div>
+   </div>
+   <div class="muted" id="miniSvitlobotStatus"></div>
   </div>
  </section>
  <section id="update" class="tab">
@@ -379,13 +409,13 @@ async function miniFind(byId){
  const attempt=++miniSearchSequence, query=gv('miniQuery').trim();
  const msg=$('miniFindStatus'), list=$('miniMatches');
  miniMatches=[]; list.replaceChildren(); list.hidden=true;
- msg.textContent='Searching…';
+ fieldClear('miniFindStatus');msg.textContent='Searching…';
  let rows;
  try{rows=await geoSearch(query,byId,gv('lang')||'uk');}
- catch(e){if(attempt===miniSearchSequence)msg.textContent=e.message;return}
+ catch(e){if(attempt===miniSearchSequence)fieldNote('miniFindStatus',e.message);return}
  if(attempt!==miniSearchSequence)return;
  miniMatches=rows;
- if(!miniMatches.length){msg.textContent='No matching place found.';return}
+ if(!miniMatches.length){fieldNote('miniFindStatus','No matching place found.');return}
  list.add(new Option('Select a place',''));
  miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
  list.hidden=false; msg.textContent='Select a result, then save settings.';
@@ -563,7 +593,21 @@ function sunNowText(c,s){
  return t}
 function numIn(v,def,lo,hi){var n=parseInt(v); return isNaN(n)?def:Math.min(hi,Math.max(lo,n))}
 // sun end
-function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2200)}
+// Short message at the bottom of the page. A problem ("bad") is red and
+// stays longer, so it is not missed.
+var toastTimer=0;
+function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
+// Red note under a field (a problem or a warning).
+function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+// Empties a note and gives it back its usual grey look.
+function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
+// A field that blocks saving: red note, its tab opened and the note
+// scrolled into view, so the problem is seen even from another tab.
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+ var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
+ if(b&&!tab.classList.contains('active'))b.click();
+ n.scrollIntoView({block:'center',behavior:'smooth'})}
 function j(url,opt){return fetch(url,opt).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Request failed');return d})})}
 
 // tabs
@@ -671,21 +715,21 @@ function clock2Settings(){var z=gv('clock2Tz'),p=zonePosix(z);
 // Second clock found by city search: only its time is used.
 var clock2Places=[];
 async function clock2Find(){var msg=$('clock2Status'),list=$('clock2Matches');
- list.replaceChildren();list.hidden=true;msg.textContent='Searching…';
+ list.replaceChildren();list.hidden=true;fieldClear('clock2Status');msg.textContent='Searching…';
  try{clock2Places=(await geoSearch(gv('clock2Query').trim(),false,gv('lang')||'uk'))
    .filter(function(p){return typeof p.timezone==='string'});}
- catch(e){msg.textContent=e.message;return}
- if(!clock2Places.length){msg.textContent='No matching place found.';return}
+ catch(e){fieldNote('clock2Status',e.message);return}
+ if(!clock2Places.length){fieldNote('clock2Status','No matching place found.');return}
  list.add(new Option('Select a place',''));
  clock2Places.forEach(function(p,i){list.add(new Option(placeLabel(p)+' ('+p.timezone+')',String(i)))});
  list.hidden=false;msg.textContent='';}
 function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
  if(!p||gv('clock2Matches')==='')return;
  var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);
- if(!rule){$('clock2Status').textContent='This time zone has no simple rule; pick a zone from the list.';return}
+ if(!rule){fieldNote('clock2Status','This time zone has no simple rule; pick a zone from the list.');return}
  tzSelect('clock2Tz',p.timezone,rule);
  sv('clock2Label',p.name.toUpperCase().slice(0,12));
- $('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
+ fieldClear('clock2Status');$('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
 
 // The AP password is never read back into the form, so a blank field cannot be
 // told apart from "the user cleared it". Blank therefore keeps the stored one,
@@ -731,7 +775,7 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -742,7 +786,7 @@ function loadConfig(){
  $('configNotice').hidden=true;
  }).catch(function(e){
   C={};configReady=false; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
-  $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry');
+  $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry',true);
   throw e;
  }).finally(function(){clearTimeout(kill);configRead=null;$('retryConfig').disabled=false});
  return configRead;
@@ -764,7 +808,7 @@ function authRemove(){
  if(!confirm(T('Remove the password? Anyone on your network will be able to open this page.')))return;
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:{removePass:true}})})
   .then(function(){authShow(false);toast('Password removed: the page is open again')})
-  .catch(function(e){toast('Could not remove the password: '+e.message)})}
+  .catch(function(e){toast('Could not remove the password: '+e.message,true)})}
 // password end
 function collect(){
  var o={
@@ -794,7 +838,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -802,15 +846,15 @@ function collect(){
 // rest of the settings are still saved; the note says what to do.
 // Throws only for values the panel would refuse.
 function powerLocation(){
- var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim(),note=$('miniPowerLookupStatus');
- if(note)note.textContent='';
+ var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim();
+ fieldClear('miniPowerLookupStatus');
  if(!op||!group){
-  if(op&&note)note.textContent='Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу';
+  if(op)fieldNote('miniPowerLookupStatus','Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу');
   return {operator:'',group:''};
  }
  if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!/^\d+\.\d+$/.test(group)){
   var msg='Invalid power operator or group (e.g. 1.1) / Невірний оператор або група (напр. 1.1) / Неверный оператор или группа (напр. 1.1)';
-  if(note)note.textContent=msg;
+  fieldError('miniPowerLookupStatus',msg);
   throw Error(msg);
  }
  return {operator:op,group:group};
@@ -824,18 +868,49 @@ function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=g
 // The "miniShelly" object sent to the panel. Throws for an address the
 // panel would refuse (only a plain IPv4 address such as 192.168.1.50).
 function shellySettings(){
- var host=gv('miniShellyHost').trim(),note=$('miniShellyStatus');
- if(note)note.textContent='';
- var ok=!host||(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)&&host.split('.').every(function(p){return Number(p)<=255}));
+ var host=gv('miniShellyHost').trim();
+ fieldClear('miniShellyStatus');
+ var ok=!host||ipv4(host);
  if(!ok){
   var msg='Invalid Shelly IP address / Невірна IP-адреса Shelly / Неверный IP-адрес Shelly';
-  if(note)note.textContent=msg;
+  fieldError('miniShellyStatus',msg);
   throw Error(msg);
  }
  return {host:host,type:Number(gv('miniShellyType'))||0,phase:Number(gv('miniShellyPhase'))||0};
 }
+// True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
+function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
+// SvitloBot card: the key, the device and the delay are shown only when used.
+function svitlobotShown(){
+ var mode=gv('miniSvitlobotMode');
+ var box=$('miniSvitlobotBox');if(box)box.hidden=mode==='0';
+ var host=$('miniSvitlobotHostBox');if(host)host.hidden=mode!=='3';
+ var off=$('miniSvitlobotOffBox');if(off)off.hidden=mode!=='2'&&mode!=='3'}
+// Fills the card from the "miniSvitlobot" settings. The panel never sends
+// the key back, only whether one is stored.
+function svitlobotLoad(sb){
+ sv('miniSvitlobotMode',sb.mode||0);sv('miniSvitlobotOffSec',sb.offSec||120);sv('miniSvitlobotHost',sb.host||'');
+ var k=$('miniSvitlobotKey');if(k){k.value='';k.placeholder=sb.keySet?'(unchanged)':'channel key'}
+ svitlobotKeySet=!!sb.keySet;svitlobotShown()}
+var svitlobotKeySet=false;
+// The "miniSvitlobot" object sent to the panel. An empty key keeps the
+// stored one. Throws for a key the panel would refuse, or for a report
+// that cannot work (no key, or Shelly mode without a Shelly address).
+function svitlobotSettings(){
+ var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim(),host=gv('miniSvitlobotHost').trim();
+ fieldClear('miniSvitlobotStatus');
+ var msg='';
+ if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
+ else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
+ else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
+ else if(host&&!ipv4(host)||mode===3&&!host)msg='Enter the device IP address, such as 192.168.1.20 / Введіть IP-адресу пристрою, наприклад 192.168.1.20 / Введите IP-адрес устройства, например 192.168.1.20';
+ if(msg){fieldError('miniSvitlobotStatus',msg);throw Error(msg)}
+ var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300),host:host};
+ if(key)o.key=key;
+ return o;
+}
 async function powerLoadOperators(){
- var status=$('miniPowerLookupStatus');status.textContent='Loading…';
+ var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
   var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
   if(!r.ok)throw Error('HTTP '+r.status);
@@ -849,12 +924,12 @@ async function powerLoadOperators(){
   });
   status.textContent='Operators: '+list.children.length+'. Verify your group with the operator.';
   return valid;
- }catch(e){status.textContent='Catalogue unavailable';return null;}
+ }catch(e){fieldNote('miniPowerLookupStatus','Catalogue unavailable');return null;}
 }
 // The configuration endpoint owns reboot scheduling. Never request
 // a second reboot just because a settings save succeeded.
 function configSaved(r){
- if(!r.ok){toast(r.error||'Save failed');return false}
+ if(!r.ok){toast(r.error||'Save failed',true);return false}
  if(r.reboot){
   toast('Saved — rebooting...');
   setTimeout(function(){location.reload()},6000);
@@ -865,23 +940,23 @@ function configSaved(r){
 }
 function saveAll(){if(!configReady){toast('Load settings first');return;}
  var ap=gv('apPass');
- if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot');return;}
+ if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
- if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes');return;}}
-try{powerLocation();shellySettings()}catch(e){toast(e.message);return;}if(gv('weatherCity')==='255'){
- try{miniLocation()}catch(e){toast(e.message);return}
- }var bad=authProblem();if(bad){toast(bad);return}
+ if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
+try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
+ try{miniLocation()}catch(e){toast(e.message,true);return}
+ }var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass');
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())})
  .then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
- .catch(function(e){toast('Save failed: '+e.message)})}
+ .catch(function(e){toast('Save failed: '+e.message,true)})}
 
 function saveWifi(){
  if(!configReady){toast("Load settings first");return;}
  var o={wifi:collectWifi()};
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
- }).catch(function(e){toast('Save failed: '+e.message)});
+ }).catch(function(e){toast('Save failed: '+e.message,true)});
 }
 
 // wifi networks (up to 4)
@@ -965,7 +1040,7 @@ function showStatus(s){
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
- featureShown(['miniShellyCard','scrVoltageBox'],s.miniShelly!==undefined);
+ featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
@@ -987,6 +1062,7 @@ function showStatus(s){
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
     (s.miniPowerEnabled?kv('Power report',s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
     (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+
@@ -1014,11 +1090,11 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
  var r=new FileReader();
  r.onload=function(){var txt=r.result;
-  try{JSON.parse(txt)}catch(e){toast('Not valid JSON');return}
+  try{JSON.parse(txt)}catch(e){toast('Not valid JSON',true);return}
   if(!confirm(T('Apply this configuration and reboot?')))return;
   j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt})
    .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
-   .catch(function(){toast('Import failed')});
+   .catch(function(){toast('Import failed',true)});
  };
  r.readAsText(f);}
 
@@ -1045,10 +1121,10 @@ function sendFirmware(file,name,done){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
  x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
- x.ontimeout=function(){done();$('upMsg').textContent='Upload timed out'};
- x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';$('upMsg').textContent='Uploading '+p+'%'}};
- x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
- x.onerror=function(){done();$('upMsg').textContent='Upload error'};
+ x.ontimeout=function(){done();fieldNote('upMsg','Upload timed out')};
+ x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';fieldClear('upMsg');$('upMsg').textContent='Uploading '+p+'%'}};
+ x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{fieldNote('upMsg','Failed: '+x.responseText)}};
+ x.onerror=function(){done();fieldNote('upMsg','Upload error')};
  x.send(fd);
 }
 
@@ -1122,13 +1198,13 @@ function checkOnline(){
  if(fwBusy)return;
  var check=++onlineCheck;
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
- $('onlMsg').textContent='Checking GitHub…';
+ fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+'latest.json',FW_LIST_MS,function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
   if(check!==onlineCheck)return;
   if(!m||!plainVersion(m.version)){
-   $('onlMsg').textContent='The list on GitHub is not valid';return}
+   fieldNote('onlMsg','The list on GitHub is not valid');return}
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
    return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
@@ -1142,7 +1218,7 @@ function checkOnline(){
   $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();
- }).catch(function(){if(check===onlineCheck)$('onlMsg').textContent='Could not read GitHub'});
+ }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
 }
 // Offers the build picked in the list, when GitHub has the same or a newer
 // version than the panel. An older version is never offered, for any build:
@@ -1165,7 +1241,7 @@ function installOnline(){
  var f=onlineFile;
  if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
  var done=function(){setFwBusy(false)};
- setFwBusy(true);$('onlMsg').textContent='Downloading from GitHub…';
+ setFwBusy(true);fieldClear('onlMsg');$('onlMsg').textContent='Downloading from GitHub…';
  fetchWithin(f.url,FW_DOWNLOAD_MS,function(r){
   if(!r.ok)throw Error('Download failed');return r.arrayBuffer();
  }).then(function(buf){
@@ -1174,7 +1250,7 @@ function installOnline(){
   sendFirmware(new Blob([buf]),f.name,done);
  }).catch(function(e){
   done();
-  $('onlMsg').textContent=/^Checksum/.test(e.message)?e.message:'Download failed';
+  fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
  });
 }
 //@include web/sha256.js
@@ -1306,6 +1382,10 @@ var I18N=[
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
+ ['Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".','Повідомляє ваш Telegram-канал Світлобота (svitlobot.in.ua), коли світло зникає і з\'являється. Ключ каналу є в @SvitloUkraineBot, кнопка "Статус розгорнутий".','Сообщает в ваш Telegram-канал Світлобота (svitlobot.in.ua), когда свет пропадает и появляется. Ключ канала есть в @SvitloUkraineBot, кнопка "Статус розгорнутий".'],
+ ['channel key','ключ каналу','ключ канала'],['SvitloBot','Світлобот','Світлобот'],
+ ['A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.','Пристрій, що живиться лише від мережі (не від ДБЖ) і відповідає на пінг: телевізор, комп\'ютер, розумна розетка, другий роутер.','Устройство, которое питается только от сети (не от ИБП) и отвечает на пинг: телевизор, компьютер, умная розетка, второй роутер.'],
+ ['The device must stay silent (or the Shelly show no voltage) this long. Reserve a fixed IP address for it in the router: a changed address looks like an outage.','Стільки часу пристрій має мовчати (або Shelly показувати, що напруги немає). Закріпіть за ним постійну IP-адресу в роутері: змінена адреса виглядає як відключення.','Столько времени устройство должно молчать (или Shelly показывать, что напряжения нет). Закрепите за ним постоянный IP-адрес в роутере: изменённый адрес выглядит как отключение.'],
  // System tab
  ['Firmware update','Оновлення прошивки','Обновление прошивки'],['Installed:','Встановлено:','Установлено:'],
  ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],

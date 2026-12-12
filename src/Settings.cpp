@@ -9,6 +9,7 @@
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
 #include "MiniShelly.h"
+#include "MiniSvitlobot.h"
 #include "AtomicJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
@@ -60,6 +61,10 @@ bool ClockSettings::setDefaults() {
   miniPowerOperator[0]=miniPowerGroup[0]=0;
   miniShellyHost[0]=0;
   miniShellyType=miniShellyPhase=0;
+  miniSvitlobotMode=uint8_t(uspmini::SvitlobotMode::Off);
+  miniSvitlobotKey[0]=0;
+  miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
+  miniSvitlobotHost[0]=0;
   clock2Tz[0]=clock2Posix[0]=clock2Label[0]=0;
   miniDistrictKey[0]=miniDistrictName[0]=0;
   miniRotateSec = 15;
@@ -89,7 +94,7 @@ bool ClockSettings::setDefaults() {
   return tzOk&&posixOk&&langOk;
 }
 
-void ClockSettings::toJson(JsonObject o) const {
+void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["tz"]           = tz;
   o["tzPosix"]      = tzPosix;
   o["lang"]         = lang;
@@ -129,6 +134,12 @@ void ClockSettings::toJson(JsonObject o) const {
   shelly["host"]=miniShellyHost;
   shelly["type"]=miniShellyType;
   shelly["phase"]=miniShellyPhase;
+  auto svitlo=o["miniSvitlobot"].to<JsonObject>();
+  svitlo["mode"]=miniSvitlobotMode;
+  svitlo["keySet"]=miniSvitlobotKey[0]!=0;
+  if(includeSecrets)svitlo["key"]=miniSvitlobotKey;
+  svitlo["offSec"]=miniSvitlobotOffSec;
+  svitlo["host"]=miniSvitlobotHost;
   auto second=o["clock2"].to<JsonObject>();
   second["tz"]=clock2Tz;
   second["tzPosix"]=clock2Posix;
@@ -245,6 +256,28 @@ bool ClockSettings::shellyFromJson(JsonObjectConst o) {
   return true;
 }
 
+// SvitloBot: {"mode": 0..3, "offSec": 60..300, "key": "...", "host": IPv4
+// address or ""}. A missing "host" keeps the stored one. Checked as a
+// whole, so a bad object changes nothing. A missing or empty "key" keeps the
+// stored one (the web page never receives it, so it sends none back);
+// "removeKey": true deletes it.
+bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
+  if (o.isNull() || !o["mode"].is<int>() || !o["offSec"].is<int>()) return false;
+  const int mode = o["mode"], offSec = o["offSec"];
+  if (!uspmini::validSvitlobotMode(mode) || !uspmini::validSvitlobotOffSec(offSec))
+    return false;
+  const char* key = o["key"].is<const char*>() ? o["key"].as<const char*>() : "";
+  if (key[0] && !uspmini::validSvitlobotKey(key)) return false;
+  const char* host = o["host"].is<const char*>() ? o["host"].as<const char*>() : nullptr;
+  if (host && host[0] && !uspmini::validShellyHost(host)) return false;   // any IPv4 address
+  if (host) strlcpy(miniSvitlobotHost, host, sizeof(miniSvitlobotHost));
+  miniSvitlobotMode = uint8_t(mode);
+  miniSvitlobotOffSec = uint16_t(offSec);
+  if (key[0]) strlcpy(miniSvitlobotKey, key, sizeof(miniSvitlobotKey));
+  else if (o["removeKey"] | false) miniSvitlobotKey[0] = 0;
+  return true;
+}
+
 bool ClockSettings::validWeatherLocation(JsonObjectConst loc) {
   auto label = loc["label"].as<JsonString>();
   if (!label || !label.size() || label.size() >= sizeof(weatherName) ||
@@ -306,6 +339,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
   if(!o["miniDistrict"].isUnbound())districtFromJson(o["miniDistrict"].as<JsonObjectConst>());
   if(!o["miniShelly"].isUnbound())shellyFromJson(o["miniShelly"].as<JsonObjectConst>());
+  if(!o["miniSvitlobot"].isUnbound())svitlobotFromJson(o["miniSvitlobot"].as<JsonObjectConst>());
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on.
   if (o["miniScreens"].is<int>()) {
@@ -727,7 +761,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   root["rotation"]          = s.rotation;
 
   // Feature slices
-  s.clock.toJson(root["clock"].to<JsonObject>());
+  s.clock.toJson(root["clock"].to<JsonObject>(), includeSecrets);
   s.display.toJson(root["display"].to<JsonObject>());
   s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
 }
