@@ -1,6 +1,6 @@
-# Ukraine Status Panel Mini 0.5.3
+# Ukraine Status Panel Mini 0.5.4
 
-## Changes after 0.5.3
+## Changes in 0.5.4
 
 - **Full-screen alert in rotation** (off by default; web page: Alerts,
   "Full-screen alert in rotation"). With the priority alert screen off,
