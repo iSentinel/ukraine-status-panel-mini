@@ -94,7 +94,7 @@ Good to know:
 
 For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.2](firmware/0.5.2/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.3](firmware/0.5.3/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 
