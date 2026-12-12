@@ -111,8 +111,12 @@ int testSender() {
   failed += check("send: ping at once when power is back",
                   s.due(Mains::On, 75000) == SvitlobotSend::Ping);
   s.sent(SvitlobotSend::Ping, true, 75000);
+  // Two requests at 70 s and 75 s: a third waits until 115 s (the limit of
+  // 2 in 45 s), even for a change of the state.
+  failed += check("send: limit of 2 in 45 s also for a change",
+                  s.due(Mains::Off, 80000) == SvitlobotSend::None);
   failed += check("send: next outage gets its own no power",
-                  s.due(Mains::Off, 80000) == SvitlobotSend::PingOff);
+                  s.due(Mains::Off, 115000) == SvitlobotSend::PingOff);
   failed += check("mode: 4 modes, 0..3", validSvitlobotMode(3) && !validSvitlobotMode(4));
   failed += check("send: millis() wrap", [] {
     SvitlobotSender w;
@@ -123,8 +127,43 @@ int testSender() {
 }
 }  // namespace
 
+// Review USP-026 and USP-032: old checks, pauses, limits and "slow down".
+int testReview() {
+  int failed = 0;
+  MainsWatch w;
+  w.note(true, 0);
+  failed += check("mains: on right after a good check", w.state(60000, kOffMs) == Mains::On);
+  failed += check("mains: unknown when checks stop",
+                  w.state(kMainsStaleMs, kOffMs) == Mains::Unknown);
+  w.note(false, 100000);
+  w.note(false, 115000);
+  w.note(false, 400000);   // after a pause of almost 5 minutes
+  failed += check("mains: a pause starts the failures anew",
+                  w.state(400000, kOffMs) == Mains::On);
+  w.note(false, 415000);
+  w.note(false, 430000);
+  failed += check("mains: off after 3 failures in a row",
+                  w.state(430000, kOffMs) == Mains::Off);
+  SvitlobotSender s;
+  s.sent(SvitlobotSend::Ping, false, 0, 429);
+  failed += check("send: after 429 wait a minute",
+                  s.due(Mains::Off, 30000) == SvitlobotSend::None);
+  failed += check("send: after 429 and a minute",
+                  s.due(Mains::Off, 60000) == SvitlobotSend::PingOff);
+  s.sent(SvitlobotSend::PingOff, false, 60000);
+  s.sent(SvitlobotSend::Ping, true, 70000);   // 2 requests in 10 s
+  s.reset(true);
+  failed += check("send: same key keeps the limit",
+                  s.due(Mains::Off, 80000) == SvitlobotSend::None);
+  s.reset();
+  failed += check("send: new key starts afresh",
+                  s.due(Mains::Off, 80000) == SvitlobotSend::PingOff);
+  return failed;
+}
+
 int main() {
-  const int failed = testKeys() + testUrls() + testMains() + testSender();
+  const int failed = testKeys() + testUrls() + testMains() + testSender() +
+                     testReview();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

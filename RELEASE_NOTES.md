@@ -2,6 +2,32 @@
 
 ## Changes after 0.5.1 (not released yet)
 
+From the outside code review of 0.5.1:
+
+- **SvitloBot: no "power on" from old checks.** When the Shelly or ping
+  checks stop for 3 minutes, the panel no longer keeps saying "power on":
+  the state becomes "waiting" and nothing is sent (the service then
+  decides by itself after its own wait). After such a pause the failed
+  checks are counted from zero (USP-026).
+- **SvitloBot: a ping answer counts only for its own device.** A check that
+  was still running when the device address or the mode changed is thrown
+  away (USP-028).
+- **SvitloBot and Shelly work without the right time.** Before the clock
+  is set (NTP blocked), the plain HTTP requests (Shelly, SvitloBot) still
+  run; alerts, weather and the schedule wait for the clock as before
+  (USP-030).
+- **SvitloBot keeps the service's limit** of 2 requests in 45 seconds also
+  when the power goes off and on quickly, waits a minute after "too many
+  requests" (HTTP 429), and keeps the limit when the settings are saved
+  again with the same channel (USP-032).
+- **The countdown says when the plan has a gap.** If the plan says nothing
+  about some time before the next outage, the card says "ВІДОМЕ ВІДКЛ.
+  ЧЕРЕЗ" ("KNOWN OFF IN") in gray: another outage may come first. If an
+  outage goes on and the plan says nothing about the time after it, the
+  card says "ДО КІНЦЯ ПЛАНУ" ("PLAN ENDS IN") (USP-035).
+
+From the screen feedback on 0.5.1:
+
 - **Large hour cells: progress bar and note by choice.** Two new boxes
   under Power, "With large cells: progress bar" and "With large cells:
   note "plan, not live"" (both off, so the screen stays as in 0.5.1).

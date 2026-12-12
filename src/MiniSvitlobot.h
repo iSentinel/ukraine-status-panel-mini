@@ -62,6 +62,14 @@ constexpr float kMainsMinVolts = 50.0f;
  *  long pause of the panel (a slow download) is never taken for an outage. */
 constexpr uint8_t kMainsBadChecks = 3;
 
+/** A check older than this says nothing any more: the mains state becomes
+ *  "Unknown" (nothing is sent), not "On". Checks normally come every 15 s,
+ *  or every 60 s during an outage, so 3 minutes means they have stopped. */
+constexpr uint32_t kMainsStaleMs = 180000;
+
+/** The service takes at most 2 requests in 45 seconds per channel. */
+constexpr uint32_t kSvitlobotQuotaMs = 45000;
+
 /** True for a mode number the settings may hold. */
 inline bool validSvitlobotMode(int mode) {
   return mode >= 0 && mode < kSvitlobotModeCount;
@@ -134,6 +142,10 @@ enum class Mains : uint8_t {
  * checks in a row. Before the first good check after a start the state stays
  * "Unknown": the panel then sends nothing, and the service decides by itself.
  * This keeps a restart of the panel from ever sending a false "no power".
+ *
+ * When no check came for kMainsStaleMs (the checks stopped), the state is
+ * "Unknown" as well: an old good check never keeps saying "power on". After
+ * such a pause the failed checks are counted from zero again.
  */
 class MainsWatch {
  public:
@@ -147,6 +159,8 @@ class MainsWatch {
    * @param now   millis() of the check
    */
   void note(bool mains, uint32_t now) {
+    if (seen_ && uint32_t(now - checkAt_) >= kMainsStaleMs) bad_ = 0;  // a pause
+    checkAt_ = now;
     if (mains) {
       goodAt_ = now;
       bad_ = 0;
@@ -158,7 +172,7 @@ class MainsWatch {
 
   /** The mains state at `now`, with "no power" after `offMs`. */
   Mains state(uint32_t now, uint32_t offMs) const {
-    if (!seen_) return Mains::Unknown;
+    if (!seen_ || uint32_t(now - checkAt_) >= kMainsStaleMs) return Mains::Unknown;
     if (bad_ >= kMainsBadChecks && uint32_t(now - goodAt_) >= offMs)
       return Mains::Off;
     return Mains::On;   // a short pause of the Shelly is not an outage
@@ -166,6 +180,7 @@ class MainsWatch {
 
  private:
   uint32_t goodAt_ = 0;  // millis() of the last good check
+  uint32_t checkAt_ = 0; // millis() of the last check, good or not
   uint8_t bad_ = 0;      // failed checks in a row
   bool seen_ = false;    // a good check happened
 };
@@ -181,11 +196,27 @@ enum class SvitlobotSend : uint8_t { None, Ping, PingOff };
  *    every kSvitlobotPingMs until the service takes it.
  *  - Unknown: nothing.
  * When the power comes back the first ping goes out at once.
+ *
+ * Never more than 2 requests in kSvitlobotQuotaMs (the service's limit),
+ * also when the state changes back and forth. After "too many requests"
+ * (HTTP 429) the next request waits a whole kSvitlobotPingMs.
  */
 class SvitlobotSender {
  public:
-  /** Forget what was sent (new key or new mode). */
-  void reset() { *this = SvitlobotSender{}; }
+  /**
+   * Forget what was sent (new mode or device). With `sameKey` the times of
+   * the last requests stay, so saving the settings again cannot break the
+   * limit of the same channel.
+   */
+  void reset(bool sameKey = false) {
+    const SvitlobotSender old = *this;
+    *this = SvitlobotSender{};
+    if (!sameKey) return;
+    lastAt_ = old.lastAt_;
+    prevAt_ = old.prevAt_;
+    count_ = old.count_;
+    slowDown_ = old.slowDown_;
+  }
 
   /** What to send at `now` for the mains state `mains`. */
   SvitlobotSend due(Mains mains, uint32_t now) const {
@@ -193,17 +224,24 @@ class SvitlobotSender {
     const SvitlobotSend want =
         mains == Mains::On ? SvitlobotSend::Ping : SvitlobotSend::PingOff;
     if (want == SvitlobotSend::PingOff && offDone_) return SvitlobotSend::None;
+    if (!allowed(now)) return SvitlobotSend::None;
     // The state changed since the last request: send at once.
     if (!tried_ || last_ != want) return want;
     return uint32_t(now - lastAt_) >= kSvitlobotPingMs ? want
                                                        : SvitlobotSend::None;
   }
 
-  /** Record a request: what it was, whether the service took it, when. */
-  void sent(SvitlobotSend what, bool ok, uint32_t now) {
+  /**
+   * Record a request: what it was, whether the service took it, when, and
+   * the HTTP status (429: the service asks to slow down).
+   */
+  void sent(SvitlobotSend what, bool ok, uint32_t now, int status = 0) {
     tried_ = true;
     last_ = what;
+    prevAt_ = lastAt_;
     lastAt_ = now;
+    if (count_ < 2) ++count_;
+    slowDown_ = status == 429;
     // A ping starts a new "power on" time: the next outage needs its own
     // "no power" again.
     offDone_ = what == SvitlobotSend::PingOff && ok;
@@ -216,7 +254,17 @@ class SvitlobotSender {
   uint32_t lastAt() const { return lastAt_; }
 
  private:
-  uint32_t lastAt_ = 0;
+  /** True when one more request keeps within the service's limits. */
+  bool allowed(uint32_t now) const {
+    if (slowDown_ && uint32_t(now - lastAt_) < kSvitlobotPingMs) return false;
+    // Two requests already: the older one must be kSvitlobotQuotaMs ago.
+    return count_ < 2 || uint32_t(now - prevAt_) >= kSvitlobotQuotaMs;
+  }
+
+  uint32_t lastAt_ = 0;    // millis() of the last request
+  uint32_t prevAt_ = 0;    // millis() of the request before it
+  uint8_t count_ = 0;      // requests remembered (0, 1 or 2)
+  bool slowDown_ = false;  // the last answer was 429 "too many requests"
   SvitlobotSend last_ = SvitlobotSend::None;
   bool tried_ = false;
   bool offDone_ = false;   // the service took "no power" for this outage
