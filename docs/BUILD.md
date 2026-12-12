@@ -46,8 +46,8 @@ hides the Power settings.
   Under Power there is also **Voltage (Shelly)**: the IP address, model and
   phase of a Shelly meter for the voltage screen (empty: no screen).
   Under Power, **Large hour cells** gives the 24-hour grid taller cells
-  (no progress bar, no note "plan, not live", tomorrow's band only when
-  it is known).
+  (tomorrow's band only when it is known); two more boxes keep the
+  progress bar and the note "plan, not live" with large cells.
   Under Alerts, **Alert colour as a frame** shows an alert as a red or
   yellow frame round the screen edges instead of a coloured background.
 - **SvitloBot**: power reports to a svitlobot.in.ua channel. "Panel

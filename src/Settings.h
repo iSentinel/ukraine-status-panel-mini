@@ -57,6 +57,8 @@ struct ClockSettings {
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
+  bool miniPowerShowProgress; // large cells: keep the progress bar in the card
+  bool miniPowerShowNote;     // large cells: keep the note "plan, not live"
   static bool validPowerLocation(JsonObjectConst loc);
   // Shelly meter for the voltage screen (MiniShelly.h). An empty host
   // switches the screen off.

@@ -724,7 +724,7 @@ void powerFrame(Language lang,const ClockSettings& settings,
     const uspmini::PowerGeometry& g,uint16_t bg){
   using namespace uspmini;
   char title[24],line[48];
-  if(g.progress)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
+  if(g.note)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
       MINI_LABEL_LITERAL("Электрика"),MINI_LABEL_LITERAL("Power")));
   else copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("План"),
       MINI_LABEL_LITERAL("План"),MINI_LABEL_LITERAL("Plan")));
@@ -1310,7 +1310,8 @@ void readPower(MiniMode::View& v) {
   const bool tomorrow=powerDayKnown(v.power,v.powerState,v.powerEpoch,true)&&
       v.power->tomorrow.count>0;
   v.powerLook=uspmini::powerGeometry(uspmini::PowerLayout(v.clock->miniPowerLayout),
-      v.clock->miniPowerLargeCells,tomorrow);
+      {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
+      tomorrow);
 }
 uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;

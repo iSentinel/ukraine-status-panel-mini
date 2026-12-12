@@ -1,5 +1,14 @@
 # Ukraine Status Panel Mini 0.5.1
 
+## Changes after 0.5.1 (not released yet)
+
+- **Large hour cells: progress bar and note by choice.** Two new boxes
+  under Power, "With large cells: progress bar" and "With large cells:
+  note "plan, not live"" (both off, so the screen stays as in 0.5.1).
+  With the bar the card keeps its old height; with the note the bottom
+  line stays and the title says "Електрика" again. The cells take the
+  room that is left (24 to 35 points high).
+
 ## Changes in 0.5.1
 
 From the outside code review of 0.5.0:
