@@ -45,6 +45,8 @@ td{padding:6px 4px}
 .kv:last-child{border:0}.kv b{font-weight:600}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0e13;border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
+.toast.err{border-color:var(--red);color:var(--red);font-weight:600}
+.muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
 .net:hover{border-color:var(--acc2)}
 .bar{height:8px;background:#0b0e13;border-radius:6px;overflow:hidden;margin-top:8px}
@@ -156,7 +158,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <select id="clock2Matches" hidden onchange="clock2Pick()"></select>
     <small id="clock2Status" role="status"></small>
     <label for="clock2Label">Second clock name on screen / Назва на екрані / Название на экране</label>
-    <input id="clock2Label" maxlength="12" placeholder="ПЕКІН">
+    <input id="clock2Label" type="text" maxlength="12" placeholder="ПЕКІН">
     <div class="muted">Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
    </div>
   </div>
@@ -219,11 +221,11 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card"><h2>Power / Електрика / Электричество</h2>
    <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
    <label for="miniPowerOperator">Operator / Оператор / Оператор</label>
-   <input id="miniPowerOperator" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
+   <input id="miniPowerOperator" type="text" maxlength="40" list="miniPowerOperators" placeholder="dtek-kem">
    <datalist id="miniPowerOperators"></datalist>
    <button class="btn sec" onclick="powerLoadOperators()">Load operators</button>
    <label for="miniPowerGroup">Group / Черга / Группа</label>
-   <input id="miniPowerGroup" maxlength="12" placeholder="1.1">
+   <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
    <select id="miniPowerLayout"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option></select>
@@ -232,7 +234,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card" id="miniShellyCard"><h2>Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</h2>
    <small class="hint">Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.</small>
    <label for="miniShellyHost">Shelly IP address / IP-адреса / IP-адрес</label>
-   <input id="miniShellyHost" maxlength="15" placeholder="192.168.1.50" oninput="if(this.value.trim())sc('scrVoltage',true)">
+   <input id="miniShellyHost" type="text" maxlength="15" placeholder="192.168.1.50" oninput="if(this.value.trim())sc('scrVoltage',true)">
    <label for="miniShellyType">Model / Модель / Модель</label>
    <select id="miniShellyType" onchange="shellyPhaseShown()">
     <option value="0">Pro 3EM (3 phases)</option>
@@ -262,7 +264,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <input id="miniSvitlobotKey" type="password" maxlength="32" autocomplete="off" placeholder="channel key">
     <div id="miniSvitlobotHostBox">
      <label for="miniSvitlobotHost">Device IP address / IP-адреса пристрою / IP-адрес устройства</label>
-     <input id="miniSvitlobotHost" maxlength="15" placeholder="192.168.1.20">
+     <input id="miniSvitlobotHost" type="text" maxlength="15" placeholder="192.168.1.20">
      <small class="hint">A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.</small>
     </div>
     <div id="miniSvitlobotOffBox">
@@ -589,7 +591,21 @@ function sunNowText(c,s){
  return t}
 function numIn(v,def,lo,hi){var n=parseInt(v); return isNaN(n)?def:Math.min(hi,Math.max(lo,n))}
 // sun end
-function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2200)}
+// Short message at the bottom of the page. A problem ("bad") is red and
+// stays longer, so it is not missed.
+var toastTimer=0;
+function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
+// Red note under a field (a problem or a warning).
+function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+// Empties a note and gives it back its usual grey look.
+function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
+// A field that blocks saving: red note, its tab opened and the note
+// scrolled into view, so the problem is seen even from another tab.
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+ var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
+ if(b&&!tab.classList.contains('active'))b.click();
+ n.scrollIntoView({block:'center',behavior:'smooth'})}
 function j(url,opt){return fetch(url,opt).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'Request failed');return d})})}
 
 // tabs
@@ -708,10 +724,10 @@ async function clock2Find(){var msg=$('clock2Status'),list=$('clock2Matches');
 function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
  if(!p||gv('clock2Matches')==='')return;
  var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);
- if(!rule){$('clock2Status').textContent='This time zone has no simple rule; pick a zone from the list.';return}
+ if(!rule){fieldNote('clock2Status','This time zone has no simple rule; pick a zone from the list.');return}
  tzSelect('clock2Tz',p.timezone,rule);
  sv('clock2Label',p.name.toUpperCase().slice(0,12));
- $('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
+ fieldClear('clock2Status');$('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
 
 // The AP password is never read back into the form, so a blank field cannot be
 // told apart from "the user cleared it". Blank therefore keeps the stored one,
@@ -768,7 +784,7 @@ function loadConfig(){
  $('configNotice').hidden=true;
  }).catch(function(e){
   C={};configReady=false; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
-  $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry');
+  $('configNotice').hidden=false; $('configMessage').textContent='Settings unavailable — use Retry'; toast('Settings unavailable — use Retry',true);
   throw e;
  }).finally(function(){clearTimeout(kill);configRead=null;$('retryConfig').disabled=false});
  return configRead;
@@ -790,7 +806,7 @@ function authRemove(){
  if(!confirm(T('Remove the password? Anyone on your network will be able to open this page.')))return;
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auth:{removePass:true}})})
   .then(function(){authShow(false);toast('Password removed: the page is open again')})
-  .catch(function(e){toast('Could not remove the password: '+e.message)})}
+  .catch(function(e){toast('Could not remove the password: '+e.message,true)})}
 // password end
 function collect(){
  var o={
@@ -828,15 +844,15 @@ function collect(){
 // rest of the settings are still saved; the note says what to do.
 // Throws only for values the panel would refuse.
 function powerLocation(){
- var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim(),note=$('miniPowerLookupStatus');
- if(note)note.textContent='';
+ var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim();
+ fieldClear('miniPowerLookupStatus');
  if(!op||!group){
-  if(op&&note)note.textContent='Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу';
+  if(op)fieldNote('miniPowerLookupStatus','Power schedule off until you enter the group / Графік світла вимкнено, доки не вкажете групу / График света выключен, пока не укажете группу');
   return {operator:'',group:''};
  }
  if(op.length>40||group.length>12||!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(op)||!/^\d+\.\d+$/.test(group)){
   var msg='Invalid power operator or group (e.g. 1.1) / Невірний оператор або група (напр. 1.1) / Неверный оператор или группа (напр. 1.1)';
-  if(note)note.textContent=msg;
+  fieldError('miniPowerLookupStatus',msg);
   throw Error(msg);
  }
  return {operator:op,group:group};
@@ -850,12 +866,12 @@ function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=g
 // The "miniShelly" object sent to the panel. Throws for an address the
 // panel would refuse (only a plain IPv4 address such as 192.168.1.50).
 function shellySettings(){
- var host=gv('miniShellyHost').trim(),note=$('miniShellyStatus');
- if(note)note.textContent='';
+ var host=gv('miniShellyHost').trim();
+ fieldClear('miniShellyStatus');
  var ok=!host||ipv4(host);
  if(!ok){
   var msg='Invalid Shelly IP address / Невірна IP-адреса Shelly / Неверный IP-адрес Shelly';
-  if(note)note.textContent=msg;
+  fieldError('miniShellyStatus',msg);
   throw Error(msg);
  }
  return {host:host,type:Number(gv('miniShellyType'))||0,phase:Number(gv('miniShellyPhase'))||0};
@@ -880,19 +896,19 @@ var svitlobotKeySet=false;
 // that cannot work (no key, or Shelly mode without a Shelly address).
 function svitlobotSettings(){
  var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim(),host=gv('miniSvitlobotHost').trim();
- var note=$('miniSvitlobotStatus');if(note)note.textContent='';
+ fieldClear('miniSvitlobotStatus');
  var msg='';
  if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
  else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
  else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
  else if(host&&!ipv4(host)||mode===3&&!host)msg='Enter the device IP address, such as 192.168.1.20 / Введіть IP-адресу пристрою, наприклад 192.168.1.20 / Введите IP-адрес устройства, например 192.168.1.20';
- if(msg){if(note)note.textContent=msg;throw Error(msg)}
+ if(msg){fieldError('miniSvitlobotStatus',msg);throw Error(msg)}
  var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300),host:host};
  if(key)o.key=key;
  return o;
 }
 async function powerLoadOperators(){
- var status=$('miniPowerLookupStatus');status.textContent='Loading…';
+ var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
   var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
   if(!r.ok)throw Error('HTTP '+r.status);
@@ -906,12 +922,12 @@ async function powerLoadOperators(){
   });
   status.textContent='Operators: '+list.children.length+'. Verify your group with the operator.';
   return valid;
- }catch(e){status.textContent='Catalogue unavailable';return null;}
+ }catch(e){fieldNote('miniPowerLookupStatus','Catalogue unavailable');return null;}
 }
 // The configuration endpoint owns reboot scheduling. Never request
 // a second reboot just because a settings save succeeded.
 function configSaved(r){
- if(!r.ok){toast(r.error||'Save failed');return false}
+ if(!r.ok){toast(r.error||'Save failed',true);return false}
  if(r.reboot){
   toast('Saved — rebooting...');
   setTimeout(function(){location.reload()},6000);
@@ -922,23 +938,23 @@ function configSaved(r){
 }
 function saveAll(){if(!configReady){toast('Load settings first');return;}
  var ap=gv('apPass');
- if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot');return;}
+ if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
- if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes');return;}}
-try{powerLocation();shellySettings()}catch(e){toast(e.message);return;}if(gv('weatherCity')==='255'){
- try{miniLocation()}catch(e){toast(e.message);return}
- }var bad=authProblem();if(bad){toast(bad);return}
+ if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
+try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
+ try{miniLocation()}catch(e){toast(e.message,true);return}
+ }var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass');
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())})
  .then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
- .catch(function(e){toast('Save failed: '+e.message)})}
+ .catch(function(e){toast('Save failed: '+e.message,true)})}
 
 function saveWifi(){
  if(!configReady){toast("Load settings first");return;}
  var o={wifi:collectWifi()};
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
- }).catch(function(e){toast('Save failed: '+e.message)});
+ }).catch(function(e){toast('Save failed: '+e.message,true)});
 }
 
 // wifi networks (up to 4)
@@ -1072,11 +1088,11 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
  var r=new FileReader();
  r.onload=function(){var txt=r.result;
-  try{JSON.parse(txt)}catch(e){toast('Not valid JSON');return}
+  try{JSON.parse(txt)}catch(e){toast('Not valid JSON',true);return}
   if(!confirm(T('Apply this configuration and reboot?')))return;
   j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt})
    .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
-   .catch(function(){toast('Import failed')});
+   .catch(function(){toast('Import failed',true)});
  };
  r.readAsText(f);}
 
