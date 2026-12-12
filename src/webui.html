@@ -407,13 +407,13 @@ async function miniFind(byId){
  const attempt=++miniSearchSequence, query=gv('miniQuery').trim();
  const msg=$('miniFindStatus'), list=$('miniMatches');
  miniMatches=[]; list.replaceChildren(); list.hidden=true;
- msg.textContent='Searching…';
+ fieldClear('miniFindStatus');msg.textContent='Searching…';
  let rows;
  try{rows=await geoSearch(query,byId,gv('lang')||'uk');}
- catch(e){if(attempt===miniSearchSequence)msg.textContent=e.message;return}
+ catch(e){if(attempt===miniSearchSequence)fieldNote('miniFindStatus',e.message);return}
  if(attempt!==miniSearchSequence)return;
  miniMatches=rows;
- if(!miniMatches.length){msg.textContent='No matching place found.';return}
+ if(!miniMatches.length){fieldNote('miniFindStatus','No matching place found.');return}
  list.add(new Option('Select a place',''));
  miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
  list.hidden=false; msg.textContent='Select a result, then save settings.';
@@ -713,11 +713,11 @@ function clock2Settings(){var z=gv('clock2Tz'),p=zonePosix(z);
 // Second clock found by city search: only its time is used.
 var clock2Places=[];
 async function clock2Find(){var msg=$('clock2Status'),list=$('clock2Matches');
- list.replaceChildren();list.hidden=true;msg.textContent='Searching…';
+ list.replaceChildren();list.hidden=true;fieldClear('clock2Status');msg.textContent='Searching…';
  try{clock2Places=(await geoSearch(gv('clock2Query').trim(),false,gv('lang')||'uk'))
    .filter(function(p){return typeof p.timezone==='string'});}
- catch(e){msg.textContent=e.message;return}
- if(!clock2Places.length){msg.textContent='No matching place found.';return}
+ catch(e){fieldNote('clock2Status',e.message);return}
+ if(!clock2Places.length){fieldNote('clock2Status','No matching place found.');return}
  list.add(new Option('Select a place',''));
  clock2Places.forEach(function(p,i){list.add(new Option(placeLabel(p)+' ('+p.timezone+')',String(i)))});
  list.hidden=false;msg.textContent='';}
@@ -1119,10 +1119,10 @@ function sendFirmware(file,name,done){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
  x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
- x.ontimeout=function(){done();$('upMsg').textContent='Upload timed out'};
- x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';$('upMsg').textContent='Uploading '+p+'%'}};
- x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{$('upMsg').textContent='Failed: '+x.responseText}};
- x.onerror=function(){done();$('upMsg').textContent='Upload error'};
+ x.ontimeout=function(){done();fieldNote('upMsg','Upload timed out')};
+ x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';fieldClear('upMsg');$('upMsg').textContent='Uploading '+p+'%'}};
+ x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{fieldNote('upMsg','Failed: '+x.responseText)}};
+ x.onerror=function(){done();fieldNote('upMsg','Upload error')};
  x.send(fd);
 }
 
@@ -1192,13 +1192,13 @@ function checkOnline(){
  if(fwBusy)return;
  var check=++onlineCheck;
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
- $('onlMsg').textContent='Checking GitHub…';
+ fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+'latest.json',FW_LIST_MS,function(r){
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
   if(check!==onlineCheck)return;
   if(!m||!plainVersion(m.version)){
-   $('onlMsg').textContent='The list on GitHub is not valid';return}
+   fieldNote('onlMsg','The list on GitHub is not valid');return}
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
    return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
@@ -1212,7 +1212,7 @@ function checkOnline(){
   $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();
- }).catch(function(){if(check===onlineCheck)$('onlMsg').textContent='Could not read GitHub'});
+ }).catch(function(){if(check===onlineCheck)fieldNote('onlMsg','Could not read GitHub')});
 }
 // Offers the build picked in the list, when GitHub has the same or a newer
 // version than the panel. An older version is never offered, for any build:
@@ -1235,7 +1235,7 @@ function installOnline(){
  var f=onlineFile;
  if(!f||fwBusy||!confirm(T('Download the firmware from GitHub and install it? The panel restarts.')))return;
  var done=function(){setFwBusy(false)};
- setFwBusy(true);$('onlMsg').textContent='Downloading from GitHub…';
+ setFwBusy(true);fieldClear('onlMsg');$('onlMsg').textContent='Downloading from GitHub…';
  fetchWithin(f.url,FW_DOWNLOAD_MS,function(r){
   if(!r.ok)throw Error('Download failed');return r.arrayBuffer();
  }).then(function(buf){
@@ -1244,7 +1244,7 @@ function installOnline(){
   sendFirmware(new Blob([buf]),f.name,done);
  }).catch(function(e){
   done();
-  $('onlMsg').textContent=/^Checksum/.test(e.message)?e.message:'Download failed';
+  fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
  });
 }
 //@include web/sha256.js
