@@ -80,6 +80,8 @@ bool ClockSettings::setDefaults() {
   miniForecastDays = 0;
   miniPowerLayout = 0;   // the original two-band screen
   miniPowerLargeCells = false;   // the grid as it was before 0.5.1
+  miniPowerShowProgress = false;  // large cells: no progress bar,
+  miniPowerShowNote = false;      // and no note (as in 0.5.1)
   nightEnabled  = DEFAULT_NIGHT_ENABLED;
   nightStartMin = DEFAULT_NIGHT_START_MIN;
   nightEndMin   = DEFAULT_NIGHT_END_MIN;
@@ -127,6 +129,8 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["miniForecastDays"] = miniForecastDays;
   o["miniPowerLayout"] = miniPowerLayout;
   o["miniPowerLargeCells"] = miniPowerLargeCells;
+  o["miniPowerShowProgress"] = miniPowerShowProgress;
+  o["miniPowerShowNote"] = miniPowerShowNote;
   auto power=o["miniPower"].to<JsonObject>();
   power["operator"]=miniPowerOperator;
   power["group"]=miniPowerGroup;
@@ -319,6 +323,8 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))
     miniPowerLayout=uint8_t(o["miniPowerLayout"].as<int>());
   if(o["miniPowerLargeCells"].is<bool>())miniPowerLargeCells=o["miniPowerLargeCells"].as<bool>();
+  if(o["miniPowerShowProgress"].is<bool>())miniPowerShowProgress=o["miniPowerShowProgress"].as<bool>();
+  if(o["miniPowerShowNote"].is<bool>())miniPowerShowNote=o["miniPowerShowNote"].as<bool>();
   if (o["miniAlertRegion"].is<int>()) {
     const int id=o["miniAlertRegion"].as<int>();
     if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id)) && id!=miniAlertRegion) {

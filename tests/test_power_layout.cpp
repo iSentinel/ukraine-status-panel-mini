@@ -158,29 +158,41 @@ static int gridFrameEnd(const uspmini::PowerGeometry& g) {
 }
 
 static int testGeometry() {
+  using uspmini::PowerLargeCells;
   using uspmini::PowerLayout;
   using uspmini::powerGeometry;
   int failed = 0;
   // Without "large cells", and in the other layouts, nothing changes.
   for (const auto layout : {PowerLayout::Bands, PowerLayout::List, PowerLayout::Grid}) {
-    const auto g = powerGeometry(layout, layout != PowerLayout::Grid, false);
-    failed += check("usual screen unchanged", g.cardH == 72 && g.progress &&
+    const PowerLargeCells large{layout != PowerLayout::Grid, false, false};
+    const auto g = powerGeometry(layout, large, false);
+    failed += check("usual screen unchanged", g.cardH == 72 && g.progress && g.note &&
                                                   g.cellY == 102 && g.cellH == 24 &&
                                                   g.bottomLine);
   }
-  // Large cells without tomorrow's band: 26 x 35, right above the footer.
-  auto g = powerGeometry(PowerLayout::Grid, true, false);
+  // Large cells, no bar, no note, no tomorrow: 26 x 35, right above the footer.
+  auto g = powerGeometry(PowerLayout::Grid, {true, false, false}, false);
   failed += check("large cells: no progress bar", !g.progress && g.cardH == 58);
   failed += check("large cells: 35 points high", g.cellH == 35 && g.cellY == 88);
-  failed += check("large cells: no bottom line", !g.bottomLine);
+  failed += check("large cells: no bottom line", !g.bottomLine && !g.note);
   failed += check("large cells: above the footer", gridFrameEnd(g) <= 197);
   failed += check("large cells: below the card",
                   g.cellY - 1 > uspmini::kPowerCardTop + g.cardH);
   // With tomorrow's band the cells leave its row free.
-  g = powerGeometry(PowerLayout::Grid, true, true);
+  g = powerGeometry(PowerLayout::Grid, {true, false, false}, true);
   failed += check("with tomorrow: 29 points high", g.cellH == 29 && g.bottomLine);
   failed += check("with tomorrow: above its band",
                   gridFrameEnd(g) < uspmini::kPowerBottomLineY - 3);
+  // The note keeps the bottom line even without tomorrow's plan.
+  g = powerGeometry(PowerLayout::Grid, {true, false, true}, false);
+  failed += check("note: bottom line kept", g.bottomLine && g.note && g.cellH == 29);
+  // The progress bar keeps the tall card; the cells get what is left.
+  g = powerGeometry(PowerLayout::Grid, {true, true, false}, false);
+  failed += check("bar: tall card, 30 points", g.progress && g.cardH == 72 &&
+                                                   g.cellY == 102 && g.cellH == 30);
+  failed += check("bar: above the footer", gridFrameEnd(g) <= 197);
+  g = powerGeometry(PowerLayout::Grid, {true, true, true}, true);
+  failed += check("bar and note: as the usual grid", g.cellH == 24 && g.bottomLine);
   return failed;
 }
 
