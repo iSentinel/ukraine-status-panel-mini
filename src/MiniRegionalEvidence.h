@@ -108,8 +108,8 @@ template<class Reader> class RegionalParser {
     RegionalFrame frame;
     unsigned fields=0;
     do {
-      char key[20];
-      if(!string(key,sizeof(key)) || !take(':'))return false;
+      char key[20];   // a longer key is none of the ones below: kept as "" and skipped
+      if(!text(key,sizeof(key)) || !take(':'))return false;
       unsigned bit=0;
       if(!strcmp(key,"version")) {
         bit=1;if(!number(frame.version))return false;
@@ -139,6 +139,7 @@ template<class Reader> class RegionalParser {
   bool overflow_=false;
   char token_[96]={};
   const char* district_=nullptr;   // see setDistrict()
+  bool textCut_=false;             // the last kept text() was too long: kept as ""
   bool raionList_=false;           // reading the "raions" list now
   void advance() {
     c_=input_.next();
@@ -170,17 +171,37 @@ template<class Reader> class RegionalParser {
     if(!c || n+1>=cap)return false;
     out[n++]=char(c);return true;
   }
-  bool unicode(char* out,size_t cap,size_t& n) {
-    uint16_t cp=0;
+  // Four hex digits of a \u escape; -1 when they are not hex digits.
+  long hex4() {
+    long cp=0;
     for(int i=0;i<4;++i){
-      const int d=hex(c_);if(d<0)return false;
-      cp=uint16_t(cp*16+d);advance();
+      const int d=hex(c_);if(d<0)return -1;
+      cp=cp*16+d;advance();
     }
-    if(cp<32 || (cp>=0xd800&&cp<=0xdfff))return false;
+    return cp;
+  }
+  // The rest of a \u escape (after "\u"), written out as UTF-8. A character
+  // beyond 0xFFFF (an emoji) comes as two escapes in a row, a "high" and a
+  // "low" half; a half alone is not valid.
+  bool unicode(char* out,size_t cap,size_t& n) {
+    long cp=hex4();
+    if(cp<32)return false;
+    if(cp>=0xdc00&&cp<=0xdfff)return false;          // a low half first
+    if(cp>=0xd800&&cp<=0xdbff) {                     // a high half: the low one must follow
+      if(c_!='\\')return false;
+      advance();
+      if(c_!='u')return false;
+      advance();
+      const long low=hex4();
+      if(low<0xdc00||low>0xdfff)return false;
+      cp=0x10000+((cp-0xd800)<<10)+(low-0xdc00);
+    }
     if(cp<128)return append(out,cap,n,cp);
     if(cp<2048)return append(out,cap,n,0xc0|(cp>>6)) &&
         append(out,cap,n,0x80|(cp&63));
-    return append(out,cap,n,0xe0|(cp>>12)) &&
+    if(cp<0x10000)return append(out,cap,n,0xe0|(cp>>12)) &&
+        append(out,cap,n,0x80|((cp>>6)&63)) && append(out,cap,n,0x80|(cp&63));
+    return append(out,cap,n,0xf0|(cp>>18)) && append(out,cap,n,0x80|((cp>>12)&63)) &&
         append(out,cap,n,0x80|((cp>>6)&63)) && append(out,cap,n,0x80|(cp&63));
   }
   static bool validUtf8(const char* text,size_t size) {
@@ -276,6 +297,7 @@ template<class Reader> class RegionalParser {
     }
     this->advance();
     if(out)out[fits?n:0]=0;
+    textCut_=out && !fits;
     return true;
   }
   // Deepest nesting of objects and arrays in a skipped value.
@@ -368,7 +390,8 @@ template<class Reader> class RegionalParser {
     bool ownDistrict=false;   // the record's key is the chosen district
     RegionalEvidence evidence=RegionalEvidence::Unknown;
     do {
-      if(!string(token_,sizeof(token_)) || !take(':'))return false;
+      // A key longer than token_ is none of the ones below: kept as "" and skipped.
+      if(!text(token_,sizeof(token_)) || !take(':'))return false;
       unsigned bit=0;
       if(!strcmp(token_,"key"))bit=1;
       else if(!strcmp(token_,"name"))bit=2;

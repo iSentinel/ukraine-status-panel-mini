@@ -127,7 +127,12 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
     // is not used, only skipped.
     if(keep==id_ && this->c_!='"')
       return this->c_=='{' || this->c_=='['?skipValue():scalar(id_,sizeof(id_));
-    return keep && this->c_=='"'?text(keep,size):skipValue();
+    if(!keep || this->c_!='"')return skipValue();
+    if(!text(keep,size))return false;
+    // A region name too long to keep is still a region (not a known one):
+    // the target must not count as "without a region".
+    if(keep==region_ && this->textCut_)strcpy(region_,"?");
+    return true;
   }
   // One target: its kind is added to the region or to the unplaced missiles.
   bool target(uint16_t region,RegionalTargets& out) {

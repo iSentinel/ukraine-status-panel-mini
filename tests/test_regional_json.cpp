@@ -54,6 +54,12 @@ int main() {
          sample("\"x\":{\"a\":[1,-2.5e3,true,null,{\"b\":\"\\u0436\\n\"}],\"c\":{}}"), true);
   expect("unknown field: empty list", sample("\"x\":[]"), true);
   expect("unknown field: zero and minus zero", sample("\"x\":[0,-0,0.0]"), true);
+  expect("emoji as two escapes", sample("\"x\":\"\\ud83d\\ude80\""), true);
+  expect("emoji as UTF-8 bytes", sample("\"x\":\"\xf0\x9f\x9a\x80\""), true);
+  expect("long unknown key at the top",
+         sample("\"" + std::string(40, 'k') + "\":{\"a\":1}"), true);
+  expect("first half of an emoji alone", sample("\"x\":\"\\ud83d\""), false);
+  expect("second half of an emoji alone", sample("\"x\":\"\\ude80\""), false);
   expect("word cut short (tru)", sample("\"x\":tru"), false);
   expect("word too long (truex)", sample("\"x\":truex"), false);
   expect("number with leading zero (01)", sample("\"x\":01"), false);

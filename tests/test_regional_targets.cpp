@@ -11,6 +11,7 @@
 // its region and another one appeared has a new missile, the same list read
 // again has none.
 #include <cstdio>
+#include <string>
 #include "MiniRegionalTargets.h"
 // Gives the parser one character after another, -1 at the end.
 struct R{const char*t;size_t a=0;int next(){return t[a]?(unsigned char)t[a++]:-1;}};
@@ -57,5 +58,10 @@ int main(){
       !scan("{\"threats\":[{\"type\":\"uav\",\"x\":[1}]}",c));
   failed+=check("extra field with nested value: read",
       scan("{\"threats\":[{\"type\":\"uav\",\"x\":{\"a\":[1,true]},\"region\":\"\"}],\"meta\":{}}",c));
+  // A missile with a region name too long to keep is placed, not unplaced.
+  const std::string longRegion="{\"threats\":[{\"type\":\"missile\",\"region\":\""+
+      std::string(80,'r')+"\"}]}";
+  failed+=check("long region name: not unplaced",
+      scan(longRegion.c_str(),c)&&c.unplacedCount==0&&c.total==1);
   return failed;
 }
