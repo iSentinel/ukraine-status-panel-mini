@@ -38,6 +38,9 @@ The bottom line of every screen shows the alert state for your city or region.
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
+- **Full-screen alert in rotation** (off by default): with the priority
+  screen off, the large alert screen becomes one more screen of the
+  rotation while an alert is on, and goes away after the all-clear.
 - The alert colour follows the most dangerous threat: purple for ballistic
   missiles, red for missiles and alerts, yellow for drones only (Kyiv). In
   regions an alert with drones only stays red: the NEPTUN target list can
@@ -91,7 +94,7 @@ Good to know:
 
 For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.3](firmware/0.5.3/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.4](firmware/0.5.4/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 

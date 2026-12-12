@@ -1560,8 +1560,11 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.alarm=uspmini::alarmVisible(v.alert);
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
-  v.page=rotation_.update(millis(),activeScreens(settings.clock),settings.clock.miniRotateSec,
-      uspmini::interruptRotation(v.alert,settings.clock.miniAlertPriority));
+  const ClockSettings& c=settings.clock;
+  // The alert screen may join the rotation (see rotationScreens()).
+  v.page=rotation_.update(millis(),uspmini::rotationScreens(activeScreens(c),v.alert,
+      c.miniAlertPriority,c.miniAlertInRotation),c.miniRotateSec,
+      uspmini::interruptRotation(v.alert,c.miniAlertPriority));
   v.weather=miniClient.weatherFresh();
   v.revision=miniClient.revision();
   if(v.page==Page::Power)readPower(v);
