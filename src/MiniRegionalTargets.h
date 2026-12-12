@@ -102,6 +102,7 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
 
  private:
   char key_[16]={}, type_[16]={}, region_[64]={}, id_[48]={};
+  uint8_t seen_=0;   // fields of the current target read so far: 1 type, 2 region, 4 id
 
   // The array of targets.
   bool targets(uint16_t region,RegionalTargets& out) {
@@ -116,14 +117,22 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
     if(!text(key_,sizeof(key_)) || !this->take(':'))return false;
     char* keep=!strcmp(key_,"type")?type_:!strcmp(key_,"region")?region_:
                !strcmp(key_,"id")?id_:nullptr;
+    // A field the panel uses must not come twice in one target.
+    const uint8_t bit=keep==type_?1:keep==region_?2:keep==id_?4:0;
+    if(seen_&bit)return false;
+    seen_|=bit;
     const size_t size=keep==type_?sizeof(type_):keep==id_?sizeof(id_):sizeof(region_);
     this->whitespace();
-    if(keep==id_ && this->c_!='"')return scalar(id_,sizeof(id_)) || skipValue();
+    // A numeric id is kept as its text; an id that is an object or a list
+    // is not used, only skipped.
+    if(keep==id_ && this->c_!='"')
+      return this->c_=='{' || this->c_=='['?skipValue():scalar(id_,sizeof(id_));
     return keep && this->c_=='"'?text(keep,size):skipValue();
   }
   // One target: its kind is added to the region or to the unplaced missiles.
   bool target(uint16_t region,RegionalTargets& out) {
     type_[0]=region_[0]=id_[0]=0;
+    seen_=0;
     if(!this->take('{'))return false;
     if(!this->take('}')) {
       do { if(!field())return false; } while(this->take(','));

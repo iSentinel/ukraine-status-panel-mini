@@ -9,9 +9,14 @@ namespace uspmini {
 // list changes). So an alert whose record stays in the feed stays "reported".
 // All-clear: when the region is missing from every successful fetch for
 // about a minute (at least kClearMisses fetches AND at least kClearMs since
-// the first of them), the region is shown as clear. A failed, partial or
-// conflicting fetch neither moves toward all-clear nor resets the count;
-// only a record for the region resets it.
+// the first of them), the region is shown as clear. The fetches without the
+// region must follow each other closely: when more than kMissGapMs passes
+// between two of them (the panel was offline, or fetches kept failing), the
+// count starts again (an all-clear already shown is taken back too), so a
+// minute is never made of two far-apart moments.
+// A failed or partial fetch does not move toward all-clear. A record for the
+// region, or a fetch that conflicts with the one before, starts the count
+// again.
 // Known limit: a provider that freezes and keeps serving an old list cannot
 // be told apart from a quiet one.
 enum class RegionalDisplay : uint8_t {
@@ -22,6 +27,10 @@ class RegionalState {
   static constexpr uint32_t kObservationMs=30000;
   static constexpr uint8_t kClearMisses=3;     // fetches without the region
   static constexpr uint32_t kClearMs=60000;    // time since the first of them
+  // Longest time between two of them. A fetch every 10 s, or one failed
+  // fetch with its retry after 30 s, stays within it; being offline longer
+  // does not.
+  static constexpr uint32_t kMissGapMs=65000;
   explicit RegionalState(uint16_t region=31):region_(validRegion(region)?region:31){}
   bool select(uint16_t region) {
     if(!validRegion(region))return false;
@@ -51,7 +60,13 @@ class RegionalState {
     if(frame.matched>frame.entries ||
        (frame.evidence==RegionalEvidence::Unknown)!=(frame.matched==0))return false;
     const bool repeated=haveVersion_ && version_==frame.version;
-    if(repeated && frame.evidence!=frameEvidence_) {expired_=true;return false;}
+    if(repeated && frame.evidence!=frameEvidence_) {
+      // Same version, other content: neither list can be trusted.
+      expired_=true;
+      misses_=0;
+      clear_=false;
+      return false;
+    }
     haveVersion_=true;
     version_=frame.version;
     frameEvidence_=frame.evidence;
@@ -83,6 +98,9 @@ class RegionalState {
  private:
   // A valid feed without the region arrived at `now`.
   void noteMiss(uint32_t now) {
+    // Too long since the last fetch without the region: what happened in
+    // between is not known, so the all-clear is earned again from here.
+    if(misses_ && uint32_t(now-missAt_)>kMissGapMs) { misses_=0; clear_=false; }
     missAt_=now;               // the region is still missing at this time
     if(misses_==0)firstMissAt_=now;
     if(misses_<kClearMisses)++misses_;

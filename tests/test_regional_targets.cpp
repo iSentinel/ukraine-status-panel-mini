@@ -48,5 +48,14 @@ int main(){
   failed+=check("one placed, one new: new",uspmini::newUnplaced(b,a));
   failed+=check("second list again: nothing new",scan(second,c)&&!uspmini::newUnplaced(c,b));
   failed+=check("fewer: nothing new",!uspmini::newUnplaced(none,a));
+  // Broken lists fail as a whole: a field twice, a bad number, bad JSON.
+  failed+=check("type given twice: refused",
+      !scan("{\"threats\":[{\"type\":\"uav\",\"type\":\"kab\",\"region\":\"\"}]}",c));
+  failed+=check("bad number id: refused",
+      !scan("{\"threats\":[{\"id\":07,\"type\":\"uav\",\"region\":\"\"}]}",c));
+  failed+=check("unmatched bracket: refused",
+      !scan("{\"threats\":[{\"type\":\"uav\",\"x\":[1}]}",c));
+  failed+=check("extra field with nested value: read",
+      scan("{\"threats\":[{\"type\":\"uav\",\"x\":{\"a\":[1,true]},\"region\":\"\"}],\"meta\":{}}",c));
   return failed;
 }

@@ -214,25 +214,63 @@ template<class Reader> class RegionalParser {
     }
     advance();out[n]=0;return validUtf8(out,n);
   }
+  // The character a JSON escape such as \n stands for, or 0 when the
+  // letter after "\" is not one of the escapes JSON allows.
+  static char escaped(int c) {
+    switch(c) {
+      case '"': return '"';
+      case '\\': return '\\';
+      case '/': return '/';
+      case 'b': return '\b';
+      case 'f': return '\f';
+      case 'n': return '\n';
+      case 'r': return '\r';
+      case 't': return '\t';
+      default: return 0;
+    }
+  }
+  // One byte of a text, checked as UTF-8 while it streams by. `need` is how
+  // many continuation bytes are still due, `low`/`high` the allowed range
+  // of the next one (the rules of validUtf8()). False for a bad byte.
+  static bool utf8Step(uint8_t b,uint8_t& need,uint8_t& low,uint8_t& high) {
+    if(need) {
+      if(b<low || b>high)return false;
+      --need;low=0x80;high=0xbf;
+      return true;
+    }
+    low=0x80;high=0xbf;
+    if(b<0x80)return true;
+    if(b<0xc2 || b>0xf4)return false;
+    need=b<0xe0?1:b<0xf0?2:3;
+    if(b==0xe0)low=0xa0;
+    if(b==0xed)high=0x9f;
+    if(b==0xf0)low=0x90;
+    if(b==0xf4)high=0x8f;
+    return true;
+  }
   // A JSON string. With `out` it is kept (as UTF-8); a text longer than
   // `size` is kept as "" (no known name is that long). Without `out` it is
-  // only skipped.
+  // only skipped. Only the escapes of JSON and valid UTF-8 are accepted.
   bool text(char* out,size_t size) {
     if(!this->take('"'))return false;
     size_t n=0;
     bool fits=out!=nullptr;
-    while(this->c_!='"') {
+    uint8_t need=0,low=0x80,high=0xbf;
+    while(need || this->c_!='"') {
       if(this->c_<32 || this->c_>255)return false;   // also the end of input
       char part[5];
       size_t count=0;
-      if(this->c_=='\\') {
+      if(!need && this->c_=='\\') {
         this->advance();
         if(this->c_=='u') {
           this->advance();
           if(!this->unicode(part,sizeof(part),count))return false;
-        } else if(this->c_<32 || this->c_>126) return false;
-        else { part[count++]=char(this->c_); this->advance(); }
-      } else { part[count++]=char(this->c_); this->advance(); }
+        } else if(!escaped(this->c_)) return false;
+        else { part[count++]=escaped(this->c_); this->advance(); }
+      } else {
+        if(!utf8Step(uint8_t(this->c_),need,low,high))return false;
+        part[count++]=char(this->c_); this->advance();
+      }
       fits=fits && n+count<size;
       if(fits) { memcpy(out+n,part,count); n+=count; }
     }
@@ -240,37 +278,87 @@ template<class Reader> class RegionalParser {
     if(out)out[fits?n:0]=0;
     return true;
   }
-  // Any JSON value: text, number, true/false/null, object or array.
+  // Deepest nesting of objects and arrays in a skipped value.
+  static constexpr unsigned kSkipDepth=16;
+  // Longest number, true, false or null that is accepted.
+  static constexpr size_t kScalarMax=32;
+
+  // "key": of an object member that is skipped.
+  bool memberKey() { return text(nullptr,0) && this->take(':'); }
+
+  // Any JSON value: text, number, true/false/null, object or array, read
+  // strictly by the JSON rules (commas, colons, matching brackets) without
+  // recursion. Objects and arrays may be nested kSkipDepth deep.
   bool skipValue() {
-    this->whitespace();
-    if(this->c_=='"')return text(nullptr,0);
-    if(this->c_=='{' || this->c_=='[')return skipNested();
-    return scalar(nullptr,0);
+    uint32_t objects=0;   // bit i set: the container at depth i is an object
+    unsigned depth=0;
+    for(;;) {
+      this->whitespace();
+      if(this->c_=='{' || this->c_=='[') {
+        if(depth>=kSkipDepth)return false;
+        const bool object=this->c_=='{';
+        objects=object?objects|(1u<<depth):objects&~(1u<<depth);
+        ++depth;
+        this->advance();
+        this->whitespace();
+        if(this->c_!=(object?'}':']')) {        // not empty: first member
+          if(object && !memberKey())return false;
+          continue;
+        }
+        this->advance();                         // empty: a whole value
+        --depth;
+      } else if(this->c_=='"') {
+        if(!text(nullptr,0))return false;
+      } else if(!scalar(nullptr,0)) return false;
+      // After a value: close containers, or a comma and the next member.
+      for(;;) {
+        if(!depth)return true;
+        const bool object=(objects>>(depth-1))&1u;
+        this->whitespace();
+        if(this->c_==(object?'}':']')) { this->advance(); --depth; continue; }
+        if(this->c_!=',')return false;
+        this->advance();
+        if(object && !memberKey())return false;
+        break;
+      }
+    }
   }
-  // A number, true, false or null. With `out` its text is kept (cut to
-  // `size`); without `out` it is only skipped.
+  // A number (JSON rules: -0.5e3 yes, 01 or .5 or +1 no), true, false or
+  // null. With `out` its text is kept; a value that does not fit in `size`
+  // fails. Without `out` it is only skipped.
   bool scalar(char* out,size_t size) {
+    this->whitespace();
     size_t n=0;
-    while(this->c_=='-' || this->c_=='+' || this->c_=='.' ||
-          (this->c_>='0' && this->c_<='9') || (this->c_>='a' && this->c_<='z') ||
-          (this->c_>='A' && this->c_<='Z')) {
+    auto keep=[&]() {
       if(out && n+1<size)out[n]=char(this->c_);
       ++n;
       this->advance();
+    };
+    auto digits=[&]() {
+      if(this->c_<'0' || this->c_>'9')return false;
+      while(this->c_>='0' && this->c_<='9')keep();
+      return true;
+    };
+    if(this->c_=='t' || this->c_=='f' || this->c_=='n') {
+      const char* word=this->c_=='t'?"true":this->c_=='f'?"false":"null";
+      for(const char* w=word;*w;++w) { if(this->c_!=*w)return false; keep(); }
+    } else {
+      if(this->c_=='-')keep();
+      if(this->c_=='0')keep();
+      else if(!digits())return false;
+      if(this->c_=='.') { keep(); if(!digits())return false; }
+      if(this->c_=='e' || this->c_=='E') {
+        keep();
+        if(this->c_=='+' || this->c_=='-')keep();
+        if(!digits())return false;
+      }
     }
-    if(out && size)out[n<size?n:size-1]=0;
-    return n>0;
-  }
-  // An object or an array, with everything inside, without recursion.
-  bool skipNested() {
-    unsigned depth=0;
-    do {
-      if(this->c_=='"') { if(!text(nullptr,0))return false; continue; }
-      if(this->c_<0)return false;
-      if(this->c_=='{' || this->c_=='[')++depth;
-      else if(this->c_=='}' || this->c_==']')--depth;
-      this->advance();
-    } while(depth>0);
+    // The value must end here: "01", "1x" or "truex" are not JSON.
+    const int c=this->c_;
+    if((c>='0'&&c<='9') || (c>='a'&&c<='z') || (c>='A'&&c<='Z') || c=='.' || c=='-' || c=='+')
+      return false;
+    if(n>kScalarMax || (out && n>=size))return false;
+    if(out)out[n]=0;
     return true;
   }
   bool record(uint16_t selected,RegionalFrame& frame) {
