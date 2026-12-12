@@ -5,7 +5,9 @@
 //   /tmp/test_power_title
 //
 // Checks that "no outages" and "no more today" are said only when the
-// plan has no gap from now on, and "plan incomplete" otherwise.
+// plan has no gap from now on, and "plan incomplete" otherwise. Also checks
+// that a countdown across a gap, or to the end of the known plan, is
+// marked (CountdownGap, CountdownPlanEnd).
 #include <cstdio>
 #include <initializer_list>
 #include "MiniPowerDisplayBoundary.h"
@@ -49,8 +51,40 @@ static PowerTitle title(const PowerSnapshot& s) {
 constexpr auto kOn = PowerSlot::NotPlanned;
 constexpr auto kOff = PowerSlot::Off;
 
-int main() {
+// Countdowns with gaps in the plan (review USP-035). Now is 12:00.
+static int testCountdownGaps() {
   int failed = 0;
+  failed += check("gap before outage: marked",
+                  title(plan({{0, 700, kOn}, {960, 1200, kOff}, {1200, 1440, kOn}}, {})) ==
+                      PowerTitle::CountdownGap);
+  failed += check("gap before tomorrow's outage: marked",
+                  title(plan({{0, 800, kOn}}, {{0, 60, kOn}, {60, 120, kOff},
+                                               {120, 1440, kOn}})) == PowerTitle::CountdownGap);
+  failed += check("gap tomorrow before its outage: marked",
+                  title(plan({{0, 1440, kOn}}, {{30, 60, kOn}, {60, 120, kOff},
+                                                {120, 1440, kOn}})) == PowerTitle::CountdownGap);
+  failed += check("whole plan up to tomorrow's outage: countdown",
+                  title(plan({{0, 1440, kOn}}, {{0, 60, kOn}, {60, 120, kOff},
+                                                {120, 1440, kOn}})) == PowerTitle::Countdown);
+  failed += check("running outage, gap after it: plan end",
+                  title(plan({{0, 600, kOn}, {600, 800, kOff}, {900, 1440, kOn}}, {})) ==
+                      PowerTitle::CountdownPlanEnd);
+  failed += check("running outage to midnight, no tomorrow: plan end",
+                  title(plan({{0, 600, kOn}, {600, 1440, kOff}}, {})) ==
+                      PowerTitle::CountdownPlanEnd);
+  failed += check("running outage into known tomorrow: countdown",
+                  title(plan({{0, 600, kOn}, {600, 1440, kOff}},
+                             {{0, 120, kOff}, {120, 1440, kOn}})) == PowerTitle::Countdown);
+  failed += check("running outage, power after it: countdown",
+                  title(plan({{0, 600, kOn}, {600, 800, kOff}, {800, 1440, kOn}}, {})) ==
+                      PowerTitle::Countdown);
+  failed += check("coveredBetween: empty range is covered",
+                  coveredBetween(day(kyivDay(kNow), {}), 100, 100));
+  return failed;
+}
+
+int main() {
+  int failed = testCountdownGaps();
   failed += check("check time is 12:00 in Kyiv", kyivPowerMinute(kNow) == 720);
   failed += check("full plan, no outages", title(plan({{0, 1440, kOn}}, {{0, 1440, kOn}})) ==
                                                PowerTitle::NoOutages);

@@ -38,7 +38,44 @@ inline PowerBoundary nextDisplayPowerBoundary(const PowerSnapshot& s,
 }
 
 // What the top line of the power card has to say.
-enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incomplete };
+// CountdownGap: the countdown goes to an outage of the plan, but the plan
+// has a gap before it, so another outage may come first ("known outage
+// in"). CountdownPlanEnd: an outage goes on and the plan says nothing
+// about the time right after it, so its end is only the end of what is
+// known ("plan ends in").
+enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incomplete,
+                                CountdownGap,CountdownPlanEnd };
+
+/** True when the plan says something about `minute` of the day. */
+inline bool coveredAt(const PowerDay& d,unsigned minute){
+    return minute<1440&&coveredBetween(d,minute,minute+1);
+}
+
+/**
+ * True when the plan has no gap from `minute` (today) up to the start of
+ * the coming outage `b`, which may be tomorrow.
+ */
+inline bool coveredUntil(const PowerSnapshot& s,unsigned minute,const PowerBoundary& b){
+    if(!b.tomorrow)return coveredBetween(s.today,minute,b.start);
+    return coveredFrom(s.today,minute)&&coveredBetween(s.tomorrow,0,b.start);
+}
+
+/**
+ * True when the plan says what comes right after the running outage `b`
+ * ends. An end of 1440 or later is in tomorrow's plan, which must be known.
+ */
+inline bool knownAfter(const PowerSnapshot& s,int64_t now,const PowerBoundary& b){
+    if(b.end<1440)return coveredAt(s.today,b.end);
+    const bool tomorrow=s.tomorrow.count>0&&powerDayReported(s,true,now,true);
+    return tomorrow&&coveredAt(s.tomorrow,unsigned(b.end-1440));
+}
+
+/** Countdown title for the coming or running outage `b`. */
+inline PowerTitle countdownTitle(const PowerSnapshot& s,int64_t now,int minute,
+                                 const PowerBoundary& b){
+    if(b.active)return knownAfter(s,now,b)?PowerTitle::Countdown:PowerTitle::CountdownPlanEnd;
+    return coveredUntil(s,unsigned(minute),b)?PowerTitle::Countdown:PowerTitle::CountdownGap;
+}
 
 /**
  * Choose the message for the top line of the power card.
@@ -48,6 +85,7 @@ enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incom
  * only when tomorrow's list has entries and none of them is an outage.
  * A plan with a gap (time the operator said nothing about) never gets a
  * "no outages" or "no more today" line: it says "plan incomplete" instead.
+ * A countdown across a gap is marked too (see PowerTitle).
  *
  * @param s      last received plan, or nullptr.
  * @param state  overall state of the plan.
@@ -60,10 +98,11 @@ inline PowerTitle powerTitle(const PowerSnapshot* s,PowerViewState state,
     if(state==PowerViewState::Stale)return PowerTitle::Stale;
     if(!s||state!=PowerViewState::Reported||!powerDayReported(*s,false,now,true))
         return PowerTitle::NoData;
-    if(b.valid)return PowerTitle::Countdown;
-    // No outage is coming in the known plan: is the rest of today covered?
     const int minute=kyivPowerMinute(now);
-    if(minute<0||!coveredFrom(s->today,unsigned(minute)))return PowerTitle::Incomplete;
+    if(minute<0)return PowerTitle::Incomplete;
+    if(b.valid)return countdownTitle(*s,now,minute,b);
+    // No outage is coming in the known plan: is the rest of today covered?
+    if(!coveredFrom(s->today,unsigned(minute)))return PowerTitle::Incomplete;
     const bool tomorrowKnown=s->tomorrow.count>0&&powerDayReported(*s,true,now,true);
     if(!tomorrowKnown||!coveredFrom(s->tomorrow,0))return PowerTitle::DoneToday;
     return PowerTitle::NoOutages;

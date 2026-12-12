@@ -753,6 +753,22 @@ PowerTitleText powerCountdownText(const uspmini::PowerBoundary& b){
       off?MINI_LABEL_LITERAL("OFF IN"):MINI_LABEL_LITERAL("MAYBE IN"),off?powerGold():muted()};
 }
 
+/**
+ * Text for a countdown the plan cannot fully back (gray, like "plan
+ * incomplete"): a gap comes before the outage, so another one may come
+ * first; or nothing is known after a running outage, so only the end of
+ * the known plan is counted to.
+ */
+PowerTitleText powerUnsureCountdownText(uspmini::PowerTitle title,const uspmini::PowerBoundary& b){
+  if(title==uspmini::PowerTitle::CountdownPlanEnd)
+    return {MINI_LABEL_LITERAL("ДО КІНЦЯ ПЛАНУ"),MINI_LABEL_LITERAL("ДО КОНЦА ПЛАНА"),
+            MINI_LABEL_LITERAL("PLAN ENDS IN"),muted()};
+  const bool off=b.kind==uspmini::PowerSlot::Off;
+  return {off?MINI_LABEL_LITERAL("ВІДОМЕ ВІДКЛ. ЧЕРЕЗ"):MINI_LABEL_LITERAL("ВІДОМЕ МОЖЛ. ЧЕРЕЗ"),
+          off?MINI_LABEL_LITERAL("ИЗВЕСТНОЕ ОТКЛ. ЧЕРЕЗ"):MINI_LABEL_LITERAL("ИЗВЕСТНОЕ ВОЗМ. ЧЕРЕЗ"),
+          off?MINI_LABEL_LITERAL("KNOWN OFF IN"):MINI_LABEL_LITERAL("KNOWN MAYBE IN"),muted()};
+}
+
 /** Text shown when there is nothing to count down to. */
 PowerTitleText powerStatusText(uspmini::PowerTitle title){
   using uspmini::PowerTitle;
@@ -769,13 +785,25 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
   return {MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),MINI_LABEL_LITERAL("NO DATA"),muted()};
 }
 
+/** Text for the top line of the card. */
+PowerTitleText powerTitleText(uspmini::PowerTitle title,const uspmini::PowerBoundary& b){
+  using uspmini::PowerTitle;
+  if(title==PowerTitle::Countdown)return powerCountdownText(b);
+  if(title==PowerTitle::CountdownGap||title==PowerTitle::CountdownPlanEnd)
+    return powerUnsureCountdownText(title,b);
+  return powerStatusText(title);
+}
+
 /** Draw the top line of the card; its color tells the state at a glance. */
 void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::PowerBoundary& b){
-  const auto text=title==uspmini::PowerTitle::Countdown?powerCountdownText(b):powerStatusText(title);
-  char line[32];
+  const auto text=powerTitleText(title,b);
+  char line[48];
   uspmini::copyFlashLabel(line,pick(lang,text.uk,text.ru,text.en));
   gfxDev()->fillRect(16,kPowerCardY+3,208,20,tile());
-  uspmini::smoothCentered(kSmoothText,line,kPowerCardY+3,text.color,tile());
+  // A long line ("ВІДОМЕ ВІДКЛ. ЧЕРЕЗ") takes the smaller font.
+  if(uspmini::smoothWidth(kSmoothText,line)<=208)
+    uspmini::smoothCentered(kSmoothText,line,kPowerCardY+3,text.color,tile());
+  else uspmini::smoothCentered(kSmoothSmall,line,kPowerCardY+5,text.color,tile());
 }
 // Top of the big countdown "HH:MM": a little higher in the low card.
 int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}

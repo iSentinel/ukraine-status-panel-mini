@@ -853,13 +853,18 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   const uint32_t offMs=uint32_t(validSvitlobotOffSec(offSec)?offSec:kSvitlobotOffDefaultSec)*1000;
   if(m==svitloMode_&&!strcmp(key,svitloKey_)&&offMs==svitloOffMs_&&
      !strcmp(host,svitloHost_))return;
-  // Another channel, device or way of reporting: start afresh.
+  // Another channel, device or way of reporting: start afresh. The same
+  // channel keeps the times of its last requests (the service's limit).
+  const bool sameKey=!strcmp(key,svitloKey_);
   strlcpy(svitloKey_,key,sizeof(svitloKey_));
-  if(m!=svitloMode_||strcmp(host,svitloHost_))mains_.reset();
+  if(m!=svitloMode_||strcmp(host,svitloHost_)) {
+    mains_.reset();
+    ++hostGen_;   // a ping still running is for the old device
+  }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
   hostDelay_=0;hostAt_=millis();   // the first ping check goes at once
   svitloMode_=m;svitloOffMs_=offMs;
-  svitlo_.reset();
+  svitlo_.reset(sameKey);
   svitloStatus_=0;
   svitloError_=m==SvitlobotMode::Off?"disabled":"not sent";
 }
@@ -878,20 +883,54 @@ Mains MiniClient::svitlobotMains() const {
 }
 
 // Host mode: one ping check of the home device every kHostPollMs. The ping
-// runs in the background, so this never waits for the device.
+// runs in the background, so this never waits for the device. A finished
+// check is always taken (also without Wi-Fi), but its answer counts only
+// for the device it was started for.
 void MiniClient::serviceHostWatch(uint32_t now) {
   const PingResult result=hostPingTake();   // also ends a check of an older setting
   if(svitloMode_!=SvitlobotMode::Host||result==PingResult::Running)return;
+  if(result!=PingResult::Idle&&hostPingGen_!=hostGen_)return;   // for an older device
   if(result!=PingResult::Idle) {
     mains_.note(result==PingResult::Reply,now);
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
     return;
   }
-  if(uint32_t(now-hostAt_)<hostDelay_)return;
+  if(!netConnected()||uint32_t(now-hostAt_)<hostDelay_)return;
   hostAt_=now;
   hostDelay_=kHostPollMs;   // if the ping cannot start, try again later
+  hostPingGen_=hostGen_;
   hostPingStart(svitloHost_);
+}
+
+/**
+ * The plain HTTP requests: a Shelly reading, then a SvitloBot request.
+ * At most one of them runs per call.
+ *
+ * @param now        millis() now
+ * @param alertGate  true: a request starts only when it surely ends before
+ *                   the next alert check (alerts are being fetched)
+ * @return true when a request ran
+ */
+bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
+#if USP_MINI_SHELLY
+  // The Shelly is in the home network and answers fast (plain HTTP). It is
+  // asked only when the next alert check is more than kShellyWorstMs away,
+  // so even a hung meter never makes an alert check late.
+  if (shellyHost_[0] && uint32_t(now-shellyAt_)>=shellyDelay_ &&
+      (!alertGate||fitsBeforeAlert(now,kShellyWorstMs))) {
+    serviceShelly();
+    return true;
+  }
+#endif  // USP_MINI_SHELLY
+  // SvitloBot: a ping a minute or one "no power", only when it surely ends
+  // before the next alert check.
+  const SvitlobotSend svitlo=svitlo_.due(svitlobotMains(),now);
+  if (svitlo!=SvitlobotSend::None && (!alertGate||fitsBeforeAlert(now,kSvitlobotWorstMs))) {
+    serviceSvitlobot(svitlo);
+    return true;
+  }
+  return false;
 }
 
 // One SvitloBot request: a ping or "no power".
@@ -902,7 +941,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
                        FW_VERSION,url,sizeof(url));
   if(!ok){svitloStatus_=0;svitloError_="SvitloBot address";}
   else ok=fetchSvitlobot(url,svitloStatus_,svitloError_);
-  svitlo_.sent(what,ok,millis());
+  svitlo_.sent(what,ok,millis(),svitloStatus_);
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
 }
@@ -971,9 +1010,13 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 void MiniClient::service() {
   uint32_t now=millis();
   expireUpdateNotice(now);
-  if (!netConnected() || !clockSynced()) return;
   serviceHostWatch(now);   // in the background: needs no free network turn
+  if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
+  // Without the right time only the requests in plain HTTP run (Shelly and
+  // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
+  // schedule) are not fetched, so nothing has to be kept free for them.
+  if (!clockSynced()) { serviceLan(now,false); return; }
   if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
     alertTried_=true;
     JsonDocument doc;
@@ -1039,23 +1082,7 @@ void MiniClient::service() {
     weatherDelay_=retryDelay(status,false,!weatherError_[0]);
     return;
   }
-#if USP_MINI_SHELLY
-  // The Shelly is in the home network and answers fast (plain HTTP). It is
-  // asked only when the next alert check is more than kShellyWorstMs away,
-  // so even a hung meter never makes an alert check late.
-  if (shellyHost_[0] && uint32_t(now-shellyAt_)>=shellyDelay_ &&
-      fitsBeforeAlert(now,kShellyWorstMs)) {
-    serviceShelly();
-    return;
-  }
-#endif  // USP_MINI_SHELLY
-  // SvitloBot: a ping a minute or one "no power", only when it surely ends
-  // before the next alert check.
-  const SvitlobotSend svitlo=svitlo_.due(svitlobotMains(),now);
-  if (svitlo!=SvitlobotSend::None && fitsBeforeAlert(now,kSvitlobotWorstMs)) {
-    serviceSvitlobot(svitlo);
-    return;
-  }
+  if (serviceLan(now,true)) return;
   // A TLS connect can run past its deadline, so a schedule request starts
   // only when it fits before the next alert (and weather) check.
   const bool alertClear=!alertsEnabled_||powerWindow(now,alertAt_,alertDelay_);

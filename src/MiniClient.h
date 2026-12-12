@@ -113,6 +113,7 @@ class MiniClient {
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
   void serviceSvitlobot(SvitlobotSend what);
   void serviceHostWatch(uint32_t now);
+  bool serviceLan(uint32_t now,bool alertGate);
   void servicePower(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
@@ -179,6 +180,10 @@ class MiniClient {
   MainsWatch mains_;                      // mains seen by the Shelly or the ping (SvitloBot)
   char svitloHost_[16] = "";              // device to ping (Host mode)
   uint32_t hostAt_ = 0, hostDelay_ = 0;   // last ping check and the wait after it
+  // Number of the SvitloBot setting (mode and device), raised on each
+  // change, and the number a running ping check was started for: the
+  // answer of a check for an older device is thrown away.
+  uint8_t hostGen_ = 0, hostPingGen_ = 0;
   // SvitloBot reports (MiniSvitlobot.h).
   SvitlobotMode svitloMode_ = SvitlobotMode::Off;
   char svitloKey_[kSvitlobotKeySize] = "";
