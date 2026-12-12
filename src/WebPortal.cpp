@@ -810,7 +810,13 @@ void webPortalBegin(Settings& settings) {
   server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
   server.on("/api/export", HTTP_GET, handleExport);
   server.on("/api/import", HTTP_POST, handleImport);
+#if defined(USP_EXPERIMENTAL_BOARD)
+  server.on("/update", HTTP_POST, []() {
+    server.send(403, "text/plain", "Development board: Web OTA not qualified");
+  });
+#else
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+#endif
 
   // Common captive-portal probe endpoints
   server.on("/generate_204", handleNotFound);
