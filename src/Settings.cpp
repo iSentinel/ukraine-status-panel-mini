@@ -67,7 +67,7 @@ bool ClockSettings::setDefaults() {
   weatherCity   = 0;
   weatherId = 0;
   weatherName[0] = 0;
-  miniScreens   = uspmini::kPageMask;
+  miniScreens   = uspmini::kDefaultScreens;
   miniPowerOperator[0]=miniPowerGroup[0]=0;
   miniShellyHost[0]=0;
   miniShellyType=miniShellyPhase=0;
@@ -89,6 +89,8 @@ bool ClockSettings::setDefaults() {
   miniBackground = kDefaultBackground;
   miniSecondsPosition = 0;   // as before 0.5.3
   for (uint32_t& color : miniClockColors) color = uspmini::kNoOwnColor;
+  miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
+  miniCurrencyList = uspmini::kCurrencyDefault;
   miniForecastDays = 0;
   miniPowerLayout = 0;   // the original two-band screen
   miniPowerLargeCells = false;   // the grid as it was before 0.5.1
@@ -140,6 +142,9 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   auto colors = o["miniClockColors"].to<JsonObject>();
   for (int i = 0; i < uspmini::kClockRoleCount; i++)
     colors[kClockRoleKeys[i]] = colorText(miniClockColors[i], color);
+  auto currency = o["miniCurrency"].to<JsonObject>();
+  currency["source"] = miniCurrencySource;
+  currency["list"] = miniCurrencyList;
   o["miniForecastDays"] = miniForecastDays;
   o["miniPowerLayout"] = miniPowerLayout;
   o["miniPowerLargeCells"] = miniPowerLargeCells;
@@ -221,6 +226,21 @@ static void colorFromJson(JsonVariantConst v, uint32_t& out) {
   if (text[0] != '#' || strlen(text) != 7) return;
   for (int i = 1; i < 7; i++) if (!isxdigit((unsigned char)text[i])) return;
   out = strtoul(text + 1, nullptr, 16);
+}
+
+// True for a valid "miniCurrency" object: source 0..2 and list 1..7.
+bool ClockSettings::validCurrency(JsonVariantConst v) {
+  return uspmini::validCurrencySource(v["source"] | -1) &&
+         uspmini::validCurrencyList(v["list"] | -1);
+}
+// The currency screen choices: both values must be valid, otherwise none
+// is taken (false). No object at all keeps both and is fine (true).
+bool ClockSettings::currencyFromJson(JsonVariantConst v) {
+  if (v.isNull()) return true;
+  if (!validCurrency(v)) return false;
+  miniCurrencySource = uint8_t(v["source"].as<int>());
+  miniCurrencyList = uint8_t(v["list"].as<int>());
+  return true;
 }
 
 // Printable ASCII only: POSIX time zone rules and IANA names.
@@ -338,6 +358,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   JsonObjectConst colors=o["miniClockColors"];
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
+  currencyFromJson(o["miniCurrency"]);
   if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
     miniForecastDays=o["miniForecastDays"].as<int>();
   if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))

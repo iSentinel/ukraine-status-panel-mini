@@ -10,6 +10,7 @@
 #include "MiniRegionalEvidence.h"   // district sizes
 #include "MiniSvitlobot.h"          // SvitloBot key size
 #include "MiniClockLook.h"          // clock screen colours and seconds place
+#include "MiniCurrency.h"           // currency screen choices
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -62,6 +63,13 @@ struct ClockSettings {
   // or uspmini::kNoOwnColor (the usual colour). JSON: "miniClockColors",
   // {"digits": "#rrggbb" or "", ...}.
   uint32_t miniClockColors[uspmini::kClockRoleCount];
+  // Currency screen (shown when bit 32 of miniScreens is on). JSON:
+  // "miniCurrency": {"source": 0..2 (uspmini::CurrencySource),
+  //                  "list": 1..7 (bits: 1 USD, 2 EUR, 4 PLN)}.
+  uint8_t miniCurrencySource;
+  uint8_t miniCurrencyList;
+  static bool validCurrency(JsonVariantConst v);
+  bool currencyFromJson(JsonVariantConst v);
   uint8_t miniForecastDays;
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)
