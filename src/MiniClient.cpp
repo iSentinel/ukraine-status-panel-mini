@@ -92,7 +92,15 @@ constexpr uint32_t kSvitlobotWorstMs=6000;
 constexpr uint32_t kHostPollMs=15000;
 constexpr uint32_t kHostOffPollMs=60000;
 #if defined(ARDUINO_ARCH_ESP32)
+#if defined(USP_BOARD_SDC2)
 constexpr char kSvitlobotModel[]="SDC2";
+#elif defined(USP_BOARD_C2)
+constexpr char kSvitlobotModel[]="SmallTV-C2";
+#elif defined(USP_BOARD_PRO)
+constexpr char kSvitlobotModel[]="SmallTV-Pro";
+#else
+constexpr char kSvitlobotModel[]="NM-TV-154";
+#endif
 #else
 constexpr char kSvitlobotModel[]="SmallTV-Ultra";
 #endif
@@ -150,8 +158,9 @@ class DeadlineClient final : public NetworkClientSecure {
   using NetworkClientSecure::connect;
   // HTTPClient connects with this one (host, port, time limit).
   int connect(const char* host,uint16_t port,int32_t) override {
-    if (expired()) return 0;
-    const uint32_t left=state_.budget-uint32_t(millis()-state_.start);
+    const uint32_t elapsed=millis()-state_.start;
+    if (elapsed>=state_.budget) return 0;
+    const uint32_t left=state_.budget-elapsed;
     setHandshakeTimeout((left+999)/1000);   // whole seconds
     const uint32_t started=millis();
     const int ok=NetworkClientSecure::connect(host,port,int32_t(left));
@@ -873,6 +882,51 @@ void MiniClient::serviceUpdate() {
 void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
+// The three USD prices are one atomic snapshot. The existing HTTPS path
+// bounds the body to 2048 bytes and releases TLS before allocating the DOM.
+void MiniClient::setCrypto(bool enabled) {
+  if (cryptoEnabled_ == enabled) return;
+  cryptoEnabled_ = enabled;
+  cryptoAge_ = RatesAge::Expired;
+  cryptoError_ = enabled ? "not checked" : "disabled";
+  cryptoDiag_ = FetchDiag{};
+  ++cryptoRevision_;
+}
+
+bool MiniClient::cryptoDue(uint32_t now) const {
+  return cryptoEnabled_ && uint32_t(now-cryptoAt_) >= cryptoDelay_ && lowPriorityReady();
+}
+
+void MiniClient::serviceCrypto() {
+  JsonDocument doc;
+  SessionCache session;
+  int status = 0;
+  bool tooLarge = false;
+  // Kraken uses the GTS WE1 chain already present in kAlertRoots.
+  const bool received = fetch(kTickerUrl, kAlertRoots, cryptoRx_, doc, cryptoError_,
+                              status, tooLarge, cryptoDiag_, session, true, kTickerMaxAgeSec);
+  const bool ok = received && parseTicker(doc.as<JsonVariantConst>(), crypto_);
+  if (ok) {
+    cryptoGoodAt_ = millis();
+    cryptoAge_ = RatesAge::Fresh;
+    ++cryptoRevision_;
+  } else if (received) {
+    cryptoError_ = "invalid ticker";
+  }
+  cryptoRx_ = nextRx(cryptoRx_, tooLarge);
+  cryptoAt_ = networkDone_ = millis();
+  networkTried_ = true;
+  cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, status);
+}
+
+void MiniClient::expireCrypto(uint32_t now) {
+  if (cryptoAge_ == RatesAge::Expired) return;
+  const RatesAge age = tickerAge(now-cryptoGoodAt_);
+  if (age == cryptoAge_) return;
+  cryptoAge_ = age;
+  ++cryptoRevision_;
+}
+
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
   const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
@@ -1134,6 +1188,7 @@ void MiniClient::service() {
   uint32_t now=millis();
   expireUpdateNotice(now);
   expireRates(now);
+  expireCrypto(now);
   serviceHostWatch(now);   // in the background: needs no free network turn
   if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
@@ -1212,10 +1267,12 @@ void MiniClient::service() {
   const bool alertClear=!alertsEnabled_||powerWindow(now,alertAt_,alertDelay_);
   const bool weatherClear=!weatherEnabled_||powerWindow(now,weatherAt_,weatherDelay_);
   if(!alertClear||!weatherClear)return;
-  // The firmware check is rare (every 12 hours) and comes last but one.
-  if(updateDue(now)){serviceUpdate();return;}
-  // Exchange rates come last but never between the two schedule requests.
-  if(currencyDue(now)&&!powerGroupNext()){serviceCurrency();return;}
+  // Give a due schedule first use of this window. An unfinished Summary
+  // expires inside servicePower, even when the other feeds are also due.
   servicePower(now);
+  if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
+  if(updateDue(now)){serviceUpdate();return;}
+  if(currencyDue(now)){serviceCurrency();return;}
+  if(cryptoDue(now))serviceCrypto();
 }
 }

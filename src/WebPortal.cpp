@@ -279,8 +279,16 @@ static void handleGetConfig() {
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(*S, root, /*includeSecrets=*/false);
   // Which chip this build runs on (the UI warns about per-chip limitations).
-#if defined(ARDUINO_ARCH_ESP32)
-  root["chip"] = "esp32c2";   // the web page shows it in its header
+  root["board"] = FW_BOARD;
+#ifdef USP_EXPERIMENTAL_BOARD
+  root["manualOta"] = false;
+#else
+  root["manualOta"] = true;
+#endif
+#if defined(USP_BOARD_C2) || defined(USP_BOARD_SDC2)
+  root["chip"] = "esp32c2";
+#elif defined(ARDUINO_ARCH_ESP32)
+  root["chip"] = "esp32";
 #else
   root["chip"] = "esp8266";
 #endif
@@ -427,6 +435,12 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count?shelly.volts[S->clock.miniShellyType==0?S->clock.miniShellyPhase%3:0]:0.0f);
   smalltv::statusout::member(out, PSTR(",\"miniShellyError\":"), uspmini::miniClient.shellyError());
 #endif
+  const auto& crypto = uspmini::miniClient;
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoError\":"), crypto.cryptoError());
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoAgeSec\":"), crypto.cryptoAgeSec());
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoHttp\":"), crypto.cryptoDiag().status);
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoMs\":"), crypto.cryptoDiag().elapsedMs);
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoTls\":"), crypto.cryptoDiag().tls);
   // Exchange rates (currency screen): last error ("" after a good answer),
   // age of the rates and the details of the last request.
   const auto& rateDiag=uspmini::miniClient.currencyDiag();
@@ -811,7 +825,13 @@ void webPortalBegin(Settings& settings) {
   server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
   server.on("/api/export", HTTP_GET, handleExport);
   server.on("/api/import", HTTP_POST, handleImport);
+#if defined(USP_EXPERIMENTAL_BOARD)
+  server.on("/update", HTTP_POST, []() {
+    server.send(403, "text/plain", "Development board: Web OTA not qualified");
+  });
+#else
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+#endif
 
   // Common captive-portal probe endpoints
   server.on("/generate_204", handleNotFound);

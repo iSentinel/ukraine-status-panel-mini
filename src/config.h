@@ -10,7 +10,10 @@
 // Firmware identity (shown in the web UI and in /api/status)
 // ---------------------------------------------------------------------------
 #define FW_NAME     "USP Mini"
-#define FW_VERSION  "0.5.4"
+#define FW_VERSION  "0.6.0"
+#ifndef FW_VERSION_SUFFIX
+#define FW_VERSION_SUFFIX "-rc1"
+#endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule: no schedule requests, no Power screen, and the
 // web page hides the Power settings.
@@ -20,11 +23,7 @@
 // Shown in the status, so a panel tells which image it runs. The update
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.
-#if defined(USP_BOARD_SDC2)
-#define FW_BOARD    "sdc2"
-#else
-#define FW_BOARD    "esp8266"
-#endif
+#include "BoardTarget.h"
 #if USP_MINI_POWER == 0
 #define FW_VARIANT  FW_BOARD "-nopower"
 #elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
@@ -37,11 +36,7 @@
 // ---------------------------------------------------------------------------
 // Display wiring (TFT_* pins, TFT_BGR, HAS_LDR/LDR_PIN/ADC_MAX)
 // ---------------------------------------------------------------------------
-#if defined(USP_BOARD_SDC2)
-#include "board_sdc2.h"
-#else
-#include "board_esp8266.h"
-#endif
+// Board wiring selected by BoardTarget.h.
 
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 240

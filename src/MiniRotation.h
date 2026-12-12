@@ -4,21 +4,22 @@
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen).
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Alert=255 };
+enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
 constexpr uint16_t kVoltagePageMask=16;   // mains voltage from a Shelly
 constexpr uint16_t kCurrencyPageMask=32;  // exchange rates (off by default)
+constexpr uint16_t kCryptoPageMask=64;    // crypto prices in USD
 // The full-screen alert as one screen of the rotation. Never saved in
-// "miniScreens": it is added only while an alert is on (bit 6 is kept free).
+// "miniScreens": it is added only while an alert is on.
 constexpr uint16_t kAlertPageMask=128;
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
-                             kCurrencyPageMask;
+                             kCurrencyPageMask|kCryptoPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 constexpr Page kRotationOrder[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,Page::Currency,
-                                 Page::Alert};
+                                 Page::Crypto,Page::Alert};
 
 /**
  * Bit of one screen in the rotation mask. The alert screen has its own bit:
@@ -62,6 +63,7 @@ inline const char* pageName(Page page) {
     case Page::Power:return "power";
     case Page::Voltage:return "voltage";
     case Page::Currency:return "currency";
+    case Page::Crypto:return "crypto";
     case Page::Alert:return "alert";
     default:return "time";
   }

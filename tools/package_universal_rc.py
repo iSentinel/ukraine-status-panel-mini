@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Validate and package the five-board candidate matrix outside firmware/latest.json."""
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import struct
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+
+from verify_esp32_app import verify as verify_esp32
+from verify_usp_mini_image import verify as verify_8266
+
+ROOT = Path(__file__).resolve().parents[1]
+BOARDS = ("esp8266", "sdc2", "c2", "pro", "nmtv")
+FEATURES = {"noshelly": "_noshelly", "shelly": "", "nopower": "_nopower"}
+
+
+def require(ok, reason):
+    """Fail with context even under python -O."""
+    if not ok:
+        raise ValueError(reason)
+
+
+def expected_layout(board):
+    """Read the exact partition offsets from the project."""
+    name = "usp_pro_8mb_ota.csv" if board == "pro" else "usp_sdc2_4mb_ota.csv"
+    with (ROOT / "partitions" / name).open() as src:
+        return {row[0].strip(): (int(row[3], 16), int(row[4], 16))
+                for row in csv.reader(src) if row and not row[0].startswith("#")}
+
+
+def check_factory(folder, board, app):
+    """Compare merged images with the partition table, bootloader and app."""
+    factory = (folder / "firmware.factory.bin").read_bytes()
+    boot = (folder / "bootloader.bin").read_bytes()
+    table = (folder / "partitions.bin").read_bytes()
+    layout = {}
+    for offset in range(0, len(table), 32):
+        if table[offset:offset + 2] != b"\xaa\x50":
+            break
+        start, length, label = struct.unpack_from("<II16s", table, offset + 4)
+        layout[label.rstrip(b"\0").decode("ascii")] = (start, length)
+    require(layout == expected_layout(board), "unexpected partition table")
+    require(factory[0x8000:0x8000 + len(table)] == table, "partition mismatch")
+    start = 0 if board in ("c2", "sdc2") else 0x1000
+    require(boot and factory[start:start + len(boot)] == boot, "bootloader mismatch")
+    require(factory[layout["app0"][0]:] == app, "app mismatch")
+    return factory
+
+
+def check_elf(folder, board):
+    """Check the ISA actually linked into this target."""
+    elf = folder / "firmware.elf"
+    machine = int.from_bytes(elf.read_bytes()[18:20], "little")
+    riscv = board in ("c2", "sdc2")
+    require(machine == (243 if riscv else 94), "ELF architecture mismatch")
+    if riscv:
+        attrs = subprocess.check_output(["readelf", "-A", elf], text=True)
+        isa = re.search(r'Tag_RISCV_arch:\s*"([^"]+)"', attrs)
+        require(isa and isa[1].startswith("rv32i") and "_a" not in isa[1],
+                "C2 requires RV32 without the atomic extension")
+
+
+def add_bytes(archive, sums, name, data):
+    """Keep one checksum list for all app and factory files."""
+    archive.writestr(name, data)
+    sums[name] = hashlib.sha256(data).hexdigest()
+
+
+def add_target(archive, sums, images, board, feature, version):
+    """Verify one build. A matching literal is only a packaging sanity check."""
+    prefix = "release" if board == "esp8266" else board
+    folder = images / ("usp_mini_" + prefix + FEATURES[feature])
+    app = (folder / "firmware.bin").read_bytes()
+    check_elf(folder, board)
+    variant = board + FEATURES[feature].replace("_", "-")
+    require(variant.encode() + b"\0" in app, f"missing build label {variant}")
+    require(version.encode() in app, "version mismatch")
+    require(b"api.kraken.com" in app, "ticker missing")
+    if board == "esp8266":
+        verify_8266(app, None)
+        free = 1044464 - len(app)
+    else:
+        free = verify_esp32(app, board)["free_bytes"]
+        factory = check_factory(folder, board, app)
+        add_bytes(archive, sums, f"factory/{board}/{feature}.factory.bin", factory)
+    require(free >= 8192, f"low slot margin: {free}")
+    name = f"app/{board}/usp-mini-{version}-{board}-{feature}.bin"
+    add_bytes(archive, sums, name, app)
+    print(f"PASS {variant:20} {len(app):8} B  free {free:7} B")
+    return dict(variant=variant, board=board, path=name, size=len(app),
+                free_bytes=free, sha256=sums[name])
+
+
+def package(images, target, version):
+    """Publish a local archive only after every configuration passes."""
+    sums = {}
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        output = Path(temp) / "candidate.zip"
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            rows = [add_target(archive, sums, images, board, feature, version)
+                    for board in BOARDS for feature in FEATURES]
+            require(len({r["sha256"] for r in rows}) == len(rows), "duplicate apps")
+            loader = (images / "usp_mini_loader" / "firmware.bin").read_bytes()
+            verify_8266(loader, None)
+            require(len(loader) <= 464 * 1024, "oversized loader")
+            add_bytes(archive, sums, f"loader/usp-mini-loader-{version}.bin", loader)
+            manifest = dict(version=version, hardware_verified=False, images=rows)
+            archive.writestr("matrix.json", json.dumps(manifest, indent=2) + "\n")
+            archive.writestr("SHA256SUMS", "".join(f"{v}  {k}\n" for k, v in sums.items()))
+            archive.write(ROOT / "docs" / "RATES_RC.md", "README.md")
+        with zipfile.ZipFile(output) as archive:
+            require(archive.testzip() is None, "archive CRC failed")
+        output.replace(target)
+    print(f"PASS {len(rows)} apps, {len(sums)} binaries, {target}")
+
+
+def main():
+    """Exit nonzero on an incomplete or inconsistent candidate."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("images", type=Path, help="directory of collected PlatformIO outputs")
+    parser.add_argument("output", type=Path, help="candidate ZIP path")
+    args = parser.parse_args()
+    try:
+        config = (ROOT / "src/config.h").read_text()
+        parts = [re.search(rf'#define {key}\s+"([^"]+)"', config)
+                 for key in ("FW_VERSION", "FW_VERSION_SUFFIX")]
+        require(all(parts), "missing candidate version")
+        version = "".join(match[1] for match in parts)
+        require(re.fullmatch(r"\d+\.\d+\.\d+-rc\d+", version), "expected an RC version")
+        package(args.images, args.output, version)
+    except (ValueError, OSError, struct.error, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f"FAIL: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

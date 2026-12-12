@@ -70,6 +70,7 @@ struct ClockSettings {
   //                  "list": 1..7 (bits: 1 USD, 2 EUR, 4 PLN)}.
   uint8_t miniCurrencySource;
   uint8_t miniCurrencyList;
+  uint8_t miniCoinList;  // miniCurrency.crypto, bits 1 BTC, 2 ETH, 4 SOL
   static bool validCurrency(JsonVariantConst v);
   bool currencyFromJson(JsonVariantConst v);
   uint8_t miniForecastDays;

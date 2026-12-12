@@ -9,7 +9,7 @@
 #include "MiniShelly.h"
 #include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
-#include "MiniCurrency.h"
+#include "MiniCryptoRates.h"
 
 namespace uspmini {
 struct PowerRuntime;
@@ -122,10 +122,20 @@ class MiniClient {
   uint32_t currencyRevision() const { return currencyRevision_; }
   const char* currencyError() const { return currencyError_; }
   const FetchDiag& currencyDiag() const { return currencyDiag_; }
+  void setCrypto(bool enabled);
+  const CryptoRates* crypto() const { return cryptoAge_ == RatesAge::Expired ? nullptr : &crypto_; }
+  RatesAge cryptoAge() const { return cryptoAge_; }
+  uint32_t cryptoAgeSec() const { return crypto() ? (millis()-cryptoGoodAt_)/1000 : 0; }
+  uint32_t cryptoRevision() const { return cryptoRevision_; }
+  const char* cryptoError() const { return cryptoError_; }
+  const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
  private:
   bool lowPriorityReady() const;
   bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  bool cryptoDue(uint32_t now) const;
+  void serviceCrypto();
+  void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
   bool powerGroupNext() const;
   bool monoTooLarge() const;
@@ -194,6 +204,13 @@ class MiniClient {
   uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
   FetchDiag currencyDiag_;
   const char* currencyError_ = "disabled";
+  bool cryptoEnabled_ = false;
+  CryptoRates crypto_;
+  RatesAge cryptoAge_ = RatesAge::Expired;
+  uint32_t cryptoGoodAt_ = 0, cryptoAt_ = 0, cryptoDelay_ = 0, cryptoRevision_ = 0;
+  uint16_t cryptoRx_ = 4096;
+  FetchDiag cryptoDiag_;
+  const char* cryptoError_ = "disabled";
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()

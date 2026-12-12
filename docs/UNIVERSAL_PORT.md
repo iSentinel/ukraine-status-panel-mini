@@ -1,0 +1,28 @@
+Current integration: [Universal rates 0.6.0-rc1](RATES_RC.md) on v0.5.4.
+
+Historical Stage 2 checkpoint follows.
+
+# Universal board port — Stage 2
+
+Base: 6aa561929071c06efb711ba48564159312a02e0ffb7aedfbae26d8ea5a2edc22 (main, after clock and currency PRs).
+Hardware reference: smalltv-mod v3.18.0, e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d, WTFPL.
+
+## Status
+
+- C2, NM-TV and Pro profiles and nine PlatformIO environments integrated.
+- Legacy ESP8266/SDC2 environments remain unchanged. No production release manifest changes.
+- New board Web OTA rejects uploads without invoking the firmware upload callback.
+- Touch GPIO is declared on classic ESP32 boards; no touch handler yet.
+- Host regression: 14 suites PASS; 22 profile/layout cases and five ESP32 image test methods.
+- Offline verifier checks chip, app descriptor, segments, checksum, appended SHA and 8192-byte slot reserve. It cannot establish exact board identity or authorization.
+- C2 main build started, status in ../c2-build.log (relative to the source root). Factory images and hardware not qualified.
+
+## Next gates
+
+1. Complete C2 build and check ELF ISA, app and factory image, partition layout and SHA. Preserve build log. Do not publish as a stable release.
+2. Build Pro and NM-TV sequentially (isolated SDK caches or separate MCU batches), check image size and Xtensa ISA. Preserve all artifacts under the development workspace.
+3. Add board-bound app metadata with a stable, versioned format. Verify identity inside a validated image, not file name, chip ID alone or a browser-supplied field. Require exact board, layout and image role before activating OTA. Keep new boards serial-only until implementation and negative tests pass.
+4. Confirm actual PCB, flash ID, boot security settings, recovery UART, and a full verified stock backup before any hardware flash. No eFuse changes. Verify Wi-Fi, display, touch, settings migration, alert freshness, currency, and resource limits on each board. Official alert channels remain independent.
+5. Extend manifest with exact variant IDs and per-board limits. Ensure the larger manifest fits or is streamed on legacy boards. Add factory assets only as separate serial-install images. Qualify all 15 variants before universal release.
+
+No source changes from this development workspace are published to GitHub until write access and review are available.
