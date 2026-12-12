@@ -128,6 +128,7 @@ class MiniClient {
   void serviceCurrency();
   void expireRates(uint32_t now);
   bool powerGroupNext() const;
+  bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();

@@ -177,7 +177,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <div class="chk"><input id="curUSD" type="checkbox" checked><label for="curUSD">USD</label></div>
     <div class="chk"><input id="curEUR" type="checkbox" checked><label for="curEUR">EUR</label></div>
     <div class="chk"><input id="curPLN" type="checkbox"><label for="curPLN">PLN</label></div>
-    <small class="hint">Shown when the "Exchange rates" screen is on. Hryvnias for one unit; updated once an hour. PrivatBank has no PLN card rate; monobank gives PLN only as a cross rate (neither buy nor sell). The final card payment may differ. / Показуються, коли увімкнено екран «Курси валют». Гривень за одиницю; оновлення раз на годину. У ПриватБанку немає карткового курсу PLN; monobank дає PLN лише як кросс-курс (не купівля і не продаж). Остаточне списання з картки може відрізнятися. / Показываются, когда включён экран «Курсы валют». Гривен за единицу; обновление раз в час. У ПриватБанка нет карточного курса PLN; monobank даёт PLN только как кросс-курс (не покупка и не продажа). Итоговое списание с карты может отличаться.</small>
+    <small class="hint">Shown when the "Exchange rates" screen is on. Hryvnias for one unit; updated once an hour. PrivatBank has no PLN card rate; monobank gives PLN only as a cross rate (neither buy nor sell) and works only on SDC2 (the ESP8266 has too little memory for its answer). The final card payment may differ. / Показуються, коли увімкнено екран «Курси валют». Гривень за одиницю; оновлення раз на годину. У ПриватБанку немає карткового курсу PLN; monobank дає PLN лише як кросс-курс (не купівля і не продаж) і працює лише на SDC2 (ESP8266 не має пам’яті для його відповіді). Остаточне списання з картки може відрізнятися. / Показываются, когда включён экран «Курсы валют». Гривен за единицу; обновление раз в час. У ПриватБанка нет карточного курса PLN; monobank даёт PLN только как кросс-курс (не покупка и не продажа) и работает только на SDC2 (у ESP8266 не хватает памяти на его ответ). Итоговое списание с карты может отличаться.</small>
   </div>
   <div class="card"><h2>Weather / Погода / Погода</h2>
     <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
@@ -784,6 +784,8 @@ function loadConfig(){
  // header chip = which chip this firmware was built for
  var chipName={esp8266:'ESP8266',esp32c2:'ESP32-C2',esp32:'ESP32'}[c.chip]||'';
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
+ // monobank's answer needs more memory than the ESP8266 has free.
+ var mono=document.querySelector('#miniCurrencySource option[value="1"]'); if(mono)mono.disabled=c.chip==='esp8266';
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); var c2=ck.clock2||{}; tzSelect('clock2Tz',c2.tz||'',c2.tzPosix); sv('clock2Label',c2.label||''); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);

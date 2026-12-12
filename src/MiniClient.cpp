@@ -51,6 +51,7 @@ constexpr const char* kCurrencyUrls[]={
 // The National Bank's answer comes through a cache (Cloudflare): it may be
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
+constexpr char kMonoTooLarge[]="monobank needs more memory than the ESP8266 has";
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -875,23 +876,23 @@ void MiniClient::expireUpdateNotice(uint32_t now) {
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
   const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
+  if(chosen==currencySource_&&enabled==currencyEnabled_)return;
   if(chosen!=currencySource_) {
     // Another source: its rates must not be shown under the new name.
     currencySource_=chosen;
+    currencyRx_=4096;   // a larger buffer grown for the old source is not needed
     ratesKnown_=false;
-    currencyTried_=false;
     currencyDiag_=FetchDiag{};
     ++currencyRevision_;
   }
-  if(enabled==currencyEnabled_)return;
   currencyEnabled_=enabled;
-  currencyTried_=false;   // switched on again: ask soon
-  currencyError_=enabled?"not checked":"disabled";
+  currencyTried_=false;   // a new source or switched on again: ask soon
+  currencyError_=!enabled?"disabled":monoTooLarge()?kMonoTooLarge:"not checked";
 }
 // True when the rates should be asked now: the screen is on, the wait after
 // the last request is over and a low priority request may run.
 bool MiniClient::currencyDue(uint32_t now) const {
-  if(!currencyEnabled_)return false;
+  if(!currencyEnabled_||monoTooLarge())return false;
   if(currencyTried_&&uint32_t(now-currencyAt_)<currencyDelay_)return false;
   return lowPriorityReady();
 }
@@ -933,6 +934,18 @@ void MiniClient::expireRates(uint32_t now) {
   if(age==RatesAge::Expired)ratesKnown_=false;
   ++currencyRevision_;
 }
+// True when monobank is chosen on the ESP8266. Its server sends TLS records
+// larger than 4 KB, and the 8 KB buffer they need does not fit in the free
+// memory next to the other sources (seen on a SmallTV Ultra: 30.5 KB free,
+// 31 KB needed). So it is not asked there at all.
+bool MiniClient::monoTooLarge() const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  return currencySource_==CurrencySource::Mono;
+#else
+  return false;
+#endif
+}
+
 // True between the two power schedule requests (summary, then group).
 bool MiniClient::powerGroupNext() const {
   return powerRuntime_&&powerRuntime_->poll.groupNext();
