@@ -32,7 +32,7 @@ SDC2 ставити не можна, і навпаки.
 | `usp-mini-<версія>-sdc2-nopower.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тривоги й погода, без графіка відключень. |
 
 Файли SDC2 є у [випуску](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest)
-і в теці [firmware/0.5.0](firmware/0.5.0/), суми в `SHA256SUMS`. Для
+і в теці [firmware/0.5.1](firmware/0.5.1/), суми в `SHA256SUMS`. Для
 SDC2 потрібен файл без `factory` у назві.
 
 Перевірити файл прошивки на комп'ютері:

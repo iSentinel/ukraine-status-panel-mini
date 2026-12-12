@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Try tools/check_release_dir.py on broken copies of the 0.5.0 release.
+"""Try tools/check_release_dir.py on broken copies of the newest release.
 
-Each case copies firmware/0.5.0 and firmware/latest.json into a temporary
+The newest release is the version in firmware/latest.json (0.5.0 or later).
+Each case copies that release folder and latest.json into a temporary
 folder, breaks one thing and expects the check to fail; the untouched copy
 must pass. Run from the repository folder:
 
@@ -18,7 +19,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.5.0"
+# The release that firmware/latest.json offers; its folder is the one copied.
+VERSION = json.loads((ROOT / "firmware" / "latest.json").read_text())["version"]
 
 
 def make_copy(work):

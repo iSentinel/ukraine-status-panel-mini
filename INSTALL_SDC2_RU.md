@@ -32,7 +32,7 @@
 | `usp-mini-<версия>-sdc2-nopower.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тревоги и погода, без графика отключений. |
 
 Файлы SDC2 есть в [выпуске](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest)
-и в папке [firmware/0.5.0](firmware/0.5.0/), суммы в `SHA256SUMS`. Для
+и в папке [firmware/0.5.1](firmware/0.5.1/), суммы в `SHA256SUMS`. Для
 SDC2 нужен файл без `factory` в названии.
 
 Проверить файл прошивки на компьютере:

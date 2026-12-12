@@ -63,7 +63,7 @@ The first three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 S
 
 For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.5.0](firmware/0.5.0/) folder, with `SHA256SUMS`.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.5.1](firmware/0.5.1/) folder, with `SHA256SUMS`.
 You can switch between the three builds at any time; settings are kept.
 
 ## Install

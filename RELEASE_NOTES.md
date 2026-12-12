@@ -1,6 +1,6 @@
-# Ukraine Status Panel Mini 0.5.0
+# Ukraine Status Panel Mini 0.5.1
 
-## Changes after 0.5.0 (not released yet)
+## Changes in 0.5.1
 
 From the outside code review of 0.5.0:
 
@@ -62,7 +62,7 @@ From the screen feedback on 0.5.0:
 - **Weather: "+5°C"** with a real degree sign (was "+5 C"), also in
   "ВІДЧУВАЄТЬСЯ -1°C", and "ВОЛОГІСТЬ: 81%" with a colon.
 
-## Changes for the next version
+New:
 
 - **SvitloBot power reports.** Own tab "SvitloBot": the panel tells a
   svitlobot.in.ua Telegram channel when the power goes off and on.
@@ -77,6 +77,11 @@ From the screen feedback on 0.5.0:
   background every 15 seconds. Plain HTTP, one short request at a time:
   no TLS memory. The channel key is kept like the passwords: in the
   settings file and the export, never in the web API.
+- **Problems on the web page are easier to see.** A field that stops the
+  save (SvitloBot key or device, Shelly address, power operator or group)
+  is red, its tab opens and the page scrolls to it. Error messages are red
+  and stay 6 seconds; also for the search, the firmware upload and the
+  update from GitHub.
 
 ## Changes in 0.5.0
 

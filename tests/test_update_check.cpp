@@ -34,7 +34,7 @@ static bool offer(const char* text, const char* current, char (&out)[uspmini::kU
   return uspmini::newerFirmware(doc.as<JsonVariantConst>(), variant, current, out);
 }
 
-// True when firmware/latest.json of the repository (0.5.0) is valid for
+// True when firmware/latest.json of the repository is valid for
 // each build it lists, read from the folder the test runs in.
 static bool releaseListValid() {
   std::ifstream in("firmware/latest.json");
