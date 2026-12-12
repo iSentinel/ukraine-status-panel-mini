@@ -1,5 +1,15 @@
 # Ukraine Status Panel Mini 0.5.1
 
+## Changes after 0.5.1 (not released yet)
+
+- **Weather screen easier to read** (USP-038…043): the weather name and
+  the two lines under it are 4 points higher, with 5 points more space
+  between "ВІДЧУВАЄТЬСЯ" and "ВОЛОГІСТЬ". In the forecast cards the day
+  temperature is larger (size 3, was 2), the night one too (size 2, was
+  1), and the date and both temperatures are in the middle of the card.
+  A value too wide for its card gets a smaller size. Checked from -33 to
+  +43 degrees, in all three languages.
+
 ## Changes in 0.5.1
 
 From the outside code review of 0.5.0:
