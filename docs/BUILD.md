@@ -45,12 +45,13 @@ hides the Power settings.
   operator and group empty to hide the power screen.
   Under Power there is also **Voltage (Shelly)**: the IP address, model and
   phase of a Shelly meter for the voltage screen (empty: no screen).
-  **SvitloBot** reports the power to a svitlobot.in.ua channel: "Panel
-  itself" pings once a minute while the panel works; "By Shelly" pings
-  while the Shelly sees mains and sends `channelPingOff` once after the
-  chosen time without it (see [README_EN.md](../README_EN.md)).
   Under Alerts, **Alert colour as a frame** shows an alert as a red or
   yellow frame round the screen edges instead of a coloured background.
+- **SvitloBot**: power reports to a svitlobot.in.ua channel. "Panel
+  itself" pings once a minute while the panel works; "By Shelly" and "By
+  ping" ping while the Shelly sees mains (or a home device answers ICMP
+  ping) and send `channelPingOff` once after the chosen time without it
+  (see [README_EN.md](../README_EN.md)).
 - **System**: language, firmware update, settings backup, web password,
   panel orientation and backlight, colours, reboot and factory reset.
 
@@ -189,6 +190,7 @@ the files that were tested.
 | `src/WebPortal.cpp`, `src/webui.html` | Web page and its API |
 | `src/Settings.cpp` | Settings file (`/config.json`) |
 | `src/MiniShelly.h` | Shelly voltage: request address, fields, voltage levels |
+| `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |

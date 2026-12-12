@@ -2,7 +2,7 @@
 
 ## Changes for the next version
 
-- **SvitloBot power reports.** Power -> "SvitloBot": the panel tells a
+- **SvitloBot power reports.** Own tab "SvitloBot": the panel tells a
   svitlobot.in.ua Telegram channel when the power goes off and on.
   "Panel itself" (every build) pings once a minute while the panel works.
   "By Shelly" (builds with Shelly, panel and router on a UPS) pings while
@@ -10,12 +10,11 @@
   (`channelPingOff`) once when the Shelly has been silent or without
   voltage for the chosen time (60-300 s, 120 by default) and missed 3
   checks in a row. Nothing is sent before the Shelly's first answer after
-  a start. Plain HTTP, one short request at a time: no TLS memory. The
-  channel key is kept like the passwords: in the settings file and the
-  export, never in the web API.
-- **Power tab in the build without the schedule.** The `-nopower` builds
-  now show the Power tab (for the SvitloBot settings); only the schedule
-  card stays hidden.
+  a start. "By ping" (every build) works the same way with a home device
+  that answers ping and runs only from the mains; the ping runs in the
+  background every 15 seconds. Plain HTTP, one short request at a time:
+  no TLS memory. The channel key is kept like the passwords: in the
+  settings file and the export, never in the web API.
 
 ## Changes in 0.5.0
 
