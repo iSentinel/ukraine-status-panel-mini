@@ -27,6 +27,9 @@ From the deep review of 0.5.2 (owner's choice: seconds and clock colours):
   grey with a yellow "old" line; after a day they are dropped. The answers
   are read item by item, so even monobank's 8.5 KB list needs little
   memory; certificates are checked as for the other sources (USP-066..069).
+- **monobank only on SDC2:** its server needs a larger TLS buffer than the
+  ESP8266 can spare next to the other sources, so on the SmallTV it is
+  greyed out in the web page and never asked.
 
 ## Changes in 0.5.2
 
