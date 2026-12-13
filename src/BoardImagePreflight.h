@@ -33,6 +33,7 @@ inline bool canonicalField(const uint8_t* p,size_t n,const char* s) {
 }
 
 inline bool variantField(const uint8_t* p,const char* board) {
+  if(!board)return false;
   const size_t n=strlen(board);
   if(n==0 || n>=12 || memcmp(p,board,n)!=0) return false;
   if(canonicalField(p,24,board)) return true;
