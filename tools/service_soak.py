@@ -13,7 +13,9 @@ from observe_services import SERVICES, snapshot, summarize as short_summary
 
 VERSION = "0.6.0-rc10"
 WEATHER_VERSION = "0.6.0-dev13"
-SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", WEATHER_VERSION)
+# Versions that report the weather TLS admission (miniWeatherTlsAdmission).
+WEATHER_VERSIONS = (WEATHER_VERSION, "0.6.0-dev14")
+SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", *WEATHER_VERSIONS)
 DAY = 86400
 INTERVAL = 300
 MAX_ROWS = DAY // INTERVAL + 1
@@ -154,7 +156,7 @@ def capture(status, variant, elapsed, version=VERSION):
         "status": snapshot(status, variant, 0, version),
         "health": health_snapshot(status),
     }
-    if version == WEATHER_VERSION:
+    if version in WEATHER_VERSIONS:
         gate = status.get("miniWeatherTlsAdmission")
         check_weather(gate, row["status"]["services"]["weather"])
         row["weather_gate"] = gate.copy()
@@ -167,7 +169,7 @@ def check_rows(rows, variant, version=VERSION):
     power.require(0 < len(rows) <= MAX_ROWS, "invalid sample count")
     power.require(version in SOAK_VERSIONS, "unsupported soak version")
     fields = {"elapsed", "status"}
-    if version == WEATHER_VERSION:
+    if version in WEATHER_VERSIONS:
         fields.update(("health", "weather_gate"))
     if isinstance(rows[0], dict) and "health" in rows[0]:
         fields.add("health")

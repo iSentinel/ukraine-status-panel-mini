@@ -18,6 +18,7 @@ VERSIONS = (
     "0.6.0-dev11",
     "0.6.0-dev12",
     "0.6.0-dev13",
+    "0.6.0-dev14",
 )
 FIELDS = (
     "preFree",
