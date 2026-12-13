@@ -239,3 +239,18 @@ keeps no raw status or credentials. Host fixtures exercise repeated
 receipts, HTTP 200 without a reported schedule, restart/gap handling and
 malformed/private fields. The pinned RC7 build remains unchanged.
 Hardware deployment and recovery readiness are still separate gates.
+
+## RC7 bidirectional host recovery rehearsal
+
+The exact RC4 and RC7 ESP8266 Shelly images were rehashed against their
+respective audited matrices. Each frozen source's actual upload callbacks
+were compiled with its host mock SDK and tested against the other version's
+BIN. Both directions pass the full callback suite, including rejected
+abort, short write, heap, SDK, authentication, truncated and trailing data
+cases. Evidence SHA256:
+0d861eae377d5496507be4a71bf65ba78ec2e8beb6a0bbe2e229de163416016a.
+This does not verify physical flash, boot or UART recovery. No actual OTA
+was attempted. The superseded RC6 reproducible SCons cache was removed
+under the exclusive build lock; archived images and evidence remain.
+The next hardware gate still requires confirmation of actual recovery
+readiness and stable lab operating conditions.
