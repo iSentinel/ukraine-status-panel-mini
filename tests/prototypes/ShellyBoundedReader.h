@@ -1,6 +1,7 @@
 #pragma once
 // Host-only candidate: strict Content-Length and bounded read deadline.
-// The source adapter must implement nonblocking next(), with -1 for EOF.
+// Source next(): byte, -1 for EOF/error, -2 for temporary lack of data.
+// idle() must yield briefly and advance the monotonic clock.
 // The clock returns uint32_t milliseconds. No firmware integration.
 #include <stddef.h>
 #include <stdint.h>
@@ -18,11 +19,15 @@ class ShellyBoundedReader {
 
   int read() {
     if (!valid() || failed_ || used_ == size_t(length_)) return -1;
-    if (expired()) { failed_=true; return -1; }
-    const int c=source_.next();
-    if (c<0 || c>255 || expired()) { failed_=true; return -1; }
-    ++used_;
-    return c;
+    while (!expired()) {
+      const int c=source_.next();
+      if(c==-2 && !expired()) { source_.idle(); continue; }
+      if(c<0 || c>255 || expired()) break;
+      ++used_;
+      return c;
+    }
+    failed_=true;
+    return -1;
   }
 
   size_t readBytes(char* buffer, size_t length) {

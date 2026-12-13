@@ -42,3 +42,17 @@ Before integration, verify actual framing across models and implement
 a nonblocking client adapter with a bounded wait; the prototype itself
 cannot interrupt a blocking source.next(). Measure target stack and
 heap costs separately. Do not deploy or alter the frozen soak.
+
+## Cooperative body wait prototype
+
+The host-only polling adapter distinguishes temporarily empty input
+from EOF and always checks available bytes before connection state.
+The bounded reader yields on temporary emptiness, applies one
+wrap-safe body deadline across the entire parse and whitespace tail,
+and does not call read() on an empty input. Host simulations cover
+fragmented slow data, a stalled socket, truncation, a hanging tail,
+timer wrap and delayed data exceeding the total budget. This is a
+body-phase model, not a guarantee that HTTPClient connection/header
+processing obeys an end-to-end deadline. Unknown-length and chunked
+responses remain unsupported by this candidate. Actual ESP8266
+adapter timing, heap/stack and other model compatibility are open.

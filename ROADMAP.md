@@ -776,3 +776,16 @@ Direct meter response: HTTP 200, 421 B declared length, no transfer
 encoding, 52.8 ms. Unknown-length compatibility and a nonblocking
 adapter must be validated before any firmware integration. No
 firmware edits, builds, OTA or changes to the active observer.
+
+## Stage 12 — cooperative bounded body wait prototype
+
+At 21:14:22 EET dev13 uptime was 3783 s, Shelly 218.7 V and all five
+HTTP services successful. Thirteen soak samples over 3600 s show
+no weather errors, skipped TLS, uptime discontinuities or safe mode.
+Fiat refreshed twice; crypto 12 observed updates. Heap watermark
+decreased 160 B to 6696 B (+1576 B over Wi-Fi reserve); block/stack
+lows remain 3504/624 B. Added a host-only polling adapter and
+deadline-aware temporary-empty handling to the bounded reader.
+Both C++ suites pass with ArduinoJson 7.4.3 and strict warnings.
+No firmware integration, build, OTA or observer restart. Full-day
+qualification and target resource measurements remain pending.

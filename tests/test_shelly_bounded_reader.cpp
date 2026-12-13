@@ -13,6 +13,7 @@ struct Source {
   Clock& clock;
   uint32_t delay=0;
   size_t pos=0;
+  void idle() { ++clock.now; }
   int next() {
     clock.now+=delay;
     return pos<body.size()?static_cast<unsigned char>(body[pos++]):-1;
