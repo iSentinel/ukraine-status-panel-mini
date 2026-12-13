@@ -114,12 +114,25 @@ def parse_args():
 
 
 def firmware_version():
-    """Read FW_VERSION from src/config.h, for example "0.4.0"."""
+    """Read the version the panels will report, from src/config.h.
+
+    It is FW_VERSION followed by FW_VERSION_SUFFIX, for example "0.6.0" or
+    "0.6.0-dev14". File names and latest.json use the same text, so a
+    panel never sees a list version that differs from its own.
+    """
     text = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
     match = re.search(r'#define\s+FW_VERSION\s+"([^"]+)"', text)
     if not match:
         sys.exit("FW_VERSION not found in src/config.h")
-    return match.group(1)
+    suffix = re.search(r'#define\s+FW_VERSION_SUFFIX\s+"([^"]*)"', text)
+    version = match.group(1) + (suffix.group(1) if suffix else "")
+    if suffix and suffix.group(1):
+        # The release job takes only three plain numbers, such as 0.6.0.
+        logger.warning(
+            "FW_VERSION_SUFFIX is {!r}: a test set, not a release",
+            suffix.group(1),
+        )
+    return version
 
 
 def sha256_of(path):

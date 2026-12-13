@@ -178,8 +178,9 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
 
-1. Raise `FW_VERSION` in `src/config.h` and add the changes to
-   `RELEASE_NOTES.md`.
+1. Raise `FW_VERSION` in `src/config.h`, set `FW_VERSION_SUFFIX` there to
+   `""` (a test suffix such as `-dev14` goes into the file names and the
+   release job refuses it), and add the changes to `RELEASE_NOTES.md`.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel.
 3. Copy `dist/*` except `latest.json` to `firmware/<version>/`, copy
