@@ -558,7 +558,8 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
   out.diag.bodyResult=ok?result:-1;
   out.diag.tls=client.lastTlsError();
   out.tooLarge=out.diag.tls==kTlsTooLarge;
-  if(!ok)out.error=sink.failure();
+  // "" after a good body: a caller that has its own checks sets its error later.
+  out.error=ok?"":sink.failure();
   return ok;
 }
 
