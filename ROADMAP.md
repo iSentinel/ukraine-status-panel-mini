@@ -254,3 +254,22 @@ was attempted. The superseded RC6 reproducible SCons cache was removed
 under the exclusive build lock; archived images and evidence remain.
 The next hardware gate still requires confirmation of actual recovery
 readiness and stable lab operating conditions.
+
+## RC7 hardware activation and measured Power TLS failure, 2026-12-13
+
+Owner confirmed backup power and recovery readiness and requested flashing.
+One RC7 ESP8266 Shelly OTA completed with HTTP 200 OK in 18.46 s;
+the panel subsequently reported RC7. Previous RC4 observation was stopped.
+The full exported settings compare equal before and after; the effective
+hostname remains usp-mini-ec64c9d85812. The served gzip UI matches the
+55559-byte embedded payload exactly. No retry or rollback was performed.
+First postcheck evidence SHA256:
+bef8e478240e292b635b25033de6b8b9ba518e27f349be84d6217dae574784d0.
+Actual Power TLS receipt: preFree=31384, preNeed=29012, postFree=26784,
+postNeed=26964, roots=4, preBlock=postBlock=20584, blockNeed=6400.
+POST_TRUST_RESOURCE is now confirmed on the real target: 4600-byte heap
+delta and 180-byte deficit after loading trust, with no block deficit.
+A bounded RC7 observer was submitted. Next: a separately qualified power-only
+compact YE1+X2 trust profile, deterministic later-cycle fallback, unchanged
+TLS validation and Wi-Fi reserve. No physical display check, recovery test,
+24h soak or complete hardware qualification has yet been achieved.
