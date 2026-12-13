@@ -48,6 +48,26 @@ class ObserverTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(rows[::-1], "esp8266")
 
+    def test_compact_profile_and_version(self):
+        data = fixture()
+        data["version"] = "0.6.0-rc9"
+        data["miniPowerTlsAdmission"].update(
+            stage="admitted", profile="ye1-x2", roots=2, postFree=29000)
+        first = snapshot(data, "esp8266", 0, "0.6.0-rc9")
+        with self.assertRaises(ValueError):
+            summarize([first], "esp8266", "0.6.0-rc8")
+        data["miniPowerTlsAdmission"].update(
+            stage="post-trust", profile="full", roots=4, postFree=26000)
+        second = snapshot(dict(data, uptime=1060), "esp8266", 60, "0.6.0-rc9")
+        result = summarize([first, second], "esp8266", "0.6.0-rc9")
+        compact, full = (result["trust_profiles"][k] for k in ("ye1-x2", "full"))
+        self.assertEqual(compact["min_heap_delta"], 2000)
+        self.assertEqual(compact["min_post_margin"], 2036)
+        self.assertEqual(full["max_heap_delta"], 5000)
+        self.assertEqual(full["max_post_margin"], -964)
+        self.assertIsNone(result["attempt_count"])
+        self.assertFalse(result["hardware_qualified"])
+
     def test_malformed_and_private_log(self):
         for changes in (dict(miniPowerState=3), dict(miniPowerHttp=True),
                         dict(miniPowerHandshakeMs=100), dict(version="0.6.0-rc4")):

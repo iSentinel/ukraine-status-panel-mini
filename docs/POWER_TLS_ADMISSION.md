@@ -94,3 +94,14 @@ certificate, time or hostname verification is introduced. The new profile
 field in the admission receipt identifies the last attempt, not the next.
 The RC8 status reviewer uses --version 0.6.0-rc8; the RC7 observer continues
 to review its original version. RC8 target and live tests are outstanding.
+
+### Explicit RC8/RC9 observation
+
+The host-only QA observer retains its original filename for compatibility.
+Select the exact installed version using --version 0.6.0-rc8 or
+--version 0.6.0-rc9. The default remains RC7. Mixed firmware logs are
+rejected. The trust_profiles summary shows the minimum and maximum
+observed pre/post heap delta and signed post-trust margin per profile.
+These are sampled resource measurements, not unique request counts or
+proof of isolated allocator cost. Empty/unallocated trust receipts are
+excluded. No profile or resource gate is changed by this observer.

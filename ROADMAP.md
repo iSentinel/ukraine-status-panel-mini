@@ -321,3 +321,14 @@ The separate QA branch extends the admission reviewer to explicit RC9
 identity without changing the frozen build. RC8 remains a separate
 two-target candidate for isolating the Power TLS fix. RC7 is still
 installed; no RC8/RC9 OTA or public release has been performed.
+
+## RC9 interim matrix and profile-aware QA observer
+
+Independent partial audit passed eight completed applications; all eight
+contain the 24-coin gzip UI and selected ticker keys. The pinned build
+source remains 2ab04dd. The separate QA branch extends the bounded
+observer to explicit RC7, RC8 and RC9 identities, separating sampled
+trust allocation deltas and signed resource margins by profile.
+Reanalysis of the archived RC7 live observation confirms a 4600-byte
+pre/post heap delta and negative post-trust margin. This is not new
+hardware evidence for RC8 or RC9.
