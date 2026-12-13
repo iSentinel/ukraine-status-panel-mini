@@ -448,6 +448,8 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniCryptoAgeSec\":"), crypto.cryptoAgeSec());
   smalltv::statusout::member(out, PSTR(",\"miniCryptoHttp\":"), crypto.cryptoDiag().status);
   smalltv::statusout::member(out, PSTR(",\"miniCryptoMs\":"), crypto.cryptoDiag().elapsedMs);
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoHandshakeMs\":"), crypto.cryptoDiag().handshakeMs);
+  smalltv::statusout::member(out, PSTR(",\"miniCryptoBytes\":"), crypto.cryptoDiag().bodyBytes);
   smalltv::statusout::member(out, PSTR(",\"miniCryptoTls\":"), crypto.cryptoDiag().tls);
   // Exchange rates (currency screen): last error ("" after a good answer),
   // age of the rates and the details of the last request.

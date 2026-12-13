@@ -7,6 +7,7 @@
 #include "MiniHttpBody.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
+#include "MiniTickerStream.h"
 #include "MiniCities.h"
 #include "Clock.h"
 #include "Net.h"
@@ -133,7 +134,7 @@ struct SessionCache {
   void clear() { initialized=false; }
 };
 #endif
-SessionCache alertSession, weatherSession;
+SessionCache alertSession, weatherSession, tickerSession;
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 struct DeadlineState {
@@ -323,7 +324,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
                bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
                RegionalFrame* regional=nullptr,RegionalChoice selected=31,bool power=false,
                PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
-               uint32_t maxAgeSec=15,CurrencyScan* currency=nullptr) {
+               uint32_t maxAgeSec=15,CurrencyScan* currency=nullptr,
+               CryptoRates* ticker=nullptr) {
   status=0;
   recordTooLarge=false;
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
@@ -425,6 +427,21 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
     return true;
   }
 #endif  // USP_MINI_TARGETS
+  if (ticker) {
+    using Stream = TickerStream<DeadlineClient>;
+    static_assert(sizeof(Stream) <= 384, "ticker memory budget exceeded");
+    std::unique_ptr<Stream> data(new(std::nothrow) Stream(
+        client, expected, chunked, []() { delay(1); }));
+    const bool ok = data && data->read(*ticker) && !client.expired();
+    size = data ? data->bytes() : 0;
+    diag.bodyBytes = uint16_t(size);
+    diag.bodyResult = ok ? int(size) : -1;
+    diag.tls = client.lastTlsError();
+    recordTooLarge = diag.tls == kTlsTooLarge;
+    http.end();
+    error = ok ? "" : (!data ? "ticker allocation" : "ticker incomplete or invalid");
+    return ok;
+  }
   if(currency) {
     const bool complete=scanCurrency(reader,expected,chunked,*currency,client,diag,recordTooLarge);
     http.end();
@@ -883,10 +900,11 @@ void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
 // The three USD prices are one atomic snapshot. The existing HTTPS path
-// bounds the body to 2048 bytes and releases TLS before allocating the DOM.
+// limits the body to 2048 bytes. Only a complete, timely snapshot is published.
 void MiniClient::setCrypto(bool enabled) {
   if (cryptoEnabled_ == enabled) return;
   cryptoEnabled_ = enabled;
+  if (!enabled) tickerSession.clear();
   cryptoAge_ = RatesAge::Expired;
   cryptoError_ = enabled ? "not checked" : "disabled";
   cryptoDiag_ = FetchDiag{};
@@ -898,20 +916,25 @@ bool MiniClient::cryptoDue(uint32_t now) const {
 }
 
 void MiniClient::serviceCrypto() {
-  JsonDocument doc;
-  SessionCache session;
+  CryptoRates fresh;
+  size_t size = 0;
   int status = 0;
   bool tooLarge = false;
-  // Kraken uses the GTS WE1 chain already present in kAlertRoots.
-  const bool received = fetch(kTickerUrl, kAlertRoots, cryptoRx_, doc, cryptoError_,
-                              status, tooLarge, cryptoDiag_, session, true, kTickerMaxAgeSec);
-  const bool ok = received && parseTicker(doc.as<JsonVariantConst>(), crypto_);
+  cryptoDiag_ = FetchDiag{};
+  cryptoDiag_.rx = cryptoRx_;
+  const uint32_t started = millis();
+  const bool ok = fetchBody(kTickerUrl, kAlertRoots, cryptoRx_, nullptr, size,
+                            cryptoError_, status, tooLarge, cryptoDiag_, tickerSession,
+                            nullptr, 31, true, nullptr, nullptr, kTickerMaxAgeSec,
+                            nullptr, &fresh);
+  cryptoDiag_.elapsedMs = millis() - started;
   if (ok) {
+    crypto_ = fresh;
     cryptoGoodAt_ = millis();
     cryptoAge_ = RatesAge::Fresh;
     ++cryptoRevision_;
-  } else if (received) {
-    cryptoError_ = "invalid ticker";
+  } else {
+    tickerSession.clear();
   }
   cryptoRx_ = nextRx(cryptoRx_, tooLarge);
   cryptoAt_ = networkDone_ = millis();

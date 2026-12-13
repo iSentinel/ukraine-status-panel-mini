@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample an RC2 panel over HTTP GET, or review its sanitized JSONL offline."""
+"""Sample an RC3 panel over HTTP GET, or review its sanitized JSONL offline."""
 import argparse
 import getpass
 import json
@@ -11,9 +11,10 @@ from pathlib import Path
 from check_app import VARIANTS
 from image_target import expected
 
-VERSION = "0.6.0-rc2"
+VERSION = "0.6.0-rc3"
 METRICS = ("uptime", "heap", "maxblk", "contstk", "miniCryptoHttp",
-           "miniCryptoAgeSec", "miniCryptoMs", "miniCurrencyAgeSec")
+           "miniCryptoAgeSec", "miniCryptoMs", "miniCurrencyAgeSec",
+           "miniCryptoHandshakeMs", "miniCryptoBytes")
 INTERVAL = 300
 DAY = 86400
 
@@ -37,6 +38,14 @@ def snapshot(status, variant, elapsed):
     return values
 
 
+def timings(samples, field):
+    """Nearest-rank percentiles over distinct observed successful requests."""
+    if not samples:
+        return None
+    values = sorted(s[field] for s in samples)
+    return {f"p{p}": values[(len(values) * p - 1) // 100] for p in (50, 95)}
+
+
 def summarize(rows, variant):
     """Distinguish test duration from panel uptime and detect sampling gaps."""
     if not rows:
@@ -45,10 +54,13 @@ def summarize(rows, variant):
         if (not isinstance(sample, dict) or sample.get("variant") != variant
                 or sample.get("version") != VERSION
                 or any(type(sample.get(k)) is not int for k in (*METRICS, "elapsed"))
-                or type(sample.get("fresh")) is not bool):
+                or type(sample.get("fresh")) is not bool
+                or any(sample[k] < 0 for k in (*METRICS, "elapsed") if k != "miniCryptoHttp")
+                or sample["miniCryptoHandshakeMs"] > sample["miniCryptoMs"]
+                or sample["miniCryptoBytes"] > 2048):
             raise ValueError("invalid or mixed observation log")
     gaps = jumps = 0
-    refreshes = 0
+    requests = []
     previous_update = None
     last = None
     for sample in rows:
@@ -58,17 +70,21 @@ def summarize(rows, variant):
             gaps += int(not 0 < dt <= INTERVAL + 30)
             jumps += int(du <= 0 or abs(dt - du) > 30)
         if (sample["fresh"] and sample["miniCryptoHttp"] == 200
-                and 0 < sample["miniCryptoAgeSec"] < 900):
+                and 0 < sample["miniCryptoAgeSec"] < 900
+                and sample["miniCryptoBytes"] > 0):
             update = sample["uptime"] - sample["miniCryptoAgeSec"]
             if previous_update is None or update > previous_update + 2:
-                refreshes += 1
+                requests.append(sample)
                 previous_update = update
         last = sample
     span = rows[-1]["elapsed"] - rows[0]["elapsed"]
-    passed = span >= DAY and not gaps and not jumps and refreshes >= 2
+    passed = span >= DAY and not gaps and not jumps and len(requests) >= 2
     return dict(status="PASS" if passed else "INCOMPLETE", samples=len(rows),
                 duration_sec=span, gaps=gaps, uptime_discontinuities=jumps,
-                observed_refreshes=refreshes,
+                observed_refreshes=len(requests),
+                ticker_ms=timings(requests, "miniCryptoMs"),
+                handshake_ms=timings(requests, "miniCryptoHandshakeMs"),
+                body_bytes=timings(requests, "miniCryptoBytes"),
                 min_heap=min(r["heap"] for r in rows), min_block=min(r["maxblk"] for r in rows),
                 min_stack=min(r["contstk"] for r in rows))
 

@@ -1,9 +1,9 @@
-# USP Mini 0.6.0-rc2 · Universal rates
+# USP Mini 0.6.0-rc3 · Universal rates
 
 Candidate based on USP Mini v0.5.4 (c7340aa0) and the Stage 2 board port (3be0460).
 This is a development build for hardware qualification. No panel was updated during packaging.
 
-Read RC2.md for compatibility and rollback restrictions. This kit does not authorize installation.
+Read RC3.md for ticker changes and RC2.md for the inherited OTA guard. This kit does not authorize installation.
 
 ## Screens
 
@@ -20,7 +20,7 @@ The values become stale after 15 minutes and disappear after one hour. A failed 
 waits ten minutes, or one hour for HTTP 403/429. The displayed time is receipt time.
 The schedule has priority over discretionary requests. An active or unknown alert pauses
 discretionary HTTPS requests. The status API exposes miniCryptoError, miniCryptoAgeSec,
-miniCryptoHttp, miniCryptoMs and miniCryptoTls.
+miniCryptoHttp, miniCryptoMs, miniCryptoHandshakeMs, miniCryptoBytes and miniCryptoTls.
 
 ## Files
 
@@ -69,6 +69,10 @@ its own PLATFORMIO_CORE_DIR because the custom SDK settings rebuild cached libra
 4. Collect the outputs under images/NAME/ preserving firmware.bin, firmware.elf and
    the ESP32 bootloader.bin, partitions.bin and firmware.factory.bin. Keep all files
    from one source revision. Compare the source and embedded version labels.
-5. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc2.zip on Linux
+5. Use python3 tools/package_universal_rc.py --review images review.json to
+   check all applications and produce a separate list of digests. Compare with
+   the compiler output and test logs before merging reviewed entries into
+   tools/known_apps.json. The review command never updates that catalog.
+6. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc3.zip on Linux
    with readelf installed. The command exits nonzero on a missing or mismatched file.
    SHA256SUMS is inside the resulting ZIP.

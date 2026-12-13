@@ -118,7 +118,26 @@ def add_checks(archive, rows, version):
                  "verify_sdc2_image.py", "verify_usp_mini_image.py", "ota_upload.py", "soak_rc.py"):
         archive.write(ROOT / "tools" / name, "tools/" + name)
     archive.write(ROOT / "docs/RC2.md", "RC2.md")
+    archive.write(ROOT / "docs/RC3.md", "RC3.md")
     archive.write(ROOT / "docs/HOST_VERIFICATION.md", "CHECK.md")
+
+
+def review_catalog(images, target, version):
+    """Write candidate metadata separately, never bless it for the OTA client."""
+    with tempfile.TemporaryFile() as temp:
+        with zipfile.ZipFile(temp, "w") as archive:
+            sums = {}
+            rows = [add_target(archive, sums, images, b, f, version)
+                    for b in BOARDS for f in FEATURES]
+    entries = {r["sha256"]: [version, r["variant"]] for r in rows}
+    require(len(entries) == 15, "duplicate apps or incomplete matrix")
+    require(target.suffix == ".json", "review output must be a new JSON file")
+    require(target.resolve() != CATALOG.resolve(), "cannot replace the installed catalog")
+    with target.open("x", encoding="utf-8") as report:
+        json.dump({"hardware_verified": False, "images": rows, "entries": entries},
+                  report, indent=2)
+        report.write("\n")
+    print(f"PASS: {len(entries)} application hashes for review in {target}")
 
 
 def package(images, target, version):
@@ -154,7 +173,9 @@ def main():
     """Exit nonzero on an incomplete or inconsistent candidate."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path, help="directory of collected PlatformIO outputs")
-    parser.add_argument("output", type=Path, help="candidate ZIP path")
+    parser.add_argument("output", type=Path, help="candidate ZIP or review JSON path")
+    parser.add_argument("--review", action="store_true",
+                        help="only validate applications and write a new digest review file")
     args = parser.parse_args()
     try:
         config = (ROOT / "src/config.h").read_text()
@@ -163,7 +184,10 @@ def main():
         require(all(parts), "missing candidate version")
         version = "".join(match[1] for match in parts)
         require(re.fullmatch(r"\d+\.\d+\.\d+-rc\d+", version), "expected an RC version")
-        package(args.images, args.output, version)
+        if args.review:
+            review_catalog(args.images, args.output, version)
+        else:
+            package(args.images, args.output, version)
     except (ValueError, OSError, struct.error, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
 

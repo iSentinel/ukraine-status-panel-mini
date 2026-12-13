@@ -1,4 +1,12 @@
-Current integration: [Universal rates 0.6.0-rc2](RATES_RC.md) on v0.5.4.
+Current integration: [Universal rates 0.6.0-rc3](RATES_RC.md) on v0.5.4.
+
+## RC3 · 2026-12-13
+
+- Added [streaming crypto prices and TLS timing](RC3.md) with offline replay.
+- Keep the three experimental board routes disabled pending physical qualification.
+- Next, collect separate cold and subsequent handshake observations on Ultra and
+  SDC2, establish display and recovery evidence on the three other models, and
+  review 24-hour logs. Do not replace the stable manifest with a candidate.
 
 ## RC2 compatibility · 2026-12-13
 

@@ -39,10 +39,14 @@ def check_app(raw, variant, version):
 
 
 def check_archive(archive):
-    """Require the exact frozen RC1 matrix and reject every other image role."""
+    """Require the complete candidate matrix and reject every other image role."""
     manifest = json.loads(archive.read("matrix.json"))
     version = manifest["version"]
     rows = manifest["images"]
+    if manifest.get("hardware_verified") is not False:
+        raise AssertionError("unexpected hardware claim")
+    if len(archive.namelist()) != len(set(archive.namelist())):
+        raise AssertionError("duplicate ZIP entry")
     if len(rows) != 15 or {r["variant"] for r in rows} != set(VARIANTS):
         raise AssertionError("incomplete matrix")
     sums = dict(line.split()[::-1] for line in archive.read("SHA256SUMS").decode().splitlines())
@@ -58,7 +62,14 @@ def check_archive(archive):
     for row in rows:
         if row["board"] != VARIANTS[row["variant"]] or sums[row["path"]] != row["sha256"]:
             raise AssertionError("invalid matrix metadata")
-        check_app(archive.read(row["path"]), row["variant"], version)
+        raw = archive.read(row["path"])
+        if not row["path"].startswith("app/" + row["board"] + "/") or len(raw) != row["size"]:
+            raise AssertionError("incorrect application folder or length")
+        if version != "0.6.0-rc1":
+            from image_target import expected
+            if row.get("image_target") != expected(row["variant"]):
+                raise AssertionError("target identifier mismatch")
+        check_app(raw, row["variant"], version)
     print("PASS: 15 apps, 210 wrong variant pairs, 225 panel checks, 45 corruptions")
     print("PASS: 28 checksums, 12 factory and one loader refused")
 

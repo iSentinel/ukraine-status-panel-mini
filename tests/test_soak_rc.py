@@ -33,6 +33,18 @@ class SoakTest(unittest.TestCase):
         self.rows[25]["uptime"] = 1
         self.assertEqual(summarize(self.rows, "sdc2")["status"], "INCOMPLETE")
 
+    def test_timing(self):
+        rows = [dict(s, miniCryptoHandshakeMs=i, miniCryptoBytes=849)
+                for i, s in enumerate(self.rows)]
+        result = summarize(rows, "sdc2")
+        self.assertEqual(result["handshake_ms"], {"p50": 144, "p95": 274})
+        self.assertEqual(result["body_bytes"]["p50"], 849)
+        rows[1]["miniCryptoAgeSec"] += 300
+        self.assertEqual(summarize(rows, "sdc2")["observed_refreshes"], 288)
+        rows[2]["miniCryptoHandshakeMs"] = 1001
+        with self.assertRaises(ValueError):
+            summarize(rows, "sdc2")
+
     def test_bad_status(self):
         for edit in (dict(variant="c2"), dict(heap=True), dict(imageTarget=""),
                      dict(version="0.6.0-rc1"), dict(variant=None)):
