@@ -145,3 +145,15 @@ mask (59 to 123) and the new coin selection (7) differ after enabling it.
   Review coverage, repeated ticker updates, low heap, TLS skips, uptime,
   worst latency and operator display observations before hardware sign-off.
   Do not count missing events as success. No other board was exercised.
+
+## RC5 main Rates menu, 2026-12-13
+
+A dedicated Rates tab follows Screens. The two rate pages have independent
+rotation controls. Saving rates reads the current screen mask before updating
+only the bank, currency and coin choices and the two rate bits. Other form
+edits are left alone. The Screens shortcut uses the same tab.
+
+Chromium passed English (320 px), Russian (390 px) and Ukrainian (1280 px)
+checks with mocked panel endpoints, including navigation, validation, save,
+reload and preservation of unrelated rotation bits. See tests/rates_menu.cjs.
+The RC4 observation is separate. A new firmware boot starts a new observation.

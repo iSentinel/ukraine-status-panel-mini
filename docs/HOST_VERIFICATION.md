@@ -1,4 +1,4 @@
-# USP Mini 0.6.0-rc4 · Host verification
+# USP Mini 0.6.0-rc5 · Host verification
 
 This candidate contains 15 applications, 12 factory images and an Ultra loader.
 Read RC4.md and RC2.md for the on-device checks, limitations and supported rollback paths.
@@ -10,12 +10,12 @@ then select a file under app/. The page checks the local file using Web Crypto
 and never contacts a server. If the browser blocks local Web Crypto, use Python
 3.8+ from the extracted kit root. Example for the SDC2 without Shelly
 
-    python3 tools/check_app.py --board sdc2 --variant sdc2-noshelly app/sdc2/usp-mini-0.6.0-rc4-sdc2-noshelly.bin
+    python3 tools/check_app.py --board sdc2 --variant sdc2-noshelly app/sdc2/usp-mini-0.6.0-rc5-sdc2-noshelly.bin
 
 Use esp8266 for Ultra, sdc2 for JUZIPi SD PRO, c2 for CH340C, pro for SmallTV Pro
 or nmtv for NM-TV-154. The full Shelly variant is the board ID alone. The other
 variants append -noshelly or -nopower. Omitting --variant checks only the board.
-The offline browser page covers RC4. The Python reference also includes RC1, RC2, RC3 and six
+The offline browser page covers RC5. The Python reference also includes RC1, RC2, RC3, RC4 and six
 0.5.4 applications. A renamed file retains its original identity.
 
 ## Scope of the check

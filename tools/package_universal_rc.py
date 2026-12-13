@@ -12,7 +12,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from check_app import CATALOG
+from check_app import CATALOG, requires_descriptor
 from verify_rc_loader import inspect_loader
 from verify_factory_layout import check_directory
 from image_target import check_target
@@ -98,9 +98,9 @@ def add_target(archive, sums, images, board, feature, version):
         verify_8266(app, None)
         free = 1044464 - len(app)
     else:
-        free = verify_esp32(app, board, variant=variant if version == "0.6.0-rc4" else None)["free_bytes"]
+        free = verify_esp32(app, board, variant=variant if requires_descriptor(version) else None)["free_bytes"]
         factory = check_factory(folder, board, app)
-        if version == "0.6.0-rc4":
+        if requires_descriptor(version):
             check_directory(folder, board, variant)
         add_bytes(archive, sums, f"factory/{board}/{feature}.factory.bin", factory)
     tag = "" if version == "0.6.0-rc1" else check_target(app, variant)

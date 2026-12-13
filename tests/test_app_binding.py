@@ -69,6 +69,11 @@ class GuardTest(unittest.TestCase):
         status["version"] = "0.6.0-rc3"
         with self.assertRaises(ValueError):
             guard.panel_check(app, status)
+        status["version"] = "0.6.0-rc5"
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        self.assertTrue(guard.requires_descriptor(status["version"]))
+        self.assertFalse(guard.requires_descriptor("0.6.0-rc3"))
         status["imageTarget"] = "@USP1:app:sdc2:dual180:S!"
         with self.assertRaises(ValueError):
             guard.panel_check(app, status)

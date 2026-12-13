@@ -1,13 +1,13 @@
-# USP Mini 0.6.0-rc4 · Universal rates
+# USP Mini 0.6.0-rc5 · Universal rates
 
-Firmware source bce6ab5 combines release preparation 65009a9 and rates 9ded63f.
+RC5 adds a dedicated Rates tab to RC4. Save rates updates only the two rotation bits and asset selections.
 This is a development build for hardware qualification. No panel was updated during packaging.
 
 Read RC4.md for layout checks, RC3.md for ticker changes and RC2.md for the inherited OTA guard. This kit does not authorize installation.
 
 ## Screens
 
-In Screens → Rates, choose the bank and the assets for either independent rotation page.
+In the main Rates tab, choose the bank and the assets for either independent rotation page.
 Both pages are optional. Existing currency choices use the same source IDs and screen bit.
 The new crypto page is off by default. Screen bit 64 enables it and miniCurrency.crypto
 selects BTC (1), ETH (2) and SOL (4). The selection defaults to all three when omitted.
@@ -73,6 +73,6 @@ its own PLATFORMIO_CORE_DIR because the custom SDK settings rebuild cached libra
    check all applications and produce a separate list of digests. Compare with
    the compiler output and test logs before merging reviewed entries into
    tools/known_apps.json. The review command never updates that catalog.
-6. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc4.zip on Linux
+6. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc5.zip on Linux
    with readelf installed. The command exits nonzero on a missing or mismatched file.
    SHA256SUMS is inside the resulting ZIP.

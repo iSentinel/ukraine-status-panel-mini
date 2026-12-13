@@ -26,6 +26,11 @@ class App(NamedTuple):
     sha256: str
 
 
+def requires_descriptor(version):
+    """Only known legacy builds predate the fixed ESP32 identity record."""
+    return version not in {"0.5.4", "0.6.0-rc1", "0.6.0-rc2", "0.6.0-rc3"}
+
+
 def identify(data):
     """Use a local reference only. Ignore file names and adjacent manifest files."""
     digest = hashlib.sha256(data).hexdigest()
@@ -38,7 +43,7 @@ def identify(data):
         esp8266(data, digest)
     else:
         from verify_esp32_app import verify as esp32
-        esp32(data, board, digest, variant=variant if version == "0.6.0-rc4" else None)
+        esp32(data, board, digest, variant=variant if requires_descriptor(version) else None)
     if version not in {"0.5.4", "0.6.0-rc1"}:
         check_target(data, variant)
     return App(version, variant, board, LAYOUTS[board], digest)
@@ -66,7 +71,7 @@ def panel_check(app, status, after=False):
         raise ValueError("Web OTA disabled for this board")
     if not isinstance(status.get("version"), str) or not status["version"].strip():
         raise ValueError("missing panel version")
-    if status["version"] in ("0.6.0-rc2", "0.6.0-rc3", "0.6.0-rc4") or "imageTarget" in status:
+    if status["version"] in ("0.6.0-rc2", "0.6.0-rc3", "0.6.0-rc4", "0.6.0-rc5") or "imageTarget" in status:
         if status.get("imageTarget") != expected(variant):
             raise ValueError("panel target and variant disagree")
         if app.version == "0.6.0-rc1":
