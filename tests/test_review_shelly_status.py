@@ -36,6 +36,10 @@ class MeterReviewTests(unittest.TestCase):
 
     def test_real_zero(self):
         self.assertEqual(review(sample(miniShellyVoltage=0))["voltage"], 0)
+        self.assertEqual(review(sample(miniShellyVoltage=400))["voltage"], 400)
+        for value in (-0.1, 400.1, 500):
+            with self.assertRaises(ValueError):
+                review(sample(miniShellyVoltage=value))
 
     def test_bad_identity_or_fields(self):
         for changes in (dict(version="0.6.0-dev11"), dict(variant="c2"),

@@ -747,3 +747,18 @@ stack adjustments. serviceShelly has a 560 B direct frame, service
 bounds, nor proof of the cause of the runtime watermark. Retain
 the full-day observer unchanged; use this evidence to prioritize
 future stack optimization if runtime headroom falls further.
+
+## Stage 12 — Shelly stack optimization preparation
+
+At 20:57:45 EET dev13 was at uptime 2785 s, with all five HTTP services
+successful, fresh weather and Shelly reported 214.1 V. Nine soak samples
+over 2400 s retained zero skipped TLS, no uptime discontinuities and
+unchanged boot-local heap/block/stack lows (6856/3504/624 B).
+The latest X1 weather refresh had +1956 B post-trust margin. Source
+review identified the network/JSON objects on the inlined Shelly
+request path. Added host regression coverage for all four meter RPC
+methods, field selection, bounded URL buffer, IPv4 and voltage ranges.
+Aligned the QA reviewer with firmware's 0..400 V measurement range.
+See docs/SHELLY_STACK_REVIEW.md for measured-candidate requirements.
+Do not move stack objects to heap without measuring both budgets.
+No firmware edits, builds or OTA during the active soak.

@@ -25,7 +25,7 @@ def review(status):
     if (state not in STATES or not isinstance(error, str)
             or type(uptime) is not int or uptime < 0
             or type(volts) not in (int, float) or not math.isfinite(volts)
-            or not 0 <= volts <= 500):
+            or not 0 <= volts <= 400):
         raise ValueError("invalid meter fields")
     # A recent cached reading can still be marked reported after one error.
     # Do not classify that as a newly successful meter transaction.
