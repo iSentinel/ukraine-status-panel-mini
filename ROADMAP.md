@@ -13,7 +13,7 @@ production updates. No device installation is authorized by this document.
 | 8 | Fifteen standard applications from one source | 15/15 offline PASS |
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
 | 10 | Rebuild all standard applications with exact partition admission | 15/15 offline PASS on c619ce5 |
-| 11 | Release-candidate packaging, manifest and installer contract | Asset plan prototype PASS; final-source evidence pending |
+| 11 | Release-candidate packaging, manifest and installer contract | RC4 offline PASS, final distribution and recovery pending |
 | 12 | Physical qualification, recovery, resource and soak evidence | Pending |
 | 13 | Review release and publish a coherent final-source set | Pending |
 
@@ -21,11 +21,29 @@ production updates. No device installation is authorized by this document.
 
 Stage 10 completed on c619ce5. Its artifacts are separate from RC4.
 Stage 11 combines 65009a9 with 9ded63f. See [integration notes](docs/RC4.md).
-The combined host suite passed 38 tests. Rebuild all standard variants and
-loader on the merged source, verify the identities, inventory and extracted
-OTA handler, then freeze only the reviewed hashes. Hardware gates remain open.
+Firmware bce6ab5 and qualification tools e67259a passed 40 host tests.
+All 15 standard apps, 12 factory images and the separate Ultra loader passed
+offline qualification. The proposed distribution includes 15 applications
+and four no-Shelly factories. The recovery path remains unverified.
+The candidate digest catalog is separate from the stable manifest.
 
-## Checkpoints and evidence
+| Board | RAM with Shelly (bytes) | Minimum app margin (bytes) |
+| --- | ---: | ---: |
+| esp8266 | 41232 | 198640 |
+| sdc2 | 39150 | 73200 |
+| c2 | 38982 | 80560 |
+| pro | 53011 | 720928 |
+| nmtv | 53011 | 65552 |
+
+RC4 qualification ZIP SHA-256 is bf47f197f0842044aef77f73359f28c4ce64070bcf6cc2caff1d03b0f0d4a84b.
+
+Check NM-TV with Shelly first for future flash regressions. Review SDK
+warnings separately. Next, validate hardware identity, backup, physical
+recovery and actual flash layout. Measure TLS p50/p95 and live heap and
+stack with both rates pages enabled, then run 24 hours per profile.
+No physical test, activation or publication is implied by the offline audit.
+
+# Checkpoints and evidence
 
 - Stage 8 source:
   4b7f43d86ff7b4ff3d94fd4540944057e51d0587244c5e7f7198f805a57bff7c.
@@ -39,8 +57,7 @@ OTA handler, then freeze only the reviewed hashes. Hardware gates remain open.
   c619ce5317985dfdce26e3d9c564fe04e8c7e597c5ef8efda652b94377f995c3.
   Exact partition admission, common staging policy, upstream documentation.
   Host regression: 31/31; layout cases: 172; staging cases: 1037.
-  The server runner holds the exclusive SDK lock. Recheck live logs before
-  reporting new results. Source and environment receipts are mandatory.
+  The server runner used an exclusive SDK lock. Source and environment receipts are mandatory.
 - Server workspace: universal-20261212. Keep matrix artifacts and audit
   reports by full source ID. Stage 10 must not overwrite Stage 8 or 9.
 
@@ -57,8 +74,8 @@ Do not mix images from different source checkpoints.
 
 The offline asset plan prototype now selects 15 standard apps and four Main
 ESP32 factory images from one audited matrix. See docs/UNIVERSAL_ASSET_PLAN.md.
-Regenerate from Stage 10 after its full audit. Loader qualification remains
-pending. Define an exact board/variant registry and distinct app/factory roles.
+The RC4 plan was regenerated from its own audited source. Physical loader
+recovery remains pending. Define an exact board/variant registry and distinct app/factory roles.
 Keep existing production update URLs and compatibility alias unchanged
 until the new client and distribution contract are qualified. Verify compact
 per-board metadata with the actual final source artifacts. Audit loader
