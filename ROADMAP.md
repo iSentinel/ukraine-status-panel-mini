@@ -403,3 +403,14 @@ This establishes intermittent successful RC7 admission, not a stable
 fix. No new firmware or settings were written. Compact trust performance
 and physical screen output remain to be verified; target-only preflight
 is not full matrix or hardware qualification.
+
+## RC10 cross-service laboratory observation
+
+The QA branch now accepts explicit RC10 identity and includes a bounded
+observer for Power TLS, crypto, currency, alert and weather HTTP metrics
+from a single read-only status request per minute. It records only
+allowlisted numeric values and error presence, rejects mixed firmware
+and malformed records, and preserves partial evidence on read failure.
+It does not count repeated status receipts as independent requests or
+qualify official alert delivery, physical display or 24-hour stability.
+The pinned RC10 firmware remains unchanged.
