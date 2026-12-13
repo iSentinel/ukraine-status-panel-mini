@@ -36,6 +36,9 @@ MIN_FREE_HEAP = 16000
 MIN_FREE_BLOCK = 8192
 # How long to wait for the panel to come back after the restart (seconds).
 REBOOT_WAIT_SECONDS = 120
+# Requests uses the connect timeout for socket writes as well. A small
+# connect/read tuple can truncate a slow multipart upload on ESP8266.
+UPLOAD_TIMEOUT_SECONDS = 180
 
 
 def parse_args():
@@ -119,8 +122,17 @@ def upload(host, auth, path, data):
     """
     logger.info("Uploading... do not unplug the panel")
     files = {"firmware": (path.name, data, "application/octet-stream")}
-    answer = requests.post(f"http://{host}/update", files=files,
-                           auth=auth, timeout=180, allow_redirects=False)
+    started = time.monotonic()
+    try:
+        answer = requests.post(f"http://{host}/update", files=files, auth=auth,
+                               timeout=UPLOAD_TIMEOUT_SECONDS, allow_redirects=False)
+    except requests.RequestException as exc:
+        elapsed = time.monotonic() - started
+        raise RuntimeError(
+            f"Upload result unknown after {elapsed:.2f}s ({type(exc).__name__}). "
+            "Check the running version before considering another upload."
+        ) from exc
+    logger.info("Upload response after {:.2f}s", time.monotonic() - started)
     logger.info("Panel answered HTTP {}: {}", answer.status_code,
                 answer.text.strip())
     if answer.status_code != 200 or answer.text.strip() != "OK":

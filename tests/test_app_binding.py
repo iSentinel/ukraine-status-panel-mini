@@ -111,6 +111,17 @@ class GuardTest(unittest.TestCase):
         http.get.assert_not_called()
         http.post.assert_not_called()
 
+    def test_upload_interruption(self):
+        """One failed upload must not trigger a second transmission."""
+        http.post.side_effect = OSError("write timed out")
+        try:
+            self.assertEqual(self.simulate([STATUS, STATUS]), 1)
+            http.post.assert_called_once()
+            self.assertEqual(http.post.call_args.kwargs["timeout"], 180)
+            self.assertFalse(http.post.call_args.kwargs["allow_redirects"])
+        finally:
+            http.post.side_effect = None
+
     def test_result(self):
         good = dict(STATUS, version="0.5.4", variant="esp8266-noshelly")
         self.assertEqual(self.simulate([STATUS, STATUS, good]), 0)

@@ -123,3 +123,25 @@ opt-in. USB serial ports on the build host are unrelated to these devices.
 The revised observer now reports sampled firmware lows and rejects sparse
 refresh evidence. All 40 host suites passed. Hardware recovery and 24-hour
 qualification remain open.
+
+## Stage 12 ESP8266 RC4 live check, 2026-12-13
+
+Full ESP8266 profile only. OTA from 0.5.4 reached HTTP 200 on the second
+authorized transfer. The first connection dropped after seven seconds.
+The successful POST took 15.43 s. The device reported 0.6.0-rc4 and
+@USP1:app:esp8266:4m1m:S! after restarting. The persisted configuration
+compared equal before enabling the additional screen. Only the rotation
+mask (59 to 123) and the new coin selection (7) differ after enabling it.
+
+- Live gzip UI matched the 55,050 bytes embedded in the candidate.
+- The status endpoint reported all six rotation pages at five-second intervals.
+  The physical display appearance has not been inspected.
+- First Kraken response was HTTP 200 with 845 body bytes. The firmware
+  recorded 855 ms for the handshake and 1,006 ms for the request.
+- Power, weather, currency and alert requests returned HTTP 200. This is
+  transport evidence only. The observed minimum heap at monitor start was
+  6,608 bytes. Do not compare short runs with long-term minima as a speedup.
+- A read-only 24-hour observation started 2026-12-13 13:08:20 Europe/Kyiv.
+  Review coverage, repeated ticker updates, low heap, TLS skips, uptime,
+  worst latency and operator display observations before hardware sign-off.
+  Do not count missing events as success. No other board was exercised.

@@ -49,3 +49,16 @@ margin, or more than 900 seconds without a distinct observed successful ticker
 refresh makes a run incomplete. This includes both ends of the log. The TLS
 skip delta is omitted when the counter decreases or has fewer than two samples.
 Power, weather, alert data and screen behavior still require separate checks.
+
+## Web upload timing
+
+Use the bundled uploader's 180-second timeout for the entire POST socket
+operation. A (7, 180) connect/read timeout can impose a seven-second write
+limit in Requests. On a loopback receiver with constrained socket buffers
+and a deliberate 8.5-second read stall, the short setting raised a connection
+error at 7.01 seconds and only 57,344 of 846,016 multipart bytes arrived.
+The 180-second setting completed in 8.62 seconds. Without backpressure,
+both settings succeeded. This reproduces a possible cause of the first
+interruption. No device-side trace was available to establish causation.
+Check running version, uptime and configuration after a lost response.
+Never infer failure from a lost response alone or resend automatically.
