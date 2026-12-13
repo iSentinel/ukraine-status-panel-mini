@@ -346,3 +346,24 @@ the fiat fields. The host-only read-only downgrade compatibility checker
 now advises a legacy-compatible selection before a planned downgrade.
 Full settings persistence, flash and boot are not proven by these tests.
 No device settings or firmware were changed.
+
+## RC9 complete offline qualification; RC10 target transition
+
+The RC9 matrix (2ab04dd) completed at 16:11:04 EET on 2026-12-13.
+The separate archive qualifier completed at 16:12:06 EET with EXIT=0.
+All 15 apps, 12 factory images, separate loader, 28 checksums, 210 wrong
+variant pairs, 225 panel checks, 45 corruption cases, exact embedded
+catalog UI, three Chromium language/viewport cases and 48 host test
+suites passed. The development ZIP is not hardware-qualified or published.
+ZIP SHA256:
+eac4317e28db74856abf2c5cd5aed3489460ce63700866a75ce4ed08425a6e87.
+Audit evidence SHA256:
+80129744a82d701f21debe6a763e57a627f097c1ea945660bdef189513100af7.
+RC10 source 30b44e7 passed 50 host suites and 168 geometry checks;
+its target compilation started at 16:12:17 EET. Keep both sources pinned.
+At 16:10–16:12 EET the RC7 lab panel stopped answering HTTP, ARP and ICMP;
+its mDNS name did not resolve. The Proxmox bridge was up and the LAN
+router responded. The panel cause and exact onset remain unknown.
+No OTA, reboot or configuration write was issued during this check.
+Hardware testing is blocked until the panel is reachable and identified.
+Do not infer a firmware crash or power loss without further evidence.
