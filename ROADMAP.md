@@ -298,3 +298,26 @@ eight decimals below 1 USD. The previous BTC/ETH/SOL settings retain their
 meaning. Regenerated gzip Web UI passed Chromium selection tests at 320,
 390 and 1280 pixels. Target builds and physical display/network tests are
 still required; see docs/CRYPTO_CATALOG.md.
+
+## RC9 target builds and captured Kraken catalog validation
+
+The pinned firmware source 2ab04dd passed ESP8266 Shelly and C2 Main.
+ESP8266: 852176 B application, 192288 B slot margin, -24 B static RAM
+versus RC8. C2: 1487952 B, 84912 B margin, +40 B static RAM.
+The remaining 13 applications and loader are building under the same
+source ID, followed by full archive qualification.
+
+A single public Kraken response on 2026-12-13 contained all 24 expected
+pair keys. Reconstructed payloads for every one-, two- and three-coin
+selection (2324 cases) passed the production ticker stream parser with
+7-byte reads and independent decimal expected values. Maximum compact
+reconstructed body: 1020 B of the 2048 B cap. This is not 2324 live API
+calls or hardware qualification. Public fixture SHA256:
+403c51ae5569a00622838d4640bd180dc066733baa8fdd30f45c80ea3087a3ef.
+Validation log SHA256:
+682a73c11d41e2d21deec37590f31ad3bcab61b78bd8c9c66bf4129294abdd71.
+
+The separate QA branch extends the admission reviewer to explicit RC9
+identity without changing the frozen build. RC8 remains a separate
+two-target candidate for isolating the Power TLS fix. RC7 is still
+installed; no RC8/RC9 OTA or public release has been performed.

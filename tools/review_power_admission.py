@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Classify one RC7 or RC8 power TLS receipt from a read-only status snapshot."""
+"""Classify one RC7, RC8 or RC9 power TLS receipt from a read-only status snapshot."""
 import argparse
 import json
 import sys
@@ -8,7 +8,7 @@ from pathlib import Path
 from image_target import expected, LAYOUTS
 
 VERSION = "0.6.0-rc7"
-VERSIONS = (VERSION, "0.6.0-rc8")
+VERSIONS = (VERSION, "0.6.0-rc8", "0.6.0-rc9")
 FIELDS = ("preFree", "preBlock", "preNeed", "blockNeed",
           "postFree", "postBlock", "postNeed", "roots")
 VARIANTS = sorted(board + suffix for board in LAYOUTS

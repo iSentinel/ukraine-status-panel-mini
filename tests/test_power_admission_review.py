@@ -65,6 +65,14 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(review(data, "esp8266", "0.6.0-rc8")["classification"],
                          "ADMITTED")
 
+    def test_rc9_explicit_identity(self):
+        data = status(stage="admitted", postFree=29000, roots=2, profile="ye1-x2")
+        data["version"] = "0.6.0-rc9"
+        result = review(data, "esp8266", "0.6.0-rc9")
+        self.assertEqual(result["classification"], "ADMITTED")
+        with self.assertRaises(ValueError):
+            review(data, "esp8266", "0.6.0-rc8")
+
     def test_reject_invalid(self):
         for edits in (dict(preNeed=1), dict(roots=5), dict(postFree=True),
                       dict(postBlock=50000), dict(stage="admitted"),
