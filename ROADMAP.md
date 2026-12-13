@@ -444,3 +444,28 @@ gaps, uptime discontinuities or safe-mode samples. Full trust delta was
 status receipts, not distinct requests or uninterrupted availability.
 Complete the baseline and full archive qualification before RC10 lab
 activation. Keep the previous recovery image and private settings backup.
+
+## RC10 full qualification and initial hardware activation, 2026-12-13
+
+Full matrix completed at 16:40:01 EET and ZIP qualifier EXIT=0 at
+16:41:09 EET: 15 apps, 12 factories, loader, 28 hashes, 210 wrong
+variant pairs, 225 panel checks, 45 corruptions and 50 host suites.
+ZIP SHA256: 93539a94375615ad7eb5a7231458c7fd0297ee7e5b61bc8a6b425c83cd52cf37.
+Audit SHA256: cecc165600e8a7d8fa13c26772f4ec2535d1b113b10f903ead380c984e0f563f.
+RC7 baseline completed 21 samples in 1200 s with HTTP 200 receipts
+for five services, no gaps or uptime discontinuities. Full-profile
+heap delta 4600 B and post-trust margin +676 to +1060 B.
+Baseline JSONL SHA256: a289ca6c94cfc6d9a6cbe29de3b13883460576bad815e3c9a2c7da5dd4929157.
+Using the owner's earlier standing flash permission and readiness
+confirmation, one RC10 OTA was performed after live reconciliation.
+Upload HTTP 200 OK in 16.77 s; device reported RC10 at 16:45:20 EET.
+No retry or rollback. All exported settings equal; served 56344-byte
+compressed UI matches the exact embedded BIN payload and 24-coin catalog.
+Initial compact receipt: preFree 32560 B, postFree 30888 B, roots 2,
+postNeed 26964 B, admitted. Observed heap delta 1672 B versus RC7 4600 B
+(reduction 2928 B), post margin +3924 B. Power HTTP 200 with 914 B,
+2426 ms total, 2332 ms handshake; schedule state still 0 at first check.
+Evidence SHA256: 42158a990f7cf608acce82437225e6283dbf3a9e39aa6e70b86d2aea3b3985ff.
+RC10 paired 20-minute service observation submitted, followed by offline
+comparison. Physical display, full schedule state, selected new coin
+requests, recovery, and 24h soak remain open. No claim of release-ready.
