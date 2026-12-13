@@ -13,3 +13,21 @@ Initial audit: 5/15 completed, all passed. Pro Main/Shelly/NoPower and NM-TV
 Main/Shelly. No production publication or physical tests. Checksum receipts
 are local provenance, not authenticated signatures. Actual runtime stability,
 OTA transaction admission, activation and recovery remain unqualified.
+
+## Factory layout audit and archival
+
+The independent auditor now checks the exact five partition entries,
+partition-table MD5 and erased padding, bootloader offset, chip and
+configured flash size, and exact embedded bootloader/table/app bytes.
+It does not independently authenticate the boot_app0 region, establish
+stock board identity, or qualify hardware flashing. All six classic ESP32
+standard variants passed these checks at source 4b7f43d.
+
+Four superseded checkpoints (c2-stage3-3be0460, c2-054-2a5ae84,
+pro-054-2a5ae84, nmtv-054-2a5ae84) were archived as tar.gz plus archive
+SHA256 sidecars in the artifacts directory. Every member was verified
+against its original SHA256SUMS before removing uncompressed duplicates.
+To restore, verify the sidecar, extract to a new empty directory, and
+run sha256sum -c SHA256SUMS there. Active matrix and identity/Touch evidence
+were retained unchanged. The redundant matrix-source worktree was removed;
+its branch and commits remain. Disk admission threshold was not reduced.

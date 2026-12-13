@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from universal_inventory import inventory, matrix
+from verify_factory_layout import check_directory
 
 BASE_FILES = {
     "firmware.bin", "firmware.elf", "firmware.map", "BUILD.log",
@@ -102,6 +103,8 @@ def audit(root, source, log):
         usage = memory_usage((folder / "BUILD.log").read_text())
         details[variant] = {"memory": usage,
                             "machine": audit_elf(folder / "firmware.elf", board)}
+        if board != "esp8266":
+            details[variant]["factory"] = check_directory(folder, board, variant)
         artifacts.append((variant, folder))
     report = inventory(source, artifacts)
     for variant, extra in details.items():
