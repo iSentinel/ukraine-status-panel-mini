@@ -717,3 +717,16 @@ Four soak samples over 901 s remained clean for the five HTTP services,
 with no observed TLS skips, weather shortfalls or uptime discontinuity.
 Historical heap low 6856 B, block low 3504 B, continuation stack 768 B.
 No new firmware build or OTA during the active dev13 observation.
+
+## Stage 12 — dev13 resource trend review
+
+At 20:39 EET the panel reported all five HTTP services successful and
+Shelly reported 211.7 V with no error. Six soak observations covered
+1500 seconds, with no weather errors, TLS skips, gaps or uptime resets.
+Historical heap and contiguous-block lows stabilized at 6856 and 3504 B
+after the 901 s sample. Sampled continuation-stack headroom decreased
+to 624 B; this warrants observation, but is not evidence of overflow.
+Added an offline resource trend reviewer with synthetic tests, separating
+sampled heap minima, boot-local low-water changes and signed TLS margins.
+It never changes or restarts the active observer or marks hardware
+qualified. Full-day evidence and physical checks remain pending.
