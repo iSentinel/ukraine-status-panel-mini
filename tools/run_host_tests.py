@@ -17,6 +17,7 @@ Examples:
 Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).
 """
 import argparse
+import re
 import subprocess
 import sys
 import tempfile
@@ -29,10 +30,15 @@ TESTS = ROOT / "tests"
 
 
 def image_files(folder):
-    """ESP8266 images and our loader of a release folder (not -sdc2)."""
+    """Select only the legacy panel images and our loader by exact filename."""
     if folder is None:
         return []
-    return sorted(str(p) for p in Path(folder).glob("usp-mini-*.bin") if "-sdc2" not in p.name)
+    version = r"(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){2}"
+    panel = re.compile(rf"usp-mini-{version}(?:-shelly|-nopower)?\.bin")
+    loader = re.compile(rf"usp-mini-loader-{version}\.bin")
+    return sorted(str(p) for p in Path(folder).glob("usp-mini-*.bin")
+                  if p.is_file() and not p.is_symlink()
+                  and (panel.fullmatch(p.name) or loader.fullmatch(p.name)))
 
 
 def run_cpp(source, out_dir, arduinojson, images):
