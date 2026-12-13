@@ -229,3 +229,13 @@ No upload, reboot, settings write or release publication was performed.
 Physical recovery readiness is unverified. Next gate: confirm recovery
 and lab operating conditions, qualify one controlled install, review
 actual power admission telemetry, physical UI and 24h uninterrupted soak.
+
+## RC7 bounded Power TLS observation tool
+
+The separately maintained QA branch now contains a read-only short-session
+observer and offline JSONL reviewer. It checks RC7 identity, validates the
+admission receipt, tracks observation gaps and uptime discontinuities, and
+keeps no raw status or credentials. Host fixtures exercise repeated
+receipts, HTTP 200 without a reported schedule, restart/gap handling and
+malformed/private fields. The pinned RC7 build remains unchanged.
+Hardware deployment and recovery readiness are still separate gates.

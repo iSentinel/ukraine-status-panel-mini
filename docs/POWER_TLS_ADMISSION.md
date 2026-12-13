@@ -50,3 +50,25 @@ A single receipt can be stale or repeated. No per-attempt sequence number
 exists in RC7, so the tool explicitly leaves attempt_count null. Admission
 does not establish HTTP, parsing, fresh schedule, uptime or soak success.
 Use separate evidence for these criteria.
+
+## Bounded laboratory observation
+
+tools/observe_power_rc7.py captures a short, read-only JSONL session at
+60-second intervals (1–30 minutes), or reviews that sanitized log.
+Use only on a trusted LAN after the RC7 installation and initial identity
+checks have been separately qualified. Example:
+
+    python3 tools/observe_power_rc7.py --variant esp8266 \
+      --host panel.local --duration 600 --output rc7-power.jsonl
+
+    python3 tools/observe_power_rc7.py --variant esp8266 \
+      --review rc7-power.jsonl
+
+The observer stops on the first failed status read or identity mismatch.
+It does not follow redirects, send configuration requests or retry failed
+requests. A new output file is required. A report counts observations,
+not unique requests; the current firmware has no attempt sequence ID.
+Reported schedule state with HTTP 200 and no reported error is counted
+separately from resource admission. This is a short diagnostic session,
+not a 24-hour soak or complete physical qualification. Never interpret
+the schedule as independently verified live mains power.
