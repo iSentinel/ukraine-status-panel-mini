@@ -803,3 +803,19 @@ compatibility remains an explicit blocker. ESP32 keeps its old path.
 No change to current dev13, its observer or settings. Build and
 inspect the exact candidate before any hardware decision; do not
 infer total stack savings from one smaller frame.
+
+### Experimental dev14 build result
+
+ESP8266 Shelly candidate 0dfa4be built successfully, 863696 B (+224 B)
+with unchanged static RAM 41660 B. Verified exact BIN identity, CRC
+and embedded UI. SHA256:
+f9d9ebc39f9e0b8c92f589833e8dedf938ab246c20b53e42f3d5b13ac18dec2c.
+Direct caller frame fell from 560 to 336 B, but the nested parser
+reserves another 352 B. The two simultaneously active frames total
+688 B (+128 B), before deeper calls. This is not a measured peak
+stack reduction and fails the intended static optimization gate.
+Retain as an isolated body-bound experiment, not an OTA candidate.
+Next compare a non-split bounded parser with the same toolchain;
+require no growth in the relevant cumulative frame estimate, then
+check runtime heap, stack and response compatibility on hardware.
+The dev13 soak remains uninterrupted; no OTA or settings changes.
