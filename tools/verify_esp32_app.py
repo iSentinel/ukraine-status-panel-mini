@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 from verify_sdc2_image import check_segments, require
+from board_image_identity import parse_identity
 
 BOARDS = {
     "sdc2": (12, 0x180000),
@@ -18,7 +19,7 @@ APP_DESC_MAGIC = 0xABCD5432
 MIN_RESERVE = 8192
 
 
-def verify(raw, board, expected_sha=None):
+def verify(raw, board, expected_sha=None, require_identity=False, variant=None):
     """Require an app descriptor, correct chip, checksum, SHA and slot reserve."""
     require(board in BOARDS, "unknown board profile")
     chip, slot = BOARDS[board]
@@ -33,9 +34,10 @@ def verify(raw, board, expected_sha=None):
     require(hashlib.sha256(raw[:end]).digest() == raw[end:], "inner SHA mismatch")
     digest = hashlib.sha256(raw).hexdigest()
     require(expected_sha is None or expected_sha.lower() == digest, "file SHA mismatch")
+    identity = parse_identity(raw, board, variant) if require_identity or variant else None
     return {"status": "PASS", "requested_board": board, "chip_id": chip,
             "bytes": len(raw), "slot_bytes": slot, "free_bytes": slot - len(raw),
-            "sha256": digest, "board_identity_verified": False,
+            "sha256": digest, "board_identity_verified": identity is not None, "identity": identity,
             "install_authorized": False}
 
 
@@ -44,10 +46,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", choices=BOARDS, required=True)
     parser.add_argument("--sha256")
+    parser.add_argument("--require-identity", action="store_true")
+    parser.add_argument("--variant", help="require exact embedded build variant")
     parser.add_argument("image", type=Path)
     args = parser.parse_args()
     try:
-        report = verify(args.image.read_bytes(), args.board, args.sha256)
+        report = verify(args.image.read_bytes(), args.board, args.sha256,
+                        args.require_identity, args.variant)
     except (OSError, ValueError, struct.error) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(report, indent=2))

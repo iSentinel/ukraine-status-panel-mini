@@ -18,6 +18,7 @@
 #include <LittleFS.h>
 #include "webui.h"
 #include "StatusJson.h"
+#include "BoardImageIdentity.h"
 #include "MiniClient.h"
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
@@ -337,7 +338,11 @@ static void handleStatus() {
   smalltv::StatusData d;
   d.fw = FW_NAME;
   d.version = FW_VERSION_FULL;
-  d.variant = FW_VARIANT;   // which release image this is
+#if defined(ARDUINO_ARCH_ESP32)
+  d.variant = uspmini::imageIdentityVariant();  // embedded app identity
+#else
+  d.variant = FW_VARIANT;
+#endif
   d.repo = REPO_URL;
   d.mode = (netMode() == NET_AP) ? "ap" : "sta";
   d.connected = netConnected();
