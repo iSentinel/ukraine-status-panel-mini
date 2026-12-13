@@ -75,7 +75,7 @@ struct ClockSettings {
   bool currencyFromJson(JsonVariantConst v);
   uint8_t miniForecastDays;
   char miniPowerOperator[41],miniPowerGroup[13];
-  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)
+  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   bool miniPowerShowProgress; // large cells: keep the progress bar in the card
   bool miniPowerShowNote;     // large cells: keep the note "plan, not live"

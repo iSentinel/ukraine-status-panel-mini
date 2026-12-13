@@ -952,6 +952,139 @@ void powerBand(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
     d->fillRect(x>229?229:x-1,bar-2,3,kPowerBandH+4,C_WHITE);
   }
 }
+#if USP_MINI_POWER
+// Two pairs of aligned 12-hour rows. Reserve y=183..198 for the live comparison.
+constexpr int compareX=48,compareWidth=184;
+void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int minute,
+                 int half,uint16_t bg,bool host){
+  using namespace uspmini;
+  auto* d=gfxDev();
+  const int from=half*kPowerHalfDay,y=kPowerBandY+half*kPowerBandStep;
+  const int upper=y+15,lower=y+27;
+  d->fillRect(7,y,226,40,bg);
+  for(int i=0;i<5;++i){
+    char hour[4];
+    snprintf(hour,sizeof(hour),"%02d",12*half+3*i);
+    const int x=compareX+i*compareWidth/4;
+    textAt(hour,i==4?208:i==0?compareX:x-12,y,2,muted(),bg);
+  }
+  powerLabel(lang,MINI_LABEL_LITERAL("ПЛАН"),MINI_LABEL_LITERAL("ПЛАН"),
+             MINI_LABEL_LITERAL("PLAN"),7,upper+1,40,1,muted(),bg);
+  if(host)textAt("IP",15,lower,1,ink(),bg);
+  else powerLabel(lang,MINI_LABEL_LITERAL("ФАКТ"),MINI_LABEL_LITERAL("ФАКТ"),
+             MINI_LABEL_LITERAL("LIVE"),7,lower+1,40,1,ink(),bg);
+  d->fillRect(compareX,upper,compareWidth,10,powerColor(PowerSlot::Unknown));
+  if(plan)paintSlots(*plan,from,kPowerHalfDay,compareX,upper,compareWidth,10);
+  d->fillRect(compareX,lower,compareWidth,10,gfxTint(0x2104));
+  const auto& history=miniClient.meterHistory();
+  for(int t=from;t<from+kPowerHalfDay&&t<=minute;t+=PowerHistory::minutes){
+    const auto sample=history.at(date,t/PowerHistory::minutes);
+    if(sample==MeterSample::Empty)continue;
+    const int x=timelineX(t,from,kPowerHalfDay,compareX,compareWidth);
+    const int end=timelineX(t+PowerHistory::minutes,from,kPowerHalfDay,compareX,compareWidth);
+    if(sample==MeterSample::NoReply)d->fillRect(x,lower+3,end-x,4,powerGold());
+    else d->fillRect(x,lower,end-x,10,powerColor(sample==MeterSample::On?
+                    PowerSlot::NotPlanned:PowerSlot::Off));
+  }
+  if(minute>=from&&minute<from+kPowerHalfDay){
+    const int x=timelineX(minute,from,kPowerHalfDay,compareX,compareWidth);
+    d->fillRect(x,upper-1,1,12,C_WHITE);
+    d->fillRect(x,lower+10,1,2,C_WHITE);
+  }
+}
+
+void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
+                const ClockSettings& settings,uint16_t bg){
+  using namespace uspmini;
+  const int y=kPowerBottomLineY;
+  gfxDev()->fillRect(7,y,226,16,bg);
+  const bool host=settings.miniPowerLayout==uint8_t(PowerLayout::CompareHost);
+  MeterSample fact=MeterSample::Empty;
+  char value[12]="";
+  if(host&&miniClient.svitlobotMode()==SvitlobotMode::Host&&miniClient.hostChecked()&&
+     !miniClient.hostStartError()){
+    fact=hostEstimate(miniClient.hostReply(),miniClient.svitlobotMains(),netConnected());
+    snprintf(value,sizeof(value),"%s",fact==MeterSample::On?"IP ON":"IP OFF");
+  }
+#if USP_MINI_SHELLY
+  if(!host&&miniClient.shellyView()==ShellyView::Reported&&!miniClient.shellyError()[0]){
+    const auto& s=miniClient.shelly();
+    const float volts=s.volts[s.count==3?settings.miniShellyPhase:0];
+    fact=measuredPower(true,volts);
+    snprintf(value,sizeof(value),"%ld V",lroundf(volts));
+  }
+#endif
+  if(fact==MeterSample::Empty||fact==MeterSample::NoReply){
+    powerLabel(lang,MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),
+               MINI_LABEL_LITERAL("NO DATA"),7,y,226,2,muted(),bg);
+    return;
+  }
+  const auto result=comparePower(plannedAt(plan,minute),fact);
+  textAt(value,8,y,2,ink(),bg);
+  if(result==PlanMatch::Different)
+    powerLabel(lang,MINI_LABEL_LITERAL("ПОЗА ПЛАНОМ"),MINI_LABEL_LITERAL("ВНЕ ПЛАНА"),
+               MINI_LABEL_LITERAL("DIFFERS"),80,y,152,2,powerGold(),bg);
+  else if(result==PlanMatch::Same)
+    powerLabel(lang,MINI_LABEL_LITERAL("ЗА ПЛАНОМ"),MINI_LABEL_LITERAL("ПО ПЛАНУ"),
+               MINI_LABEL_LITERAL("AS PLANNED"),80,y,152,2,ink(),bg);
+  else
+    powerLabel(lang,MINI_LABEL_LITERAL("ПЛАН НЕЯСНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕЯСЕН"),
+               MINI_LABEL_LITERAL("UNCERTAIN"),80,y,152,2,muted(),bg);
+}
+#endif
+
+// No credentials, host address or raw response text are drawn here.
+void drawSvitlobot(Language lang,uint16_t bg){
+  using namespace uspmini;
+  const auto mode=miniClient.svitlobotMode();
+  const auto sent=miniClient.svitlobotLast();
+  const auto mains=miniClient.svitlobotMains();
+  const int http=miniClient.svitlobotStatus();
+  auto* d=gfxDev();
+  d->fillRect(7,28,226,171,bg);
+  d->fillRoundRect(8,30,224,73,8,tile());
+  d->fillRoundRect(8,109,224,87,8,tile());
+  const char* source=mode==SvitlobotMode::Host?"IP PING":
+      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"OFF";
+  textAt(source,120-6*int(strlen(source)),39,2,muted(),tile());
+#define SV_LINE(y,uk,ru,en,c) powerLabel(lang,MINI_LABEL_LITERAL(uk),MINI_LABEL_LITERAL(ru),MINI_LABEL_LITERAL(en),10,y,220,2,c,tile())
+  if(mode==SvitlobotMode::Off)
+    SV_LINE(72,"ВИМКНЕНО","ВЫКЛЮЧЕНО","DISABLED",muted());
+  else if(!netConnected())
+    SV_LINE(72,"НЕМАЄ WI FI","НЕТ WI FI","NO WI FI",powerGold());
+  else if(mode==SvitlobotMode::Host&&miniClient.hostStartError())
+    SV_LINE(72,"ПОМИЛКА PING","ОШИБКА PING","PING ERROR",powerGold());
+  else if(mode==SvitlobotMode::Host&&miniClient.hostChecked()&&!miniClient.hostReply())
+    SV_LINE(72,"БЕЗ ВІДПОВІДІ","НЕТ ОТВЕТА","NO REPLY",powerGold());
+#if USP_MINI_SHELLY
+  else if(mode==SvitlobotMode::Shelly&&miniClient.shellyError()[0])
+    SV_LINE(72,"НЕМАЄ ДАНИХ","НЕТ ДАННЫХ","NO DATA",powerGold());
+#endif
+  else if(mains==Mains::On)
+    SV_LINE(72,"У МЕРЕЖІ","НА СВЯЗИ","ONLINE",ink());
+  else if(mains==Mains::Off)
+    SV_LINE(72,"БЕЗ ЖИВЛЕННЯ","НЕТ ПИТАНИЯ","POWER OFF",powerGold());
+  else SV_LINE(72,"ОЧІКУВАННЯ","ОЖИДАНИЕ","WAITING",muted());
+  if(sent==SvitlobotSend::None){
+    SV_LINE(143,"ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET",muted());
+    return;
+  }
+  char line[24];
+  const unsigned age=uint32_t(millis()-miniClient.lastSendAt())/60000u;
+  snprintf(line,sizeof(line),"%s  %um",sent==SvitlobotSend::PingOff?"PING OFF":"PING",age);
+  textAt(line,120-6*int(strlen(line)),117,2,ink(),tile());
+  if(http>0)snprintf(line,sizeof(line),"HTTP %d",http);
+  else snprintf(line,sizeof(line),"ERR %d",http);
+  textAt(line,120-6*int(strlen(line)),144,2,muted(),tile());
+  if(http==200)SV_LINE(171,"ПРИЙНЯТО","ПРИНЯТО","ACCEPTED",accent());
+  else if(http==429)SV_LINE(171,"ЛІМІТ ЗАПИТІВ","ЛИМИТ ЗАПРОСОВ","RATE LIMITED",powerGold());
+  else if(http==400||http==401||http==403||http==404)
+    SV_LINE(171,"ПЕРЕВІРТЕ КЛЮЧ","ПРОВЕРЬТЕ КЛЮЧ","CHECK KEY",powerGold());
+  else if(http<=0)SV_LINE(171,"НЕДОСТУПНО","НЕТ СВЯЗИ","UNREACHABLE",powerGold());
+  else SV_LINE(171,"ПОМИЛКА HTTP","ОШИБКА HTTP","HTTP ERROR",powerGold());
+#undef SV_LINE
+}
+
 // The note "this is a plan, not a measurement" in the bottom line.
 void powerPlanNote(Language lang,uint16_t bg){
   powerLabel(lang,MINI_LABEL_LITERAL("ПЛАН, НЕ ФАКТ"),MINI_LABEL_LITERAL("ПЛАН, НЕ ФАКТ"),
@@ -1492,11 +1625,15 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
-  // The Shelly is read for the voltage screen and for SvitloBot in Shelly
-  // mode (only with a saved channel key: without it nothing is reported).
+  // Reuse the same poll for Voltage, the comparison view and SvitloBot.
   const bool svitloShelly=settings.clock.miniSvitlobotMode==uint8_t(uspmini::SvitlobotMode::Shelly)&&
       uspmini::validSvitlobotKey(settings.clock.miniSvitlobotKey);
-  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly,settings.clock.miniShellyHost,
+#if USP_MINI_POWER
+  miniClient.compareHost(settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::CompareHost));
+#endif
+  const bool compare=(screens&uspmini::kPowerPageMask)&&
+      settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::Compare);
+  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
                           settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
@@ -1678,6 +1815,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
+  else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
   // Last: the page titles start at y=2, inside the edge band.
@@ -1708,9 +1846,27 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   if(update.minute||update.timeline)powerCountdown(v.lang,v.power,v.powerState,v.powerEpoch,g);
   // The clock goes after the card body, which shares its background.
   if(update.minute||update.colon)powerClock(v.now,v.valid,update.minute,update.colon,g);
+  const auto layout=uspmini::PowerLayout(v.clock->miniPowerLayout);
+#if USP_MINI_POWER
+  const bool host=layout==uspmini::PowerLayout::CompareHost;
+  if(layout==uspmini::PowerLayout::Compare||host){
+    const bool changed=host?miniClient.statusRevision()!=lastStatusRevision_:
+        v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_;
+    if(!update.timeline&&!update.minute&&!changed&&v.dots==lastDots_)return;
+    const uint16_t chart=powerChartBg(v.bg);
+    const int now=uspmini::kyivPowerMinute(v.powerEpoch);
+    const auto date=now>=0?uspmini::dateId(uspmini::kyivDay(v.powerEpoch)):0;
+    const auto* plan=powerDayKnown(v.power,v.powerState,v.powerEpoch,false)?&v.power->today:nullptr;
+    for(int half=0;half<2;++half){
+      if(update.minute||update.timeline||now/kPowerHalfDay==half)
+        compareBand(v.lang,plan,date,now,half,chart,host);
+    }
+    compareNow(v.lang,plan,now,*v.clock,chart);
+    return;
+  }
+#endif
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
-  const auto layout=uspmini::PowerLayout(v.clock->miniPowerLayout);
   if(layout==uspmini::PowerLayout::List){
     powerList(v.lang,v.power,v.powerState,v.powerEpoch,chart);
     return;
@@ -1754,6 +1910,7 @@ void MiniMode::remember(const View& v) {
   lastBg_=v.bg; lastFrame_=v.frame;
   lastWeather_=v.weather; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
+  lastStatusRevision_=miniClient.statusRevision();
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;
   lastCurrencyRevision_=v.currencyRevision;
   lastCoinList_=c.miniCoinList;
@@ -1769,6 +1926,11 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
+  else if(v.page==Page::Svitlobot){
+    if(repaint||miniClient.statusRevision()!=lastStatusRevision_||
+       v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_||
+       v.second/60!=lastSecond_/60||v.dots!=lastDots_)drawSvitlobot(v.lang,v.bg);
+  }
   // The weather page has no clock (owner's choice): its top row shows
   // sunrise and sunset instead.
   else if(v.page!=Page::Weather&&(repaint||v.second!=lastSecond_))

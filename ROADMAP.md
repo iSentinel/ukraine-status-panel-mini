@@ -552,3 +552,27 @@ bundle. Matched their SHA-256 values to ZIP apps and verified rejection
 of all incomplete forms. Final host run 53/53. Physical screen, rates
 selection and persistence, independent alert checks, meter, recovery,
 other boards and full soak review remain open. Stage 13 stays pending.
+
+## Parallel development — 0.6.0-dev11, 2026-12-13
+
+Branch dev/power-plan-fact, separate from the RC10 service observation.
+Added two optional Power layouts for the selected Shelly phase and a
+SvitloBot IP estimate. One two-bit measurement per five-minute interval,
+80 bytes of RAM for the current Kyiv day. The IP view reuses the existing
+node, ping schedule, failure count and delay. A failed Shelly read is
+never plotted as measured zero voltage. The schedule remains independent.
+The new SvitloBot status page uses bit 256. Alert bit 128 is unchanged.
+It shows the local source separately from the latest send and HTTP errors.
+See [setup and limitations](docs/POWER_COMPARISON.md).
+
+Offline host tests 54/54. Chromium RU 390, UK 1280 and EN 320 passed on
+the decompressed embedded page. Tested saving screen choices separately
+from rate settings and host configuration validation. ESP8266 apps passed
+image verification and target checks for Shelly (858128 B), NoShelly
+(849952 B) and NoPower (846160 B). The standard Shelly build uses
+41592 B static RAM, up 188 B from RC10. Runtime heap still needs testing.
+
+No deployment, live service changes or release publication. RC10 stays
+on the running cube. Next check the remaining four board families,
+physical display and source recovery, plus an isolated SvitloBot response
+test. Keep the scheduled RC10 soak separate from dev11 evidence.

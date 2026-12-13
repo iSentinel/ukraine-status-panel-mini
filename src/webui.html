@@ -152,6 +152,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <div class="chk"><input id="scrWeather" type="checkbox" checked><label for="scrWeather">Weather / Погода / Погода</label></div>
     <div class="chk" id="scrPowerBox"><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2"><label for="scrPower">Power / Електрика / Электричество</label></div>
     <div class="chk" id="scrVoltageBox"><input id="scrVoltage" type="checkbox"><label for="scrVoltage">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></div>
+    <div class="chk"><input id="scrSvitlobot" type="checkbox"><label for="scrSvitlobot">SvitloBot status / Стан Світлобота / Статус Світлобота</label></div>
     <button class="btn sec" type="button" onclick="$('navRates').click();$('navRates').focus()">Currency and crypto rates / Курси валют і криптовалют / Курсы валют и криптовалют</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
@@ -303,7 +304,9 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
-   <select id="miniPowerLayout"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option></select>
+   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
+   <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
+   <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
    <div class="chk"><input id="miniPowerLargeCells" type="checkbox"><label for="miniPowerLargeCells">Large hour cells / Великі клітинки годин / Крупные ячейки часов</label></div>
    <small class="hint">Grid of 24 hours only. The cells get taller; tomorrow's band is shown only when tomorrow's plan is known. The two boxes below choose what stays: without the note the title says "Plan". / Лише для сітки з 24 годин. Клітинки вищі; смуга завтрашнього дня є лише тоді, коли план на завтра відомий. Дві галочки нижче вибирають, що залишити: без напису в заголовку «План». / Только для сетки из 24 часов. Ячейки выше; полоса завтрашнего дня есть только тогда, когда план на завтра известен. Две галочки ниже выбирают, что оставить: без надписи в заголовке «План».</small>
    <div class="chk"><input id="miniPowerShowProgress" type="checkbox"><label for="miniPowerShowProgress">With large cells: progress bar / З великими клітинками: смуга прогресу / С крупными ячейками: полоса прогресса</label></div>
@@ -862,10 +865,10 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
- sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -928,7 +931,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -957,12 +960,21 @@ function featureShown(ids,built){
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority')}
+function planFactShown(){
+ $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
+ $('planFactHint').hidden=$('planFactOption').hidden||gv('miniPowerLayout')!=='3';
+}
 function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=gv('miniShellyType')==='0'?'':'none'}
 // The "miniShelly" object sent to the panel. Throws for an address the
 // panel would refuse (only a plain IPv4 address such as 192.168.1.50).
 function shellySettings(){
  var host=gv('miniShellyHost').trim();
  fieldClear('miniShellyStatus');
+ if(gv('miniPowerLayout')==='3'&&!host){
+  var required='Plan vs actual requires a Shelly IP / Для порівняння вкажіть IP Shelly / Для сравнения укажите IP Shelly';
+  fieldError('miniShellyStatus',required);
+  throw Error(required);
+ }
  var ok=!host||ipv4(host);
  if(!ok){
   var msg='Invalid Shelly IP address / Невірна IP-адреса Shelly / Неверный IP-адрес Shelly';
@@ -1075,7 +1087,8 @@ function svitlobotSettings(){
  var mode=Number(gv('miniSvitlobotMode'))||0,key=gv('miniSvitlobotKey').trim(),host=gv('miniSvitlobotHost').trim();
  fieldClear('miniSvitlobotStatus');
  var msg='';
- if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
+ if(gv('miniPowerLayout')==='4'&&mode!==3)msg='Choose IP monitoring in SvitloBot / Увімкніть перевірку IP у Світлоботі / Включите проверку IP в Світлоботе';
+ else if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
  else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
  else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
  else if(host&&!ipv4(host)||mode===3&&!host)msg='Enter the device IP address, such as 192.168.1.20 / Введіть IP-адресу пристрою, наприклад 192.168.1.20 / Введите IP-адрес устройства, например 192.168.1.20';
@@ -1128,7 +1141,7 @@ try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.messag
  return j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~27)|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  }).then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
  .catch(function(e){toast('Save failed: '+e.message,true)})
@@ -1226,6 +1239,9 @@ function showStatus(s){
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
+ featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
+ featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
+ planFactShown();
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
   kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+

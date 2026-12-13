@@ -36,6 +36,10 @@ Page step(Rotation& r, uint32_t now, Alert alert, bool priority, bool inRotation
 // The bits and helpers of the alert screen.
 int testBits() {
   int failed = 0;
+  failed += check("SvitloBot is opt-in",!(kDefaultScreens&kSvitlobotPageMask));
+  failed += check("SvitloBot after rates",screenAt(kCryptoPageMask|kSvitlobotPageMask,1)==Page::Svitlobot);
+  failed += check("SvitloBot never claims the alert bit",visibleScreens(256|128)==256);
+  failed += check("SvitloBot and rotating alert",screenAt(256|128,1)==Page::Alert);
   failed += check("alert screen has its own bit (128)", pageBit(Page::Alert) == kAlertPageMask);
   failed += check("alert bit is not a saved screen", visibleScreens(kScreens | kAlertPageMask) == kScreens);
   failed += check("alert bit alone still shows the clock",

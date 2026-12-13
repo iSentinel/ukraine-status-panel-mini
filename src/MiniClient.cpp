@@ -750,7 +750,10 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   strlcpy(shellyHost_,host,sizeof(shellyHost_));
   shellyType_=t;shellyPhase_=phase;
   shelly_=ShellyStatus{};
-  mains_.reset();   // the new meter has to be seen first
+#if USP_MINI_POWER
+  if(!compareHost_)meterHistory_.clear();
+#endif
+  if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
   shellyFails_=0;shellyDelay_=0;shellyAt_=millis();
   shellyError_=host[0]?"not checked":"disabled";
   ++shellyRevision_;
@@ -770,12 +773,19 @@ void MiniClient::serviceShelly() {
   bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
   if(!ok)shellyError_="Shelly address";
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
+  const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
+#if USP_MINI_POWER
+  if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
+#endif
   if(ok){
     reading.goodAt=millis();
     shelly_=reading;
     shellyFails_=0;
     ++shellyRevision_;
-  } else if(shellyFails_<255)++shellyFails_;
+  } else {
+    if(shellyFails_<255)++shellyFails_;
+    ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
+  }
   // No network gap after a Shelly request: it is short and in the home
   // network, so the alert, weather and power requests are not held back.
   shellyAt_=millis();
@@ -786,7 +796,6 @@ void MiniClient::serviceShelly() {
   if(svitloMode_!=SvitlobotMode::Shelly)return;
   // SvitloBot watches the mains through the Shelly: a reading of the chosen
   // phase below kMainsMinVolts counts as "no mains", like no answer.
-  const float volts=reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0];
   mains_.note(ok&&volts>=kMainsMinVolts,shellyAt_);
   // Keep asking at the normal pace until "no power" is decided (it must not
   // wait 5 minutes), then once a minute until the power is back.
@@ -1098,6 +1107,11 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
     ++hostGen_;   // a ping still running is for the old device
   }
   strlcpy(svitloHost_,host,sizeof(svitloHost_));
+#if USP_MINI_POWER
+  if(compareHost_)meterHistory_.clear();
+#endif
+  hostChecked_=hostReply_=hostStartError_=false;
+  ++statusRevision_;
   hostDelay_=0;hostAt_=millis();   // the first ping check goes at once
   svitloMode_=m;svitloOffMs_=offMs;
   svitlo_.reset(sameKey);
@@ -1127,7 +1141,17 @@ void MiniClient::serviceHostWatch(uint32_t now) {
   if(svitloMode_!=SvitlobotMode::Host||result==PingResult::Running)return;
   if(result!=PingResult::Idle&&hostPingGen_!=hostGen_)return;   // for an older device
   if(result!=PingResult::Idle) {
-    mains_.note(result==PingResult::Reply,now);
+    hostChecked_=true;
+    hostReply_=result==PingResult::Reply;
+    hostStartError_=false;
+    ++statusRevision_;
+    mains_.note(hostReply_,now);
+#if USP_MINI_POWER
+    if(compareHost_&&clockTrusted()){
+      const auto state=mains_.state(now,svitloOffMs_);
+      meterHistory_.record(time(nullptr),hostEstimate(hostReply_,state,netConnected()));
+    }
+#endif
     hostAt_=now;
     hostDelay_=mains_.state(now,svitloOffMs_)==Mains::Off?kHostOffPollMs:kHostPollMs;
     return;
@@ -1136,7 +1160,8 @@ void MiniClient::serviceHostWatch(uint32_t now) {
   hostAt_=now;
   hostDelay_=kHostPollMs;   // if the ping cannot start, try again later
   hostPingGen_=hostGen_;
-  hostPingStart(svitloHost_);
+  hostStartError_=!hostPingStart(svitloHost_);
+  if(hostStartError_)++statusRevision_;
 }
 
 /**
@@ -1178,6 +1203,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   if(!ok){svitloStatus_=0;svitloError_="SvitloBot address";}
   else ok=fetchSvitlobot(url,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
+  ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
 }

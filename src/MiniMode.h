@@ -67,7 +67,7 @@ class MiniMode {
                                 // "large cells" and tomorrow's band
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
-  uint32_t lastShellyRevision_=0;
+  uint32_t lastShellyRevision_=0, lastStatusRevision_=0;
   uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
   bool alertEnded_=false;       // a Kyiv alert ended since start-up
   uint32_t alertEndedAt_=0;     // millis() when it ended

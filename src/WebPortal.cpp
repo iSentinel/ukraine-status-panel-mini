@@ -555,7 +555,7 @@ static bool validMiniPlace(const JsonDocument& doc) {
       return false;
     }
   }
-  // Look of the Power screen: 0 bands, 1 list, 2 hour grid (MiniPowerLayout.h).
+  // Look of the Power screen: 0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host.
   if(!clock["miniPowerLayout"].isUnbound()) {
     const auto layout=clock["miniPowerLayout"];
     if(!layout.is<int>() || !uspmini::validPowerLayout(layout.as<int>())) {
