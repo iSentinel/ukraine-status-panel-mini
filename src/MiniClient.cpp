@@ -931,12 +931,14 @@ void MiniClient::serviceUpdate() {
 void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
-// The three USD prices are one atomic snapshot. The existing HTTPS path
+// Up to three selected USD prices form one atomic snapshot. The existing HTTPS path
 // limits the body to 2048 bytes. Only a complete, timely snapshot is published.
-void MiniClient::setCrypto(bool enabled) {
-  if (cryptoEnabled_ == enabled) return;
-  cryptoEnabled_ = enabled;
-  if (!enabled) tickerSession.clear();
+void MiniClient::setCrypto(bool enabled,uint32_t mask) {
+  if(!validCoinMask(mask))mask=kAllCoins;
+  if(cryptoEnabled_==enabled&&cryptoMask_==mask)return;
+  cryptoEnabled_=enabled;cryptoMask_=mask;
+  tickerSession.clear();
+  cryptoDelay_=0;
   cryptoAge_ = RatesAge::Expired;
   cryptoError_ = enabled ? "not checked" : "disabled";
   cryptoDiag_ = FetchDiag{};
@@ -948,14 +950,16 @@ bool MiniClient::cryptoDue(uint32_t now) const {
 }
 
 void MiniClient::serviceCrypto() {
-  CryptoRates fresh;
+  CryptoRates fresh;fresh.mask=cryptoMask_;
+  char url[kTickerUrlCapacity];
+  if(!tickerUrl(cryptoMask_,url))return;
   size_t size = 0;
   int status = 0;
   bool tooLarge = false;
   cryptoDiag_ = FetchDiag{};
   cryptoDiag_.rx = cryptoRx_;
   const uint32_t started = millis();
-  const bool ok = fetchBody(kTickerUrl, kAlertRoots, cryptoRx_, nullptr, size,
+  const bool ok = fetchBody(url, kAlertRoots, cryptoRx_, nullptr, size,
                             cryptoError_, status, tooLarge, cryptoDiag_, tickerSession,
                             nullptr, 31, true, nullptr, nullptr, kTickerMaxAgeSec,
                             nullptr, &fresh);

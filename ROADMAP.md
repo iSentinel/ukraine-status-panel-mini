@@ -284,3 +284,17 @@ are unchanged. Resource gates, deadlines, alert priority and validation
 remain unchanged. The status receipt now records the profile and the
 host reviewer supports RC7 and RC8 explicitly. Target builds and live
 measurement are required before claiming a power schedule fix.
+
+## RC9 expanded crypto catalog, 2026-12-13
+
+RC8 passed both target builds and independent artifact audit; ESP8266
+static RAM is unchanged versus RC7. Its compact TLS behavior remains
+unverified on hardware. Keep the RC8 candidate intact for isolated testing.
+
+RC9 adds a curated 24-coin Kraken catalog, symbol search and up to three
+selected quotes. Request only selected pairs and retain the 2048-byte body
+cap. Use a persistent 32-bit selection and three price slots, with up to
+eight decimals below 1 USD. The previous BTC/ETH/SOL settings retain their
+meaning. Regenerated gzip Web UI passed Chromium selection tests at 320,
+390 and 1280 pixels. Target builds and physical display/network tests are
+still required; see docs/CRYPTO_CATALOG.md.

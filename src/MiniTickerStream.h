@@ -48,20 +48,20 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
 
   bool key() { return text(token_, sizeof(token_)) && take(':'); }
 
-  bool trade(uint32_t& cents) {
-    if (!take('[') || !text(token_, sizeof(token_)) || !parseUsd(token_, cents))
+  bool trade(uint32_t& units,uint8_t& decimals) {
+    if (!take('[') || !text(token_, sizeof(token_)) || !parseCoinUsd(token_, units, decimals))
       return false;
     while (take(',')) if (!skipValue()) return false;
     return take(']');
   }
 
-  bool pair(uint32_t& cents) {
+  bool pair(uint32_t& units,uint8_t& decimals) {
     if (!take('{')) return false;
     bool found = false;
     do {
       if (!key()) return false;
       if (!strcmp(token_, "c")) {
-        if (found || !trade(cents)) return false;
+        if (found || !trade(units,decimals)) return false;
         found = true;
       } else if (!skipValue()) return false;
     } while (take(','));
@@ -70,19 +70,23 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
 
   bool prices(CryptoRates& rates) {
     if (!take('{')) return false;
-    uint8_t seen = 0;
+    uint32_t seen = 0;
     do {
       if (!key()) return false;
       uint8_t i = 0;
-      while (i < kCoinCount && strcmp(token_, kTickerKeys[i])) ++i;
+      while(i<kCoinCount){
+        if((rates.mask&(1UL<<i))&&!strcmp(token_,coinAt(i).key))break;
+        ++i;
+      }
       if (i == kCoinCount) {
         if (!skipValue()) return false;
       } else {
-        if ((seen & (1u << i)) || !pair(rates.cents[i])) return false;
-        seen |= 1u << i;
+        const int slot=coinSlot(rates.mask,i);
+        if(slot<0||(seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
+        seen|=1UL<<i;
       }
     } while (take(','));
-    return seen == kAllCoins && take('}');
+    return seen == rates.mask && take('}');
   }
 
  public:
@@ -90,7 +94,8 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
 
   bool parse(CryptoRates& output) {
     if (!take('{')) return false;
-    CryptoRates candidate;
+    if(!validCoinMask(output.mask))return false;
+    CryptoRates candidate;candidate.mask=output.mask;
     bool errorSeen = false, resultSeen = false;
     do {
       if (!key()) return false;

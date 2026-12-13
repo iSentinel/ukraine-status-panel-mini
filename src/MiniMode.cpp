@@ -1390,7 +1390,7 @@ void cryptoTitle(Language lang,uint16_t bg) {
   smoothCentered(kSmoothSmall,"Kraken · USD",kRateSourceTop,muted(),bg);
 }
 
-void drawCrypto(Language lang,uint8_t mask,int secondOfDay,uint16_t bg) {
+void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   using namespace uspmini;
   const CryptoRates* rates=miniClient.crypto();
   const auto age=miniClient.cryptoAge();
@@ -1398,10 +1398,12 @@ void drawCrypto(Language lang,uint8_t mask,int secondOfDay,uint16_t bg) {
   gfxDev()->fillRect(kScreenEdge,kRateHeadTop,240-2*kScreenEdge,kRateAgeTop-kRateHeadTop,bg);
   int top=kRateRowTop;
   for(uint8_t i=0;i<kCoinCount;++i) {
-    if(!(mask&(1u<<i)))continue;
+    const int slot=coinSlot(mask,i);
+    if(slot<0)continue;
     char price[12]="-";
-    if(rates)formatUsd(rates->cents[i],price);
-    smoothText(kSmoothText,kCoinCodes[i],kRateCodeX,top+5,accent(),bg);
+    if(rates&&rates->mask==mask)formatCoinUsd(*rates,slot,price);
+    const auto coin=coinAt(i);
+    smoothText(kSmoothText,coin.code,kRateCodeX,top+5,accent(),bg);
     const auto& font=smoothWidth(kSmoothCity,price)>kRateSellRight-kRateValueLeft?
         kSmoothText:kSmoothCity;
     textRightAt(font,price,kRateSellRight,top,color,bg);
@@ -1486,7 +1488,7 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
-  miniClient.setCrypto(screens&uspmini::kCryptoPageMask);
+  miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // The Shelly is read for the voltage screen and for SvitloBot in Shelly
   // mode (only with a saved channel key: without it nothing is reported).

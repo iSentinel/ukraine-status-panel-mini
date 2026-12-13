@@ -21,6 +21,9 @@ nav button.active{background:var(--card);color:var(--fg)}
 main{padding:16px;max-width:680px;margin:0 auto}
 [hidden]{display:none!important}
 .rateChoices{display:flex;gap:6px;margin:0 0 14px}
+#ratesSettings .coinGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#ratesSettings .coinGrid label{margin:0;min-height:40px}
+#ratesSettings .coinGrid label:has(:disabled){opacity:.48;cursor:default}
 .rateChoices label{flex:1;min-width:0;border:1px solid var(--bd);border-radius:9px;min-height:42px;color:var(--fg);background:var(--card);font:inherit;cursor:pointer}
 #saveRates{width:100%;min-height:44px}
 #ratesSettings .rateChoices label{margin:12px 0 0}
@@ -205,11 +208,36 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <div class="card">
     <h2>Crypto · USD / Криптовалюти · USD / Криптовалюты · USD</h2>
     <div class="chk"><input id="scrCrypto" type="checkbox"><label for="scrCrypto">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
-    <div class="rateChoices">
-     <label><input type="checkbox" id="coinBTC" checked>BTC</label>
-     <label><input type="checkbox" id="coinETH" checked>ETH</label>
-     <label><input type="checkbox" id="coinSOL" checked>SOL</label>
+    <label for="coinSearch">Find coin / Пошук монети / Поиск монеты</label>
+    <input id="coinSearch" type="search" autocomplete="off" oninput="coinChoicesChanged()" placeholder="BTC, ETH, SOL…">
+    <small class="hint">Choose 1–3 of 24 coins / Виберіть 1–3 з 24 монет / Выберите 1–3 из 24 монет</small>
+    <div id="coinChoices" class="rateChoices coinGrid">
+     <label><input type="checkbox" id="coinBTC" data-coin-bit="1" onchange="coinChoicesChanged()" checked>BTC</label>
+     <label><input type="checkbox" id="coinETH" data-coin-bit="2" onchange="coinChoicesChanged()" checked>ETH</label>
+     <label><input type="checkbox" id="coinSOL" data-coin-bit="4" onchange="coinChoicesChanged()" checked>SOL</label>
+     <label><input type="checkbox" id="coinXRP" data-coin-bit="8" onchange="coinChoicesChanged()">XRP</label>
+     <label><input type="checkbox" id="coinADA" data-coin-bit="16" onchange="coinChoicesChanged()">ADA</label>
+     <label><input type="checkbox" id="coinDOGE" data-coin-bit="32" onchange="coinChoicesChanged()">DOGE</label>
+     <label><input type="checkbox" id="coinDOT" data-coin-bit="64" onchange="coinChoicesChanged()">DOT</label>
+     <label><input type="checkbox" id="coinAVAX" data-coin-bit="128" onchange="coinChoicesChanged()">AVAX</label>
+     <label><input type="checkbox" id="coinLINK" data-coin-bit="256" onchange="coinChoicesChanged()">LINK</label>
+     <label><input type="checkbox" id="coinLTC" data-coin-bit="512" onchange="coinChoicesChanged()">LTC</label>
+     <label><input type="checkbox" id="coinBCH" data-coin-bit="1024" onchange="coinChoicesChanged()">BCH</label>
+     <label><input type="checkbox" id="coinUNI" data-coin-bit="2048" onchange="coinChoicesChanged()">UNI</label>
+     <label><input type="checkbox" id="coinATOM" data-coin-bit="4096" onchange="coinChoicesChanged()">ATOM</label>
+     <label><input type="checkbox" id="coinNEAR" data-coin-bit="8192" onchange="coinChoicesChanged()">NEAR</label>
+     <label><input type="checkbox" id="coinAAVE" data-coin-bit="16384" onchange="coinChoicesChanged()">AAVE</label>
+     <label><input type="checkbox" id="coinETC" data-coin-bit="32768" onchange="coinChoicesChanged()">ETC</label>
+     <label><input type="checkbox" id="coinXLM" data-coin-bit="65536" onchange="coinChoicesChanged()">XLM</label>
+     <label><input type="checkbox" id="coinTRX" data-coin-bit="131072" onchange="coinChoicesChanged()">TRX</label>
+     <label><input type="checkbox" id="coinHBAR" data-coin-bit="262144" onchange="coinChoicesChanged()">HBAR</label>
+     <label><input type="checkbox" id="coinSUI" data-coin-bit="524288" onchange="coinChoicesChanged()">SUI</label>
+     <label><input type="checkbox" id="coinTON" data-coin-bit="1048576" onchange="coinChoicesChanged()">TON</label>
+     <label><input type="checkbox" id="coinSHIB" data-coin-bit="2097152" onchange="coinChoicesChanged()">SHIB</label>
+     <label><input type="checkbox" id="coinPEPE" data-coin-bit="4194304" onchange="coinChoicesChanged()">PEPE</label>
+     <label><input type="checkbox" id="coinICP" data-coin-bit="8388608" onchange="coinChoicesChanged()">ICP</label>
     </div>
+    <small class="hint"><span id="coinSelectedCount">3</span>/3</small>
     <small class="hint">Kraken · Every 5 min. Stale after 15 min, hidden after 1 h. / Kraken · Кожні 5 хв. Через 15 хв ціни застарівають, за годину зникають. / Kraken · Каждые 5 мин. Через 15 мин цены устаревают, через час скрываются.</small>
    </div>
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
@@ -836,7 +864,7 @@ function loadConfig(){
  } weatherCityLabels();
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
  var coins=cur.crypto||7;
- sc('coinBTC',coins&1); sc('coinETH',coins&2); sc('coinSOL',coins&4);
+ coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
@@ -946,8 +974,8 @@ function shellySettings(){
 // True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
 function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
 function checkRates(){
- var bad=gc('scrCurrency')&&!gc('curUSD')&&!gc('curEUR')&&!gc('curPLN')?'curUSD':
-         gc('scrCrypto')&&!selectedCoins()?'coinBTC':'';
+ var bad=coinCount()>3?'coinSearch':gc('scrCurrency')&&!gc('curUSD')&&!gc('curEUR')&&!gc('curPLN')?'curUSD':
+         gc('scrCrypto')&&(!selectedCoins()||coinCount()>3)?'coinSearch':'';
  if(!bad)return true;
  $('navRates').click();
  $(bad).focus();
@@ -972,8 +1000,18 @@ function saveRatesOnly(){
  }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
  .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady});
 }
+function coinInputs(){return Array.from(document.querySelectorAll('#coinChoices input[data-coin-bit]'))}
+function coinCount(){return coinInputs().filter(function(el){return el.checked}).length}
+function coinChoicesChanged(){
+ var count=coinCount(),query=gv('coinSearch').trim().toUpperCase();
+ $('coinSelectedCount').textContent=count;
+ coinInputs().forEach(function(el){
+  el.disabled=!el.checked&&count>=3;
+  el.parentElement.hidden=!!query&&!el.checked&&!el.id.slice(4).includes(query);
+ });
+}
 function selectedCoins(){
- return (gc('coinBTC')?1:0)|(gc('coinETH')?2:0)|(gc('coinSOL')?4:0)
+ return coinInputs().reduce(function(mask,el){return mask+(el.checked?Number(el.dataset.coinBit):0)},0)
 }
 // The "miniCurrency" object: source and the chosen currencies (bits 1 USD,
 // 2 EUR, 4 PLN). At least one currency stays chosen (USD when none is).

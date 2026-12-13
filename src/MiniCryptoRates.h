@@ -1,26 +1,24 @@
 #pragma once
 
 #include "MiniCurrency.h"
+#include "MiniCoinCatalog.h"
 
 namespace uspmini {
 
-// Kraken's spot ticker returns the last closed trade in c[0] as decimal text.
-constexpr char kTickerUrl[] =
-    "https://api.kraken.com/0/public/Ticker?pair=XBTUSD,ETHUSD,SOLUSD";
-constexpr const char* kCoinCodes[] = {"BTC", "ETH", "SOL"};
-constexpr const char* kTickerKeys[] = {"XXBTZUSD", "XETHZUSD", "SOLUSD"};
-constexpr uint8_t kCoinCount = 3;
-constexpr uint8_t kAllCoins = (1u << kCoinCount) - 1;
 constexpr uint32_t kTickerPeriodMs = 5UL * 60 * 1000;
 constexpr uint32_t kTickerMaxAgeSec = 60;
 
+// Three selected prices, in catalog order. Two decimal places for >=1 USD,
+// eight below 1 USD. The mask identifies exactly which slots are valid.
 struct CryptoRates {
-  uint32_t cents[kCoinCount]{};
+  uint32_t mask=kAllCoins;
+  uint32_t units[kCoinSlots]{};
+  uint8_t decimals[kCoinSlots]{2,2,2};
 };
 
 inline bool validCoinList(JsonVariantConst value) {
-  return value.isUnbound() || (value.is<uint8_t>() && value.as<uint8_t>() > 0 &&
-                              value.as<uint8_t>() <= kAllCoins);
+  return value.isUnbound() || (value.is<uint32_t>() &&
+                              validCoinMask(value.as<uint32_t>()));
 }
 
 // Avoid losing cents on BTC when ArduinoJson is compiled for 32-bit floats.
@@ -47,16 +45,44 @@ inline bool parseUsd(const char* text, uint32_t& result) {
   return true;
 }
 
-inline bool parseTicker(JsonVariantConst doc, CryptoRates& out) {
-  const auto errors = doc["error"].as<JsonArrayConst>();
-  if (errors.isNull() || errors.size() || !doc["result"].is<JsonObjectConst>()) return false;
-  CryptoRates next;
-  for (uint8_t i = 0; i < kCoinCount; ++i) {
-    const auto last = doc["result"][kTickerKeys[i]]["c"][0];
-    if (!last.is<const char*>() || !parseUsd(last.as<const char*>(), next.cents[i])) return false;
+// Preserve sub-cent quotes without floating point or per-coin heap storage.
+inline bool parseCoinUsd(const char* text,uint32_t& units,uint8_t& decimals) {
+  if(!text||!*text)return false;
+  const char* p=text;
+  while(*p=='0')++p;
+  if(p==text||*p!='.'){
+    uint32_t cents;
+    if(!parseUsd(text,cents))return false;
+    units=cents;decimals=2;return true;
   }
-  out = next;
-  return true;
+  ++p;
+  if(!*p)return false;
+  uint32_t value=0;uint8_t digits=0;
+  for(;*p;++p){
+    if(*p<'0'||*p>'9')return false;
+    if(digits<8)value=value*10+(*p-'0');
+    else if(digits==8&&*p>='5')++value;
+    if(digits<9)++digits;
+  }
+  while(digits<8){value*=10;++digits;}
+  if(!value)return false;
+  units=value;decimals=8;return true;
+}
+
+inline bool parseTicker(JsonVariantConst doc, CryptoRates& out) {
+  const auto errors=doc["error"].as<JsonArrayConst>();
+  if(errors.isNull()||errors.size()||!doc["result"].is<JsonObjectConst>()||
+     !validCoinMask(out.mask))return false;
+  CryptoRates next;next.mask=out.mask;
+  for(uint8_t i=0;i<kCoinCount;++i){
+    const int slot=coinSlot(next.mask,i);
+    if(slot<0)continue;
+    const auto coin=coinAt(i);
+    const auto last=doc["result"][static_cast<const char*>(coin.key)]["c"][0];
+    if(!last.is<const char*>()||
+       !parseCoinUsd(last.as<const char*>(),next.units[slot],next.decimals[slot]))return false;
+  }
+  out=next;return true;
 }
 
 inline RatesAge tickerAge(uint32_t elapsed) {
@@ -68,6 +94,16 @@ inline RatesAge tickerAge(uint32_t elapsed) {
 inline void formatUsd(uint32_t cents, char (&out)[12]) {
   snprintf(out, sizeof(out), "%lu.%02lu", (unsigned long)(cents / 100),
            (unsigned long)(cents % 100));
+}
+
+inline void formatCoinUsd(const CryptoRates& rates,uint8_t slot,char (&out)[12]) {
+  if(slot>=kCoinSlots){strcpy(out,"-");return;}
+  const uint32_t units=rates.units[slot];
+  if(rates.decimals[slot]==2){formatUsd(units,out);return;}
+  snprintf(out,sizeof(out),"%lu.%08lu",(unsigned long)(units/100000000UL),
+           (unsigned long)(units%100000000UL));
+  size_t n=strlen(out);
+  while(n>4&&out[n-1]=='0')out[--n]=0;
 }
 
 }  // namespace uspmini

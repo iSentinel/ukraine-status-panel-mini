@@ -124,7 +124,7 @@ class MiniClient {
   uint32_t currencyRevision() const { return currencyRevision_; }
   const char* currencyError() const { return currencyError_; }
   const FetchDiag& currencyDiag() const { return currencyDiag_; }
-  void setCrypto(bool enabled);
+  void setCrypto(bool enabled,uint32_t mask);
   const CryptoRates* crypto() const { return cryptoAge_ == RatesAge::Expired ? nullptr : &crypto_; }
   RatesAge cryptoAge() const { return cryptoAge_; }
   uint32_t cryptoAgeSec() const { return crypto() ? (millis()-cryptoGoodAt_)/1000 : 0; }
@@ -208,6 +208,7 @@ class MiniClient {
   const char* currencyError_ = "disabled";
   bool cryptoEnabled_ = false;
   CryptoRates crypto_;
+  uint32_t cryptoMask_=kAllCoins;
   RatesAge cryptoAge_ = RatesAge::Expired;
   uint32_t cryptoGoodAt_ = 0, cryptoAt_ = 0, cryptoDelay_ = 0, cryptoRevision_ = 0;
   uint16_t cryptoRx_ = 4096;

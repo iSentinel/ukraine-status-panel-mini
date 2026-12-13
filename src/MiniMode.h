@@ -43,7 +43,8 @@ class MiniMode {
   uint8_t lastTimeFormat_=255,lastDateFormat_=255;
   uint32_t lastClockLook_=0;    // uspmini::clockLookKey() last drawn
   uint32_t lastCurrencyRevision_=0;   // miniClient.currencyRevision() last drawn
-  uint8_t lastCurrencySource_=255,lastCurrencyList_=0,lastCoinList_=0;
+  uint8_t lastCurrencySource_=255,lastCurrencyList_=0;
+  uint32_t lastCoinList_=0;
   bool lastSecondClock_=false;  // a second clock was set at the last repaint
   bool lastShowDuration_=false;
   bool lastAlertFrame_=false;

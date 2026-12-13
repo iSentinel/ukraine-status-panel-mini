@@ -33,15 +33,15 @@ static std::string chunked(const std::string& s) {
 
 static void check(const std::string& data,bool valid,int len,size_t stride=128,bool expired=false) {
   CryptoRates out;
-  out.cents[0]=11;out.cents[1]=22;out.cents[2]=33;
+  out.units[0]=11;out.units[1]=22;out.units[2]=33;
   FakeTls tls{data,stride,0,0,expired};
   TickerStream<FakeTls> stream(tls,len,len<0,[](){assert(false);});
   bool ok=stream.read(out);
   assert(ok==valid);
   if(valid) {
-    assert(out.cents[0]==13245678 && out.cents[1]==1235 && out.cents[2]==444);
+    assert(out.units[0]==13245678 && out.units[1]==1235 && out.units[2]==444);
     assert(tls.reads==(data.size()+stride-1)/stride);
-  } else assert(out.cents[0]==11 && out.cents[1]==22 && out.cents[2]==33);
+  } else assert(out.units[0]==11 && out.units[1]==22 && out.units[2]==33);
 }
 
 
@@ -60,12 +60,12 @@ static void transportTests() {
   CryptoRates out;
   UnevenTls tls{{sample,3}};
   TickerStream<UnevenTls> parser(tls,sample.size(),false,[](){++waits;});
-  assert(parser.read(out) && waits==1 && out.cents[2]==444);
+  assert(parser.read(out) && waits==1 && out.units[2]==444);
   UnevenTls failed{{sample}};
   failed.broken=true;
-  out.cents[2]=321;
+  out.units[2]=321;
   TickerStream<UnevenTls> bad(failed,sample.size(),false,[](){assert(false);});
-  assert(!bad.read(out) && out.cents[2]==321);
+  assert(!bad.read(out) && out.units[2]==321);
   FakeTls both{sample};
   TickerStream<FakeTls> conflict(both,sample.size(),true,[](){assert(false);});
   assert(!conflict.read(out) && both.reads==0);
@@ -75,8 +75,23 @@ static void transportTests() {
   check(extra,true,extra.size());
 }
 
+static void selectedPairs(){
+  const std::string data=R"({"error":[],"result":{"PEPEUSD":{"c":["0.00000362"]},"XDGUSD":{"c":["0.0478241"]},"XXBTZUSD":{"c":["47732.4"]}}})";
+  FakeTls tls{data,7};
+  CryptoRates rates;rates.mask=(1UL<<5)|(1UL<<22);
+  TickerStream<FakeTls> stream(tls,data.size(),false,[](){assert(false);});
+  assert(stream.read(rates));
+  assert(rates.units[0]==4782410&&rates.units[1]==362&&rates.decimals[0]==8);
+  const auto mask=rates.mask;rates.mask=mask|1;
+  const auto truncated=data.substr(0,data.find("XXBTZUSD")-2)+"}}";
+  FakeTls missing{truncated,7};
+  TickerStream<FakeTls> bad(missing,missing.payload.size(),false,[](){assert(false);});
+  assert(!bad.read(rates)&&rates.units[1]==362);
+}
+
 int main(){
   transportTests();
+  selectedPairs();
   static_assert(sizeof(TickerStream<FakeTls>)<=384,"memory budget");
   const auto wire=chunked(sample);
   for(unsigned step:{1,2,7,64,127,128}) {
@@ -97,7 +112,7 @@ int main(){
                    {"\"error\":[]","\"error\":[],\"error\":[]"},
                    {"\"SOLUSD\"","\"SOLUSD\":{\"c\":[\"1\"]},\"SOLUSD\""},
                    {"\"SOLUSD\"","\"NONE\""}, {"\"c\":","\"c\":[\"1\"],\"c\":"},
-                   {"\"4.444\"","null"}, {"\"4.444\"","\"0.004\""},
+                   {"\"4.444\"","null"},
                    {"\"4.444\"","\"4\\u0000.444\""}, {"\"4.444\"","\"nan\""},
                    {"\"4.444\"","5"}, {"\"4.444\"","\"1e5\""}, {"\"extra\":","\"extra\":[,],\"b\":"}}) {
     auto bad=sample;

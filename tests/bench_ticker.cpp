@@ -79,7 +79,7 @@ int main(int argc,char**argv) {
   assert(data.size() && data.size()<=2048);
   Input old{data}, now{data}; Meter stats;
   auto a=buffered(old,&stats), b=streamed(now);
-  assert(!stats.live && !memcmp(a.cents,b.cents,sizeof(a.cents)));
+  assert(!stats.live && !memcmp(a.units,b.units,sizeof(a.units)));
   std::printf("PASS bytes=%zu reads=%zu->%zu host_peak_requested=%zu->%zu heap_calls=%zu->1\n",
               data.size(),old.reads,now.reads,data.size()+1+stats.peak,
               sizeof(TickerStream<Input>),stats.calls+1);
@@ -92,7 +92,7 @@ int main(int argc,char**argv) {
       const auto start=Clock::now();
       for(int r=0;r<reps;++r){
         Input in{data};
-        sink=(which?streamed(in):buffered(in,nullptr)).cents[0];
+        sink=(which?streamed(in):buffered(in,nullptr)).units[0];
       }
       us[which]=std::chrono::duration<double,std::micro>(Clock::now()-start).count()/reps;
     }

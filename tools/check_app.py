@@ -71,7 +71,7 @@ def panel_check(app, status, after=False):
         raise ValueError("Web OTA disabled for this board")
     if not isinstance(status.get("version"), str) or not status["version"].strip():
         raise ValueError("missing panel version")
-    if status["version"] in ("0.6.0-rc2", "0.6.0-rc3", "0.6.0-rc4", "0.6.0-rc5", "0.6.0-rc6", "0.6.0-rc7", "0.6.0-rc8") or "imageTarget" in status:
+    if status["version"] in ("0.6.0-rc2", "0.6.0-rc3", "0.6.0-rc4", "0.6.0-rc5", "0.6.0-rc6", "0.6.0-rc7", "0.6.0-rc8", "0.6.0-rc9") or "imageTarget" in status:
         if status.get("imageTarget") != expected(variant):
             raise ValueError("panel target and variant disagree")
         if app.version == "0.6.0-rc1":

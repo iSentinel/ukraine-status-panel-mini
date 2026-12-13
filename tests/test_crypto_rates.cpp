@@ -29,11 +29,11 @@ static void tickerTests() {
     "XETHZUSD":{"c":["3210.35","0"]}}})"));
   CryptoRates rates;
   assert(parseTicker(doc.as<JsonVariantConst>(), rates));
-  assert(rates.cents[0]==12123456 && rates.cents[1]==321035 && rates.cents[2]==6891);
+  assert(rates.units[0]==12123456 && rates.units[1]==321035 && rates.units[2]==6891);
   doc["result"]["XXBTZUSD"]["c"][0] = "1.00";
   doc["result"]["SOLUSD"]["c"][0] = -3;
   assert(!parseTicker(doc.as<JsonVariantConst>(), rates));
-  assert(rates.cents[0]==12123456 && rates.cents[2]==6891);
+  assert(rates.units[0]==12123456 && rates.units[2]==6891);
   doc["result"]["SOLUSD"]["c"][0] = "12";
   doc["error"].add("rate limited");
   assert(!parseTicker(doc.as<JsonVariantConst>(), rates));
@@ -52,7 +52,7 @@ static void settingsTests() {
   assert((v["crypto"] | kAllCoins)==7);
   for (int n=-1;n<=8;++n) {
     doc["crypto"]=n;
-    assert(validCoinList(v["crypto"])==(n>=1 && n<=7));
+    assert(validCoinList(v["crypto"])==(n>=1 && n<=8));
   }
   doc["crypto"]=nullptr;
   assert(!validCoinList(v["crypto"]));
@@ -69,7 +69,48 @@ static void settingsTests() {
   assert(r.update(5020,mask,5,false)==Page::Currency);
 }
 
+static void catalogTests() {
+  static_assert(sizeof(CryptoRates)<=24,"three-slot price memory budget");
+  for(uint8_t i=0;i<kCoinCount;++i){
+    const auto entry=coinAt(i);
+    assert(entry.code[0]&&entry.pair[0]&&entry.key[0]);
+    for(uint8_t j=0;j<i;++j){
+      assert(strcmp(entry.code,coinAt(j).code));
+      assert(strcmp(entry.key,coinAt(j).key));
+    }
+    assert(validCoinMask(1UL<<i)&&coinSlot(1UL<<i,i)==0);
+  }
+  assert(!validCoinMask(0)&&!validCoinMask(15)&&!validCoinMask(1UL<<24));
+  const uint32_t mask=(1UL<<2)|(1UL<<21)|(1UL<<22);
+  char url[kTickerUrlCapacity];
+  assert(tickerUrl(mask,url));
+  assert(!strcmp(url,"https://api.kraken.com/0/public/Ticker?pair=SOLUSD,SHIBUSD,PEPEUSD"));
+  assert(!tickerUrl(15,url));
+  assert(coinSlot(mask,2)==0&&coinSlot(mask,21)==1&&coinSlot(mask,22)==2);
+  JsonDocument doc;
+  assert(!deserializeJson(doc,R"({"error":[],"result":{
+    "SHIBUSD":{"c":["0.0000032520"]},"PEPEUSD":{"c":["0.000003620"]},
+    "SOLUSD":{"c":["57.34"]}}})"));
+  CryptoRates rates;rates.mask=mask;
+  assert(parseTicker(doc.as<JsonVariantConst>(),rates));
+  char out[12];
+  formatCoinUsd(rates,0,out);assert(!strcmp(out,"57.34"));
+  formatCoinUsd(rates,1,out);assert(!strcmp(out,"0.00000325"));
+  formatCoinUsd(rates,2,out);assert(!strcmp(out,"0.00000362"));
+  doc["result"].remove("PEPEUSD");
+  assert(!parseTicker(doc.as<JsonVariantConst>(),rates));
+  assert(rates.mask==mask&&rates.units[2]==362);
+  doc["crypto"]=mask;assert(validCoinList(doc["crypto"]));
+  doc["crypto"]=15;assert(!validCoinList(doc["crypto"]));
+  uint32_t units=0;uint8_t decimals=0;
+  assert(parseCoinUsd("0.123605",units,decimals)&&units==12360500&&decimals==8);
+  assert(!parseCoinUsd("0.000000004",units,decimals));
+  assert(!parseCoinUsd("0.123x",units,decimals));
+  assert(parseCoinUsd("0.999999999",units,decimals)&&units==100000000);
+}
+
 int main() {
+  catalogTests();
   priceTests();
   tickerTests();
   settingsTests();

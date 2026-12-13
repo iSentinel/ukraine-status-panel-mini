@@ -246,7 +246,7 @@ bool ClockSettings::currencyFromJson(JsonVariantConst v) {
   if (!validCurrency(v)) return false;
   miniCurrencySource = uint8_t(v["source"].as<int>());
   miniCurrencyList = uint8_t(v["list"].as<int>());
-  miniCoinList = v["crypto"] | uspmini::kAllCoins;
+  miniCoinList = v["crypto"] | uint32_t(uspmini::kAllCoins);
   return true;
 }
 
