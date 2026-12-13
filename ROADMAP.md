@@ -469,3 +469,15 @@ Evidence SHA256: 42158a990f7cf608acce82437225e6283dbf3a9e39aa6e70b86d2aea3b3985f
 RC10 paired 20-minute service observation submitted, followed by offline
 comparison. Physical display, full schedule state, selected new coin
 requests, recovery, and 24h soak remain open. No claim of release-ready.
+
+## RC10 initial reported schedule and long-run service QA
+
+The first five RC10 service observations cover 240 seconds: all five
+services HTTP 200, all admission receipts compact YE1+X2, heap delta
+1672 B and post-trust margin +3684 to +3924 B. Four observations show
+reported schedule state. No sampled uptime gaps or safe mode.
+Added a distinct 24-hour read-only cross-service soak collector and
+offline review, with synthetic full-day and negative tests. It requires
+full sample coverage, resource reserve, observed refreshes and service
+states; it never marks hardware qualified. The short comparison is
+still running. Physical checks and long-run evidence remain open.

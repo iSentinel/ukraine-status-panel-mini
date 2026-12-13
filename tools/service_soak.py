@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Record and review a 24-hour read-only RC10 service soak."""
+import argparse
+import json
+import re
+import time
+from collections import Counter
+from pathlib import Path
+
+import observe_power_rc7 as power
+from observe_services import SERVICES, snapshot, summarize as short_summary
+
+VERSION = "0.6.0-rc10"
+DAY = 86400
+INTERVAL = 300
+MAX_ROWS = DAY // INTERVAL + 1
+MAX_LOG = 2 * 1024 * 1024
+WIFI_RESERVE = 5120
+
+
+def capture(status, variant, elapsed):
+    """Use the existing strict snapshot schema with a separate long-run clock."""
+    power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
+                  "invalid elapsed")
+    return {"elapsed": elapsed, "status": snapshot(status, variant, 0, VERSION)}
+
+
+def check_rows(rows, variant):
+    """Validate each stored receipt; reject mixed identity and invalid times."""
+    power.require(0 < len(rows) <= MAX_ROWS, "invalid sample count")
+    for row in rows:
+        power.require(isinstance(row, dict) and set(row) == {"elapsed", "status"},
+                      "invalid sample")
+        elapsed = row["elapsed"]
+        power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
+                      "invalid elapsed")
+        power.require(row["status"].get("elapsed") == 0, "invalid inner clock")
+        short_summary([row["status"]], variant, VERSION)
+    return [r["status"] for r in rows]
+
+
+def refresh_metrics(rows, key):
+    """Estimate distinct successful refreshes only from age and uptime."""
+    points = []
+    previous = None
+    for row in rows:
+        status = row["status"]
+        metric = status["services"][key]
+        age = metric["age_sec"]
+        if metric["http"] != 200 or not metric["error_clear"] or age >= 900:
+            continue
+        update = status["uptime"] - age
+        if previous is None or update > previous + 2:
+            points.append(row["elapsed"])
+            previous = update
+    bounds = [rows[0]["elapsed"], *points, rows[-1]["elapsed"]]
+    return {"observed_refreshes": len(points),
+            "longest_observed_refresh_gap_sec": max(b-a for a, b in zip(bounds, bounds[1:]))}
+
+
+def summarize(rows, variant):
+    """Return observed coverage and resource gates, never physical qualification."""
+    statuses = check_rows(rows, variant)
+    gaps = jumps = 0
+    for a, b in zip(rows, rows[1:]):
+        dt = b["elapsed"] - a["elapsed"]
+        du = b["status"]["uptime"] - a["status"]["uptime"]
+        power.require(dt > 0, "unordered samples")
+        gaps += int(not 270 <= dt <= 330)
+        jumps += int(du <= 0 or abs(dt-du) > 30)
+    results = {name: dict(Counter(str(s["services"][name]["http"]) for s in statuses))
+               for name in SERVICES}
+    good_power = sum(s["miniPowerState"] == 1 and s["miniPowerHttp"] == 200
+                     and s["error_clear"] for s in statuses)
+    low = min(s["lowHeap"] for s in statuses)
+    safe = sum(s["miniSafeMode"] for s in statuses)
+    span = rows[-1]["elapsed"] - rows[0]["elapsed"]
+    refresh = {key: refresh_metrics(rows, key) for key in ("crypto", "currency")}
+    passed = (span >= DAY and len(rows) == MAX_ROWS and not gaps and not jumps
+              and not safe and low >= WIFI_RESERVE and good_power == len(rows)
+              and all(v == {"200": len(rows)} for v in results.values())
+              and all(s["services"][k]["error_clear"] is True
+                      for s in statuses for k in ("crypto", "currency"))
+              and all(v["observed_refreshes"] >= 2 and
+                      v["longest_observed_refresh_gap_sec"] <= 900
+                      for v in refresh.values()))
+    return dict(status="OBSERVED_GATES_PASS" if passed else "INCOMPLETE",
+                version=VERSION, variant=variant, samples=len(rows), duration_sec=span,
+                gaps=gaps, uptime_discontinuities=jumps, safe_mode_samples=safe,
+                firmware_low_heap=low, wifi_margin_bytes=low-WIFI_RESERVE,
+                firmware_low_block=min(s["lowBlk"] for s in statuses),
+                min_stack=min(s["miniStackNow"] for s in statuses),
+                power_reported_http200_samples=good_power, service_http_samples=results,
+                refresh=refresh, unique_power_attempts=None,
+                hardware_qualified=False, install_authorized=False)
+
+
+def collect(args):
+    """Stop on first read or identity failure; retain the append-only log."""
+    import requests
+    power.require(re.fullmatch(r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?", args.host),
+                  "invalid LAN host")
+    rows = []
+    with args.output.open("x", encoding="utf-8") as log, requests.Session() as client:
+        client.trust_env = False
+        start = time.monotonic()
+        for offset in range(0, DAY + 1, INTERVAL):
+            time.sleep(max(0, start + offset - time.monotonic()))
+            try:
+                status = power.read_status(client, args.host)
+            except requests.RequestException as exc:
+                raise ValueError("status read failed") from exc
+            row = capture(status, args.variant, int(time.monotonic()-start))
+            log.write(json.dumps(row, sort_keys=True) + "\n")
+            log.flush()
+            rows.append(row)
+    return rows
+
+
+def read_log(path):
+    """Keep input bounded even for an untrusted local review file."""
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_LOG + 1)
+    power.require(len(raw) <= MAX_LOG, "log too large")
+    return [json.loads(line) for line in raw.splitlines()]
+
+
+def main():
+    """Run one explicit diagnostic soak or review the existing local log."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--variant", choices=("esp8266", "esp8266-noshelly"), required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--host")
+    mode.add_argument("--review", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if bool(args.host) != bool(args.output):
+        parser.error("use --output with --host only")
+    try:
+        rows = collect(args) if args.host else read_log(args.review)
+        report = summarize(rows, args.variant)
+        print(json.dumps(report, indent=2))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        parser.exit(1, f"FAIL: {exc}\n")
+    return 0 if report["status"] == "OBSERVED_GATES_PASS" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

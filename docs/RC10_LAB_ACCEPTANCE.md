@@ -32,3 +32,18 @@ owner's original settings after the test. Verify weather, time,
 independent alert delivery/clear/stale behavior, Wi-Fi reconnect and
 recovery separately. Do not mark hardware complete from HTTP alone.
 The separate 24-hour soak and hardware evidence review remain mandatory.
+
+## Long-duration service evidence
+
+The separate QA tool tools/service_soak.py can collect 289 read-only
+status samples at five-minute intervals over 24 hours. It fails closed
+on lost reads or mixed identity, retaining partial JSONL. Offline review
+checks full duration, gaps, uptime, safe mode, ESP8266 Wi-Fi reserve,
+reported power state and all four other HTTP codes. Currency and crypto
+refreshes are estimated from age and uptime; power, weather and alert
+HTTP values are sampled receipts, not independent requests.
+OBSERVED_GATES_PASS is not hardware qualification or proof of alert
+delivery, certificate security, physical display or absence of all
+outages. Start after the short comparison and any disruptive settings
+or physical checks; if settings are changed during the test, invalidate
+the run. Record separate manual evidence before release.
