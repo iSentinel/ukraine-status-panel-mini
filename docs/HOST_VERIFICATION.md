@@ -1,7 +1,7 @@
 # USP Mini 0.6.0-rc5 · Host verification
 
 This candidate contains 15 applications, 12 factory images and an Ultra loader.
-Read RC4.md and RC2.md for the on-device checks, limitations and supported rollback paths.
+Read history/RC4.md and history/RC2.md for the on-device checks, limitations and supported rollback paths.
 
 ## Check an extracted application offline
 
@@ -40,4 +40,4 @@ Check physical board, display, backup, partition layout and recovery path first.
 Test Ultra and SDC2 separately. Keep C2 CH340C, Pro and NM-TV-154 serial-only.
 Record boot status, Wi-Fi, time, settings migration, rate selection, a real ticker
 update, heap and TLS behavior, offline expiry and 24-hour stability per board.
-See RC3.md for hardware qualification and the optional read-only observer.
+See history/RC3.md for hardware qualification and the optional read-only observer.

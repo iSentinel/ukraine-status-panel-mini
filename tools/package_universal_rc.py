@@ -169,9 +169,9 @@ def add_checks(archive, rows, version):
         "review_power_admission.py",
     ):
         archive.write(ROOT / "tools" / name, "tools/" + name)
-    archive.write(ROOT / "docs/RC2.md", "RC2.md")
-    archive.write(ROOT / "docs/RC3.md", "RC3.md")
-    archive.write(ROOT / "docs/RC4.md", "RC4.md")
+    archive.write(ROOT / "docs/history/RC2.md", "RC2.md")
+    archive.write(ROOT / "docs/history/RC3.md", "RC3.md")
+    archive.write(ROOT / "docs/history/RC4.md", "RC4.md")
     archive.write(ROOT / "docs/HOST_VERIFICATION.md", "CHECK.md")
 
 
@@ -245,7 +245,7 @@ def package(images, target, version):
                 "unreviewed app in candidate catalog",
             )
             add_checks(archive, rows, version)
-            archive.write(ROOT / "docs" / "RATES_RC.md", "README.md")
+            archive.write(ROOT / "docs" / "history" / "RATES_RC.md", "README.md")
         with zipfile.ZipFile(output) as archive:
             require(archive.testzip() is None, "archive CRC failed")
         output.replace(target)

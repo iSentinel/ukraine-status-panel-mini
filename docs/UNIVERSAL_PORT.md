@@ -1,12 +1,12 @@
 # Universal RC4 integration
 
-See [RC4](RC4.md) and [release roadmap](../ROADMAP.md). Previous checkpoints follow.
+See [RC4](history/RC4.md) and [release roadmap](../ROADMAP.md). Previous checkpoints follow.
 
-Current integration: [Universal rates 0.6.0-rc3](RATES_RC.md) on v0.5.4.
+Current integration: [Universal rates 0.6.0-rc3](history/RATES_RC.md) on v0.5.4.
 
 ## RC3 · 2026-12-13
 
-- Added [streaming crypto prices and TLS timing](RC3.md) with offline replay.
+- Added [streaming crypto prices and TLS timing](history/RC3.md) with offline replay.
 - Keep the three experimental board routes disabled pending physical qualification.
 - Next, collect separate cold and subsequent handshake observations on Ultra and
   SDC2, establish display and recovery evidence on the three other models, and
@@ -15,7 +15,7 @@ Current integration: [Universal rates 0.6.0-rc3](RATES_RC.md) on v0.5.4.
 ## RC2 compatibility · 2026-12-13
 
 - Added v1 application target records, status reporting and an on-device commit
-  check with six board-specific 0.5.4 rollback digests. See [RC2](RC2.md).
+  check with six board-specific 0.5.4 rollback digests. See [RC2](history/RC2.md).
 - Run python3 tests/qualify_portal.py --images RC2_IMAGES --rc1 RC1_IMAGES
   on a Linux host with libcrypto.so.3. This compiles the real callbacks and
   mocks HTTP, Flash and SDK results. No hardware is touched.

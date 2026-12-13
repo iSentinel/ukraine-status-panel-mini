@@ -213,11 +213,16 @@ the files that were tested.
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
+| `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
+| `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
+| `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `INSTALL_UA.md`, `INSTALL_RU.md`, `INSTALL_EN.md` | First install over the factory firmware |
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
 After editing `src/webui.html` run `python tools/gzip_webui.py`.
+After changing a certificate in `src/MiniTrust.h` run
+`python tools/make_trust_der.py` (a host test fails until you do).
 
 ### Screen fonts
 
