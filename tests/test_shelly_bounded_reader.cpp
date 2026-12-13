@@ -1,4 +1,4 @@
-#include "prototypes/ShellyBoundedReader.h"
+#include "MiniShellyBoundedReader.h"
 #include "MiniShelly.h"
 #include <ArduinoJson.h>
 #include <cassert>

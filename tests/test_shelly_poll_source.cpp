@@ -1,5 +1,5 @@
-#include "prototypes/ShellyBoundedReader.h"
-#include "prototypes/ShellyPollSource.h"
+#include "MiniShellyBoundedReader.h"
+#include "MiniShellyPollSource.h"
 #include <ArduinoJson.h>
 #include <cassert>
 #include <string>

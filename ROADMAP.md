@@ -789,3 +789,17 @@ deadline-aware temporary-empty handling to the bounded reader.
 Both C++ suites pass with ArduinoJson 7.4.3 and strict warnings.
 No firmware integration, build, OTA or observer restart. Full-day
 qualification and target resource measurements remain pending.
+
+## Experimental dev14 — bounded Shelly body, isolated candidate
+
+Dev13 remains installed, with 14 observations over 3900 s, no gaps,
+uptime discontinuities or skipped TLS, and all five HTTP services
+successful. At 21:23:59 EET the panel reported uptime 4359 s, Shelly
+218.9 V and unchanged resource minima 6696/3504/624 B. QA 63/63 passed.
+This branch experimentally integrates the host-tested bounded reader
+on ESP8266 only and separates JSON parsing from the HTTP client.
+Known positive Content-Length <=2048 is required; unknown-length
+compatibility remains an explicit blocker. ESP32 keeps its old path.
+No change to current dev13, its observer or settings. Build and
+inspect the exact candidate before any hardware decision; do not
+infer total stack savings from one smaller frame.

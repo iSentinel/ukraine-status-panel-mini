@@ -17,6 +17,10 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniHostPing.h"
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
+#include "MiniShellyBoundedReader.h"
+#include "MiniShellyPollSource.h"
+#endif
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
@@ -485,6 +489,32 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
 }
 
 #if USP_MINI_SHELLY
+#if defined(ARDUINO_ARCH_ESP8266)
+// Experimental: keep the JSON parser frame separate from the HTTP client.
+static __attribute__((noinline)) bool parseShellyBody(
+    WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
+    const char*& error) {
+  auto clock=[](){return millis();};
+  auto idle=[](){delay(1);};
+  ShellyPollSource<WiFiClient,decltype(idle)> source(client,idle);
+  ShellyBoundedReader<decltype(source),decltype(clock)> reader(
+      source,clock,length,kShellyTimeoutMs);
+  if(!reader.valid()){error="body framing";return false;}
+  JsonDocument filter,doc;
+  const uint8_t phases=type==ShellyType::ThreePhase?3:1;
+  for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
+  if(deserializeJson(doc,reader,DeserializationOption::Filter(filter))
+      ||!reader.finish()){error="body incomplete";return false;}
+  for(uint8_t i=0;i<phases;++i){
+    const auto v=doc[shellyField(type,i)];
+    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){
+      error="no voltage in the answer";return false;
+    }
+    out.volts[i]=v.as<float>();
+  }
+  out.count=phases;error="";return true;
+}
+#endif
 /**
  * Ask the Shelly for its status over plain HTTP and read the voltages.
  *
@@ -507,6 +537,11 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
     http.end();return false;
   }
   if(http.getSize()>int(kShellyBodyMax)){error="answer too large";http.end();return false;}
+#if defined(ARDUINO_ARCH_ESP8266)
+  const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
+  http.end();
+  return ok;
+#else
   JsonDocument filter,doc;
   const uint8_t phases=type==ShellyType::ThreePhase?3:1;
   for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
@@ -521,6 +556,7 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
   out.count=phases;
   error="";
   return true;
+#endif
 }
 #endif  // USP_MINI_SHELLY
 
