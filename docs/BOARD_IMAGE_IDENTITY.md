@@ -33,3 +33,8 @@ Board identity is derived from the compile-time board profile, never from a user
 ## Acceptance
 
 Host validation and ABI tests are complete, target image validation and on-device activation remain pending. Test fixtures deliberately contain valid structural checksums even for wrong board metadata.
+
+The bounded C++ prefix helper in BoardImagePreflight.h performs admission on
+352 bytes, rejects truncated, malformed and wrong-profile prefixes, and is
+covered by 4293 host checks. It is not wired to the upload callback and does
+not verify the complete app. The development OTA block remains intact.
