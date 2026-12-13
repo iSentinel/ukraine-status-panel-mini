@@ -730,3 +730,20 @@ Added an offline resource trend reviewer with synthetic tests, separating
 sampled heap minima, boot-local low-water changes and signed TLS margins.
 It never changes or restarts the active observer or marks hardware
 qualified. Full-day evidence and physical checks remain pending.
+
+## Stage 12 — continuation stack static review
+
+Seven dev13 observations over 1800 s retained successful HTTP states
+for all five observed services, zero TLS skips, weather freshness
+and no uptime discontinuities. Live Shelly reported 213.1 V. The
+boot-local heap and block lows remained 6856 and 3504 B. Core source
+confirms contstk is a painted-stack watermark, not instantaneous
+headroom; the 4096 B stack had 624 B untouched while miniStackNow
+reported 3264 B. No observed overflow. The exact retained dev13 ELF
+and matching BIN were inspected without rebuilding. The improved
+static prologue reviewer recognizes immediate and movi/register
+stack adjustments. serviceShelly has a 560 B direct frame, service
+272 B and drawPowerParts 288 B. These are not cumulative call-depth
+bounds, nor proof of the cause of the runtime watermark. Retain
+the full-day observer unchanged; use this evidence to prioritize
+future stack optimization if runtime headroom falls further.
