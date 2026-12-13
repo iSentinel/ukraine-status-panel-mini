@@ -414,3 +414,13 @@ and malformed records, and preserves partial evidence on read failure.
 It does not count repeated status receipts as independent requests or
 qualify official alert delivery, physical display or 24-hour stability.
 The pinned RC10 firmware remains unchanged.
+
+## RC10 paired diagnostics preparation
+
+QA regression after the cross-service observer passed 50 host suites.
+Added a bounded offline RC7/RC10 log comparator with exact firmware
+identity, sample coverage, profile-specific heap deltas and explicit
+nonqualification flags. Synthetic fixtures verify incomplete/mixed logs
+and the distinction between a sampled receipt and unique requests.
+See docs/RC10_LAB_ACCEPTANCE.md for the post-OTA physical checks.
+No RC10 hardware comparison or install has yet occurred.
