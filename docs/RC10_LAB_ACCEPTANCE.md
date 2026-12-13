@@ -73,3 +73,11 @@ can predate the observation window. Compute nearest-rank p50 and p95
 over these distinct receipts. Do not substitute the sample count for
 the number of independent service calls. Exit codes are 0 for observed
 gates passed, 2 for incomplete and 1 for a collection or input error.
+
+Each new sample includes the display initialization flag, connection
+and clock sync flags, primary stack space, TLS skips, weather freshness
+and two error-presence flags. These are diagnostic readings only.
+Display initialization cannot confirm visible pixels. A clear alert
+error flag means the feed reported no error, irrespective of the alert
+state. Logs collected without these fields remain readable, but lack
+the evidence required by the extended review. Never concatenate runs.

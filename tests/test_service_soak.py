@@ -8,7 +8,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from service_soak import DAY, INTERVAL, capture, collect, read_log, summarize
-from test_observe_services import sample
+from test_observe_services import sample as short_sample
+
+
+def sample():
+    data = short_sample()
+    data.update(connected=True, synced=True, miniDisplayReady=True, miniWeatherFresh=True,
+                miniAlertError="", miniWeatherError="", contstk=772, tlsGate={"skipped": 3})
+    return data
 
 
 def series():
@@ -99,6 +106,35 @@ class SoakTests(unittest.TestCase):
             rows = series()
             rows[0]["status"]["services"][name].update(patch)
             self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
+
+    def test_health(self):
+        rows = series()
+        rows[-1]["health"]["skipped"] = 5
+        report = summarize(rows, "esp8266")
+        self.assertEqual(report["health"]["tls_skips_delta"], 2)
+        self.assertEqual(report["health"]["min_cont_stack"], 772)
+        status = sample()
+        status.update(miniWeatherError="PRIVATE", miniDisplayReady=False)
+        rows[0] = capture(status, "esp8266", 0)
+        self.assertNotIn("PRIVATE", str(rows[0]))
+        report = summarize(rows, "esp8266")
+        self.assertEqual(report["status"], "INCOMPLETE")
+        self.assertEqual(report["health"]["failures"]["miniDisplayReady"], 1)
+        self.assertEqual(report["health"]["failures"]["weather_error_clear"], 1)
+        rows[0]["health"]["miniDisplayReady"] = 1
+        with self.assertRaises(ValueError):
+            summarize(rows, "esp8266")
+
+    def test_missing_health(self):
+        rows = series()
+        del rows[0]["health"]
+        with self.assertRaises(ValueError):
+            summarize(rows, "esp8266")
+        for row in rows[1:]:
+            del row["health"]
+        report = summarize(rows, "esp8266")
+        self.assertIsNone(report["health"])
+        self.assertEqual(report["status"], "INCOMPLETE")
 
     def test_identity(self):
         rows = series()

@@ -21,19 +21,61 @@ WIFI_RESERVE = 5120
 RATE_LIMITS = {"crypto": (900, 900), "currency": (10800, 3600 + INTERVAL + 30)}
 
 
+FLAGS = ("connected", "synced", "miniDisplayReady", "miniWeatherFresh")
+HEALTH_FLAGS = (*FLAGS, "alert_error_clear", "weather_error_clear")
+
+
+def validate_health(data):
+    """Validate the small set of counters and flags, including on offline review."""
+    power.require(isinstance(data, dict) and set(data) == {*HEALTH_FLAGS, "contstk", "skipped"},
+                  "invalid health fields")
+    power.require(all(type(data[k]) is bool for k in HEALTH_FLAGS), "invalid health flag")
+    power.require(all(type(data[k]) is int and 0 <= data[k] <= 0xffffffff
+                      for k in ("contstk", "skipped")), "invalid resource counter")
+
+
+def health_snapshot(status):
+    """Keep error presence only. Alert transport health says nothing about alert state."""
+    data = {k: status.get(k) for k in FLAGS}
+    for name, field in (("weather_error_clear", "miniWeatherError"), ("alert_error_clear", "miniAlertError")):
+        power.require(isinstance(status.get(field), str), "missing error indicator")
+        data[name] = not status[field]
+    data.update(contstk=status.get("contstk"), skipped=status.get("tlsGate", {}).get("skipped"))
+    validate_health(data)
+    return data
+
+
+def health_summary(rows):
+    """Keep earlier logs reviewable without manufacturing missing telemetry."""
+    if "health" not in rows[0]:
+        return None
+    samples = [row["health"] for row in rows]
+    skips = [h["skipped"] for h in samples]
+    ordered = all(a <= b for a, b in zip(skips, skips[1:]))
+    return dict(min_cont_stack=min(h["contstk"] for h in samples),
+                tls_skips_delta=skips[-1]-skips[0] if ordered else None,
+                failures={k: sum(not h[k] for h in samples) for k in HEALTH_FLAGS})
+
+
 def capture(status, variant, elapsed):
     """Use the existing strict snapshot schema with a separate long-run clock."""
     power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
                   "invalid elapsed")
-    return {"elapsed": elapsed, "status": snapshot(status, variant, 0, VERSION)}
+    return {"elapsed": elapsed, "status": snapshot(status, variant, 0, VERSION),
+            "health": health_snapshot(status)}
 
 
 def check_rows(rows, variant):
     """Validate each stored receipt; reject mixed identity and invalid times."""
     power.require(0 < len(rows) <= MAX_ROWS, "invalid sample count")
+    fields = {"elapsed", "status"}
+    if isinstance(rows[0], dict) and "health" in rows[0]:
+        fields.add("health")
     for row in rows:
-        power.require(isinstance(row, dict) and set(row) == {"elapsed", "status"},
+        power.require(isinstance(row, dict) and set(row) == fields,
                       "invalid sample")
+        if "health" in fields:
+            validate_health(row["health"])
         elapsed = row["elapsed"]
         power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
                       "invalid elapsed")
@@ -102,10 +144,12 @@ def summarize(rows, variant):
     safe = sum(s["miniSafeMode"] for s in statuses)
     span = rows[-1]["elapsed"] - rows[0]["elapsed"]
     refresh = {key: refresh_metrics(rows, key) for key in ("crypto", "currency")}
+    health = health_summary(rows)
     passed = (span >= DAY and len(rows) == MAX_ROWS and not gaps and not jumps
               and not safe and low >= WIFI_RESERVE and good_power == len(rows)
               and all(v == {"200": len(rows)} for v in results.values())
-              and rates_ok(refresh))
+              and rates_ok(refresh) and health is not None
+              and not any(health["failures"].values()))
     return dict(status="OBSERVED_GATES_PASS" if passed else "INCOMPLETE",
                 version=VERSION, variant=variant, samples=len(rows), duration_sec=span,
                 gaps=gaps, uptime_discontinuities=jumps, safe_mode_samples=safe,
@@ -113,7 +157,7 @@ def summarize(rows, variant):
                 firmware_low_block=min(s["lowBlk"] for s in statuses),
                 min_stack=min(s["miniStackNow"] for s in statuses),
                 power_reported_http200_samples=good_power, service_http_samples=results,
-                refresh=refresh, unique_power_attempts=None,
+                refresh=refresh, health=health, unique_power_attempts=None,
                 hardware_qualified=False, install_authorized=False)
 
 
