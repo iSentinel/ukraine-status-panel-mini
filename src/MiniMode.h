@@ -15,6 +15,7 @@ class MiniMode {
  public:
   /** Fetch data when due and update the screen. */
   void service(const Settings&);
+  void requestScreen(uspmini::ScreenAction action) { screenAction_=action; }
   /** Settings changed: redraw the whole screen on the next service(). */
   void invalidate(const Settings&) { drawn_=false; }
   bool alertAttention() const;
@@ -34,6 +35,7 @@ class MiniMode {
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   uspmini::Rotation rotation_;
+  uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
   uint32_t lastDuration_=UINT32_MAX;
   uint32_t lastPanelIP_=0;

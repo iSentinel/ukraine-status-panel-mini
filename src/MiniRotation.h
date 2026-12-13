@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include "MiniAlertState.h"
+#include "MiniTouch.h"
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen).
@@ -99,7 +100,7 @@ class Rotation {
    * @param sec   seconds per screen (5..300).
    * @param alarm true while an alert must take over the screen.
    */
-  Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm) {
+  Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,ScreenAction action=ScreenAction::None) {
     sec=screenInterval(sec);
     // The alert bit is not a saved screen, so visibleScreens() drops it;
     // it is put back here.
@@ -114,6 +115,10 @@ class Rotation {
     }else if(index_>=screenCount(mask)){
       // The alert screen was shown and the alert has ended.
       at_=now;index_=0;
+    }else if(action!=ScreenAction::None){
+      // First means the first enabled screen, not an implicitly enabled clock.
+      at_=now;
+      index_=action==ScreenAction::First?0:uint8_t((index_+1)%screenCount(mask));
     }else if(uint32_t(now-at_)>=uint32_t(sec)*1000u){
       at_=now;index_=uint8_t((index_+1)%screenCount(mask));
     }
