@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from check_app import CATALOG
 from verify_esp32_app import verify as verify_esp32
 from verify_usp_mini_image import verify as verify_8266
 
@@ -53,10 +54,14 @@ def check_factory(folder, board, app):
     return factory
 
 
-def check_elf(folder, board):
+def check_elf(folder, board, app):
     """Check the ISA actually linked into this target."""
     elf = folder / "firmware.elf"
-    machine = int.from_bytes(elf.read_bytes()[18:20], "little")
+    linked = elf.read_bytes()
+    require(linked[:6] == b"\x7fELF\x01\x01", "expected 32-bit little-endian ELF")
+    if board != "esp8266":
+        require(app[176:208] == hashlib.sha256(linked).digest(), "ELF and app differ")
+    machine = int.from_bytes(linked[18:20], "little")
     riscv = board in ("c2", "sdc2")
     require(machine == (243 if riscv else 94), "ELF architecture mismatch")
     if riscv:
@@ -77,8 +82,12 @@ def add_target(archive, sums, images, board, feature, version):
     prefix = "release" if board == "esp8266" else board
     folder = images / ("usp_mini_" + prefix + FEATURES[feature])
     app = (folder / "firmware.bin").read_bytes()
-    check_elf(folder, board)
+    check_elf(folder, board, app)
     variant = board + FEATURES[feature].replace("_", "-")
+    known = json.loads(CATALOG.read_text(encoding="utf-8"))
+    if version in {v for v, _ in known.values()}:
+        binding = known.get(hashlib.sha256(app).hexdigest())
+        require(binding == [version, variant], "frozen version: wrong binary or variant")
     require(variant.encode() + b"\0" in app, f"missing build label {variant}")
     require(version.encode() in app, "version mismatch")
     require(b"api.kraken.com" in app, "ticker missing")
@@ -97,6 +106,17 @@ def add_target(archive, sums, images, board, feature, version):
                 free_bytes=free, sha256=sums[name])
 
 
+def add_checks(archive, rows):
+    """Ship offline verification alongside the original applications."""
+    page = (ROOT / "tools/check_app.html").read_text(encoding="utf-8")
+    require(page.count("__APPS__") == 1, "invalid check page template")
+    archive.writestr("CHECK.html", page.replace("__APPS__", json.dumps(rows)))
+    for name in ("check_app.py", "known_apps.json", "verify_esp32_app.py",
+                 "verify_sdc2_image.py", "verify_usp_mini_image.py", "ota_upload.py"):
+        archive.write(ROOT / "tools" / name, "tools/" + name)
+    archive.write(ROOT / "docs/HOST_VERIFICATION.md", "CHECK.md")
+
+
 def package(images, target, version):
     """Publish a local archive only after every configuration passes."""
     sums = {}
@@ -113,6 +133,8 @@ def package(images, target, version):
             manifest = dict(version=version, hardware_verified=False, images=rows)
             archive.writestr("matrix.json", json.dumps(manifest, indent=2) + "\n")
             archive.writestr("SHA256SUMS", "".join(f"{v}  {k}\n" for k, v in sums.items()))
+            if version == "0.6.0-rc1":
+                add_checks(archive, rows)
             archive.write(ROOT / "docs" / "RATES_RC.md", "README.md")
         with zipfile.ZipFile(output) as archive:
             require(archive.testzip() is None, "archive CRC failed")

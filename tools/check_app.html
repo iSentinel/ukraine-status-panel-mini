@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>USP Mini · 0.6.0-rc1</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101823;color:#f5f8ff;font:16px/1.5 system-ui,sans-serif}
+main{max-width:650px;margin:4vh auto;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header strong{letter-spacing:.06em}small,p,footer{color:#bdcde0}
+small{font-size:14px}h1{font-size:clamp(24px,5vw,34px);line-height:1.15;margin:32px 0 10px}
+section{padding:clamp(16px,4vw,26px);border:1px solid #394c63;border-radius:18px;background:#192638}
+label{display:block;font-weight:600}
+label+label{margin-top:18px}
+select,input{width:100%;font:inherit;color:inherit;border:1px solid #526b88;padding:11px;background:#101923;border-radius:10px;margin-top:7px}
+header select{width:auto;margin:0;padding:5px 9px}
+input::file-selector-button{background:#cfddf5;color:#172736;font:inherit;border:none;padding:5px 10px;border-radius:6px;margin-right:9px}
+output{display:block;border-radius:12px;background:#223550;padding:14px;margin-top:15px;overflow-wrap:anywhere}
+output[data-kind=pass]{color:#99f5cd;background:#143b37}
+output[data-kind=fail]{color:#ffcdc6;background:#4b262d}
+code{display:block;overflow-wrap:anywhere;font-size:14px;color:#a1cef7}
+footer{font-size:14px;margin:20px 0}#warning{color:#f7cd87}#path{margin:10px 0 21px}
+:focus-visible{outline:3px solid #a1cef7}
+</style>
+<main>
+<header><strong>USP MINI <small>0.6.0-rc1</small></strong><select id="lang" aria-label="Language"><option value="0">RU</option><option value="1">UA</option><option value="2">EN</option></select></header>
+<h1 id="title"></h1><p id="intro"></p>
+<section>
+<label><span id="model"></span><select id="board">
+<option value="" id="pick"></option>
+<option value="esp8266">SmallTV Ultra · ESP8266</option><option value="sdc2">JUZIPi SD PRO · SDC2</option>
+<option value="c2">C2 · CH340C</option><option value="pro">SmallTV Pro · 8 MiB</option><option value="nmtv">NM-TV-154 · 4 MiB</option>
+</select></label>
+<label><span id="type"></span><select id="feature">
+<option id="base" value="-noshelly"></option><option id="plus" value=""></option><option id="lite" value="-nopower"></option></select></label>
+<code id="path"></code><p id="warning"></p>
+<label><span id="bin"></span><input id="file" type="file" accept=".bin"></label>
+<output aria-live="polite" id="result"></output><code id="hash"></code></section>
+<footer id="note"></footer></main>
+<script>
+"use strict";
+const images=__APPS__;
+const by=id=>document.getElementById(id);
+const tr=(...t)=>t[Number(by("lang").value)];
+const words={
+title:["Проверка прошивки","Перевірка прошивки","Check firmware"],
+intro:["Выберите плату по маркировке. Файл проверяется на этом компьютере и никуда не отправляется.","Виберіть плату за маркуванням. Файл перевіряється на цьому комп’ютері й нікуди не надсилається.","Select the board by its markings. Your file stays on this computer."],
+model:["1. Модель","1. Модель","1. Model"],pick:["Выберите плату","Виберіть плату","Choose a board"],
+type:["2. Возможности","2. Можливості","2. Features"],
+base:["График без Shelly","Графік без Shelly","Schedule without Shelly"],
+plus:["График и Shelly","Графік і Shelly","Schedule and Shelly"],
+lite:["Без графика и Shelly","Без графіка та Shelly","No schedule or Shelly"],
+bin:["3. Файл приложения (.bin)","3. Файл застосунку (.bin)","3. Application file (.bin)"],
+note:["Релиз-кандидат. Совпадение SHA-256 подтверждает файл. Модель устройства и его разметку нужно проверить отдельно. Для веб-обновления файлы factory и loader не подходят.","Реліз-кандидат. Збіг SHA-256 підтверджує файл. Модель пристрою та розмітку потрібно перевірити окремо. Файли factory і loader не підходять для вебоновлення.","Release candidate. SHA-256 verifies file identity. Check the actual device and layout separately. Never use factory or loader for Web OTA."]
+};
+let revision=0;
+function report(kind,msg){
+ by("result").dataset.kind=kind;
+ by("result").textContent=msg;
+}
+async function refresh(){
+ const ticket=++revision;
+ document.documentElement.lang=["ru","uk","en"][Number(by("lang").value)];
+ for(const [id,labels] of Object.entries(words))by(id).textContent=tr(...labels);
+ const board=by("board").value, target=board+by("feature").value;
+ const expected=images.find(x=>x.variant===target);
+ by("path").textContent=expected?expected.path:"";
+ by("hash").textContent="";
+ by("warning").textContent=["c2","pro","nmtv"].includes(board)?tr("Экспериментальная плата. Web OTA отключён.","Експериментальна плата. Web OTA вимкнено.","Experimental board. Web OTA is disabled."):"";
+ const file=by("file").files[0];
+ if(!expected)return report("",tr(...words.pick));
+ if(!file)return report("",tr("Выберите файл из папки app.","Виберіть файл із теки app.","Select a file from app."));
+ if(!images.some(x=>x.size===file.size))return report("fail",tr("Размер не соответствует приложениям RC1.","Розмір не відповідає застосункам RC1.","Size does not match any RC1 app."));
+ report("",tr("Проверка…","Перевірка…","Checking…"));
+ try{
+  const bytes=await file.arrayBuffer();
+  const sum=await crypto.subtle.digest("SHA-256",bytes);
+  if(ticket!==revision)return;
+  const hex=Array.from(new Uint8Array(sum),v=>v.toString(16).padStart(2,"0")).join("");
+  by("hash").textContent="SHA-256 · "+hex;
+  const match=images.find(x=>x.sha256===hex);
+  if(!match)return report("fail",tr("Хеш не совпадает. Файл неизвестен.","Хеш не збігається. Файл невідомий.","Unknown file. Hash mismatch."));
+  if(match!==expected)return report("fail",tr("Другой вариант","Інший варіант","Different variant")+" · "+match.variant);
+  report("pass",tr("Файл совпадает","Файл збігається","File matches")+" · "+match.variant);
+ }catch(e){
+  if(ticket===revision)report("fail",tr("Не удалось проверить SHA-256. Используйте check_app.py.","Не вдалося перевірити SHA-256. Скористайтеся check_app.py.","SHA-256 unavailable. Use check_app.py."));
+ }
+}
+for(const id of ["board","feature","file","lang"])by(id).addEventListener("change",refresh);
+refresh();
+</script>
+</html>

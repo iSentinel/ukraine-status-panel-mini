@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline ESP32 app structure check. This is not board identity/authentication."""
+"""Check a known ESP32 application against the requested board offline."""
 import argparse
 import hashlib
 import json
@@ -44,10 +44,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", choices=BOARDS, required=True)
     parser.add_argument("--sha256")
+    parser.add_argument("--structure-only", action="store_true",
+                        help="diagnostics only, never verifies target board")
     parser.add_argument("image", type=Path)
     args = parser.parse_args()
     try:
-        report = verify(args.image.read_bytes(), args.board, args.sha256)
+        raw = args.image.read_bytes()
+        report = verify(raw, args.board, args.sha256)
+        if args.structure_only:
+            report["status"] = "STRUCTURE_ONLY"
+        else:
+            from check_app import identify, match
+            app = identify(raw)
+            match(app, args.board)
+            report.update(image_board_matched=True, variant=app.variant,
+                          version=app.version, layout=app.layout)
     except (OSError, ValueError, struct.error) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(report, indent=2))

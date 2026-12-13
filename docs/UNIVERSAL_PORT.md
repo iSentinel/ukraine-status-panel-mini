@@ -1,5 +1,15 @@
 Current integration: [Universal rates 0.6.0-rc1](RATES_RC.md) on v0.5.4.
 
+## RC1 qualification progress · 2026-12-13
+
+- Built all 15 profiles. Verified 12 factory layouts and 12 ESP32 ELF digests.
+- Added the [offline catalog and client checks](HOST_VERIFICATION.md).
+- Run python3 tests/qualify_rc1.py ARCHIVE to check every target combination.
+- Next, embed versioned board, slot layout and role identifiers in each app.
+  Validate them on the panel before activation. Test same-chip conflicts,
+  missing fields, malformed streams and recovery. Keep new board OTA disabled.
+- Physical qualification and the production manifest are pending.
+
 Historical Stage 2 checkpoint follows.
 
 # Universal board port — Stage 2

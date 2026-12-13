@@ -22,6 +22,8 @@ miniCryptoHttp, miniCryptoMs and miniCryptoTls.
 
 ## Files
 
+Open CHECK.html in the verification kit before choosing a file. See CHECK.md for the limits of the check.
+
 - app contains application images. Each directory names a specific board.
 - noshelly includes the power schedule. shelly also enables the voltage display.
   nopower excludes both of these features. All three include fiat and crypto.
