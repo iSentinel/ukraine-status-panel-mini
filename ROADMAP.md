@@ -13,8 +13,8 @@ production updates. No device installation is authorized by this document.
 | 8 | Fifteen standard applications from one source | 15/15 offline PASS |
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
 | 10 | Rebuild all standard applications with exact partition admission | 15/15 offline PASS on c619ce5 |
-| 11 | Release-candidate packaging, manifest and installer contract | RC4 offline PASS, final distribution and recovery pending |
-| 12 | Physical qualification, recovery, resource and soak evidence | Pending |
+| 11 | Release-candidate packaging, manifest and installer contract | RC10 offline PASS, final distribution and recovery pending |
+| 12 | Physical qualification, recovery, resource and soak evidence | ESP8266 Shelly RC10 under observation, other targets pending |
 | 13 | Review release and publish a coherent final-source set | Pending |
 
 ## RC4 integration branch, 2026-12-13
@@ -347,6 +347,18 @@ now advises a legacy-compatible selection before a planned downgrade.
 Full settings persistence, flash and boot are not proven by these tests.
 No device settings or firmware were changed.
 
+## RC10 crypto display geometry correction
+
+During RC9 matrix compilation, generated font metrics exposed a layout
+edge case: the ATOM symbol (56 px) and a maximal price (162 px) could
+overlap by 2 px. RC10 computes the available price width from the
+actual ticker width with an 8 px minimum separation, selecting the
+existing smaller font when necessary. No extra heap allocation is
+introduced. Host geometry checks cover every symbol and representative
+maximum-width prices using the actual firmware fonts and formatter.
+The frozen RC9 matrix is retained as a reference; this issue must be
+closed in the final release. Physical display verification is pending.
+
 ## RC9 complete offline qualification; RC10 target transition
 
 The RC9 matrix (2ab04dd) completed at 16:11:04 EET on 2026-12-13.
@@ -481,3 +493,14 @@ offline review, with synthetic full-day and negative tests. It requires
 full sample coverage, resource reserve, observed refreshes and service
 states; it never marks hardware qualified. The short comparison is
 still running. Physical checks and long-run evidence remain open.
+
+## Stage 12 — RC10 source and service review, 2026-12-13
+
+Reconciled the frozen 30b44e7 firmware and f117d1b laboratory tools on
+the service coverage branch. The merged host suite passes 53/53. Kept
+the candidate catalog separate from the stable 0.5.4 manifest.
+The hourly bank poll was previously evaluated with the 15-minute Kraken
+gap. Use separate freshness and gap thresholds, distinct receipt latency
+percentiles and first-reply timing. The simulated 289-sample day, delayed
+initial read and missed bank refresh tests are host evidence only.
+See [RC10 laboratory acceptance](docs/RC10_LAB_ACCEPTANCE.md).

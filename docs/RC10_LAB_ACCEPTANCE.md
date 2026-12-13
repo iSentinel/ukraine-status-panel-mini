@@ -47,3 +47,29 @@ delivery, certificate security, physical display or absence of all
 outages. Start after the short comparison and any disruptive settings
 or physical checks; if settings are changed during the test, invalidate
 the run. Record separate manual evidence before release.
+
+### Interpreting one day of rate samples
+
+A single collector observes all services. Start the clock on completion
+of the first read, then poll at 300 s offsets up to 86400 s inclusive.
+Do not launch a concurrent cryptocurrency observer. Use an unused file
+for collection and a local copy for review.
+
+    python3 tools/service_soak.py --variant esp8266 --host PANEL_HOST --output day.jsonl
+    python3 tools/service_soak.py --variant esp8266 --review day.jsonl
+
+| Feed | Nominal poll | Maximum age (exclusive) | Longest allowed observed gap |
+| --- | ---: | ---: | ---: |
+| Kraken | 300 s | 900 s | 900 s |
+| Bank | 3600 s | 10800 s | 3930 s |
+
+The bank gap budget includes one 300 s sampling interval and 30 s
+of jitter. Age is time since a successful fetch on the cube, distinct
+from the HTTP cache age of the upstream response. A zero-second age
+can be a fresh response. Reject missing bodies, errors, stale samples
+and ages beyond device uptime. Count a new observed response only when
+uptime minus age advances by more than two seconds. The first receipt
+can predate the observation window. Compute nearest-rank p50 and p95
+over these distinct receipts. Do not substitute the sample count for
+the number of independent service calls. Exit codes are 0 for observed
+gates passed, 2 for incomplete and 1 for a collection or input error.
