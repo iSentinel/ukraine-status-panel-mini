@@ -59,4 +59,4 @@ input or a collection error. Exit 0 covers the observed gates only.
 Check that weather stays fresh across at least two scheduled refreshes
 before interpreting a full 289-sample day. Keep the 5120 B Wi-Fi reserve
 and verify uptime continuity, no safe mode, all sources, screen migration
-and hardware recovery separately. This build has no device results yet.
+and hardware recovery separately. See the dev13 activation entry in ROADMAP.md for device results.

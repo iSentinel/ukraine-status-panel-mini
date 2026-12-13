@@ -14,7 +14,7 @@ production updates. No device installation is authorized by this document.
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
 | 10 | Rebuild all standard applications with exact partition admission | 15/15 offline PASS on c619ce5 |
 | 11 | Release-candidate packaging, manifest and installer contract | RC10 offline PASS, final distribution and recovery pending |
-| 12 | Physical qualification, recovery, resource and soak evidence | ESP8266 Shelly dev11 under observation, weather failures recorded. dev13 offline only |
+| 12 | Physical qualification, recovery, resource and soak evidence | ESP8266 Shelly dev13 under observation. dev11 interrupted with weather failures |
 | 13 | Review release and publish a coherent final-source set | Pending |
 
 ## RC4 integration branch, 2026-12-13
@@ -645,3 +645,31 @@ Next steps
    receipts, actual heap delta, meter recovery, screen ordering after a
    reboot and a separate full-day observation. Keep previous logs intact.
 3. Hardware recovery and other targets remain pending. Stage 13 is blocked.
+
+## Stage 12 — dev13 activated on ESP8266 Shelly, 2026-12-13 EET
+
+The owner requested the update before the end of the dev11 observation.
+The dev11 log closed with 32 samples spanning 9300 seconds. No time gaps,
+uptime discontinuities or safe mode samples. Preserve the incomplete log
+and digest. Do not combine it with dev13 observations.
+
+One Web OTA of 4e087cf, the exact dev13 image above. HTTP 200 OK in
+16.92 seconds. The panel returned on dev13 with the expected Shelly
+identity, Wi-Fi, synchronized time, display ready and safe mode off.
+The saved export matched the verified preflight backup. The live config
+showed the default order [0,1,3,5,6,7,4,8] with the existing mask 379.
+The export streams the original file and need not include the new key
+until a save. No settings were written. The compressed UI matched all
+58742 bytes. SvitloBot mode remained off. Shelly was unreachable.
+
+First weather request passed on X1, HTTP 200, 492 B, 1632 ms handshake,
+1735 ms total. Free heap fell from 32728 to 30656 B around trust setup.
+This is one sample. At uptime 170 s all five services reported HTTP 200
+and the schedule was reported. The first observer sample showed 7336 B
+low heap and 788 B continuation stack.
+
+The independent read-only unit usp-mini-dev13-soak107 started 20:14:10
+EET. Review weather-tls-build/lab107-dev13/soak/services.jsonl with the
+matching observer/tools and --version 0.6.0-dev13. Expected end on
+2026-12-14 at 20:14 EET. Repeat weather refreshes, meter recovery,
+physical LCD checks and the full day are pending. No other builds or OTA.
