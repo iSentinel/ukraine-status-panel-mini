@@ -29,3 +29,19 @@ Mock readback is an interface test, not a real cryptographic or flash test.
 The ESP-IDF adapter requires target compilation and physical qualification.
 Do not expose the route until all gates pass; existing experimental board
 Web OTA block is unchanged. No hardware writes are performed by tests.
+
+## Exact partition admission and common policy
+
+The development backend now receives the same board policy that passed
+prefix admission; it no longer accepts a second independent policy at
+construction. It checks the compiled board name and the known chip,
+flash capacity and slot geometry. The device partition iterator must
+report exactly the five expected entries, including NVS, each with the
+expected type, subtype, name, offset and size. Extra, duplicate, missing,
+encrypted or read-only entries are rejected. Physical and configured flash
+checks, current running/boot partition checks and inactive target selection
+remain mandatory. No activation route or automatic retry was added.
+
+Host tests exercise 172 layout cases and 1037 staging cases. This is not
+proof of an actual device's layout or authorization. Target compilation
+and physical admission/recovery checks are still required.

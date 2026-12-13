@@ -1,6 +1,7 @@
 #pragma once
 #if defined(ARDUINO_ARCH_ESP32)
 #include "BoardImageStaging.h"
+#include "config.h"
 #include <esp_flash.h>
 #include <esp_ota_ops.h>
 #include <mbedtls/sha256.h>
@@ -10,13 +11,16 @@ namespace uspmini {
 // Calling begin may erase the inactive app and invalidate its rollback data.
 class BoardOtaEsp32 {
  public:
-  explicit BoardOtaEsp32(const AppBoardPolicy& p):policy_(p){}
+  BoardOtaEsp32()=default;
   BoardOtaEsp32(const BoardOtaEsp32&)=delete;
   BoardOtaEsp32& operator=(const BoardOtaEsp32&)=delete;
   ~BoardOtaEsp32(){abort();}
 
-  bool begin(size_t bytes){
-    if(open_ || target_ || bytes<kAppPrefixBytes+32 || policy_.slot<8192 ||
+  bool begin(const AppBoardPolicy& p,size_t bytes){
+    if(!validBoardPolicy(p) || strcmp(p.board,FW_BOARD)!=0)return false;
+    if(open_ || target_)return false;
+    policy_=p;
+    if(bytes<kAppPrefixBytes+32 || policy_.slot<8192 ||
        bytes>policy_.slot-8192 || !selectTarget()) return false;
     // Erase sequentially; the staging state machine enforces exact length.
     if(esp_ota_begin(target_,OTA_WITH_SEQUENTIAL_WRITES,&handle_)!=ESP_OK)
@@ -52,8 +56,19 @@ class BoardOtaEsp32 {
     return running_ && esp_ota_get_running_partition()==running_ &&
            esp_ota_get_boot_partition()==running_;
   }
-  static bool at(const esp_partition_t* p,uint32_t off,uint32_t size){
-    return p && p->address==off && p->size==size;
+  bool exactLayout() const {
+    BoardPartitionCheck check(policy_);
+    auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
+    while(it){
+      const auto* p=esp_partition_get(it);
+      if(!p || !check.add({uint8_t(p->type),uint8_t(p->subtype),
+           p->address,p->size,p->label,p->encrypted,p->readonly})){
+        esp_partition_iterator_release(it);
+        return false;
+      }
+      it=esp_partition_next(it);
+    }
+    return check.complete();
   }
   bool selectTarget(){
     uint32_t physical=0,configured=0;
@@ -63,12 +78,7 @@ class BoardOtaEsp32 {
        esp_ota_get_app_partition_count()!=2)return false;
     const auto* a=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,nullptr);
     const auto* b=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,nullptr);
-    const auto* fs=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,nullptr);
-    const auto* ota=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_OTA,nullptr);
-    const uint32_t fsAt=0x10000+2*policy_.slot;
-    if(fsAt>=policy_.flash || !at(a,0x10000,policy_.slot) ||
-       !at(b,0x10000+policy_.slot,policy_.slot) ||
-       !at(fs,fsAt,policy_.flash-fsAt) || !at(ota,0xe000,0x2000))return false;
+    if(!a || !b || !exactLayout())return false;
     running_=esp_ota_get_running_partition();
     if((running_!=a && running_!=b) || !sameBoot())return false;
     target_=esp_ota_get_next_update_partition(nullptr);
@@ -89,7 +99,7 @@ class BoardOtaEsp32 {
     mbedtls_sha256_free(&ctx);
     return ok;
   }
-  AppBoardPolicy policy_;
+  AppBoardPolicy policy_{};
   const esp_partition_t* running_=nullptr;
   const esp_partition_t* target_=nullptr;
   esp_ota_handle_t handle_=0;

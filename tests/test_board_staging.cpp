@@ -26,7 +26,9 @@ struct Mock {
   unsigned begins=0,writes=0,ends=0,aborts=0,reads=0;
   size_t expected=0;
   std::vector<uint8_t> bytes;
-  bool begin(size_t n){++begins;expected=n;return beginOK;}
+  bool begin(const AppBoardPolicy& p,size_t n){
+    ++begins;expected=n;return beginOK && strcmp(p.board,"pro")==0;
+  }
   bool write(const uint8_t* p,size_t n){
     ++writes;if(!writeOK)return false;
     bytes.insert(bytes.end(),p,p+n);return true;
@@ -79,5 +81,8 @@ int main(){
   }
   {Mock m;BoardImageStaging<Mock> s(m);assert(!s.start(kPro,kPro.slot,digest.data()));assert(!m.begins);++count;}
   {Mock m;BoardImageStaging<Mock> s(m);assert(!s.start(kPro,b.size(),nullptr));assert(!m.begins);++count;}
+  {Mock m;BoardImageStaging<Mock> s(m);
+    const AppBoardPolicy bad={"pro",0,0x400000,0x180000};
+    assert(!s.start(bad,b.size(),digest.data()) && !m.begins);++count;}
   std::printf("PASS: %u staging cases; no activation API\n",count);
 }

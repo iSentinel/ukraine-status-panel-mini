@@ -1,10 +1,10 @@
 #pragma once
-#include "BoardImagePreflight.h"
+#include "BoardPartitionPolicy.h"
 
 namespace uspmini {
 enum class StageState : uint8_t { Idle, Prefix, Writing, Verified, Failed };
 
-// Backend contract: begin(size), write(data,n), finish(), abort(),
+// Backend contract: begin(policy,size), write(data,n), finish(), abort(),
 // verifyReadback(size,digest). finish() consumes its handle even on error.
 // No activation API is exposed. Expected digest must come from a separately
 // authenticated admission mechanism, not solely from the uploading client.
@@ -18,7 +18,7 @@ class BoardImageStaging {
 
   bool start(const AppBoardPolicy& policy,size_t bytes,const uint8_t* digest) {
     if(state_!=StageState::Idle) return fail();
-    if(!digest || bytes<kAppPrefixBytes+32 || policy.slot<8192 ||
+    if(!digest || !validBoardPolicy(policy) || bytes<kAppPrefixBytes+32 || policy.slot<8192 ||
        bytes>policy.slot-8192) return fail();
     policy_=policy; expected_=bytes;
     memcpy(digest_,digest,sizeof(digest_));
@@ -38,7 +38,7 @@ class BoardImageStaging {
       if(prefixSize_!=sizeof(prefix_)) return true;
       if(appPreflight(prefix_,sizeof(prefix_),policy_)!=ImagePreflight::Ok)
         return fail();
-      if(!backend_.begin(expected_)) return fail();
+      if(!backend_.begin(policy_,expected_)) return fail();
       state_=StageState::Writing;
       if(!backend_.write(prefix_,sizeof(prefix_))) return fail();
     }
