@@ -208,3 +208,24 @@ branch adds a host-only status receipt classifier for the existing RC7
 schema and exact resource gates. It reports no hardware PASS and rejects
 RC4 receipts. Keep this host tooling separate from the frozen binary
 source; only integrate into a distribution after provenance review.
+
+## RC7 complete offline qualification, 2026-12-13 14:39 EET
+
+Firmware source 258a760: all 15 standard applications, 12 factory images
+and the loader passed offline audit. Distribution ZIP SHA256:
+8e5a7b9db10440439e6ed89273b303816eef953cc025c2ea705dd724cdacfc29.
+All 15 embedded UIs match the expanded HTML. Browser tests pass in three
+languages. Archive checks include 210 wrong variants, 225 panel checks,
+45 corruptions, 28 checksums and refusal of factory and loader images as
+applications. Pinned-source suite 43/43; separate host review suite 44/44.
+
+The ESP8266 Shelly RC7 candidate (847936 bytes, SHA256
+05a7e9584dbe8182b170dedc0b89c90cf3e43def5fc53d3471e0ebd2802548ef)
+passed live read-only OTA preflight against the RC4 lab panel. The exact
+RC4 recovery candidate and a new private settings backup are retained.
+Preflight plan SHA256:
+fb54003ee6ee2eac4328851cea53e2844facc3be9104cd99b937234718c98ac8.
+No upload, reboot, settings write or release publication was performed.
+Physical recovery readiness is unverified. Next gate: confirm recovery
+and lab operating conditions, qualify one controlled install, review
+actual power admission telemetry, physical UI and 24h uninterrupted soak.
