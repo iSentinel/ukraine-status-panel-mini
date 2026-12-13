@@ -490,8 +490,8 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
 
 #if USP_MINI_SHELLY
 #if defined(ARDUINO_ARCH_ESP8266)
-// Experimental: keep the JSON parser frame separate from the HTTP client.
-static __attribute__((noinline)) bool parseShellyBody(
+// Experimental: merge the body reader and HTTP caller frames.
+static inline __attribute__((always_inline)) bool parseShellyBody(
     WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
     const char*& error) {
   auto clock=[](){return millis();};
