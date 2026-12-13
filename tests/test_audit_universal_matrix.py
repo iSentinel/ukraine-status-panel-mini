@@ -31,7 +31,7 @@ class AuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             lines = []
-            for name in sorted(BASE_FILES):
+            for name in sorted((BASE_FILES - {"firmware.map"}) | {"ELF_SECTIONS.txt"}):
                 raw = name.encode()
                 (root / name).write_bytes(raw)
                 lines.append(hashlib.sha256(raw).hexdigest() + "  " + name)

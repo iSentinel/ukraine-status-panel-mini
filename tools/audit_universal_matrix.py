@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -38,7 +39,8 @@ def sha_file(path):
 
 def check_sums(folder, board):
     """Require the exact expected file list and recompute every hash."""
-    expected = BASE_FILES if board == "esp8266" else BASE_FILES | ESP32_FILES
+    expected = ((BASE_FILES - {"firmware.map"}) | {"ELF_SECTIONS.txt"}
+                if board == "esp8266" else BASE_FILES | ESP32_FILES)
     seen = set()
     for line in (folder / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
@@ -103,6 +105,15 @@ def audit(root, source, log):
         usage = memory_usage((folder / "BUILD.log").read_text())
         details[variant] = {"memory": usage,
                             "machine": audit_elf(folder / "firmware.elf", board)}
+        if board == "esp8266":
+            report = subprocess.run(
+                ["readelf", "-SWs", "firmware.elf"], cwd=folder,
+                check=True, capture_output=True,
+                env={**os.environ, "LC_ALL": "C"}).stdout
+            if report != (folder / "ELF_SECTIONS.txt").read_bytes():
+                raise ValueError("ELF section/symbol receipt mismatch")
+            details[variant]["linker_map_available"] = False
+
         if board != "esp8266":
             details[variant]["factory"] = check_directory(folder, board, variant)
         artifacts.append((variant, folder))

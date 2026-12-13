@@ -44,3 +44,16 @@ This establishes byte consistency, not authenticated SDK provenance,
 Secure Boot status, hardware compatibility or installation authorization.
 The SDK pin must be reviewed if the framework changes. The production
 manifest and the active matrix source remain unchanged.
+
+## Legacy ESP8266 artifact format
+
+PlatformIO espressif8266 4.2.1 does not emit a firmware.map with the pinned
+source flags. Require the actual ELF plus an exact LC_ALL=C readelf -SWs
+section/symbol receipt instead. Never label this receipt as a linker map.
+ESP32 still requires firmware.map. The independent auditor recomputes the
+ELF receipt and records linker_map_available=false for ESP8266.
+The first successful ESP8266 image was recovered from the unchanged build
+directory and its original successful log. No recompilation or replacement
+of its BIN was needed. The resumed runner differs from the pinned runner
+only in artifact collection; source, environment and build flags remain
+unchanged. The legacy structural checks do not establish board identity.

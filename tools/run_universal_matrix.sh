@@ -55,10 +55,17 @@ PY
   else
     grep -qi Xtensa "$a/ELF.txt"
   fi
-  cp "$b"/firmware.{bin,elf,map} "$a/"
+  cp "$b"/firmware.{bin,elf} "$a/"
+  if [ "$board" = esp8266 ]; then
+    (cd "$a"; LC_ALL=C readelf -SWs firmware.elf > ELF_SECTIONS.txt)
+  else
+    cp "$b"/firmware.map "$a/"
+  fi
   printf '%s\n' "$source_id" > "$a/SOURCE.txt"
   printf '%s\n' "$env" > "$a/ENV.txt"
-  (cd "$a"; sha256sum -- *.bin firmware.elf firmware.map BUILD.log VERIFY.json ELF.txt SOURCE.txt ENV.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+  local layout_receipt=firmware.map
+  if [ "$board" = esp8266 ]; then layout_receipt=ELF_SECTIONS.txt; fi
+  (cd "$a"; sha256sum -- *.bin firmware.elf "$layout_receipt" BUILD.log VERIFY.json ELF.txt SOURCE.txt ENV.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
 }
 build(){
   local board="$1" variant="$2" env="$3" a="$out/$2" b=".pio/build/$3" pid rc=0
