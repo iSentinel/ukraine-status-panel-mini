@@ -22,3 +22,23 @@ reduces correctness. The current host tests lock the existing URL,
 field selection, voltage and validation contracts before such changes.
 
 No firmware candidate or runtime stack saving is claimed by this review.
+
+## Bounded body prototype
+
+The existing Shelly path rejects Content-Length above 2048 B, but an
+unknown length is not rejected by that check. ArduinoJson reads directly
+from the HTTP stream, so a strict byte budget and complete-body check
+are not demonstrated for all response framing. A host-only prototype
+under tests/prototypes uses a known positive Content-Length up to 2048,
+a wrap-safe deadline and explicit completion with whitespace-only tail.
+It does not allocate a complete response buffer. Tests use the real
+ArduinoJson 7.4.3 filter and cover truncation, invalid values, excessive
+length, deadline, timer wrap and trailing garbage.
+
+One direct Proxmox request to the configured meter returned HTTP 200
+with Content-Length 421, no Transfer-Encoding and 52.8 ms elapsed.
+This is not proof that all supported Shelly models use this framing.
+Before integration, verify actual framing across models and implement
+a nonblocking client adapter with a bounded wait; the prototype itself
+cannot interrupt a blocking source.next(). Measure target stack and
+heap costs separately. Do not deploy or alter the frozen soak.

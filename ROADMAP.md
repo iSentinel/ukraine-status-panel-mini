@@ -762,3 +762,17 @@ Aligned the QA reviewer with firmware's 0..400 V measurement range.
 See docs/SHELLY_STACK_REVIEW.md for measured-candidate requirements.
 Do not move stack objects to heap without measuring both budgets.
 No firmware edits, builds or OTA during the active soak.
+
+## Stage 12 — bounded Shelly body proof of concept
+
+Ten dev13 soak observations over 2700 seconds remained clean, with
+zero skipped TLS, no new resource lows or uptime discontinuities.
+At 21:03:20 the cube reported uptime 3120 s and Shelly 218.6 V.
+Full QA regression 61/61 completed. Source review identified an
+unproven body bound for unknown-length Shelly responses; a host-only
+strict bounded reader prototype now exercises the real ArduinoJson
+filter, response completion, size/deadline and timer-wrap checks.
+Direct meter response: HTTP 200, 421 B declared length, no transfer
+encoding, 52.8 ms. Unknown-length compatibility and a nonblocking
+adapter must be validated before any firmware integration. No
+firmware edits, builds, OTA or changes to the active observer.
