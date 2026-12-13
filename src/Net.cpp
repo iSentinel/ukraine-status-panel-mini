@@ -152,6 +152,74 @@ static void startAP(const Settings& s) {
   g_retryAt = millis();
 }
 
+// Put the saved networks in the order to try: the ones the scan sees first,
+// strongest first; unseen ones (hidden SSIDs or out of range) last, in the
+// saved order. `seen[i]` tells whether network i was seen.
+static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
+  int32_t rssi[MAX_WIFI_NETS];
+  for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
+  int found = WiFi.scanNetworks();
+  for (int a = 0; a < found; a++)
+    for (uint8_t i = 0; i < s.wifiCount; i++)
+      if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {
+        rssi[i] = WiFi.RSSI(a);
+        seen[i] = true;
+      }
+  WiFi.scanDelete();
+  bool used[MAX_WIFI_NETS] = {false};
+  for (uint8_t k = 0; k < s.wifiCount; k++) {
+    int best = -1;
+    for (uint8_t i = 0; i < s.wifiCount; i++) {
+      if (used[i]) continue;
+      if (best < 0 ||
+          (seen[i] && !seen[best]) ||
+          (seen[i] == seen[best] && rssi[i] > rssi[best])) best = i;
+    }
+    used[best] = true;
+    order[k] = (uint8_t)best;
+  }
+}
+
+// Join one network and wait up to `budgetMs` for the connection.
+// On success the panel switches to station mode and announces itself.
+static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
+                    void (*onProgress)(const char*)) {
+  if (onProgress) {
+    char msg[48];
+    snprintf(msg, sizeof(msg), "WiFi: %s", n.ssid.c_str());
+    onProgress(msg);
+  }
+  beginJoin(n);
+  uint32_t start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < budgetMs) {
+    delay(200);
+    yield();
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    recordFailure(n.ssid);
+    WiFi.disconnect();
+    delay(100);
+    return false;
+  }
+  g_failText = "";
+  g_curNet = (int8_t)index;
+  g_mode = NET_STA;
+  if (MDNS.begin(g_hostname)) MDNS.addService("http", "tcp", 80);
+  if (onProgress) onProgress(WiFi.localIP().toString().c_str());
+  return true;
+}
+
+// Stop all networking when the saved settings could not be verified.
+static void netDisable() {
+  WiFi.setAutoReconnect(false);
+  WiFi.mode(WIFI_OFF);
+  g_mode = NET_AP;
+  g_apSsid = "";
+  g_failText = "Config integrity unavailable";
+  ++g_failSeq;
+  g_retryAllowed = false;
+}
+
 void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   g_cfg = &s;
   uint8_t mac[6]={};
@@ -159,97 +227,30 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   if(!uspmini::resolveHostname(s.hostname.c_str(),haveMac?mac:nullptr,g_hostname))
     Serial.println(F("[net] station MAC unavailable; using fallback hostname"));
   WiFi.persistent(false);
-  if(s.integrityFailed){
-    WiFi.setAutoReconnect(false);WiFi.mode(WIFI_OFF);
-    g_mode=NET_AP;g_apSsid="";g_failText="Config integrity unavailable";
-    ++g_failSeq;g_retryAllowed=false;return;
-  }
+  if (s.integrityFailed) { netDisable(); return; }
   WiFi.setAutoReconnect(true);
   platformSetHostname(g_hostname);
   netHookEvents();
-
   if (s.wifiCount == 0) {
     if (onProgress) onProgress("No WiFi saved");
     startAP(s);
     return;
   }
-
   WiFi.mode(WIFI_STA);
-
-  // Try order: scan once (blocking is fine here, only the boot screen is up)
-  // and put the networks the scan can see first, strongest first. Unseen ones
-  // (hidden SSIDs or currently out of range) go last, in config order, with a
-  // shorter timeout each.
-  uint8_t order[MAX_WIFI_NETS];
-  bool    seen[MAX_WIFI_NETS];
-  if (s.wifiCount == 1) {
-    // Scan anyway, results unused (about 2 s at boot). Part of the fix for the
-    // 203 refusal described in beginJoin(); the two went in together.
-    if (onProgress) onProgress("Scanning...");
-    WiFi.scanNetworks();
-    WiFi.scanDelete();
-    order[0] = 0;
-    seen[0] = true;
-  } else {
-    int32_t rssi[MAX_WIFI_NETS];
-    for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
-    if (onProgress) onProgress("Scanning...");
-    int found = WiFi.scanNetworks();
-    for (int a = 0; a < found; a++)
-      for (uint8_t i = 0; i < s.wifiCount; i++)
-        if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {
-          rssi[i] = WiFi.RSSI(a);
-          seen[i] = true;
-        }
-    WiFi.scanDelete();
-
-    bool used[MAX_WIFI_NETS] = {false};
-    for (uint8_t k = 0; k < s.wifiCount; k++) {
-      int best = -1;
-      for (uint8_t i = 0; i < s.wifiCount; i++) {
-        if (used[i]) continue;
-        if (best < 0 ||
-            (seen[i] && !seen[best]) ||
-            (seen[i] == seen[best] && rssi[i] > rssi[best])) best = i;
-      }
-      used[best] = true;
-      order[k] = (uint8_t)best;
-    }
-  }
-
+  // Scan once (blocking is fine here, only the boot screen is up).
+  if (onProgress) onProgress("Scanning...");
+  uint8_t order[MAX_WIFI_NETS] = {0};
+  bool seen[MAX_WIFI_NETS] = {true};
+  // With one network the scan still runs, results unused (about 2 s at
+  // boot): part of the fix for the 203 refusal described in beginJoin().
+  if (s.wifiCount == 1) { WiFi.scanNetworks(); WiFi.scanDelete(); }
+  else scanOrder(s, order, seen);
   for (uint8_t i = 0; i < s.wifiCount; i++) g_seen[i] = seen[i];
-
   for (uint8_t k = 0; k < s.wifiCount; k++) {
-    const WifiCred& n = s.wifi[order[k]];
-    if (onProgress) {
-      char msg[48];
-      snprintf(msg, sizeof(msg), "WiFi: %s", n.ssid.c_str());
-      onProgress(msg);
-    }
-    beginJoin(n);
-
-    uint32_t budget = seen[order[k]] ? kJoinBudgetMs : kUnseenBudgetMs;
-    uint32_t start = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - start < budget) {
-      delay(200);
-      yield();
-    }
-
-    if (WiFi.status() == WL_CONNECTED) {
-      g_failText = "";
-      g_curNet = (int8_t)order[k];
-      g_mode = NET_STA;
-      if (MDNS.begin(g_hostname)) {
-        MDNS.addService("http", "tcp", 80);
-      }
-      if (onProgress) onProgress(WiFi.localIP().toString().c_str());
-      return;
-    }
-    recordFailure(n.ssid);
-    WiFi.disconnect();
-    delay(100);
+    // Unseen networks get a shorter timeout each.
+    const uint32_t budget = seen[order[k]] ? kJoinBudgetMs : kUnseenBudgetMs;
+    if (tryJoin(s.wifi[order[k]], order[k], budget, onProgress)) return;
   }
-
   if (onProgress) onProgress("WiFi failed -> AP");
   startAP(s);
 }

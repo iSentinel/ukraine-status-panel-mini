@@ -335,47 +335,76 @@ bool ClockSettings::validWeatherLocation(JsonObjectConst loc) {
   return validUtf8Text(label.c_str(), label.size());
 }
 
-bool ClockSettings::fromJson(JsonObjectConst o) {
+// Small readers for ClockSettings::fromJson(): a value of the wrong type or
+// out of range keeps the old setting.
+static void readBool(JsonVariantConst v, bool& out) {
+  if (v.is<bool>()) out = v.as<bool>();
+}
+// A whole number accepted by `valid` (a function or lambda taking int).
+template <class T, class Valid>
+static void readValid(JsonVariantConst v, T& out, Valid valid) {
+  if (v.is<int>() && valid(v.as<int>())) out = T(v.as<int>());
+}
+// A whole number from `lo` to `hi`.
+template <class T>
+static void readRange(JsonVariantConst v, T& out, int lo, int hi) {
+  readValid(v, out, [lo, hi](int x) { return x >= lo && x <= hi; });
+}
+// A whole number, pulled into `lo`..`hi` when it is outside.
+template <class T>
+static void readClamped(JsonVariantConst v, T& out, int lo, int hi) {
+  if (v.is<int>()) out = T(constrain(v.as<int>(), lo, hi));
+}
+
+// Time zone and screen language. False when a value has the wrong type.
+bool ClockSettings::textFromJson(JsonObjectConst o) {
   if(!uspmini::optionalText(o["tz"])||!uspmini::optionalText(o["tzPosix"])||
      !uspmini::optionalText(o["lang"]))return false;
   if(!o["tz"].isUnbound()&&!uspmini::jsonText(tz,o["tz"]))return false;
   if(!o["tzPosix"].isUnbound()&&!uspmini::jsonText(tzPosix,o["tzPosix"]))return false;
-  if(!o["lang"].isUnbound()){
-    const auto v=o["lang"].as<JsonString>();
-    if(!v.c_str()||strlen(v.c_str())!=v.size())return false;
-    if((!strcmp(v.c_str(),"uk")||!strcmp(v.c_str(),"en")||!strcmp(v.c_str(),"ru"))&&
-       !uspmini::checkedText(lang,v.c_str(),v.size()))return false;
-  }
-  if (o["nightEnabled"].is<bool>())       nightEnabled = o["nightEnabled"];
-  if (o["nightStart"].is<const char*>())  nightStartMin = hhmmToMin(o["nightStart"], nightStartMin);
-  if (o["nightEnd"].is<const char*>())    nightEndMin   = hhmmToMin(o["nightEnd"], nightEndMin);
-  if (o["nightLevel"].is<int>())          nightLevel = constrain((int)o["nightLevel"], 0, 100);
-  if (o["miniAlertPriority"].is<bool>()) miniAlertPriority=o["miniAlertPriority"].as<bool>();
-  if (o["miniAlertInRotation"].is<bool>()) miniAlertInRotation=o["miniAlertInRotation"].as<bool>();
-  if (o["miniAlerts"].is<bool>()) miniAlertsOn=o["miniAlerts"].as<bool>();
-  if (o["miniOffAbroad"].is<int>() && o["miniOffAbroad"].as<int>()>=0 && o["miniOffAbroad"].as<int>()<=3)
-    miniOffAbroad=uint8_t(o["miniOffAbroad"].as<int>());
-  if(o["miniTimeFormat"].is<int>() && o["miniTimeFormat"].as<int>()>=0 && o["miniTimeFormat"].as<int>()<=2)
-    miniTimeFormat=o["miniTimeFormat"].as<int>();
-  if(o["miniDateFormat"].is<int>() && o["miniDateFormat"].as<int>()>=0 && o["miniDateFormat"].as<int>()<=2)
-    miniDateFormat=o["miniDateFormat"].as<int>();
-  if(o["miniAlertDuration"].is<bool>())miniAlertDuration=o["miniAlertDuration"].as<bool>();
-  if(o["miniAlertFrame"].is<bool>())miniAlertFrame=o["miniAlertFrame"].as<bool>();
+  if(o["lang"].isUnbound())return true;
+  const auto v=o["lang"].as<JsonString>();
+  if(!v.c_str()||strlen(v.c_str())!=v.size())return false;
+  const bool known=!strcmp(v.c_str(),"uk")||!strcmp(v.c_str(),"en")||!strcmp(v.c_str(),"ru");
+  return !known||uspmini::checkedText(lang,v.c_str(),v.size());
+}
+
+// Night mode, clock look, colours and which screens rotate.
+void ClockSettings::screensFromJson(JsonObjectConst o) {
+  readBool(o["nightEnabled"], nightEnabled);
+  if (o["nightStart"].is<const char*>()) nightStartMin = hhmmToMin(o["nightStart"], nightStartMin);
+  if (o["nightEnd"].is<const char*>())   nightEndMin = hhmmToMin(o["nightEnd"], nightEndMin);
+  readClamped(o["nightLevel"], nightLevel, 0, 100);
+  readRange(o["miniTimeFormat"], miniTimeFormat, 0, 2);
+  readRange(o["miniDateFormat"], miniDateFormat, 0, 2);
   colorFromJson(o["miniBackground"], miniBackground);
-  if(o["miniSecondsPosition"].is<int>() && uspmini::validSecondsPosition(o["miniSecondsPosition"].as<int>()))
-    miniSecondsPosition=uint8_t(o["miniSecondsPosition"].as<int>());
+  readValid(o["miniSecondsPosition"], miniSecondsPosition, uspmini::validSecondsPosition);
   // Each part on its own: a missing or wrong value keeps that part's colour.
   JsonObjectConst colors=o["miniClockColors"];
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o["miniCurrency"]);
-  if(o["miniForecastDays"].is<int>() && uspmini::validForecastDays(o["miniForecastDays"].as<int>()))
-    miniForecastDays=o["miniForecastDays"].as<int>();
-  if(o["miniPowerLayout"].is<int>() && uspmini::validPowerLayout(o["miniPowerLayout"].as<int>()))
-    miniPowerLayout=uint8_t(o["miniPowerLayout"].as<int>());
-  if(o["miniPowerLargeCells"].is<bool>())miniPowerLargeCells=o["miniPowerLargeCells"].as<bool>();
-  if(o["miniPowerShowProgress"].is<bool>())miniPowerShowProgress=o["miniPowerShowProgress"].as<bool>();
-  if(o["miniPowerShowNote"].is<bool>())miniPowerShowNote=o["miniPowerShowNote"].as<bool>();
+  readValid(o["miniForecastDays"], miniForecastDays, uspmini::validForecastDays);
+  // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
+  // dropped; with none left the clock stays on.
+  if (o["miniScreens"].is<int>()) {
+    const int mask=o["miniScreens"].as<int>();
+    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::visibleScreens(uint16_t(mask));
+  }
+  if(!o["miniScreenOrder"].isUnbound())
+    uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
+  readRange(o["miniRotateSec"], miniRotateSec, 5, 300);
+  if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+}
+
+// Alert display and the alert region and district.
+void ClockSettings::alertFromJson(JsonObjectConst o) {
+  readBool(o["miniAlertPriority"], miniAlertPriority);
+  readBool(o["miniAlertInRotation"], miniAlertInRotation);
+  readBool(o["miniAlerts"], miniAlertsOn);
+  readRange(o["miniOffAbroad"], miniOffAbroad, 0, 3);
+  readBool(o["miniAlertDuration"], miniAlertDuration);
+  readBool(o["miniAlertFrame"], miniAlertFrame);
   if (o["miniAlertRegion"].is<int>()) {
     const int id=o["miniAlertRegion"].as<int>();
     if(id>=0 && id<=65535 && uspmini::validRegion(uint16_t(id)) && id!=miniAlertRegion) {
@@ -385,6 +414,15 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
       if(o["miniDistrict"].isUnbound()) miniDistrictKey[0]=miniDistrictName[0]=0;
     }
   }
+  if(!o["miniDistrict"].isUnbound())districtFromJson(o["miniDistrict"].as<JsonObjectConst>());
+}
+
+// Power screen look, the schedule group, the Shelly meter and SvitloBot.
+void ClockSettings::powerFromJson(JsonObjectConst o) {
+  readValid(o["miniPowerLayout"], miniPowerLayout, uspmini::validPowerLayout);
+  readBool(o["miniPowerLargeCells"], miniPowerLargeCells);
+  readBool(o["miniPowerShowProgress"], miniPowerShowProgress);
+  readBool(o["miniPowerShowNote"], miniPowerShowNote);
   if(!o["miniPower"].isUnbound()) {
     auto loc=o["miniPower"].as<JsonObjectConst>();
     if(validPowerLocation(loc)) {
@@ -393,22 +431,12 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
       memcpy(miniPowerGroup,group,strlen(group)+1);
     }
   }
-  if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
-  if(!o["miniDistrict"].isUnbound())districtFromJson(o["miniDistrict"].as<JsonObjectConst>());
   if(!o["miniShelly"].isUnbound())shellyFromJson(o["miniShelly"].as<JsonObjectConst>());
   if(!o["miniSvitlobot"].isUnbound())svitlobotFromJson(o["miniSvitlobot"].as<JsonObjectConst>());
-  // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
-  // dropped; with none left the clock stays on.
-  if (o["miniScreens"].is<int>()) {
-    const int mask=o["miniScreens"].as<int>();
-    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::visibleScreens(uint16_t(mask));
-  }
-  if(!o["miniScreenOrder"].isUnbound())
-    uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
-  if (o["miniRotateSec"].is<int>()) {
-    const int sec=o["miniRotateSec"].as<int>();
-    if (sec>=5 && sec<=300) miniRotateSec=uint16_t(sec);
-  }
+}
+
+// Weather place (a preset city or a searched place) and sun brightness.
+void ClockSettings::weatherFromJson(JsonObjectConst o) {
   if (!o["weatherLocation"].isUnbound()) {
     auto loc = o["weatherLocation"].as<JsonObjectConst>();
     if (validWeatherLocation(loc)) {
@@ -427,11 +455,19 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     lat = preset.lat;
     lon = preset.lon;
   }
-  if (o["sunEnabled"].is<bool>())         sunEnabled = o["sunEnabled"];
-  if (o["sunLow"].is<int>())              sunLow = constrain((int)o["sunLow"], 0, 100);
-  if (o["sunRise"].is<int>())             sunRise = constrain((int)o["sunRise"], 0, 120);
-  if (o["sunSet"].is<int>())              sunSet = constrain((int)o["sunSet"], 0, 120);
-  if (o["sunOverlap"].is<int>())          sunOverlap = constrain((int)o["sunOverlap"], 0, 2);
+  readBool(o["sunEnabled"], sunEnabled);
+  readClamped(o["sunLow"], sunLow, 0, 100);
+  readClamped(o["sunRise"], sunRise, 0, 120);
+  readClamped(o["sunSet"], sunSet, 0, 120);
+  readClamped(o["sunOverlap"], sunOverlap, 0, 2);
+}
+
+bool ClockSettings::fromJson(JsonObjectConst o) {
+  if (!textFromJson(o)) return false;
+  screensFromJson(o);
+  alertFromJson(o);
+  powerFromJson(o);
+  weatherFromJson(o);
   return true;
 }
 

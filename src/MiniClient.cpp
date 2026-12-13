@@ -964,9 +964,6 @@ void MiniClient::serviceShelly() {
 const PowerSnapshot* MiniClient::power() const {
   return powerRuntime_?&powerRuntime_->snapshot:nullptr;
 }
-uint16_t MiniClient::powerBodyBytes() const {
-  return powerRuntime_?powerRuntime_->diag.bodyBytes:0;
-}
 FetchDiag MiniClient::powerDiag() const {
   return powerRuntime_?powerRuntime_->diag:FetchDiag{};
 }

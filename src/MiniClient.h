@@ -38,7 +38,6 @@ class MiniClient {
   PowerViewState powerState() const;
   const PowerSnapshot* power() const;
   const char* powerError() const { return powerError_; }
-  uint16_t powerBodyBytes() const;
   // Details of the last power schedule request, for /api/status.
   FetchDiag powerDiag() const;
   TlsAdmission powerAdmission() const;

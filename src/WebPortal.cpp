@@ -349,14 +349,39 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
 }
-__attribute__((noinline)) static void statusPowerAdmission(smalltv::PieceWriter<128>& out) {
-  smalltv::writePowerAdmission(out,uspmini::miniClient.powerAdmission());
+using StatusOut = smalltv::PieceWriter<128>;
+using smalltv::statusout::member;
+
+// JSON keys of one request's details (uspmini::FetchDiag) in /api/status.
+// Each key is a PSTR literal with its comma and quotes; nullptr leaves the
+// value out. The names differ between services for older readers.
+struct DiagKeys {
+  const char* http;
+  const char* tls;
+  const char* bodyResult;
+  const char* bytes;
+  const char* rx;
+  const char* elapsed;
+  const char* handshake;
+};
+
+// The details of one request, under the keys `k`. One function for every
+// service, so the services cannot drift apart.
+__attribute__((noinline)) static void statusDiag(StatusOut& out, const DiagKeys& k,
+                                                 const uspmini::FetchDiag& d) {
+  if (k.http) member(out, k.http, d.status);
+  if (k.tls) member(out, k.tls, d.tls);
+  if (k.bodyResult) member(out, k.bodyResult, d.bodyResult);
+  if (k.bytes) member(out, k.bytes, d.bodyBytes);
+  if (k.rx) member(out, k.rx, d.rx);
+  if (k.elapsed) member(out, k.elapsed, d.elapsedMs);
+  if (k.handshake) member(out, k.handshake, d.handshakeMs);
 }
-static void handleStatus() {
-  if (!requireAuth()) return;
-  const String ssid = netSSID(), ip = netIP();
-  const String clockText = clockTimeStr();
-  smalltv::StatusData d;
+
+// Fixed device facts and readings for the head of the reply. `ssid`, `ip`
+// and `clock` must outlive `d`; `sun` is a buffer of `sunSize` bytes.
+static void statusDevice(smalltv::StatusData& d, const String& ssid, const String& ip,
+                         const String& clock, char* sun, size_t sunSize) {
   d.fw = FW_NAME;
   d.version = FW_VERSION_FULL;
 #if defined(ARDUINO_ARCH_ESP32)
@@ -378,16 +403,149 @@ static void handleStatus() {
   d.uptime = millis() / 1000;
   d.reset = appResetReason();
   d.synced = clockSynced();
-  d.time = clockText.c_str();
+  d.time = clock.c_str();
   d.tz = S->clock.tz.c_str();
   d.night = clockNightActive();          // dimming now
   d.nightHeld = clockNightHeld();        // in the window but waiting for a fresh NTP sync
   d.clockFresh = clockTrusted();         // last NTP sync within the trust window
-  char sunText[24] = "";
-  if (!clockSunText(*S, sunText, sizeof(sunText))) sunText[0] = 0;
-  d.sun = sunText;                       // today's sunrise-sunset; left out when empty
+  if (!clockSunText(*S, sun, sunSize)) sun[0] = 0;
+  d.sun = sun;                           // today's sunrise-sunset; left out when empty
   d.bl = appBacklightSteps();            // backlight level now, 0..255
+}
 
+// Screen settings and the firmware update notice.
+__attribute__((noinline)) static void statusScreen(StatusOut& out) {
+  member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
+  member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
+  member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+  member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
+  member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
+  member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
+  member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
+  member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
+  member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
+  member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+  // Newer firmware of this build on GitHub ("" when none) and the last error.
+  member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
+  member(out, PSTR(",\"imageTarget\":"), targetid::record);
+  member(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
+}
+
+// Power schedule. A build without it (USP_MINI_POWER 0) sends none of
+// these fields, and the web page then hides the Power settings.
+__attribute__((noinline)) static void statusPower(StatusOut& out) {
+  if (!USP_MINI_POWER) return;
+  const auto& c = uspmini::miniClient;
+  member(out, PSTR(",\"miniPowerEnabled\":"), c.powerEnabled());
+  member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
+  member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
+  member(out, PSTR(",\"miniPowerError\":"), c.powerError());
+  // Last schedule request: HTTP code, TLS error, body, handshake and total time.
+  const DiagKeys keys{PSTR(",\"miniPowerHttp\":"), PSTR(",\"miniPowerTls\":"), nullptr,
+                      PSTR(",\"miniPowerBodyBytes\":"), nullptr,
+                      PSTR(",\"miniPowerElapsedMs\":"), PSTR(",\"miniPowerHandshakeMs\":")};
+  statusDiag(out, keys, c.powerDiag());
+  smalltv::writePowerAdmission(out, c.powerAdmission());
+}
+
+// Alert source, state and the last alert request.
+__attribute__((noinline)) static void statusAlert(StatusOut& out) {
+  const auto& c = uspmini::miniClient;
+  member(out, PSTR(",\"miniAlertRegion\":"), c.regionalMode() ? "NEPTUN regional" : "Kyiv city");
+  member(out, PSTR(",\"miniAlertRegionId\":"), c.alertRegion());
+  member(out, PSTR(",\"miniAlertDistrict\":"), c.alertDistrict());
+  member(out, PSTR(",\"miniAlertSource\":"), c.regionalMode() ? "NEPTUN experimental" : "Kyiv Digital");
+  member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(c.regionalDisplay()));
+  member(out, PSTR(",\"miniAlert\":"), uspmini::alertName(c.alert()));
+  member(out, PSTR(",\"miniAlertThreatMask\":"), c.threats());
+  member(out, PSTR(",\"miniAlertType\":"), c.alert() == uspmini::Alert::Clear ? "none" : uspmini::threatName(c.threats()));
+#if USP_MINI_TARGETS
+  // NEPTUN target list (regional alerts): last error, "" after a good read.
+  member(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
+#endif
+  member(out, PSTR(",\"miniAlertError\":"), c.alertError());
+  const DiagKeys keys{PSTR(",\"miniAlertStatus\":"), PSTR(",\"miniAlertTls\":"),
+                      PSTR(",\"miniAlertBodyResult\":"), PSTR(",\"miniAlertBodyBytes\":"),
+                      PSTR(",\"miniAlertRx\":"), PSTR(",\"miniAlertElapsedMs\":"),
+                      PSTR(",\"miniAlertHandshakeMs\":")};
+  statusDiag(out, keys, c.alertDiag());
+}
+
+// Weather place, freshness and the last weather request.
+__attribute__((noinline)) static void statusWeather(StatusOut& out) {
+  const auto& c = uspmini::miniClient;
+  member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
+  member(out, PSTR(",\"miniWeatherFresh\":"), c.weatherFresh());
+  member(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
+  member(out, PSTR(",\"miniWeatherSeen\":"), c.weatherSeen());
+  member(out, PSTR(",\"miniWeatherAgeSec\":"), c.weatherAgeSec());
+#if defined(ARDUINO_ARCH_ESP8266)
+  smalltv::writeWeatherAdmission(out, c.weatherAdmission());
+#endif
+  const DiagKeys keys{PSTR(",\"miniWeatherStatus\":"), PSTR(",\"miniWeatherTls\":"),
+                      PSTR(",\"miniWeatherBodyResult\":"), PSTR(",\"miniWeatherBodyBytes\":"),
+                      PSTR(",\"miniWeatherRx\":"), PSTR(",\"miniWeatherElapsedMs\":"),
+                      PSTR(",\"miniWeatherHandshakeMs\":")};
+  statusDiag(out, keys, c.weatherDiag());
+}
+
+// Home devices: the Shelly voltage and SvitloBot.
+__attribute__((noinline)) static void statusHome(StatusOut& out) {
+  const auto& c = uspmini::miniClient;
+#if USP_MINI_SHELLY
+  // Shelly voltage (voltage screen): state, phases read and the last error.
+  static const char* const kShellyViews[] = {"off", "unknown", "reported", "stale"};
+  const auto& shelly = c.shelly();
+  member(out, PSTR(",\"miniShelly\":"), kShellyViews[unsigned(c.shellyView()) & 3]);
+  member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count ? shelly.volts[S->clock.miniShellyType == 0 ? S->clock.miniShellyPhase % 3 : 0] : 0.0f);
+  member(out, PSTR(",\"miniShellyError\":"), c.shellyError());
+#endif
+  // SvitloBot reports: what the panel believes about the mains, the last
+  // request ("ping", "ping off" or ""), its HTTP code and the last error.
+  member(out, PSTR(",\"miniSvitlobot\":"), c.svitlobotEnabled() ? uspmini::mainsName(c.svitlobotMains()) : "off");
+  member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(c.svitlobotLast()));
+  member(out, PSTR(",\"miniSvitlobotHttp\":"), c.svitlobotStatus());
+  member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
+}
+
+// Crypto prices and bank rates: last error ("" after a good answer), age
+// and the details of the last request.
+__attribute__((noinline)) static void statusRates(StatusOut& out) {
+  const auto& c = uspmini::miniClient;
+  member(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
+  member(out, PSTR(",\"miniCryptoAgeSec\":"), c.cryptoAgeSec());
+  const DiagKeys crypto{PSTR(",\"miniCryptoHttp\":"), PSTR(",\"miniCryptoTls\":"), nullptr,
+                        PSTR(",\"miniCryptoBytes\":"), nullptr, PSTR(",\"miniCryptoMs\":"),
+                        PSTR(",\"miniCryptoHandshakeMs\":")};
+  statusDiag(out, crypto, c.cryptoDiag());
+  member(out, PSTR(",\"miniCurrencyError\":"), c.currencyError());
+  member(out, PSTR(",\"miniCurrencyAgeSec\":"), c.currencyAgeSec());
+  const DiagKeys currency{PSTR(",\"miniCurrencyHttp\":"), PSTR(",\"miniCurrencyTls\":"), nullptr,
+                          PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
+                          PSTR(",\"miniCurrencyHandshakeMs\":")};
+  statusDiag(out, currency, c.currencyDiag());
+}
+
+// Flash size as the chip reports it and as the image was built for.
+__attribute__((noinline)) static void statusFlash(StatusOut& out) {
+#if defined(ARDUINO_ARCH_ESP32)
+  // The ESP32 core reads the real size from the flash chip itself.
+  member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipSize());
+#else
+  member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipRealSize());
+#endif
+  member(out, PSTR(",\"flashConfiguredBytes\":"), ESP.getFlashChipSize());
+  member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
+}
+
+// GET /api/status (see the note above statusTls).
+static void handleStatus() {
+  if (!requireAuth()) return;
+  const String ssid = netSSID(), ip = netIP();
+  const String clockText = clockTimeStr();
+  char sunText[24] = "";
+  smalltv::StatusData d;
+  statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   server.client().setTimeout(StatusSendTimeoutMs);
@@ -395,118 +553,18 @@ static void handleStatus() {
   // An HTTP/1.0 client gets no chunked reply from the web server, so the
   // pieces go out unframed there (JsonStream.h, ChunkedSink).
   smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
-  smalltv::PieceWriter<128> out(sink);
+  StatusOut out(sink);
   smalltv::writeStatusHead(out, d);
   PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
   if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
   statusTls(out);
-  smalltv::statusout::member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
-  smalltv::statusout::member(out, PSTR(",\"miniDisplayReady\":"), gfxDev()!=nullptr);
-  smalltv::statusout::member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
-  smalltv::statusout::member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
-  smalltv::statusout::member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
-  smalltv::statusout::member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
-  smalltv::statusout::member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
-  smalltv::statusout::member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
-  // Newer firmware of this build on GitHub ("" when none) and the last error.
-  smalltv::statusout::member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
-  smalltv::statusout::member(out, PSTR(",\"imageTarget\":"), targetid::record);
-  smalltv::statusout::member(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
-  // Power schedule. A build without it (USP_MINI_POWER 0) sends none of
-  // these fields, and the web page then hides the Power settings.
-  if(USP_MINI_POWER) {
-    smalltv::statusout::member(out, PSTR(",\"miniPowerEnabled\":"), uspmini::miniClient.powerEnabled());
-    smalltv::statusout::member(out, PSTR(",\"miniPowerAllocated\":"), uspmini::miniClient.powerAllocated());
-    smalltv::statusout::member(out, PSTR(",\"miniPowerState\":"), unsigned(uspmini::miniClient.powerState()));
-    smalltv::statusout::member(out, PSTR(",\"miniPowerError\":"), uspmini::miniClient.powerError());
-    smalltv::statusout::member(out, PSTR(",\"miniPowerBodyBytes\":"), uspmini::miniClient.powerBodyBytes());
-    // Last schedule request: HTTP code, TLS error, handshake and total time.
-    const auto powerDiag=uspmini::miniClient.powerDiag();
-    smalltv::statusout::member(out, PSTR(",\"miniPowerHttp\":"), powerDiag.status);
-    smalltv::statusout::member(out, PSTR(",\"miniPowerTls\":"), powerDiag.tls);
-    smalltv::statusout::member(out, PSTR(",\"miniPowerHandshakeMs\":"), powerDiag.handshakeMs);
-    smalltv::statusout::member(out, PSTR(",\"miniPowerElapsedMs\":"), powerDiag.elapsedMs);
-    statusPowerAdmission(out);
-  }
-  smalltv::statusout::member(out, PSTR(",\"miniAlertRegion\":"), uspmini::miniClient.regionalMode()?"NEPTUN regional":"Kyiv city");
-  smalltv::statusout::member(out, PSTR(",\"miniAlertRegionId\":"), uspmini::miniClient.alertRegion());
-  smalltv::statusout::member(out, PSTR(",\"miniAlertDistrict\":"), uspmini::miniClient.alertDistrict());
-  smalltv::statusout::member(out, PSTR(",\"miniAlertSource\":"), uspmini::miniClient.regionalMode()?"NEPTUN experimental":"Kyiv Digital");
-  smalltv::statusout::member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(uspmini::miniClient.regionalDisplay()));
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
-  smalltv::statusout::member(out, PSTR(",\"miniAlert\":"), uspmini::alertName(uspmini::miniClient.alert()));
-  smalltv::statusout::member(out, PSTR(",\"miniAlertThreatMask\":"), uspmini::miniClient.threats());
-  smalltv::statusout::member(out, PSTR(",\"miniAlertType\":"), uspmini::miniClient.alert()==uspmini::Alert::Clear?"none":uspmini::threatName(uspmini::miniClient.threats()));
-#if USP_MINI_TARGETS
-  // NEPTUN target list (regional alerts): last error, "" after a good read.
-  smalltv::statusout::member(out, PSTR(",\"miniAlertTargetsError\":"), uspmini::miniClient.targetsError());
-#endif
-  smalltv::statusout::member(out, PSTR(",\"miniAlertError\":"), uspmini::miniClient.alertError());
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherFresh\":"), uspmini::miniClient.weatherFresh());
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherError\":"), uspmini::miniClient.weatherError());
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherSeen\":"), uspmini::miniClient.weatherSeen());
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherAgeSec\":"), uspmini::miniClient.weatherAgeSec());
-#if USP_MINI_SHELLY
-  // Shelly voltage (voltage screen): state, phases read and the last error.
-  static const char* const kShellyViews[]={"off","unknown","reported","stale"};
-  const auto& shelly=uspmini::miniClient.shelly();
-  smalltv::statusout::member(out, PSTR(",\"miniShelly\":"), kShellyViews[unsigned(uspmini::miniClient.shellyView())&3]);
-  smalltv::statusout::member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count?shelly.volts[S->clock.miniShellyType==0?S->clock.miniShellyPhase%3:0]:0.0f);
-  smalltv::statusout::member(out, PSTR(",\"miniShellyError\":"), uspmini::miniClient.shellyError());
-#endif
-  const auto& crypto = uspmini::miniClient;
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoError\":"), crypto.cryptoError());
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoAgeSec\":"), crypto.cryptoAgeSec());
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoHttp\":"), crypto.cryptoDiag().status);
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoMs\":"), crypto.cryptoDiag().elapsedMs);
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoHandshakeMs\":"), crypto.cryptoDiag().handshakeMs);
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoBytes\":"), crypto.cryptoDiag().bodyBytes);
-  smalltv::statusout::member(out, PSTR(",\"miniCryptoTls\":"), crypto.cryptoDiag().tls);
-  // Exchange rates (currency screen): last error ("" after a good answer),
-  // age of the rates and the details of the last request.
-  const auto& rateDiag=uspmini::miniClient.currencyDiag();
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyError\":"), uspmini::miniClient.currencyError());
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyAgeSec\":"), uspmini::miniClient.currencyAgeSec());
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyHttp\":"), rateDiag.status);
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyTls\":"), rateDiag.tls);
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyBytes\":"), rateDiag.bodyBytes);
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyMs\":"), rateDiag.elapsedMs);
-  smalltv::statusout::member(out, PSTR(",\"miniCurrencyHandshakeMs\":"), rateDiag.handshakeMs);
-  // SvitloBot reports: what the panel believes about the mains, the last
-  // request ("ping", "ping off" or ""), its HTTP code and the last error.
-  smalltv::statusout::member(out, PSTR(",\"miniSvitlobot\":"), uspmini::miniClient.svitlobotEnabled()?uspmini::mainsName(uspmini::miniClient.svitlobotMains()):"off");
-  smalltv::statusout::member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(uspmini::miniClient.svitlobotLast()));
-  smalltv::statusout::member(out, PSTR(",\"miniSvitlobotHttp\":"), uspmini::miniClient.svitlobotStatus());
-  smalltv::statusout::member(out, PSTR(",\"miniSvitlobotError\":"), uspmini::miniClient.svitlobotError());
-  const auto& alertDiag=uspmini::miniClient.alertDiag();
-  smalltv::statusout::member(out, PSTR(",\"miniAlertStatus\":"), alertDiag.status);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertTls\":"), alertDiag.tls);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertBodyResult\":"), alertDiag.bodyResult);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertBodyBytes\":"), alertDiag.bodyBytes);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertRx\":"), alertDiag.rx);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertElapsedMs\":"), alertDiag.elapsedMs);
-  smalltv::statusout::member(out, PSTR(",\"miniAlertHandshakeMs\":"), alertDiag.handshakeMs);
-#if defined(ARDUINO_ARCH_ESP8266)
-  smalltv::writeWeatherAdmission(out,uspmini::miniClient.weatherAdmission());
-#endif
-  const auto& weatherDiag=uspmini::miniClient.weatherDiag();
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherStatus\":"), weatherDiag.status);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherTls\":"), weatherDiag.tls);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherBodyResult\":"), weatherDiag.bodyResult);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherBodyBytes\":"), weatherDiag.bodyBytes);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherRx\":"), weatherDiag.rx);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherElapsedMs\":"), weatherDiag.elapsedMs);
-  smalltv::statusout::member(out, PSTR(",\"miniWeatherHandshakeMs\":"), weatherDiag.handshakeMs);
-#if defined(ARDUINO_ARCH_ESP32)
-  // The ESP32 core reads the real size from the flash chip itself.
-  smalltv::statusout::member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipSize());
-#else
-  smalltv::statusout::member(out, PSTR(",\"flashRealBytes\":"), ESP.getFlashChipRealSize());
-#endif
-  smalltv::statusout::member(out, PSTR(",\"flashConfiguredBytes\":"), ESP.getFlashChipSize());
-  smalltv::statusout::member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
+  statusScreen(out);
+  statusPower(out);
+  statusAlert(out);
+  statusWeather(out);
+  statusHome(out);
+  statusRates(out);
+  statusFlash(out);
   statusReadings(out);
   smalltv::writeStatusEnd(out);
   // A piece the client did not take ended the reply and gave the connection
