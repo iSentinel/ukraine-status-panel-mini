@@ -504,3 +504,48 @@ gap. Use separate freshness and gap thresholds, distinct receipt latency
 percentiles and first-reply timing. The simulated 289-sample day, delayed
 initial read and missed bank refresh tests are host evidence only.
 See [RC10 laboratory acceptance](docs/RC10_LAB_ACCEPTANCE.md).
+
+## Stage 12 — ESP8266 Shelly, paired results and live soak
+
+2026-12-13, Europe/Kyiv. RC7 and RC10 each have 21 observations in
+1200 s with no sampling gaps, uptime discontinuities or safe mode.
+All five feeds retained HTTP 200 at all sample times. RC10 reported a
+schedule at 20/21 samples, including the last. At the first sample its
+schedule was not yet reported. This does not verify schedule content.
+
+| Sampled metric | RC7 | RC10 |
+| --- | ---: | ---: |
+| Power trust allocation delta, B | 4600 | 1672 |
+| Minimum post-trust margin, B | 676 | 3108 |
+| Firmware minimum heap, B | 6072 | 6816 |
+| Distinct Kraken receipts estimated from age | 5 | 4 |
+| Kraken total p50, ms | 1010 | 1012 |
+| Kraken handshake p50, ms | 857 | 848 |
+
+The measured trust allocation fell by 2928 B. These short observations
+do not establish faster requests. The independent paired report matches
+the laboratory output byte for byte. RC10 log SHA-256
+3a2b8fb3266ecb1fc6718004beaf53d0dd528afabcade4c8b02cf0e89a746f26.
+Comparison SHA-256
+184f659e25373600ab13ee17dfa5b7bb81c11e5449d722728e88a6ada53ad492.
+
+One supervised read-only run began 2026-12-13 17:06:54 EET using QA
+commit 6fc1481. Unit usp-mini-rc10-soak107.service, output under
+rates-rc10-targets/lab107-rc10-soak. Expected end 2026-12-14 17:06:54
+EET. Review the existing JSONL using service_soak.py before starting
+any further run. At start all five feeds reported HTTP 200, schedule
+reported, Wi-Fi margin 1696 B, primary stack 772 B, zero TLS skips.
+Do not reset the panel, change settings or overlap observers during the run.
+
+Separate open issue: the meter is configured as Pro 3EM. The panel
+reported unknown voltage and "Shelly not reachable". That transport
+error is not a voltage measurement or evidence of an outage. Verify
+the configured endpoint and connectivity after the observation period.
+The five-service result excludes Shelly. SvitloBot is disabled. Regional
+target retrieval was not checked. No settings or OTA changes in this run.
+
+Generated 15 pending physical test forms directly from the reviewed RC10
+bundle. Matched their SHA-256 values to ZIP apps and verified rejection
+of all incomplete forms. Final host run 53/53. Physical screen, rates
+selection and persistence, independent alert checks, meter, recovery,
+other boards and full soak review remain open. Stage 13 stays pending.
