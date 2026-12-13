@@ -31,3 +31,16 @@ To restore, verify the sidecar, extract to a new empty directory, and
 run sha256sum -c SHA256SUMS there. Active matrix and identity/Touch evidence
 were retained unchanged. The redundant matrix-source worktree was removed;
 its branch and commits remain. Disk admission threshold was not reduced.
+
+## Boot metadata and complete merged-image coverage
+
+The extended factory auditor checks the bootloader segment checksum and
+appended SHA-256, compares the entire 8192-byte boot_app0 area against the
+observed Arduino ESP32 3.3.13 SDK SHA-256, and requires erased (0xff) gaps
+outside the bootloader, partition table, boot_app0 and app. The pinned local
+SDK reference is f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0.
+All seven completed matrix images passed, including the first C2 image.
+This establishes byte consistency, not authenticated SDK provenance,
+Secure Boot status, hardware compatibility or installation authorization.
+The SDK pin must be reviewed if the framework changes. The production
+manifest and the active matrix source remain unchanged.

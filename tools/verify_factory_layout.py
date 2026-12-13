@@ -5,6 +5,10 @@ import struct
 
 from board_image_identity import LAYOUTS
 from verify_esp32_app import verify
+from verify_sdc2_image import check_segments
+
+# Local Arduino ESP32 3.3.13 SDK reference, not a signature.
+BOOT_APP0_SHA256 = 'f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0'
 
 
 def require(ok, message):
@@ -49,14 +53,27 @@ def check_factory(factory, boot, table, app, board, variant):
             "bootloader header/chip mismatch")
     require(boot[3] >> 4 == (3 if flash == 0x800000 else 2),
             "bootloader configured flash capacity mismatch")
+    require(1 <= boot[1] <= 16 and boot[23] == 1,
+            "bootloader segment count or hash flag")
+    end = check_segments(boot, boot[1])
+    require(end + 32 == len(boot) and hashlib.sha256(boot[:end]).digest() == boot[end:],
+            "bootloader appended SHA mismatch")
     check_table(table, board)
     require(len(factory) == 0x10000 + len(app), "factory length mismatch")
     require(factory[boot_at:boot_at + len(boot)] == boot, "embedded bootloader mismatch")
     require(factory[0x8000:0x8000 + len(table)] == table, "embedded partitions mismatch")
     require(factory[0x10000:] == app, "embedded application mismatch")
+    metadata_hash = hashlib.sha256(factory[0xE000:0x10000]).hexdigest()
+    require(metadata_hash == BOOT_APP0_SHA256, "boot_app0 reference mismatch")
+    gaps = (factory[:boot_at], factory[boot_at + len(boot):0x8000],
+            factory[0x8000 + len(table):0xE000])
+    require(all(not gap or set(gap) == {255} for gap in gaps),
+            "unexpected non-erased factory gap")
     return {"status": "PASS", "factory_bytes": len(factory),
             "bootloader_offset": boot_at, "partition_md5_verified": True,
-            "app_sha256": report["sha256"], "install_authorized": False}
+            "app_sha256": report["sha256"], "boot_app0_sha256": metadata_hash,
+            "bootloader_sha256": hashlib.sha256(boot).hexdigest(),
+            "erased_gaps_verified": True, "install_authorized": False}
 
 
 def check_directory(folder, board, variant):
