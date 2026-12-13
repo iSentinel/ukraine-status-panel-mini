@@ -96,9 +96,9 @@ static void lowsTick(void*) {
   else s_lows.sampleHeap(ESP.getFreeHeap());
 }
 void platformCrashLowsReset() { s_lows.reset(); }
-void platformLows(uint16_t& heap, uint16_t& blk) {
-  heap = uint16_t(s_lows.heap());
-  blk = uint16_t(s_lows.block());
+void platformLows(uint32_t& heap, uint32_t& blk) {
+  heap = s_lows.heap() == 0xFFFF ? UINT32_MAX : s_lows.heap();
+  blk = s_lows.block() == 0xFFFF ? UINT32_MAX : s_lows.block();
 }
 
 static bool crashLoad(CrashRtc& r) {

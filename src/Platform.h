@@ -159,7 +159,7 @@ void platformCrashLowsReset();
 // The lows so far, as the sampler holds them (the same values a crash would
 // store): lowest free heap and lowest largest block since boot or the last
 // clear. 0xFFFF each when there is no sample yet. Changes nothing.
-void platformLows(uint16_t& heap, uint16_t& blk);
+void platformLows(uint32_t& heap, uint32_t& blk);
 bool platformCrashRecordGet(PlatformCrashRecord& out);
 void platformCrashRecordClear();
 

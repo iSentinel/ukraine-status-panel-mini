@@ -12,6 +12,9 @@
 #include "Platform.h"
 #include "config.h"
 #include "CrashRecord.h"
+#include "LiveHeapLows.h"
+#include <freertos/FreeRTOS.h>
+#include <freertos/portmacro.h>
 
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
@@ -129,7 +132,8 @@ void platformQuickBootClear() {
 // is written at the next start from the reset reason only: no registers,
 // no uptime and no heap figures (the status shows the live heap lows).
 static __NOINIT_ATTR CrashRtc s_record;
-static CrashLowWater s_lows;
+static uspmini::LiveHeapLows s_lows;
+static portMUX_TYPE s_lowsMux = portMUX_INITIALIZER_UNLOCKED;
 static esp_timer_handle_t s_lowsTimer = nullptr;
 
 // Free heap and largest free block of the internal RAM.
@@ -138,15 +142,30 @@ static uint32_t blockNow() { return heap_caps_get_largest_free_block(MALLOC_CAP_
 
 // Every 100 ms: the free heap, and once a second the largest block.
 static void lowsTick(void*) {
-  if (s_lows.blockDue()) s_lows.sample(freeHeapNow(), blockNow());
-  else s_lows.sampleHeap(freeHeapNow());
+  portENTER_CRITICAL(&s_lowsMux);
+  const bool measureBlock = s_lows.blockDue();
+  const uint32_t generation = s_lows.generation();
+  portEXIT_CRITICAL(&s_lowsMux);
+  // Never call heap_caps APIs while holding this lock.
+  const uint32_t heap = freeHeapNow();
+  const uint32_t block = measureBlock ? blockNow() : 0;
+  portENTER_CRITICAL(&s_lowsMux);
+  if (generation == s_lows.generation())
+    s_lows.sample(heap, block, measureBlock);
+  portEXIT_CRITICAL(&s_lowsMux);
 }
 
-void platformCrashLowsReset() { s_lows.reset(); }
+void platformCrashLowsReset() {
+  portENTER_CRITICAL(&s_lowsMux);
+  s_lows.reset();
+  portEXIT_CRITICAL(&s_lowsMux);
+}
 
-void platformLows(uint16_t& heap, uint16_t& blk) {
-  heap = uint16_t(s_lows.heap());
-  blk = uint16_t(s_lows.block());
+void platformLows(uint32_t& heap, uint32_t& blk) {
+  portENTER_CRITICAL(&s_lowsMux);
+  heap = s_lows.heap();
+  blk = s_lows.block();
+  portEXIT_CRITICAL(&s_lowsMux);
 }
 
 static bool crashLoad(CrashRtc& r) {
@@ -185,7 +204,7 @@ void platformCrashRecordBegin() {
   // After a power cut the surviving memory holds random data: start clean.
   if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT) memset(&s_record, 0, sizeof(s_record));
   if (code) crashCapture(code);
-  s_lows.reset();
+  platformCrashLowsReset();
   startLowsTimer();
 }
 

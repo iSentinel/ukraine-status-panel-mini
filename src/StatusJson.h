@@ -150,11 +150,11 @@ template <class Out> void writeStatusTls(Out& out, uint32_t free, uint32_t block
 // `,"lowHeap":N,"lowBlk":N`: the lowest free heap and the lowest largest block
 // since boot or the last POST /api/crash/clear (ESP8266 images; the 100 ms
 // sampler in Platform.cpp), live, so a run without a crash can show them. Until
-// now they were readable only inside `lastCrash`. 0xFFFF means "no sample yet":
+// now they were readable only inside `lastCrash`. UINT32_MAX means "no sample yet":
 // that key is left out. Reading the status does not reset them.
-template <class Out> void writeStatusLows(Out& out, uint16_t heap, uint16_t blk) {
-  if (heap != 0xFFFF) statusout::member(out, PSTR(",\"lowHeap\":"), heap);
-  if (blk != 0xFFFF) statusout::member(out, PSTR(",\"lowBlk\":"), blk);
+template <class Out> void writeStatusLows(Out& out, uint32_t heap, uint32_t blk) {
+  if (heap != UINT32_MAX) statusout::member(out, PSTR(",\"lowHeap\":"), heap);
+  if (blk != UINT32_MAX) statusout::member(out, PSTR(",\"lowBlk\":"), blk);
 }
 
 // Closes the object and sends the last piece.

@@ -327,7 +327,7 @@ __attribute__((noinline)) static void statusTls(smalltv::PieceWriter<128>& out) 
 // The heap readings (lows since boot; heap and block at the last install's
 // validation); a sibling for the same reason as statusFetch. Reads only.
 __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& out) {
-  uint16_t heap, blk;
+  uint32_t heap, blk;
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
 }
