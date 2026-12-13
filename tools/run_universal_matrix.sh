@@ -16,6 +16,7 @@ collect(){
   local board="$1" variant="$2" env="$3" b="$4" a="$5"
   if [ "$board" = esp8266 ]; then
     python3 tools/verify_usp_mini_image.py "$b/firmware.bin" > "$a/VERIFY.json"
+    test "$(stat -c %s "$b/firmware.bin")" -le 1036272
   else
     python3 tools/verify_esp32_app.py --board "$board" --variant "$variant" "$b/firmware.bin" > "$a/VERIFY.json"
     python3 - "$b" "$board" <<'PY'
@@ -87,6 +88,8 @@ build(){
   wait "$pid" || rc=$?
   tail -12 "$a/BUILD.log"
   test "$rc" -eq 0
+  test "$(git rev-parse HEAD)" = "$source_id"
+  test -z "$(git status --porcelain)"
   collect "$board" "$variant" "$env" "$b" "$a"
   # Only remove this environment's generated build outputs after preservation.
   test -d "$b" && test ! -L "$b"
