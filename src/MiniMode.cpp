@@ -11,6 +11,7 @@
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerLayout.h"
 #include "MiniSmoothText.h"
+#include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
 #include "Net.h"
 #include <Arduino_GFX_Library.h>
@@ -1404,8 +1405,9 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
     if(rates&&rates->mask==mask)formatCoinUsd(*rates,slot,price);
     const auto coin=coinAt(i);
     smoothText(kSmoothText,coin.code,kRateCodeX,top+5,accent(),bg);
-    const auto& font=smoothWidth(kSmoothCity,price)>kRateSellRight-kRateValueLeft?
-        kSmoothText:kSmoothCity;
+    const int codeWidth=smoothWidth(kSmoothText,coin.code);
+    const auto& font=cryptoLargeFont(codeWidth,smoothWidth(kSmoothCity,price),
+                                    kRateCodeX,kRateSellRight)?kSmoothCity:kSmoothText;
     textRightAt(font,price,kRateSellRight,top,color,bg);
     top+=kRateRowStep;
   }

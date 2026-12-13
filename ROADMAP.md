@@ -346,3 +346,15 @@ the fiat fields. The host-only read-only downgrade compatibility checker
 now advises a legacy-compatible selection before a planned downgrade.
 Full settings persistence, flash and boot are not proven by these tests.
 No device settings or firmware were changed.
+
+## RC10 crypto display geometry correction
+
+During RC9 matrix compilation, generated font metrics exposed a layout
+edge case: the ATOM symbol (56 px) and a maximal price (162 px) could
+overlap by 2 px. RC10 computes the available price width from the
+actual ticker width with an 8 px minimum separation, selecting the
+existing smaller font when necessary. No extra heap allocation is
+introduced. Host geometry checks cover every symbol and representative
+maximum-width prices using the actual firmware fonts and formatter.
+The frozen RC9 matrix is retained as a reference; this issue must be
+closed in the final release. Physical display verification is pending.

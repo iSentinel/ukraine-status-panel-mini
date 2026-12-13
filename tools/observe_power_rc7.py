@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture bounded read-only RC7–RC9 power diagnostics, or review a JSONL log."""
+"""Capture bounded read-only RC7–RC10 power diagnostics, or review a JSONL log."""
 import argparse
 import json
 import re
