@@ -13,7 +13,7 @@ production updates. No device installation is authorized by this document.
 | 8 | Fifteen standard applications from one source | 15/15 offline PASS |
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
 | 10 | Rebuild all standard applications with exact partition admission | Started |
-| 11 | Release-candidate packaging, manifest and installer contract | Pending |
+| 11 | Release-candidate packaging, manifest and installer contract | Asset plan prototype PASS; final-source evidence pending |
 | 12 | Physical qualification, recovery, resource and soak evidence | Pending |
 | 13 | Review release and publish a coherent final-source set | Pending |
 
@@ -47,7 +47,10 @@ Do not mix images from different source checkpoints.
 
 ## Stage 11 packaging gates
 
-Define an exact board/variant registry and distinct app/factory image roles.
+The offline asset plan prototype now selects 15 standard apps and four Main
+ESP32 factory images from one audited matrix. See docs/UNIVERSAL_ASSET_PLAN.md.
+Regenerate from Stage 10 after its full audit. Loader qualification remains
+pending. Define an exact board/variant registry and distinct app/factory roles.
 Keep existing production update URLs and compatibility alias unchanged
 until the new client and distribution contract are qualified. Verify compact
 per-board metadata with the actual final source artifacts. Audit loader
