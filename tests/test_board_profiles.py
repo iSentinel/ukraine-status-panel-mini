@@ -36,10 +36,8 @@ def profiles(folder):
         src += f'static_assert(std::string_view(FW_BOARD)=="{name}");\n'
         for pin, val in zip(("SCLK", "MOSI", "DC", "RST", "CS", "BL"), pins):
             src += f"static_assert(TFT_{pin}=={val});\n"
-        if name in ("c2", "nmtv", "pro"):
-            src += "static_assert(USP_EXPERIMENTAL_BOARD==1);\n"
-        else:
-            src += "#ifdef USP_EXPERIMENTAL_BOARD\n#error legacy board\n#endif\n"
+        # Web updates are on for every board: none is marked experimental.
+        src += "#ifdef USP_EXPERIMENTAL_BOARD\n#error experimental board\n#endif\n"
         if name == "nmtv":
             src += "#define LOW 0\nstatic_assert(TFT_PWR_PIN==21 && TFT_PWR_ON==0);\n"
         for suffix, flags in (("", ()), ("-noshelly", ("-DUSP_MINI_SHELLY=0",)),

@@ -291,11 +291,7 @@ static void handleGetConfig() {
   // Which chip this build runs on (the UI warns about per-chip limitations).
   root["board"] = FW_BOARD;
   root["effectiveHostname"] = netHostname();
-#ifdef USP_EXPERIMENTAL_BOARD
-  root["manualOta"] = false;
-#else
   root["manualOta"] = true;
-#endif
 #if defined(USP_BOARD_C2) || defined(USP_BOARD_SDC2)
   root["chip"] = "esp32c2";
 #elif defined(ARDUINO_ARCH_ESP32)
@@ -1010,13 +1006,9 @@ void webPortalBegin(Settings& settings) {
   server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
   server.on("/api/export", HTTP_GET, handleExport);
   server.on("/api/import", HTTP_POST, handleImport);
-#if defined(USP_EXPERIMENTAL_BOARD)
-  server.on("/update", HTTP_POST, []() {
-    server.send(403, "text/plain", "Development board: Web OTA not qualified");
-  });
-#else
+  // Every board checks the image's board, memory layout and integrity
+  // before it is installed (beginImage(), writeImage()).
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
-#endif
 
   // Common captive-portal probe endpoints
   server.on("/generate_204", handleNotFound);

@@ -2,8 +2,9 @@
 
 [English](README_EN.md) · [Русский](README_RU.md) · [Головна](README.md)
 
-**Ukraine Status Panel Mini** — прошивка для настільного кубика
-**GeekMagic SmallTV Ultra** (ESP8266, екран 240×240). Він показує повітряні
+**Ukraine Status Panel Mini** — прошивка для настільних кубиків
+**GeekMagic SmallTV** і схожих годинників (ESP8266 та ESP32, екран 240×240,
+перелік нижче). Вона показує повітряні
 тривоги, погоду і графік відключень світла, екран за екраном. Налаштування —
 у вебсторінці українською, російською або англійською.
 
@@ -11,10 +12,12 @@
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ перевірено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, перша версія)<br>🟡 той самий чип і екран, не перевірено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не перевірено</td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ перевірено · <a href="INSTALL_SDC2_UA.md">встановлення</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ перевірено · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, перша версія)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (клон Ultra)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ перевірено · <a href="INSTALL_SDC2_UA.md">встановлення</a></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td></tr>
 </table>
 
-У перших трьох — ESP-12F (ESP8266) з 4 МБ пам'яті та екран 1,54" 240×240 ST7789. **JUZIPi SD PRO з платою SDC2** (ESP32-C2 / ESP8684, 4 МБ) має власні збірки з `-sdc2` у назві та свою інструкцію: [INSTALL_SDC2_UA.md](INSTALL_SDC2_UA.md). **Не підходять:** SmallTV Pro, NM-TV-154 та інші версії на ESP32-C2 / ESP8684.
+У пристроїв на ESP8266 (перші три) — ESP-12F з 4 МБ пам'яті та екран 1,54" 240×240 ST7789, для них один і той самий файл прошивки. У пристроїв на ESP32 власні збірки з моделлю в назві файлу (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Пристрої з позначкою 🟡 працюють на тому самому коді, але їх ще ніхто не перевіряв: перед встановленням зробіть резервну копію й напишіть нам, як пройшло.
 <sub>Фото пристроїв: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Екрани

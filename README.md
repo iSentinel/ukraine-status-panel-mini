@@ -6,10 +6,10 @@
 
 <h1 align="center">🇺🇦 Ukraine Status Panel Mini</h1>
 <p align="center"><strong>Air raid alerts, weather and the power outage schedule on a tiny desk cube.</strong></p>
-<p align="center">GeekMagic SmallTV Ultra · ESP8266 · 240×240 screen · Web settings in 3 languages · Optional Shelly</p>
+<p align="center">GeekMagic SmallTV family · ESP8266 and ESP32 · 240×240 screen · Web settings in 3 languages · Optional Shelly</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/ESP8266-ESP--12F%20·%204MB-E7352C?style=for-the-badge&logo=espressif" alt="ESP8266">
+  <img src="https://img.shields.io/badge/ESP8266%20·%20ESP32--C2%20·%20ESP32-4%E2%80%938MB-E7352C?style=for-the-badge&logo=espressif" alt="ESP8266, ESP32-C2, ESP32">
   <img src="https://img.shields.io/badge/PlatformIO-espressif8266%204.2.1-F5822A?style=for-the-badge&logo=platformio&logoColor=white" alt="PlatformIO">
   <a href="https://github.com/iSentinel/ukraine-status-panel-mini/releases"><img src="https://img.shields.io/github/v/release/iSentinel/ukraine-status-panel-mini?style=for-the-badge&color=0A84FF" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-WTFPL-22C55E?style=for-the-badge" alt="License WTFPL"></a>
@@ -40,10 +40,12 @@
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ tested · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (Ultra clone)<br>🟡 not tested, at your own risk · <a href="INSTALL_EN.md">install</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 not tested, at your own risk · <a href="INSTALL_ESP32_EN.md">install</a></td></tr>
 </table>
 
-The first three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 ST7789 screen. **JUZIPi SD PRO with the SDC2 board** (ESP32-C2 / ESP8684, 4 MB) has its own builds with `-sdc2` in the name and its own install guide: [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md). **Not supported:** SmallTV Pro, NM-TV-154 and other ESP32-C2 / ESP8684 versions.
+The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 240×240 ST7789 screen; they share one firmware file. The ESP32 devices have their own builds with the model in the file name (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Devices marked 🟡 run the same code but nobody has tested them yet: take a backup before installing, and tell us how it went.
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## What it does

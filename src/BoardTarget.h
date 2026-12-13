@@ -27,15 +27,12 @@
 #include "board_sdc2.h"
 #elif defined(USP_BOARD_C2)
 #define FW_BOARD "c2"
-#define USP_EXPERIMENTAL_BOARD 1
 #include "board_c2.h"
 #elif defined(USP_BOARD_NMTV)
 #define FW_BOARD "nmtv"
-#define USP_EXPERIMENTAL_BOARD 1
 #include "board_nmtv.h"
 #elif defined(USP_BOARD_PRO)
 #define FW_BOARD "pro"
-#define USP_EXPERIMENTAL_BOARD 1
 #include "board_pro.h"
 #else
 #define FW_BOARD "esp8266"
