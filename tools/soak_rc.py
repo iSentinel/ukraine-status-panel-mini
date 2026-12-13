@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample an RC3 panel over HTTP GET, or review its sanitized JSONL offline."""
+"""Sample an RC4 panel over HTTP GET, or review its sanitized JSONL offline."""
 import argparse
 import getpass
 import json
@@ -17,6 +17,38 @@ METRICS = ("uptime", "heap", "maxblk", "contstk", "miniCryptoHttp",
            "miniCryptoHandshakeMs", "miniCryptoBytes")
 INTERVAL = 300
 DAY = 86400
+WIFI_RESERVE = 5120  # ESP8266, src/WifiReserve.h
+OPTIONAL = ("lowHeap", "lowBlk", "miniStackNow", "tlsSkipped")
+
+
+def memory_fields(status):
+    """Preserve optional counters without copying network or error strings."""
+    gate = status.get("tlsGate", {})
+    if not isinstance(gate, dict):
+        raise ValueError("invalid TLS gate")
+    fields = {k: status[k] for k in OPTIONAL[:-1] if k in status}
+    if "skipped" in gate:
+        fields["tlsSkipped"] = gate["skipped"]
+    return fields
+
+
+def resources(rows, variant):
+    """Keep firmware minima separate from the less frequent HTTP samples."""
+    def minimum(key):
+        return min((r[key] for r in rows if key in r), default=None)
+
+    low = minimum("lowHeap")
+    margin = None
+    if variant.split("-")[0] == "esp8266" and low is not None:
+        margin = low - WIFI_RESERVE
+    skips = [r["tlsSkipped"] for r in rows if "tlsSkipped" in r]
+    delta = None
+    if len(skips) >= 2 and all(a <= b for a, b in zip(skips, skips[1:])):
+        delta = skips[-1] - skips[0]
+    return dict(firmware_low_heap=low, firmware_low_block=minimum("lowBlk"),
+                min_stack_now=minimum("miniStackNow"), wifi_margin_bytes=margin,
+                tls_skips_delta=delta, low_heap_samples=sum("lowHeap" in r for r in rows))
+
 
 
 def snapshot(status, variant, elapsed):
@@ -27,9 +59,10 @@ def snapshot(status, variant, elapsed):
             or status.get("imageTarget") != expected(variant)):
         raise ValueError("panel identity changed")
     values = {key: status.get(key) for key in METRICS}
+    values.update(memory_fields(status))
     if any(type(n) is not int for n in values.values()):
         raise ValueError("missing or malformed counters")
-    if any(values[k] < 0 for k in METRICS if k != "miniCryptoHttp"):
+    if any(values[k] < 0 for k in values if k != "miniCryptoHttp"):
         raise ValueError("invalid counter")
     prices = (status.get("miniCryptoError") == "" and values["miniCryptoHttp"] == 200
               and 0 < values["miniCryptoAgeSec"] < 900)
@@ -56,6 +89,8 @@ def summarize(rows, variant):
                 or any(type(sample.get(k)) is not int for k in (*METRICS, "elapsed"))
                 or type(sample.get("fresh")) is not bool
                 or any(sample[k] < 0 for k in (*METRICS, "elapsed") if k != "miniCryptoHttp")
+                or any(type(sample[k]) is not int or sample[k] < 0
+                       for k in OPTIONAL if k in sample)
                 or sample["miniCryptoHandshakeMs"] > sample["miniCryptoMs"]
                 or sample["miniCryptoBytes"] > 2048):
             raise ValueError("invalid or mixed observation log")
@@ -78,8 +113,19 @@ def summarize(rows, variant):
                 previous_update = update
         last = sample
     span = rows[-1]["elapsed"] - rows[0]["elapsed"]
-    passed = span >= DAY and not gaps and not jumps and len(requests) >= 2
+    memory = resources(rows, variant)
+    margin = memory["wifi_margin_bytes"]
+    # Two replies a day cannot establish sustained availability. Require
+    # evidence throughout the run, including both observation boundaries.
+    points = [rows[0]["elapsed"], *(r["elapsed"] for r in requests),
+              rows[-1]["elapsed"]]
+    longest = max(b - a for a, b in zip(points, points[1:]))
+    passed = (span >= DAY and not gaps and not jumps and len(requests) >= 2
+              and longest <= 900 and (margin is None or margin >= 0))
+    if variant.split("-")[0] == "esp8266" and not memory["low_heap_samples"]:
+        passed = False
     return dict(status="PASS" if passed else "INCOMPLETE", samples=len(rows),
+                **memory, longest_refresh_gap_sec=longest,
                 duration_sec=span, gaps=gaps, uptime_discontinuities=jumps,
                 observed_refreshes=len(requests),
                 ticker_ms=timings(requests, "miniCryptoMs"),

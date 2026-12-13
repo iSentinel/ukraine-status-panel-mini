@@ -108,3 +108,18 @@ lock and 10 GiB admission / 6 GiB running disk reserve. Preserve evidence
 before deleting generated duplicates. Do not touch unrelated projects or
 virtual disks. Continue with the first unmet gate, not a repeated completed
 build. Update this roadmap when evidence changes.
+
+## Stage 12 ESP8266 baseline, 2026-12-13
+
+A network-only observation of the existing 0.5.4 full Ultra profile reported
+4 MiB configured and physical flash, 2,301,952 usable OTA bytes, 32,248 bytes
+free and 28,560 bytes in the largest block. The firmware minima were 5,448
+and 3,944 bytes respectively. The observed minimum heap was 328 bytes above
+the 5,120-byte Wi-Fi reserve. Compare this against fresh RC4 readings before
+and after enabling the crypto page. Do not attribute these values to RC4.
+The saved bank screen and rotation are compatible with RC4. Crypto remains
+opt-in. USB serial ports on the build host are unrelated to these devices.
+
+The revised observer now reports sampled firmware lows and rejects sparse
+refresh evidence. All 40 host suites passed. Hardware recovery and 24-hour
+qualification remain open.

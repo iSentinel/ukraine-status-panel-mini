@@ -45,6 +45,42 @@ class SoakTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             summarize(rows, "sdc2")
 
+    def test_sparse_data(self):
+        for i, row in enumerate(self.rows):
+            row["fresh"] = i in (0, 1, len(self.rows) - 1)
+        result = summarize(self.rows, "sdc2")
+        self.assertEqual(result["status"], "INCOMPLETE")
+        self.assertGreater(result["longest_refresh_gap_sec"], 900)
+
+    def test_device_lows(self):
+        sample = dict(status(), variant="esp8266", imageTarget="@USP1:app:esp8266:4m1m:S!",
+                      lowHeap=5448, lowBlk=3944, miniStackNow=3280, heap=32248,
+                      tlsGate=dict(skipped=3, private="PRIVATE"))
+        rows = [snapshot(dict(sample, uptime=2000+t), "esp8266", t)
+                for t in range(0, DAY+1, INTERVAL)]
+        rows[-1]["tlsSkipped"] = 9
+        result = summarize(rows, "esp8266")
+        self.assertNotIn("PRIVATE", str(rows))
+        self.assertEqual(result["wifi_margin_bytes"], 328)
+        self.assertEqual(result["min_heap"], 32248)
+        self.assertEqual(result["tls_skips_delta"], 6)
+        self.assertEqual(result["status"], "PASS")
+        rows[-1]["lowHeap"] = 5119
+        self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
+        for row in rows:
+            del row["lowHeap"]
+        self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
+
+    def test_optional_fields(self):
+        self.assertIsNone(summarize(self.rows, "sdc2")["wifi_margin_bytes"])
+        for edit in (dict(lowHeap=False), dict(lowBlk=-1), dict(tlsGate=None),
+                     dict(tlsGate=dict(skipped="3"))):
+            with self.assertRaises(ValueError):
+                snapshot(dict(status(), **edit), "sdc2", 0)
+        self.rows[-1]["miniStackNow"] = True
+        with self.assertRaises(ValueError):
+            summarize(self.rows, "sdc2")
+
     def test_bad_status(self):
         for edit in (dict(variant="c2"), dict(heap=True), dict(imageTarget=""),
                      dict(version="0.6.0-rc1"), dict(variant=None)):

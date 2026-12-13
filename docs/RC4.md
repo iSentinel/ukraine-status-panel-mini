@@ -35,3 +35,17 @@ assets are 15 applications and four no-Shelly factory images. The full
 qualification ZIP additionally includes eight other factory images and a
 loader. The loader embeds a base version only, so check its exact source
 receipt and SHA-256 separately. Recovery on hardware remains pending.
+
+## RC4 observer revision 2
+
+Use tools/soak_rc.py from the revised QA kit with the crypto page enabled.
+The original RC4 firmware and initial ZIP are unchanged. The revised observer
+records the firmware lowHeap and lowBlk separately from HTTP sample minima.
+These counters can include activity before collection and can be cleared by
+a crash reset. Do not reset them during a test. The ESP8266 margin subtracts
+the project's 5120-byte Wi-Fi reserve. It is a diagnostic comparison, not an
+instantaneous TLS heap measurement. A missing ESP8266 heap minimum, negative
+margin, or more than 900 seconds without a distinct observed successful ticker
+refresh makes a run incomplete. This includes both ends of the log. The TLS
+skip delta is omitted when the counter decreases or has fewer than two samples.
+Power, weather, alert data and screen behavior still require separate checks.
