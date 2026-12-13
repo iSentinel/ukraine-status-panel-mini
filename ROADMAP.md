@@ -383,3 +383,23 @@ No device changes were made. The full RC10 matrix and archive qualifier
 are queued behind the successful two-target audit, with disk reserve and
 exclusive build lock. Only the reproducible RC9 SCons cache may be removed
 by that job after verification of the preserved RC9 archive and evidence.
+
+## RC10 two-target qualification and successful RC7 power observation
+
+RC10 target compilation and independent audit completed at 16:17:27 EET.
+ESP8266: 852224 B, 192240 B free; C2 Main: 1487984 B, 84880 B free.
+Static RAM is unchanged from RC9 on both. Full RC10 matrix began at
+16:17:32 EET. Superseded RC9 SCons cache cleanup freed 1129428 KiB;
+archived firmware, source and qualification evidence remain intact.
+RC10 ESP8266 read-only OTA preflight passed, with current settings equal
+to the prior verified backup and both candidate and recovery hashes checked.
+Plan SHA256: b757aa6847122db61f8a4804b18dc518536ca2048f5663eae1c1ebc49f3a57ef.
+The live RC7 power receipt subsequently showed ADMITTED, four roots,
+32240 B pre-trust, 27640 B post-trust, +676 B post-trust margin,
+HTTP 200, reported schedule state, 795 B body, 2496 ms elapsed and
+2340 ms handshake. Crypto and currency HTTP both recovered to 200.
+Evidence SHA256: ddbf74f9065ecc539f745c363edc42553be18443f3573d85325d78530f3782bc.
+This establishes intermittent successful RC7 admission, not a stable
+fix. No new firmware or settings were written. Compact trust performance
+and physical screen output remain to be verified; target-only preflight
+is not full matrix or hardware qualification.
