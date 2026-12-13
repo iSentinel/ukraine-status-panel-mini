@@ -231,6 +231,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
 };
 // BearSSL's error for a TLS record larger than the receive buffer.
 constexpr int kTlsTooLarge=BR_ERR_TOO_LARGE;
+static_assert(kWeatherUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"Weather trust error binding");
 static_assert(kPowerUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"BearSSL trust error binding");
 #endif
 
@@ -326,7 +327,7 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
                RegionalFrame* regional=nullptr,RegionalChoice selected=31,bool power=false,
                PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
                uint32_t maxAgeSec=15,CurrencyScan* currency=nullptr,
-               CryptoRates* ticker=nullptr,TlsAdmission* admission=nullptr) {
+               CryptoRates* ticker=nullptr,TlsGateReceipt* admission=nullptr) {
   status=0;
   recordTooLarge=false;
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
@@ -559,7 +560,8 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
 // schedule request, so it fits in the same gap between alert checks.
 bool fetch(const char* url,const char* trust,uint16_t rx,JsonDocument& result,
            const char*& error,int& status,bool& recordTooLarge, FetchDiag& diag, SessionCache& session,
-           bool shortDeadline=false,uint32_t maxAgeSec=15) {
+           bool shortDeadline=false,uint32_t maxAgeSec=15,
+           TlsGateReceipt* admission=nullptr) {
   status=0;
   recordTooLarge=false;
   diag=FetchDiag{};
@@ -568,7 +570,7 @@ bool fetch(const char* url,const char* trust,uint16_t rx,JsonDocument& result,
   std::unique_ptr<char[]> body;
   size_t size=0;
   const bool ok=fetchBody(url,trust,rx,&body,size,error,status,recordTooLarge,diag,session,
-                          nullptr,31,shortDeadline,nullptr,nullptr,maxAgeSec);
+                          nullptr,31,shortDeadline,nullptr,nullptr,maxAgeSec,nullptr,nullptr,admission);
   diag.elapsedMs=millis()-start;
   if (!ok) { session.clear(); return false; }
   if (deserializeJson(result,body.get(),size)) {
@@ -717,6 +719,9 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherTried_=false;
     weatherError_="city changed";
     weatherDiag_=FetchDiag{};
+#if defined(ARDUINO_ARCH_ESP8266)
+    weatherAdmission_=WeatherAdmission{};
+#endif
     ++revision_;
   }
 }
@@ -1325,14 +1330,23 @@ void MiniClient::service() {
 #endif
   if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_)) {
     weatherTried_=true;
+    const char* trust=kWeatherRoots;
+    TlsGateReceipt* receipt=nullptr;
+#if defined(ARDUINO_ARCH_ESP8266)
+    weatherAdmission_=WeatherAdmission{};
+    weatherAdmission_.profile=weatherTrust_.profile();
+    receipt=&weatherAdmission_;
+    if(weatherAdmission_.profile==WeatherTrustProfile::X1)trust=kWeatherX1;
+#endif
     JsonDocument doc;
     bool recordTooLarge=false;
     int status=0;
     std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
     if (!url || !weatherUrl(latitude_,longitude_,url.get(),320,forecastDays_)) {
+      weatherDiag_=FetchDiag{};
       weatherError_="weather URL";
-    } else if (fetch(url.get(),kWeatherRoots,weatherRx_,doc,weatherError_,status,
-                     recordTooLarge,weatherDiag_,weatherSession)) {
+    } else if (fetch(url.get(),trust,weatherRx_,doc,weatherError_,status,
+                     recordTooLarge,weatherDiag_,weatherSession,false,15,receipt)) {
       if (parseWeather(doc.as<JsonVariantConst>(),weather_,forecastDays_)) {
         weatherSeen_=true;
         weatherExpired_=false;
@@ -1340,6 +1354,10 @@ void MiniClient::service() {
         ++revision_;
       } else weatherError_="invalid weather";
     }
+#if defined(ARDUINO_ARCH_ESP8266)
+    // fetch() already clears the session on every transport failure.
+    weatherTrust_.finish(status,weatherDiag_.tls);
+#endif
     weatherRx_=nextRx(weatherRx_,recordTooLarge);
     weatherAt_=networkDone_=millis();
     networkTried_=true;

@@ -1,19 +1,19 @@
 #pragma once
 #include <stdint.h>
 #include "MiniPowerTrustPolicy.h"
+#include "MiniWeatherTrust.h"
 
 namespace uspmini {
 enum class TlsAdmissionStage : uint8_t {
   None, PreTrust, TrustEmpty, PostTrust, Admitted
 };
 
-// Only a power request retains this receipt. No dynamic allocation.
-struct TlsAdmission {
+// Each service retains its own last attempt. No dynamic allocation.
+struct TlsGateReceipt {
   uint32_t preFree=0, preBlock=0, postFree=0, postBlock=0;
   uint32_t preNeed=0, postNeed=0, blockNeed=0;
   uint16_t roots=0;
   TlsAdmissionStage stage=TlsAdmissionStage::None;
-  PowerTrustProfile profile=PowerTrustProfile::Full;
 
   void before(uint32_t free,uint32_t block,uint32_t need,uint32_t minimum) {
     preFree=free;preBlock=block;preNeed=need;blockNeed=minimum;
@@ -24,6 +24,12 @@ struct TlsAdmission {
     stage=count?TlsAdmissionStage::PostTrust:TlsAdmissionStage::TrustEmpty;
   }
   void admit(){stage=TlsAdmissionStage::Admitted;}
+};
+struct TlsAdmission : TlsGateReceipt {
+  PowerTrustProfile profile=PowerTrustProfile::Full;
+};
+struct WeatherAdmission : TlsGateReceipt {
+  WeatherTrustProfile profile=WeatherTrustProfile::X1;
 };
 inline const char* admissionName(TlsAdmissionStage stage) {
   switch(stage){

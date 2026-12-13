@@ -60,10 +60,10 @@ template <class Out> void hex(Out& out, uint32_t v, unsigned minDigits = 8) {
 }
 }
 
-// Power-specific admission receipt; values remain bound to the last attempt.
-template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmission& a) {
+template<class Out> void writeAdmission(Out& out,const char* key,
+    const uspmini::TlsGateReceipt& a,const char* profile) {
   using statusout::member;
-  member(out,PSTR(",\"miniPowerTlsAdmission\":{\"stage\":"),uspmini::admissionName(a.stage));
+  member(out,key,uspmini::admissionName(a.stage));
   member(out,PSTR(",\"preFree\":"),a.preFree);
   member(out,PSTR(",\"preBlock\":"),a.preBlock);
   member(out,PSTR(",\"preNeed\":"),a.preNeed);
@@ -72,8 +72,17 @@ template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmissio
   member(out,PSTR(",\"postBlock\":"),a.postBlock);
   member(out,PSTR(",\"postNeed\":"),a.postNeed);
   member(out,PSTR(",\"roots\":"),a.roots);
-  member(out,PSTR(",\"profile\":"),uspmini::powerTrustName(a.profile));
+  member(out,PSTR(",\"profile\":"),profile);
   jsonout::raw(out,PSTR("}"));
+}
+
+template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmission& a) {
+  writeAdmission(out,PSTR(",\"miniPowerTlsAdmission\":{\"stage\":"),a,
+                 uspmini::powerTrustName(a.profile));
+}
+template<class Out> void writeWeatherAdmission(Out& out,const uspmini::WeatherAdmission& a) {
+  writeAdmission(out,PSTR(",\"miniWeatherTlsAdmission\":{\"stage\":"),a,
+                 uspmini::weatherTrustName(a.profile));
 }
 
 // The first part of the reply. No ArduinoJson document holds more

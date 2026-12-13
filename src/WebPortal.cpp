@@ -488,6 +488,9 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniAlertRx\":"), alertDiag.rx);
   smalltv::statusout::member(out, PSTR(",\"miniAlertElapsedMs\":"), alertDiag.elapsedMs);
   smalltv::statusout::member(out, PSTR(",\"miniAlertHandshakeMs\":"), alertDiag.handshakeMs);
+#if defined(ARDUINO_ARCH_ESP8266)
+  smalltv::writeWeatherAdmission(out,uspmini::miniClient.weatherAdmission());
+#endif
   const auto& weatherDiag=uspmini::miniClient.weatherDiag();
   smalltv::statusout::member(out, PSTR(",\"miniWeatherStatus\":"), weatherDiag.status);
   smalltv::statusout::member(out, PSTR(",\"miniWeatherTls\":"), weatherDiag.tls);

@@ -72,6 +72,9 @@ class MiniClient {
   const char* weatherError() const { return weatherError_; }
   uint32_t revision() const { return revision_; }
   const FetchDiag& alertDiag() const { return alertDiag_; }
+#if defined(ARDUINO_ARCH_ESP8266)
+  const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
+#endif
   const FetchDiag& weatherDiag() const { return weatherDiag_; }
   bool weatherSeen() const { return weatherSeen_; }
 #if USP_MINI_SHELLY
@@ -199,6 +202,10 @@ class MiniClient {
   uint32_t networkDone_=0;
   bool networkTried_=false;
   FetchDiag alertDiag_, weatherDiag_;
+#if defined(ARDUINO_ARCH_ESP8266)
+  WeatherAdmission weatherAdmission_;
+  WeatherTrustPolicy weatherTrust_;
+#endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   uint32_t revision_ = 0;

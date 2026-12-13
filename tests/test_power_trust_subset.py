@@ -1,4 +1,4 @@
-"""Keep the power profile a byte-exact subset of the original trust anchors."""
+"""Keep service profiles byte-exact subsets of the original trust anchors."""
 import re
 import unittest
 from pathlib import Path
@@ -16,6 +16,7 @@ class TrustSubset(unittest.TestCase):
         full = anchors("kWeatherRoots")
         compact = anchors("kPowerCompactRoots")
         self.assertEqual(len(full), 4)
+        self.assertEqual(anchors("kWeatherX1"), [full[3]])
         self.assertEqual(compact, [full[0], full[2]])
 
 

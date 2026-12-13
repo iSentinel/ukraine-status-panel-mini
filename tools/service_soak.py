@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record and review a 24-hour read-only RC10 service soak."""
+"""Record and review a 24-hour read-only service soak."""
 import argparse
 import json
 import re
@@ -8,9 +8,12 @@ from collections import Counter
 from pathlib import Path
 
 import observe_power_rc7 as power
+from review_power_admission import FIELDS, classify
 from observe_services import SERVICES, snapshot, summarize as short_summary
 
 VERSION = "0.6.0-rc10"
+WEATHER_VERSION = "0.6.0-dev13"
+SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", WEATHER_VERSION)
 DAY = 86400
 INTERVAL = 300
 MAX_ROWS = DAY // INTERVAL + 1
@@ -57,18 +60,64 @@ def health_summary(rows):
                 failures={k: sum(not h[k] for h in samples) for k in HEALTH_FLAGS})
 
 
-def capture(status, variant, elapsed):
+def check_weather(row, service):
+    """Verify one ESP8266 weather receipt against the recorded HTTP counters."""
+    power.require(isinstance(row, dict) and set(row) == {"profile", "stage", *FIELDS},
+                  "invalid weather fields")
+    power.require(row["profile"] in ("x1", "full"), "invalid weather profile")
+    power.require(all(type(row[k]) is int and 0 <= row[k] <= 0xffffffff for k in FIELDS),
+                  "invalid weather counters")
+    power.require(row["preBlock"] <= row["preFree"] and row["postBlock"] <= row["postFree"],
+                  "invalid weather block")
+    result, _, pre, post = classify(row, True, 1 if row["profile"] == "x1" else 4)
+    if result != "ADMITTED":
+        power.require(not any(service[k] for k in ("http", "handshake_ms", "bytes")),
+                      "transport data without admission")
+    return result, pre, post
+
+
+def weather_summary(rows):
+    """Count sampled states only. Never assign global TLS skips to a service."""
+    if "weather_gate" not in rows[0]:
+        return None
+    stages, profiles, deltas = Counter(), Counter(), {}
+    peak = dict(heap_bytes=0, block_bytes=0)
+    for row in rows:
+        gate = row["weather_gate"]
+        result, pre, post = check_weather(gate, row["status"]["services"]["weather"])
+        stages[result] += 1
+        profile = gate["profile"]
+        profiles[profile] += 1
+        for deficit in (pre, post):
+            for key, value in (deficit or {}).items():
+                peak[key] = max(peak[key], value)
+        if gate["roots"]:
+            deltas.setdefault(profile, []).append(gate["preFree"] - gate["postFree"])
+    return dict(stages=dict(stages), profiles=dict(profiles), max_shortfall=peak,
+                free_drop_bytes={k: dict(min=min(v), max=max(v)) for k, v in deltas.items()})
+
+
+def capture(status, variant, elapsed, version=VERSION):
     """Use the existing strict snapshot schema with a separate long-run clock."""
     power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
                   "invalid elapsed")
-    return {"elapsed": elapsed, "status": snapshot(status, variant, 0, VERSION),
-            "health": health_snapshot(status)}
+    power.require(version in SOAK_VERSIONS, "unsupported soak version")
+    row = {"elapsed": elapsed, "status": snapshot(status, variant, 0, version),
+           "health": health_snapshot(status)}
+    if version == WEATHER_VERSION:
+        gate = status.get("miniWeatherTlsAdmission")
+        check_weather(gate, row["status"]["services"]["weather"])
+        row["weather_gate"] = gate.copy()
+    return row
 
 
-def check_rows(rows, variant):
+def check_rows(rows, variant, version=VERSION):
     """Validate each stored receipt; reject mixed identity and invalid times."""
     power.require(0 < len(rows) <= MAX_ROWS, "invalid sample count")
+    power.require(version in SOAK_VERSIONS, "unsupported soak version")
     fields = {"elapsed", "status"}
+    if version == WEATHER_VERSION:
+        fields.update(("health", "weather_gate"))
     if isinstance(rows[0], dict) and "health" in rows[0]:
         fields.add("health")
     for row in rows:
@@ -80,7 +129,7 @@ def check_rows(rows, variant):
         power.require(type(elapsed) is int and 0 <= elapsed <= DAY + 30,
                       "invalid elapsed")
         power.require(row["status"].get("elapsed") == 0, "invalid inner clock")
-        short_summary([row["status"]], variant, VERSION)
+        short_summary([row["status"]], variant, version)
     return [r["status"] for r in rows]
 
 
@@ -126,9 +175,10 @@ def rates_ok(metrics):
                for v in metrics.values())
 
 
-def summarize(rows, variant):
+def summarize(rows, variant, version=VERSION):
     """Return observed coverage and resource gates, never physical qualification."""
-    statuses = check_rows(rows, variant)
+    statuses = check_rows(rows, variant, version)
+    weather = weather_summary(rows)
     gaps = jumps = 0
     for a, b in zip(rows, rows[1:]):
         dt = b["elapsed"] - a["elapsed"]
@@ -151,13 +201,14 @@ def summarize(rows, variant):
               and rates_ok(refresh) and health is not None
               and not any(health["failures"].values()))
     return dict(status="OBSERVED_GATES_PASS" if passed else "INCOMPLETE",
-                version=VERSION, variant=variant, samples=len(rows), duration_sec=span,
+                version=version, variant=variant, samples=len(rows), duration_sec=span,
                 gaps=gaps, uptime_discontinuities=jumps, safe_mode_samples=safe,
                 firmware_low_heap=low, wifi_margin_bytes=low-WIFI_RESERVE,
                 firmware_low_block=min(s["lowBlk"] for s in statuses),
                 min_stack=min(s["miniStackNow"] for s in statuses),
                 power_reported_http200_samples=good_power, service_http_samples=results,
-                refresh=refresh, health=health, unique_power_attempts=None,
+                refresh=refresh, health=health, weather_admission=weather,
+                unique_power_attempts=None,
                 hardware_qualified=False, install_authorized=False)
 
 
@@ -178,7 +229,8 @@ def collect(args):
                 raise ValueError("status read failed") from exc
             if not offset:
                 start = time.monotonic()
-            row = capture(status, args.variant, int(time.monotonic()-start))
+            row = capture(status, args.variant, int(time.monotonic()-start),
+                          getattr(args, "version", VERSION))
             log.write(json.dumps(row, sort_keys=True) + "\n")
             log.flush()
             rows.append(row)
@@ -197,6 +249,7 @@ def main():
     """Run one explicit diagnostic soak or review the existing local log."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", choices=("esp8266", "esp8266-noshelly"), required=True)
+    parser.add_argument("--version", choices=SOAK_VERSIONS, default=VERSION)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--host")
     mode.add_argument("--review", type=Path)
@@ -206,7 +259,7 @@ def main():
         parser.error("use --output with --host only")
     try:
         rows = collect(args) if args.host else read_log(args.review)
-        report = summarize(rows, args.variant)
+        report = summarize(rows, args.variant, args.version)
         print(json.dumps(report, indent=2))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")

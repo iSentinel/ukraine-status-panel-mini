@@ -14,7 +14,7 @@ production updates. No device installation is authorized by this document.
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
 | 10 | Rebuild all standard applications with exact partition admission | 15/15 offline PASS on c619ce5 |
 | 11 | Release-candidate packaging, manifest and installer contract | RC10 offline PASS, final distribution and recovery pending |
-| 12 | Physical qualification, recovery, resource and soak evidence | ESP8266 Shelly RC10 under observation, other targets pending |
+| 12 | Physical qualification, recovery, resource and soak evidence | ESP8266 Shelly dev11 under observation, weather failures recorded. dev13 offline only |
 | 13 | Review release and publish a coherent final-source set | Pending |
 
 ## RC4 integration branch, 2026-12-13
@@ -615,3 +615,33 @@ Application 861328 bytes, static RAM 41620 bytes (+28 from dev11).
 SHA-256 ec13f82a78bea09b32a8108c3dd8dfdcef6f997e51391628e532112a450b89a7.
 Device remains on dev11 during its read-only soak. Physical reboot
 persistence and LCD rotation on dev12 remain unverified. No publication.
+
+## Stage 12 — ESP8266 Shelly weather, 2026-12-13
+
+The dev11 observer remains active. In the first 30 samples (17:33:33
+to 19:58:33 EET), 21 showed a weather error and 15 showed stale data.
+Weather recovered at the 19:33:33 sample. The existing day cannot meet
+the clean-day criteria. Preserve it for recurrence analysis until the
+scheduled end on 2026-12-14 at 17:33:33 EET. There were no gaps, uptime
+discontinuities or safe mode samples in this window. All 30 samples
+reported HTTP 200 for alerts, schedule, fiat and crypto. Schedule data
+does not establish Shelly connectivity or mains voltage.
+
+0.6.0-dev13 builds on dev12 and keeps screen ordering. It reduces the
+initial weather trust set on ESP8266 and reports weather admission
+independently from the schedule. See [weather evidence and next
+checks](docs/WEATHER_TLS.md). The device is still on dev11.
+
+Only the ESP8266 Shelly application was built. Host suites 57/57 passed.
+The 863472-byte image passed CRC, target, version and embedded UI checks.
+Static RAM 41660 bytes. Chromium passed RU 390, UK 1280 and EN 320.
+SHA-256 92cb75475189f4c535cb6b36295af2d95de9cf97c414dc36336f73bd22d0d6f7.
+No OTA, other board builds, manifest changes or release publication.
+
+Next steps
+
+1. Review the completed dev11 log for recurrences and resource lows.
+2. Test dev13 on ESP8266 Shelly in a separate window. Check the weather
+   receipts, actual heap delta, meter recovery, screen ordering after a
+   reboot and a separate full-day observation. Keep previous logs intact.
+3. Hardware recovery and other targets remain pending. Stage 13 is blocked.
