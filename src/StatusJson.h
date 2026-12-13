@@ -72,6 +72,7 @@ template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmissio
   member(out,PSTR(",\"postBlock\":"),a.postBlock);
   member(out,PSTR(",\"postNeed\":"),a.postNeed);
   member(out,PSTR(",\"roots\":"),a.roots);
+  member(out,PSTR(",\"profile\":"),uspmini::powerTrustName(a.profile));
   jsonout::raw(out,PSTR("}"));
 }
 

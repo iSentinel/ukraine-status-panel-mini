@@ -50,6 +50,21 @@ class ReviewTests(unittest.TestCase):
                       postFree=0, postBlock=0, postNeed=0, roots=0)
         self.assertEqual(review(data, "c2-noshelly")["classification"], "ADMITTED")
 
+    def test_rc8_compact_and_full(self):
+        data = status(stage="admitted", postFree=29000, roots=2, profile="ye1-x2")
+        data["version"] = "0.6.0-rc8"
+        result = review(data, "esp8266", "0.6.0-rc8")
+        self.assertEqual(result["classification"], "ADMITTED")
+        self.assertEqual(result["receipt"]["profile"], "ye1-x2")
+        with self.assertRaises(ValueError):
+            review(data, "esp8266")
+        data["miniPowerTlsAdmission"]["roots"] = 4
+        with self.assertRaises(ValueError):
+            review(data, "esp8266", "0.6.0-rc8")
+        data["miniPowerTlsAdmission"]["profile"] = "full"
+        self.assertEqual(review(data, "esp8266", "0.6.0-rc8")["classification"],
+                         "ADMITTED")
+
     def test_reject_invalid(self):
         for edits in (dict(preNeed=1), dict(roots=5), dict(postFree=True),
                       dict(postBlock=50000), dict(stage="admitted"),

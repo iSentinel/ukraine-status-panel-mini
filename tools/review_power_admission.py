@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Classify one RC7 power TLS receipt from a read-only status snapshot."""
+"""Classify one RC7 or RC8 power TLS receipt from a read-only status snapshot."""
 import argparse
 import json
 import sys
@@ -8,6 +8,7 @@ from pathlib import Path
 from image_target import expected, LAYOUTS
 
 VERSION = "0.6.0-rc7"
+VERSIONS = (VERSION, "0.6.0-rc8")
 FIELDS = ("preFree", "preBlock", "preNeed", "blockNeed",
           "postFree", "postBlock", "postNeed", "roots")
 VARIANTS = sorted(board + suffix for board in LAYOUTS
@@ -40,7 +41,7 @@ def validate_thresholds(row, legacy):
     return rx
 
 
-def classify(row, legacy):
+def classify(row, legacy, expected_roots=4):
     """Classify the recorded stage; admission is not TLS or HTTP success."""
     stage = row["stage"]
     if stage == "not-attempted":
@@ -65,7 +66,7 @@ def classify(row, legacy):
     if stage == "trust-empty":
         require(legacy and row["roots"] == 0, "invalid empty trust receipt")
         return "TRUST_EMPTY", rx, pre, post
-    require(not legacy or row["roots"] == 4, "unexpected trust anchor count")
+    require(not legacy or row["roots"] == expected_roots, "unexpected trust anchor count")
     if stage == "post-trust":
         require(legacy and any(post.values()), "inconsistent post-trust failure")
         return "POST_TRUST_RESOURCE", rx, pre, post
@@ -74,10 +75,11 @@ def classify(row, legacy):
     return "ADMITTED", rx, pre, post
 
 
-def review(status, variant):
+def review(status, variant, version=VERSION):
     """Allowlist identity, counters and gate data, with no private settings."""
-    require(variant in VARIANTS and isinstance(status, dict), "invalid target")
-    require(status.get("fw") == "USP Mini" and status.get("version") == VERSION
+    require(version in VERSIONS and variant in VARIANTS and isinstance(status, dict),
+            "invalid target")
+    require(status.get("fw") == "USP Mini" and status.get("version") == version
             and status.get("variant") == variant
             and status.get("imageTarget") == expected(variant), "wrong firmware")
     require(status.get("miniPowerEnabled") is True
@@ -89,11 +91,17 @@ def review(status, variant):
     require(all(type(row.get(k)) is int and 0 <= row[k] <= 0xffffffff
                 for k in FIELDS), "invalid admission counters")
     require(row["roots"] <= 4, "unexpected root count")
+    legacy = variant.startswith("esp8266")
+    profile = row.get("profile") if version != VERSION else "full"
+    require(profile in ("full", "ye1-x2") and (legacy or profile == "full"),
+            "invalid trust profile")
     row = {k: row[k] for k in ("stage", *FIELDS)}
-    result, rx, pre, post = classify(row, variant.startswith("esp8266"))
+    if version != VERSION:
+        row["profile"] = profile
+    result, rx, pre, post = classify(row, legacy, 2 if profile == "ye1-x2" else 4)
     require(row["preBlock"] <= row["preFree"] and
             row["postBlock"] <= row["postFree"], "impossible block size")
-    return {"version": VERSION, "variant": variant, "classification": result,
+    return {"version": version, "variant": variant, "classification": result,
             "rx_bytes": rx, "receipt": row, "pre_deficit": pre,
             "post_deficit": post, "install_authorized": False,
             "hardware_qualified": False, "attempt_count": None}
@@ -104,11 +112,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--variant", required=True, choices=VARIANTS)
     parser.add_argument("--status", type=Path, help="JSON snapshot; default stdin")
+    parser.add_argument("--version", choices=VERSIONS, default=VERSION)
     args = parser.parse_args()
     try:
         raw = args.status.read_bytes() if args.status else sys.stdin.buffer.read(32769)
         require(len(raw) <= 32768, "oversized status")
-        result = review(json.loads(raw), args.variant)
+        result = review(json.loads(raw), args.variant, args.version)
     except (OSError, ValueError, TypeError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(result, indent=2))

@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "MiniPowerTrustPolicy.h"
 
 namespace uspmini {
 enum class TlsAdmissionStage : uint8_t {
@@ -12,6 +13,7 @@ struct TlsAdmission {
   uint32_t preNeed=0, postNeed=0, blockNeed=0;
   uint16_t roots=0;
   TlsAdmissionStage stage=TlsAdmissionStage::None;
+  PowerTrustProfile profile=PowerTrustProfile::Full;
 
   void before(uint32_t free,uint32_t block,uint32_t need,uint32_t minimum) {
     preFree=free;preBlock=block;preNeed=need;blockNeed=minimum;

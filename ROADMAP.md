@@ -273,3 +273,14 @@ A bounded RC7 observer was submitted. Next: a separately qualified power-only
 compact YE1+X2 trust profile, deterministic later-cycle fallback, unchanged
 TLS validation and Wi-Fi reserve. No physical display check, recovery test,
 24h soak or complete hardware qualification has yet been achieved.
+
+## RC8 compact Power TLS trust profile
+
+Based on measured RC7 hardware evidence, ESP8266 Power TLS now starts with
+the existing YE1+X2 trust subset. Only an untrusted-chain error selects
+the full profile for the next normal poll, with session reset. Full-profile
+failure returns to compact; success retains full. Other services and ESP32
+are unchanged. Resource gates, deadlines, alert priority and validation
+remain unchanged. The status receipt now records the profile and the
+host reviewer supports RC7 and RC8 explicitly. Target builds and live
+measurement are required before claiming a power schedule fix.

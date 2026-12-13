@@ -32,7 +32,8 @@ static void check(uint32_t heap,uint32_t block) {
   smalltv::writeStatusLows(out,heap,block);
   uspmini::TlsAdmission a;
   a.before(180000,100000,29012,6400);
-  a.after(26000,12000,26964,4);
+  a.after(26000,12000,26964,2);
+  a.profile=uspmini::PowerTrustProfile::Compact;
   smalltv::writePowerAdmission(out,a);
   smalltv::writeStatusEnd(out);
   JsonDocument doc;
@@ -42,7 +43,8 @@ static void check(uint32_t heap,uint32_t block) {
   assert(gate["preFree"].as<uint32_t>()==180000);
   assert(gate["postFree"].as<uint32_t>()==26000);
   assert(gate["postNeed"].as<uint32_t>()==26964);
-  assert(gate["roots"].as<uint16_t>()==4);
+  assert(gate["roots"].as<uint16_t>()==2);
+  assert(strcmp(gate["profile"].as<const char*>(),"ye1-x2")==0);
   assert(strcmp(doc["hostname"].as<const char*>(),"usp-mini-ec64c9d85812")==0);
   if(heap==UINT32_MAX)assert(sink.body.find("\"lowHeap\"")==std::string::npos);
   else assert(doc["lowHeap"].is<uint32_t>() && doc["lowHeap"].as<uint32_t>()==heap);

@@ -72,3 +72,25 @@ Reported schedule state with HTTP 200 and no reported error is counted
 separately from resource admission. This is a short diagnostic session,
 not a 24-hour soak or complete physical qualification. Never interpret
 the schedule as independently verified live mains power.
+
+## RC8 compact trust optimization
+
+RC7 measured 31384 B before trust allocation and 26784 B afterward, a
+4600-byte decrease. The unchanged 26964 B post-trust requirement was missed
+by 180 B. The largest block (20584 B) was sufficient.
+
+RC8 uses the exact YE1 and ISRG Root X2 certificates already present in
+kWeatherRoots, only for ESP8266 schedule requests. Other services and ESP32
+continue using their previous trust lists. The compact profile removes
+2047 B of DER payload; the actual heap saving must be measured on hardware.
+
+A failed negative HTTP transport result with BearSSL NOT_TRUSTED (62)
+selects the full existing profile for the next scheduled attempt.
+There is no immediate retry. A failed full attempt selects compact again;
+a successful full connection retains its profile for subsequent requests.
+Any profile change clears the saved TLS session. HTTP 403/429 and ordinary
+timeouts retain the original poll backoff. No insecure mode or weaker
+certificate, time or hostname verification is introduced. The new profile
+field in the admission receipt identifies the last attempt, not the next.
+The RC8 status reviewer uses --version 0.6.0-rc8; the RC7 observer continues
+to review its original version. RC8 target and live tests are outstanding.

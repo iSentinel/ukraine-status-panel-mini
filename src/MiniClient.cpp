@@ -231,6 +231,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
 };
 // BearSSL's error for a TLS record larger than the receive buffer.
 constexpr int kTlsTooLarge=BR_ERR_TOO_LARGE;
+static_assert(kPowerUntrustedChain==BR_ERR_X509_NOT_TRUSTED,"BearSSL trust error binding");
 #endif
 
 // Use the original client's shared TLS context to read bounded body bytes.
@@ -585,6 +586,9 @@ struct PowerRuntime {
   SessionCache session;
   FetchDiag diag;
   TlsAdmission admission;
+#if defined(ARDUINO_ARCH_ESP8266)
+  PowerTrustPolicy trustPolicy;
+#endif
   char op[41]{},group[13]{};
   uint16_t rx=4096;
 };
@@ -839,7 +843,12 @@ void MiniClient::servicePower(uint32_t now) {
     if(summary)snprintf(url.get(),160,"%s/summary",kPowerBase);
     else snprintf(url.get(),160,"%s/groups/%s/%s",kPowerBase,p.op,p.group);
     PowerSummary streamed;
-    const bool received=fetchBody(url.get(),kWeatherRoots,p.rx,
+    const char* trust=kWeatherRoots;
+#if defined(ARDUINO_ARCH_ESP8266)
+    p.admission.profile=p.trustPolicy.profile();
+    if(p.admission.profile==PowerTrustProfile::Compact)trust=kPowerCompactRoots;
+#endif
+    const bool received=fetchBody(url.get(),trust,p.rx,
         summary?nullptr:&body,size,powerError_,status,recordTooLarge,p.diag,
         p.session,nullptr,31,true,summary?&streamed:nullptr,nullptr,15,nullptr,nullptr,&p.admission);
     // TLS context has been destroyed before JSON allocation.
@@ -860,6 +869,9 @@ void MiniClient::servicePower(uint32_t now) {
       if(summary)powerError_="";
     } else if(received)powerError_="parser resource gate";
     if(!received)p.session.clear();
+#if defined(ARDUINO_ARCH_ESP8266)
+    if(p.trustPolicy.finish(received,status,p.diag.tls))p.session.clear();
+#endif
   }
   if(!valid){
     // A failed transaction must not keep a reported schedule looking current.
