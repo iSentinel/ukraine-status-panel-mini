@@ -100,8 +100,8 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <small class="hint">2.4&nbsp;GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.</small>
   </div>
   <div class="card"><h2>Device name</h2>
-   <label>Hostname</label><input id="hostname" type="text" placeholder="usp-mini">
-   <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Use a unique hostname for each panel. Saving a new name reboots the device.</small>
+   <label>Hostname</label><input id="hostname" type="text" maxlength="63" placeholder="usp-mini">
+   <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty or usp-mini for an automatic unique name based on the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
   </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
    <label>AP name</label><input id="apSsid" type="text">
@@ -1185,7 +1185,7 @@ function showStatus(s){
   kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
   (s.miniUpdate?kv('Firmware update',esc(s.miniUpdate)):'')+kv('Mode',s.mode.toUpperCase())+
   kv('Boot mode',recovery.boot)+kv('LCD init',recovery.display)+
-  kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(C.hostname||'usp-mini')+'.local'))+
+  kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local'))+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
   (s.wifiFail?kv('Last join failure',esc(s.wifiFail)):'')+
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
@@ -1429,9 +1429,9 @@ var I18N=[
  ['password','пароль','пароль'],['(unchanged)','(без змін)','(без изменений)'],
  ['Device name',"Ім'я пристрою",'Имя устройства'],["Hostname","Ім'я в мережі",'Имя в сети'],
  ['Reachable as','Доступний за адресою','Доступно по адресу'],
- ['via mDNS. Use a unique hostname for each panel. Saving a new name reboots the device.',
-  "через mDNS. Дайте кожній панелі своє ім'я. Після збереження нового імені пристрій перезавантажиться.",
-  'через mDNS. Дайте каждой панели своё имя. После сохранения нового имени устройство перезагрузится.'],
+ ['via mDNS. Leave empty or usp-mini for an automatic unique name based on the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.',
+  "через mDNS. Залиште поле порожнім або usp-mini для унікального імені за MAC Wi-Fi. Власні імена зберігаються. Після зміни імені пристрій перезавантажиться.",
+  'через mDNS. Оставьте поле пустым или usp-mini для уникального имени по MAC Wi-Fi. Пользовательские имена сохраняются. После изменения имени устройство перезагрузится.'],
  ['Setup hotspot (AP)','Точка доступу для налаштування','Точка доступа для настройки'],
  ['AP name','Назва точки доступу','Имя точки доступа'],['AP password','Пароль точки доступу','Пароль точки доступа'],
  ['(min 8 chars)','(мінімум 8 символів)','(минимум 8 символов)'],

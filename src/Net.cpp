@@ -1,5 +1,6 @@
 #include "Net.h"
 #include "MiniApPolicy.h"
+#include "MiniHostname.h"
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
@@ -7,7 +8,7 @@
 
 static NetMode     g_mode = NET_AP;
 static DNSServer   g_dns;
-static String      g_hostname;
+static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
 static String      g_apSsid;
 static uint32_t    g_lastReconnect = 0;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
@@ -111,6 +112,7 @@ static void beginJoin(const WifiCred& n) {
   // TLS handshake. The panel runs from mains power, so the extra current
   // (roughly 15-20 mA) does not matter.
   platformWifiRadioDefaults();
+  if(!platformSetHostname(g_hostname))Serial.println(F("[net] hostname rejected by SDK"));
   WiFi.begin(n.ssid.c_str(), n.pass.c_str());
 }
 
@@ -152,7 +154,10 @@ static void startAP(const Settings& s) {
 
 void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   g_cfg = &s;
-  g_hostname = s.hostname.length() ? s.hostname : String(DEFAULT_HOSTNAME);
+  uint8_t mac[6]={};
+  const bool haveMac=platformReadStationMac(mac);
+  if(!uspmini::resolveHostname(s.hostname.c_str(),haveMac?mac:nullptr,g_hostname))
+    Serial.println(F("[net] station MAC unavailable; using fallback hostname"));
   WiFi.persistent(false);
   if(s.integrityFailed){
     WiFi.setAutoReconnect(false);WiFi.mode(WIFI_OFF);
@@ -160,7 +165,7 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
     ++g_failSeq;g_retryAllowed=false;return;
   }
   WiFi.setAutoReconnect(true);
-  platformSetHostname(g_hostname.c_str());
+  platformSetHostname(g_hostname);
   netHookEvents();
 
   if (s.wifiCount == 0) {
@@ -234,7 +239,7 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
       g_failText = "";
       g_curNet = (int8_t)order[k];
       g_mode = NET_STA;
-      if (MDNS.begin(g_hostname.c_str())) {
+      if (MDNS.begin(g_hostname)) {
         MDNS.addService("http", "tcp", 80);
       }
       if (onProgress) onProgress(WiFi.localIP().toString().c_str());
@@ -303,6 +308,7 @@ void netLoop() {
   }
 }
 
+const char* netHostname() { return g_hostname; }
 NetMode netMode()      { return g_mode; }
 bool    netConnected() { return g_mode == NET_STA && WiFi.status() == WL_CONNECTED; }
 

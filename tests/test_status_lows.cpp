@@ -26,11 +26,14 @@ class Capture : public smalltv::Sink {
 static void check(uint32_t heap,uint32_t block) {
   Capture sink;
   smalltv::PieceWriter<17> out(sink);
-  smalltv::writeStatusHead(out,smalltv::StatusData{});
+  smalltv::StatusData status;
+  status.hostname="usp-mini-ec64c9d85812";
+  smalltv::writeStatusHead(out,status);
   smalltv::writeStatusLows(out,heap,block);
   smalltv::writeStatusEnd(out);
   JsonDocument doc;
   assert(!deserializeJson(doc,sink.body));
+  assert(strcmp(doc["hostname"].as<const char*>(),"usp-mini-ec64c9d85812")==0);
   if(heap==UINT32_MAX)assert(sink.body.find("\"lowHeap\"")==std::string::npos);
   else assert(doc["lowHeap"].is<uint32_t>() && doc["lowHeap"].as<uint32_t>()==heap);
   if(block==UINT32_MAX)assert(sink.body.find("\"lowBlk\"")==std::string::npos);

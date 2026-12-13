@@ -16,7 +16,7 @@ namespace smalltv {
 // must live until writeStatusHead() returns.
 struct StatusData {
   const char *fw = "", *version = "", *variant = "", *repo = "";
-  const char *mode = "", *ssid = "", *ip = "";
+  const char *mode = "", *ssid = "", *ip = "", *hostname = "";
   const char* wifiFail = "";    // left out when empty
   const char* reset = "";
   const char* time = "";        // left out when empty
@@ -71,6 +71,7 @@ template <class Out> void writeStatusHead(Out& out, const StatusData& d) {
   member(out, PSTR(",\"connected\":"), d.connected);
   member(out, PSTR(",\"ssid\":"), d.ssid);
   member(out, PSTR(",\"ip\":"), d.ip);
+  if(d.hostname[0])member(out,PSTR(",\"hostname\":"),d.hostname);
   member(out, PSTR(",\"rssi\":"), d.rssi);
   if (d.wifiFail[0]) member(out, PSTR(",\"wifiFail\":"), d.wifiFail);
   member(out, PSTR(",\"heap\":"), d.heap);

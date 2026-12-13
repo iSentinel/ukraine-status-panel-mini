@@ -157,3 +157,13 @@ Chromium passed English (320 px), Russian (390 px) and Ukrainian (1280 px)
 checks with mocked panel endpoints, including navigation, validation, save,
 reload and preservation of unrelated rotation bits. See tests/rates_menu.cjs.
 The RC4 observation is separate. A new firmware boot starts a new observation.
+
+## RC6 unique hostname, 2026-12-13
+
+Automatic Wi-Fi station MAC hostname, shared by DHCP, mDNS, web Host
+validation, boot screen and status. Default and restored generated names
+are resolved on the actual device; manual custom names remain supported.
+RC4 panel at the lab IP was renamed using a settings-only transaction,
+with backup and exact other-settings comparison. Planned restart breaks
+the prior uninterrupted RC4 soak. See docs/UNIQUE_HOSTNAME.md.
+RC6 is a separate source checkpoint; RC5 matrix remains pinned.

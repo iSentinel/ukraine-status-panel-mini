@@ -2,6 +2,7 @@
 #include "config.h"
 #include "MiniApPolicy.h"
 #include "MiniNetworkIdentity.h"
+#include "MiniHostname.h"
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "WebGuard.h"
@@ -87,7 +88,7 @@ static const char* guardReject() {
   if(g_reboot)return "Reboot pending";
   String host = server.hostHeader();
   if (netMode() != NET_AP) {
-    const char* name = S->hostname.length() ? S->hostname.c_str() : DEFAULT_HOSTNAME;
+    const char* name = netHostname();
     if (!webguard::hostAllowed(host.c_str(), name)) return "Forbidden: unexpected Host header";
   }
   HTTPMethod m = server.method();
@@ -288,6 +289,7 @@ static void handleGetConfig() {
   settingsToJson(*S, root, /*includeSecrets=*/false);
   // Which chip this build runs on (the UI warns about per-chip limitations).
   root["board"] = FW_BOARD;
+  root["effectiveHostname"] = netHostname();
 #ifdef USP_EXPERIMENTAL_BOARD
   root["manualOta"] = false;
 #else
@@ -363,6 +365,7 @@ static void handleStatus() {
   d.connected = netConnected();
   d.ssid = ssid.c_str();
   d.ip = ip.c_str();
+  d.hostname = netHostname();
   d.rssi = netRSSI();
   d.wifiFail = netFailReason();
   d.heap = ESP.getFreeHeap();
@@ -521,6 +524,14 @@ static void sendParseError(DeserializationError err) {
 }
 
 static bool validMiniPlace(const JsonDocument& doc) {
+  const auto hostname=doc["hostname"];
+  if(!hostname.isUnbound()){
+    const char* h=hostname.as<const char*>();
+    if(!h || (h[0] && !uspmini::validHostname(h))){
+      server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"Invalid hostname"})"));
+      return false;
+    }
+  }
   const auto ap=doc["apPass"];
   if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
      (ap.isUnbound()&&!uspmini::apCredentialUsable(*S))){
