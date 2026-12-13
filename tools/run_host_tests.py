@@ -39,6 +39,8 @@ def run_cpp(source, out_dir, arduinojson, images):
     """Build one C++ test and run it; True when both worked."""
     binary = Path(out_dir) / source.stem
     command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-I", str(ROOT / "src")]
+    if source.stem == "test_status_lows":
+        command += ["-I", str(TESTS / "host_include")]
     if arduinojson:
         command += ["-I", str(arduinojson)]
     built = subprocess.run(command + [str(source), "-o", str(binary)],

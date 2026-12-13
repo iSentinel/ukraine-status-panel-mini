@@ -156,9 +156,8 @@ void platformCrashRecordBegin();
 // Start the lows over: at boot and on POST /api/crash/clear, never on a status
 // read.
 void platformCrashLowsReset();
-// The lows so far, as the sampler holds them (the same values a crash would
-// store): lowest free heap and lowest largest block since boot or the last
-// clear. 0xFFFF each when there is no sample yet. Changes nothing.
+// Live sampled minima since boot or the last clear. UINT32_MAX means no
+// sample yet. ESP8266 RTC crash storage retains its separate compact ABI.
 void platformLows(uint32_t& heap, uint32_t& blk);
 bool platformCrashRecordGet(PlatformCrashRecord& out);
 void platformCrashRecordClear();

@@ -16,3 +16,7 @@ continuous allocator trace. No network, Flash or OTA behavior is changed.
 Host tests cover full-width values, zero, cadence and reset generation.
 Target compilation of this new checkpoint and physical concurrency/heap
 measurements remain pending. The running standard matrix retains 4b7f43d.
+
+The streamed status JSON test uses ArduinoJson 7.4.3 and a 17-byte piece
+writer; 24 cases check exact numeric values and omission of unknown keys.
+Host-only pgmspace stubs are restricted to this test compilation.
