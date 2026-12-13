@@ -56,3 +56,18 @@ body-phase model, not a guarantee that HTTPClient connection/header
 processing obeys an end-to-end deadline. Unknown-length and chunked
 responses remain unsupported by this candidate. Actual ESP8266
 adapter timing, heap/stack and other model compatibility are open.
+
+## dev14 close-delimited experiment
+
+The ESP8266 candidate accepts positive declared lengths up to 2048 B
+or the core's unknown length (-1), with a clean socket close required
+for the latter. It consumes at most 2048 B; even at the limit it must
+observe EOF before the deadline. A stalled connection, trailing junk,
+truncated JSON and oversized bodies fail. The HTTP client subclass
+rejects transfer encoding classified as chunked by Arduino Core 3.1.2.
+The implementation does not validate raw HTTP headers independently
+of that core and does not bound connection/header phases end-to-end.
+The 22 compact-reader cases and 64 host suites passed. The direct
+serviceShelly frame stays at 560 B; static RAM 41660 B; BIN 863776 B.
+These are offline results only; additional Shelly models and physical
+heap/stack behavior remain unqualified. No OTA during dev13 soak.

@@ -840,3 +840,21 @@ peak stack saving. Known Content-Length requirement remains a model
 compatibility risk. Do not deploy while dev13 soak is active. Next:
 review exact response framing, deeper call paths and resource
 admission, then isolate hardware qualification. No OTA/publication.
+
+### Experimental dev14 — bounded close-delimited reply support
+
+At 21:40:48 EET dev13 uptime 5368 s, Shelly 222.4 V, all five HTTP
+services successful. 18 samples over 5100 s, no skips, weather errors
+or uptime breaks. Resource minima remain 6584/3504/596 B.
+Candidate 0c71f67 extends the compact reader to close-delimited bodies
+without exceeding 2048 B and explicitly rejects chunked transfer mode.
+22 reader scenarios and full host regression 64/64 passed. Verified
+BIN 863776 B (+304 B vs dev13), static RAM 41660 B, direct stack
+frame 560 B (unchanged). SHA256:
+88c7a9ac096e212ae51591d9f635debb001cc127f5c3a5cd435ff93613e7e71d.
+The prior unknown-length compatibility restriction is addressed in
+host simulation, not yet qualified on other physical models. Core
+HTTP header parsing and connect/header timing remain separate risks.
+Next: review full call paths and qualify the exact candidate on a
+separate hardware window after dev13 observation, not by interrupting
+it. No release, OTA or settings changes.
