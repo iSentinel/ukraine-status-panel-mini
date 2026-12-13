@@ -1,0 +1,127 @@
+"""Regression tests for host-side board matching. No device access."""
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import check_app as guard
+
+# The host runner requires loguru but need not install the optional HTTP client.
+http = MagicMock()
+http.RequestException = OSError
+with patch.dict(sys.modules, {"requests": http, "requests.auth": MagicMock()}):
+    import ota_upload as ota
+
+STABLE = ROOT / "firmware/0.5.4"
+IMAGE = STABLE / "usp-mini-0.5.4.bin"
+STATUS = dict(fw="USP Mini", version="0.5.3", variant="esp8266", uptime=300,
+              freeSketchBytes=1100000, heap=26000, maxblk=16000)
+
+
+class GuardTest(unittest.TestCase):
+    """Check same-chip failures and CLI boundaries."""
+
+    def test_matrix(self):
+        rows = json.loads(guard.CATALOG.read_text())
+        self.assertEqual(len(rows), len(set(map(tuple, rows.values()))))
+        variants = {v for version, v in rows.values() if version == "0.6.0-rc1"}
+        self.assertEqual(variants, set(guard.VARIANTS))
+        for variant, board in guard.VARIANTS.items():
+            app = guard.App("0.6.0-rc1", variant, board, guard.LAYOUTS[board], "")
+            for target in guard.LAYOUTS:
+                if target == board:
+                    guard.match(app, target, variant)
+                else:
+                    with self.assertRaises(ValueError):
+                        guard.match(app, target)
+                state = dict(STATUS, variant=target)
+                if target == board and board in guard.WEB_BOARDS:
+                    guard.panel_check(app, state)
+                else:
+                    with self.assertRaises(ValueError):
+                        guard.panel_check(app, state)
+
+    def test_published(self):
+        files = sorted(STABLE.glob("*.bin"))
+        self.assertEqual(len(files), 8)
+        for path in files:
+            raw = path.read_bytes()
+            if "loader" in path.name:
+                with self.assertRaises(ValueError):
+                    guard.identify(raw)
+                continue
+            app = guard.identify(raw)
+            self.assertEqual(app.board, "sdc2" if "-sdc2" in path.name else "esp8266")
+            self.assertEqual(app.version, "0.5.4")
+            for bad in (raw[:-1], raw + b"\0", raw[:7] + bytes([raw[7] ^ 1]) + raw[8:]):
+                with self.assertRaises(ValueError):
+                    guard.identify(bad)
+
+    def test_panel_record(self):
+        app = guard.identify(IMAGE.read_bytes())
+        status = dict(STATUS, version="0.6.0-rc2")
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        status["version"] = "0.6.0-rc3"
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        status["imageTarget"] = "@USP1:app:sdc2:dual180:S!"
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        status["imageTarget"] = "@USP1:app:esp8266:4m1m:S!"
+        guard.panel_check(app, status)
+        with self.assertRaises(ValueError):
+            guard.panel_check(app._replace(version="0.6.0-rc1"), status)
+
+    def test_bad_status(self):
+        app = guard.identify(IMAGE.read_bytes())
+        for state in [None, {}, dict(STATUS, fw="other"), dict(STATUS, version=""),
+                      dict(STATUS, variant=[]), dict(STATUS, variant="esp8266-other")]:
+            with self.assertRaises(ValueError):
+                guard.panel_check(app, state)
+        guard.panel_check(app, dict(STATUS, variant="esp8266-full"))
+
+    def simulate(self, statuses, check=False, image=IMAGE, code=200, body="OK"):
+        """Use the real main function with an isolated HTTP adapter."""
+        http.reset_mock()
+        args = SimpleNamespace(user="", password="", host="test.invalid",
+                               image=image, yes=True, check_only=check)
+        http.get.side_effect = [MagicMock(status_code=200, **{"json.return_value": s})
+                                for s in statuses]
+        http.post.return_value = MagicMock(status_code=code, text=body)
+        with patch.object(ota, "parse_args", return_value=args), patch("time.sleep"):
+            return ota.main()
+
+    def test_no_post(self):
+        self.assertEqual(self.simulate([STATUS], check=True), 0)
+        http.post.assert_not_called()
+        for states in ([dict(STATUS, variant="sdc2")], [dict(STATUS, maxblk=4096)],
+                       [dict(STATUS, freeSketchBytes=20000)], [dict(STATUS, heap=1)],
+                       [STATUS, dict(STATUS, variant="esp8266-nopower")],
+                       [STATUS, dict(STATUS, version="0.5.2")],
+                       [STATUS, dict(STATUS, heap=100)]):
+            self.assertEqual(self.simulate(states), 1)
+            http.post.assert_not_called()
+        loader = STABLE / "usp-mini-loader-0.5.4.bin"
+        self.assertEqual(self.simulate([], image=loader), 1)
+        http.get.assert_not_called()
+        http.post.assert_not_called()
+
+    def test_result(self):
+        good = dict(STATUS, version="0.5.4", variant="esp8266-noshelly")
+        self.assertEqual(self.simulate([STATUS, STATUS, good]), 0)
+        self.assertFalse(http.post.call_args.kwargs["allow_redirects"])
+        self.assertFalse(http.get.call_args.kwargs["allow_redirects"])
+        self.assertEqual(http.post.call_args.kwargs["files"]["firmware"][1], IMAGE.read_bytes())
+        for final in (STATUS, dict(good, variant="esp8266"), dict(good, version="0.5.3")):
+            self.assertEqual(self.simulate([STATUS, STATUS, final]), 1)
+        for code, body in [(200, "unrelated"), (307, "OK"), (500, "error")]:
+            self.assertEqual(self.simulate([STATUS, STATUS], code=code, body=body), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,8 +2,7 @@
 #if defined(ARDUINO_ARCH_ESP32)
 #include "BoardImageStaging.h"
 #include "config.h"
-#include <esp_flash.h>
-#include <esp_ota_ops.h>
+#include "BoardOtaLayout.h"
 #include <mbedtls/sha256.h>
 
 namespace uspmini {
@@ -56,33 +55,8 @@ class BoardOtaEsp32 {
     return running_ && esp_ota_get_running_partition()==running_ &&
            esp_ota_get_boot_partition()==running_;
   }
-  bool exactLayout() const {
-    BoardPartitionCheck check(policy_);
-    auto it=esp_partition_find(ESP_PARTITION_TYPE_ANY,ESP_PARTITION_SUBTYPE_ANY,nullptr);
-    while(it){
-      const auto* p=esp_partition_get(it);
-      if(!p || !check.add({uint8_t(p->type),uint8_t(p->subtype),
-           p->address,p->size,p->label,p->encrypted,p->readonly})){
-        esp_partition_iterator_release(it);
-        return false;
-      }
-      it=esp_partition_next(it);
-    }
-    return check.complete();
-  }
   bool selectTarget(){
-    uint32_t physical=0,configured=0;
-    if(esp_flash_get_physical_size(nullptr,&physical)!=ESP_OK ||
-       esp_flash_get_size(nullptr,&configured)!=ESP_OK ||
-       physical!=policy_.flash || configured!=policy_.flash ||
-       esp_ota_get_app_partition_count()!=2)return false;
-    const auto* a=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,nullptr);
-    const auto* b=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,nullptr);
-    if(!a || !b || !exactLayout())return false;
-    running_=esp_ota_get_running_partition();
-    if((running_!=a && running_!=b) || !sameBoot())return false;
-    target_=esp_ota_get_next_update_partition(nullptr);
-    return target_==(running_==a?b:a);
+    return selectBoardTarget(policy_, running_, target_);
   }
   bool hashPartition(size_t bytes,uint8_t* out) const {
     mbedtls_sha256_context ctx;

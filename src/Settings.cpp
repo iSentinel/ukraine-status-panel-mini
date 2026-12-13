@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "MiniCryptoRates.h"
 #include "MiniApPolicy.h"
 #include "MiniSettingsIntegrity.h"
 #include "MiniFactoryReset.h"
@@ -92,6 +93,7 @@ bool ClockSettings::setDefaults() {
   for (uint32_t& color : miniClockColors) color = uspmini::kNoOwnColor;
   miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
   miniCurrencyList = uspmini::kCurrencyDefault;
+  miniCoinList = uspmini::kAllCoins;
   miniForecastDays = 0;
   miniPowerLayout = 0;   // the original two-band screen
   miniPowerLargeCells = false;   // the grid as it was before 0.5.1
@@ -147,6 +149,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   auto currency = o["miniCurrency"].to<JsonObject>();
   currency["source"] = miniCurrencySource;
   currency["list"] = miniCurrencyList;
+  currency["crypto"] = miniCoinList;
   o["miniForecastDays"] = miniForecastDays;
   o["miniPowerLayout"] = miniPowerLayout;
   o["miniPowerLargeCells"] = miniPowerLargeCells;
@@ -233,15 +236,17 @@ static void colorFromJson(JsonVariantConst v, uint32_t& out) {
 // True for a valid "miniCurrency" object: source 0..2 and list 1..7.
 bool ClockSettings::validCurrency(JsonVariantConst v) {
   return uspmini::validCurrencySource(v["source"] | -1) &&
-         uspmini::validCurrencyList(v["list"] | -1);
+         uspmini::validCurrencyList(v["list"] | -1) &&
+         uspmini::validCoinList(v["crypto"]);
 }
-// The currency screen choices: both values must be valid, otherwise none
-// is taken (false). No object at all keeps both and is fine (true).
+// The currency screen choices: all supplied values must be valid, otherwise none
+// is taken (false). No object at all keeps the settings and is fine (true).
 bool ClockSettings::currencyFromJson(JsonVariantConst v) {
   if (v.isNull()) return true;
   if (!validCurrency(v)) return false;
   miniCurrencySource = uint8_t(v["source"].as<int>());
   miniCurrencyList = uint8_t(v["list"].as<int>());
+  miniCoinList = v["crypto"] | uspmini::kAllCoins;
   return true;
 }
 

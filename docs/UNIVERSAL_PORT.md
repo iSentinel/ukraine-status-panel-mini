@@ -1,3 +1,42 @@
+# Universal RC4 integration
+
+See [RC4](RC4.md) and [release roadmap](../ROADMAP.md). Previous checkpoints follow.
+
+Current integration: [Universal rates 0.6.0-rc3](RATES_RC.md) on v0.5.4.
+
+## RC3 · 2026-12-13
+
+- Added [streaming crypto prices and TLS timing](RC3.md) with offline replay.
+- Keep the three experimental board routes disabled pending physical qualification.
+- Next, collect separate cold and subsequent handshake observations on Ultra and
+  SDC2, establish display and recovery evidence on the three other models, and
+  review 24-hour logs. Do not replace the stable manifest with a candidate.
+
+## RC2 compatibility · 2026-12-13
+
+- Added v1 application target records, status reporting and an on-device commit
+  check with six board-specific 0.5.4 rollback digests. See [RC2](RC2.md).
+- Run python3 tests/qualify_portal.py --images RC2_IMAGES --rc1 RC1_IMAGES
+  on a Linux host with libcrypto.so.3. This compiles the real callbacks and
+  mocks HTTP, Flash and SDK results. No hardware is touched.
+- Run python3 tests/qualify_rc1.py ARCHIVE for either RC archive.
+- Pending hardware tests on every target. Keep the experimental boards serial-only
+  and latest.json unchanged until qualification. Check physical layout and
+  restoration, then test the rates screens and record the 24-hour observations.
+
+## RC1 qualification progress · 2026-12-13
+
+- Built all 15 profiles. Verified 12 factory layouts and 12 ESP32 ELF digests.
+- Added the [offline catalog and client checks](HOST_VERIFICATION.md).
+- Run python3 tests/qualify_rc1.py ARCHIVE to check every target combination.
+- Next, embed versioned board, slot layout and role identifiers in each app.
+  Validate them on the panel before activation. Test same-chip conflicts,
+  missing fields, malformed streams and recovery. Keep new board OTA disabled.
+- Physical qualification and the production manifest are pending.
+
+Historical Stage 2 checkpoint follows.
+
+
 # Universal board port — Stage 2
 
 Base: 6aa561929071c06efb711ba48564159312a02e0ffb7aedfbae26d8ea5a2edc22 (main, after clock and currency PRs).

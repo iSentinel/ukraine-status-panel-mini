@@ -47,6 +47,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", choices=BOARDS, required=True)
     parser.add_argument("--sha256")
+    parser.add_argument("--structure-only", action="store_true")
     parser.add_argument("--require-identity", action="store_true")
     parser.add_argument("--variant", help="require exact embedded build variant")
     parser.add_argument("--allow-experimental", action="store_true",
@@ -54,8 +55,19 @@ def main():
     parser.add_argument("image", type=Path)
     args = parser.parse_args()
     try:
-        report = verify(args.image.read_bytes(), args.board, args.sha256,
-                        args.require_identity, args.variant, args.allow_experimental)
+        raw = args.image.read_bytes()
+        inspect = args.require_identity or args.variant or args.allow_experimental
+        require(not (inspect and args.structure_only), "conflicting inspection modes")
+        report = verify(raw, args.board, args.sha256, args.require_identity,
+                        args.variant, args.allow_experimental)
+        if args.structure_only:
+            report["status"] = "STRUCTURE_ONLY"
+        elif not inspect:
+            from check_app import identify, match
+            app = identify(raw)
+            match(app, args.board)
+            report.update(image_board_matched=True, variant=app.variant,
+                          version=app.version, layout=app.layout)
     except (OSError, ValueError, struct.error) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(report, indent=2))

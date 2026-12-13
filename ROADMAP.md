@@ -12,10 +12,18 @@ production updates. No device installation is authorized by this document.
 | 7 | Opt-in capacitive touch | Compile PASS; physical QA pending |
 | 8 | Fifteen standard applications from one source | 15/15 offline PASS |
 | 9 | Full-width heap diagnostics and experimental image identity | 5/5 target PASS |
-| 10 | Rebuild all standard applications with exact partition admission | Started |
+| 10 | Rebuild all standard applications with exact partition admission | 15/15 offline PASS on c619ce5 |
 | 11 | Release-candidate packaging, manifest and installer contract | Asset plan prototype PASS; final-source evidence pending |
 | 12 | Physical qualification, recovery, resource and soak evidence | Pending |
 | 13 | Review release and publish a coherent final-source set | Pending |
+
+## RC4 integration branch, 2026-12-13
+
+Stage 10 completed on c619ce5. Its artifacts are separate from RC4.
+Stage 11 combines 65009a9 with 9ded63f. See [integration notes](docs/RC4.md).
+The combined host suite passed 38 tests. Rebuild all standard variants and
+loader on the merged source, verify the identities, inventory and extracted
+OTA handler, then freeze only the reviewed hashes. Hardware gates remain open.
 
 ## Checkpoints and evidence
 

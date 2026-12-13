@@ -73,13 +73,17 @@ Needs [PlatformIO](https://platformio.org/).
 pio run -e usp_mini_release
 ```
 
-The image is `.pio/build/usp_mini_release/firmware.bin`. Upload it in the
-web page (System -> Firmware update) or with the script:
+The local image is `.pio/build/usp_mini_release/firmware.bin`.
+The client below accepts only catalogued files. This example checks a known
+Ultra release against a panel and exits without uploading. Replace PANEL_IP
+with the panel address.
 
 ```
 pip install requests loguru
-python tools/ota_upload.py --host <panel IP> --image .pio/build/usp_mini_release/firmware.bin
+python tools/ota_upload.py --check-only --host PANEL_IP --image firmware/0.5.4/usp-mini-0.5.4.bin
 ```
+
+See [Host verification](HOST_VERIFICATION.md) for the supported images. The OTA client rejects unlisted local builds.
 
 `tools/ota_upload.py` and `tools/verify_usp_mini_image.py` explain their options with `--help`.
 

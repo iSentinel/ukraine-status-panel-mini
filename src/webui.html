@@ -20,6 +20,12 @@ nav button[hidden]{display:none}
 nav button.active{background:var(--card);color:var(--fg)}
 main{padding:16px;max-width:680px;margin:0 auto}
 [hidden]{display:none!important}
+.screenTabs,.rateChoices{display:flex;gap:6px;margin:0 0 14px}
+.screenTabs button,.rateChoices label{flex:1;min-width:0;border:1px solid var(--bd);border-radius:9px;min-height:42px;color:var(--fg);background:var(--card);font:inherit;cursor:pointer}
+.screenTabs button[aria-pressed=true]{border-color:var(--acc);color:var(--acc);background:var(--acc2)}
+.rateChoices label{display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px}
+.rateChoices input{accent-color:var(--acc);margin:0}
+.rateChoices label:has(:checked){background:var(--acc2);border-color:var(--acc)}
 .tab{display:none}.tab.active{display:block}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:14px}
 h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 12px}
@@ -131,13 +137,42 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 
  <!-- SCREENS: what the panel shows and how -->
  <section id="screenSettings" class="tab">
+  <div class="screenTabs">
+   <button id="screensMain" type="button" aria-controls="screenGeneral" aria-pressed="true" onclick="ratesTab(false)">Rotation and style / Ротація і вигляд / Ротация и вид</button>
+   <button id="screensRates" type="button" aria-controls="screenRates" aria-pressed="false" onclick="ratesTab(true)">Rates / Курси / Курсы</button>
+  </div>
+  <div id="screenRates" hidden>
+   <div class="card">
+    <h2>Exchange rates · UAH / Курси валют · UAH / Курсы валют · UAH</h2>
+    <div class="chk"><input id="scrCurrency" type="checkbox"><label for="scrCurrency">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
+    <label for="miniCurrencySource">Source / Джерело / Источник</label>
+    <select id="miniCurrencySource"><option value="0">PrivatBank, card rates / ПриватБанк, картка / ПриватБанк, карта</option><option value="1">monobank</option><option value="2">National Bank (official) / НБУ (офіційний) / НБУ (официальный)</option></select>
+    <div class="rateChoices">
+     <label><input type="checkbox" id="curUSD" checked>USD</label>
+     <label><input type="checkbox" id="curEUR" checked>EUR</label>
+     <label><input type="checkbox" id="curPLN">PLN</label>
+    </div>
+    <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate and needs ESP32. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN і потребує ESP32. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN и требует ESP32.</small>
+   </div>
+   <div class="card">
+    <h2>Crypto · USD / Криптовалюти · USD / Криптовалюты · USD</h2>
+    <div class="chk"><input id="scrCrypto" type="checkbox"><label for="scrCrypto">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
+    <div class="rateChoices">
+     <label><input type="checkbox" id="coinBTC" checked>BTC</label>
+     <label><input type="checkbox" id="coinETH" checked>ETH</label>
+     <label><input type="checkbox" id="coinSOL" checked>SOL</label>
+    </div>
+    <small class="hint">Last trade on Kraken. Checks every 5 min. Old after 15 min, hidden after 1 h. / Остання угода на Kraken. Перевірка кожні 5 хв. Через 15 хв ціна застаріла, через годину прихована. / Последняя сделка на Kraken. Проверка каждые 5 мин. Через 15 мин цена устаревает, через час скрывается.</small>
+   </div>
+  </div>
+  <div id="screenGeneral">
   <div class="card" id="miniRotation"><h2>Screen rotation / Ротація / Ротация</h2>
     <small class="hint">Screens shown one after another. A screen that is not set up (no power operator and group) is skipped. With nothing ticked the clock stays on. The alert screen can interrupt the rotation.</small>
     <div class="chk"><input id="scrTime" type="checkbox" checked><label for="scrTime">Clock / Годинник / Часы</label></div>
     <div class="chk"><input id="scrWeather" type="checkbox" checked><label for="scrWeather">Weather / Погода / Погода</label></div>
     <div class="chk" id="scrPowerBox"><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2"><label for="scrPower">Power / Електрика / Электричество</label></div>
     <div class="chk" id="scrVoltageBox"><input id="scrVoltage" type="checkbox"><label for="scrVoltage">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></div>
-    <div class="chk"><input id="scrCurrency" type="checkbox"><label for="scrCurrency">Exchange rates / Курси валют / Курсы валют</label></div>
+    <button class="btn sec" type="button" onclick="ratesTab(true);$('screensRates').focus()">Currency and crypto rates / Курси валют і криптовалют / Курсы валют и криптовалют</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
   </div>
@@ -171,18 +206,9 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <div id="clockColors"></div>
     <small class="hint">A ready set fills the colours and the background below and above; you can change any of them, then save. Only the clock screen uses them. Alerts, warnings and the alert line keep their colours. A colour too dark to read on the background is not used: the part keeps its usual colour. / Набір заповнює кольори й фон; будь-який можна змінити, потім зберегти. Діють лише на екрані годинника. Тривоги, попередження й рядок тривоги свої кольори не змінюють. Колір, який погано видно на фоні, не застосовується: частина лишається звичайного кольору. / Набор заполняет цвета и фон; любой можно поменять, затем сохранить. Действуют только на экране часов. Тревоги, предупреждения и строка тревоги свои цвета не меняют. Цвет, который плохо видно на фоне, не применяется: часть остаётся обычного цвета.</small>
   </div>
-  <div class="card"><h2>Exchange rates / Курси валют / Курсы валют</h2>
-    <label for="miniCurrencySource">Source / Джерело / Источник</label>
-    <select id="miniCurrencySource"><option value="0">PrivatBank, card rates / ПриватБанк, картка / ПриватБанк, карта</option><option value="1">monobank</option><option value="2">National Bank (official) / НБУ (офіційний) / НБУ (официальный)</option></select>
-    <div class="chk"><input id="curUSD" type="checkbox" checked><label for="curUSD">USD</label></div>
-    <div class="chk"><input id="curEUR" type="checkbox" checked><label for="curEUR">EUR</label></div>
-    <div class="chk"><input id="curPLN" type="checkbox"><label for="curPLN">PLN</label></div>
-    <small class="hint">Shown when the "Exchange rates" screen is on. Hryvnias for one unit; updated once an hour. PrivatBank has no PLN card rate; monobank gives PLN only as a cross rate (neither buy nor sell) and works only on SDC2 (the ESP8266 has too little memory for its answer). The final card payment may differ. / Показуються, коли увімкнено екран «Курси валют». Гривень за одиницю; оновлення раз на годину. У ПриватБанку немає карткового курсу PLN; monobank дає PLN лише як кросс-курс (не купівля і не продаж) і працює лише на SDC2 (ESP8266 не має пам’яті для його відповіді). Остаточне списання з картки може відрізнятися. / Показываются, когда включён экран «Курсы валют». Гривен за единицу; обновление раз в час. У ПриватБанка нет карточного курса PLN; monobank даёт PLN только как кросс-курс (не покупка и не продажа) и работает только на SDC2 (у ESP8266 не хватает памяти на его ответ). Итоговое списание с карты может отличаться.</small>
-  </div>
   <div class="card"><h2>Weather / Погода / Погода</h2>
     <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
     <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
-   </div>
   </div>
   </div>
  </section>
@@ -308,6 +334,8 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
   <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
    <div id="updNote" hidden style="margin-top:6px;color:var(--acc)"></div>
+   <div id="otaUnavailable" class="hint" hidden>Development build. Web update unavailable. / Тестова збірка. Вебоновлення недоступне. / Тестовая сборка. Веб-обновление недоступно.</div>
+   <div id="otaControls">
    <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()" id="onlCheck">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
@@ -320,6 +348,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <div class="bar"><div id="upBar"></div></div>
    <div id="upMsg" class="muted" style="margin-top:8px"></div>
    <small class="hint">Upload a firmware.bin from the <a href="https://github.com/iSentinel/ukraine-status-panel-mini/releases" target="_blank">releases page</a> or a local build. The device reboots when done.</small>
+   </div>
   </div>
   <div class="card"><h2>Settings backup</h2>
    <button class="btn sec" onclick="location.href='/api/export'">Export settings</button>
@@ -785,6 +814,9 @@ function loadConfig(){
  setGain('rGain','rgVal',dp.rGain); setGain('gGain','ggVal',dp.gGain); setGain('bGain','bgVal',dp.bGain);
  // header chip = which chip this firmware was built for
  var chipName={esp8266:'ESP8266',esp32c2:'ESP32-C2',esp32:'ESP32'}[c.chip]||'';
+ if(c.board&&c.chip!=='esp8266')chipName+=' · '+c.board.toUpperCase();
+ $('otaControls').hidden=c.manualOta===false;
+ $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
  // monobank's answer needs more memory than the ESP8266 has free.
  var mono=document.querySelector('#miniCurrencySource option[value="1"]'); if(mono)mono.disabled=c.chip==='esp8266';
@@ -798,7 +830,10 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrCurrency',scr&32); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
+ var coins=cur.crypto||7;
+ sc('coinBTC',coins&1); sc('coinETH',coins&2); sc('coinSOL',coins&4);
+ sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -861,7 +896,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrCurrency')?32:0); o.clock.miniCurrency=currencySettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0); o.clock.miniCurrency=currencySettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -906,11 +941,20 @@ function shellySettings(){
 }
 // True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
 function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
+function ratesTab(open){
+ $('screenRates').hidden=!open;
+ $('screenGeneral').hidden=open;
+ $('screensRates').setAttribute('aria-pressed',String(open));
+ $('screensMain').setAttribute('aria-pressed',String(!open));
+}
+function selectedCoins(){
+ return (gc('coinBTC')?1:0)|(gc('coinETH')?2:0)|(gc('coinSOL')?4:0)
+}
 // The "miniCurrency" object: source and the chosen currencies (bits 1 USD,
 // 2 EUR, 4 PLN). At least one currency stays chosen (USD when none is).
 function currencySettings(){
  var list=(gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0);
- return {source:Number(gv('miniCurrencySource'))||0,list:list||1}}
+ return {source:Number(gv('miniCurrencySource'))||0,list:list||1,crypto:selectedCoins()||7}}
 // Parts of the clock screen that can have their own colour: JSON name,
 // label and the usual colour (the colour picker starts from it).
 var clockRoles=[['digits','Hours and minutes / Години й хвилини / Часы и минуты','#efeeef'],
@@ -1007,6 +1051,13 @@ function configSaved(r){
  return true;
 }
 function saveAll(){if(!configReady){toast('Load settings first');return;}
+ if((gc('scrCrypto')&&!selectedCoins())||
+    (gc('scrCurrency')&&!gc('curUSD')&&!gc('curEUR')&&!gc('curPLN'))){
+   document.querySelector('nav [data-t="screenSettings"]').click();
+   ratesTab(true);
+   toast(T('Choose at least one asset per enabled screen / Виберіть хоча б один актив для кожного увімкненого екрана / Выберите хотя бы один актив для каждого включённого экрана'),true);
+   return;
+ }
  var ap=gv('apPass');
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
@@ -1104,7 +1155,7 @@ function showStatus(s){
  var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
- fwStatus={version:s.version,variant:s.variant||'esp8266'};
+ fwStatus={version:s.version,variant:s.variant||''};
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
