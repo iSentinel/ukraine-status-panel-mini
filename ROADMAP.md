@@ -332,3 +332,17 @@ trust allocation deltas and signed resource margins by profile.
 Reanalysis of the archived RC7 live observation confirms a 4600-byte
 pre/post heap delta and negative post-trust margin. This is not new
 hardware evidence for RC8 or RC9.
+
+## RC9 upgrade/downgrade rehearsal
+
+Exact audited RC7, RC8 and RC9 ESP8266 binaries and pinned OTA callbacks
+passed all six cross-version host directions. Exact extracted currency
+settings functions passed all seven legacy masks, missing-field default,
+2317 expanded masks (accepted only by RC9), and invalid-mask rejection.
+Evidence SHA256:
+48630300d46f7893820546660fa6cc280cd5528fc98b7fc2e12c7caea7880197.
+The old currency parser rejects expanded masks as a whole, including
+the fiat fields. The host-only read-only downgrade compatibility checker
+now advises a legacy-compatible selection before a planned downgrade.
+Full settings persistence, flash and boot are not proven by these tests.
+No device settings or firmware were changed.

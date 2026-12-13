@@ -29,3 +29,23 @@ No extra API key or helper service is required. The current implementation
 does not support selecting more than three simultaneously or automatically
 importing new Kraken listings. Older firmware cannot understand the added
 mask bits; reset to legacy BTC/ETH/SOL choices before a downgrade if needed.
+
+## Downgrade compatibility rehearsal
+
+The archived RC7/RC8/RC9 currencyFromJson implementations were tested
+against all 2324 valid selections. All three accept the seven original
+BTC/ETH/SOL masks and the missing-field default. RC9 accepts the other
+2317 selections. RC7 and RC8 reject them before modifying any of the
+three currency fields. This can cause defaults on boot; it is not a
+migration of the newer selection into an older firmware.
+
+Before a planned downgrade from RC9, export a fresh private settings
+backup. Pipe the exported document into the read-only
+tools/check_crypto_downgrade.py checker in the QA branch. Exit 0 means
+the old currency mask is compatible; 2 means select an old-compatible
+mask in the RC9 Rates tab and save it before downgrade; 1 means invalid
+input. The suggested legacy_mask preserves selected BTC/ETH/SOL bits,
+or proposes 7 if none are selected. The checker never writes settings
+or authorizes a downgrade. Retain the original RC9 settings separately
+for eventual restoration. Emergency recovery is not blocked by this
+advisory, and may require restoring rates choices manually afterward.
