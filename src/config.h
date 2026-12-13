@@ -12,7 +12,7 @@
 #define FW_NAME     "USP Mini"
 #define FW_VERSION  "0.6.0"
 #ifndef FW_VERSION_SUFFIX
-#define FW_VERSION_SUFFIX "-rc6"
+#define FW_VERSION_SUFFIX "-rc7"
 #endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule: no schedule requests, no Power screen, and the

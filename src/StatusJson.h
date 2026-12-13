@@ -11,6 +11,8 @@
 #include "JsonStream.h"
 #include "CrashRecord.h"   // CrashSnapshot: the record of the last crash, written as it is
 
+#include "MiniTlsAdmission.h"
+
 namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
 // must live until writeStatusHead() returns.
@@ -56,6 +58,21 @@ template <class Out> void hex(Out& out, uint32_t v, unsigned minDigits = 8) {
   text[3 + n] = '"';
   out.write(reinterpret_cast<const uint8_t*>(text), 4 + n);
 }
+}
+
+// Power-specific admission receipt; values remain bound to the last attempt.
+template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmission& a) {
+  using statusout::member;
+  member(out,PSTR(",\"miniPowerTlsAdmission\":{\"stage\":"),uspmini::admissionName(a.stage));
+  member(out,PSTR(",\"preFree\":"),a.preFree);
+  member(out,PSTR(",\"preBlock\":"),a.preBlock);
+  member(out,PSTR(",\"preNeed\":"),a.preNeed);
+  member(out,PSTR(",\"blockNeed\":"),a.blockNeed);
+  member(out,PSTR(",\"postFree\":"),a.postFree);
+  member(out,PSTR(",\"postBlock\":"),a.postBlock);
+  member(out,PSTR(",\"postNeed\":"),a.postNeed);
+  member(out,PSTR(",\"roots\":"),a.roots);
+  jsonout::raw(out,PSTR("}"));
 }
 
 // The first part of the reply. No ArduinoJson document holds more

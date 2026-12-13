@@ -325,18 +325,34 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
                RegionalFrame* regional=nullptr,RegionalChoice selected=31,bool power=false,
                PowerSummary* summary=nullptr,RegionalTargets* targets=nullptr,
                uint32_t maxAgeSec=15,CurrencyScan* currency=nullptr,
-               CryptoRates* ticker=nullptr) {
+               CryptoRates* ticker=nullptr,TlsAdmission* admission=nullptr) {
   status=0;
   recordTooLarge=false;
   if (!netConnected() || !clockSynced()) { error="wifi or NTP"; return false; }
   // Trust objects use heap too: construct after an initial conservative gate.
-  if (!tlsHeapReady(rx+4096, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) { error="TLS heap"; return false; }
+  const uint32_t blockNeed=max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024));
+  const bool preReady=tlsHeapReady(rx+4096,blockNeed);
+  if(admission){
+    const auto& g=tlsGateStats();
+    admission->before(g.free,g.block,rx+4096+TLS_HANDSHAKE_COST+WifiReserveFreeHeap,blockNeed);
+  }
+  if(!preReady){error="TLS heap before trust";return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
   BearSSL::X509List roots(trust);
-  if (roots.getCount()==0 || !tlsHeapReady(rx+2048, max(uint32_t(TLS_LARGEST_BLOCK),uint32_t(rx+1024)))) {
-    error="trust or TLS heap"; return false;
+  const auto count=roots.getCount();
+  if(!count){
+    if(admission)admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
+        rx+2048+TLS_HANDSHAKE_COST+WifiReserveFreeHeap,0);
+    error="trust anchors unavailable";return false;
   }
+  const bool postReady=tlsHeapReady(rx+2048,blockNeed);
+  if(admission){
+    const auto& g=tlsGateStats();
+    admission->after(g.free,g.block,rx+2048+TLS_HANDSHAKE_COST+WifiReserveFreeHeap,count);
+  }
+  if(!postReady){error="TLS heap after trust";return false;}
 #endif
+  if(admission)admission->admit();
   DeadlineState deadline;
   if(power){deadline.budget=kPowerHandshakeMs;deadline.httpBudget=kPowerHttpMs;}
 #if USP_MINI_TARGETS
@@ -568,6 +584,7 @@ struct PowerRuntime {
   PowerPoll poll;
   SessionCache session;
   FetchDiag diag;
+  TlsAdmission admission;
   char op[41]{},group[13]{};
   uint16_t rx=4096;
 };
@@ -781,6 +798,9 @@ uint16_t MiniClient::powerBodyBytes() const {
 FetchDiag MiniClient::powerDiag() const {
   return powerRuntime_?powerRuntime_->diag:FetchDiag{};
 }
+TlsAdmission MiniClient::powerAdmission() const {
+  return powerRuntime_?powerRuntime_->admission:TlsAdmission{};
+}
 PowerViewState MiniClient::powerState() const {
   if(!powerRuntime_||!clockTrusted())return PowerViewState::Unknown;
   return powerView(powerRuntime_->snapshot,int64_t(time(nullptr)),netConnected());
@@ -812,7 +832,7 @@ void MiniClient::servicePower(uint32_t now) {
   std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
   std::unique_ptr<char[]> body;
   size_t size=0;int status=0;bool recordTooLarge=false,valid=false;
-  p.diag=FetchDiag{};p.diag.rx=p.rx;
+  p.diag=FetchDiag{};p.diag.rx=p.rx;p.admission=TlsAdmission{};
   const uint32_t started=millis();
   if(!url)powerError_="allocation";
   else {
@@ -821,7 +841,7 @@ void MiniClient::servicePower(uint32_t now) {
     PowerSummary streamed;
     const bool received=fetchBody(url.get(),kWeatherRoots,p.rx,
         summary?nullptr:&body,size,powerError_,status,recordTooLarge,p.diag,
-        p.session,nullptr,31,true,summary?&streamed:nullptr);
+        p.session,nullptr,31,true,summary?&streamed:nullptr,nullptr,15,nullptr,nullptr,&p.admission);
     // TLS context has been destroyed before JSON allocation.
     if(received&&currentStack()>=kPowerStackGate&&ESP.getFreeHeap()>=12000&&
        platformMaxFreeBlock()>=6144) {

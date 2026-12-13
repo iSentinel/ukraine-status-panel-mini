@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample an RC6 panel over HTTP GET, or review its sanitized JSONL offline."""
+"""Sample an RC7 panel over HTTP GET, or review its sanitized JSONL offline."""
 import argparse
 import getpass
 import json
@@ -11,7 +11,7 @@ from pathlib import Path
 from check_app import VARIANTS
 from image_target import expected
 
-VERSION = "0.6.0-rc6"
+VERSION = "0.6.0-rc7"
 METRICS = ("uptime", "heap", "maxblk", "contstk", "miniCryptoHttp",
            "miniCryptoAgeSec", "miniCryptoMs", "miniCurrencyAgeSec",
            "miniCryptoHandshakeMs", "miniCryptoBytes")

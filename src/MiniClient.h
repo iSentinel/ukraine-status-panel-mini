@@ -10,6 +10,7 @@
 #include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
 #include "MiniCryptoRates.h"
+#include "MiniTlsAdmission.h"
 
 namespace uspmini {
 struct PowerRuntime;
@@ -37,6 +38,7 @@ class MiniClient {
   uint16_t powerBodyBytes() const;
   // Details of the last power schedule request, for /api/status.
   FetchDiag powerDiag() const;
+  TlsAdmission powerAdmission() const;
   bool powerAllocated() const { return powerRuntime_!=nullptr; }
   uint32_t powerRevision() const { return powerRevision_; }
   void setAlertRegion(uint16_t region);

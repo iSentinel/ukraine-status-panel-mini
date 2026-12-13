@@ -348,6 +348,9 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
 }
+__attribute__((noinline)) static void statusPowerAdmission(smalltv::PieceWriter<128>& out) {
+  smalltv::writePowerAdmission(out,uspmini::miniClient.powerAdmission());
+}
 static void handleStatus() {
   if (!requireAuth()) return;
   const String ssid = netSSID(), ip = netIP();
@@ -424,6 +427,7 @@ static void handleStatus() {
     smalltv::statusout::member(out, PSTR(",\"miniPowerTls\":"), powerDiag.tls);
     smalltv::statusout::member(out, PSTR(",\"miniPowerHandshakeMs\":"), powerDiag.handshakeMs);
     smalltv::statusout::member(out, PSTR(",\"miniPowerElapsedMs\":"), powerDiag.elapsedMs);
+    statusPowerAdmission(out);
   }
   smalltv::statusout::member(out, PSTR(",\"miniAlertRegion\":"), uspmini::miniClient.regionalMode()?"NEPTUN regional":"Kyiv city");
   smalltv::statusout::member(out, PSTR(",\"miniAlertRegionId\":"), uspmini::miniClient.alertRegion());

@@ -178,3 +178,13 @@ one browser page. This is not a cross-client atomic update protocol.
 Chromium mock-endpoint tests pass at RU 390 px, UK 1280 px and EN 320 px,
 including preservation of unsaved rate edits when general settings save.
 RC4 is still the live firmware; the new UI requires a qualified update.
+
+## RC7 power TLS admission diagnostics, 2026-12-13
+
+RC5 finished all 15 applications and the separate loader and archive
+verification (28 binaries); RC6 continues on its pinned source. RC4 live
+schedule requests report "trust or TLS heap" before the handshake.
+RC7 splits the failure causes and adds a small power-specific admission
+receipt to status. Resource thresholds and certificate validation are
+unchanged. See docs/POWER_TLS_ADMISSION.md. The cause remains unconfirmed
+until an instrumented target build is qualified and measured on hardware.
