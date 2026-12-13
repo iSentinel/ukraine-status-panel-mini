@@ -489,6 +489,11 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
 
 #if USP_MINI_SHELLY
 #if defined(ARDUINO_ARCH_ESP8266)
+// HTTP/1.0 requests do not guarantee an identity-encoded response.
+class ShellyHTTPClient : public HTTPClient {
+ public:
+  bool identityBody() const {return _transferEncoding==HTTPC_TE_IDENTITY;}
+};
 struct ShellyTiming {
   static uint32_t now(){return millis();}
   static void idle(){delay(1);}
@@ -526,7 +531,11 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
+#if defined(ARDUINO_ARCH_ESP8266)
+  ShellyHTTPClient http;
+#else
   HTTPClient http;
+#endif
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
@@ -538,6 +547,7 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
   }
   if(http.getSize()>int(kShellyBodyMax)){error="answer too large";http.end();return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
+  if(!http.identityBody()){error="body framing";http.end();return false;}
   const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
   http.end();
   return ok;

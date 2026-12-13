@@ -42,7 +42,15 @@ int main(){
   check("",int(json.size()),false,1,true);
   check(json,int(json.size()+1),false,0,true);
   check(json,int(json.size()-1),false);
-  check(json,-1,false);
+  check(json,-1,true);
+  check(json,-1,true,3);
+  check(json,-1,false,0,true);
+  check(json+"junk",-1,false);
+  check(json.substr(0,json.size()-1),-1,false);
+  check("",-1,false);
+  check(json+std::string(2048-json.size(),' '),-1,true);
+  check(json+std::string(2049-json.size(),' '),-1,false);
+  check(json,-2,false);
   check(json,0,false);
   check(json,2049,false);
   check(json+"junk",int(json.size()+4),false);
