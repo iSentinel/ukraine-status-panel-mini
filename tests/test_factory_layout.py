@@ -8,7 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from verify_factory_layout import check_factory, check_table, partition_table
+from verify_factory_layout import (check_factory, check_factory_file, check_table,
+                                   partition_table)
 from test_board_identity import fixture
 
 
@@ -67,6 +68,19 @@ class FactoryTests(unittest.TestCase):
             modified[0x1000:0x1000+len(bad)] = bad
             with self.assertRaises(ValueError):
                 check_factory(modified, bad, t, a, "pro", "pro-noshelly")
+
+    def test_release_file(self):
+        """A factory file on its own (as in a release) is cut and checked."""
+        for board in ("c2", "nmtv", "pro"):
+            factory = components(board)[0]
+            report = check_factory_file(factory, board, board + "-noshelly")
+            self.assertEqual(report["status"], "PASS")
+            with self.assertRaises(ValueError):
+                check_factory_file(factory, board, board + "-nopower")
+            with self.assertRaises(ValueError):
+                check_factory_file(factory + b"x", board, board + "-noshelly")
+        with self.assertRaises(ValueError):
+            check_factory_file(components("c2")[0], "nmtv", "nmtv-noshelly")
 
     def test_geometry(self):
         _, _, t, _ = components("pro")

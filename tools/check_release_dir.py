@@ -15,7 +15,10 @@ firmware/<version>/. It stops the release when:
 * from 0.5.0 on, the set of files is not exactly the one of a release:
   the six panel images (three for the ESP8266, three for the SDC2), our
   loader (at most 464 KB) and, if present, the official smalltv-mod spare
-  loader (checked by its SHA-256);
+  loader (checked by its SHA-256). From 0.6.0 on the set also has three
+  panel images for each of the C2, NM-TV-154 and Pro boards, and one
+  factory file per board (the main build with the boot loader and the
+  memory layout, for the first install over a cable);
 * firmware/latest.json is for another version (unless --historical is
   given, to publish an older release again), or a file, size or SHA-256 in
   it differs from the folder, or from 0.5.0 on it does not list exactly
@@ -43,6 +46,20 @@ VERSION = re.compile(
 )
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
 
+
+def board_builds(board):
+    """Return the three builds of one ESP32 board, as in BUILD_FILES.
+
+    For example board "c2" gives c2-noshelly -> "-c2", c2 -> "-c2-shelly"
+    and c2-nopower -> "-c2-nopower".
+    """
+    return {
+        f"{board}-noshelly": f"-{board}",
+        board: f"-{board}-shelly",
+        f"{board}-nopower": f"-{board}-nopower",
+    }
+
+
 # Build name in latest.json -> end of its file name after "usp-mini-<version>".
 # The panel (src/MiniUpdateCheck.h) and the web page use the same table.
 BUILD_FILES = {
@@ -50,13 +67,15 @@ BUILD_FILES = {
     "esp8266": "-shelly",
     "esp8266-nopower": "-nopower",
     "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
-    "sdc2-noshelly": "-sdc2",
-    "sdc2": "-sdc2-shelly",
-    "sdc2-nopower": "-sdc2-nopower",
+    **board_builds("sdc2"),
 }
 # The full set of files is checked from this version on; older releases
 # had other sets (no SDC2, no own loader).
 INVENTORY_FROM = (0, 5, 0)
+# Boards released from 0.6.0 on. Each also gets one factory file (main
+# build) for the first install over a cable.
+NEW_BOARDS = ("c2", "nmtv", "pro")
+NEW_BOARDS_FROM = (0, 6, 0)
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -103,12 +122,33 @@ def version_tuple(version):
     return tuple(int(part) for part in version.split("."))
 
 
+def builds_for(version):
+    """Return build name -> file name end for every build of a release."""
+    builds = dict(BUILD_FILES)
+    if version_tuple(version) >= NEW_BOARDS_FROM:
+        for board in NEW_BOARDS:
+            builds.update(board_builds(board))
+    return builds
+
+
+def factory_files(version):
+    """Return the factory file names a release must have (none before 0.6.0).
+
+    Example: usp-mini-0.6.0-c2-factory.bin.
+    """
+    if version_tuple(version) < NEW_BOARDS_FROM:
+        return set()
+    return {f"usp-mini-{version}-{board}-factory.bin" for board in NEW_BOARDS}
+
+
 def release_files(version):
-    """Return the panel images and our loader that a release must have."""
+    """Return the images, factory files and loader a release must have."""
     images = {
-        f"usp-mini-{version}{suffix}.bin" for suffix in BUILD_FILES.values()
+        f"usp-mini-{version}{suffix}.bin"
+        for suffix in builds_for(version).values()
     }
-    return images | {f"usp-mini-loader-{version}.bin"}
+    loader = {f"usp-mini-loader-{version}.bin"}
+    return images | factory_files(version) | loader
 
 
 def check_inventory(folder, version, sums):
@@ -179,12 +219,13 @@ def check_latest_builds(files, version):
     """
     if version_tuple(version) < INVENTORY_FROM:
         return
-    if set(files) != set(BUILD_FILES):
+    builds = builds_for(version)
+    if set(files) != set(builds):
         raise ReleaseError(
             "latest.json does not list exactly the builds "
-            f"{', '.join(sorted(BUILD_FILES))}"
+            f"{', '.join(sorted(builds))}"
         )
-    for build, suffix in BUILD_FILES.items():
+    for build, suffix in builds.items():
         if files[build].get("name") != f"usp-mini-{version}{suffix}.bin":
             raise ReleaseError(
                 f"latest.json {build}: not the file of this build"

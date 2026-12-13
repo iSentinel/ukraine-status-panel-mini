@@ -49,11 +49,17 @@ def check_table(raw, board):
     )
 
 
+def boot_offset(board):
+    """Return where the boot loader starts in flash: 0 on the ESP32-C2
+    boards (c2, sdc2), 0x1000 on the ESP32 boards (nmtv, pro)."""
+    return 0 if board in ("c2", "sdc2") else 0x1000
+
+
 def check_factory(factory, boot, table, app, board, variant):
     """Check embedded app, exact bootloader, chip, flash size and layout."""
     report = verify(app, board, variant=variant)
     flash, slot = LAYOUTS[board]
-    boot_at = 0 if board in ("c2", "sdc2") else 0x1000
+    boot_at = boot_offset(board)
     chip = 12 if boot_at == 0 else 0
     require(24 <= len(boot) <= 0x8000 - boot_at, "bootloader size mismatch")
     require(
@@ -120,3 +126,30 @@ def check_directory(folder, board, variant):
     return check_factory(
         *((folder / name).read_bytes() for name in paths), board, variant
     )
+
+
+def check_factory_file(factory, board, variant):
+    """Check one factory file on its own, as it is shipped in a release.
+
+    The file is cut into its three parts (boot loader, memory layout table
+    and program) and each part is checked with check_factory().
+
+    Args:
+        factory: the whole factory file (bytes).
+        board: board profile, for example "c2".
+        variant: the build it must carry, for example "c2-noshelly".
+
+    Returns:
+        dict: the report of check_factory().
+    """
+    boot_at = boot_offset(board)
+    region = factory[boot_at:0x8000]
+    require(
+        len(region) >= 24 and 1 <= region[1] <= 16,
+        "no boot loader at its address",
+    )
+    # The boot loader ends with its checksum and a 32-byte SHA-256.
+    boot = region[: check_segments(region, region[1]) + 32]
+    table = factory[0x8000:0x8C00]
+    app = factory[0x10000:]
+    return check_factory(factory, boot, table, app, board, variant)

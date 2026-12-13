@@ -105,6 +105,18 @@ int main() {
   failed += check("ESP8266 file not offered to SDC2", offer(own.c_str(), "0.4.4", out, "sdc2") && !out[0]);
   failed += check("ESP8266 name under SDC2 refused",
       !offer(list("0.5.0", "sdc2", "usp-mini-0.5.0-shelly.bin", sha, "810704").c_str(), "0.4.5", out, "sdc2"));
+  // The boards added in 0.6.0: their own file only, within their slot.
+  failed += check("C2 file offered to C2",
+      offer(list("0.6.0", "c2-noshelly", "usp-mini-0.6.0-c2.bin", sha, "1456160").c_str(), "0.5.4", out,
+            "c2-noshelly") && !strcmp(out, "0.6.0"));
+  failed += check("SDC2 name under C2 refused",
+      !offer(list("0.6.0", "c2", "usp-mini-0.6.0-sdc2-shelly.bin", sha, "1456160").c_str(), "0.5.4", out, "c2"));
+  failed += check("Pro size fits Pro",
+      offer(list("0.6.0", "pro", "usp-mini-0.6.0-pro-shelly.bin", sha, "2000000").c_str(), "0.5.4", out, "pro") &&
+      !strcmp(out, "0.6.0"));
+  failed += check("NM-TV size above its slot refused",
+      !offer(list("0.6.0", "nmtv", "usp-mini-0.6.0-nmtv-shelly.bin", sha, "2000000").c_str(), "0.5.4", out,
+             "nmtv"));
   // The real list of the 0.5.0 release is valid for every build in it.
   failed += check("latest.json of 0.5.0 valid", releaseListValid());
   return failed;

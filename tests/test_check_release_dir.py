@@ -11,6 +11,7 @@ must pass. Run from the repository folder:
 Needs: Python 3.8+ and loguru (pip install loguru). Exits with 1 when a
 case gives the wrong answer.
 """
+import hashlib
 import json
 import shutil
 import subprocess
@@ -19,6 +20,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from check_release_dir import builds_for, release_files  # noqa: E402
+
+# A made-up release with the boards added in 0.6.0 (C2, NM-TV-154, Pro).
+NEW_VERSION = "0.6.0"
 # The release that firmware/latest.json offers; its folder is the one copied.
 VERSION = json.loads((ROOT / "firmware" / "latest.json").read_text())["version"]
 
@@ -31,10 +37,48 @@ def make_copy(work):
     return folder
 
 
-def passes(work, *extra):
+def make_new_release(work):
+    """Write a complete made-up 0.6.0 release into `work`; return its folder.
+
+    The files hold only their own name: this check looks at names, sizes
+    and SHA-256 values, not at what is inside (tools/verify_release_images.py
+    does that).
+    """
+    folder = work / NEW_VERSION
+    folder.mkdir()
+    sums = ""
+    for name in sorted(release_files(NEW_VERSION)):
+        (folder / name).write_text(name)
+        sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n"
+    (folder / "SHA256SUMS").write_text(sums)
+    (folder / "RELEASE.md").write_text("test release\n")
+    files = {}
+    for build, suffix in builds_for(NEW_VERSION).items():
+        name = f"usp-mini-{NEW_VERSION}{suffix}.bin"
+        files[build] = {"name": name, "size": len(name),
+                        "sha256": hashlib.sha256(name.encode()).hexdigest()}
+    latest = {"version": NEW_VERSION, "files": files}
+    (work / "latest.json").write_text(json.dumps(latest))
+    return folder
+
+
+def new_board_cases():
+    """Name, what to break in the made-up 0.6.0 release, must it pass."""
+    return [
+        ("0.6.0: untouched", lambda w, f: None, True),
+        ("0.6.0: C2 factory file missing",
+         lambda w, f: drop_file(f, "usp-mini-0.6.0-c2-factory.bin"), False),
+        ("0.6.0: Pro image missing",
+         lambda w, f: drop_file(f, "usp-mini-0.6.0-pro-nopower.bin"), False),
+        ("0.6.0: latest.json without NM-TV build",
+         lambda w, f: edit_latest(w, lambda d: d["files"].pop("nmtv")), False),
+    ]
+
+
+def passes(work, *extra, version=None):
     """Run the check on `work`; True when it accepts the folder."""
     command = [sys.executable, str(ROOT / "tools" / "check_release_dir.py"),
-               VERSION, "--root", str(work), *extra]
+               version or VERSION, "--root", str(work), *extra]
     return subprocess.run(command, capture_output=True).returncode == 0
 
 
@@ -92,6 +136,13 @@ def main():
             work = Path(temp)
             breaker(work, make_copy(work))
             got = passes(work)
+        failed += got != want
+        print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
+    for name, breaker, want in new_board_cases():
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            breaker(work, make_new_release(work))
+            got = passes(work, version=NEW_VERSION)
         failed += got != want
         print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
     with tempfile.TemporaryDirectory() as temp:

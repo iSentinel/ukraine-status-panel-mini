@@ -107,8 +107,9 @@ Storage that USP Mini already used is never formatted automatically.
 ## Release files
 
 `python tools/build_release_set.py` builds every release image, checks each
-one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
-`SHA256SUMS` file:
+one with the check of its board (`tools/verify_release_images.py`, the same
+check the release job runs) and puts them into `dist/` with a `SHA256SUMS`
+file:
 
 | File | What it is |
 |---|---|
@@ -117,6 +118,11 @@ one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
 | `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
 | `usp-mini-loader-<version>.bin` | our loader for the first install from the factory firmware ([src/loader](../src/loader/README.md)) |
 | `smalltv-mod-loader-v3.17.0.bin` | the older loader, kept as a spare (with `--loader`) |
+| `usp-mini-<version>-<board>[-shelly\|-nopower].bin` | the same three builds for each ESP32 board: `sdc2`, `c2`, `nmtv`, `pro` |
+| `usp-mini-<version>-<board>-factory.bin` | C2, NM-TV-154 and Pro: the main build with the boot loader and the memory layout, for the first install over a cable ([INSTALL_ESP32_EN.md](../INSTALL_ESP32_EN.md)) |
+
+Factory files are never put into `latest.json`: a panel installs only the
+plain program file over Wi-Fi.
 
 Our loader is built with `pio run -e usp_mini_loader`; the script builds
 it with the images. It is checked like them, listed in `SHA256SUMS`, and
@@ -165,9 +171,9 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
-`usp_mini_sdc2_nopower`. `python tools/build_release_set.py --sdc2` adds
+`usp_mini_sdc2_nopower`. `python tools/build_release_set.py` puts
 `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and `-sdc2-nopower.bin`
-to `dist/`. A panel offers updates only for its own board.
+into `dist/`. A panel offers updates only for its own board.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
@@ -213,6 +219,7 @@ the files that were tested.
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
+| `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |

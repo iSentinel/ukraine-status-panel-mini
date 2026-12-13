@@ -11,24 +11,30 @@ The release set (always built together):
     smalltv-mod-loader-v3.17.0.bin  the older loader of smalltv-mod, kept
                                     as a spare (only with --loader)
 
-With --sdc2 the set also gets the three builds for the SDC2 board
-(ESP32-C2), checked with tools/verify_sdc2_image.py:
-    usp-mini-<version>-sdc2.bin          main build
-    usp-mini-<version>-sdc2-shelly.bin   with the Shelly voltage screen
-    usp-mini-<version>-sdc2-nopower.bin  alerts and weather only
+The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
+(<board> is sdc2, c2, nmtv or pro):
+    usp-mini-<version>-<board>.bin          main build
+    usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
+    usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
-Each image is checked with tools/verify_usp_mini_image.py. The folder also
-gets a SHA256SUMS file and latest.json: the version and, for each build,
-its file name, size and SHA-256. The "Check for updates" button of the
+And one factory file for each of C2, NM-TV-154 and Pro: the main build
+together with the boot loader and the memory layout, for the first install
+over a cable (INSTALL_ESP32_EN.md):
+    usp-mini-<version>-<board>-factory.bin
+
+Each file is checked with the check of its board, the same one the
+release job runs (tools/verify_release_images.py). The folder also gets
+a SHA256SUMS file and latest.json: the version and, for each build, its
+file name, size and SHA-256. The "Check for updates" button of the
 panel's web page reads latest.json from firmware/latest.json in the GitHub
-repository. The loaders are never listed in latest.json: the panel must
-not offer them as an update. Nothing is uploaded or flashed.
+repository. The loaders and the factory files are never listed in
+latest.json: the panel must not offer them as an update. Nothing is
+uploaded or flashed.
 
 Examples:
     python tools/build_release_set.py
     python tools/build_release_set.py --loader ~/Downloads/loader.bin
     python tools/build_release_set.py --skip-build --out dist
-    python tools/build_release_set.py --sdc2
 """
 
 import argparse
@@ -45,8 +51,10 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+from check_release_dir import NEW_BOARDS, board_builds  # noqa: E402
+from verify_factory_layout import check_directory  # noqa: E402
+from verify_release_images import check_build  # noqa: E402
 from verify_usp_mini_image import verify  # noqa: E402
-from verify_sdc2_image import verify as verify_sdc2  # noqa: E402
 
 # PlatformIO environment -> (file name suffix in the release ("" = main),
 # build name that the panel reports as "variant" in its status).
@@ -55,13 +63,9 @@ IMAGES = {
     "usp_mini_release": ("-shelly", "esp8266"),
     "usp_mini_release_nopower": ("-nopower", "esp8266-nopower"),
 }
-# The same three builds for the SDC2 board (ESP32-C2), only with --sdc2.
-# Their names start with "sdc2", so a panel never takes the other board's file.
-SDC2_IMAGES = {
-    "usp_mini_sdc2_noshelly": ("-sdc2", "sdc2-noshelly"),
-    "usp_mini_sdc2": ("-sdc2-shelly", "sdc2"),
-    "usp_mini_sdc2_nopower": ("-sdc2-nopower", "sdc2-nopower"),
-}
+# ESP32 boards. Each has the same three builds; their names start with the
+# board name, so a panel never takes another board's file.
+ESP32_BOARDS = ("sdc2",) + NEW_BOARDS
 # Builds that are no longer made -> the build that replaces them. Panels
 # running them are offered the replacing file in latest.json.
 FORMER_BUILDS = {
@@ -106,11 +110,6 @@ def parse_args():
         action="store_true",
         help="use the images already in .pio/build",
     )
-    parser.add_argument(
-        "--sdc2",
-        action="store_true",
-        help="also build and collect the SDC2 (ESP32-C2) images",
-    )
     return parser.parse_args()
 
 
@@ -136,6 +135,18 @@ def build(env):
         sys.exit(f"build failed: {env}")
 
 
+def board_images(board):
+    """Return the three builds of one ESP32 board, in the form of IMAGES.
+
+    The PlatformIO environment is "usp_mini_" and the build name with "_"
+    for "-", for example c2-nopower -> usp_mini_c2_nopower.
+    """
+    return {
+        "usp_mini_" + build.replace("-", "_"): (suffix, build)
+        for build, suffix in board_builds(board).items()
+    }
+
+
 def collect_image(env, name, out, check=verify):
     """Check one built image and copy it into the release folder.
 
@@ -143,7 +154,7 @@ def collect_image(env, name, out, check=verify):
         env: PlatformIO environment that built the image.
         name: file name in the release, for example "usp-mini-0.4.3.bin".
         out: the release folder.
-        check: the image check for the board (ESP8266 or SDC2).
+        check: function(file bytes) that checks the image for its board.
 
     Returns:
         Path: the copied file.
@@ -152,7 +163,7 @@ def collect_image(env, name, out, check=verify):
     if not image.is_file():
         sys.exit(f"image not found: {image}")
     try:
-        report = check(image.read_bytes(), None)
+        report = check(image.read_bytes())
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
@@ -182,6 +193,27 @@ def collect_loader(version, out):
     logger.info(
         "{}: {} bytes, within the limit of {}", target.name, size, LOADER_LIMIT
     )
+    return target
+
+
+def collect_factory(board, version, out):
+    """Check the factory file of a board's main build and copy it.
+
+    The factory file is made by the build next to firmware.bin. It is
+    checked together with the boot loader and the memory layout table of
+    the same build (tools/verify_factory_layout.py).
+
+    Returns:
+        Path: the copied file, for example usp-mini-0.6.0-c2-factory.bin.
+    """
+    folder = ROOT / ".pio" / "build" / f"usp_mini_{board}_noshelly"
+    try:
+        check_directory(folder, board, f"{board}-noshelly")
+    except (ValueError, OSError, struct.error) as exc:
+        sys.exit(f"factory check failed for {board}: {exc}")
+    target = out / f"usp-mini-{version}-{board}-factory.bin"
+    shutil.copyfile(folder / "firmware.factory.bin", target)
+    logger.info("{}: {} bytes, check PASS", target.name, target.stat().st_size)
     return target
 
 
@@ -230,14 +262,13 @@ def write_latest(version, images, out):
     logger.info("latest.json written for {} builds", len(files))
 
 
-def collect_set(envs, version, args, check):
+def collect_set(envs, version, args):
     """Build (unless --skip-build), check and copy one board's images.
 
     Args:
         envs: PlatformIO environment -> (file name suffix, build name).
         version: firmware version, for example "0.5.0".
         args: the command line options.
-        check: the image check for this board.
 
     Returns:
         dict: build name ("variant") -> copied image file.
@@ -247,7 +278,10 @@ def collect_set(envs, version, args, check):
         if not args.skip_build:
             build(env)
         images[variant] = collect_image(
-            env, f"usp-mini-{version}{suffix}.bin", args.out, check
+            env,
+            f"usp-mini-{version}{suffix}.bin",
+            args.out,
+            lambda raw, build_name=variant: check_build(raw, build_name),
         )
     return images
 
@@ -257,12 +291,15 @@ def main():
     args = parse_args()
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
-    images = collect_set(IMAGES, version, args, verify)
-    if args.sdc2:
-        images.update(collect_set(SDC2_IMAGES, version, args, verify_sdc2))
+    images = collect_set(IMAGES, version, args)
+    for board in ESP32_BOARDS:
+        images.update(collect_set(board_images(board), version, args))
     if not args.skip_build:
         build(LOADER_ENV)
     files = list(images.values())
+    files += [
+        collect_factory(board, version, args.out) for board in NEW_BOARDS
+    ]
     files.append(collect_loader(version, args.out))
     if args.loader:
         files.append(collect_spare_loader(args.loader, args.out))

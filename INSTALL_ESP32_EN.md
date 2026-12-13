@@ -35,10 +35,12 @@ or `pro`.
 | `usp-mini-<version>-<model>.bin` | alerts, weather, power outage schedule (no Shelly) |
 | `usp-mini-<version>-<model>-shelly.bin` | the same plus the mains voltage screen from a Shelly meter |
 | `usp-mini-<version>-<model>-nopower.bin` | alerts and weather only |
-| `…-factory.bin` | the same three builds as a whole (boot loader, memory layout, firmware) for the first install over a cable |
+| `usp-mini-<version>-<model>-factory.bin` | the main build as a whole (boot loader, memory layout, firmware) for the first install over a cable |
 
 The plain file (no `factory`) is for updates over Wi‑Fi; the `factory`
-file is only for the first install over a cable.
+file is only for the first install over a cable. Want the Shelly build or
+the one without the power schedule? Install `factory` first, then upload
+the plain file you want through the panel's web page.
 
 Check a file's sum: on Windows `certutil -hashfile <file> SHA256`, on
 macOS and Linux `shasum -a 256 <file>`. It must match the line in

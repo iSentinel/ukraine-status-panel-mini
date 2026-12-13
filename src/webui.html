@@ -1408,8 +1408,9 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;    // version and build of this panel, from its status
 var onlineFile=null;  // the file offered by "Install"
 // Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage) and the SDC2 board (ESP32-C2, one 1.5 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864};
+// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
+// and the Pro (8 MB flash, one 2.125 MB program slot).
+var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
@@ -1440,7 +1441,11 @@ function fetchWithin(url,ms,read){
 // The end of each build's file name after "usp-mini-<version>". The panel
 // has the same table (MiniUpdateCheck.h, updateBuild).
 var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly','sdc2-noshelly':'-sdc2','sdc2':'-sdc2-shelly','sdc2-nopower':'-sdc2-nopower'};
+ 'esp8266-full':'-shelly'};
+// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
+// "-<board>", "-<board>-shelly" and "-<board>-nopower".
+['sdc2','c2','nmtv','pro'].forEach(function(b){
+ BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){
@@ -1448,15 +1453,14 @@ function goodFile(f,version,v){
   Number.isSafeInteger(f.size)&&f.size>0&&f.size<=fwMax()&&
   f.name==='usp-mini-'+version+BUILD_FILES[v]+'.bin';
 }
-// What each build has, as shown in the "Build" list.
-var BUILD_NAMES={
- 'esp8266-noshelly':'Main: alerts, target kinds, power schedule',
- 'esp8266':'With Shelly: alerts, target kinds, power schedule, voltage',
- 'esp8266-nopower':'Alerts only, without the power schedule',
- 'esp8266-full':'Full: everything (needs the most memory)',
- 'sdc2-noshelly':'Main: alerts, target kinds, power schedule',
- 'sdc2':'With Shelly: alerts, target kinds, power schedule, voltage',
- 'sdc2-nopower':'Alerts only, without the power schedule'};
+// What each build has, as shown in the "Build" list, by the part of the
+// build name after the board ("" for the Shelly build, such as "c2").
+var BUILD_KINDS={
+ 'noshelly':'Main: alerts, target kinds, power schedule',
+ '':'With Shelly: alerts, target kinds, power schedule, voltage',
+ 'nopower':'Alerts only, without the power schedule',
+ 'full':'Full: everything (needs the most memory)'};
+function buildName(v){return BUILD_KINDS[String(v).split('-').slice(1).join('-')]||v}
 var onlineList=null;  // latest.json as read from GitHub
 
 // Reads latest.json and fills the "Build" list with the known builds it
@@ -1479,14 +1483,14 @@ function checkOnline(){
    fieldNote('onlMsg','The list on GitHub is not valid');return}
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
-   return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
+   return boardOf(v)===boardOf(own)&&
     goodFile(m.files[v],m.version,v)})
    .sort(function(a,b){return (b===own)-(a===own)})
    .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}
   onlineList=m;
   $('onlBuild').innerHTML=names.map(function(v){
-   return '<option value="'+esc(v)+'">'+esc(BUILD_NAMES[v]||v)+'</option>'}).join('');
+   return '<option value="'+esc(v)+'">'+esc(buildName(v))+'</option>'}).join('');
   $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();

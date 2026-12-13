@@ -71,7 +71,9 @@ struct UpdateBuild {
   uint32_t maxSize;
 };
 constexpr uint32_t kEsp8266MaxSize = 1044464;   // 4 MB flash, 1 MB storage
-constexpr uint32_t kSdc2MaxSize = 1572864;      // one SDC2 program slot
+constexpr uint32_t kSdc2MaxSize = 1572864;      // one 1.5 MB program slot:
+                                                // SDC2, C2 and NM-TV-154
+constexpr uint32_t kProMaxSize = 2228224;       // one Pro program slot (8 MB)
 
 // The build called `variant`, or nullptr for a name not in the table.
 inline const UpdateBuild* updateBuild(const char* variant) {
@@ -82,7 +84,16 @@ inline const UpdateBuild* updateBuild(const char* variant) {
       {"esp8266-full", "-shelly", kEsp8266MaxSize},   // 0.4.2 build, now -shelly
       {"sdc2-noshelly", "-sdc2", kSdc2MaxSize},
       {"sdc2", "-sdc2-shelly", kSdc2MaxSize},
-      {"sdc2-nopower", "-sdc2-nopower", kSdc2MaxSize}};
+      {"sdc2-nopower", "-sdc2-nopower", kSdc2MaxSize},
+      {"c2-noshelly", "-c2", kSdc2MaxSize},
+      {"c2", "-c2-shelly", kSdc2MaxSize},
+      {"c2-nopower", "-c2-nopower", kSdc2MaxSize},
+      {"nmtv-noshelly", "-nmtv", kSdc2MaxSize},
+      {"nmtv", "-nmtv-shelly", kSdc2MaxSize},
+      {"nmtv-nopower", "-nmtv-nopower", kSdc2MaxSize},
+      {"pro-noshelly", "-pro", kProMaxSize},
+      {"pro", "-pro-shelly", kProMaxSize},
+      {"pro-nopower", "-pro-nopower", kProMaxSize}};
   for (const auto& b : kBuilds)
     if (variant && !strcmp(variant, b.variant)) return &b;
   return nullptr;
