@@ -10,7 +10,7 @@ page in Ukrainian, Russian or English.
 ## 📟 Supported devices
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center">⌚</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
 <tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ tested</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, first version)<br>🟡 same chip and screen, not tested</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 Ultra clone, not tested</td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (SDC2 board, ESP32-C2)<br>✅ tested · <a href="INSTALL_SDC2_EN.md">install</a></td></tr>
 </table>
 
@@ -19,12 +19,30 @@ The first three have an ESP-12F (ESP8266) with 4 MB flash and a 1.54" 240×240 S
 
 ## 📺 Screens
 
+<p align="center">
+  <img src="assets/screens/clock.png" width="200" alt="Clock">
+  <img src="assets/screens/weather.png" width="200" alt="Weather">
+  <img src="assets/screens/currency.png" width="200" alt="Exchange rates">
+</p>
+<p align="center">
+  <img src="assets/screens/power.png" width="200" alt="Power outage schedule (grid)">
+  <img src="assets/screens/power-list.png" width="200" alt="Power outage schedule (list)">
+  <img src="assets/screens/voltage.png" width="200" alt="Shelly voltage">
+</p>
+<p align="center">
+  <img src="assets/screens/alert-kyiv.png" width="200" alt="Kyiv alert">
+  <img src="assets/screens/alert-region.png" width="200" alt="Regional alert">
+  <img src="assets/screens/alert-frame.png" width="200" alt="Alert frame round the clock screen">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4), with made-up data.</sub></p>
+
 | Screen | What you see |
 |---|---|
 | 🕐 Clock | time, date, panel IP address, an optional second clock (another city) |
 | 🌦️ Weather | temperature, "feels like", humidity and a forecast for 2–3 days |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
+| 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
 
 The bottom line of every screen shows the alert state for your city or region.
 

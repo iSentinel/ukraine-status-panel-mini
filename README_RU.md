@@ -10,7 +10,7 @@
 ## 📟 Устройства
 
 <table>
-<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center">⌚</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
 <tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ проверено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, первая версия)<br>🟡 тот же чип и экран, не проверено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не проверено</td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ проверено · <a href="INSTALL_SDC2_RU.md">установка</a></td></tr>
 </table>
 
@@ -19,12 +19,30 @@
 
 ## 📺 Экраны
 
+<p align="center">
+  <img src="assets/screens/clock.png" width="200" alt="Часы">
+  <img src="assets/screens/weather.png" width="200" alt="Погода">
+  <img src="assets/screens/currency.png" width="200" alt="Курсы валют">
+</p>
+<p align="center">
+  <img src="assets/screens/power.png" width="200" alt="График отключений (сетка)">
+  <img src="assets/screens/power-list.png" width="200" alt="График отключений (список)">
+  <img src="assets/screens/voltage.png" width="200" alt="Напряжение Shelly">
+</p>
+<p align="center">
+  <img src="assets/screens/alert-kyiv.png" width="200" alt="Тревога в Киеве">
+  <img src="assets/screens/alert-region.png" width="200" alt="Тревога в области">
+  <img src="assets/screens/alert-frame.png" width="200" alt="Рамка тревоги вокруг часов">
+</p>
+<p align="center"><sub>Картинки нарисованы на компьютере тем же кодом, что и в прошивке (0.5.4), с выдуманными данными.</sub></p>
+
 | Экран | Что на нём |
 |---|---|
 | 🕐 Часы | время, дата, IP-адрес панели, по желанию вторые часы (другой город) |
 | 🌦️ Погода | температура, «ощущается как», влажность и прогноз на 2–3 дня |
 | ⚡ Электричество | плановые отключения вашей группы сегодня и завтра, время до следующей смены |
 | 🔌 Напряжение | напряжение в сети со счётчика Shelly, для Pro 3EM — все три фазы |
+| 💱 Курсы валют | USD, EUR и PLN: ПриватБанк (карта), monobank (только SDC2) или НБУ |
 
 Нижняя строка каждого экрана показывает состояние тревоги в вашем городе
 или области.
