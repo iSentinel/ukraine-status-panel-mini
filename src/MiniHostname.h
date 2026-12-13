@@ -4,7 +4,7 @@
 #include <string.h>
 
 namespace uspmini {
-constexpr size_t kHostnameCapacity=64;
+constexpr size_t kHostnameCapacity=32;
 inline bool hostAlnum(char c) {
   return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9');
 }

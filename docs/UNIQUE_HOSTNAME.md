@@ -10,7 +10,8 @@ name selects automatic mode. Restoring a backup from another unit therefore
 cannot copy its automatic identity. A valid explicitly chosen custom label
 is preserved (manual names must be unique by operator choice). DNS label
 validation rejects spaces, dots, non-ASCII, leading/trailing hyphens and
-lengths over 63. Invalid old saved names use the automatic name. If hardware
+lengths over 31 (the ESP32 Arduino network manager stores a 32-byte
+NUL-terminated hostname). Invalid old saved names use the automatic name. If hardware
 MAC retrieval fails, log the failure and use usp-mini as a recovery fallback;
 uniqueness is then not guaranteed. No settings write is needed at boot.
 

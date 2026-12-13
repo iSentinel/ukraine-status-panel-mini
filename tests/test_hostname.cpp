@@ -24,7 +24,7 @@ int main(){
     assert(!resolveHostname("usp-mini",mac,name));
     assert(strcmp(name,"usp-mini")==0);
   }
-  char longName[65];memset(longName,'x',64);longName[64]=0;
-  assert(!validHostname(longName));longName[63]=0;assert(validHostname(longName));
+  char longName[33];memset(longName,'x',32);longName[32]=0;
+  assert(!validHostname(longName));longName[31]=0;assert(validHostname(longName));
   std::puts("PASS: default, full MAC, migration, custom name, invalid MAC and DNS bounds");
 }
