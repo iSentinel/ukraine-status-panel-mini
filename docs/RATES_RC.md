@@ -1,9 +1,9 @@
-# USP Mini 0.6.0-rc3 · Universal rates
+# USP Mini 0.6.0-rc4 · Universal rates
 
-Candidate based on USP Mini v0.5.4 (c7340aa0) and the Stage 2 board port (3be0460).
+Firmware source bce6ab5 combines release preparation 65009a9 and rates 9ded63f.
 This is a development build for hardware qualification. No panel was updated during packaging.
 
-Read RC3.md for ticker changes and RC2.md for the inherited OTA guard. This kit does not authorize installation.
+Read RC4.md for layout checks, RC3.md for ticker changes and RC2.md for the inherited OTA guard. This kit does not authorize installation.
 
 ## Screens
 
@@ -73,6 +73,6 @@ its own PLATFORMIO_CORE_DIR because the custom SDK settings rebuild cached libra
    check all applications and produce a separate list of digests. Compare with
    the compiler output and test logs before merging reviewed entries into
    tools/known_apps.json. The review command never updates that catalog.
-6. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc3.zip on Linux
+6. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc4.zip on Linux
    with readelf installed. The command exits nonzero on a missing or mismatched file.
    SHA256SUMS is inside the resulting ZIP.

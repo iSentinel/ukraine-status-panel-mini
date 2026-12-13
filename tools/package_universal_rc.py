@@ -13,6 +13,8 @@ import zipfile
 from pathlib import Path
 
 from check_app import CATALOG
+from verify_rc_loader import inspect_loader
+from verify_factory_layout import check_directory
 from image_target import check_target
 from verify_esp32_app import verify as verify_esp32
 from verify_usp_mini_image import verify as verify_8266
@@ -98,6 +100,8 @@ def add_target(archive, sums, images, board, feature, version):
     else:
         free = verify_esp32(app, board, variant=variant if version == "0.6.0-rc4" else None)["free_bytes"]
         factory = check_factory(folder, board, app)
+        if version == "0.6.0-rc4":
+            check_directory(folder, board, variant)
         add_bytes(archive, sums, f"factory/{board}/{feature}.factory.bin", factory)
     tag = "" if version == "0.6.0-rc1" else check_target(app, variant)
     require(free >= 8192, f"low slot margin: {free}")
@@ -151,12 +155,9 @@ def package(images, target, version):
                     for board in BOARDS for feature in FEATURES]
             require(len({r["sha256"] for r in rows}) == len(rows), "duplicate apps")
             loader = (images / "usp_mini_loader" / "firmware.bin").read_bytes()
-            verify_8266(loader, None)
-            require(b"USP-mini loader " + version.split("-")[0].encode() + b"\0" in loader,
-                    "wrong loader identity")
-            require(len(loader) <= 464 * 1024, "oversized loader")
+            loader_report = inspect_loader(loader, version)
             add_bytes(archive, sums, f"loader/usp-mini-loader-{version}.bin", loader)
-            manifest = dict(version=version, hardware_verified=False, images=rows)
+            manifest = dict(version=version, hardware_verified=False, images=rows, loader=loader_report)
             archive.writestr("matrix.json", json.dumps(manifest, indent=2) + "\n")
             archive.writestr("SHA256SUMS", "".join(f"{v}  {k}\n" for k, v in sums.items()))
             catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
