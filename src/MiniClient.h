@@ -168,6 +168,15 @@ class MiniClient {
   void serviceHostWatch(uint32_t now);
   bool serviceLan(uint32_t now,bool alertGate);
   void servicePower(uint32_t now);
+  const char* powerBlockReason();
+  bool fetchPower(PowerRuntime& p,bool summary,int& status,bool& tooLarge);
+  bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
+                   const char* body,size_t size);
+  void finishAlert(int status,bool tooLarge);
+  void serviceRegionalAlert();
+  void serviceKyivAlert();
+  void serviceWeather();
+  void serviceLowPriority(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
   void expireUpdateNotice(uint32_t now);
