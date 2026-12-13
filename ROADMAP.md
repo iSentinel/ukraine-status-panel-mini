@@ -673,3 +673,26 @@ EET. Review weather-tls-build/lab107-dev13/soak/services.jsonl with the
 matching observer/tools and --version 0.6.0-dev13. Expected end on
 2026-12-14 at 20:14 EET. Repeat weather refreshes, meter recovery,
 physical LCD checks and the full day are pending. No other builds or OTA.
+
+## Stage 12 — dev13 interim service and meter reconciliation
+
+The read-only dev13 soak remains active; do not interrupt it for a new
+build or combine logs from earlier firmware. The completed RC10 paired
+comparison measured a 2928 B reduction in schedule trust heap usage.
+The interrupted dev11 window had 21 weather HTTP 0 samples out of 32,
+15 stale-weather observations and 104 shared TLS skips. The first three
+dev13 soak samples over 600 s reported HTTP 200 for all five services,
+no weather errors, no stale weather, no sampled gaps or uptime resets,
+and zero additional TLS skips. The next live weather refresh at about
+uptime 968 s again passed using X1; 2072 B pre/post heap delta and a
+1348 B post-trust margin (28312 vs 26964 B). Keep the full-day test.
+
+The cube still reports Shelly not reachable. A direct read-only request
+from Proxmox to the configured Pro 3EM endpoint returned HTTP 200 with
+all three voltage fields in about 59 ms; the device also answered ICMP
+and device-info HTTP. The panel-to-meter path remains unproven. Do not
+interpret the cube's zero value as a voltage measurement or change the
+configured endpoint without further evidence. Preserve the interim
+status and direct RPC result in lab107-dev13/interim-weather-meter-review.json.
+Next: observe weather recurrences and meter recovery; investigate the
+panel-specific LAN transport separately. No firmware or settings changes.
