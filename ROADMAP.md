@@ -367,3 +367,19 @@ router responded. The panel cause and exact onset remain unknown.
 No OTA, reboot or configuration write was issued during this check.
 Hardware testing is blocked until the panel is reachable and identified.
 Do not infer a firmware crash or power loss without further evidence.
+
+## RC10 interim ESP8266 audit and laboratory connectivity recovery
+
+The RC10 ESP8266 Shelly image passed independent interim audit: 852224 B,
+192240 B slot margin, +48 B flash and unchanged static RAM versus RC9.
+Image SHA256:
+29a05ac6c523315d9178e2c13189a2ff4a5fcf8c183da8f656dc603ee12976d6.
+The panel responded again as RC7 with uptime consistent with continued
+operation. The exact cause of its earlier unreachability is unknown.
+Power still reports post-trust heap rejection. A subsequent cryptocurrency
+receipt reported HTTP -1 and request deadline (15158 ms), while alert and
+weather HTTP were 200. This is one observation, not a diagnosed regression.
+No device changes were made. The full RC10 matrix and archive qualifier
+are queued behind the successful two-target audit, with disk reserve and
+exclusive build lock. Only the reproducible RC9 SCons cache may be removed
+by that job after verification of the preserved RC9 archive and evidence.
