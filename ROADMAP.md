@@ -424,3 +424,23 @@ nonqualification flags. Synthetic fixtures verify incomplete/mixed logs
 and the distinction between a sampled receipt and unique requests.
 See docs/RC10_LAB_ACCEPTANCE.md for the post-OTA physical checks.
 No RC10 hardware comparison or install has yet occurred.
+
+## RC10 interim 14-target audit and upgrade/recovery rehearsal
+
+Four cross-version ESP8266 OTA host directions passed using the exact
+archived portal callbacks and audited binaries: RC7 to RC10, RC10 to
+RC7, RC9 to RC10 and RC10 to RC9. Mock Flash only; no physical writes,
+boot or recovery test occurred. Evidence SHA256:
+66b6a7b29c6f2f1e0d8cac346dfa21ee1ad6261b6c09bdff6c2e1eb40b32b813.
+Independent audit of 14 completed RC10 applications confirmed their
+pinned source and 24-coin embedded UI. Flash deltas versus RC9 were
+16–64 B with zero static RAM delta for all audited targets. Minimum
+remaining slot margin was 60992 B. Comparison evidence SHA256:
+c23335b71ff1984c1a3100da32cb7652057cde29568f0aef246b53c7e90d9947.
+The ongoing RC7 baseline had 14 samples over 780 s, with HTTP 200
+observations for power, crypto, currency, alerts and weather, no sampling
+gaps, uptime discontinuities or safe-mode samples. Full trust delta was
+4600 B; post-trust margin ranged from +676 to +1060 B. These are sampled
+status receipts, not distinct requests or uninterrupted availability.
+Complete the baseline and full archive qualification before RC10 lab
+activation. Keep the previous recovery image and private settings backup.
