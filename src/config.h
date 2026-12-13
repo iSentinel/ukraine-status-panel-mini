@@ -21,7 +21,15 @@
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.
 #include "BoardTarget.h"
-#if USP_MINI_POWER == 0
+#if defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
+#if USP_ENABLE_EXPERIMENTAL_TOUCH != 1 || !defined(USP_TOUCH_PIN)
+#error "Experimental touch requires a supported board and explicit value 1"
+#endif
+#if USP_MINI_POWER != 1 || !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY != 0
+#error "Experimental touch is only qualified for Main (no Shelly)"
+#endif
+#define FW_VARIANT FW_BOARD "-noshelly-touch"
+#elif USP_MINI_POWER == 0
 #define FW_VARIANT  FW_BOARD "-nopower"
 #elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
 #define FW_VARIANT  FW_BOARD "-noshelly"

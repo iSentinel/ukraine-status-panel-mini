@@ -29,7 +29,7 @@ def text_field(raw):
         raise ValueError("non-ASCII identity field") from exc
 
 
-def parse_identity(raw, expected_board, expected_variant=None):
+def parse_identity(raw, expected_board, expected_variant=None, allow_experimental=False):
     """Verify board, role and layout; call only after image integrity checks."""
     require(expected_board in LAYOUTS, "unknown expected board")
     require(len(raw) >= OFFSET + SIZE, "identity truncated")
@@ -42,8 +42,10 @@ def parse_identity(raw, expected_board, expected_variant=None):
     board, variant = text_field(board), text_field(variant)
     require(board == expected_board, "wrong physical board profile")
     require((flash, slot) == LAYOUTS[board], "wrong board flash layout")
-    require(variant in (board, board + "-noshelly", board + "-nopower"),
-            "unknown board variant")
+    standard = variant in (board, board + "-noshelly", board + "-nopower")
+    experimental = (board in ("pro", "nmtv") and variant == board + "-noshelly-touch")
+    require(standard or (allow_experimental and experimental and expected_variant == variant),
+            "unknown or experimental board variant")
     require(expected_variant is None or variant == expected_variant, "wrong variant")
     return {"schema": schema, "role": "ota-app", "board": board,
             "variant": variant, "flash_bytes": flash, "slot_bytes": slot}
