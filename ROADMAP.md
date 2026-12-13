@@ -819,3 +819,24 @@ Next compare a non-split bounded parser with the same toolchain;
 require no growth in the relevant cumulative frame estimate, then
 check runtime heap, stack and response compatibility on hardware.
 The dev13 soak remains uninterrupted; no OTA or settings changes.
+
+### Experimental dev14 — static frame convergence, 2026-12-13
+
+Dev13 remains installed. Sixteen soak observations cover 4500 s,
+all five services HTTP 200, zero TLS skips and no uptime breaks.
+At 21:32:24 EET, uptime 4864 s, Shelly 220.2 V. Heap low 6584 B,
+block low 3504 B, live continuation watermark 596 B. Further
+observation required. Do not combine experimental binaries with
+live dev13 evidence.
+Three isolated ESP8266 Shelly builds after split parser rejection:
+inline c499c92: 608 B direct frame; compact reader 7073599: 576 B;
+bounded URL capacity 579ab0f: 560 B, equal to original dev13.
+The last image is 863632 B (+160 B), static RAM 41660 B unchanged.
+SHA256 7aa9b140308baf1011f7fe6560ea60acc715d26ff514185b2c5c8ce22297a34d.
+All four supported RPC URLs tested at maximum IPv4 length; 14 compact
+reader scenarios passed. Final host suites 64/64; BIN structure and
+embedded UI verified. Static direct-frame gate met, not a measured
+peak stack saving. Known Content-Length requirement remains a model
+compatibility risk. Do not deploy while dev13 soak is active. Next:
+review exact response framing, deeper call paths and resource
+admission, then isolate hardware qualification. No OTA/publication.
