@@ -31,6 +31,7 @@
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
 #include "MiniPowerLayout.h"
+#include "MiniScreenOrder.h"
 #include "MiniMode.h"
 #include "TlsGate.h"
 #include "Net.h"
@@ -543,6 +544,12 @@ static bool validMiniPlace(const JsonDocument& doc) {
     appInvalidate();return false;
   }
   auto clock = doc["clock"].as<JsonObjectConst>();
+  uint32_t order;
+  if(!clock["miniScreenOrder"].isUnbound()&&
+     !uspmini::readScreenOrder(clock["miniScreenOrder"],order)){
+    server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+    appInvalidate();return false;
+  }
   if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>())) {
     server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
     appInvalidate();return false;

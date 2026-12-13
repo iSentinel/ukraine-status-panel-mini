@@ -41,6 +41,7 @@ struct ClockSettings {
   static bool validWeatherLocation(JsonObjectConst location);
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
+  uint32_t miniScreenOrder;  // eight packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)

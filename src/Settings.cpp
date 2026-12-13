@@ -5,7 +5,7 @@
 #include "MiniFactoryReset.h"
 #include "MiniWifiSettingsApply.h"
 #include "MiniCities.h"
-#include "MiniRotation.h"
+#include "MiniScreenOrder.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
@@ -69,6 +69,7 @@ bool ClockSettings::setDefaults() {
   weatherId = 0;
   weatherName[0] = 0;
   miniScreens   = uspmini::kDefaultScreens;
+  miniScreenOrder = uspmini::kDefaultScreenOrder;
   miniPowerOperator[0]=miniPowerGroup[0]=0;
   miniShellyHost[0]=0;
   miniShellyType=miniShellyPhase=0;
@@ -127,6 +128,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
     place["lon"] = lon;
   }
   o["miniScreens"]  = miniScreens;
+  uspmini::writeScreenOrder(o["miniScreenOrder"].to<JsonArray>(),miniScreenOrder);
   o["miniRotateSec"] = miniRotateSec;
   o["miniAlertPriority"] = miniAlertPriority;
   o["miniAlertInRotation"] = miniAlertInRotation;
@@ -401,6 +403,8 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
     const int mask=o["miniScreens"].as<int>();
     if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::visibleScreens(uint16_t(mask));
   }
+  if(!o["miniScreenOrder"].isUnbound())
+    uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
   if (o["miniRotateSec"].is<int>()) {
     const int sec=o["miniRotateSec"].as<int>();
     if (sec>=5 && sec<=300) miniRotateSec=uint16_t(sec);

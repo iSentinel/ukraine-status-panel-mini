@@ -1736,7 +1736,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // The alert screen may join the rotation (see rotationScreens()).
   v.page=rotation_.update(millis(),uspmini::rotationScreens(activeScreens(c),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation),c.miniRotateSec,
-      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_);
+      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
   screenAction_=uspmini::ScreenAction::None;
   v.weather=miniClient.weatherFresh();
   v.revision=miniClient.revision();

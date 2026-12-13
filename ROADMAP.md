@@ -599,3 +599,19 @@ under plan-fact-build/lab107-dev11/soak. Use the matching observer/tools
 copy for offline review. First sample low heap 7984 B, primary stack
 640 B. Monitor stack headroom and verify actual meter recovery separately.
 No other firmware activation or release publication.
+
+## Screen order — 0.6.0-dev12, 2026-12-13
+
+User-defined screen rotation on the dev/screen-order branch. Default
+order now ends with Shelly and SvitloBot together. Users can move
+rows, restore the default and save their own order in Screens.
+The alert slot is conditional. Priority alerts retain control.
+See [screen order and migration](docs/SCREEN_ORDER.md).
+
+Host suites 55/55, including JSON round trips for all 40320 orders.
+Chromium passed RU 390, UK 1280 and EN 320. Only ESP8266 Shelly was
+built. Verified target, checksum, version and embedded Web UI.
+Application 861328 bytes, static RAM 41620 bytes (+28 from dev11).
+SHA-256 ec13f82a78bea09b32a8108c3dd8dfdcef6f997e51391628e532112a450b89a7.
+Device remains on dev11 during its read-only soak. Physical reboot
+persistence and LCD rotation on dev12 remain unverified. No publication.

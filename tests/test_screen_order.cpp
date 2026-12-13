@@ -1,0 +1,67 @@
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include "MiniScreenOrder.h"
+using namespace uspmini;
+
+static uint32_t decode(const char* text) {
+  JsonDocument doc;
+  assert(!deserializeJson(doc,text));
+  uint32_t order=0;
+  assert(readScreenOrder(doc.as<JsonVariantConst>(),order));
+  return order;
+}
+
+static void roundTrips() {
+  unsigned ids[]={0,1,3,4,5,6,7,8};
+  unsigned count=0;
+  do {
+    uint32_t packed=0,restored=0;
+    for(unsigned i=0;i<8;++i)packed|=uint32_t(ids[i])<<(4*i);
+    JsonDocument doc;
+    writeScreenOrder(doc.to<JsonArray>(),packed);
+    assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
+    for(unsigned i=0;i<8;++i){
+      assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<ids[i]));
+    }
+    ++count;
+  } while(std::next_permutation(ids,ids+8));
+  assert(count==40320);
+}
+
+static void invalidOrders() {
+  for(const char* bad:{"null","{}","0","[]","[0,1,3,5,6,7,4]","[0,1,3,5,6,7,4,8,8]",
+      "[0,1,3,5,6,7,4,4]","[0,1,3,5,6,7,4,2]","[0,1,3,5,6,7,4,-1]",
+      "[0,1,3,5,6,7,4,255]","[0,1,3,5,6,7,4,true]","[0,1,3,5,6,7,4,8.5]",
+      "[0,1,3,5,6,7,4,\"8\"]"}){
+    JsonDocument doc;
+    assert(!deserializeJson(doc,bad));
+    uint32_t retained=kDefaultScreenOrder;
+    assert(!readScreenOrder(doc.as<JsonVariantConst>(),retained)&&retained==kDefaultScreenOrder);
+  }
+}
+
+int main() {
+  roundTrips();
+  invalidOrders();
+  assert(decode("[0,1,3,5,6,7,4,8]")==kDefaultScreenOrder);
+  const uint32_t custom=decode("[8,7,4,6,5,3,1,0]");
+  Rotation r;
+  const unsigned active=kPageMask|kAlertPageMask;
+  const auto none=ScreenAction::None;
+  assert(r.update(0,active,5,false)==Page::Time);
+  assert(r.update(100,active,5,false,none,custom)==Page::Svitlobot);
+  assert(r.update(5100,active,5,false,none,custom)==Page::Alert);
+  assert(r.update(5200,kPageMask,5,false,none,custom)==Page::Voltage);
+  assert(r.update(5300,active,5,false,none,custom)==Page::Voltage);
+  assert(r.update(5400,kPageMask,5,false,none,custom)==Page::Voltage);
+  assert(r.update(5500,kPageMask,5,false,ScreenAction::Next,custom)==Page::Crypto);
+  assert(r.update(5600,kPageMask,5,false,ScreenAction::First,custom)==Page::Svitlobot);
+  assert(r.update(5700,kPageMask,5,true,none,custom)==Page::Alert);
+  assert(r.update(5800,kPageMask,5,false,none,custom)==Page::Svitlobot);
+  assert(r.update(5900,0,5,false,none,custom)==Page::Time);
+  assert(r.update(6000,123,5,false,none,custom)==Page::Voltage);
+  assert(r.update(6100,123,5,false)==Page::Time);
+  assert(screenAt(123,5)==Page::Voltage);
+  printf("PASS: 40320 order permutations, invalid input, live changes, touch and alert priority\n");
+}

@@ -70,6 +70,19 @@ td{padding:6px 4px}
 .color-controls input[type=color]{width:100%;height:42px;padding:4px;cursor:pointer}
 small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
+#screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
+#screenOrder li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--bd);padding:4px 0;counter-increment:pos}
+#screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
+#screenOrder label,.orderLink{flex:1;display:flex;gap:9px;min-width:0;align-items:center;font:14px/1.28 system-ui;color:var(--fg);cursor:pointer;min-height:40px;margin:0}
+#screenOrder input,.orderLink:before{flex:0 0 17px;width:17px;height:17px;margin:0;accent-color:var(--acc2)}
+.orderLink{background:none;border:none;padding:0;text-align:left;color:#81baff;text-decoration:underline;text-underline-offset:3px}
+.orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
+.orderLink.selected:before{background:var(--acc2)}
+.move{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:#222b36;border-radius:9px;font:20px system-ui;cursor:pointer}
+.move:disabled{opacity:.25;cursor:default}
+.move:enabled:hover,.move:enabled:active{border-color:var(--acc2)}
+#screenOrder button:focus-visible{outline:2px solid var(--acc2)}
+#resetScreenOrder{width:100%}
 </style></head>
 <body>
 <header><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="50" height="38" rx="6"/><polyline points="15,38 23,30 30,34 37,22 44,28 50,20"/><path d="M24 51v6M40 51v6M20 57h8M36 57h8"/></g></svg><span id="dot" class="dot"></span><h1>Ukraine Status Panel Mini</h1><span id="chip" class="chip" style="display:none"></span><span id="hi" class="muted"></span></header>
@@ -147,13 +160,18 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <!-- SCREENS: what the panel shows and how -->
  <section id="screenSettings" class="tab">
   <div class="card" id="miniRotation"><h2>Screen rotation / Ротація / Ротация</h2>
-    <small class="hint">Screens shown one after another. A screen that is not set up (no power operator and group) is skipped. With nothing ticked the clock stays on. The alert screen can interrupt the rotation.</small>
-    <div class="chk"><input id="scrTime" type="checkbox" checked><label for="scrTime">Clock / Годинник / Часы</label></div>
-    <div class="chk"><input id="scrWeather" type="checkbox" checked><label for="scrWeather">Weather / Погода / Погода</label></div>
-    <div class="chk" id="scrPowerBox"><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2"><label for="scrPower">Power / Електрика / Электричество</label></div>
-    <div class="chk" id="scrVoltageBox"><input id="scrVoltage" type="checkbox"><label for="scrVoltage">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></div>
-    <div class="chk"><input id="scrSvitlobot" type="checkbox"><label for="scrSvitlobot">SvitloBot status / Стан Світлобота / Статус Світлобота</label></div>
-    <button class="btn sec" type="button" onclick="$('navRates').click();$('navRates').focus()">Currency and crypto rates / Курси валют і криптовалют / Курсы валют и криптовалют</button>
+    <small class="hint">Use the arrows to change the order, then save. Disabled screens are skipped. / Змініть порядок стрілками й збережіть. Вимкнені екрани пропускаються. / Измените порядок стрелками и сохраните. Выключенные экраны пропускаются.</small>
+    <ol id="screenOrder">
+     <li data-page="0"><label><input id="scrTime" type="checkbox" checked>Clock / Годинник / Часы</label></li>
+     <li data-page="1"><label><input id="scrWeather" type="checkbox" checked>Weather / Погода / Погода</label></li>
+     <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
+     <li data-page="5"><button id="openCurrency" type="button" class="orderLink" onclick="openRateScreen('scrCurrency')">Currency rates / Курси валют / Курсы валют</button></li>
+     <li data-page="6"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
+     <li data-page="7" id="orderAlert" hidden><button type="button" class="orderLink" onclick="$('navAlerts').click()">Active alert / Активна тривога / Активная тревога</button></li>
+     <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
+     <li data-page="8"><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
+    </ol>
+    <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
   </div>
@@ -274,7 +292,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  </section>
  <section id="alertSettings" class="tab">
   <div class="card" id="miniAlertOptions"><h2>Alerts / Тривоги / Тревоги</h2>
-    <div class="chk"><input id="miniAlerts" type="checkbox" checked onchange="offAbroad&=~1"><label for="miniAlerts">Alerts on / Тривоги увімкнено / Тревоги включены</label></div>
+    <div class="chk"><input id="miniAlerts" type="checkbox" checked onchange="offAbroad&=~1;refreshOrder()"><label for="miniAlerts">Alerts on / Тривоги увімкнено / Тревоги включены</label></div>
     <small class="hint">Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).</small>
     <div class="chk"><input id="miniAlertDuration" type="checkbox" checked><label for="miniAlertDuration">Alert timer / Таймер тривоги / Таймер тревоги</label></div>
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
@@ -286,7 +304,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.</small>
     <div class="chk"><input id="miniAlertPriority" type="checkbox" checked onchange="alertInRotationShown()"><label for="miniAlertPriority">Priority alert screen / Пріоритетний екран тривоги / Приоритетный экран тревоги</label></div>
     <small class="hint">When off, alerts keep normal rotation with a colored background and threat icon. Alerts are never hidden. / Вимкнено: ротація триває, колір та значок тривоги залишаються. / Выключено: ротация продолжается, цвет и значок тревоги сохраняются.</small>
-    <div class="chk"><input id="miniAlertInRotation" type="checkbox"><label for="miniAlertInRotation">Full-screen alert in rotation / Повноекранна тривога в ротації / Полноэкранная тревога в ротации</label></div>
+    <div class="chk"><input id="miniAlertInRotation" type="checkbox" onchange="refreshOrder()"><label for="miniAlertInRotation">Full-screen alert in rotation / Повноекранна тривога в ротації / Полноэкранная тревога в ротации</label></div>
     <small class="hint">During an alert the big alert screen becomes one more screen of the rotation; it is removed after the all-clear. Works only with the priority alert screen off. / Під час тривоги додає великий екран до звичайної ротації. Після відбою прибирає його. Діє лише з вимкненим пріоритетним екраном. / Во время тревоги добавляет большой экран в обычную ротацию. После отбоя убирает его. Действует только с выключенным приоритетным экраном.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
     <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
@@ -828,6 +846,57 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 // unit that needs them keeps needing them after the sliders are put back.
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
+// Keep all IDs, including hidden features. Rates have their own save action.
+var defaultOrder=[0,1,3,5,6,7,4,8];
+function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
+function openRateScreen(id){
+ $('navRates').click();
+ $(id).scrollIntoView({block:'center'});
+ $(id).focus({preventScroll:true});
+}
+function setScreenOrder(ids){
+ var list=$('screenOrder');
+ if(!Array.isArray(ids)||ids.length!==defaultOrder.length||!defaultOrder.every(n=>ids.includes(n)))ids=defaultOrder;
+ ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
+ refreshOrder();
+}
+function moveScreen(row,step){
+ var ids=screenOrder(),i=ids.indexOf(Number(row.dataset.page)),j=i+step;
+ while(j>=0&&j<ids.length&&$('screenOrder').children[j].hidden)j+=step;
+ if(j<0||j>=ids.length)return;
+ [ids[i],ids[j]]=[ids[j],ids[i]];
+ setScreenOrder(ids);
+ var button=row.querySelector(step<0?'.moveUp':'.moveDown');
+ var next=button.disabled?row.querySelector('.move:not(:disabled)'):button;
+ if(next)next.focus();
+}
+function refreshOrder(){
+ var list=$('screenOrder');
+ if(!list)return;
+ $('orderAlert').hidden=!gc('miniAlerts')||gc('miniAlertPriority')||!gc('miniAlertInRotation');
+ var rows=Array.from(list.children).filter(row=>!row.hidden);
+ rows.forEach(function(row,index){
+  var name=T(row.firstElementChild.textContent.trim()),id=row.dataset.page;
+  if(id==='5'||id==='6'){
+   var active=gc(id==='5'?'scrCurrency':'scrCrypto');
+   row.firstElementChild.classList.toggle('selected',active);
+   row.firstElementChild.setAttribute('aria-label',name+' · '+T(active?'Enabled / Увімкнено / Включено':'Disabled / Вимкнено / Выключено'));
+   row.firstElementChild.title=T('Configure in Rates / Налаштувати в розділі Курси / Настроить в разделе Курсы');
+  }
+  [-1,1].forEach(function(step){
+   var cls=step<0?'moveUp':'moveDown',btn=row.querySelector('.'+cls);
+   if(!btn){
+    btn=document.createElement('button');btn.type='button';btn.className='move '+cls;
+    btn.textContent=step<0?'↑':'↓';
+    btn.onclick=function(){moveScreen(row,step)};
+    row.appendChild(btn);
+   }
+   var label=T(step<0?'Move up / Підняти / Поднять':'Move down / Опустити / Опустить')+' · '+name;
+   btn.setAttribute('aria-label',label);btn.title=label;
+   btn.disabled=index+step<0||index+step>=rows.length;
+  });
+ });
+}
 function loadConfig(){
  if(configRead)return configRead;
  configReady=false; $('saveRates').disabled=true; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
@@ -866,6 +935,7 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
+ setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
@@ -931,7 +1001,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -959,7 +1029,7 @@ function featureShown(ids,built){
  ids.forEach(function(id){var e=$(id);if(e)e.hidden=!built})}
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
-function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority')}
+function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
 function planFactShown(){
  $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
  $('planFactHint').hidden=$('planFactOption').hidden||gv('miniPowerLayout')!=='3';
@@ -994,6 +1064,7 @@ function checkRates(){
  toast(T('Select at least one item for each enabled screen / Виберіть хоча б один пункт для кожного увімкненого екрана / Выберите хотя бы один пункт для каждого включённого экрана'),true);
  return false;
 }
+['scrCurrency','scrCrypto'].forEach(id=>$(id).addEventListener('change',refreshOrder));
 function rateBits(){return (gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0)}
 // Read the latest rotation mask so unrelated pages and unsaved form edits stay intact.
 function saveRatesOnly(){
@@ -1239,6 +1310,7 @@ function showStatus(s){
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
+ refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
  planFactShown();
@@ -1796,7 +1868,7 @@ function applyLang(lang){
  pageLang=(lang==='uk'||lang==='ru')?lang:'en';
  document.documentElement.lang=pageLang;
  try{localStorage.setItem('uspLang',pageLang)}catch(e){}
- i18nTree(document.body)}
+ i18nTree(document.body);refreshOrder()}
 
 // Texts the page writes later (messages, the status list) are translated as
 // soon as they appear.

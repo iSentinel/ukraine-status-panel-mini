@@ -57,7 +57,7 @@ async function check(browser,width,lang,name,chip) {
  await page.reload();
  await page.waitForFunction(()=>window.configReady);
  await page.locator('nav [data-t="screenSettings"]').click();
- await page.locator('#miniRotation button').click();
+ await el('openCurrency').click();
  assert(await el('ratesSettings').isVisible());
  assert(await el('coinSOL').isChecked() && !await el('coinETH').isChecked());
  assert(!await el('scrCurrency').isChecked() && await el('scrCrypto').isChecked());
@@ -95,6 +95,44 @@ async function check(browser,width,lang,name,chip) {
  assert(await el('coinSHIB').isChecked() && await el('coinPEPE').isChecked());
  // The separate SvitloBot screen must survive rates-only writes.
  await page.locator('nav [data-t="screenSettings"]').click();
+ const order=()=>page.evaluate(()=>screenOrder());
+ const shown=()=>page.locator('#screenOrder li:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
+ const defaults=[0,1,3,5,6,7,4,8];
+ const step=(id,way)=>page.locator('#screenOrder li[data-page="'+id+'"] .move'+way);
+ assert.deepEqual(await order(),defaults);
+ assert.deepEqual(await shown(),[0,1,3,5,6,4,8]);
+ assert(await step(0,'Up').isDisabled() && await step(8,'Down').isDisabled());
+ assert.equal(await el('miniRotation').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+ await el('scrVoltage').check();
+ if(process.env.SCREEN_DIR)await el('miniRotation').screenshot({path:process.env.SCREEN_DIR+'/order-'+lang+'.png'});
+ await el('scrVoltage').uncheck();
+ await page.evaluate(()=>{
+  featureShown(['scrPowerBox','scrVoltageBox'],false);
+  refreshOrder();
+  document.querySelector('[data-page="1"] .moveDown').click();
+ });
+ assert.deepEqual(await order(),[0,5,3,1,6,7,4,8]);
+ await page.evaluate(()=>{
+  featureShown(['scrPowerBox','scrVoltageBox'],true);
+  setScreenOrder([0,0,3,5,6,7,4,8]);
+ });
+ assert.deepEqual(await order(),defaults);
+ await step(4,'Up').click();
+ assert.deepEqual(await order(),[0,1,3,5,4,7,6,8]);
+ await el('resetScreenOrder').click();
+ assert.deepEqual(await order(),defaults);
+ await step(0,'Down').click();
+ const custom=[1,0,3,5,6,7,4,8];
+ assert.deepEqual(await order(),custom);
+ await page.locator('nav [data-t="alertSettings"]').click();
+ await el('miniAlertPriority').uncheck();
+ await el('miniAlertInRotation').check();
+ await page.locator('nav [data-t="screenSettings"]').click();
+ assert.deepEqual(await shown(),custom);
+ await page.locator('nav [data-t="alertSettings"]').click();
+ await el('miniAlertPriority').check();
+ await page.locator('nav [data-t="screenSettings"]').click();
+ assert.deepEqual(await shown(),[1,0,3,5,6,4,8]);
  await el('scrSvitlobot').check();
  await el('navPower').click();
  await el('miniPowerLayout').selectOption('4');
@@ -110,6 +148,7 @@ async function check(browser,width,lang,name,chip) {
  await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
  assert.equal(writes.length,count+1);
  assert.equal(state.clock.miniScreens&256,256);
+ assert.deepEqual(state.clock.miniScreenOrder,custom);
  assert.equal(state.clock.miniPowerLayout,4);
  assert.equal(state.clock.miniSvitlobot.mode,3);
  await el('navRates').click();
@@ -120,6 +159,9 @@ async function check(browser,width,lang,name,chip) {
  await page.reload();await page.waitForFunction(()=>window.configReady);
  await page.locator('nav [data-t="screenSettings"]').click();
  assert(await el('scrSvitlobot').isChecked());
+ assert.deepEqual(await order(),custom);
+ assert.equal(writes.at(-1).clock.miniScreenOrder,undefined);
+ assert.equal(await el('scrWeather').isChecked(),true);
  if(process.env.SCREEN_DIR)await el('miniRotation').screenshot({path:process.env.SCREEN_DIR+'/screen-'+lang+'.png'});
  await el('navPower').click();
  assert.equal(await el('miniPowerLayout').inputValue(),'4');
