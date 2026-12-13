@@ -537,10 +537,13 @@ any further run. At start all five feeds reported HTTP 200, schedule
 reported, Wi-Fi margin 1696 B, primary stack 772 B, zero TLS skips.
 Do not reset the panel, change settings or overlap observers during the run.
 
-Separate open issue: the meter is configured as Pro 3EM. The panel
-reported unknown voltage and "Shelly not reachable". That transport
-error is not a voltage measurement or evidence of an outage. Verify
-the configured endpoint and connectivity after the observation period.
+Shelly Pro 3EM availability, owner clarification 2026-12-13: the meter
+periodically loses power during local outages. Treat temporary
+unreachability as an expected operating condition. A missing response
+alone cannot identify the cause or establish zero voltage. Check automatic
+recovery after the meter and LAN are available again, without rebooting
+the cube. Investigate persistent failures after power returns. See the
+[recovery check](docs/RC10_LAB_ACCEPTANCE.md#shelly-pro-3em-recovery).
 The five-service result excludes Shelly. SvitloBot is disabled. Regional
 target retrieval was not checked. No settings or OTA changes in this run.
 

@@ -81,3 +81,25 @@ Display initialization cannot confirm visible pixels. A clear alert
 error flag means the feed reported no error, irrespective of the alert
 state. Logs collected without these fields remain readable, but lack
 the evidence required by the extended review. Never concatenate runs.
+
+## Shelly Pro 3EM recovery
+
+The owner reports the meter loses power during outages. Observe a
+natural interruption or use a controlled fixture. Do not interrupt
+mains power for this test. The five-feed soak does not sample Shelly.
+
+1. With a valid reading, record the selected phase and reported state.
+   If the meter was offline at boot, expect unknown and a waiting
+   indication until a valid reading arrives.
+2. With no new readings for 60 seconds, expect stale, a muted last
+   reading and a no-response message. Distinguish this from a measured
+   zero. Do not infer an outage from a network timeout alone.
+3. With SvitloBot disabled, the next poll is due 15 seconds after the
+   first failure, 60 seconds after the second and 300 seconds after
+   subsequent failures. Allow for the request duration and scheduling
+   around alert checks. These are poll intervals, not recovery deadlines.
+4. After power and LAN access return, verify that a valid three-phase
+   reading restores reported status, clears the error and resumes the
+   15-second cadence without restarting the cube or changing settings.
+   Record actual recovery time separately. Investigate repeated failed
+   polls while the meter is independently confirmed online.
