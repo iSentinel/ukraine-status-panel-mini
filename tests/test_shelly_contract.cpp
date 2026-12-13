@@ -17,6 +17,13 @@ int main() {
     assert(shellyUrl("192.0.2.121",type,url,sizeof(url)));
     assert(!strcmp(url,expected));
     assert(!shellyUrl("192.0.2.121",type,tiny,sizeof(tiny)));
+    char longest[kShellyUrlCapacity];
+    assert(shellyUrl("255.255.255.255",type,longest,sizeof(longest)));
+    assert(strlen(longest)<sizeof(longest));
+    if(type==ShellyType::Switch){
+      assert(strlen(longest)+1==sizeof(longest));
+      assert(!shellyUrl("255.255.255.255",type,longest,sizeof(longest)-1));
+    }
     for(uint8_t p=0;p<3;++p){
       const char* fields[]={"a_voltage","b_voltage","c_voltage"};
       assert(!strcmp(shellyField(type,p),i==0?fields[p]:"voltage"));

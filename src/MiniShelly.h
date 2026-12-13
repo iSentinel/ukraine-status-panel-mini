@@ -28,6 +28,8 @@ enum class ShellyType : uint8_t {
   Switch = 3,       // 1PM, Plus 1PM: Switch.GetStatus, field voltage
 };
 constexpr uint8_t kShellyTypeCount = 4;
+// Longest supported IPv4 RPC URL, including the terminator.
+constexpr size_t kShellyUrlCapacity = sizeof("http://255.255.255.255/rpc/Switch.GetStatus?id=0");
 
 /** True for a dotted IPv4 address such as "192.168.1.50". */
 inline bool validShellyHost(const char* host) {

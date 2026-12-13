@@ -809,7 +809,7 @@ ShellyView MiniClient::shellyView() const {
 // second, 5 minutes after three in a row), so an unplugged Shelly costs
 // almost nothing.
 void MiniClient::serviceShelly() {
-  char url[64];
+  char url[kShellyUrlCapacity];
   ShellyStatus reading;
   bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
   if(!ok)shellyError_="Shelly address";
