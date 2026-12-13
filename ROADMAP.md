@@ -167,3 +167,14 @@ RC4 panel at the lab IP was renamed using a settings-only transaction,
 with backup and exact other-settings comparison. Planned restart breaks
 the prior uninterrupted RC4 soak. See docs/UNIQUE_HOSTNAME.md.
 RC6 is a separate source checkpoint; RC5 matrix remains pinned.
+
+## RC6 independent Rates settings, 2026-12-13
+
+The main Rates tab contains separate fiat and cryptocurrency cards and a
+dedicated save button. General settings no longer collect miniCurrency
+or unsaved rate rotation choices. Both save paths read the current rotation
+mask, preserve bits outside their own scope and serialize writes within
+one browser page. This is not a cross-client atomic update protocol.
+Chromium mock-endpoint tests pass at RU 390 px, UK 1280 px and EN 320 px,
+including preservation of unsaved rate edits when general settings save.
+RC4 is still the live firmware; the new UI requires a qualified update.

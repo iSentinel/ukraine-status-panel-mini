@@ -20,7 +20,7 @@ async function check(browser,width,lang,name,chip) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(path==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',
-   connected:true,version:'0.6.0-rc5',miniPowerEnabled:true,miniShelly:true}});
+   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);
@@ -64,8 +64,16 @@ async function check(browser,width,lang,name,chip) {
  await el('curEUR').uncheck();
  await page.locator('nav [data-t="screenSettings"]').click();
  await el('saveSettings').click();
- assert(await el('ratesSettings').isVisible());
- assert.equal(writes.length,1);
+ await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
+ assert.equal(writes.length,2);
+ assert.equal(writes[1].clock.miniCurrency,undefined);
+ assert.equal(writes[1].clock.miniScreens&96,64);
+ assert.equal(state.clock.miniCurrency.source,2);
+ assert.equal(state.clock.miniCurrency.crypto,4);
+ assert(!await el('ratesSettings').isVisible());
+ await el('navRates').click();
+ assert(await el('scrCurrency').isChecked());
+ assert(!await el('curPLN').isChecked() && !await el('curEUR').isChecked());
  assert.deepEqual(errors,[]);
  console.log('PASS',lang,width,chip,name);
  await page.close();

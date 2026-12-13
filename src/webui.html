@@ -404,7 +404,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 <div id="toast" class="toast"></div>
 
 <script>
-var C={},configReady=false,configRead=null;
+var C={},configReady=false,configRead=null,settingsSaving=false;
 function $(id){return document.getElementById(id)}
 // null-safe field helpers: a lean build removes some feature tabs entirely
 function sv(id,v){var e=$(id);if(e)e.value=(v!=null?v:'')}
@@ -900,7 +900,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|rateBits(); o.clock.miniCurrency=currencySettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -958,9 +958,9 @@ function rateBits(){return (gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0)}
 // Read the latest rotation mask so unrelated pages and unsaved form edits stay intact.
 function saveRatesOnly(){
  var btn=$('saveRates');
- if(!configReady||btn.disabled||!checkRates())return;
+ if(!configReady||settingsSaving||btn.disabled||!checkRates())return;
  var bits=rateBits(),rates=currencySettings();
- btn.disabled=true;
+ settingsSaving=true;btn.disabled=true;$('saveSettings').disabled=true;
  return j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
@@ -970,7 +970,7 @@ function saveRatesOnly(){
  }).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
- .finally(function(){btn.disabled=!configReady});
+ .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady});
 }
 function selectedCoins(){
  return (gc('coinBTC')?1:0)|(gc('coinETH')?2:0)|(gc('coinSOL')?4:0)
@@ -1076,7 +1076,7 @@ function configSaved(r){
  return true;
 }
 function saveAll(){if(!configReady){toast('Load settings first');return;}
- if(!checkRates())return;
+ if(settingsSaving)return;
  var ap=gv('apPass');
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
@@ -1084,12 +1084,20 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
 try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
  try{miniLocation()}catch(e){toast(e.message,true);return}
  }var bad=authProblem();if(bad){toast(bad,true);return}
- var typed=!!gv('authPass');
- j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(collect())})
- .then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
- .catch(function(e){toast('Save failed: '+e.message,true)})}
+ var typed=!!gv('authPass'),changes;
+ try{changes=collect()}catch(e){toast(e.message,true);return;}
+ settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
+ return j('/api/config',{cache:'no-store'}).then(function(c){
+  var mask=c.clock&&c.clock.miniScreens;
+  if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
+  changes.clock.miniScreens=((mask&~27)|changes.clock.miniScreens)||1;
+  return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
+ }).then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
+ .catch(function(e){toast('Save failed: '+e.message,true)})
+ .finally(function(){settingsSaving=false;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady})}
 
 function saveWifi(){
+ if(settingsSaving)return;
  if(!configReady){toast("Load settings first");return;}
  var o={wifi:collectWifi()};
  j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
