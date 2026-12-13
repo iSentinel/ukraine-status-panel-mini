@@ -696,3 +696,24 @@ configured endpoint without further evidence. Preserve the interim
 status and direct RPC result in lab107-dev13/interim-weather-meter-review.json.
 Next: observe weather recurrences and meter recovery; investigate the
 panel-specific LAN transport separately. No firmware or settings changes.
+
+## Stage 12 — Shelly spontaneous recovery and meter evidence hygiene
+
+At 20:29:57 EET the dev13 panel reported Shelly state "reported", no
+meter error and 207.8 V at uptime 1117 s, after the earlier unavailable
+state. No settings, network or firmware changes were issued. The exact
+reason for the interruption remains unknown. The existing firmware
+backs off to 15 s after the first failure, 60 s after the second and
+300 s from the third; alert scheduling can postpone a due poll further.
+This explains a possible delayed recovery, not the original failure.
+
+Added an offline dev13 Shelly status reviewer and four host tests. It
+suppresses unknown, stale, off and error-bearing readings, preserves
+a reported zero if genuinely available and does not count cached
+receipts as distinct transactions. The active frozen full-day observer
+is unchanged; its five-service coverage does not include the meter.
+Keep independent meter evidence and physical checks as separate gates.
+Four soak samples over 901 s remained clean for the five HTTP services,
+with no observed TLS skips, weather shortfalls or uptime discontinuity.
+Historical heap low 6856 B, block low 3504 B, continuation stack 768 B.
+No new firmware build or OTA during the active dev13 observation.
