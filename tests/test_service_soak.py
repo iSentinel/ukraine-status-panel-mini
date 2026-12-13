@@ -1,10 +1,13 @@
 """Synthetic full-day observation coverage and fail-closed checks."""
 import sys
 import unittest
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from service_soak import DAY, INTERVAL, capture, summarize
+from service_soak import DAY, INTERVAL, capture, collect, read_log, summarize
 from test_observe_services import sample
 
 
@@ -24,6 +27,32 @@ class SoakTests(unittest.TestCase):
         self.assertFalse(result["hardware_qualified"])
         self.assertIsNone(result["unique_power_attempts"])
 
+    def test_slow_first_read(self):
+        clock = [0.0]
+        data = sample()
+        data.update(miniCryptoHttp=200, miniCryptoError="")
+
+        def advance(seconds):
+            clock[0] += seconds
+
+        def read(client, host):
+            advance(2.75 if clock[0] == 0 else 0.1)
+            return dict(data, uptime=1000 + int(clock[0]))
+
+        with TemporaryDirectory() as work, patch.dict(sys.modules, {"requests": MagicMock()}), \
+                patch("service_soak.power.read_status", side_effect=read), \
+                patch("service_soak.time") as timer:
+            timer.monotonic.side_effect = lambda: clock[0]
+            timer.sleep.side_effect = advance
+            args = SimpleNamespace(output=Path(work)/"day.jsonl", host="test", variant="esp8266")
+            rows = collect(args)
+            self.assertEqual(read_log(args.output), rows)
+            self.assertEqual(rows[0]["elapsed"], 0)
+            self.assertEqual(rows[-1]["elapsed"], DAY)
+            self.assertEqual(summarize(rows, args.variant)["status"], "OBSERVED_GATES_PASS")
+            with self.assertRaises(FileExistsError):
+                collect(args)
+
     def test_failure(self):
         for key, value in (("lowHeap", 5119), ("miniSafeMode", True),
                            ("miniPowerState", 0), ("uptime", 1)):
@@ -42,6 +71,34 @@ class SoakTests(unittest.TestCase):
         for row in rows:
             row["status"]["services"]["crypto"]["age_sec"] = 900
         self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
+
+    def test_hourly_fiat(self):
+        rows = series()
+        for row in rows:
+            row["status"]["services"]["currency"]["age_sec"] = row["elapsed"] % 3600 + 42
+        report = summarize(rows, "esp8266")
+        self.assertEqual(report["status"], "OBSERVED_GATES_PASS")
+        bank = report["refresh"]["currency"]
+        self.assertEqual(bank["observed_refreshes"], 25)
+        self.assertEqual(bank["longest_observed_refresh_gap_sec"], 3600)
+        self.assertEqual(bank["handshake_ms"], {"p50": 900, "p95": 900})
+        for row in rows[12:24]:
+            row["status"]["services"]["currency"]["age_sec"] += 3600
+        self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
+
+    def test_distinct_updates(self):
+        rows = series()
+        rows[1]["status"]["services"]["crypto"].update(age_sec=342, elapsed_ms=9999)
+        report = summarize(rows, "esp8266")["refresh"]["crypto"]
+        self.assertEqual(report["observed_refreshes"], 288)
+        self.assertEqual(report["elapsed_ms"]["p95"], 1000)
+
+    def test_invalid_rate_receipt(self):
+        for name, patch in (("crypto", dict(age_sec=900)), ("currency", dict(age_sec=10800)),
+                            ("currency", dict(bytes=0)), ("currency", dict(age_sec=1001))):
+            rows = series()
+            rows[0]["status"]["services"][name].update(patch)
+            self.assertEqual(summarize(rows, "esp8266")["status"], "INCOMPLETE")
 
     def test_identity(self):
         rows = series()

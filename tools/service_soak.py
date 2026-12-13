@@ -16,6 +16,9 @@ INTERVAL = 300
 MAX_ROWS = DAY // INTERVAL + 1
 MAX_LOG = 2 * 1024 * 1024
 WIFI_RESERVE = 5120
+# Firmware freshness comes from MiniCryptoRates.h and MiniCurrency.h.
+# Allow one observation interval plus clock jitter after an hourly bank poll.
+RATE_LIMITS = {"crypto": (900, 900), "currency": (10800, 3600 + INTERVAL + 30)}
 
 
 def capture(status, variant, elapsed):
@@ -39,23 +42,46 @@ def check_rows(rows, variant):
     return [r["status"] for r in rows]
 
 
+def percentiles(values):
+    """Nearest-rank timing statistics for distinct observed updates."""
+    if not values:
+        return None
+    values = sorted(values)
+    return {f"p{q}": values[(len(values) * q - 1) // 100] for q in (50, 95)}
+
+
 def refresh_metrics(rows, key):
-    """Estimate distinct successful refreshes only from age and uptime."""
-    points = []
+    """Estimate distinct responses from uptime minus age, ignoring cached repeats."""
+    fresh_limit, gap_limit = RATE_LIMITS[key]
+    points, durations, handshakes = [], [], []
     previous = None
+    invalid = 0
     for row in rows:
         status = row["status"]
         metric = status["services"][key]
         age = metric["age_sec"]
-        if metric["http"] != 200 or not metric["error_clear"] or age >= 900:
+        if (metric["http"] != 200 or not metric["error_clear"] or not metric["bytes"]
+                or age >= fresh_limit or age > status["uptime"]):
+            invalid += 1
             continue
         update = status["uptime"] - age
         if previous is None or update > previous + 2:
             points.append(row["elapsed"])
+            durations.append(metric["elapsed_ms"])
+            handshakes.append(metric["handshake_ms"])
             previous = update
     bounds = [rows[0]["elapsed"], *points, rows[-1]["elapsed"]]
-    return {"observed_refreshes": len(points),
+    return {"observed_refreshes": len(points), "invalid_samples": invalid,
+            "fresh_limit_sec": fresh_limit, "gap_limit_sec": gap_limit,
+            "elapsed_ms": percentiles(durations), "handshake_ms": percentiles(handshakes),
             "longest_observed_refresh_gap_sec": max(b-a for a, b in zip(bounds, bounds[1:]))}
+
+
+def rates_ok(metrics):
+    """Require timely updates and no invalid receipts for either enabled service."""
+    return all(v["observed_refreshes"] >= 2 and not v["invalid_samples"]
+               and v["longest_observed_refresh_gap_sec"] <= v["gap_limit_sec"]
+               for v in metrics.values())
 
 
 def summarize(rows, variant):
@@ -79,11 +105,7 @@ def summarize(rows, variant):
     passed = (span >= DAY and len(rows) == MAX_ROWS and not gaps and not jumps
               and not safe and low >= WIFI_RESERVE and good_power == len(rows)
               and all(v == {"200": len(rows)} for v in results.values())
-              and all(s["services"][k]["error_clear"] is True
-                      for s in statuses for k in ("crypto", "currency"))
-              and all(v["observed_refreshes"] >= 2 and
-                      v["longest_observed_refresh_gap_sec"] <= 900
-                      for v in refresh.values()))
+              and rates_ok(refresh))
     return dict(status="OBSERVED_GATES_PASS" if passed else "INCOMPLETE",
                 version=VERSION, variant=variant, samples=len(rows), duration_sec=span,
                 gaps=gaps, uptime_discontinuities=jumps, safe_mode_samples=safe,
@@ -110,6 +132,8 @@ def collect(args):
                 status = power.read_status(client, args.host)
             except requests.RequestException as exc:
                 raise ValueError("status read failed") from exc
+            if not offset:
+                start = time.monotonic()
             row = capture(status, args.variant, int(time.monotonic()-start))
             log.write(json.dumps(row, sort_keys=True) + "\n")
             log.flush()
