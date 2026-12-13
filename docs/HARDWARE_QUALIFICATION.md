@@ -55,3 +55,21 @@ remain separate release gates.
 
 No physical receipts have been collected for the new boards. This contract
 and its tests are preparatory work, not completed hardware qualification.
+
+## Working directly from a release candidate
+
+Use a new output directory. The command reconciles all 15 target
+identifiers, application hashes, sizes and the source of the nested
+audit against the reviewed inventory before writing pending forms.
+
+    python3 tools/hardware_qualification.py --audit rc-evidence.json --drafts pending
+
+Keep the original forms unchanged. Populate a separate copy with actual
+measurements and evidence hashes. Null soak metrics mean unmeasured.
+Review a completed record against the same bundle.
+
+    python3 tools/hardware_qualification.py --audit rc-evidence.json \
+      --receipt completed/esp8266.json --evidence evidence/esp8266
+
+The original standalone matrix audit is still supported for review.
+Generating a form is not evidence of a physical test.

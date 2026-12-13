@@ -52,8 +52,47 @@ def evidence_ok(root, item):
             "evidence checksum mismatch: " + name)
 
 
+def matrix_audit(document):
+    """Accept legacy matrix audits and reconciled release candidate bundles."""
+    if "audit" not in document:
+        return document
+    from audit_rc_bundle import reconcile
+    report = document["audit"]
+    require("variants" not in document and document["source"] == report["source"],
+            "ambiguous or mismatched audit source")
+    require(re.fullmatch(r"\d+\.\d+\.\d+-rc[1-9]\d*", document["candidate"]),
+            "invalid candidate version")
+    require(set(report["variants"]) == set(matrix()), "unexpected board set")
+    reconcile(report, document["review"], document["candidate"])
+    return report
+
+
+def draft_receipts(document):
+    """Generate pending forms bound to each audited app, never inferred results."""
+    require("audit" in document, "drafts require a complete RC bundle")
+    audit = matrix_audit(document)
+    source = audit["source"]
+    require(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source), "invalid source")
+    receipts = {}
+    for name, target in matrix().items():
+        row = audit["variants"][name]
+        require(row["source"] == source and row["board"] == target["board"]
+                and row["mode"] == target["mode"]
+                and row["status"] in ("STRUCTURE_PASS", "OFFLINE_PASS")
+                and re.fullmatch(r"[0-9a-f]{64}", row["sha256"]),
+                "invalid audited app: " + name)
+        checks = {k: dict(result="PENDING", file=None, sha256=None) for k in checks_for(name)}
+        receipts[name] = dict(schema=1, variant=name, board=row["board"], source=source,
+                              image_sha256=row["sha256"], checks=checks,
+                              soak=dict(seconds=None, unexpected_reboots=None,
+                                        watchdog_resets=None, alert_failures=None,
+                                        file=None, sha256=None))
+    return receipts
+
+
 def validate(audit, receipt, root):
     """Validate local evidence completeness; never grant install authority."""
+    audit = matrix_audit(audit)
     variant = receipt.get("variant")
     require(variant in matrix(), "unknown standard variant")
     row = audit.get("variants", {}).get(variant, {})
@@ -93,12 +132,24 @@ def main():
     """Report receipt completeness, not hardware truth or approval."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", type=Path, required=True)
-    parser.add_argument("--receipt", type=Path, required=True)
-    parser.add_argument("--evidence", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--receipt", type=Path)
+    mode.add_argument("--drafts", type=Path, help="new directory for pending RC forms")
+    parser.add_argument("--evidence", type=Path)
     args = parser.parse_args()
+    if bool(args.receipt) != bool(args.evidence):
+        parser.error("--evidence is required only with --receipt")
     try:
-        report = validate(json.loads(args.audit.read_text()),
-                          json.loads(args.receipt.read_text()), args.evidence)
+        audit = json.loads(args.audit.read_text())
+        if args.drafts:
+            drafts = draft_receipts(audit)
+            args.drafts.mkdir(mode=0o700)
+            for name, draft in drafts.items():
+                with (args.drafts / (name + ".json")).open("x", encoding="utf-8") as out:
+                    out.write(json.dumps(draft, indent=2) + "\n")
+            report = dict(status="PENDING", forms=len(drafts), install_authorized=False)
+        else:
+            report = validate(audit, json.loads(args.receipt.read_text()), args.evidence)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(json.dumps(report, indent=2))
