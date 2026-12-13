@@ -18,8 +18,7 @@
 #include "MiniPowerSpan.h"
 #include "MiniHostPing.h"
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
-#include "MiniShellyBoundedReader.h"
-#include "MiniShellyPollSource.h"
+#include "MiniShellyCompactReader.h"
 #endif
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
@@ -490,15 +489,16 @@ bool fetchBody(const char* url, const char* trust, uint16_t rx,
 
 #if USP_MINI_SHELLY
 #if defined(ARDUINO_ARCH_ESP8266)
-// Experimental: merge the body reader and HTTP caller frames.
+struct ShellyTiming {
+  static uint32_t now(){return millis();}
+  static void idle(){delay(1);}
+};
+// Experimental: one compact reader, no separate clock or polling adapter.
 static inline __attribute__((always_inline)) bool parseShellyBody(
     WiFiClient& client,int length,ShellyType type,ShellyStatus& out,
     const char*& error) {
-  auto clock=[](){return millis();};
-  auto idle=[](){delay(1);};
-  ShellyPollSource<WiFiClient,decltype(idle)> source(client,idle);
-  ShellyBoundedReader<decltype(source),decltype(clock)> reader(
-      source,clock,length,kShellyTimeoutMs);
+  ShellyCompactReader<WiFiClient,ShellyTiming> reader(
+      client,length,kShellyTimeoutMs);
   if(!reader.valid()){error="body framing";return false;}
   JsonDocument filter,doc;
   const uint8_t phases=type==ShellyType::ThreePhase?3:1;
