@@ -188,3 +188,14 @@ RC7 splits the failure causes and adds a small power-specific admission
 receipt to status. Resource thresholds and certificate validation are
 unchanged. See docs/POWER_TLS_ADMISSION.md. The cause remains unconfirmed
 until an instrumented target build is qualified and measured on hardware.
+
+## RC7 embedded Web UI consistency gate, 2026-12-13
+
+RC6 compiled its standard applications with an outdated generated webui.h.
+The source HTML passed browser tests but the gzip payload lacked the new
+effective hostname and independent save guard. RC6 is superseded for
+distribution; preserve its offline artifacts without packaging or flashing.
+RC7 regenerates both embedded pages and checks their decompressed bytes
+and ETags before PlatformIO builds and during host regression. Existing
+RC7 queued work at 735a707 was cancelled before compilation. Requalify
+the corrected source on ESP8266 and C2 first, then complete the matrix.
