@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Independently audit completed standard matrix artifacts; no device access."""
+"""Independently audit completed standard matrix artifacts; no device access.
+"""
+
 import argparse
 import hashlib
 import json
@@ -8,15 +10,25 @@ import re
 import subprocess
 from pathlib import Path
 
+from loguru import logger
+
 from universal_inventory import inventory, matrix
 from verify_factory_layout import check_directory
 
 BASE_FILES = {
-    "firmware.bin", "firmware.elf", "firmware.map", "BUILD.log",
-    "VERIFY.json", "ELF.txt", "SOURCE.txt", "ENV.txt",
+    "firmware.bin",
+    "firmware.elf",
+    "firmware.map",
+    "BUILD.log",
+    "VERIFY.json",
+    "ELF.txt",
+    "SOURCE.txt",
+    "ENV.txt",
 }
 ESP32_FILES = {"firmware.factory.bin", "bootloader.bin", "partitions.bin"}
-COMPLETE = re.compile(r"^PASS: ([a-z0-9-]+); archived and generated objects cleaned$")
+COMPLETE = re.compile(
+    r"^PASS: ([a-z0-9-]+); archived and generated objects cleaned$"
+)
 
 
 def completed(log):
@@ -39,8 +51,11 @@ def sha_file(path):
 
 def check_sums(folder, board):
     """Require the exact expected file list and recompute every hash."""
-    expected = ((BASE_FILES - {"firmware.map"}) | {"ELF_SECTIONS.txt"}
-                if board == "esp8266" else BASE_FILES | ESP32_FILES)
+    expected = (
+        (BASE_FILES - {"firmware.map"}) | {"ELF_SECTIONS.txt"}
+        if board == "esp8266"
+        else BASE_FILES | ESP32_FILES
+    )
     seen = set()
     for line in (folder / "SHA256SUMS").read_text().splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9_.-]+)", line)
@@ -62,7 +77,8 @@ def memory_usage(log):
     result = {}
     for name in ("RAM", "Flash"):
         matches = re.findall(
-            rf"^{name}:.*\(used (\d+) bytes from (\d+) bytes\)", log, re.M)
+            rf"^{name}:.*\(used (\d+) bytes from (\d+) bytes\)", log, re.M
+        )
         if not matches:
             raise ValueError("missing resource receipt: " + name)
         used, capacity = map(int, matches[-1])
@@ -74,8 +90,12 @@ def memory_usage(log):
 
 def audit_elf(path, board):
     """Inspect real ELF, not its archived text receipt."""
-    result = subprocess.run(["readelf", "-h", "-A", "-Ws", str(path)],
-                            check=True, text=True, capture_output=True).stdout
+    result = subprocess.run(
+        ["readelf", "-h", "-A", "-Ws", str(path)],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout
     machine = re.search(r"^\s*Machine:\s*(.+)$", result, re.M)
     expected = "RISC-V" if board in ("c2", "sdc2") else "Xtensa"
     if not machine or expected not in machine[1]:
@@ -103,19 +123,26 @@ def audit(root, source, log):
         board = rows[variant]["board"]
         check_sums(folder, board)
         usage = memory_usage((folder / "BUILD.log").read_text())
-        details[variant] = {"memory": usage,
-                            "machine": audit_elf(folder / "firmware.elf", board)}
+        details[variant] = {
+            "memory": usage,
+            "machine": audit_elf(folder / "firmware.elf", board),
+        }
         if board == "esp8266":
             report = subprocess.run(
-                ["readelf", "-SWs", "firmware.elf"], cwd=folder,
-                check=True, capture_output=True,
-                env={**os.environ, "LC_ALL": "C"}).stdout
+                ["readelf", "-SWs", "firmware.elf"],
+                cwd=folder,
+                check=True,
+                capture_output=True,
+                env={**os.environ, "LC_ALL": "C"},
+            ).stdout
             if report != (folder / "ELF_SECTIONS.txt").read_bytes():
                 raise ValueError("ELF section/symbol receipt mismatch")
             details[variant]["linker_map_available"] = False
 
         if board != "esp8266":
-            details[variant]["factory"] = check_directory(folder, board, variant)
+            details[variant]["factory"] = check_directory(
+                folder, board, variant
+            )
         artifacts.append((variant, folder))
     report = inventory(source, artifacts)
     for variant, extra in details.items():
@@ -143,9 +170,16 @@ def main():
                 out.write(text)
         else:
             print(text, end="")
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        subprocess.CalledProcessError,
+    ) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
-    print(f"PASS: {report['completed_count']}/15 completed receipts audited")
+    logger.success(
+        "PASS: {}/15 completed receipts audited", report["completed_count"]
+    )
 
 
 if __name__ == "__main__":

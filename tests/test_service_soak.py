@@ -7,7 +7,8 @@ from unittest.mock import MagicMock, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from service_soak import DAY, INTERVAL, capture, collect, read_log, summarize
+from service_soak import DAY, INTERVAL, capture, read_log, summarize
+import panel_soak
 from test_observe_services import sample as short_sample
 
 
@@ -47,11 +48,16 @@ class SoakTests(unittest.TestCase):
             return dict(data, uptime=1000 + int(clock[0]))
 
         with TemporaryDirectory() as work, patch.dict(sys.modules, {"requests": MagicMock()}), \
-                patch("service_soak.power.read_status", side_effect=read), \
-                patch("service_soak.time") as timer:
+                patch("panel_soak.read_status", side_effect=read), \
+                patch("panel_soak.time") as timer:
             timer.monotonic.side_effect = lambda: clock[0]
             timer.sleep.side_effect = advance
             args = SimpleNamespace(output=Path(work)/"day.jsonl", host="test", variant="esp8266")
+
+            def collect(args):
+                return panel_soak.collect(
+                    args.host, args.output, DAY, INTERVAL,
+                    lambda status, elapsed: capture(status, args.variant, elapsed))
             rows = collect(args)
             self.assertEqual(read_log(args.output), rows)
             self.assertEqual(rows[0]["elapsed"], 0)

@@ -28,6 +28,7 @@ Usage:
 
 Needs: Python 3.8+ and loguru (pip install loguru).
 """
+
 import argparse
 import hashlib
 import json
@@ -37,7 +38,9 @@ from pathlib import Path
 
 from loguru import logger
 
-VERSION = re.compile(r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})")
+VERSION = re.compile(
+    r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})"
+)
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
 
 # Build name in latest.json -> end of its file name after "usp-mini-<version>".
@@ -46,7 +49,7 @@ BUILD_FILES = {
     "esp8266-noshelly": "",
     "esp8266": "-shelly",
     "esp8266-nopower": "-nopower",
-    "esp8266-full": "-shelly",     # the 0.4.2 full build now gets -shelly
+    "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
     "sdc2-noshelly": "-sdc2",
     "sdc2": "-sdc2-shelly",
     "sdc2-nopower": "-sdc2-nopower",
@@ -56,7 +59,9 @@ BUILD_FILES = {
 INVENTORY_FROM = (0, 5, 0)
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
-SPARE_LOADER_SHA256 = "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923"
+SPARE_LOADER_SHA256 = (
+    "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923"
+)
 
 
 class ReleaseError(Exception):
@@ -73,12 +78,17 @@ def sha256_of(path):
 
 
 def read_sums(path):
-    """Read SHA256SUMS into {file name: SHA-256}; refuse bad or repeated lines."""
+    """Read SHA256SUMS into {file name: SHA-256}; refuse bad or repeated lines.
+    """
     sums = {}
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(
+        path.read_text(encoding="utf-8").splitlines(), 1
+    ):
         match = SUM_LINE.fullmatch(line)
         if not match:
-            raise ReleaseError(f"SHA256SUMS line {number} is not '<sha256>  <name>.bin'")
+            raise ReleaseError(
+                f"SHA256SUMS line {number} is not '<sha256>  <name>.bin'"
+            )
         digest, name = match.groups()
         if name in sums:
             raise ReleaseError(f"SHA256SUMS names {name} twice")
@@ -95,27 +105,41 @@ def version_tuple(version):
 
 def release_files(version):
     """Return the panel images and our loader that a release must have."""
-    images = {f"usp-mini-{version}{suffix}.bin" for suffix in BUILD_FILES.values()}
+    images = {
+        f"usp-mini-{version}{suffix}.bin" for suffix in BUILD_FILES.values()
+    }
     return images | {f"usp-mini-loader-{version}.bin"}
 
 
 def check_inventory(folder, version, sums):
     """From 0.5.0 on: exactly the release files, the loaders checked."""
     if version_tuple(version) < INVENTORY_FROM:
-        logger.info("release {} is older than the full file list: set not checked", version)
+        logger.info(
+            "release {} is older than the full file list: set not checked",
+            version,
+        )
         return
     required = release_files(version)
     missing = required - set(sums)
     unknown = set(sums) - required - {SPARE_LOADER}
     if missing:
-        raise ReleaseError(f"release files missing: {', '.join(sorted(missing))}")
+        raise ReleaseError(
+            f"release files missing: {', '.join(sorted(missing))}"
+        )
     if unknown:
-        raise ReleaseError(f"files that are not part of a release: {', '.join(sorted(unknown))}")
+        raise ReleaseError(
+            "files that are not part of a release: "
+            + ", ".join(sorted(unknown))
+        )
     loader = folder / f"usp-mini-loader-{version}.bin"
     if loader.stat().st_size > LOADER_LIMIT:
-        raise ReleaseError(f"{loader.name} is larger than {LOADER_LIMIT} bytes")
+        raise ReleaseError(
+            f"{loader.name} is larger than {LOADER_LIMIT} bytes"
+        )
     if SPARE_LOADER in sums and sums[SPARE_LOADER] != SPARE_LOADER_SHA256:
-        raise ReleaseError(f"{SPARE_LOADER} is not the official smalltv-mod v3.17.0 file")
+        raise ReleaseError(
+            f"{SPARE_LOADER} is not the official smalltv-mod v3.17.0 file"
+        )
     logger.info("file set ok: {} files", len(sums))
 
 
@@ -123,7 +147,9 @@ def check_files(folder, version, sums):
     """Compare the .bin files of the folder with SHA256SUMS."""
     links = [path.name for path in folder.iterdir() if path.is_symlink()]
     if links:
-        raise ReleaseError(f"links instead of files: {', '.join(sorted(links))}")
+        raise ReleaseError(
+            f"links instead of files: {', '.join(sorted(links))}"
+        )
     present = {path.name for path in folder.glob("*.bin")}
     extra = present - set(sums)
     missing = set(sums) - present
@@ -136,23 +162,33 @@ def check_files(folder, version, sums):
             raise ReleaseError(f"SHA-256 of {name} differs from SHA256SUMS")
         # Panel images are named usp-mini-<version>[-build...].bin, where the
         # build part can have several pieces, such as "-sdc2-shelly"; the
-        # loaders (usp-mini-loader-*, smalltv-mod-loader-*) are not panel images.
-        is_panel = name.startswith("usp-mini-") and not name.startswith("usp-mini-loader-")
-        if is_panel and not re.fullmatch(rf"usp-mini-{re.escape(version)}(-[a-z0-9]+)*\.bin", name):
+        # loaders (usp-mini-loader-*, smalltv-mod-loader-*) are not panel
+        # images.
+        is_panel = name.startswith("usp-mini-") and not name.startswith(
+            "usp-mini-loader-"
+        )
+        if is_panel and not re.fullmatch(
+            rf"usp-mini-{re.escape(version)}(-[a-z0-9]+)*\.bin", name
+        ):
             raise ReleaseError(f"{name} does not carry the version {version}")
         logger.info("ok: {}", name)
 
 
 def check_latest_builds(files, version):
-    """From 0.5.0 on: latest.json lists exactly the builds, with their names."""
+    """From 0.5.0 on: latest.json lists exactly the builds, with their names.
+    """
     if version_tuple(version) < INVENTORY_FROM:
         return
     if set(files) != set(BUILD_FILES):
-        raise ReleaseError("latest.json does not list exactly the builds "
-                           f"{', '.join(sorted(BUILD_FILES))}")
+        raise ReleaseError(
+            "latest.json does not list exactly the builds "
+            f"{', '.join(sorted(BUILD_FILES))}"
+        )
     for build, suffix in BUILD_FILES.items():
         if files[build].get("name") != f"usp-mini-{version}{suffix}.bin":
-            raise ReleaseError(f"latest.json {build}: not the file of this build")
+            raise ReleaseError(
+                f"latest.json {build}: not the file of this build"
+            )
 
 
 def check_latest(latest_path, folder, version, historical):
@@ -164,9 +200,14 @@ def check_latest(latest_path, folder, version, historical):
     latest = json.loads(latest_path.read_text(encoding="utf-8"))
     if latest.get("version") != version:
         if not historical:
-            raise ReleaseError(f"latest.json is for {latest.get('version')}, not {version}")
-        logger.info("latest.json is for {}, not {}: not compared",
-                    latest.get("version"), version)
+            raise ReleaseError(
+                f"latest.json is for {latest.get('version')}, not {version}"
+            )
+        logger.info(
+            "latest.json is for {}, not {}: not compared",
+            latest.get("version"),
+            version,
+        )
         return
     files = latest.get("files")
     if not isinstance(files, dict) or not files:
@@ -178,26 +219,41 @@ def check_latest(latest_path, folder, version, historical):
             raise ReleaseError(f"latest.json {build}: no file {path.name}")
         size = entry.get("size")
         if type(size) is not int or size != path.stat().st_size:
-            raise ReleaseError(f"latest.json {build}: size differs from {path.name}")
+            raise ReleaseError(
+                f"latest.json {build}: size differs from {path.name}"
+            )
         if entry.get("sha256") != sha256_of(path):
-            raise ReleaseError(f"latest.json {build}: SHA-256 differs from {path.name}")
+            raise ReleaseError(
+                f"latest.json {build}: SHA-256 differs from {path.name}"
+            )
         logger.info("latest.json ok: {} -> {}", build, path.name)
 
 
 def main():
     """Run every check; exit with 1 on the first problem."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("version", help="version to release, for example 0.4.4")
-    parser.add_argument("--root", default="firmware", help="folder with the version folders")
-    parser.add_argument("--historical", action="store_true",
-                        help="an older release: latest.json may be for a newer version")
+    parser.add_argument(
+        "version", help="version to release, for example 0.4.4"
+    )
+    parser.add_argument(
+        "--root", default="firmware", help="folder with the version folders"
+    )
+    parser.add_argument(
+        "--historical",
+        action="store_true",
+        help="an older release: latest.json may be for a newer version",
+    )
     args = parser.parse_args()
-    version = args.version[1:] if args.version.startswith("v") else args.version
+    version = (
+        args.version[1:] if args.version.startswith("v") else args.version
+    )
     root = Path(args.root)
     folder = root / version
     try:
         if not VERSION.fullmatch(version):
-            raise ReleaseError(f"not a version of three plain numbers: {version}")
+            raise ReleaseError(
+                f"not a version of three plain numbers: {version}"
+            )
         if not (folder / "RELEASE.md").is_file():
             raise ReleaseError(f"missing {folder}/RELEASE.md")
         sums = read_sums(folder / "SHA256SUMS")

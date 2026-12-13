@@ -8,7 +8,8 @@ script draws those pictures from a font file and writes them as C arrays.
 
 Run it again only when the font sizes or the character set change:
 
-    python tools/make_fonts.py --font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+    python tools/make_fonts.py \\
+        --font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 
 The default font is DejaVu Sans Bold (free licence, see the note written
 into the header). The script needs the "Pillow" and "loguru" packages:
@@ -34,19 +35,25 @@ DIGITS = "0123456789:-+ "
 # The largest clock needs no "+" or space (they would be too wide).
 CLOCK_DIGITS = "0123456789:-"
 # Latin, Ukrainian and Russian letters, digits and common signs.
-TEXT = ("".join(chr(c) for c in range(0x20, 0x7F))
-        + "".join(chr(c) for c in range(0x410, 0x450))
-        + "ЁёЄєІіЇїҐґ·°’")
+TEXT = (
+    "".join(chr(c) for c in range(0x20, 0x7F))
+    + "".join(chr(c) for c in range(0x410, 0x450))
+    + "ЁёЄєІіЇїҐґ·°’"
+)
 
 # (C name, size in pixels, characters). Sizes match the mock-up.
 FONTS = [
-    ("kSmoothHuge", 68, CLOCK_DIGITS),    # main clock HH:MM without a second clock
-    ("kSmoothClock", 56, DIGITS),   # main clock HH:MM
-    ("kSmoothBig", 38, DIGITS),     # HH:MM:SS clock, power countdown
-    ("kSmoothMid", 24, DIGITS),     # seconds, second clock time
-    ("kSmoothCity", 24, TEXT),      # city name without a second clock
-    ("kSmoothText", 17, TEXT),      # date, titles
-    ("kSmoothSmall", 13, TEXT),     # city names, small labels
+    (
+        "kSmoothHuge",
+        68,
+        CLOCK_DIGITS,
+    ),  # main clock HH:MM without a second clock
+    ("kSmoothClock", 56, DIGITS),  # main clock HH:MM
+    ("kSmoothBig", 38, DIGITS),  # HH:MM:SS clock, power countdown
+    ("kSmoothMid", 24, DIGITS),  # seconds, second clock time
+    ("kSmoothCity", 24, TEXT),  # city name without a second clock
+    ("kSmoothText", 17, TEXT),  # date, titles
+    ("kSmoothSmall", 13, TEXT),  # city names, small labels
 ]
 
 
@@ -54,11 +61,18 @@ def parse_args():
     """Read the command line options."""
     parser = argparse.ArgumentParser(
         description="Make src/MiniSmoothFont.h (smooth screen fonts) "
-                    "from a TrueType font.")
-    parser.add_argument("--font", default=DEFAULT_FONT,
-                        help="TrueType font file (default: %(default)s)")
-    parser.add_argument("--output", default=str(OUTPUT),
-                        help="header file to write (default: %(default)s)")
+        "from a TrueType font."
+    )
+    parser.add_argument(
+        "--font",
+        default=DEFAULT_FONT,
+        help="TrueType font file (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--output",
+        default=str(OUTPUT),
+        help="header file to write (default: %(default)s)",
+    )
     return parser.parse_args()
 
 
@@ -76,7 +90,9 @@ def glyph_picture(font, char):
     if width == 0 or height == 0:
         return 0, 0, 0, 0, advance, []
     image = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(image).text((-left, -top), char, font=font, fill=255, anchor="la")
+    ImageDraw.Draw(image).text(
+        (-left, -top), char, font=font, fill=255, anchor="la"
+    )
     levels = [(value * 15 + 127) // 255 for value in image.tobytes()]
     return width, height, left, top, advance, levels
 
@@ -97,19 +113,37 @@ def build_font(path, name, size, chars):
     for char in sorted(set(chars)):
         width, height, dx, dy, advance, levels = glyph_picture(font, char)
         if height:
-            ink_top, ink_bottom = min(ink_top, dy), max(ink_bottom, dy + height)
+            ink_top, ink_bottom = min(ink_top, dy), max(
+                ink_bottom, dy + height
+            )
         if advance > MAX_ADVANCE:
-            raise ValueError(f"{name}: '{char}' is {advance} points wide, more than {MAX_ADVANCE}")
-        rows.append(f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, {advance}, {len(data)}}},")
+            raise ValueError(
+                f"{name}: '{char}' is {advance} points wide, "
+                f"more than {MAX_ADVANCE}"
+            )
+        rows.append(
+            f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
+            f"{advance}, {len(data)}}},"
+        )
         data.extend(pack_levels(levels))
-    lines = [f"// {name}: {size} px, {len(rows)} characters",
-             f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{", *rows, "};",
-             f"static const uint8_t {name}Bits[] PROGMEM = {{"]
-    lines += ["  " + ", ".join(f"0x{b:02x}" for b in data[i:i + 16]) + ","
-              for i in range(0, len(data), 16)]
-    lines += ["};",
-              f"static const SmoothFont {name} = {{{name}Glyphs, {len(rows)}, {name}Bits, "
-              f"{ascent + descent}, {ink_top}, {ink_bottom}}};", ""]
+    lines = [
+        f"// {name}: {size} px, {len(rows)} characters",
+        f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
+        *rows,
+        "};",
+        f"static const uint8_t {name}Bits[] PROGMEM = {{",
+    ]
+    lines += [
+        "  " + ", ".join(f"0x{b:02x}" for b in data[i : i + 16]) + ","
+        for i in range(0, len(data), 16)
+    ]
+    lines += [
+        "};",
+        f"static const SmoothFont {name} = "
+        f"{{{name}Glyphs, {len(rows)}, {name}Bits, "
+        f"{ascent + descent}, {ink_top}, {ink_bottom}}};",
+        "",
+    ]
     return "\n".join(lines), len(data) + 10 * len(rows)
 
 
@@ -166,8 +200,14 @@ def main():
         parts.append(text)
         total += size_bytes
         logger.info("{}: {} px, about {} bytes", name, size, size_bytes)
-    Path(args.output).write_text("\n".join(parts), encoding="utf-8", newline="\n")
-    logger.info("Wrote {} (about {} KB of firmware)", args.output, round(total / 1024, 1))
+    Path(args.output).write_text(
+        "\n".join(parts), encoding="utf-8", newline="\n"
+    )
+    logger.info(
+        "Wrote {} (about {} KB of firmware)",
+        args.output,
+        round(total / 1024, 1),
+    )
 
 
 if __name__ == "__main__":

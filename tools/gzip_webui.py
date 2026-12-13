@@ -25,6 +25,7 @@ Another zlib build (zlib-ng, say) can compress to other bytes, so CI runs
 `python tools/gzip_webui.py --check`, which compares what each header
 decompresses to with its source instead.
 """
+
 import gzip
 import hashlib
 import pathlib
@@ -35,12 +36,20 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 # source, generated header, array name, what the array is
 FILES = [
-    ("webui.html", "webui.h", "WEBUI_HTML_GZ",
-     "Gzip-compressed single-page config UI, served from PROGMEM with\n"
-     "// `Content-Encoding: gzip` by handleRoot in WebPortal.cpp."),
-    ("loader/loader.html", "loader/loader_page.h", "LOADER_HTML_GZ",
-     "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
-     "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp."),
+    (
+        "webui.html",
+        "webui.h",
+        "WEBUI_HTML_GZ",
+        "Gzip-compressed single-page config UI, served from PROGMEM with\n"
+        "// `Content-Encoding: gzip` by handleRoot in WebPortal.cpp.",
+    ),
+    (
+        "loader/loader.html",
+        "loader/loader_page.h",
+        "LOADER_HTML_GZ",
+        "Gzip-compressed upload page of the loader, served from PROGMEM with\n"
+        "// `Content-Encoding: gzip` by src/loader/LoaderMain.cpp.",
+    ),
 ]
 
 # A line that pulls in a shared file, for example "//@include web/sha256.js".
@@ -69,14 +78,17 @@ def read_lf(path: pathlib.Path) -> bytes:
 
 def source(src: str) -> bytes:
     """The page as it is served: its file with every include line filled in."""
+
     def include(match):
         # The file's last line end is dropped: the include line keeps its own.
         return read_lf(ROOT / "src" / match.group(1).decode()).rstrip(b"\n")
+
     return INCLUDE.sub(include, read_lf(ROOT / "src" / src))
 
 
 def etag(raw: bytes) -> str:
-    """ETag value (with its quotes) for a page source: 16 hex digits of SHA-256."""
+    """ETag value (with its quotes) for a page source: 16 hex digits of
+    SHA-256."""
     return '"' + hashlib.sha256(raw).hexdigest()[:16] + '"'
 
 
@@ -109,14 +121,18 @@ def main() -> None:
         blob = gzip.compress(raw, compresslevel=9, mtime=0)
         lines = [HEADER.format(src=src, what=what, name=name)]
         for i in range(0, len(blob), 16):
-            chunk = blob[i:i + 16]
+            chunk = blob[i : i + 16]
             lines.append("  " + ", ".join(f"0x{b:02x}" for b in chunk) + ",\n")
         lines.append("};\n")
         lines.append(f"static const size_t {name}_LEN = sizeof({name});\n")
         lines.append(etag_line(name, raw))
-        (ROOT / "src" / out).write_text("".join(lines), encoding="utf-8", newline="\n")
-        print(f"{src}: {len(raw)} B -> gzip {len(blob)} B "
-              f"({100 * len(blob) / len(raw):.1f}%) -> {out}")
+        (ROOT / "src" / out).write_text(
+            "".join(lines), encoding="utf-8", newline="\n"
+        )
+        print(
+            f"{src}: {len(raw)} B -> gzip {len(blob)} B "
+            f"({100 * len(blob) / len(raw):.1f}%) -> {out}"
+        )
 
 
 if __name__ == "__main__":

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Check crypto selection compatibility before downgrading RC9 to RC7/RC8."""
+
 import argparse
 import json
 import sys
+
+from loguru import logger
 
 DEFAULT = 7
 CATALOG_MASK = (1 << 24) - 1
@@ -10,8 +13,11 @@ MAX_INPUT = 32768
 
 
 def compatibility(config):
-    """Return only non-sensitive compatibility metadata and an advisory mask."""
-    if not isinstance(config, dict) or not isinstance(config.get("clock"), dict):
+    """Return only non-sensitive compatibility metadata and an advisory mask.
+    """
+    if not isinstance(config, dict) or not isinstance(
+        config.get("clock"), dict
+    ):
         raise ValueError("missing clock object")
     rates = config["clock"].get("miniCurrency")
     if not isinstance(rates, dict):
@@ -22,8 +28,11 @@ def compatibility(config):
     if type(fiat) is not int or not 1 <= fiat <= 7:
         raise ValueError("invalid fiat selection")
     mask = rates.get("crypto", DEFAULT)
-    if (type(mask) is not int or not 1 <= mask <= CATALOG_MASK
-            or mask.bit_count() > 3):
+    if (
+        type(mask) is not int
+        or not 1 <= mask <= CATALOG_MASK
+        or mask.bit_count() > 3
+    ):
         raise ValueError("invalid crypto selection")
     compatible = mask <= DEFAULT
     return {
@@ -47,7 +56,7 @@ def main():
         print(json.dumps(result, indent=2))
         return 0 if result["compatible"] else 2
     except (ValueError, TypeError, OSError):
-        print("FAIL: invalid settings document", file=sys.stderr)
+        logger.error("FAIL: invalid settings document")
         return 1
 
 

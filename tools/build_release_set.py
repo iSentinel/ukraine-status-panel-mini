@@ -30,6 +30,7 @@ Examples:
     python tools/build_release_set.py --skip-build --out dist
     python tools/build_release_set.py --sdc2
 """
+
 import argparse
 import hashlib
 import json
@@ -64,7 +65,7 @@ SDC2_IMAGES = {
 # Builds that are no longer made -> the build that replaces them. Panels
 # running them are offered the replacing file in latest.json.
 FORMER_BUILDS = {
-    "esp8266-full": "esp8266",   # 0.4.2 full build: now the Shelly build
+    "esp8266-full": "esp8266",  # 0.4.2 full build: now the Shelly build
 }
 # Our loader: built and checked like the images, but kept out of latest.json.
 LOADER_ENV = "usp_mini_loader"
@@ -75,7 +76,8 @@ LOADER_LIMIT = 464 * 1024
 LOADER_NAME = "smalltv-mod-loader-v3.17.0.bin"
 # SHA-256 of the loader file from the official smalltv-mod v3.17.0 release.
 LOADER_SHA256 = (
-    "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923")
+    "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923"
+)
 
 
 def parse_args():
@@ -85,16 +87,30 @@ def parse_args():
         argparse.Namespace: the options chosen by the user.
     """
     parser = argparse.ArgumentParser(
-        description="Build, check and collect all USP Mini release images.")
-    parser.add_argument("--out", type=Path, default=ROOT / "dist",
-                        help="folder for the release files (default: dist)")
-    parser.add_argument("--loader", type=Path,
-                        help="smalltv-mod loader file to add as a spare, "
-                             "after its SHA-256 check")
-    parser.add_argument("--skip-build", action="store_true",
-                        help="use the images already in .pio/build")
-    parser.add_argument("--sdc2", action="store_true",
-                        help="also build and collect the SDC2 (ESP32-C2) images")
+        description="Build, check and collect all USP Mini release images."
+    )
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "dist",
+        help="folder for the release files (default: dist)",
+    )
+    parser.add_argument(
+        "--loader",
+        type=Path,
+        help="smalltv-mod loader file to add as a spare, "
+        "after its SHA-256 check",
+    )
+    parser.add_argument(
+        "--skip-build",
+        action="store_true",
+        help="use the images already in .pio/build",
+    )
+    parser.add_argument(
+        "--sdc2",
+        action="store_true",
+        help="also build and collect the SDC2 (ESP32-C2) images",
+    )
     return parser.parse_args()
 
 
@@ -141,8 +157,12 @@ def collect_image(env, name, out, check=verify):
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
     shutil.copyfile(image, target)
-    logger.info("{}: {} bytes, check {}", target.name, report["bytes"],
-                report["status"])
+    logger.info(
+        "{}: {} bytes, check {}",
+        target.name,
+        report["bytes"],
+        report["status"],
+    )
     return target
 
 
@@ -155,10 +175,13 @@ def collect_loader(version, out):
     target = collect_image(LOADER_ENV, f"usp-mini-loader-{version}.bin", out)
     size = target.stat().st_size
     if size > LOADER_LIMIT:
-        sys.exit(f"{target.name} is {size} bytes, more than the limit of "
-                 f"{LOADER_LIMIT}: the factory update page may refuse it")
-    logger.info("{}: {} bytes, within the limit of {}", target.name, size,
-                LOADER_LIMIT)
+        sys.exit(
+            f"{target.name} is {size} bytes, more than the limit of "
+            f"{LOADER_LIMIT}: the factory update page may refuse it"
+        )
+    logger.info(
+        "{}: {} bytes, within the limit of {}", target.name, size, LOADER_LIMIT
+    )
     return target
 
 
@@ -192,9 +215,14 @@ def write_latest(version, images, out):
         images: build name ("variant") -> copied image file.
         out: the release folder.
     """
-    files = {variant: {"name": path.name, "size": path.stat().st_size,
-                       "sha256": sha256_of(path)}
-             for variant, path in images.items()}
+    files = {
+        variant: {
+            "name": path.name,
+            "size": path.stat().st_size,
+            "sha256": sha256_of(path),
+        }
+        for variant, path in images.items()
+    }
     for former, current in FORMER_BUILDS.items():
         files[former] = files[current]
     text = json.dumps({"version": version, "files": files}, indent=2)
@@ -219,7 +247,8 @@ def collect_set(envs, version, args, check):
         if not args.skip_build:
             build(env)
         images[variant] = collect_image(
-            env, f"usp-mini-{version}{suffix}.bin", args.out, check)
+            env, f"usp-mini-{version}{suffix}.bin", args.out, check
+        )
     return images
 
 
@@ -238,8 +267,10 @@ def main():
     if args.loader:
         files.append(collect_spare_loader(args.loader, args.out))
     else:
-        logger.warning("No --loader given: the spare smalltv-mod loader "
-                       "is not in the set")
+        logger.warning(
+            "No --loader given: the spare smalltv-mod loader "
+            "is not in the set"
+        )
     write_sums(files, args.out)
     write_latest(version, images, args.out)
     logger.success("Release set {} is in {}", version, args.out)

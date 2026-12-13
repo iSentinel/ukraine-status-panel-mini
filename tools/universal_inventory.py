@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Development inventory only; never creates a production update manifest."""
+
 import argparse
 import hashlib
 import json
 import re
 from pathlib import Path
+
+from loguru import logger
 
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
@@ -26,8 +29,11 @@ def matrix():
         for mode, suffix in MODES:
             variant = board + ("" if mode == "shelly" else "-" + mode)
             result[variant] = {
-                "board": board, "mode": mode, "environment": base + suffix,
-                "slot_bytes": slot, "status": "NOT_BUILT",
+                "board": board,
+                "mode": mode,
+                "environment": base + suffix,
+                "slot_bytes": slot,
+                "status": "NOT_BUILT",
                 "install_authorized": False,
             }
     return result
@@ -49,16 +55,27 @@ def read_artifact(folder, expected_source, variant, row):
         identity = None
     else:
         report = verify(raw, row["board"], variant=variant)
-        fields = ("sha256", "bytes", "slot_bytes", "identity", "board_identity_verified")
+        fields = (
+            "sha256",
+            "bytes",
+            "slot_bytes",
+            "identity",
+            "board_identity_verified",
+        )
         status = "OFFLINE_PASS"
         identity = report["identity"]
     receipt = json.loads((folder / "VERIFY.json").read_text())
     if any(receipt.get(k) != report[k] for k in fields):
         raise ValueError("verification receipt mismatch")
-    return {**row, "status": status, "source": expected_source,
-            "bytes": len(raw), "free_bytes": row["slot_bytes"] - len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest(),
-            "identity": identity}
+    return {
+        **row,
+        "status": status,
+        "source": expected_source,
+        "bytes": len(raw),
+        "free_bytes": row["slot_bytes"] - len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "identity": identity,
+    }
 
 
 def inventory(source, artifacts):
@@ -72,30 +89,45 @@ def inventory(source, artifacts):
             raise ValueError("unknown or duplicate variant: " + variant)
         seen.add(variant)
         rows[variant] = read_artifact(folder, source, variant, rows[variant])
-    return {"schema": 1, "purpose": "development-qualification",
-            "source": source, "release_ready": False,
-            "install_authorized": False, "variants": rows}
+    return {
+        "schema": 1,
+        "purpose": "development-qualification",
+        "source": source,
+        "release_ready": False,
+        "install_authorized": False,
+        "variants": rows,
+    }
 
 
 def main():
     """Write a development report; refuse production manifest names."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
-    parser.add_argument("--artifact", nargs=2, action="append", default=[],
-                        metavar=("VARIANT", "DIRECTORY"))
+    parser.add_argument(
+        "--artifact",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("VARIANT", "DIRECTORY"),
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     try:
         if args.out.name != "universal-qualification.json":
             raise ValueError("output must be universal-qualification.json")
-        report = inventory(args.source, [(v, Path(p)) for v, p in args.artifact])
+        report = inventory(
+            args.source, [(v, Path(p)) for v, p in args.artifact]
+        )
         # Never overwrite an existing report silently.
         with args.out.open("x", encoding="utf-8") as out:
             json.dump(report, out, indent=2)
             out.write("\n")
     except (OSError, ValueError, KeyError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
-    print(f"PASS: inventory of {len(report['variants'])} variants, development only")
+    logger.success(
+        "PASS: inventory of {} variants, development only",
+        len(report["variants"]),
+    )
 
 
 if __name__ == "__main__":

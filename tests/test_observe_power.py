@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from observe_power_rc7 import snapshot, summarize
+from observe_power import snapshot, summarize
 from test_power_admission_review import status
 
 

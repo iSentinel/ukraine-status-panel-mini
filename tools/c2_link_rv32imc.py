@@ -12,6 +12,7 @@ start with "Illegal instruction".
 It must be a "pre:" script: PlatformIO copies the settings for every library
 before any "post:" script runs, so a flag added later would miss them.
 """
+
 Import("env")  # noqa: F821  (SCons provides Import and env)
 
 # The instruction set of the ESP32-C2: integer, multiply, compressed.
