@@ -576,3 +576,26 @@ No deployment, live service changes or release publication. RC10 stays
 on the running cube. Next check the remaining four board families,
 physical display and source recovery, plus an isolated SvitloBot response
 test. Keep the scheduled RC10 soak separate from dev11 evidence.
+
+## ESP8266 Shelly activation — 2026-12-13, Europe/Kyiv
+
+Owner requested only the existing dev11 Shelly application. No other
+builds ran. RC10 observation stopped for the update after five samples
+over 1200 s without gaps. The RC10 day is incomplete. Kept its log and
+the partial report separately.
+
+One Web OTA from RC10 to 0.6.0-dev11, source 82b55a9, 858128 bytes,
+SHA-256 763f349bb176c123475f06ab57ea39b1d1f82ae4028c9dac02f11bc641d255b5.
+HTTP 200 OK in 16.86 s. Verified the new version, ESP8266 Shelly target,
+connected Wi-Fi, synced clock, display initialization and safe mode off.
+Full settings export unchanged. The 57270-byte compressed Web UI matches
+the image exactly. Retained screen mask 123, original layout 0 and disabled
+SvitloBot. The new optional views have not been exercised on hardware.
+
+At uptime 165 s all five HTTP statuses were 200 with a reported schedule.
+Shelly was unreachable. This is not a voltage measurement. A separate
+read-only dev11 soak started 17:33:33 EET, unit usp-mini-dev11-soak107,
+under plan-fact-build/lab107-dev11/soak. Use the matching observer/tools
+copy for offline review. First sample low heap 7984 B, primary stack
+640 B. Monitor stack headroom and verify actual meter recovery separately.
+No other firmware activation or release publication.
