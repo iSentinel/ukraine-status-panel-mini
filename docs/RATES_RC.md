@@ -1,7 +1,9 @@
-# USP Mini 0.6.0-rc1 · Universal rates
+# USP Mini 0.6.0-rc2 · Universal rates
 
 Candidate based on USP Mini v0.5.4 (c7340aa0) and the Stage 2 board port (3be0460).
 This is a development build for hardware qualification. No panel was updated during packaging.
+
+Read RC2.md for compatibility and rollback restrictions. This kit does not authorize installation.
 
 ## Screens
 
@@ -52,6 +54,8 @@ Touch controls are outside this candidate.
 
 ## Reproduce the checks
 
+For a new build use a new revision and review the new digests. Rebuilding frozen RC binaries with different timestamps changes their hashes.
+
 Use PlatformIO 6.2.0 with the pinned platforms in platformio.ini. Keep separate
 build directories for ESP8266, ESP32-C2 and classic ESP32. Give each ESP32 family
 its own PLATFORMIO_CORE_DIR because the custom SDK settings rebuild cached libraries.
@@ -65,6 +69,6 @@ its own PLATFORMIO_CORE_DIR because the custom SDK settings rebuild cached libra
 4. Collect the outputs under images/NAME/ preserving firmware.bin, firmware.elf and
    the ESP32 bootloader.bin, partitions.bin and firmware.factory.bin. Keep all files
    from one source revision. Compare the source and embedded version labels.
-5. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc1.zip on Linux
+5. Run python3 tools/package_universal_rc.py images usp-mini-0.6.0-rc2.zip on Linux
    with readelf installed. The command exits nonzero on a missing or mismatched file.
    SHA256SUMS is inside the resulting ZIP.

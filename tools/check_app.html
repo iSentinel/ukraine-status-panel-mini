@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>USP Mini · 0.6.0-rc1</title>
+<title>USP Mini · __VERSION__</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101823;color:#f5f8ff;font:16px/1.5 system-ui,sans-serif}
@@ -21,11 +21,11 @@ output{display:block;border-radius:12px;background:#223550;padding:14px;margin-t
 output[data-kind=pass]{color:#99f5cd;background:#143b37}
 output[data-kind=fail]{color:#ffcdc6;background:#4b262d}
 code{display:block;overflow-wrap:anywhere;font-size:14px;color:#a1cef7}
-footer{font-size:14px;margin:20px 0}#warning{color:#f7cd87}#path{margin:10px 0 21px}
+footer{font-size:14px;margin:20px 0}#warning{color:#f7cd87}#path{margin:10px 0 6px}#target{margin:6px 0 10px;color:#adbed6}
 :focus-visible{outline:3px solid #a1cef7}
 </style>
 <main>
-<header><strong>USP MINI <small>0.6.0-rc1</small></strong><select id="lang" aria-label="Language"><option value="0">RU</option><option value="1">UA</option><option value="2">EN</option></select></header>
+<header><strong>USP MINI <small>__VERSION__</small></strong><select id="lang" aria-label="Language"><option value="0">RU</option><option value="1">UA</option><option value="2">EN</option></select></header>
 <h1 id="title"></h1><p id="intro"></p>
 <section>
 <label><span id="model"></span><select id="board">
@@ -35,7 +35,7 @@ footer{font-size:14px;margin:20px 0}#warning{color:#f7cd87}#path{margin:10px 0 2
 </select></label>
 <label><span id="type"></span><select id="feature">
 <option id="base" value="-noshelly"></option><option id="plus" value=""></option><option id="lite" value="-nopower"></option></select></label>
-<code id="path"></code><p id="warning"></p>
+<code id="path"></code><small id="size"></small><code id="target"></code><p id="warning"></p>
 <label><span id="bin"></span><input id="file" type="file" accept=".bin"></label>
 <output aria-live="polite" id="result"></output><code id="hash"></code></section>
 <footer id="note"></footer></main>
@@ -67,12 +67,14 @@ async function refresh(){
  const board=by("board").value, target=board+by("feature").value;
  const expected=images.find(x=>x.variant===target);
  by("path").textContent=expected?expected.path:"";
+ by("size").textContent=expected?tr("Размер","Розмір","Size")+" · "+expected.size.toLocaleString(document.documentElement.lang)+" B   /   "+tr("Запас раздела","Запас розділу","Slot margin")+" · "+expected.free_bytes.toLocaleString(document.documentElement.lang)+" B":"";
+ by("target").textContent=expected?expected.image_target:"";
  by("hash").textContent="";
  by("warning").textContent=["c2","pro","nmtv"].includes(board)?tr("Экспериментальная плата. Web OTA отключён.","Експериментальна плата. Web OTA вимкнено.","Experimental board. Web OTA is disabled."):"";
  const file=by("file").files[0];
  if(!expected)return report("",tr(...words.pick));
  if(!file)return report("",tr("Выберите файл из папки app.","Виберіть файл із теки app.","Select a file from app."));
- if(!images.some(x=>x.size===file.size))return report("fail",tr("Размер не соответствует приложениям RC1.","Розмір не відповідає застосункам RC1.","Size does not match any RC1 app."));
+ if(!images.some(x=>x.size===file.size))return report("fail",tr("Размер не соответствует приложениям __VERSION__.","Розмір не відповідає застосункам __VERSION__.","Size does not match any __VERSION__ app."));
  report("",tr("Проверка…","Перевірка…","Checking…"));
  try{
   const bytes=await file.arrayBuffer();
@@ -82,6 +84,7 @@ async function refresh(){
   by("hash").textContent="SHA-256 · "+hex;
   const match=images.find(x=>x.sha256===hex);
   if(!match)return report("fail",tr("Хеш не совпадает. Файл неизвестен.","Хеш не збігається. Файл невідомий.","Unknown file. Hash mismatch."));
+  if(match.board!==expected.board)return report("fail",tr("Файл для другой платы","Файл для іншої плати","Wrong board")+" · "+match.board);
   if(match!==expected)return report("fail",tr("Другой вариант","Інший варіант","Different variant")+" · "+match.variant);
   report("pass",tr("Файл совпадает","Файл збігається","File matches")+" · "+match.variant);
  }catch(e){

@@ -19,10 +19,10 @@ def reject(func, *args):
     raise AssertionError(f"{func.__name__} unexpectedly allowed a mismatch")
 
 
-def check_app(raw, variant):
+def check_app(raw, variant, version):
     """Use the same preflight code as the uploader."""
     app = identify(raw)
-    if app.version != "0.6.0-rc1" or app.variant != variant:
+    if app.version != version or app.variant != variant:
         raise AssertionError("wrong image in ZIP")
     for target, board in VARIANTS.items():
         if variant == target:
@@ -40,7 +40,9 @@ def check_app(raw, variant):
 
 def check_archive(archive):
     """Require the exact frozen RC1 matrix and reject every other image role."""
-    rows = json.loads(archive.read("matrix.json"))["images"]
+    manifest = json.loads(archive.read("matrix.json"))
+    version = manifest["version"]
+    rows = manifest["images"]
     if len(rows) != 15 or {r["variant"] for r in rows} != set(VARIANTS):
         raise AssertionError("incomplete matrix")
     sums = dict(line.split()[::-1] for line in archive.read("SHA256SUMS").decode().splitlines())
@@ -56,7 +58,7 @@ def check_archive(archive):
     for row in rows:
         if row["board"] != VARIANTS[row["variant"]] or sums[row["path"]] != row["sha256"]:
             raise AssertionError("invalid matrix metadata")
-        check_app(archive.read(row["path"]), row["variant"])
+        check_app(archive.read(row["path"]), row["variant"], version)
     print("PASS: 15 apps, 210 wrong variant pairs, 225 panel checks, 45 corruptions")
     print("PASS: 28 checksums, 12 factory and one loader refused")
 

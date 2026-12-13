@@ -1,7 +1,7 @@
-# USP Mini 0.6.0-rc1 · Host verification
+# USP Mini 0.6.0-rc2 · Host verification
 
-The 28 binary payloads in this kit are byte-identical to the original RC1.
-No new firmware was flashed. The panel's own upload page is unchanged.
+This candidate contains 15 applications, 12 factory images and an Ultra loader.
+Read RC2.md for the on-device checks, limitations and supported rollback paths.
 
 ## Check an extracted application offline
 
@@ -10,12 +10,12 @@ then select a file under app/. The page checks the local file using Web Crypto
 and never contacts a server. If the browser blocks local Web Crypto, use Python
 3.8+ from the extracted kit root. Example for the SDC2 without Shelly
 
-    python3 tools/check_app.py --board sdc2 --variant sdc2-noshelly app/sdc2/usp-mini-0.6.0-rc1-sdc2-noshelly.bin
+    python3 tools/check_app.py --board sdc2 --variant sdc2-noshelly app/sdc2/usp-mini-0.6.0-rc2-sdc2-noshelly.bin
 
 Use esp8266 for Ultra, sdc2 for JUZIPi SD PRO, c2 for CH340C, pro for SmallTV Pro
 or nmtv for NM-TV-154. The full Shelly variant is the board ID alone. The other
 variants append -noshelly or -nopower. Omitting --variant checks only the board.
-The offline browser page covers RC1. The Python reference also includes six
+The offline browser page covers RC2. The Python reference also includes RC1 and six
 0.5.4 applications. A renamed file retains its original identity.
 
 ## Scope of the check
@@ -40,5 +40,4 @@ Check physical board, display, backup, partition layout and recovery path first.
 Test Ultra and SDC2 separately. Keep C2 CH340C, Pro and NM-TV-154 serial-only.
 Record boot status, Wi-Fi, time, settings migration, rate selection, a real ticker
 update, heap and TLS behavior, offline expiry and 24-hour stability per board.
-The next firmware revision needs embedded board and layout metadata checked by
-the device before accepting an upload. A host check cannot protect direct Web OTA.
+See RC2.md for hardware qualification and the optional read-only observer.

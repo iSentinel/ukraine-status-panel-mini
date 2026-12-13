@@ -8,6 +8,13 @@
 #include "DigestAuth.h"
 #include "UploadLatch.h"
 #include "UpdateBuffer.h"
+#include "ImageTarget.h"
+#include "ImageRollback.h"
+#if defined(ARDUINO_ARCH_ESP8266)
+#include "ImageCheck.h"
+#else
+#include <esp_ota_ops.h>
+#endif
 #include <MD5Builder.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <mbedtls/sha256.h>         // mbedTLS's hash, already linked for TLS
@@ -393,6 +400,7 @@ static void handleStatus() {
   smalltv::statusout::member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   smalltv::statusout::member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
+  smalltv::statusout::member(out, PSTR(",\"imageTarget\":"), targetid::record);
   smalltv::statusout::member(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
   // Power schedule. A build without it (USP_MINI_POWER 0) sends none of
   // these fields, and the web page then hides the Power settings.
@@ -699,6 +707,94 @@ static UploadLatch g_updateLatch;
 // answered 400 instead of "OK" and a reboot.
 static bool g_updateHadFile = false;
 
+static targetid::Reader g_target;
+static DigestSha256 g_uploadSha;
+static bool g_started = false, g_complete = false, g_rejected = false;
+static size_t g_room = 0, g_received = 0;
+#if defined(ARDUINO_ARCH_ESP8266)
+static imagecheck::Checker g_image;
+#else
+static targetid::EspFrame g_frame;
+#endif
+
+static void cancelUpload() {
+  if (g_started && Update.isRunning()) {
+#if defined(ARDUINO_ARCH_ESP8266)
+    // Leave at least one byte unwritten so end(false) must cancel.
+    Update.end(false);
+#else
+    Update.abort();
+#endif
+  }
+  g_started = g_complete = false;
+  g_rejected = true;
+}
+
+static bool beginImage() {
+  g_received = 0;
+  g_target.reset();
+#if defined(ARDUINO_ARCH_ESP8266)
+  const size_t freeSpace = ESP.getFreeSketchSpace();
+  if (freeSpace <= 8192 || ESP.getFlashChipRealSize() != 4194304) return false;
+  size_t limit = (freeSpace - 4096) & ~size_t(4095);
+  g_room = limit > 1044464 ? 1044464 : limit - 1;
+  g_image.begin(g_room);
+  if (!Update.begin(limit)) return false;
+#else
+  const auto* run = esp_ota_get_running_partition();
+  const auto* next = esp_ota_get_next_update_partition(nullptr);
+#if defined(USP_BOARD_PRO)
+  constexpr size_t slot = 0x220000;
+#else
+  constexpr size_t slot = 0x180000;
+#endif
+  if (!run || !next || run->size != slot || next->size != slot ||
+      !((run->address == 0x10000 && next->address == 0x10000 + slot) ||
+        (next->address == 0x10000 && run->address == 0x10000 + slot))) return false;
+  g_room = slot - 8192;
+  g_frame.reset();
+  if (!Update.begin(UPDATE_SIZE_UNKNOWN)) return false;
+#endif
+  g_uploadSha.begin();
+  return true;
+}
+
+static bool writeImage(uint8_t* data, size_t len) {
+  if (!g_started || g_complete || len > g_room - g_received) return false;
+  if (!len) return true;
+#if defined(ARDUINO_ARCH_ESP8266)
+  if (g_image.feed(data, len) != imagecheck::Fault::None) return false;
+  for (size_t i = 0; i < len; ++i)
+    if (g_received + i >= 4096) g_target.scan(data[i]);
+#else
+#if defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2)
+  constexpr uint8_t chip = 12;
+#else
+  constexpr uint8_t chip = 0;
+#endif
+  for (size_t i = 0; i < len; ++i)
+    if (!g_frame.feed(data[i], chip, g_target)) return false;
+#endif
+  g_uploadSha.add(data, len);
+  g_received += len;
+  return Update.write(data, len) == len;
+}
+
+static bool finishImage() {
+  if (!g_started || !g_complete || g_rejected || !g_received) return false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  if (g_image.finish() != imagecheck::Fault::None) return false;
+#else
+  if (!g_frame.complete()) return false;
+#endif
+  uint8_t hash[32] = {};
+  g_uploadSha.finish(hash);
+  if (!g_target.matches() && !targetid::knownRollback(hash)) return false;
+  const bool ok = Update.end(true);
+  g_started = false;
+  return ok && !Update.hasError();
+}
+
 static void handleUpdateDone() {
   // Taken before the login check, so that a refused request does not leave the
   // flag set for the next one.
@@ -721,10 +817,15 @@ static void handleUpdateDone() {
     server.send(500, "text/plain", msg);
     return;
   }
-  bool ok = !Update.hasError();
+  const bool ok = finishImage();
+  if (!ok) cancelUpload();
   server.sendHeader("Connection", "close");
-  server.send(ok ? 200 : 500, "text/plain", ok ? "OK" : platformUpdateError().c_str());
-  if (ok) scheduleReboot(1200);
+  if (!ok) {
+    server.send(422, "text/plain", "Update rejected. Check board, layout, app integrity and version.");
+    return;
+  }
+  server.send(200, "text/plain", "OK");
+  scheduleReboot(1200);
 }
 
 // The upload callback runs while the body streams in, ahead of
@@ -739,11 +840,13 @@ static void handleUpdateUpload() {
   if (!server.uploadInProgress()) return;
   HTTPUpload& up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
+    if (g_updateHadFile) { cancelUpload(); return; }
     g_updateHadFile = true;
+    g_complete = g_rejected = g_updateRefused = false;
     g_updateLatch.start(guardAllowed() && (!S->auth.pass.length() || loginValid(nullptr)));
   }
   if (!g_updateLatch.allows()) {
-    if (up.status != UPLOAD_FILE_START) Update.end();
+    if (up.status == UPLOAD_FILE_ABORTED) g_updateHadFile = false;
     return;
   }
   if (up.status == UPLOAD_FILE_START) {
@@ -760,29 +863,20 @@ static void handleUpdateUpload() {
       g_refusedBlock = blockNow;
       return;
     }
-#if defined(ARDUINO_ARCH_ESP32)
-    // ESP32: the update goes to the other program slot; the library takes
-    // its size and checks the image (chip type, checksum) at the end.
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
-#else
-    uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
-    if (!Update.begin(maxSpace)) Update.printError(Serial);
-#endif
-  }
-  else if (g_updateRefused) {
-    // Refused at the start: nothing was begun, so the chunks, the end and
-    // the abort have nothing to act on.
-  }
-  else if (up.status == UPLOAD_FILE_WRITE) {
-    if (Update.write(up.buf, up.currentSize) != up.currentSize) Update.printError(Serial);
-  } else if (up.status == UPLOAD_FILE_END) {
-    if (!Update.end(true)) Update.printError(Serial);
-  } else if (up.status == UPLOAD_FILE_ABORTED) {
-    Update.end();
+    g_started = beginImage();
+    g_rejected = !g_started;
+  } else if (!g_updateRefused && !g_rejected) {
+    if (up.status == UPLOAD_FILE_WRITE) {
+      if (!writeImage(up.buf, up.currentSize)) cancelUpload();
+    } else if (up.status == UPLOAD_FILE_END) {
+      if (g_complete || up.totalSize != g_received) cancelUpload();
+      else g_complete = true;  // Activate only from the authenticated final handler.
+    }
   }
   // An abort closes the latch (the final handler does not run): nothing stays
   // open for the next request.
   if (up.status == UPLOAD_FILE_ABORTED) {
+    cancelUpload();
     g_updateLatch.abort();
     g_updateHadFile = false;
   }
@@ -794,7 +888,9 @@ static void handleUpdateUpload() {
 // The name matches the diagnostic build so the main loop stays shared.
 static void handleVerifiedOtaVisit(){
   g_updateLatch.abort();
+  g_updateHadFile = false;
   server.handleClient();
+  if (g_started) cancelUpload();  // truncated multipart request without final handler
 }
 
 // ---- captive portal -------------------------------------------------------

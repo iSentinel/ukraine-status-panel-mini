@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 from typing import NamedTuple
 
+from image_target import check_target, expected
 from verify_usp_mini_image import verify as esp8266
 
 CATALOG = Path(__file__).with_name("known_apps.json")
@@ -38,6 +39,8 @@ def identify(data):
     else:
         from verify_esp32_app import verify as esp32
         esp32(data, board, digest)
+    if version not in {"0.5.4", "0.6.0-rc1"}:
+        check_target(data, variant)
     return App(version, variant, board, LAYOUTS[board], digest)
 
 
@@ -63,6 +66,11 @@ def panel_check(app, status, after=False):
         raise ValueError("Web OTA disabled for this board")
     if not isinstance(status.get("version"), str) or not status["version"].strip():
         raise ValueError("missing panel version")
+    if status["version"] == "0.6.0-rc2" or "imageTarget" in status:
+        if status.get("imageTarget") != expected(variant):
+            raise ValueError("panel target and variant disagree")
+        if app.version == "0.6.0-rc1":
+            raise ValueError("unmarked RC1 is not a supported rollback")
     if after and status["version"] != app.version:
         raise ValueError(f"booted {status['version']}, expected {app.version}")
 

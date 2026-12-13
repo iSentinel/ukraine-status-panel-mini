@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 from check_app import CATALOG
+from image_target import check_target
 from verify_esp32_app import verify as verify_esp32
 from verify_usp_mini_image import verify as verify_8266
 
@@ -98,22 +99,25 @@ def add_target(archive, sums, images, board, feature, version):
         free = verify_esp32(app, board)["free_bytes"]
         factory = check_factory(folder, board, app)
         add_bytes(archive, sums, f"factory/{board}/{feature}.factory.bin", factory)
+    tag = "" if version == "0.6.0-rc1" else check_target(app, variant)
     require(free >= 8192, f"low slot margin: {free}")
     name = f"app/{board}/usp-mini-{version}-{board}-{feature}.bin"
     add_bytes(archive, sums, name, app)
     print(f"PASS {variant:20} {len(app):8} B  free {free:7} B")
     return dict(variant=variant, board=board, path=name, size=len(app),
-                free_bytes=free, sha256=sums[name])
+                free_bytes=free, sha256=sums[name], image_target=tag)
 
 
-def add_checks(archive, rows):
+def add_checks(archive, rows, version):
     """Ship offline verification alongside the original applications."""
     page = (ROOT / "tools/check_app.html").read_text(encoding="utf-8")
     require(page.count("__APPS__") == 1, "invalid check page template")
+    page = page.replace("__VERSION__", version)
     archive.writestr("CHECK.html", page.replace("__APPS__", json.dumps(rows)))
-    for name in ("check_app.py", "known_apps.json", "verify_esp32_app.py",
-                 "verify_sdc2_image.py", "verify_usp_mini_image.py", "ota_upload.py"):
+    for name in ("check_app.py", "known_apps.json", "image_target.py", "verify_esp32_app.py",
+                 "verify_sdc2_image.py", "verify_usp_mini_image.py", "ota_upload.py", "soak_rc.py"):
         archive.write(ROOT / "tools" / name, "tools/" + name)
+    archive.write(ROOT / "docs/RC2.md", "RC2.md")
     archive.write(ROOT / "docs/HOST_VERIFICATION.md", "CHECK.md")
 
 
@@ -128,13 +132,17 @@ def package(images, target, version):
             require(len({r["sha256"] for r in rows}) == len(rows), "duplicate apps")
             loader = (images / "usp_mini_loader" / "firmware.bin").read_bytes()
             verify_8266(loader, None)
+            require(b"USP-mini loader " + version.split("-")[0].encode() + b"\0" in loader,
+                    "wrong loader identity")
             require(len(loader) <= 464 * 1024, "oversized loader")
             add_bytes(archive, sums, f"loader/usp-mini-loader-{version}.bin", loader)
             manifest = dict(version=version, hardware_verified=False, images=rows)
             archive.writestr("matrix.json", json.dumps(manifest, indent=2) + "\n")
             archive.writestr("SHA256SUMS", "".join(f"{v}  {k}\n" for k, v in sums.items()))
-            if version == "0.6.0-rc1":
-                add_checks(archive, rows)
+            catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+            require(all(catalog.get(row["sha256"]) == [version, row["variant"]]
+                        for row in rows), "unreviewed app in candidate catalog")
+            add_checks(archive, rows, version)
             archive.write(ROOT / "docs" / "RATES_RC.md", "README.md")
         with zipfile.ZipFile(output) as archive:
             require(archive.testzip() is None, "archive CRC failed")

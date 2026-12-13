@@ -1,4 +1,16 @@
-Current integration: [Universal rates 0.6.0-rc1](RATES_RC.md) on v0.5.4.
+Current integration: [Universal rates 0.6.0-rc2](RATES_RC.md) on v0.5.4.
+
+## RC2 compatibility · 2026-12-13
+
+- Added v1 application target records, status reporting and an on-device commit
+  check with six board-specific 0.5.4 rollback digests. See [RC2](RC2.md).
+- Run python3 tests/qualify_portal.py --images RC2_IMAGES --rc1 RC1_IMAGES
+  on a Linux host with libcrypto.so.3. This compiles the real callbacks and
+  mocks HTTP, Flash and SDK results. No hardware is touched.
+- Run python3 tests/qualify_rc1.py ARCHIVE for either RC archive.
+- Pending hardware tests on every target. Keep the experimental boards serial-only
+  and latest.json unchanged until qualification. Check physical layout and
+  restoration, then test the rates screens and record the 24-hour observations.
 
 ## RC1 qualification progress · 2026-12-13
 

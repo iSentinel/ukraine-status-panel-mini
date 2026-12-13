@@ -61,6 +61,19 @@ class GuardTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     guard.identify(bad)
 
+    def test_panel_record(self):
+        app = guard.identify(IMAGE.read_bytes())
+        status = dict(STATUS, version="0.6.0-rc2")
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        status["imageTarget"] = "@USP1:app:sdc2:dual180:S!"
+        with self.assertRaises(ValueError):
+            guard.panel_check(app, status)
+        status["imageTarget"] = "@USP1:app:esp8266:4m1m:S!"
+        guard.panel_check(app, status)
+        with self.assertRaises(ValueError):
+            guard.panel_check(app._replace(version="0.6.0-rc1"), status)
+
     def test_bad_status(self):
         app = guard.identify(IMAGE.read_bytes())
         for state in [None, {}, dict(STATUS, fw="other"), dict(STATUS, version=""),
