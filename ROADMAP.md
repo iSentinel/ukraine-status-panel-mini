@@ -199,3 +199,12 @@ RC7 regenerates both embedded pages and checks their decompressed bytes
 and ETags before PlatformIO builds and during host regression. Existing
 RC7 queued work at 735a707 was cancelled before compilation. Requalify
 the corrected source on ESP8266 and C2 first, then complete the matrix.
+
+## RC7 qualification tools, 2026-12-13
+
+Pinned firmware source 258a760 remains unchanged during the build. The
+independent nine-image partial audit passed. The separate admission-review
+branch adds a host-only status receipt classifier for the existing RC7
+schema and exact resource gates. It reports no hardware PASS and rejects
+RC4 receipts. Keep this host tooling separate from the frozen binary
+source; only integrate into a distribution after provenance review.

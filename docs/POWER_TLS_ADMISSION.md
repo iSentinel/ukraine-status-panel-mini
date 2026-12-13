@@ -24,3 +24,29 @@ measurements and target builds are still required.
 RC4 live observations include repeated schedule failures, other successful
 HTTPS requests and a planned hostname restart. Its continuous soak is
 incomplete. Do not infer the exact failure cause from aggregate heap lows.
+
+## Offline receipt review
+
+tools/review_power_admission.py validates a single sanitized RC7 power
+admission receipt against the actual target-specific resource thresholds.
+It accepts a status JSON document on stdin or via --status. It is intentionally
+not a network client and does not change settings or firmware.
+
+Example for the ESP8266 Shelly variant, after a separately qualified update:
+
+    curl --fail --silent --show-error --max-time 8 \
+      http://panel.local/api/status | python3 tools/review_power_admission.py --variant esp8266
+
+The report differentiates initial state, pre-trust resource failure,
+empty anchor list, post-trust resource failure and resource admission.
+It reports exact deficits in total heap and the largest block. It rejects
+wrong identities, unsupported receive budgets, contradictory counters and
+old firmware. ESP32 has no separate BearSSL post-trust phase.
+The tool expects the four-anchor RC7 power trust profile; a changed
+profile requires a revised validator. The output never includes SSID,
+IP, credentials or other private settings.
+
+A single receipt can be stale or repeated. No per-attempt sequence number
+exists in RC7, so the tool explicitly leaves attempt_count null. Admission
+does not establish HTTP, parsing, fresh schedule, uptime or soak success.
+Use separate evidence for these criteria.
