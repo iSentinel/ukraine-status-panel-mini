@@ -699,12 +699,52 @@ static bool validMiniSources(JsonObjectConst clock) {
   return true;
 }
 
+// Settings that come as one object each: second clock, district, Shelly and
+// SvitloBot. The reader takes such an object whole or not at all, so a wrong
+// one is refused here; otherwise it would be left out without a word and the
+// page would still say "saved".
+static bool validMiniObjects(JsonObjectConst clock) {
+  const ClockSettings& stored=S->clock;
+  if(!clock["clock2"].isUnbound()&&!stored.validClock2(clock["clock2"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second clock"})"));
+  if(!clock["miniDistrict"].isUnbound()&&
+     !stored.validDistrict(clock["miniDistrict"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
+  if(!clock["miniShelly"].isUnbound()&&
+     !ClockSettings::validShelly(clock["miniShelly"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));
+  if(!clock["miniSvitlobot"].isUnbound()&&
+     !ClockSettings::validSvitlobot(clock["miniSvitlobot"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid SvitloBot settings"})"));
+  return true;
+}
+
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc) {
   if(!validMiniNames(doc))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
-  return validMiniLooks(clock)&&validMiniSources(clock);
+  return validMiniLooks(clock)&&validMiniSources(clock)&&validMiniObjects(clock);
+}
+
+// Largest settings text the panel takes, in bytes. The page and a full
+// copy of the settings send a few kilobytes (four Wi-Fi networks and all
+// texts at their longest add about 1.5 KB to that), so this leaves room.
+// Reading a much longer text into a JSON document could use up the memory.
+constexpr size_t kMaxSettingsBytes = 8192;
+
+// Reads the JSON text of a settings request into `doc`. Answers 400 when
+// there is no text, 413 when it is longer than kMaxSettingsBytes, or the
+// reading error, and returns false then.
+static bool readSettingsBody(JsonDocument& doc) {
+  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  const String& body = server.arg("plain");
+  if (body.length() > kMaxSettingsBytes) {
+    server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
+    return false;
+  }
+  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
+  return true;
 }
 
 static bool persistWebSettings(const Settings& settings){
@@ -712,14 +752,8 @@ static bool persistWebSettings(const Settings& settings){
 }
 static void handlePostConfig() {
   if (!requireAuth()) return;
-  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return; }
-
   JsonDocument doc;
-  if (DeserializationError err = deserializeJson(doc, server.arg("plain"))) {
-    sendParseError(err);
-    return;
-  }
-  if (!validMiniPlace(doc)) return;
+  if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
 
   bool wifiChanged=false;
 
@@ -839,13 +873,23 @@ static void handleFactory() {
   server.send_P(200,"application/json",PSTR("{\"ok\":true}"));
 }
 
-// Full settings backup: stream the persisted config.json verbatim. It includes
-// the WiFi passwords — same trust domain as typing them into this page.
+// Settings backup as a file. The usual copy has no secrets: no Wi-Fi, hotspot
+// or page password and no SvitloBot key (restored on the same panel, it keeps
+// the stored ones). "?secrets=1" sends the stored config.json as it is, with
+// all of them in plain text; the page asks the owner first. Neither copy may
+// be kept by the browser or a proxy.
 static void handleExport() {
   if (!requireAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
+  if (server.arg("secrets") != "1") {
+    JsonDocument doc;
+    settingsToJson(*S, doc.to<JsonObject>(), /*includeSecrets=*/false);
+    sendJson(doc);
+    return;
+  }
   File f = LittleFS.open("/config.json", "r");
   if (!f) { server.send_P(404, "text/plain", PSTR("no config saved yet")); return; }
-  server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
   server.streamFile(f, "application/json");
   f.close();
 }
@@ -853,13 +897,8 @@ static void handleExport() {
 // Restore a backup: apply everything, persist, reboot (WiFi/hostname may change).
 static void handleImport() {
   if (!requireAuth()) return;
-  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return; }
   JsonDocument doc;
-  if (DeserializationError err = deserializeJson(doc, server.arg("plain"))) {
-    sendParseError(err);
-    return;
-  }
-  if (!validMiniPlace(doc)) return;
+  if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());

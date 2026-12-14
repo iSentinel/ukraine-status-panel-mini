@@ -476,10 +476,11 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    </div>
   </div>
   <div class="card"><h2>Settings backup</h2>
-   <button class="btn sec" onclick="location.href='/api/export'">Export settings</button>
+   <button class="btn sec" onclick="exportCfg(false)">Export settings</button>
+   <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">The export is the stored <code>config.json</code>, including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords and the SvitloBot key are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки та ключа Світлобота в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы и ключа Світлобота в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -1170,19 +1171,32 @@ function checkRates(){
 }
 ['scrCurrency','scrCrypto'].forEach(id=>$(id).addEventListener('change',refreshOrder));
 function rateBits(){return (gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0)}
+// The values of every field of one tab, and putting them back.
+function tabValues(id){
+ return Array.from($(id).querySelectorAll('input,select')).map(function(el){
+  return [el,el.type==='checkbox'?el.checked:el.value]})}
+function tabRestore(values){
+ values.forEach(function(v){if(v[0].type==='checkbox')v[0].checked=v[1];else v[0].value=v[1]})}
+// After the main Save: reads the settings again, so the page shows what the
+// panel really keeps. The Rates tab has a Save button of its own, so what is
+// changed there and not saved yet is put back.
+function rereadConfig(){
+ var rates=tabValues('ratesSettings');
+ return loadConfig().then(function(){tabRestore(rates);coinChoicesChanged();refreshOrder()});
+}
 // Read the latest rotation mask so unrelated pages and unsaved form edits stay intact.
 function saveRatesOnly(){
  var btn=$('saveRates');
  if(!configReady||settingsSaving||btn.disabled||!checkRates())return;
  var bits=rateBits(),rates=currencySettings();
  settingsSaving=true;btn.disabled=true;$('saveSettings').disabled=true;
- return j('/api/config',{cache:'no-store'}).then(function(c){
+ return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
   var screens=((mask&~96)|bits)||1;   // other screens, the fuel one too, stay as saved
   var changes={clock:{miniScreens:screens,miniCurrency:rates}};
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
- }).then(function(r){
+ })).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
  .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady});
@@ -1313,20 +1327,23 @@ try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.messag
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
  settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
- return j('/api/config',{cache:'no-store'}).then(function(c){
+ return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
   changes.clock.miniScreens=((mask&~(27|256|512))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
- }).then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
- .catch(function(e){toast('Save failed: '+e.message,true)})
+ })).then(function(r){
+  if(!configSaved(r)||r.reboot)return;
+  loadStatus();
+  return rereadConfig();
+ }).catch(function(e){toast('Save failed: '+e.message,true)})
  .finally(function(){settingsSaving=false;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady})}
 
 function saveWifi(){
  if(settingsSaving)return;
  if(!configReady){toast("Load settings first");return;}
  var o={wifi:collectWifi()};
- j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
+ quiet(j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast('Save failed: '+e.message,true)});
 }
@@ -1348,11 +1365,17 @@ function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var 
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
 // symbols
+var SCAN_MS=20000;   // the search itself takes a few seconds
 function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
- j('/api/scan').then(function(l){var h='';l.sort(function(a,b){return b.rssi-a.rssi});
+ quiet(fetchWithin('/api/scan',SCAN_MS,function(r){return r.json()})).then(function(l){
+  if(!Array.isArray(l))throw Error('Invalid answer');
+  var h='';l.sort(function(a,b){return b.rssi-a.rssi});
   l.forEach(function(n){h+='<div class="net" onclick="scanPick(this.dataset.s)" data-s="'+
-   esc(n.ssid)+'"><span>'+(n.enc?'🔒 ':'')+esc(n.ssid)+'</span><span class="muted">'+n.rssi+' dBm</span></div>'});
-  $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';})}
+   esc(n.ssid)+'"><span>'+(n.enc?'🔒 ':'')+esc(n.ssid)+'</span><span class="muted">'+esc(n.rssi)+' dBm</span></div>'});
+  $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';
+ }).catch(function(){
+  $('scanList').innerHTML='<div class="muted err">'+esc(T('The search failed. Try again. / Пошук не вдався. Спробуйте ще раз. / Поиск не удался. Попробуйте ещё раз.'))+'</div>';
+ })}
 
 // status
 // The device answers one request at a time and keeps the others waiting in
@@ -1361,6 +1384,13 @@ function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
 // still answering), a lost reply is given up after STATUS_TIMEOUT_MS, and a
 // hidden tab stops asking until it is shown again.
 var STATUS_MS=5000,STATUS_TIMEOUT_MS=8000,statusTimer=0,statusRead=null;
+// While one long request runs (saving, a firmware upload, the Wi-Fi search)
+// the status is not asked for: statusHold() before it, statusRelease() after.
+var statusHeld=0;
+function statusHold(){statusHeld++;clearTimeout(statusTimer);statusTimer=0}
+function statusRelease(){if(statusHeld&&!--statusHeld)statusNext()}
+// Runs one long request (a promise) with the status reads paused.
+function quiet(request){statusHold();return request.finally(statusRelease)}
 var lastStatusAt=null;
 function statusUnavailable(){
  var notice=$('statusNotice');
@@ -1375,6 +1405,7 @@ function statusUnavailable(){
 }
 function loadStatus(){
  clearTimeout(statusTimer);statusTimer=0;
+ if(statusHeld)return Promise.resolve();   // a long request runs; statusRelease() goes on
  if(statusRead)return statusRead;   // one is under way; it schedules the next
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
  statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
@@ -1390,7 +1421,7 @@ function loadStatus(){
   clearTimeout(kill);statusRead=null;statusNext()});
  return statusRead;
 }
-function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden)statusTimer=setTimeout(loadStatus,STATUS_MS)}
+function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden&&!statusHeld)statusTimer=setTimeout(loadStatus,STATUS_MS)}
 document.addEventListener('visibilitychange',function(){
  if(document.hidden){clearTimeout(statusTimer);statusTimer=0}else loadStatus()});
 function recoveryStatus(s){
@@ -1439,7 +1470,7 @@ function showStatus(s){
  var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
- fwStatus={version:s.version,variant:s.variant||''};
+ fwStatus={version:s.version,variant:s.variant||'',uptime:s.uptime,at:Date.now()};
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
@@ -1452,31 +1483,31 @@ function showStatus(s){
  planFactShown();
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
-  kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
-  (s.miniUpdate?kv('Firmware update',esc(s.miniUpdate)):'')+kv('Mode',s.mode.toUpperCase())+
+  kv('Firmware',s.fw+' '+s.version+(s.variant?' ('+s.variant+')':''))+
+  (s.miniUpdate?kv('Firmware update',s.miniUpdate):'')+kv('Mode',s.mode.toUpperCase())+
   kv('Boot mode',recovery.boot)+kv('LCD init',recovery.display)+
-  kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local'))+
+  kv('Network',s.ssid||'-')+kv('IP',s.ip||'-')+kv('mDNS','http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local')+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
-  (s.wifiFail?kv('Last join failure',esc(s.wifiFail)):'')+
+  (s.wifiFail?kv('Last join failure',s.wifiFail):'')+
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
-  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',esc(s.reset||'-'))+
-  (s.lastCrash?kv('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
-  (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:'')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
+  (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
     kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
     kv('Alerts today',s.miniAlertsToday==null?'-':s.miniAlertsToday+' / '+Math.floor(s.miniAlertsTodaySec/3600)+':'+('0'+Math.floor(s.miniAlertsTodaySec/60)%60).slice(-2))+
     kv('Alert display',s.miniAlertPriority!==false?'Priority screen':s.miniAlertInRotation?'Full-screen alert in rotation':'Rotation + color/icon')+
-    kv('Threat type',esc(s.miniAlertType||'-'))+
-    (s.miniNearestKm==null?'':kv('Nearest target',esc(nearestText(s))))+
-    kv('Weather city',esc(s.miniWeatherCity||'-'))+
+    kv('Threat type',s.miniAlertType||'-')+
+    (s.miniNearestKm==null?'':kv('Nearest target',nearestText(s)))+
+    kv('Weather city',s.miniWeatherCity||'-')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
-    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobot==='waiting'||s.miniMainsMinutes==null?'':' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2))+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',s.miniSvitlobot+(s.miniSvitlobot==='waiting'||s.miniMainsMinutes==null?'':' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2))+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:'')):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
-    (s.miniAirError!=null&&s.miniAirError!=='disabled'?kv('Air quality',esc(airText(s))):'')+
-    (s.miniFuelError!=null&&s.miniFuelError!=='disabled'?kv('Fuel prices',esc(fuelText(s))):'')+
+    (s.miniAirError!=null&&s.miniAirError!=='disabled'?kv('Air quality',airText(s)):'')+
+    (s.miniFuelError!=null&&s.miniFuelError!=='disabled'?kv('Fuel prices',fuelText(s)):'')+
     (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+
     (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
@@ -1533,19 +1564,28 @@ function crashLine(x){
  if(x.more)t+=', '+x.more+' earlier';
  return t}
 function clearCrash(){j('/api/crash/clear',{method:'POST'}).then(function(){toast('Crash record cleared');loadStatus()}).catch(function(e){toast(e.message)})}
-function kv(k,v){return '<div class="kv"><span class="muted">'+k+'</span><b>'+v+'</b></div>'}
+// One row of the status list. The value is shown as text; kvHtml() is for
+// the few rows that hold a link built on this page.
+function kvHtml(k,html){return '<div class="kv"><span class="muted">'+k+'</span><b>'+html+'</b></div>'}
+function kv(k,v){return kvHtml(k,esc(v))}
 function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
 
 // settings backup
+// Downloads the settings as a file. The usual copy has no passwords; the
+// full one is sent only after the owner has read the warning.
+function exportCfg(secrets){
+ if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password and the SvitloBot key as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки й ключ Світлобота відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы и ключ Світлобота открытым текстом. Скачать?')))return;
+ location.href='/api/export'+(secrets?'?secrets=1':'');
+}
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
  var r=new FileReader();
  r.onload=function(){var txt=r.result;
   try{JSON.parse(txt)}catch(e){toast('Not valid JSON',true);return}
   if(!confirm(T('Apply this configuration and reboot?')))return;
-  j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt})
+  quiet(j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt}))
    .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
-   .catch(function(){toast('Import failed',true)});
+   .catch(function(e){toast(T('Import failed')+' — '+e.message,true)});
  };
  r.readAsText(f);}
 
@@ -1560,7 +1600,9 @@ function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');retur
  sendFirmware(f,f.name,function(){setFwBusy(false)});
 }
 // Uploads a firmware file to the panel and shows the progress. `done` runs
-// when the upload has ended, well or not. On success the panel restarts.
+// when the upload has ended badly, or when the panel has restarted (or did
+// not come back in time). `want` is {version, variant} of a file from the
+// update list; a file picked by hand has none.
 // One firmware upload at a time: while it runs, every button and list that
 // could start another one (or change the chosen file) is switched off.
 var fwBusy=false;
@@ -1568,15 +1610,61 @@ function setFwBusy(on){
  fwBusy=on;
  ['upBtn','onlBtn','onlBuild','onlCheck'].forEach(function(id){$(id).disabled=on});
 }
-function sendFirmware(file,name,done){
+function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
+ var before=fwStatus;   // what the panel ran, and for how long, before the upload
+ var ended=done;
+ done=function(){statusRelease();ended()};
+ statusHold();          // the panel answers one request at a time
  x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
  x.ontimeout=function(){done();fieldNote('upMsg','Upload timed out')};
  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';fieldClear('upMsg');$('upMsg').textContent='Uploading '+p+'%'}};
- x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{fieldNote('upMsg','Failed: '+x.responseText)}};
+ x.onload=function(){
+  if(x.status!=200){done();fieldNote('upMsg','Failed: '+x.responseText);return}
+  $('upBar').style.width='100%';
+  waitForPanel(before,want,done);
+ };
  x.onerror=function(){done();fieldNote('upMsg','Upload error')};
  x.send(fd);
+}
+
+// After an upload the panel restarts with the new firmware. This asks for
+// its status every few seconds until it answers with an uptime that started
+// again, then panelReturned() says what it runs. `before` is the status
+// known before the upload ({uptime, at}); `end` runs when the waiting is
+// over, well or not.
+var FW_RETURN_MS=120000,FW_ASK_MS=3000;
+function waitForPanel(before,want,end){
+ var until=Date.now()+FW_RETURN_MS;
+ $('upMsg').textContent=T('Uploaded. Waiting for the panel to restart… / Завантажено. Чекаємо, поки панель перезапуститься… / Загружено. Ждём, пока панель перезапустится…');
+ function again(){
+  if(Date.now()<until){setTimeout(ask,FW_ASK_MS);return}
+  end();
+  fieldNote('upMsg',T('The panel has not come back. Wait a minute, reload the page and look at the version on the Status tab. / Панель не повернулася. Зачекайте хвилину, оновіть сторінку й перевірте версію на вкладці «Стан». / Панель не вернулась. Подождите минуту, обновите страницу и проверьте версию на вкладке «Состояние».'));
+ }
+ function ask(){
+  fetchWithin('/api/status',FW_ASK_MS,function(r){return r.json()}).then(function(s){
+   // Without a restart the uptime would have grown by the time that passed.
+   var grown=before?before.uptime+(Date.now()-before.at)/1000:Infinity;
+   if(!s||typeof s.version!=='string'||!(s.uptime+5<grown)){again();return}
+   end();panelReturned(s,want);
+  }).catch(again);
+ }
+ setTimeout(ask,FW_ASK_MS);
+}
+// Says which firmware the panel runs after its restart. The page is then
+// loaded again (the new firmware brings its own page), unless the panel
+// does not run the file that was asked for.
+function panelReturned(s,want){
+ var runs=s.version+(s.variant?' ('+s.variant+')':'');
+ if(want&&(s.version!==want.version||(s.variant||'')!==want.variant)){
+  fieldNote('upMsg',T('The panel restarted, but it runs / Панель перезапустилася, але на ній / Панель перезапустилась, но на ней')+' '+runs+
+   T(', not / , а не / , а не')+' '+want.version+' ('+want.variant+')');
+  return;
+ }
+ $('upMsg').textContent=T('Done. The panel runs / Готово. На панелі / Готово. На панели')+' '+runs;
+ setTimeout(function(){location.reload()},4000);
 }
 
 // Online update. The release files and their list (latest.json: version,
@@ -1728,7 +1816,7 @@ function showOnline(){
  $('onlNotes').hidden=order<=0||test;
  $('onlNotes').href='https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(m.version);
  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
- onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
+ onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:m.version,variant:v};
  $('onlMsg').textContent=(!own?'Another build, version ':order<=0?'This version is installed: ':test?'New test version: ':'New version: ')+m.version;
  $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
  $('onlBtn').hidden=false;
@@ -1744,7 +1832,7 @@ function installOnline(){
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
   $('onlMsg').textContent='Checksum OK';
-  sendFirmware(new Blob([buf]),f.name,done);
+  sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant});
  }).catch(function(e){
   done();
   fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
@@ -1896,10 +1984,6 @@ var I18N=[
  ['or a local build. The device reboots when done.','або власну збірку. Після цього пристрій перезавантажиться.','или свою сборку. После этого устройство перезагрузится.'],
  ['Settings backup','Резервна копія налаштувань','Резервная копия настроек'],
  ['Export settings','Експортувати налаштування','Экспортировать настройки'],['Import & reboot','Імпортувати й перезавантажити','Импортировать и перезагрузить'],
- ['The export is the stored','Експорт — це збережений','Экспорт — это сохранённый'],
- [', including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.',
-  ', разом із паролями Wi-Fi; нікому його не передавайте. Імпорт застосовує відомі налаштування й перезавантажує пристрій. Застарілі налаштування пропускаються й зникають після наступного збереження.',
-  ', вместе с паролями Wi-Fi; никому его не передавайте. Импорт применяет известные настройки и перезагружает устройство. Устаревшие настройки пропускаются и исчезают после следующего сохранения.'],
  ['Password','Пароль','Пароль'],['Username',"Ім'я користувача",'Имя пользователя'],['Password again','Пароль ще раз','Пароль ещё раз'],
  ['Remove password','Прибрати пароль','Убрать пароль'],['set a password','задайте пароль','задайте пароль'],['type it again','повторіть його','повторите его'],
  ['Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again.',

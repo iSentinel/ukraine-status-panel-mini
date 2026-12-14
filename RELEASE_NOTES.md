@@ -86,6 +86,25 @@
   as on your device), one plain line about the state of the panel on the
   Status tab, a first-steps card for a new panel, and a link to the
   release text next to a found update.
+- **Settings export without passwords.** "Export settings" now saves a
+  file without the Wi-Fi, hotspot and page passwords and without the
+  SvitloBot key. Restored on the same panel, it keeps the stored ones.
+  "Full copy with passwords" gives the old file after a warning. The
+  browser is told not to keep either file.
+- **Safer saving.** A wrong value for the second clock, the district,
+  Shelly or SvitloBot is now refused with a message and nothing is saved
+  (before, it was left out and the page still said "saved"). Settings
+  longer than 8 KB are refused. After a save the page reads the settings
+  again and shows what the panel really keeps.
+- **Firmware upload: the page waits for the panel.** After an upload the
+  page waits until the panel has restarted and says which version and
+  build it runs, or that it has not come back. For a file from the update
+  list another version than the chosen one is reported as an error.
+- **Calmer web page.** While a save, a firmware upload or the Wi-Fi
+  search runs, the page does not ask the panel for its status (the panel
+  answers one request at a time). A failed Wi-Fi search says so instead
+  of showing "Scanning..." for ever. Values on the Status tab are shown
+  as plain text.
 - **Test versions** (off by default; System → Firmware update → Get test
   versions). The panel and the page then also offer test builds made
   before a release.

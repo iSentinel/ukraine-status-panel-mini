@@ -315,12 +315,14 @@ static bool printableAscii(const char* text, size_t size) {
 // All three must be present (empty strings are fine). An empty "tzPosix"
 // turns the second clock off. A bad object is ignored as
 // a whole, so the screen never shows half of an old and half of a new city.
+bool ClockSettings::validClock2(JsonObjectConst o) const {
+  return !o.isNull() && fitsChecked(clock2Tz, o["tz"], printableAscii) &&
+         fitsChecked(clock2Posix, o["tzPosix"], printableAscii) &&
+         fitsChecked(clock2Label, o["label"], validUtf8Text);
+}
 bool ClockSettings::clock2FromJson(JsonObjectConst o) {
-  if (o.isNull()) return false;
   // Check all three first, so a bad object changes nothing.
-  if (!fitsChecked(clock2Tz, o["tz"], printableAscii) ||
-      !fitsChecked(clock2Posix, o["tzPosix"], printableAscii) ||
-      !fitsChecked(clock2Label, o["label"], validUtf8Text)) return false;
+  if (!validClock2(o)) return false;
   copyText(clock2Tz, o["tz"]);
   copyText(clock2Posix, o["tzPosix"]);
   copyText(clock2Label, o["label"]);
@@ -330,10 +332,12 @@ bool ClockSettings::clock2FromJson(JsonObjectConst o) {
 // Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
 // Both empty = the whole region. Checked as a whole: a bad object changes
 // nothing.
+bool ClockSettings::validDistrict(JsonObjectConst o) const {
+  return !o.isNull() && fitsChecked(miniDistrictKey, o["key"], validUtf8Text) &&
+         fitsChecked(miniDistrictName, o["name"], validUtf8Text);
+}
 bool ClockSettings::districtFromJson(JsonObjectConst o) {
-  if (o.isNull() ||
-      !fitsChecked(miniDistrictKey, o["key"], validUtf8Text) ||
-      !fitsChecked(miniDistrictName, o["name"], validUtf8Text)) return false;
+  if (!validDistrict(o)) return false;
   copyText(miniDistrictKey, o["key"]);
   copyText(miniDistrictName, o["name"]);
   return true;
@@ -341,16 +345,19 @@ bool ClockSettings::districtFromJson(JsonObjectConst o) {
 
 // Shelly meter: an IPv4 address (or "" for off), a known model and a phase.
 // Checked as a whole, so a bad object changes nothing.
-bool ClockSettings::shellyFromJson(JsonObjectConst o) {
+bool ClockSettings::validShelly(JsonObjectConst o) {
   if (o.isNull() || !o["host"].is<const char*>() || !o["type"].is<int>() ||
       !o["phase"].is<int>()) return false;
   const char* host = o["host"];
   const int type = o["type"], phase = o["phase"];
-  if ((host[0] && !uspmini::validShellyHost(host)) || type < 0 ||
-      type >= uspmini::kShellyTypeCount || phase < 0 || phase > 2) return false;
-  strlcpy(miniShellyHost, host, sizeof(miniShellyHost));
-  miniShellyType = uint8_t(type);
-  miniShellyPhase = uint8_t(phase);
+  return (!host[0] || uspmini::validShellyHost(host)) && type >= 0 &&
+         type < uspmini::kShellyTypeCount && phase >= 0 && phase <= 2;
+}
+bool ClockSettings::shellyFromJson(JsonObjectConst o) {
+  if (!validShelly(o)) return false;
+  strlcpy(miniShellyHost, o["host"].as<const char*>(), sizeof(miniShellyHost));
+  miniShellyType = uint8_t(o["type"].as<int>());
+  miniShellyPhase = uint8_t(o["phase"].as<int>());
   return true;
 }
 
@@ -359,18 +366,22 @@ bool ClockSettings::shellyFromJson(JsonObjectConst o) {
 // whole, so a bad object changes nothing. A missing or empty "key" keeps the
 // stored one (the web page never receives it, so it sends none back);
 // "removeKey": true deletes it.
-bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
+bool ClockSettings::validSvitlobot(JsonObjectConst o) {
   if (o.isNull() || !o["mode"].is<int>() || !o["offSec"].is<int>()) return false;
-  const int mode = o["mode"], offSec = o["offSec"];
-  if (!uspmini::validSvitlobotMode(mode) || !uspmini::validSvitlobotOffSec(offSec))
-    return false;
-  const char* key = o["key"].is<const char*>() ? o["key"].as<const char*>() : "";
-  if (key[0] && !uspmini::validSvitlobotKey(key)) return false;
-  const char* host = o["host"].is<const char*>() ? o["host"].as<const char*>() : nullptr;
-  if (host && host[0] && !uspmini::validShellyHost(host)) return false;   // any IPv4 address
-  if (host) strlcpy(miniSvitlobotHost, host, sizeof(miniSvitlobotHost));
-  miniSvitlobotMode = uint8_t(mode);
-  miniSvitlobotOffSec = uint16_t(offSec);
+  if (!uspmini::validSvitlobotMode(o["mode"].as<int>()) ||
+      !uspmini::validSvitlobotOffSec(o["offSec"].as<int>())) return false;
+  const char* key = o["key"] | "";
+  const char* host = o["host"] | "";
+  return (!key[0] || uspmini::validSvitlobotKey(key)) &&
+         (!host[0] || uspmini::validShellyHost(host));   // any IPv4 address
+}
+bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
+  if (!validSvitlobot(o)) return false;
+  const char* key = o["key"] | "";
+  if (o["host"].is<const char*>())
+    strlcpy(miniSvitlobotHost, o["host"].as<const char*>(), sizeof(miniSvitlobotHost));
+  miniSvitlobotMode = uint8_t(o["mode"].as<int>());
+  miniSvitlobotOffSec = uint16_t(o["offSec"].as<int>());
   if (key[0]) strlcpy(miniSvitlobotKey, key, sizeof(miniSvitlobotKey));
   else if (o["removeKey"] | false) miniSvitlobotKey[0] = 0;
   return true;

@@ -192,6 +192,10 @@ def merge(target, update):
             target[key] = value
 
 
+# The panel takes no settings text longer than this (kMaxSettingsBytes).
+MAX_SETTINGS_BYTES = 8192
+
+
 class Panel(BaseHTTPRequestHandler):
     """One made-up panel: the page and its /api/ answers."""
 
@@ -233,7 +237,8 @@ class Panel(BaseHTTPRequestHandler):
             fuel_on = bool(clock.get("miniScreens", 0) & 512)
             self.reply(make_status(Panel.started, Panel.alert, mode, fuel_on))
         elif path == "/api/scan":
-            self.reply({"networks": [{"ssid": "HomeWiFi", "rssi": -58}]})
+            # A list, as the panel sends it.
+            self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
         else:
             self.reply({"error": "not found"}, code=404)
 
@@ -242,6 +247,9 @@ class Panel(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         text = self.body()
         if path in ("/api/config", "/api/import"):
+            if len(text.encode()) > MAX_SETTINGS_BYTES:
+                self.reply({"ok": False, "error": "settings too large"}, code=413)
+                return
             self.save(text)
         elif path in ("/api/screen", "/api/notify"):
             logger.info("{}: {}", path, parse_qs(text))
