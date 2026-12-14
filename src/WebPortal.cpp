@@ -13,6 +13,7 @@
 #include "ImageRollback.h"
 #if defined(ARDUINO_ARCH_ESP8266)
 #include "ImageCheck.h"
+#include <StreamDev.h>              // StreamConstPtr, for sendBytes()
 #else
 #include "BoardOtaLayout.h"
 #endif
@@ -253,6 +254,27 @@ static bool requireAuth() {
 
 
 // ---------------------------------------------------------------------------
+// How long an answer waits while the browser takes no data, before it is
+// given up.
+constexpr uint32_t SendStallMs = 4000;
+
+// Sends an answer of `size` bytes at `data` (in memory or in flash).
+//
+// The web server of the ESP8266 core gives an answer up when the browser
+// takes no data for 1 second (the wait of the core's own text reader, used
+// by send() and send_P()). A lost Wi-Fi packet is sent again only after 1
+// to 3 seconds, so one lost packet cut the page or the settings part way.
+// Here the wait is SendStallMs; it starts again after every piece taken.
+static void sendBytes(int code, const char* type, const char* data, size_t size) {
+#if defined(ARDUINO_ARCH_ESP8266)
+  StreamConstPtr source(data, size);
+  source.setTimeout(SendStallMs);
+  server.send(code, type, &source, size);
+#else
+  server.send_P(code, type, data, size);   // this core waits long enough itself
+#endif
+}
+
 static void sendJson(JsonDocument& doc, int code = 200) {
   // On a low heap the document can drop members, or the String can stop
   // growing part way. Either would reach the page as a 200 with incomplete
@@ -264,7 +286,7 @@ static void sendJson(JsonDocument& doc, int code = 200) {
     server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
     return;
   }
-  server.send(code, "application/json", out);
+  sendBytes(code, "application/json", out.c_str(), out.length());
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
@@ -280,7 +302,7 @@ static void handleRoot() {
     return;
   }
   server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui.h is generated)
-  server.send_P(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
+  sendBytes(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
 }
 
 static void handleGetConfig() {

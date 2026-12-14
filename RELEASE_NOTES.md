@@ -117,6 +117,10 @@
   because memory was short for a moment (for example while the web page
   was loading) is now tried again after 3 seconds, up to five times in a
   row, instead of after 30 seconds.
+- **ESP8266: the web page loads on a weak Wi-Fi.** The web server gave
+  an answer up when the browser took no data for 1 second, so one lost
+  Wi-Fi packet (sent again after 1 to 3 seconds) cut the settings page or
+  the settings part way. The page and the settings now wait 4 seconds.
 - **Air quality: no made-up "good".** For an hour without values the
   service answers with zeros; the panel now treats that as "no data"
   instead of showing index 0.

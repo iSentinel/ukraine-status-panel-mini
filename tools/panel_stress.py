@@ -157,6 +157,11 @@ def run(host, output, minutes, pause, burst):
     with output.open("x", encoding="utf-8") as log, \
             requests.Session() as client:
         client.trust_env = False   # never send panel requests through a proxy
+        # A new connection for every request. The panel closes an idle
+        # connection after 2 seconds; a request sent at that moment on the
+        # old connection fails at once (a browser sends it again by itself),
+        # and that would be counted as a failure of the panel.
+        client.headers["Connection"] = "close"
         number = 0
         while time.monotonic() < end:
             row = one_round(client, host, number, burst)
