@@ -61,6 +61,7 @@ inline bool weatherUrl(float lat,float lon,char* out,unsigned capacity,int days=
   const int n=snprintf(out,capacity,
       "https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f"
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code"
+      ",wind_speed_10m&wind_speed_unit=ms"
       "%s&forecast_days=%d&timezone=auto",double(lat),double(lon),
       days?"&daily=weather_code,temperature_2m_max,temperature_2m_min":"",
       days?days:1);

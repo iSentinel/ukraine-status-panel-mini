@@ -648,16 +648,35 @@ void drawForecast(const uspmini::Weather& w) {
     cardText(v,x,width,179,2,accent());
   }
 }
-// Two lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C" and "ВОЛОГІСТЬ: 78%"
-// (each one stands on its own, so the word is in its base form).
-void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint16_t color) {
+// One line of the weather details, centred at row `y`.
+void weatherDetail(const char* word,const char* value,int y,int scale,uint16_t color) {
   char line[56];
-  snprintf(line,sizeof(line),"%s %+.0f°C",
-      lang==Language::Ru?"ОЩУЩАЕТСЯ":lang==Language::Uk?"ВІДЧУВАЄТЬСЯ":"FEELS LIKE",w.feels);
+  snprintf(line,sizeof(line),"%s %s",word,value);
   miniUaCentered(line,y,scale,color);
-  snprintf(line,sizeof(line),"%s: %.0f%%",
-      lang==Language::Ru?"ВЛАЖНОСТЬ":lang==Language::Uk?"ВОЛОГІСТЬ":"HUMIDITY",w.humidity);
-  miniUaCentered(line,y+9*scale+5,scale,color);   // 5 points more space between the lines
+}
+// Lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ: 78%" and, when
+// the wind is known, "ВІТЕР: 5 М/С" (each one stands on its own, so the
+// word is in its base form). With the small letters (scale 1, used above
+// the forecast cards) humidity and wind share one line.
+void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint16_t color) {
+  const bool ru=lang==Language::Ru,uk=lang==Language::Uk;
+  const int step=9*scale+4;
+  char value[40],wind[24]="";
+  snprintf(value,sizeof(value),"%+.0f°C",w.feels);
+  weatherDetail(ru?"ОЩУЩАЕТСЯ":uk?"ВІДЧУВАЄТЬСЯ":"FEELS LIKE",value,y,scale,color);
+  if(w.wind>=0)
+    snprintf(wind,sizeof(wind),"%s %.0f %s",ru?"ВЕТЕР:":uk?"ВІТЕР:":"WIND:",w.wind,ru||uk?"М/С":"M/S");
+  const bool together=scale==1&&wind[0];
+  snprintf(value,sizeof(value),together?"%.0f%%  %s":"%.0f%%",w.humidity,wind);
+  weatherDetail(ru?"ВЛАЖНОСТЬ:":uk?"ВОЛОГІСТЬ:":"HUMIDITY:",value,y+step,scale,color);
+  if(wind[0]&&!together)miniUaCentered(wind,y+2*step,scale,color);
+}
+// The weather in one word ("ДОЩ"), or a warning in yellow when roads and
+// pavements can be icy.
+void weatherHeadline(Language lang,const uspmini::Weather& w,int y) {
+  if(!uspmini::iceRisk(w)){conditionLine(lang,w.code,y);return;}
+  labelFlash(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),
+      MINI_LABEL_LITERAL("ICY ROADS"),y,2,gfxTint(0xFE40));
 }
 // Place name at the top left of the weather screen (coordinates when the
 // place has no name), leaving room for the status dots on the right.
@@ -715,8 +734,8 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   char line[24];
   snprintf(line,sizeof(line),"%+.0f°C",w.temp);
   miniUaText(line,76,forecast?54:61,forecast?4:5,ink());
-  conditionLine(lang,w.code,forecast?94:112);
-  weatherDetails(lang,w,forecast?115:143,forecast?1:2,s_alarmScreen?ink():muted());
+  weatherHeadline(lang,w,forecast?94:112);
+  weatherDetails(lang,w,forecast?115:137,forecast?1:2,s_alarmScreen?ink():muted());
   if(forecast)drawForecast(w);
 }
 // ---------------------------------------------------------------------------
