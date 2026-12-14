@@ -1059,6 +1059,50 @@ static void handleNotFound() {
   }
 }
 
+// ---- pages and API calls --------------------------------------------------
+// One page or API call: its address, its method and the function that
+// answers it.
+struct PortalRoute {
+  char path[20];
+  HTTPMethod method;
+  void (*handler)();
+};
+
+// Every page and API call except the firmware upload. The table stays in
+// flash. The server's own list (server.on) keeps an object of about 100
+// bytes in memory for every address, all the time; on the ESP8266 that
+// memory is needed for the secure requests (TlsGate.h).
+static const PortalRoute kRoutes[] PROGMEM = {
+    {"/", HTTP_GET, handleRoot},
+    {"/api/config", HTTP_GET, handleGetConfig},
+    {"/api/config", HTTP_POST, handlePostConfig},
+    {"/api/status", HTTP_GET, handleStatus},
+    {"/api/scan", HTTP_GET, handleScan},
+    {"/api/reboot", HTTP_POST, handleReboot},
+    {"/api/factory", HTTP_POST, handleFactory},
+    {"/api/crash/clear", HTTP_POST, handleCrashClear},
+    {"/api/screen", HTTP_POST, handleScreen},
+    {"/api/notify", HTTP_POST, handleNotify},
+    {"/api/export", HTTP_GET, handleExport},
+    {"/api/import", HTTP_POST, handleImport},
+};
+
+// Answers every request except the firmware upload: runs the function of
+// the matching row of kRoutes. An address that is not in the table gets the
+// captive portal answer; that covers the addresses phones and computers ask
+// to find a sign-in page (/generate_204, /hotspot-detect.html and others).
+static void handleRequest() {
+  for (const PortalRoute& row : kRoutes) {
+    PortalRoute route;
+    memcpy_P(&route, &row, sizeof(route));   // the table is in flash
+    if (server.method() == route.method && server.uri() == route.path) {
+      route.handler();
+      return;
+    }
+  }
+  handleNotFound();
+}
+
 // ---------------------------------------------------------------------------
 void webPortalBegin(Settings& settings) {
   S = &settings;
@@ -1066,28 +1110,13 @@ void webPortalBegin(Settings& settings) {
   // webPortalLoop), kept in RAM only.
   drawDigestKey();
 
-  server.on("/", HTTP_GET, handleRoot);
-  server.on("/api/config", HTTP_GET, handleGetConfig);
-  server.on("/api/config", HTTP_POST, handlePostConfig);
-  server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/api/scan", HTTP_GET, handleScan);
-  server.on("/api/reboot", HTTP_POST, handleReboot);
-  server.on("/api/factory", HTTP_POST, handleFactory);
-  server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
-  server.on("/api/screen", HTTP_POST, handleScreen);
-  server.on("/api/notify", HTTP_POST, handleNotify);
-  server.on("/api/export", HTTP_GET, handleExport);
-  server.on("/api/import", HTTP_POST, handleImport);
-  // Every board checks the image's board, memory layout and integrity
-  // before it is installed (beginImage(), writeImage()).
+  // The firmware upload is the only address in the server's own list: it
+  // needs the server's support for file uploads. Every board checks the
+  // image's board, memory layout and integrity before it is installed
+  // (beginImage(), writeImage()).
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
-
-  // Common captive-portal probe endpoints
-  server.on("/generate_204", handleNotFound);
-  server.on("/gen_204", handleNotFound);
-  server.on("/hotspot-detect.html", handleNotFound);
-  server.on("/connecttest.txt", handleNotFound);
-  server.onNotFound(handleNotFound);
+  // All other requests go through kRoutes.
+  server.onNotFound(handleRequest);
 
   // Headers the guard reads; the server drops all others.
 #if defined(ARDUINO_ARCH_ESP32)
