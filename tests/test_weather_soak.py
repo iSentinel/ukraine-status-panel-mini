@@ -23,12 +23,13 @@ class WeatherReview(unittest.TestCase):
                 summarize([row], "esp8266", WEATHER_VERSION)
 
     def test_dev14_same_receipts(self):
-        """dev14 reports the same weather admission as dev13."""
-        data = dict(weather_sample(), version="0.6.0-dev14")
-        row = capture(data, "esp8266", 0, "0.6.0-dev14")
-        self.assertIn("weather_gate", row)
-        result = summarize([row], "esp8266", "0.6.0-dev14")
-        self.assertEqual(result["weather_admission"]["stages"], {"ADMITTED": 1})
+        """dev14 and its test build report the same weather admission as dev13."""
+        for version in ("0.6.0-dev14", "0.6.0-dev14-pr19"):
+            data = dict(weather_sample(), version=version)
+            row = capture(data, "esp8266", 0, version)
+            self.assertIn("weather_gate", row)
+            result = summarize([row], "esp8266", version)
+            self.assertEqual(result["weather_admission"]["stages"], {"ADMITTED": 1})
 
     def test_gate(self):
         data = weather_sample()

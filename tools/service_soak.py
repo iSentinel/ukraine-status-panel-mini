@@ -14,7 +14,9 @@ from observe_services import SERVICES, snapshot, summarize as short_summary
 VERSION = "0.6.0-rc10"
 WEATHER_VERSION = "0.6.0-dev13"
 # Versions that report the weather TLS admission (miniWeatherTlsAdmission).
-WEATHER_VERSIONS = (WEATHER_VERSION, "0.6.0-dev14")
+# The last one is the test build of the features made after 0.6.0
+# (built with -D FW_VERSION_SUFFIX, see src/BuildInfo.h).
+WEATHER_VERSIONS = (WEATHER_VERSION, "0.6.0-dev14", "0.6.0-dev14-pr19")
 SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", *WEATHER_VERSIONS)
 DAY = 86400
 INTERVAL = 300
