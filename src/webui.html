@@ -7,8 +7,8 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJjNTVlIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNyIgeT0iMTMiIHdpZHRoPSI1MCIgaGVpZ2h0PSIzOCIgcng9IjYiLz48cG9seWxpbmUgcG9pbnRzPSIxNSwzOCAyMywzMCAzMCwzNCAzNywyMiA0NCwyOCA1MCwyMCIvPjxwYXRoIGQ9Ik0yNCA1MXY2TTQwIDUxdjZNMjAgNTdoOE0zNiA1N2g4Ii8+PC9nPjwvc3ZnPg==">
 <style>
 :root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38;--in:#0b0e13;--btn:#222b36;--link:#81baff;color-scheme:dark}
-/* Light look for a phone or computer that is set to a light theme */
-@media (prefers-color-scheme:light){:root{--bg:#f4f6f8;--card:#fff;--mut:#5b6673;--fg:#16191d;--acc:#2da44e;--acc2:#0969da;--red:#cf222e;--bd:#d0d7de;--in:#fff;--btn:#e6eaef;--link:#0969da;color-scheme:light}}
+/* Light look: picked in "Page theme", or taken from the phone or computer (applyTheme) */
+:root[data-theme=light]{--bg:#f4f6f8;--card:#fff;--mut:#5b6673;--fg:#16191d;--acc:#2da44e;--acc2:#0969da;--red:#cf222e;--bd:#d0d7de;--in:#fff;--btn:#e6eaef;--link:#0969da;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
 header{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px}
@@ -89,7 +89,21 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
-</style></head>
+</style>
+<script>
+// Page theme. "auto" follows the phone or computer; "light" and "dark" are
+// the choice made in "Page theme". The choice is kept in this browser only
+// (localStorage), so the panel stores nothing for it.
+var THEME_MEDIA=matchMedia('(prefers-color-scheme:light)');
+function pageTheme(){try{return localStorage.getItem('uspTheme')||'auto'}catch(e){return 'auto'}}
+function applyTheme(){
+ var choice=pageTheme(),light=choice==='light'||(choice!=='dark'&&THEME_MEDIA.matches);
+ document.documentElement.setAttribute('data-theme',light?'light':'dark')}
+function setTheme(choice){try{localStorage.setItem('uspTheme',choice)}catch(e){}applyTheme()}
+applyTheme();
+THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
+</script>
+</head>
 <body>
 <header><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="50" height="38" rx="6"/><polyline points="15,38 23,30 30,34 37,22 44,28 50,20"/><path d="M24 51v6M40 51v6M20 57h8M36 57h8"/></g></svg><span id="dot" class="dot"></span><h1>Ukraine Status Panel Mini</h1><span id="chip" class="chip" style="display:none"></span><span id="hi" class="muted"></span></header>
 <nav>
@@ -403,6 +417,9 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <label for="lang">Display language</label>
    <select id="lang" onchange="weatherCityLabels();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
    <small class="hint">Language of the panel screens and of this page. The page switches right away; the panel after saving.</small>
+   <label for="theme">Page theme</label>
+   <select id="theme" onchange="setTheme(this.value)"><option value="auto">As on this device</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select>
+   <small class="hint">The look of this page in this browser. The panel screens do not change.</small>
   </div>
   <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
@@ -1742,6 +1759,11 @@ var I18N=[
  ['Set the device location on the Place tab.','Вкажіть місце пристрою на вкладці «Місце».','Укажите место устройства на вкладке «Место».'],
  // Place, Screens and System tabs
  ['Timezone','Часовий пояс','Часовой пояс'],['Display language','Мова','Язык'],
+ ['Page theme','Тема сторінки','Тема страницы'],['As on this device','Як на пристрої','Как на устройстве'],
+ ['Light theme','Світла тема','Светлая тема'],['Dark theme','Темна тема','Тёмная тема'],
+ ['The look of this page in this browser. The panel screens do not change.',
+  'Вигляд цієї сторінки в цьому браузері. Екрани панелі не змінюються.',
+  'Вид этой страницы в этом браузере. Экраны панели не меняются.'],
  ['Language of the panel screens and of this page. The page switches right away; the panel after saving.',
   'Мова екранів панелі та цієї сторінки. Сторінка перемикається одразу, панель — після збереження.',
   'Язык экранов панели и этой страницы. Страница переключается сразу, панель — после сохранения.'],
@@ -2024,5 +2046,6 @@ new MutationObserver(function(list){list.forEach(function(m){
  .observe(document.body,{childList:true,characterData:true,subtree:true,
   attributes:true,attributeFilter:['placeholder']});
 try{applyLang(localStorage.getItem('uspLang')||'en')}catch(e){applyLang('en')}
+sv('theme',pageTheme());
 </script>
 </body></html>
