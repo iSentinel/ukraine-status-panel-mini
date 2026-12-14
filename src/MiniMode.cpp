@@ -1880,6 +1880,19 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
   v.page=Page::Alert;
 }
 
+// Which screen is shown now: the next one of the rotation, or the one the
+// web page asked for. The alert screen may join the rotation (see
+// rotationScreens()).
+void MiniMode::readPage(View& v) {
+  const ClockSettings& c=*v.clock;
+  const uint16_t screens=uspmini::rotationScreens(activeScreens(c),v.alert,
+      c.miniAlertPriority,c.miniAlertInRotation);
+  v.page=rotation_.update(millis(),screens,c.miniRotateSec,
+      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
+  screenAction_=uspmini::ScreenAction::None;
+  applyWebRequests(v,screens);
+}
+
 MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   View v;
   v.clock=&settings.clock;
@@ -1896,14 +1909,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.alarm=uspmini::alarmVisible(v.alert);
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
-  const ClockSettings& c=settings.clock;
-  // The alert screen may join the rotation (see rotationScreens()).
-  v.page=rotation_.update(millis(),uspmini::rotationScreens(activeScreens(c),v.alert,
-      c.miniAlertPriority,c.miniAlertInRotation),c.miniRotateSec,
-      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
-  screenAction_=uspmini::ScreenAction::None;
-  applyWebRequests(v,uspmini::rotationScreens(activeScreens(c),v.alert,
-      c.miniAlertPriority,c.miniAlertInRotation));
+  readPage(v);
   v.weather=miniClient.weatherFresh();
   v.revision=miniClient.revision();
   if(v.page==Page::Power)readPower(v);

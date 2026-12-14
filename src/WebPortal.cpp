@@ -596,7 +596,25 @@ static void sendParseError(DeserializationError err) {
     server.send(400, "application/json", String("{\"ok\":false,\"error\":\"bad json (") + err.c_str() + ")\"}");
 }
 
-static bool validMiniPlace(const JsonDocument& doc) {
+// Refuse the settings: answer 400 with `body` (a JSON text kept in flash)
+// and repaint the screen. Always returns false.
+static bool rejectSettings(PGM_P body) {
+  server.send_P(400, "application/json", body);
+  appInvalidate();
+  return false;
+}
+
+// True when a whole number setting is left out or passes its check.
+static bool validNumber(JsonVariantConst value, bool (*allowed)(int)) {
+  return value.isUnbound() || (value.is<int>() && allowed(value.as<int>()));
+}
+
+static bool validRegionNumber(int id) {
+  return id >= 0 && id <= 65535 && uspmini::validRegion(uint16_t(id));
+}
+
+// The panel's name in the network and the hotspot password.
+static bool validMiniNames(const JsonDocument& doc) {
   const auto hostname=doc["hostname"];
   if(!hostname.isUnbound()){
     const char* h=hostname.as<const char*>();
@@ -607,67 +625,49 @@ static bool validMiniPlace(const JsonDocument& doc) {
   }
   const auto ap=doc["apPass"];
   if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
-     (ap.isUnbound()&&!uspmini::apCredentialUsable(*S))){
-    server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"AP password must be empty or 8-63 bytes"})"));
-    appInvalidate();return false;
-  }
-  auto clock = doc["clock"].as<JsonObjectConst>();
+     (ap.isUnbound()&&!uspmini::apCredentialUsable(*S)))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"AP password must be empty or 8-63 bytes"})"));
+  return true;
+}
+
+// How the screens look: their order, the forecast, the Power screen
+// (0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host) and the place
+// of the compact seconds (0 as before, 1 upper right, 2 lower right).
+static bool validMiniLooks(JsonObjectConst clock) {
   uint32_t order;
   if(!clock["miniScreenOrder"].isUnbound()&&
-     !uspmini::readScreenOrder(clock["miniScreenOrder"],order)){
-    server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
-    appInvalidate();return false;
-  }
-  if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>())) {
-    server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
-    appInvalidate();return false;
-  }
-  if(!clock["miniForecastDays"].isUnbound()) {
-    const auto days=clock["miniForecastDays"];
-    if(!days.is<int>() || !uspmini::validForecastDays(days.as<int>())) {
-      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
-      appInvalidate();
-      return false;
-    }
-  }
-  // Look of the Power screen: 0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host.
-  if(!clock["miniPowerLayout"].isUnbound()) {
-    const auto layout=clock["miniPowerLayout"];
-    if(!layout.is<int>() || !uspmini::validPowerLayout(layout.as<int>())) {
-      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
-      appInvalidate();
-      return false;
-    }
-  }
-  // Place of the compact seconds: 0 as before, 1 upper right, 2 lower right.
-  if(!clock["miniSecondsPosition"].isUnbound()) {
-    const auto where=clock["miniSecondsPosition"];
-    if(!where.is<int>() || !uspmini::validSecondsPosition(where.as<int>())) {
-      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
-      appInvalidate();
-      return false;
-    }
-  }
-  // Currency screen: source 0..2 and a list of 1..7 (MiniCurrency.h).
-  if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"])) {
-    server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
-    appInvalidate();
-    return false;
-  }
-  if(!clock["miniAlertRegion"].isUnbound()) {
-    const auto id=clock["miniAlertRegion"];
-    if(!id.is<int>() || id.as<int>()<0 || id.as<int>()>65535 ||
-       !uspmini::validRegion(uint16_t(id.as<int>()))) {
-      server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
-      appInvalidate();
-      return false;
-    }
-  }
-  if (clock["weatherLocation"].isUnbound() ||
-      ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>())) return true;
-  server.send_P(400, "application/json", PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
-  appInvalidate();
-  return false;
+     !uspmini::readScreenOrder(clock["miniScreenOrder"],order))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+  if(!validNumber(clock["miniForecastDays"],uspmini::validForecastDays))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
+  if(!validNumber(clock["miniPowerLayout"],uspmini::validPowerLayout))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+  if(!validNumber(clock["miniSecondsPosition"],uspmini::validSecondsPosition))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+  return true;
+}
+
+// Where the data comes from: outage group, currency (source 0..2 and a
+// list of 1..7, MiniCurrency.h), alert region and weather place.
+static bool validMiniSources(JsonObjectConst clock) {
+  if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
+  if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
+  if(!validNumber(clock["miniAlertRegion"],validRegionNumber))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
+  if(!clock["weatherLocation"].isUnbound()&&
+     !ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
+  return true;
+}
+
+// Checks the settings sent by the web page before anything is changed.
+// On the first wrong value it answers 400 with the reason and returns false.
+static bool validMiniPlace(const JsonDocument& doc) {
+  if(!validMiniNames(doc))return false;
+  const auto clock = doc["clock"].as<JsonObjectConst>();
+  return validMiniLooks(clock)&&validMiniSources(clock);
 }
 
 static bool persistWebSettings(const Settings& settings){
@@ -736,7 +736,7 @@ static void handleReboot() {
 
 // Seconds from the "sec" argument, kept between 3 and 60 (10 without it).
 static uint8_t requestSeconds() {
-  const long sec = server.hasArg("sec") ? server.arg("sec").toInt() : 10;
+  const long sec = server.hasArg(F("sec")) ? server.arg(F("sec")).toInt() : 10;
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
@@ -747,11 +747,11 @@ static uint8_t requestSeconds() {
 // A real alert always wins over both.
 static void handleScreen() {
   if (!requireAuth()) return;
-  if (server.arg("test") == "alert") {
+  if (server.arg(F("test")) == F("alert")) {
     g_miniMode.showTestAlert(requestSeconds());
   } else {
     uspmini::Page page;
-    if (!uspmini::pageByName(server.arg("page").c_str(), page)) {
+    if (!uspmini::pageByName(server.arg(F("page")).c_str(), page)) {
       server.send_P(400, "application/json", PSTR("{\"error\":\"unknown page\"}"));
       return;
     }
@@ -774,7 +774,7 @@ static bool validNotice(const String& text) {
 // An alert removes it at once.
 static void handleNotify() {
   if (!requireAuth()) return;
-  const String text = server.arg("text");
+  const String text = server.arg(F("text"));
   if (!validNotice(text)) {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;

@@ -44,6 +44,7 @@ class MiniMode {
   // to be drawn again, draw what changed, keep the values for next time.
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
+  void readPage(View&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
