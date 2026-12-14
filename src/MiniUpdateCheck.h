@@ -199,8 +199,8 @@ inline bool validUpdateFile(JsonVariantConst file, const char* version, const Up
   return size > 0 && size <= build.maxSize;
 }
 
-// Read latest.json, or with `beta` the test list of a board. `out` gets the
-// version from the list when the list has a file for `variant` and that
+// Read a release list, or with `beta` the test list of a board. `out` gets
+// the version from the list when the list has a file for `variant` and that
 // version is newer than `current` (compareVersions); otherwise it is left
 // empty. Returns false when the list is not valid: no usable version, no
 // "files" object, or a broken entry for this panel's build. A test version

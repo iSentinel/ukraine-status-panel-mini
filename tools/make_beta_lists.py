@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Write or check the test lists for panels that take test versions.
 
-A panel with the setting "Get test versions" reads the list of its board,
-firmware/beta-<board>.json, instead of firmware/latest.json. A test list
-has the same shape: the version and, for each build of that board, its
-file name, size and SHA-256. The panel reads at most 2048 bytes, which is
-why every board has a small list of its own.
+A panel with the setting "Get test versions" reads the test list of its
+board, firmware/beta-<board>.json, instead of its release list
+(firmware/latest.json, or latest-<board>.json for the newer boards). A
+test list has the same shape: the version and, for each build of that
+board, its file name, size and SHA-256. The panel reads at most 2048
+bytes, which is why every board has a small list of its own.
 
 A test list names the newest build for testers:
 
@@ -13,15 +14,16 @@ A test list names the newest build for testers:
   firmware/0.6.1-dev3/, or
 * the latest release, when no newer test build exists.
 
-This tool cuts the list of a whole set (latest.json, as written by
-tools/build_release_set.py) into the lists of the boards. Nothing is
-uploaded: commit the lists and the files they name to the main branch.
+This tool cuts the lists of a set (latest.json and latest-<board>.json,
+as written by tools/build_release_set.py) into one test list for each
+board. Nothing is uploaded: commit the lists and the files they name to
+the main branch.
 
 Examples:
     After a release, every test list names the release:
-        python tools/make_beta_lists.py firmware/latest.json
+        python tools/make_beta_lists.py firmware/latest*.json
     A test build for the SDC2 only (files are in firmware/0.6.1-dev3/):
-        python tools/make_beta_lists.py dist/latest.json --board sdc2
+        python tools/make_beta_lists.py dist/latest*.json --board sdc2
     Check the lists in firmware/ against the files they name:
         python tools/make_beta_lists.py --check
 
@@ -38,14 +40,18 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check_release_dir import VERSION, ReleaseError, sha256_of  # noqa: E402
+from check_release_dir import (  # noqa: E402
+    LIST_LIMIT,
+    VERSION,
+    ReleaseError,
+    check_list_entry,
+)
 
 # A release ("0.6.1") or a test version ("0.6.1-dev3"): the label after "-"
 # starts with a small letter or a digit and has only such letters, digits,
 # "." and "-". The panel uses the same rule (src/MiniUpdateCheck.h).
 LIST_VERSION = re.compile(VERSION.pattern + r"(-[a-z0-9][a-z0-9.-]*)?")
 VERSION_LIMIT = 20  # characters; the panel keeps no longer version
-BODY_LIMIT = 2048  # bytes; the panel reads no longer list (MiniClient.cpp)
 
 
 def parse_args():
@@ -59,16 +65,16 @@ def parse_args():
         epilog="See the top of this file for examples.",
     )
     parser.add_argument(
-        "source",
-        nargs="?",
+        "sources",
+        nargs="*",
         type=Path,
-        help="list of a whole set to cut up, for example dist/latest.json",
+        help="lists of a set to cut up, for example firmware/latest*.json",
     )
     parser.add_argument(
         "--board",
         action="append",
         help="write only this board's list (may be given more than once); "
-        "default: every board of the source list",
+        "default: every board of the source lists",
     )
     parser.add_argument(
         "--out",
@@ -101,10 +107,10 @@ def check_version(version):
 
 
 def split_by_board(listing):
-    """Cut the list of a whole set into one list for each board.
+    """Cut one list of a set into one list for each board in it.
 
     Args:
-        listing: dict read from latest.json: {"version": ..., "files": ...}.
+        listing: dict read from a list: {"version": ..., "files": ...}.
 
     Returns:
         dict: board name -> list with only the builds of that board.
@@ -125,31 +131,47 @@ def split_by_board(listing):
 def list_text(listing):
     """Return a test list as the text of its file; refuse a long one."""
     text = json.dumps(listing, indent=2) + "\n"
-    if len(text.encode("utf-8")) > BODY_LIMIT:
+    if len(text.encode("utf-8")) > LIST_LIMIT:
         raise ReleaseError(
-            f"a test list is longer than {BODY_LIMIT} bytes: "
+            f"a test list is longer than {LIST_LIMIT} bytes: "
             "the panel could not read it"
         )
     return text
 
 
-def write_lists(source, chosen, out):
-    """Write beta-<board>.json for the chosen boards of the source list.
+def read_boards(sources):
+    """Read the source lists and cut them into one list for each board.
+
+    Returns:
+        dict: board name -> list with only the builds of that board.
+    """
+    boards = {}
+    for source in sources:
+        found = split_by_board(json.loads(source.read_text(encoding="utf-8")))
+        twice = set(found) & set(boards)
+        if twice:
+            raise ReleaseError(
+                f"{source} repeats a board: {', '.join(sorted(twice))}"
+            )
+        boards.update(found)
+    return boards
+
+
+def write_lists(sources, chosen, out):
+    """Write beta-<board>.json for the chosen boards of the source lists.
 
     Args:
-        source: path of the list of a whole set (latest.json).
-        chosen: board names to write, or None for every board in the list.
+        sources: paths of the lists of a set (latest.json and the like).
+        chosen: board names to write, or None for every board in them.
         out: folder that gets the test lists.
 
     Returns:
         list: the written files.
     """
-    boards = split_by_board(json.loads(source.read_text(encoding="utf-8")))
+    boards = read_boards(sources)
     unknown = set(chosen or ()) - set(boards)
     if unknown:
-        raise ReleaseError(
-            f"no builds in {source} for: {', '.join(sorted(unknown))}"
-        )
+        raise ReleaseError(f"no builds for: {', '.join(sorted(unknown))}")
     written = []
     for board in sorted(chosen or boards):
         target = out / f"beta-{board}.json"
@@ -162,23 +184,6 @@ def write_lists(source, chosen, out):
         )
         written.append(target)
     return written
-
-
-def check_entry(root, board, version, build, entry):
-    """Check one build of a test list against the file it names."""
-    if board_of(build) != board:
-        raise ReleaseError(f"beta-{board}.json lists another board: {build}")
-    path = root / version / str(entry.get("name", ""))
-    if not path.is_file():
-        raise ReleaseError(f"beta-{board}.json {build}: no file {path}")
-    if entry.get("size") != path.stat().st_size:
-        raise ReleaseError(
-            f"beta-{board}.json {build}: size differs from {path.name}"
-        )
-    if entry.get("sha256") != sha256_of(path):
-        raise ReleaseError(
-            f"beta-{board}.json {build}: SHA-256 differs from {path.name}"
-        )
 
 
 def check_lists(root):
@@ -200,12 +205,11 @@ def check_lists(root):
             raise ReleaseError(
                 f"{path.name} is not as this tool writes it: make it again"
             )
-        boards = split_by_board(listing)
-        if set(boards) != {board}:
+        if set(split_by_board(listing)) != {board}:
             raise ReleaseError(f"{path.name} lists builds of another board")
+        folder = root / listing["version"]
         for build, entry in listing["files"].items():
-            check_entry(root, board, listing["version"], build, entry)
-        logger.info("ok: {} (version {})", path.name, listing["version"])
+            check_list_entry(path.name, build, entry, folder)
     return len(lists)
 
 
@@ -216,11 +220,11 @@ def main():
         if args.check:
             count = check_lists(args.out)
             logger.success("{} test lists are consistent", count)
-        elif args.source:
-            written = write_lists(args.source, args.board, args.out)
+        elif args.sources:
+            written = write_lists(args.sources, args.board, args.out)
             logger.success("{} test lists written", len(written))
         else:
-            sys.exit("give the list to cut up, or --check (see --help)")
+            sys.exit("give the lists to cut up, or --check (see --help)")
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)

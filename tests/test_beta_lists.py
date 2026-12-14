@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check_release_dir import ReleaseError, builds_for  # noqa: E402
+from check_release_dir import ReleaseError, release_lists  # noqa: E402
 import make_beta_lists as tool  # noqa: E402
 
 # A made-up test version with every board of 0.6.0.
@@ -28,25 +28,31 @@ BOARDS = {"esp8266", "sdc2", "c2", "nmtv", "pro"}
 
 
 def make_set(work, version=VERSION):
-    """Write a made-up set into `work`; return the path of its list.
+    """Write a made-up set into `work`; return the paths of its lists.
 
-    The files hold only their own name: the lists carry names, sizes and
-    SHA-256 values, not what is inside the files.
+    The set has the lists of a real one (latest.json for the ESP8266 and
+    SDC2, one list for each newer board), kept in <work>/set/. The files
+    hold only their own name: the lists carry names, sizes and SHA-256
+    values, not what is inside the files.
     """
     folder = work / version
     folder.mkdir()
-    files = {}
-    for build, suffix in builds_for("0.6.0").items():
-        name = f"usp-mini-{version}{suffix}.bin"
-        (folder / name).write_text(name)
-        files[build] = {
-            "name": name,
-            "size": len(name),
-            "sha256": hashlib.sha256(name.encode()).hexdigest(),
-        }
-    source = work / "set.json"
-    source.write_text(json.dumps({"version": version, "files": files}))
-    return source
+    (work / "set").mkdir(exist_ok=True)
+    sources = []
+    for list_name, builds in release_lists().items():
+        files = {}
+        for build, suffix in builds.items():
+            name = f"usp-mini-{version}{suffix}.bin"
+            (folder / name).write_text(name)
+            files[build] = {
+                "name": name,
+                "size": len(name),
+                "sha256": hashlib.sha256(name.encode()).hexdigest(),
+            }
+        source = work / "set" / list_name
+        source.write_text(json.dumps({"version": version, "files": files}))
+        sources.append(source)
+    return sources
 
 
 class BetaListTests(unittest.TestCase):
@@ -55,7 +61,7 @@ class BetaListTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.work = Path(self._tmp.name)
-        self.source = make_set(self.work)
+        self.sources = make_set(self.work)
 
     def tearDown(self):
         self._tmp.cleanup()
@@ -65,7 +71,7 @@ class BetaListTests(unittest.TestCase):
         return json.loads((self.work / f"beta-{board}.json").read_text())
 
     def test_every_board_gets_its_builds(self):
-        written = tool.write_lists(self.source, None, self.work)
+        written = tool.write_lists(self.sources, None, self.work)
         self.assertEqual({p.name for p in written},
                          {f"beta-{board}.json" for board in BOARDS})
         for board in BOARDS:
@@ -79,18 +85,23 @@ class BetaListTests(unittest.TestCase):
         self.assertEqual(tool.check_lists(self.work), len(BOARDS))
 
     def test_one_board_only(self):
-        written = tool.write_lists(self.source, ["sdc2"], self.work)
+        written = tool.write_lists(self.sources, ["sdc2"], self.work)
         self.assertEqual([p.name for p in written], ["beta-sdc2.json"])
         self.assertEqual(tool.check_lists(self.work), 1)
         with self.assertRaises(ReleaseError):
-            tool.write_lists(self.source, ["nosuchboard"], self.work)
+            tool.write_lists(self.sources, ["nosuchboard"], self.work)
+
+    def test_board_in_two_lists_refused(self):
+        twice = self.sources + [self.sources[0]]
+        with self.assertRaises(ReleaseError):
+            tool.write_lists(twice, None, self.work)
 
     def test_lists_fit_the_panel(self):
         # The longest version the panel keeps, with every board.
         longest = "999.999.999-dev12345"
-        source = make_set(self.work, longest)
-        for path in tool.write_lists(source, None, self.work):
-            self.assertLessEqual(path.stat().st_size, tool.BODY_LIMIT)
+        sources = make_set(self.work, longest)
+        for path in tool.write_lists(sources, None, self.work):
+            self.assertLessEqual(path.stat().st_size, tool.LIST_LIMIT)
 
     def test_bad_versions_refused(self):
         for version in ("0.6.1-Dev3", "0.6.1-", "0.6.1--x", "v0.6.1",
@@ -101,7 +112,7 @@ class BetaListTests(unittest.TestCase):
             tool.split_by_board({"version": VERSION, "files": {}})
 
     def test_changed_file_found(self):
-        tool.write_lists(self.source, ["c2"], self.work)
+        tool.write_lists(self.sources, ["c2"], self.work)
         image = self.work / VERSION / f"usp-mini-{VERSION}-c2.bin"
         image.write_text("x" * image.stat().st_size)   # same size, other sum
         with self.assertRaises(ReleaseError):
@@ -111,7 +122,7 @@ class BetaListTests(unittest.TestCase):
             tool.check_lists(self.work)
 
     def test_other_board_in_list_found(self):
-        tool.write_lists(self.source, ["c2", "pro"], self.work)
+        tool.write_lists(self.sources, ["c2", "pro"], self.work)
         mixed = self.read("c2")
         mixed["files"]["pro"] = self.read("pro")["files"]["pro"]
         (self.work / "beta-c2.json").write_text(tool.list_text(mixed))
@@ -119,7 +130,7 @@ class BetaListTests(unittest.TestCase):
             tool.check_lists(self.work)
 
     def test_hand_edited_list_found(self):
-        tool.write_lists(self.source, ["c2"], self.work)
+        tool.write_lists(self.sources, ["c2"], self.work)
         path = self.work / "beta-c2.json"
         path.write_text(json.dumps(self.read("c2")))   # other spacing
         with self.assertRaises(ReleaseError):
@@ -127,8 +138,8 @@ class BetaListTests(unittest.TestCase):
 
     def test_repository_lists(self):
         # Every list in firmware/ matches the files it names. That each
-        # board of latest.json has one, not older than the release, is
-        # checked by tests/test_update_check.cpp with the panel's own rules.
+        # released board has one, not older than its release, is checked
+        # by tests/test_update_check.cpp with the panel's own rules.
         self.assertGreater(tool.check_lists(ROOT / "firmware"), 0)
 
 

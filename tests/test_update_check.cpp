@@ -15,12 +15,11 @@
 // Test versions ("0.6.1-dev3"): their shape, their order (a release is newer
 // than its test builds, "dev14" is newer than "dev3"), and that only a test
 // list may offer them.
-// Also reads firmware/latest.json and the test lists firmware/beta-*.json,
-// so run it from the repository folder.
+// Also reads the release lists (firmware/latest*.json) and the test lists
+// (firmware/beta-*.json), so run it from the repository folder.
 #include <cstdio>
 #include <fstream>
 #include <iterator>
-#include <set>
 #include <string>
 #include "MiniUpdateCheck.h"
 
@@ -73,28 +72,39 @@ static bool releaseListValid() {
   return readList("firmware/latest.json", doc) && listValid(doc, false);
 }
 
-// True when every board of firmware/latest.json has a test list
-// (firmware/beta-<board>.json) that is valid, has builds of that board only
-// and is not older than the release: a tester is never offered less than
-// everybody else.
-static bool betaListsValid() {
-  JsonDocument release;
-  if (!readList("firmware/latest.json", release)) return false;
-  std::set<std::string> boards;
-  for (JsonPairConst build : release["files"].as<JsonObjectConst>()) {
+// True when `doc` lists at least one build and only builds of `board`
+// (the part of a build name before the first "-").
+static bool onlyBoard(const JsonDocument& doc, const std::string& board) {
+  bool any = false;
+  for (JsonPairConst build : doc["files"].as<JsonObjectConst>()) {
     const std::string name = build.key().c_str();
-    boards.insert(name.substr(0, name.find('-')));
+    if (name.substr(0, name.find('-')) != board) return false;
+    any = true;
   }
-  for (const std::string& board : boards) {
-    JsonDocument beta;
-    if (!readList("firmware/beta-" + board + ".json", beta) || !listValid(beta, true)) return false;
-    for (JsonPairConst build : beta["files"].as<JsonObjectConst>()) {
-      const std::string name = build.key().c_str();
-      if (name.substr(0, name.find('-')) != board) return false;
+  return any;
+}
+
+// True when every released board has a test list (firmware/beta-<board>.json)
+// that is valid, has builds of that board only and is not older than the
+// board's release list: a tester is never offered less than everybody else.
+// The release list of a board is latest.json for the ESP8266 and SDC2 and
+// latest-<board>.json for the newer boards (USP_UPDATE_LIST); a board
+// without one is not released yet and needs no test list.
+static bool betaListsValid() {
+  int checked = 0;
+  for (const std::string board : {"esp8266", "sdc2", "c2", "nmtv", "pro"}) {
+    const bool shared = board == "esp8266" || board == "sdc2";
+    JsonDocument release, beta;
+    if (!readList(shared ? "firmware/latest.json" : "firmware/latest-" + board + ".json", release)) {
+      if (shared) return false;
+      continue;
     }
+    if (!readList("firmware/beta-" + board + ".json", beta) || !listValid(beta, true)) return false;
+    if (!onlyBoard(beta, board)) return false;
     if (uspmini::compareVersions(beta["version"] | "", release["version"] | "") < 0) return false;
+    ++checked;
   }
-  return !boards.empty();
+  return checked >= 2;
 }
 
 // The shape of a test version and the order of versions with labels.
