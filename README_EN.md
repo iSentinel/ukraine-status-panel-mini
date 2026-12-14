@@ -46,6 +46,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
 
 The bottom line of every screen shows the alert state for your city or region.
 
@@ -56,6 +57,9 @@ The bottom line of every screen shows the alert state for your city or region.
 - **Other regions**: NEPTUN. The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.
+  When NEPTUN knows where a target is, the panel also names the nearest
+  one: what it is, about how far from your place and on which side (for
+  example "DRONES ~23 KM / NE OF YOU").
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
@@ -164,7 +168,8 @@ Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
-schedule). The place search in the web page uses Open-Meteo and GeoNames in
+schedule). Fuel prices come from the public price pages of the chains,
+collected into one small file ([how](docs/FUEL_PRICES.md)). The place search in the web page uses Open-Meteo and GeoNames in
 your browser.
 
 ## 🔗 More
