@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Checks of tools/panel_stress.py (no panel needed)."""
+import contextlib
+import io
+import json
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import panel_stress  # noqa: E402
+
+panel_stress.logger.remove()   # the checks need no log lines
+
+
+def row(number, uptime, failed=(), heap=30000, alert_ok=True, safe=False):
+    """One log row of a round; `uptime` None means no status answer."""
+    status = None if uptime is None else {
+        "uptime": uptime, "heap": heap, "maxblk": 20000, "lowHeap": 6000,
+        "lowBlk": 3000, "contstk": 1200, "miniStackNow": 3000,
+        "safe": safe, "alert_ok": alert_ok, "weather_ok": True}
+    return {"n": number, "t": 1000 + 3 * number, "failed": list(failed),
+            "ms": {"page": 400, "config": 90, "screen": 30, "status": 60 + number},
+            "status": status}
+
+
+def run(argv):
+    """Run the tool with `argv`; return (exit code, printed text)."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), \
+            contextlib.redirect_stderr(io.StringIO()):
+        try:
+            code = panel_stress.main(argv)
+        except SystemExit as stop:
+            code = stop.code
+    return code, out.getvalue()
+
+
+class SummaryTests(unittest.TestCase):
+    def test_healthy_run_passes(self):
+        report = panel_stress.summarize(
+            [row(0, 100), row(1, 103, heap=28000), row(2, 106)])
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["restarts"], 0)
+        self.assertEqual(report["lowest"]["heap"], 28000)
+        self.assertEqual(report["requests"]["status"],
+                         {"requests": 3, "failed": 0, "median_ms": 61, "max_ms": 62})
+
+    def test_restart_fails(self):
+        report = panel_stress.summarize([row(0, 500), row(1, 503), row(2, 4)])
+        self.assertEqual(report["restarts"], 1)
+        self.assertFalse(report["passed"])
+
+    def test_safe_mode_fails(self):
+        report = panel_stress.summarize([row(0, 10), row(1, 13, safe=True), row(2, 16)])
+        self.assertFalse(report["passed"])
+
+    def test_silent_at_the_end_fails(self):
+        report = panel_stress.summarize(
+            [row(0, 10), row(1, None, failed=["status", "status"])])
+        self.assertFalse(report["answered_at_the_end"])
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["requests"]["status"]["failed"], 2)
+
+    def test_late_answers_do_not_fail(self):
+        report = panel_stress.summarize(
+            [row(0, 10), row(1, None, failed=["page", "status"]),
+             row(2, 16, alert_ok=False), row(3, 19)])
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["rounds_without_status"], 1)
+        self.assertEqual(report["alert_source_errors"], 1)
+
+    def test_alert_error_at_the_end_fails(self):
+        report = panel_stress.summarize([row(0, 10), row(1, 13, alert_ok=False)])
+        self.assertFalse(report["passed"])
+
+
+class RoundTests(unittest.TestCase):
+    def test_screens_and_test_alert_take_turns(self):
+        asked = [panel_stress.screen_request(n) for n in range(16)]
+        self.assertEqual(asked[0], {"page": "time"})
+        self.assertEqual(asked[6], {"test": "alert", "sec": 3})
+        self.assertEqual(asked[7], {"page": "fuel"})
+        self.assertEqual(asked[8], {"page": "time"})
+        self.assertEqual(sum("test" in form for form in asked), 2)
+
+    def test_health_keeps_no_names(self):
+        kept = panel_stress.health({
+            "uptime": 5, "heap": 1, "ssid": "Home", "ip": "192.0.2.1",
+            "miniAlertError": "", "miniWeatherError": "timeout",
+            "miniSafeMode": False})
+        self.assertNotIn("ssid", kept)
+        self.assertNotIn("ip", kept)
+        self.assertEqual((kept["alert_ok"], kept["weather_ok"], kept["safe"]),
+                         (True, False, False))
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_wrong_arguments(self):
+        for argv in ([], ["--host", "a"], ["--review", "a", "--host", "b"],
+                     ["--host", "a", "--output", "b", "--minutes", "0"],
+                     ["--host", "a", "--output", "b", "--burst", "9"]):
+            self.assertEqual(run(argv)[0], 2)
+
+    def test_review_of_a_saved_log(self):
+        with TemporaryDirectory() as folder:
+            log = Path(folder) / "stress.jsonl"
+            log.write_text("".join(json.dumps(r) + "\n" for r in
+                                   (row(0, 10), row(1, 13))), encoding="utf-8")
+            code, text = run(["--review", str(log)])
+            self.assertEqual(code, 0)
+            self.assertTrue(json.loads(text)["passed"])
+            log.write_text("not a log\n", encoding="utf-8")
+            self.assertEqual(run(["--review", str(log)])[0], 1)
+
+    def test_existing_output_is_kept(self):
+        with TemporaryDirectory() as folder:
+            log = Path(folder) / "old.jsonl"
+            log.write_text("keep me\n", encoding="utf-8")
+            code, _ = run(["--host", "192.0.2.1", "--output", str(log),
+                           "--minutes", "1"])
+            self.assertEqual(code, 1)
+            self.assertEqual(log.read_text(encoding="utf-8"), "keep me\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

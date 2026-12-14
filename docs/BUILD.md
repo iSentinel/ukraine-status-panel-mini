@@ -310,6 +310,8 @@ they have no data lines on the USB socket.
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
+| `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
+| `tools/fuel_prices.py` | Collects the fuel prices of the chains into the file the Fuel screen reads (`docs/FUEL_PRICES.md`) |
 | `INSTALL_UA.md`, `INSTALL_RU.md`, `INSTALL_EN.md` | First install over the factory firmware |
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
