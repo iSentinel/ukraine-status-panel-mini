@@ -15,6 +15,7 @@
 #include "MiniStatusDots.h"
 #include "Net.h"
 #include <Arduino_GFX_Library.h>
+#include <new>
 
 MiniMode g_miniMode;
 using uspmini::Alert;
@@ -415,7 +416,7 @@ void footerAllClear(Language lang,uint32_t lasted,uint8_t today) {
       MINI_LABEL_LITERAL("ДЛИЛАСЬ"),MINI_LABEL_LITERAL("LASTED")));
   uspmini::copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("СЬОГОДНІ"),
       MINI_LABEL_LITERAL("СЕГОДНЯ"),MINI_LABEL_LITERAL("TODAY")));
-  snprintf(line,sizeof(line),"%s %s - %s %u",was,length,day,unsigned(today));
+  snprintf_P(line,sizeof(line),PSTR("%s %s - %s %u"),was,length,day,unsigned(today));
   label(lang,line,line,line,kFooterLastY,1,muted());
 }
 // Bottom line of the quiet footer during the curfew: "КОМЕНДАНТСЬКА ДО
@@ -425,7 +426,7 @@ void footerCurfew(Language lang,int until) {
   char head[40],line[56];
   uspmini::copyFlashLabel(head,pick(lang,MINI_LABEL_LITERAL("КОМЕНДАНТСЬКА ДО"),
       MINI_LABEL_LITERAL("КОМЕНДАНТСКИЙ ДО"),MINI_LABEL_LITERAL("CURFEW UNTIL")));
-  snprintf(line,sizeof(line),"%s %02d:%02d",head,until/60,until%60);
+  snprintf_P(line,sizeof(line),PSTR("%s %02d:%02d"),head,until/60,until%60);
   label(lang,line,line,line,kFooterLastY,1,C_YELLOW);
 }
 // `curfew`: the minute when the curfew ends, -1 when there is none now.
@@ -660,10 +661,13 @@ void drawForecast(const uspmini::Weather& w) {
     cardText(v,x,width,179,2,accent());
   }
 }
-// One line of the weather details, centred at row `y`.
-void weatherDetail(const char* word,const char* value,int y,int scale,uint16_t color) {
-  char line[56];
-  snprintf(line,sizeof(line),"%s %s",word,value);
+// One line of the weather details, centred at row `y`: the word in the
+// chosen language (kept in flash), then the value.
+void weatherDetail(Language lang,const char* uk,const char* ru,const char* en,
+                   const char* value,int y,int scale,uint16_t color) {
+  char word[32],line[72];
+  uspmini::copyFlashLabel(word,pick(lang,uk,ru,en));
+  snprintf_P(line,sizeof(line),PSTR("%s %s"),word,value);
   miniUaCentered(line,y,scale,color);
 }
 // Lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ: 78%" and, when
@@ -671,17 +675,24 @@ void weatherDetail(const char* word,const char* value,int y,int scale,uint16_t c
 // word is in its base form). With the small letters (scale 1, used above
 // the forecast cards) humidity and wind share one line.
 void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint16_t color) {
-  const bool ru=lang==Language::Ru,uk=lang==Language::Uk;
   const int step=9*scale+4;
-  char value[40],wind[24]="";
-  snprintf(value,sizeof(value),"%+.0f°C",w.feels);
-  weatherDetail(ru?"ОЩУЩАЕТСЯ":uk?"ВІДЧУВАЄТЬСЯ":"FEELS LIKE",value,y,scale,color);
-  if(w.wind>=0)
-    snprintf(wind,sizeof(wind),"%s %.0f %s",ru?"ВЕТЕР:":uk?"ВІТЕР:":"WIND:",w.wind,ru||uk?"М/С":"M/S");
+  char value[40],wind[24]="",unit[8];
+  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),w.feels);
+  weatherDetail(lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
+      MINI_LABEL_LITERAL("FEELS LIKE"),value,y,scale,color);
+  uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
+  if(w.wind>=0)snprintf_P(wind,sizeof(wind),PSTR("%.0f %s"),w.wind,unit);
   const bool together=scale==1&&wind[0];
-  snprintf(value,sizeof(value),together?"%.0f%%  %s":"%.0f%%",w.humidity,wind);
-  weatherDetail(ru?"ВЛАЖНОСТЬ:":uk?"ВОЛОГІСТЬ:":"HUMIDITY:",value,y+step,scale,color);
-  if(wind[0]&&!together)miniUaCentered(wind,y+2*step,scale,color);
+  char windWord[16]="";
+  if(together)uspmini::copyFlashLabel(windWord,pick(lang,MINI_LABEL_LITERAL("ВІТЕР:"),
+      MINI_LABEL_LITERAL("ВЕТЕР:"),MINI_LABEL_LITERAL("WIND:")));
+  if(together)snprintf_P(value,sizeof(value),PSTR("%.0f%%  %s %s"),w.humidity,windWord,wind);
+  else snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+  weatherDetail(lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
+      MINI_LABEL_LITERAL("HUMIDITY:"),value,y+step,scale,color);
+  if(wind[0]&&!together)
+    weatherDetail(lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
+        MINI_LABEL_LITERAL("WIND:"),wind,y+2*step,scale,color);
 }
 // The weather in one word ("ДОЩ"), or a warning in yellow when roads and
 // pavements can be icy.
@@ -1188,7 +1199,7 @@ void svitlobotReport(Language lang){
   copyFlashLabel(word,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"));
   copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
   const unsigned age=uint32_t(millis()-miniClient.lastSendAt())/60000u;
-  snprintf(line,sizeof(line),"%s: %u %s",word,age,minute);
+  snprintf_P(line,sizeof(line),PSTR("%s: %u %s"),word,age,minute);
   powerText(line,10,144,220,2,ink(),tile());
   const int http=miniClient.svitlobotStatus();
   svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
@@ -1849,8 +1860,12 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
+// The text is kept only while it is shown, so a panel that never gets a
+// message spends no memory on it. Without free memory nothing is shown.
 void MiniMode::showNotice(const char* text,uint8_t seconds) {
-  strlcpy(notice_,text?text:"",sizeof(notice_));
+  notice_.reset(new(std::nothrow) char[kNoticeSize]);
+  if(!notice_)return;
+  strlcpy(notice_.get(),text?text:"",kNoticeSize);
   noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
 }
 
@@ -2131,13 +2146,13 @@ void MiniMode::remember(const View& v) {
 // A message from the web page covers the screen until its time is over
 // or an alert begins. Returns true while it is shown.
 bool MiniMode::drawNotice(const View& v) {
-  if(!notice_[0])return false;
+  if(!notice_)return false;
   if(v.alarm||uint32_t(millis()-noticeAt_)>=noticeMs_) {
-    notice_[0]=0;
+    notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;
   }
-  if(!noticeDrawn_)noticeScreen(notice_);
+  if(!noticeDrawn_)noticeScreen(notice_.get());
   noticeDrawn_=true;
   return true;
 }

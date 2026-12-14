@@ -6,6 +6,7 @@
 #include "MiniClockDisplay.h"
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
+#include <memory>
 
 /**
  * The panel screens: clock, weather, power schedule and the alert screen.
@@ -97,7 +98,7 @@ class MiniMode {
   bool pageWanted_=false;
   bool testAlert_=false;        // the test alert screen is on
   uint32_t testAlertAt_=0,testAlertMs_=0;
-  char notice_[kNoticeSize]="";   // message from /api/notify, "" = none
+  std::unique_ptr<char[]> notice_;   // message from /api/notify; empty = none
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
