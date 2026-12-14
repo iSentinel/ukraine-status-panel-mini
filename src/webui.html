@@ -78,9 +78,10 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .orderLink{background:none;border:none;padding:0;text-align:left;color:#81baff;text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
-.move{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:#222b36;border-radius:9px;font:20px system-ui;cursor:pointer}
+.move,.peek{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:#222b36;border-radius:9px;font:20px system-ui;cursor:pointer}
 .move:disabled{opacity:.25;cursor:default}
-.move:enabled:hover,.move:enabled:active{border-color:var(--acc2)}
+.move:enabled:hover,.move:enabled:active,.peek:hover,.peek:active{border-color:var(--acc2)}
+.peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
 </style></head>
@@ -308,6 +309,8 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <small class="hint">During an alert the big alert screen becomes one more screen of the rotation; it is removed after the all-clear. Works only with the priority alert screen off. / Під час тривоги додає великий екран до звичайної ротації. Після відбою прибирає його. Діє лише з вимкненим пріоритетним екраном. / Во время тревоги добавляет большой экран в обычную ротацию. После отбоя убирает его. Действует только с выключенным приоритетным экраном.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
     <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
+    <button id="testAlert" class="btn sec" type="button" onclick="showOnPanel('test=alert')">Show a test alert / Показати пробну тривогу / Показать пробную тревогу</button>
+    <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
   </div>
  </section>
 
@@ -870,6 +873,14 @@ function moveScreen(row,step){
  var next=button.disabled?row.querySelector('.move:not(:disabled)'):button;
  if(next)next.focus();
 }
+// Screen names of /api/screen by their number in the order list.
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot'};
+// Ask the panel to show a screen or the test alert now (POST /api/screen).
+function showOnPanel(query){
+ j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
+  .then(function(){toast(T(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён'))})
+  .catch(function(e){toast(e.message,true)});
+}
 function refreshOrder(){
  var list=$('screenOrder');
  if(!list)return;
@@ -895,6 +906,16 @@ function refreshOrder(){
    btn.setAttribute('aria-label',label);btn.title=label;
    btn.disabled=index+step<0||index+step>=rows.length;
   });
+  // "Show now" button: puts this screen on the panel at once (not for the alert row).
+  if(PAGE_NAMES[id]&&!row.querySelector('.peek')){
+   var peek=document.createElement('button');peek.type='button';peek.className='peek';peek.textContent='▶';
+   peek.onclick=function(){showOnPanel('page='+PAGE_NAMES[id])};
+   row.insertBefore(peek,row.querySelector('.move'));
+  }
+  if(row.querySelector('.peek')){
+   var hint=T('Show on the panel now / Показати на панелі зараз / Показать на панели сейчас')+' · '+name;
+   row.querySelector('.peek').setAttribute('aria-label',hint);row.querySelector('.peek').title=hint;
+  }
  });
 }
 function loadConfig(){

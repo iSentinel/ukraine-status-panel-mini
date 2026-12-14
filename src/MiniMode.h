@@ -17,6 +17,17 @@ class MiniMode {
   /** Fetch data when due and update the screen. */
   void service(const Settings&);
   void requestScreen(uspmini::ScreenAction action) { screenAction_=action; }
+  /**
+   * Requests from the web page (/api/screen, /api/notify). A real alert
+   * always wins over them.
+   */
+  /** Show this screen now, when it is one of the screens in rotation. */
+  void showPage(uspmini::Page page) { wantedPage_=page; pageWanted_=true; }
+  /** Show the alert screen marked "TEST" for `seconds`. */
+  void showTestAlert(uint8_t seconds);
+  /** Show a short message on the whole screen for `seconds`. */
+  void showNotice(const char* text,uint8_t seconds);
+  static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
   /** Settings changed: redraw the whole screen on the next service(). */
   void invalidate(const Settings&) { drawn_=false; }
   bool alertAttention() const;
@@ -32,12 +43,14 @@ class MiniMode {
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
   void noteAlertEnd(View&);
+  void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
   void drawFull(const View&);
   void drawTimeParts(const View&,bool repaint);
   void drawPowerParts(const View&,bool repaint);
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
+  bool drawNotice(const View&);
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
@@ -79,6 +92,13 @@ class MiniMode {
   uspmini::AlertDay alertDay_;  // alerts of today (count and length)
   int lastAlertDate_=-1;        // day number of the clock at the last update
   uint32_t endedSeconds_=0;     // length of the alert that ended last
+  uspmini::Page wantedPage_=uspmini::Page::Time;   // screen asked by the web page
+  bool pageWanted_=false;
+  bool testAlert_=false;        // the test alert screen is on
+  uint32_t testAlertAt_=0,testAlertMs_=0;
+  char notice_[kNoticeSize]="";   // message from /api/notify, "" = none
+  uint32_t noticeAt_=0,noticeMs_=0;
+  bool noticeDrawn_=false;
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
 };

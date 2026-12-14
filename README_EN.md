@@ -166,5 +166,6 @@ your browser.
 ## 🔗 More
 
 - 🛠️ [Build and developer notes](docs/BUILD.md)
+- 🏠 [Panel requests for a smart home](docs/LOCAL_API.md)
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)

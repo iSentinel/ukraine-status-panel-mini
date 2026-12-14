@@ -734,6 +734,55 @@ static void handleReboot() {
   scheduleReboot(400);
 }
 
+// Seconds from the "sec" argument, kept between 3 and 60 (10 without it).
+static uint8_t requestSeconds() {
+  const long sec = server.hasArg("sec") ? server.arg("sec").toInt() : 10;
+  return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
+}
+
+// POST /api/screen: show something on the panel now.
+//   page=time|weather|power|voltage|currency|crypto|svitlobot
+//        that screen, when it is switched on, for one full turn;
+//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
+// A real alert always wins over both.
+static void handleScreen() {
+  if (!requireAuth()) return;
+  if (server.arg("test") == "alert") {
+    g_miniMode.showTestAlert(requestSeconds());
+  } else {
+    uspmini::Page page;
+    if (!uspmini::pageByName(server.arg("page").c_str(), page)) {
+      server.send_P(400, "application/json", PSTR("{\"error\":\"unknown page\"}"));
+      return;
+    }
+    g_miniMode.showPage(page);
+  }
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+}
+
+// True when `text` can be shown as a message: 1..96 bytes, no control
+// characters (a line break would not be drawn).
+static bool validNotice(const String& text) {
+  if (!text.length() || text.length() >= MiniMode::kNoticeSize) return false;
+  for (size_t i = 0; i < text.length(); ++i)
+    if (uint8_t(text[i]) < 32 || text[i] == 127) return false;
+  return true;
+}
+
+// POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
+// Shows the message on the whole screen, for example from Home Assistant.
+// An alert removes it at once.
+static void handleNotify() {
+  if (!requireAuth()) return;
+  const String text = server.arg("text");
+  if (!validNotice(text)) {
+    server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
+    return;
+  }
+  g_miniMode.showNotice(text.c_str(), requestSeconds());
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+}
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1015,6 +1064,8 @@ void webPortalBegin(Settings& settings) {
   server.on("/api/reboot", HTTP_POST, handleReboot);
   server.on("/api/factory", HTTP_POST, handleFactory);
   server.on("/api/crash/clear", HTTP_POST, handleCrashClear);
+  server.on("/api/screen", HTTP_POST, handleScreen);
+  server.on("/api/notify", HTTP_POST, handleNotify);
   server.on("/api/export", HTTP_GET, handleExport);
   server.on("/api/import", HTTP_POST, handleImport);
   // Every board checks the image's board, memory layout and integrity

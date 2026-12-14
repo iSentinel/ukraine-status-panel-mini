@@ -1,0 +1,77 @@
+# Local API of the panel
+
+The panel answers plain HTTP requests in the home network. With them a
+smart home (Home Assistant, Node-RED) or a script can read the panel state
+and show something on the screen. Nothing here leaves the home network.
+
+If a web password is set, every request needs it (HTTP Digest, user name
+`admin`). With curl add `--digest -u admin:PASSWORD`.
+
+## Read the state
+
+```
+curl http://PANEL/api/status
+```
+
+Returns JSON. Useful fields:
+
+| Field | Meaning |
+|---|---|
+| `miniAlert` | alert state of the chosen region |
+| `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
+| `miniPowerState` | power by the outage schedule, as a number code |
+| `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
+| `miniSvitlobot` | `off`, `waiting`, `power on` or `power off` |
+| `miniMainsMinutes`, `miniMainsExact` | how long the power has been on or off, in minutes; `miniMainsExact` is `false` when the panel started later than the change, so the real time is longer |
+| `heap`, `lowHeap` | free memory now and the lowest since start |
+
+## Show a screen now
+
+```
+curl -X POST http://PANEL/api/screen -d page=weather
+```
+
+`page` is one of `time`, `weather`, `power`, `voltage`, `currency`,
+`crypto`, `svitlobot`. The screen is shown for one full turn, then the usual
+rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Test the alert screen
+
+```
+curl -X POST http://PANEL/api/screen -d test=alert -d sec=10
+```
+
+Shows the alert screen with the note "TEST, NOT AN ALERT" for `sec`
+seconds (3 to 60, 10 when left out). A real alert replaces the test at once.
+
+## Show a message
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Пральна машина закінчила" -d sec=15
+```
+
+Shows the text on the whole screen for `sec` seconds (3 to 60, 10 when left
+out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
+without line breaks; long text is wrapped to at most four lines. An alert
+removes the message at once.
+
+Home Assistant example (`configuration.yaml`):
+
+```yaml
+rest_command:
+  panel_notify:
+    url: "http://PANEL/api/notify"
+    method: post
+    content_type: "application/x-www-form-urlencoded"
+    payload: "text={{ text | urlencode }}&sec=15"
+```
+
+## Try the web page without a panel
+
+```
+python3 tools/mock_panel.py --port 8080
+```
+
+Opens the settings page of the panel on the computer with made-up data.
+Requests to `/api/screen` and `/api/notify` are only written to the log.
+Add `--alert` to see the page during an alert, `--help` for all options.

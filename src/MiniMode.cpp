@@ -1760,6 +1760,7 @@ struct MiniMode::View {
   uint32_t shellyRevision=0;
   uint32_t currencyRevision=0;         // exchange rates (currency screen)
   int agoMinutes=-1;                   // minutes since the last alert ended
+  bool test=false;                     // the test alert asked from the web page
   bool allClear=false;                 // an alert ended in the last ten minutes
   uint32_t lasted=0;                   // its length in seconds
   uint8_t alertsToday=0;               // alerts seen today
@@ -1811,6 +1812,26 @@ uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
 }
 } // namespace
 
+void MiniMode::showTestAlert(uint8_t seconds) {
+  testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
+}
+
+void MiniMode::showNotice(const char* text,uint8_t seconds) {
+  strlcpy(notice_,text?text:"",sizeof(notice_));
+  noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
+}
+
+// Requests from the web page: a screen to show now, or the test alert.
+// A real alert comes first: the test is dropped while one is on.
+void MiniMode::applyWebRequests(View& v,uint16_t screens) {
+  if(pageWanted_&&rotation_.show(millis(),screens,wantedPage_))v.page=wantedPage_;
+  pageWanted_=false;
+  if(testAlert_&&(v.alarm||uint32_t(millis()-testAlertAt_)>=testAlertMs_))testAlert_=false;
+  if(!testAlert_)return;
+  v.test=true;
+  v.page=Page::Alert;
+}
+
 MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   View v;
   v.clock=&settings.clock;
@@ -1831,6 +1852,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       c.miniAlertPriority,c.miniAlertInRotation),c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
   screenAction_=uspmini::ScreenAction::None;
+  applyWebRequests(v,uspmini::rotationScreens(activeScreens(c),v.alert,
+      c.miniAlertPriority,c.miniAlertInRotation));
   v.weather=miniClient.weatherFresh();
   v.revision=miniClient.revision();
   if(v.page==Page::Power)readPower(v);
@@ -1841,7 +1864,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
-  s_alarmScreen=v.alarm&&!frame;
+  s_alarmScreen=(v.alarm&&!frame)||v.test;
   // The owner's background (or the usual dark one) everywhere, except when
   // an alert colours the whole screen.
   v.bg=s_alarmScreen?alarmPalette(v.threats).bg:quietBackground(settings.clock);
@@ -1852,6 +1875,45 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 }
 
 namespace {
+// The test alert says "ТЕСТ, НЕ ТРИВОГА" in the place of "go to shelter",
+// so nobody takes it for a real alert.
+void testMark(Language lang,uint16_t bg) {
+  gfxDev()->fillRect(0,197,240,20,bg);
+  labelFlash(lang,MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРИВОГА"),MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРЕВОГА"),
+             MINI_LABEL_LITERAL("TEST, NOT AN ALERT"),199,2,C_WHITE);
+}
+// Copy the next line of `text` into `out`: as many whole words as fit in
+// 224 points of the 17 px font. Returns the rest of the text.
+const char* noticeLine(const char* text,char (&out)[MiniMode::kNoticeSize]) {
+  size_t used=0,fit=0;
+  const char* rest=text;
+  while(*text) {
+    const char* word=text;
+    while(*text&&*text!=' ')++text;
+    const size_t length=size_t(text-word);
+    if(used+length+1>=sizeof(out))break;
+    memcpy(out+used,word,length);
+    out[used+length]=0;
+    if(fit&&uspmini::smoothWidth(kSmoothText,out)>224)break;
+    used+=length;fit=used;
+    while(*text==' ')++text;
+    rest=text;
+    out[used++]=' ';
+  }
+  out[fit]=0;
+  return rest;
+}
+// A message from /api/notify: up to four centred lines on a dark screen.
+void noticeScreen(const char* text) {
+  gfxDev()->fillScreen(base());
+  gfxDev()->fillRoundRect(8,40,224,160,10,tile());
+  char line[MiniMode::kNoticeSize];
+  for(int y=60;y<180&&*text;y+=30) {
+    text=noticeLine(text,line);
+    if(!line[0])break;   // nothing left that fits
+    uspmini::smoothCentered(kSmoothText,line,y,ink(),tile());
+  }
+}
 // Alert frame: a band of the alert colour in the outer screen edge.
 void drawAlertFrame(uint16_t color) {
   auto* g=gfxDev();
@@ -1913,7 +1975,11 @@ bool MiniMode::needsRepaint(const View& v) const {
 void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
-  if(v.page==Page::Alert){drawAlarm(v.lang,v.alert,v.threats,c.miniAlertDuration);return;}
+  if(v.page==Page::Alert){
+    drawAlarm(v.lang,v.test?Alert::Active:v.alert,v.threats,c.miniAlertDuration);
+    if(v.test)testMark(v.lang,v.bg);
+    return;
+  }
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
@@ -2026,8 +2092,23 @@ void MiniMode::remember(const View& v) {
   lastPowerCellH_=v.powerLook.cellH;
 }
 
+// A message from the web page covers the screen until its time is over
+// or an alert begins. Returns true while it is shown.
+bool MiniMode::drawNotice(const View& v) {
+  if(!notice_[0])return false;
+  if(v.alarm||uint32_t(millis()-noticeAt_)>=noticeMs_) {
+    notice_[0]=0;
+    drawn_=false;   // draw the usual screen again
+    return false;
+  }
+  if(!noticeDrawn_)noticeScreen(notice_);
+  noticeDrawn_=true;
+  return true;
+}
+
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+  if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);

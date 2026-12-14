@@ -81,6 +81,22 @@ inline const char* pageName(Page page) {
     default:return "time";
   }
 }
+/**
+ * Find a rotation screen by the name pageName() gives it ("time",
+ * "weather", ...). The alert screen is not a screen to ask for.
+ *
+ * @return true and the page in `out` when the name is known.
+ */
+inline bool pageByName(const char* name,Page& out) {
+  static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
+                                  Page::Currency,Page::Crypto,Page::Svitlobot};
+  for(const Page page:kPages) {
+    const char* a=name;const char* b=pageName(page);
+    while(*a&&*a==*b){++a;++b;}
+    if(!*a&&!*b){out=page;return true;}
+  }
+  return false;
+}
 inline bool alarmVisible(Alert alert) {
   return alert==Alert::Active || alert==Alert::StaleActive;
 }
@@ -132,6 +148,23 @@ class Rotation {
       select(now,mask,slot_+1);
     }
     return orderedPage(order_,slot_);
+  }
+
+  /**
+   * Show `page` now and give it a full turn (asked from the web page).
+   * Call it after update(). Nothing changes when the page is not one of
+   * the screens in `mask`.
+   *
+   * @return true when the page is shown.
+   */
+  bool show(uint32_t now,uint16_t mask,Page page) {
+    if(!started_||interrupted_||!(mask&pageBit(page)))return false;
+    for(unsigned i=0;i<kOrderSize;++i){
+      if(orderedPage(order_,i)!=page)continue;
+      slot_=uint8_t(i);at_=now;
+      return true;
+    }
+    return false;
   }
  private:
   void select(uint32_t now,uint16_t mask,unsigned first){
