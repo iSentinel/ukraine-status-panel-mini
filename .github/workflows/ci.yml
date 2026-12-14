@@ -103,7 +103,8 @@ jobs:
       - name: Compare the memory use with the base branch
         if: github.event_name == 'pull_request'
         run: |
-          used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' || echo 0; }
+          # The last line counts: ESP32 builds print the boot loader first
+          used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' | tail -1; }
           git checkout --quiet "${{ github.event.pull_request.base.sha }}"
           if ! pio run -e "${{ matrix.variant }}" > base.log; then
             echo "The base branch does not build this variant: nothing to compare" > compare.txt
@@ -111,7 +112,7 @@ jobs:
           fi
           ram=$(( $(used RAM build.log) - $(used RAM base.log) ))
           flash=$(( $(used Flash build.log) - $(used Flash base.log) ))
-          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" > compare.txt
+          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" | tee compare.txt
           if [ "$ram" -gt 256 ]; then
             echo "::warning title=${{ matrix.variant }}::RAM use grew by ${ram} bytes"
           fi
@@ -121,7 +122,7 @@ jobs:
           {
             echo "### ${{ matrix.variant }}"
             echo '```'
-            grep -E '^(RAM|Flash):' build.log || echo "no size lines in the build output"
+            grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
             cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
