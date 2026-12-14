@@ -2,7 +2,9 @@
 // Check for a newer firmware, done by the panel itself (MiniClient).
 //
 // About every 12 hours the panel reads the small list of the latest release
-// (firmware/latest.json in the project's GitHub repository). When that list
+// (firmware/latest.json in the project's GitHub repository; the C2,
+// NM-TV-154 and Pro boards read a list of their own, see kUpdateUrl). When
+// that list
 // has a file for the panel's own build (FW_VARIANT: the same set of
 // features) and its version is newer than the running one, the panel shows
 // the new version on the clock screen and in its web page. Nothing is
@@ -14,9 +16,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+// The list this build reads. A panel takes at most 2048 bytes of it
+// (kBodyMax in MiniClient.cpp, the same in the released 0.5.x panels), so
+// latest.json stays with the ESP8266 and SDC2 builds, and each board added
+// in 0.6.0 has a list of its own: latest-c2.json, latest-nmtv.json,
+// latest-pro.json. tools/build_release_set.py writes all of them.
+#if defined(USP_BOARD_C2) || defined(USP_BOARD_NMTV) || defined(USP_BOARD_PRO)
+#include "BoardTarget.h"   // FW_BOARD: "c2", "nmtv" or "pro"
+#define USP_UPDATE_LIST "latest-" FW_BOARD ".json"
+#else
+#define USP_UPDATE_LIST "latest.json"
+#endif
+
 namespace uspmini {
 constexpr char kUpdateUrl[] =
-    "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/latest.json";
+    "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/" USP_UPDATE_LIST;
 constexpr uint32_t kUpdateFirstMs = 600000;    // first check 10 minutes after start
 constexpr uint32_t kUpdatePollMs = 43200000;   // then every 12 hours
 constexpr uint32_t kUpdateRetryMs = 3600000;   // after a failed check: in 1 hour

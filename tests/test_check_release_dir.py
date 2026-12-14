@@ -21,7 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check_release_dir import builds_for, release_files  # noqa: E402
+from check_release_dir import release_files, release_lists  # noqa: E402
 
 # A made-up release with the boards added in 0.6.0 (C2, NM-TV-154, Pro).
 NEW_VERSION = "0.6.0"
@@ -52,14 +52,23 @@ def make_new_release(work):
         sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n"
     (folder / "SHA256SUMS").write_text(sums)
     (folder / "RELEASE.md").write_text("test release\n")
-    files = {}
-    for build, suffix in builds_for(NEW_VERSION).items():
-        name = f"usp-mini-{NEW_VERSION}{suffix}.bin"
-        files[build] = {"name": name, "size": len(name),
-                        "sha256": hashlib.sha256(name.encode()).hexdigest()}
-    latest = {"version": NEW_VERSION, "files": files}
-    (work / "latest.json").write_text(json.dumps(latest))
+    for list_name, builds in release_lists().items():
+        files = {}
+        for build, suffix in builds.items():
+            name = f"usp-mini-{NEW_VERSION}{suffix}.bin"
+            files[build] = {"name": name, "size": len(name),
+                            "sha256": hashlib.sha256(name.encode()).hexdigest()}
+        latest = {"version": NEW_VERSION, "files": files}
+        (work / list_name).write_text(json.dumps(latest, indent=2))
     return folder
+
+
+def edit_list(work, name, change):
+    """Apply `change` to the parsed list `name` (such as latest-c2.json)."""
+    path = work / name
+    data = json.loads(path.read_text())
+    change(data)
+    path.write_text(json.dumps(data))
 
 
 def new_board_cases():
@@ -70,8 +79,20 @@ def new_board_cases():
          lambda w, f: drop_file(f, "usp-mini-0.6.0-c2-factory.bin"), False),
         ("0.6.0: Pro image missing",
          lambda w, f: drop_file(f, "usp-mini-0.6.0-pro-nopower.bin"), False),
-        ("0.6.0: latest.json without NM-TV build",
-         lambda w, f: edit_latest(w, lambda d: d["files"].pop("nmtv")), False),
+        ("0.6.0: NM-TV list without one build",
+         lambda w, f: edit_list(w, "latest-nmtv.json",
+                                lambda d: d["files"].pop("nmtv")), False),
+        ("0.6.0: Pro list missing",
+         lambda w, f: (w / "latest-pro.json").unlink(), False),
+        ("0.6.0: C2 list for another version",
+         lambda w, f: edit_list(w, "latest-c2.json",
+                                lambda d: d.__setitem__("version", "0.5.4")), False),
+        ("0.6.0: C2 build put into latest.json",
+         lambda w, f: edit_latest(w, lambda d: d["files"].update(
+             json.loads((w / "latest-c2.json").read_text())["files"])), False),
+        ("0.6.0: list too large for a panel",
+         lambda w, f: (w / "latest.json").write_text(
+             (w / "latest.json").read_text() + " " * 2048), False),
     ]
 
 
