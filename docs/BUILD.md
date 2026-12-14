@@ -199,6 +199,26 @@ and the images again and publishes the GitHub release with these files and
 the text. It does not rebuild the firmware, so the release holds exactly
 the files that were tested.
 
+## Checks and the install page on GitHub
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to
+`main` and `dev/` branches: it runs the host tests and builds every
+firmware variant listed in `platformio.ini`. The memory use of each variant
+is shown in the summary of the run.
+
+`.github/workflows/pages.yml` publishes the browser install page
+(`flasher/index.html`) for the C2, NM-TV-154 and Pro boards. It needs
+Settings -> Pages -> Source -> "GitHub Actions" switched on once. To look
+at the site on a computer:
+
+```
+python3 tools/make_flasher_site.py --out /tmp/site
+python3 -m http.server --directory /tmp/site 8000
+```
+
+The SDC2 board and the ESP8266 cubes cannot be installed from this page:
+they have no data lines on the USB socket.
+
 ## Files
 
 | Path | What it is |
