@@ -418,7 +418,18 @@ void footerAllClear(Language lang,uint32_t lasted,uint8_t today) {
   snprintf(line,sizeof(line),"%s %s - %s %u",was,length,day,unsigned(today));
   label(lang,line,line,line,kFooterLastY,1,muted());
 }
-void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinutes) {
+// Bottom line of the quiet footer during the curfew: "КОМЕНДАНТСЬКА ДО
+// 05:00". `until` is the minute of the day when the curfew ends.
+void footerCurfew(Language lang,int until) {
+  gfxDev()->fillRect(28,kFooterLastY-1,184,9,tile());
+  char head[40],line[56];
+  uspmini::copyFlashLabel(head,pick(lang,MINI_LABEL_LITERAL("КОМЕНДАНТСЬКА ДО"),
+      MINI_LABEL_LITERAL("КОМЕНДАНТСКИЙ ДО"),MINI_LABEL_LITERAL("CURFEW UNTIL")));
+  snprintf(line,sizeof(line),"%s %02d:%02d",head,until/60,until%60);
+  label(lang,line,line,line,kFooterLastY,1,C_YELLOW);
+}
+// `curfew`: the minute when the curfew ends, -1 when there is none now.
+void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinutes,int curfew) {
   if(uspmini::alarmVisible(state)){alertFooter(lang,state,threats,duration);return;}
   auto* d=gfxDev();
   d->fillRoundRect(8,200,224,34,8,tile());
@@ -427,7 +438,8 @@ void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinut
         state==Alert::Clear?MINI_LABEL_LITERAL("ТРЕВОГИ НЕТ"):MINI_LABEL_LITERAL("СТАТУС НЕИЗВЕСТЕН"),
         state==Alert::Clear?MINI_LABEL_LITERAL("NO ALERT REPORTED"):MINI_LABEL_LITERAL("ALERT UNKNOWN"),
         kFooterFirstY,2,state==Alert::Clear?C_GREEN:C_YELLOW);
-  if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted());
+  if(curfew>=0)footerCurfew(lang,curfew);
+  else if(miniClient.regionalMode())regionalRegionLine(kFooterLastY,muted());
   else footerPlace(lang,agoMinutes);
 }
 // Week day names, Sunday first (as in tm_wday): Ukrainian, Russian, English.
@@ -1718,7 +1730,8 @@ uint16_t activeScreens(const ClockSettings& clock) {
 }
 } // namespace
 
-bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear; }
+// True while the backlight should be raised: during an alert and its test.
+bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
 void MiniMode::service(const Settings& settings) {
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
@@ -1779,6 +1792,7 @@ struct MiniMode::View {
   uint32_t shellyRevision=0;
   uint32_t currencyRevision=0;         // exchange rates (currency screen)
   int agoMinutes=-1;                   // minutes since the last alert ended
+  int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
   bool allClear=false;                 // an alert ended in the last ten minutes
   uint32_t lasted=0;                   // its length in seconds
@@ -1858,6 +1872,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.valid=clockNow(v.now);
   v.second=v.valid?v.now.tm_hour*3600+v.now.tm_min*60+v.now.tm_sec:-1;
   v.date=v.valid?v.now.tm_year*366+v.now.tm_yday:-1;
+  v.curfew=uspmini::curfewEnd(settings.clock.miniCurfewOn,settings.clock.miniCurfewStartMin,
+                              settings.clock.miniCurfewEndMin,v.valid?v.second/60:-1);
   v.alert=miniClient.alert();
   v.threats=miniClient.threats();
   v.regional=miniClient.regionalDisplay();
@@ -1974,7 +1990,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
-  if(v.allClear!=lastAllClear_)return true;   // the footer changes its text
+  if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
@@ -2007,7 +2023,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   if(c.miniAlertsOn&&v.allClear)footerAllClear(v.lang,v.lasted,v.alertsToday);
-  else if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
+  else if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes,v.curfew);
   // Last: the page titles start at y=2, inside the edge band.
   if(v.frame)drawAlertFrame(v.frame);
 }
@@ -2079,7 +2095,7 @@ void MiniMode::drawCommonParts(const View& v,bool repaint) {
   if(v.page!=Page::Alert&&(repaint||v.dots!=lastDots_))drawStatusDots(v.dots);
   const int key=footerPlaceKey(v.agoMinutes);
   if(!repaint&&key!=lastAgoKey_&&v.page!=Page::Alert&&c.miniAlertsOn&&!v.alarm&&
-     !v.allClear&&!miniClient.regionalMode())footerPlace(v.lang,v.agoMinutes);
+     !v.allClear&&v.curfew<0&&!miniClient.regionalMode())footerPlace(v.lang,v.agoMinutes);
   lastAgoKey_=key;
   if(!c.miniAlertDuration||(!repaint&&duration_.seconds()==lastDuration_))return;
   if(v.page==Page::Alert)drawDuration(duration_.seconds(),v.threats);
@@ -2099,6 +2115,7 @@ void MiniMode::remember(const View& v) {
   lastDate_=v.date; lastSecond_=v.second; lastAlert_=v.alert; lastThreats_=v.threats;
   lastBg_=v.bg; lastFrame_=v.frame;
   lastAllClear_=v.allClear;
+  lastCurfew_=v.curfew;
   lastWeather_=v.weather; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastStatusRevision_=miniClient.statusRevision();

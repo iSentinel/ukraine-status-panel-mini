@@ -104,6 +104,9 @@ bool ClockSettings::setDefaults() {
   nightStartMin = DEFAULT_NIGHT_START_MIN;
   nightEndMin   = DEFAULT_NIGHT_END_MIN;
   nightLevel    = DEFAULT_NIGHT_LEVEL;
+  miniCurfewOn = false;          // the owner types the local hours first
+  miniCurfewStartMin = 0;        // 00:00
+  miniCurfewEndMin = 5 * 60;     // 05:00
   lat = lon     = 0;
   lat=uspmini::city(weatherCity).lat;
   lon=uspmini::city(weatherCity).lon;
@@ -179,6 +182,9 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   minToHhmm(nightStartMin,hhmm);o["nightStart"]=hhmm;
   minToHhmm(nightEndMin,hhmm);o["nightEnd"]=hhmm;
   o["nightLevel"]   = nightLevel;
+  o["miniCurfewOn"] = miniCurfewOn;
+  minToHhmm(miniCurfewStartMin,hhmm);o["miniCurfewStart"]=hhmm;
+  minToHhmm(miniCurfewEndMin,hhmm);o["miniCurfewEnd"]=hhmm;
   o["lat"]          = lat;
   o["lon"]          = lon;
   o["sunEnabled"]   = sunEnabled;
@@ -375,6 +381,11 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if (o["nightStart"].is<const char*>()) nightStartMin = hhmmToMin(o["nightStart"], nightStartMin);
   if (o["nightEnd"].is<const char*>())   nightEndMin = hhmmToMin(o["nightEnd"], nightEndMin);
   readClamped(o["nightLevel"], nightLevel, 0, 100);
+  readBool(o["miniCurfewOn"], miniCurfewOn);
+  if (o["miniCurfewStart"].is<const char*>())
+    miniCurfewStartMin = hhmmToMin(o["miniCurfewStart"], miniCurfewStartMin);
+  if (o["miniCurfewEnd"].is<const char*>())
+    miniCurfewEndMin = hhmmToMin(o["miniCurfewEnd"], miniCurfewEndMin);
   readRange(o["miniTimeFormat"], miniTimeFormat, 0, 2);
   readRange(o["miniDateFormat"], miniDateFormat, 0, 2);
   colorFromJson(o["miniBackground"], miniBackground);

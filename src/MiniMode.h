@@ -5,6 +5,7 @@
 #include "MiniRotation.h"
 #include "MiniClockDisplay.h"
 #include "MiniAlertRecap.h"
+#include "MiniCurfew.h"
 
 /**
  * The panel screens: clock, weather, power schedule and the alert screen.
@@ -101,5 +102,6 @@ class MiniMode {
   bool noticeDrawn_=false;
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
+  int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
 };
 extern MiniMode g_miniMode;

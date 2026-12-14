@@ -33,6 +33,11 @@ struct ClockSettings {
   uint16_t nightStartMin; // minutes since local midnight (0..1439)
   uint16_t nightEndMin;
   uint8_t  nightLevel;    // 0..100, 0 = backlight off
+  // Curfew note in the quiet footer (MiniCurfew.h). JSON: "miniCurfewOn",
+  // "miniCurfewStart" and "miniCurfewEnd" ("HH:MM", local time).
+  bool     miniCurfewOn;
+  uint16_t miniCurfewStartMin; // minutes since local midnight (0..1439)
+  uint16_t miniCurfewEndMin;
   // Location (0,0 = not set), used by the weather and the sun schedule.
   float    lat, lon;
   uint8_t weatherCity;  // 255 selects a custom forecast location.
