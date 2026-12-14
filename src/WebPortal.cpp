@@ -672,6 +672,8 @@ static bool validMiniLooks(JsonObjectConst clock) {
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
   if(!validNumber(clock["miniForecastDays"],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
+  if(!validNumber(clock["miniWeatherLines"],uspmini::validWeatherLines))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
   if(!validNumber(clock["miniPowerLayout"],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
   if(!validNumber(clock["miniSecondsPosition"],uspmini::validSecondsPosition))

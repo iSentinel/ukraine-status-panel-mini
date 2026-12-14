@@ -72,6 +72,7 @@ class MiniMode {
   bool drawn_=false;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
+  uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)
   int lastDate_=-2;
   int lastSecond_=-2;
   uspmini::Page lastPage_=uspmini::Page::Time;

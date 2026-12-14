@@ -87,6 +87,10 @@ struct ClockSettings {
   uint8_t miniFuelList;
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
+  // Lines shown on the weather screen: bits uspmini::kWeatherFeels,
+  // kWeatherHumidity, kWeatherWind, kWeatherIce (MiniCities.h). JSON:
+  // "miniWeatherLines", 0..15; all on by default.
+  uint8_t miniWeatherLines;
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)

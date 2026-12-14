@@ -747,11 +747,11 @@ void drawForecast(const uspmini::Weather& w) {
 // Small numbers on purpose: the three sets then need no table in RAM.
 struct WeatherRows { uint8_t top,headline,details,step,scale; };
 // The screen has three looks. With the forecast cards the details are
-// small. Without the cards they are large: three rows, or four rows that
-// start higher and stand closer together when the air quality is shown.
-WeatherRows weatherRows(bool forecast,bool air) {
+// small. Without the cards they are large: up to three rows, or four rows
+// that start higher and stand closer together (`lines` is their number).
+WeatherRows weatherRows(bool forecast,int lines) {
   if(forecast)return {54,94,115,13,1};
-  return air?WeatherRows{54,102,122,20,2}:WeatherRows{61,112,137,22,2};
+  return lines>3?WeatherRows{54,102,122,20,2}:WeatherRows{61,112,137,22,2};
 }
 // Text of one line of the weather details: the word in the chosen
 // language (kept in flash), then the value.
@@ -761,13 +761,6 @@ void detailText(char (&out)[N],Language lang,const char* uk,const char* ru,
   char word[32];
   uspmini::copyFlashLabel(word,pick(lang,uk,ru,en));
   snprintf_P(out,N,PSTR("%s %s"),word,value);
-}
-// One line of the weather details, centred at row `y`.
-void weatherDetail(Language lang,const char* uk,const char* ru,const char* en,
-                   const char* value,int y,int scale,uint16_t color) {
-  char line[72];
-  detailText(line,lang,uk,ru,en,value);
-  miniUaCentered(line,y,scale,color);
 }
 // Word for the air on the screen, by the step of the European index.
 const char* airWord(Language lang,uspmini::AirLevel level) {
@@ -812,41 +805,69 @@ void airDetail(Language lang,const uspmini::Air& air,const char* before,
   miniUaText(left,x,y,scale,color);
   miniUaText(word,x+leftWide,y,scale,airInk(level,color));
 }
-// Lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ: 78%" and, when
-// they are known, "ВІТЕР: 5 М/С" and "ПОВІТРЯ: ДОБРЕ" (each one stands on
-// its own, so the word is in its base form). With the small letters (scale
-// 1, used above the forecast cards) there are two lines: the air follows
-// the feels-like temperature, the wind follows the humidity.
-void weatherDetails(Language lang,const uspmini::Weather& w,const uspmini::Air* air,
-                    const WeatherRows& rows,uint16_t color) {
-  const int y=rows.details,step=rows.step,scale=rows.scale;
-  const bool airBeside=scale==1&&air;   // small letters: the air ends the first line
-  char feels[48],value[40],wind[24]="",unit[8];
-  // Two spaces after the temperature when the air follows on the same line.
-  snprintf_P(value,sizeof(value),PSTR("%+.0f°C%*s"),w.feels,airBeside?2:0,"");
-  detailText(feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
-      MINI_LABEL_LITERAL("FEELS LIKE"),value);
-  if(airBeside)airDetail(lang,*air,feels,y,scale,color);
-  else miniUaCentered(feels,y,scale,color);
-  uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
-  if(w.wind>=0)snprintf_P(wind,sizeof(wind),PSTR("%.0f %s"),w.wind,unit);
-  const bool together=scale==1&&wind[0];
-  char windWord[16]="";
-  if(together)uspmini::copyFlashLabel(windWord,pick(lang,MINI_LABEL_LITERAL("ВІТЕР:"),
-      MINI_LABEL_LITERAL("ВЕТЕР:"),MINI_LABEL_LITERAL("WIND:")));
-  if(together)snprintf_P(value,sizeof(value),PSTR("%.0f%%  %s %s"),w.humidity,windWord,wind);
-  else snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
-  weatherDetail(lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
-      MINI_LABEL_LITERAL("HUMIDITY:"),value,y+step,scale,color);
-  if(wind[0]&&!together)
-    weatherDetail(lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
-        MINI_LABEL_LITERAL("WIND:"),wind,y+2*step,scale,color);
-  if(air&&!airBeside)airDetail(lang,*air,"",y+(wind[0]?3:2)*step,scale,color);
+// Texts of the lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ:
+// 78%" and "ВІТЕР: 5 М/С" (each one stands on its own, so the word is in
+// its base form). A line stays empty when the owner switched it off
+// (`lines`, bits uspmini::kWeatherFeels and so on) or its value is not known.
+struct WeatherTexts { char feels[48],humidity[40],wind[32]; };
+void weatherTexts(Language lang,const uspmini::Weather& w,uint8_t lines,WeatherTexts& out) {
+  char value[16],unit[8];
+  out.feels[0]=out.humidity[0]=out.wind[0]=0;
+  if(lines&uspmini::kWeatherFeels) {
+    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),w.feels);
+    detailText(out.feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
+        MINI_LABEL_LITERAL("FEELS LIKE"),value);
+  }
+  if(lines&uspmini::kWeatherHumidity) {
+    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    detailText(out.humidity,lang,MINI_LABEL_LITERAL("ВОЛОГІСТЬ:"),MINI_LABEL_LITERAL("ВЛАЖНОСТЬ:"),
+        MINI_LABEL_LITERAL("HUMIDITY:"),value);
+  }
+  if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
+    uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
+    snprintf_P(value,sizeof(value),PSTR("%.0f %s"),w.wind,unit);
+    detailText(out.wind,lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
+        MINI_LABEL_LITERAL("WIND:"),value);
+  }
+}
+// How many lines the details take when each one stands on its own.
+int weatherLineCount(const WeatherTexts& t,bool air) {
+  return (t.feels[0]!=0)+(t.humidity[0]!=0)+(t.wind[0]!=0)+(air?1:0);
+}
+// Small letters above the forecast cards: two lines. The air follows the
+// feels-like temperature, the wind follows the humidity. A line with
+// nothing to show is left out and the next one moves up.
+void weatherDetailsSmall(Language lang,const WeatherTexts& t,const uspmini::Air* air,
+                         const WeatherRows& rows,uint16_t color) {
+  int y=rows.details;
+  char line[84];
+  if(air) {
+    // Two spaces between the temperature and the air, none without it.
+    snprintf_P(line,sizeof(line),PSTR("%s%*s"),t.feels,t.feels[0]?2:0,"");
+    airDetail(lang,*air,line,y,rows.scale,color);
+  } else if(t.feels[0]) {
+    miniUaCentered(t.feels,y,rows.scale,color);
+  }
+  if(air||t.feels[0])y+=rows.step;
+  snprintf_P(line,sizeof(line),PSTR("%s%*s%s"),t.humidity,t.humidity[0]&&t.wind[0]?2:0,"",t.wind);
+  if(line[0])miniUaCentered(line,y,rows.scale,color);
+}
+// Large letters: every line on its own. `count` lines (fewer than three)
+// stand in the middle of the room that three lines take.
+void weatherDetailsLarge(Language lang,const WeatherTexts& t,const uspmini::Air* air,
+                         const WeatherRows& rows,int count,uint16_t color) {
+  int y=rows.details+(count<3?(3-count)*rows.step/2:0);
+  for(const char* line:{t.feels,t.humidity,t.wind}) {
+    if(!line[0])continue;
+    miniUaCentered(line,y,rows.scale,color);
+    y+=rows.step;
+  }
+  if(air)airDetail(lang,*air,"",y,rows.scale,color);
 }
 // The weather in one word ("ДОЩ"), or a warning in yellow when roads and
-// pavements can be icy.
-void weatherHeadline(Language lang,const uspmini::Weather& w,int y) {
-  if(!uspmini::iceRisk(w)){conditionLine(lang,w.code,y);return;}
+// pavements can be icy and the owner left the warning on (`warnIce`).
+void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y) {
+  if(!warnIce||!uspmini::iceRisk(w)){conditionLine(lang,w.code,y);return;}
   labelFlash(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),
       MINI_LABEL_LITERAL("ICY ROADS"),y,2,gfxTint(0xFE40));
 }
@@ -902,15 +923,20 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   const auto& w=miniClient.weather();
   const auto* air=miniClient.air();
   const bool forecast=w.forecastDays!=0;
-  const WeatherRows rows=weatherRows(forecast,air!=nullptr);
+  WeatherTexts texts;
+  weatherTexts(lang,w,place.miniWeatherLines,texts);
+  const int count=weatherLineCount(texts,air!=nullptr);
+  const WeatherRows rows=weatherRows(forecast,count);
   weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
   snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),w.temp);
   miniUaText(line,76,rows.top,forecast?4:5,ink());
-  weatherHeadline(lang,w,rows.headline);
-  weatherDetails(lang,w,air,rows,s_alarmScreen?ink():muted());
-  if(forecast)drawForecast(w);
+  weatherHeadline(lang,w,place.miniWeatherLines&uspmini::kWeatherIce,rows.headline);
+  const uint16_t color=s_alarmScreen?ink():muted();
+  if(!forecast){weatherDetailsLarge(lang,texts,air,rows,count,color);return;}
+  weatherDetailsSmall(lang,texts,air,rows,color);
+  drawForecast(w);
 }
 // ---------------------------------------------------------------------------
 // Power page, 240 x 240. The area from y=200 down belongs to the shared
@@ -2308,6 +2334,7 @@ bool MiniMode::needsRepaint(const View& v) const {
                             v.powerLook.cellH!=lastPowerCellH_))
     return true;
   return v.page==Page::Weather&&(c.weatherCity!=lastCity_||v.weather!=lastWeather_||
+                                 c.miniWeatherLines!=lastWeatherLines_||
                                  v.revision!=lastRevision_);
 }
 
@@ -2436,6 +2463,7 @@ void MiniMode::remember(const View& v) {
   lastShowDuration_=c.miniAlertDuration;
   lastAlertFrame_=c.miniAlertFrame;
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
+  lastWeatherLines_=c.miniWeatherLines;
   lastDate_=v.date; lastSecond_=v.second; lastAlert_=v.alert; lastThreats_=v.threats;
   lastNearest_=v.nearest;
   lastBg_=v.bg; lastFrame_=v.frame;

@@ -44,6 +44,57 @@
 - **Update lists per board.** A panel reads at most 2048 bytes of its
   list. `firmware/latest.json` keeps the ESP8266 and SDC2 builds; C2,
   NM-TV-154 and Pro read `firmware/latest-<board>.json`.
+- **Nearest target in a regional alert.** When NEPTUN knows where a
+  target is, the alert screen names the nearest one: what it is, about how
+  far from your place and on which side ("БПЛА ~23 КМ / НА ПН-СХ ВІД ВАС"),
+  or "approaching" when it flies towards you. The other screens show it in
+  one line at the bottom. The place of the panel is the weather place.
+  Targets farther than 300 km and targets NEPTUN marks as old or closed
+  are not named.
+- **Fuel prices screen** (off by default; web page: Screens). Petrol A-95,
+  diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS,
+  Marshal, Autotrans. The panel downloads one small file about every three
+  hours; the file is collected from the public price pages of the chains
+  ([docs/FUEL_PRICES.md](docs/FUEL_PRICES.md)). Prices older than 36 hours
+  are grey and marked as old, after a week they are hidden.
+- **A switched-off screen asks for nothing.** Weather, power schedule,
+  bank rates, crypto and fuel are downloaded only while their screen is
+  in the list. The settings of a switched-off screen are kept.
+- **Power screen: emergency outages.** When the source reports emergency
+  outages, the screen says so (with the expected return time when it is
+  known) instead of a countdown of a schedule that no longer applies.
+- **All-clear note.** For 10 minutes after an alert the bottom line says
+  "all clear", how long the alert lasted and how many there were today.
+- **Curfew hours** (web page: Alerts). Type the hours of your region;
+  during the curfew the bottom line says until when.
+- **Weather: wind, ice warning, air quality.** Wind speed; a yellow ice
+  warning for rain at +1 °C or colder and for freezing rain; an optional
+  line with the air quality in one word (off by default; Open-Meteo Air
+  Quality, forecast data, once an hour).
+- **Weather tab in the web page.** The forecast, the air quality and a
+  box for each line of the weather screen: feels like, humidity, wind and
+  the ice warning. A line switched off is only hidden (these values come
+  with the temperature in one answer); the lines left stand in the middle
+  of the free room. The place stays on the Place tab.
+- **SvitloBot screen in plain words.** In large letters: the power is on
+  or off, and for how long.
+- **For a smart home** ([docs/LOCAL_API.md](docs/LOCAL_API.md)). From the
+  home network a program can show one screen now, show a short message or
+  run a 5-second alert test. The web page has a "show now" button for each
+  screen and a test alert button.
+- **Web page.** A light and a dark look (System → Page theme; by default
+  as on your device), one plain line about the state of the panel on the
+  Status tab, a first-steps card for a new panel, and a link to the
+  release text next to a found update.
+- **Test versions** (off by default; System → Firmware update → Get test
+  versions). The panel and the page then also offer test builds made
+  before a release.
+- **Browser install page** for the C2, NM-TV-154 and Pro boards: the first
+  install over a USB cable from Chrome or Edge, without extra programs.
+- **ESP8266: more free memory.** The web server keeps its list of
+  addresses in flash, and screen words are kept in flash too: about 3 KB
+  more free memory at rest than before, with all the new features built
+  in.
 - **Tools.** `tools/build_release_set.py` builds and checks every board;
   `tools/verify_release_images.py` checks each release file with the check
   of its board; `tools/panel_soak.py` watches a panel over its status page

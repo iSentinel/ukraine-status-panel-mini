@@ -55,6 +55,18 @@ static void testIce() {
   check("snow at -2 degrees: no ice", !iceRisk(weather(-2, 71)));
 }
 
+// The choice of lines on the weather screen (setting "miniWeatherLines").
+static void testLines() {
+  check("all four lines are the default set",
+        kWeatherAllLines == 15 && validWeatherLines(kWeatherAllLines));
+  check("no line at all is allowed", validWeatherLines(0));
+  check("every line has a bit of its own",
+        (kWeatherFeels | kWeatherHumidity | kWeatherWind | kWeatherIce) == 15 &&
+        kWeatherFeels + kWeatherHumidity + kWeatherWind + kWeatherIce == 15);
+  check("an unknown bit is refused", !validWeatherLines(16) && !validWeatherLines(255));
+  check("a negative number is refused", !validWeatherLines(-1));
+}
+
 static void testUrl() {
   char url[320];
   check("the longest address fits its buffer",
@@ -67,6 +79,7 @@ static void testUrl() {
 int main() {
   testParse();
   testIce();
+  testLines();
   testUrl();
   std::puts(failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;

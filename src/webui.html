@@ -114,6 +114,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <button data-t="wifi">WiFi</button>
  <button data-t="placeSettings">Place</button>
  <button data-t="screenSettings">Screens</button>
+ <button data-t="weatherSettings" id="navWeather">Weather / Погода / Погода</button>
  <button data-t="ratesSettings" id="navRates">Rates / Курси / Курсы</button>
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
@@ -235,12 +236,6 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <div id="clockColors"></div>
     <small class="hint">A ready set fills the colours and the background below and above; you can change any of them, then save. Only the clock screen uses them. Alerts, warnings and the alert line keep their colours. A colour too dark to read on the background is not used: the part keeps its usual colour. / Набір заповнює кольори й фон; будь-який можна змінити, потім зберегти. Діють лише на екрані годинника. Тривоги, попередження й рядок тривоги свої кольори не змінюють. Колір, який погано видно на фоні, не застосовується: частина лишається звичайного кольору. / Набор заполняет цвета и фон; любой можно поменять, затем сохранить. Действуют только на экране часов. Тревоги, предупреждения и строка тревоги свои цвета не меняют. Цвет, который плохо видно на фоне, не применяется: часть остаётся обычного цвета.</small>
   </div>
-  <div class="card"><h2>Weather / Погода / Погода</h2>
-    <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
-    <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
-    <div class="chk"><input id="miniAirOn" type="checkbox"><label for="miniAirOn">Show the air quality / Показувати якість повітря / Показывать качество воздуха</label></div>
-    <small class="hint">One more line on the weather screen, such as "AIR: GOOD". The panel asks Open-Meteo once an hour. The values come from a forecast model (one value for an area of about 11 km), not from a sensor near you, so the smoke of one local fire may not show. / Ще один рядок на екрані погоди, наприклад «ПОВІТРЯ: ДОБРЕ». Панель запитує Open-Meteo раз на годину. Значення дає модель прогнозу (одне значення на ділянку близько 11 км), а не датчик поруч із вами, тому дим однієї місцевої пожежі може бути не видно. / Ещё одна строка на экране погоды, например «ВОЗДУХ: ХОРОШИЙ». Панель спрашивает Open-Meteo раз в час. Значения даёт модель прогноза (одно значение на участок около 11 км), а не датчик рядом с вами, поэтому дым одного местного пожара может быть не виден.</small>
-  </div>
   <div class="card" id="miniFuelCard"><h2>Fuel prices / Ціни на пальне / Цены на топливо</h2>
     <small class="hint">The "Fuel" screen shows the price of a litre of petrol A-95, diesel and gas at the chains you choose (up to four). Switch the screen on in the rotation list above. / Екран «Пальне» показує ціну літра бензину А-95, дизеля та газу у вибраних мережах (не більше чотирьох). Увімкніть екран у списку ротації вище. / Экран «Топливо» показывает цену литра бензина А-95, дизеля и газа в выбранных сетях (не больше четырёх). Включите экран в списке ротации выше.</small>
     <div id="fuelChains" class="rateChoices">
@@ -252,6 +247,27 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
     </div>
     <small class="hint">These are the average prices that the chains publish on their own sites; the price at one filling station can differ. A job on GitHub collects them every four hours, and the panel reads the result about every three hours. / Це середні ціни, які мережі публікують на власних сайтах; ціна на окремій АЗС може відрізнятися. Завдання на GitHub збирає їх кожні чотири години, а панель читає результат приблизно раз на три години. / Это средние цены, которые сети публикуют на своих сайтах; цена на отдельной АЗС может отличаться. Задание на GitHub собирает их каждые четыре часа, а панель читает результат примерно раз в три часа.</small>
+  </div>
+ </section>
+
+ <!-- WEATHER: what the weather screen shows. The place is on the Place tab. -->
+ <section id="weatherSettings" class="tab" aria-labelledby="navWeather">
+  <div class="card"><h2>Weather screen / Екран погоди / Экран погоды</h2>
+    <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
+    <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
+    <label>Lines on the screen / Рядки на екрані / Строки на экране</label>
+    <div id="weatherLines">
+     <div class="chk"><input id="wlFeels" type="checkbox" data-weather-bit="1" checked><label for="wlFeels">Feels like / Відчувається / Ощущается</label></div>
+     <div class="chk"><input id="wlHumidity" type="checkbox" data-weather-bit="2" checked><label for="wlHumidity">Humidity / Вологість / Влажность</label></div>
+     <div class="chk"><input id="wlWind" type="checkbox" data-weather-bit="4" checked><label for="wlWind">Wind / Вітер / Ветер</label></div>
+     <div class="chk"><input id="wlIce" type="checkbox" data-weather-bit="8" checked><label for="wlIce">Ice warning / Попередження про ожеледицю / Предупреждение о гололедице</label></div>
+    </div>
+    <small class="hint">The temperature and the weather picture are always shown. These values come together with the temperature, so a line switched off is only hidden: the panel sends the same requests. / Температуру й малюнок погоди видно завжди. Ці значення надходять разом із температурою, тому вимкнений рядок лише приховано: панель надсилає ті самі запити. / Температура и рисунок погоды видны всегда. Эти значения приходят вместе с температурой, поэтому выключенная строка только скрыта: панель отправляет те же запросы.</small>
+    <div class="chk"><input id="miniAirOn" type="checkbox"><label for="miniAirOn">Show the air quality / Показувати якість повітря / Показывать качество воздуха</label></div>
+    <small class="hint">One more line on the weather screen, such as "AIR: GOOD". The panel asks Open-Meteo once an hour. The values come from a forecast model (one value for an area of about 11 km), not from a sensor near you, so the smoke of one local fire may not show. / Ще один рядок на екрані погоди, наприклад «ПОВІТРЯ: ДОБРЕ». Панель запитує Open-Meteo раз на годину. Значення дає модель прогнозу (одне значення на ділянку близько 11 км), а не датчик поруч із вами, тому дим однієї місцевої пожежі може бути не видно. / Ещё одна строка на экране погоды, например «ВОЗДУХ: ХОРОШИЙ». Панель спрашивает Open-Meteo раз в час. Значения даёт модель прогноза (одно значение на участок около 11 км), а не датчик рядом с вами, поэтому дым одного местного пожара может быть не виден.</small>
+  </div>
+  <div class="card">
+   <div class="kv"><span>The place for the weather is chosen on the Place tab / Місце для погоди вибирають на вкладці «Місце» / Место для погоды выбирают на вкладке «Место»</span><button class="btn sec" type="button" onclick="openTab('placeSettings')">Open / Відкрити / Открыть</button></div>
   </div>
  </section>
 
@@ -1026,7 +1042,7 @@ function loadConfig(){
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
- sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -1089,7 +1105,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1485,6 +1501,15 @@ function fuelText(s){
 }
 // The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
 // 32 Autotrans). With none chosen the first four are taken.
+// Lines of the weather screen as one number: the bits of the ticked boxes
+// (1 feels like, 2 humidity, 4 wind, 8 ice warning). A panel that sends no
+// number shows every line.
+function weatherLineInputs(){return Array.from(document.querySelectorAll('#weatherLines input[data-weather-bit]'))}
+function weatherLines(){
+ return weatherLineInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.weatherBit):0)},0)}
+function weatherLinesLoad(lines){
+ if(!Number.isInteger(lines))lines=15;
+ weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
 function fuelList(){
  return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}

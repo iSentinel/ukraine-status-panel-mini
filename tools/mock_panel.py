@@ -69,6 +69,7 @@ DEFAULT_CONFIG = {
         "miniFuel": 15,
         "miniForecastDays": 3,
         "miniAirOn": True,
+        "miniWeatherLines": 15,
         "miniBetaUpdates": False,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
