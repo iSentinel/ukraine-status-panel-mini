@@ -79,6 +79,7 @@ class MiniMode {
   uspmini::AlertDay alertDay_;  // alerts of today (count and length)
   int lastAlertDate_=-1;        // day number of the clock at the last update
   uint32_t endedSeconds_=0;     // length of the alert that ended last
+  uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
 };
 extern MiniMode g_miniMode;

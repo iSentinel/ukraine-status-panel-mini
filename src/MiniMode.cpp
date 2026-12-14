@@ -755,11 +755,8 @@ uint16_t powerColor(uspmini::PowerSlot kind){
 }
 // Bounded text region, using the existing Flash glyph table, not a new font.
 // The text is centered inside [x, x+w); a too wide text gets a smaller scale.
-void powerLabel(Language lang,const char* uk,const char* ru,const char* en,
-    int x,int y,int w,int scale,uint16_t fg,uint16_t bg){
+void powerText(const char* text,int x,int y,int w,int scale,uint16_t fg,uint16_t bg){
   using namespace uspmini;
-  char text[32];
-  if(!copyFlashLabel(text,lang==Language::Uk?uk:lang==Language::Ru?ru:en))return;
   if(!placeGlyphsFit(text))return;
   while(scale>1&&int(glyphCount(text))*6*scale>w)--scale;
   const int width=int(glyphCount(text))*6*scale;
@@ -778,6 +775,13 @@ void powerLabel(Language lang,const char* uk,const char* ru,const char* en,
           if(glyph.rows[r]&(16u>>c))d->fillRect(pos+int(c)*scale,y+int(r)*scale,scale,scale,fg);
     }
   }
+}
+// The same for one of three texts kept in flash, chosen by the language.
+void powerLabel(Language lang,const char* uk,const char* ru,const char* en,
+    int x,int y,int w,int scale,uint16_t fg,uint16_t bg){
+  char text[32];
+  if(uspmini::copyFlashLabel(text,lang==Language::Uk?uk:lang==Language::Ru?ru:en))
+    powerText(text,x,y,w,scale,fg,bg);
 }
 // Screen title in the top left. It starts at x=8 and keeps a 5-point gap
 // before the first status dot, so "Електрика · 10.1" (165 points) still fits
@@ -1065,56 +1069,110 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
 }
 #endif
 
+// ---------------------------------------------------------------------------
+// SvitloBot page: is the power on, and for how long. Layout:
+//   y 30..103   card 1: "СВІТЛО Є" / "СВІТЛА НЕМАЄ" in large letters and
+//               below it the length ("3 ГОД 12 ХВ") or why nothing is known
+//   y 109..196  card 2: what watches the mains (Shelly, ping, the panel
+//               itself), when the last report went to SvitloBot and whether
+//               the service took it
 // No credentials, host address or raw response text are drawn here.
-void drawSvitlobot(Language lang,uint16_t bg){
+// ---------------------------------------------------------------------------
+#define SV_TEXT(uk,ru,en) pick(lang,MINI_LABEL_LITERAL(uk),MINI_LABEL_LITERAL(ru),MINI_LABEL_LITERAL(en))
+// One centred line of a SvitloBot card; `text` is a flash string.
+void svitlobotLine(int y,const char* text,int scale,uint16_t color){
+  char line[48];
+  if(uspmini::copyFlashLabel(line,text))powerText(line,10,y,220,scale,color,tile());
+}
+// Why the mains state is not known, or nullptr when it is known.
+const char* svitlobotProblem(Language lang){
   using namespace uspmini;
   const auto mode=miniClient.svitlobotMode();
-  const auto sent=miniClient.svitlobotLast();
-  const auto mains=miniClient.svitlobotMains();
-  const int http=miniClient.svitlobotStatus();
-  auto* d=gfxDev();
-  d->fillRect(7,28,226,171,bg);
-  d->fillRoundRect(8,30,224,73,8,tile());
-  d->fillRoundRect(8,109,224,87,8,tile());
-  const char* source=mode==SvitlobotMode::Host?"IP PING":
-      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"OFF";
-  textAt(source,120-6*int(strlen(source)),39,2,muted(),tile());
-#define SV_LINE(y,uk,ru,en,c) powerLabel(lang,MINI_LABEL_LITERAL(uk),MINI_LABEL_LITERAL(ru),MINI_LABEL_LITERAL(en),10,y,220,2,c,tile())
-  if(mode==SvitlobotMode::Off)
-    SV_LINE(72,"ВИМКНЕНО","ВЫКЛЮЧЕНО","DISABLED",muted());
-  else if(!netConnected())
-    SV_LINE(72,"НЕМАЄ WI FI","НЕТ WI FI","NO WI FI",powerGold());
-  else if(mode==SvitlobotMode::Host&&miniClient.hostStartError())
-    SV_LINE(72,"ПОМИЛКА PING","ОШИБКА PING","PING ERROR",powerGold());
-  else if(mode==SvitlobotMode::Host&&miniClient.hostChecked()&&!miniClient.hostReply())
-    SV_LINE(72,"БЕЗ ВІДПОВІДІ","НЕТ ОТВЕТА","NO REPLY",powerGold());
+  if(mode==SvitlobotMode::Off)return SV_TEXT("ВИМКНЕНО","ВЫКЛЮЧЕНО","DISABLED");
+  if(!netConnected())return SV_TEXT("НЕМАЄ WI FI","НЕТ WI FI","NO WI FI");
+  if(mode==SvitlobotMode::Host&&miniClient.hostStartError())
+    return SV_TEXT("ПОМИЛКА PING","ОШИБКА PING","PING ERROR");
 #if USP_MINI_SHELLY
-  else if(mode==SvitlobotMode::Shelly&&miniClient.shellyError()[0])
-    SV_LINE(72,"НЕМАЄ ДАНИХ","НЕТ ДАННЫХ","NO DATA",powerGold());
+  if(mode==SvitlobotMode::Shelly&&miniClient.shellyError()[0]&&
+     miniClient.svitlobotMains()==Mains::Unknown)
+    return SV_TEXT("SHELLY МОВЧИТЬ","SHELLY МОЛЧИТ","SHELLY SILENT");
 #endif
-  else if(mains==Mains::On)
-    SV_LINE(72,"У МЕРЕЖІ","НА СВЯЗИ","ONLINE",ink());
-  else if(mains==Mains::Off)
-    SV_LINE(72,"БЕЗ ЖИВЛЕННЯ","НЕТ ПИТАНИЯ","POWER OFF",powerGold());
-  else SV_LINE(72,"ОЧІКУВАННЯ","ОЖИДАНИЕ","WAITING",muted());
-  if(sent==SvitlobotSend::None){
-    SV_LINE(143,"ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET",muted());
+  if(miniClient.svitlobotMains()==Mains::Unknown)
+    return SV_TEXT("ОЧІКУВАННЯ","ОЖИДАНИЕ","WAITING");
+  return nullptr;
+}
+// "3 ГОД 12 ХВ", or "БІЛЬШЕ 3 ГОД 12 ХВ" when the state began before the
+// panel could see it.
+void svitlobotLength(Language lang,char* out,size_t size){
+  using namespace uspmini;
+  char hour[8],minute[8],more[16],length[32];
+  copyFlashLabel(hour,SV_TEXT("ГОД","Ч","H"));
+  copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
+  copyFlashLabel(more,SV_TEXT("БІЛЬШЕ","БОЛЬШЕ","OVER"));
+  const auto& since=miniClient.mainsSince();
+  formatMainsLength(length,sizeof(length),since.minutes(),hour,minute);
+  if(since.exact())snprintf(out,size,"%s",length);
+  else snprintf(out,size,"%s %s",more,length);
+}
+// Card 1: the mains state and its length.
+void svitlobotState(Language lang){
+  using namespace uspmini;
+  gfxDev()->fillRoundRect(8,30,224,73,8,tile());
+  const char* problem=svitlobotProblem(lang);
+  if(problem){
+    svitlobotLine(40,SV_TEXT("НЕВІДОМО","НЕИЗВЕСТНО","UNKNOWN"),3,muted());
+    svitlobotLine(76,problem,2,powerGold());
     return;
   }
-  char line[24];
+  const bool on=miniClient.svitlobotMains()==Mains::On;
+  svitlobotLine(40,on?SV_TEXT("СВІТЛО Є","СВЕТ ЕСТЬ","POWER ON"):
+      SV_TEXT("СВІТЛА НЕМАЄ","СВЕТА НЕТ","POWER OFF"),3,on?C_GREEN:powerGold());
+  char line[56];
+  svitlobotLength(lang,line,sizeof(line));
+  powerText(line,10,76,220,2,ink(),tile());
+}
+// The answer of the SvitloBot service to the last report, in words.
+const char* svitlobotAnswer(Language lang,int http){
+  if(http==200)return SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED");
+  if(http==429)return SV_TEXT("ЛІМІТ ЗАПИТІВ","ЛИМИТ ЗАПРОСОВ","RATE LIMITED");
+  if(http==400||http==401||http==403||http==404)
+    return SV_TEXT("ПЕРЕВІРТЕ КЛЮЧ","ПРОВЕРЬТЕ КЛЮЧ","CHECK KEY");
+  if(http<=0)return SV_TEXT("НЕМАЄ ЗВ'ЯЗКУ","НЕТ СВЯЗИ","UNREACHABLE");
+  return SV_TEXT("ПОМИЛКА СЕРВІСУ","ОШИБКА СЕРВИСА","SERVICE ERROR");
+}
+// Card 2: the source of the mains state and the last report to SvitloBot.
+void svitlobotReport(Language lang){
+  using namespace uspmini;
+  gfxDev()->fillRoundRect(8,109,224,87,8,tile());
+  const auto mode=miniClient.svitlobotMode();
+  const char* source=mode==SvitlobotMode::Host?"IP PING":
+      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"-";
+  powerText(source,10,117,220,2,muted(),tile());
+  if(mode==SvitlobotMode::Off)return;
+  if(miniClient.svitlobotLast()==SvitlobotSend::None){
+    svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
+    return;
+  }
+  char word[24],minute[8],line[48];
+  copyFlashLabel(word,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"));
+  copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
   const unsigned age=uint32_t(millis()-miniClient.lastSendAt())/60000u;
-  snprintf(line,sizeof(line),"%s  %um",sent==SvitlobotSend::PingOff?"PING OFF":"PING",age);
-  textAt(line,120-6*int(strlen(line)),117,2,ink(),tile());
-  if(http>0)snprintf(line,sizeof(line),"HTTP %d",http);
-  else snprintf(line,sizeof(line),"ERR %d",http);
-  textAt(line,120-6*int(strlen(line)),144,2,muted(),tile());
-  if(http==200)SV_LINE(171,"ПРИЙНЯТО","ПРИНЯТО","ACCEPTED",accent());
-  else if(http==429)SV_LINE(171,"ЛІМІТ ЗАПИТІВ","ЛИМИТ ЗАПРОСОВ","RATE LIMITED",powerGold());
-  else if(http==400||http==401||http==403||http==404)
-    SV_LINE(171,"ПЕРЕВІРТЕ КЛЮЧ","ПРОВЕРЬТЕ КЛЮЧ","CHECK KEY",powerGold());
-  else if(http<=0)SV_LINE(171,"НЕДОСТУПНО","НЕТ СВЯЗИ","UNREACHABLE",powerGold());
-  else SV_LINE(171,"ПОМИЛКА HTTP","ОШИБКА HTTP","HTTP ERROR",powerGold());
-#undef SV_LINE
+  snprintf(line,sizeof(line),"%s: %u %s",word,age,minute);
+  powerText(line,10,144,220,2,ink(),tile());
+  const int http=miniClient.svitlobotStatus();
+  svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
+}
+#undef SV_TEXT
+// A number that changes when the first card has to be drawn again: the
+// mains state and its length in minutes.
+uint32_t svitlobotKey(){
+  return (uint32_t(miniClient.svitlobotMains())<<30)|
+         (miniClient.mainsSince().minutes()&0x3FFFFFFFu);
+}
+void drawSvitlobot(Language lang,uint16_t bg){
+  gfxDev()->fillRect(7,28,226,171,bg);
+  svitlobotState(lang);
+  svitlobotReport(lang);
 }
 
 // The note "this is a plan, not a measurement" in the bottom line.
@@ -1975,9 +2033,13 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
   else if(v.page==Page::Svitlobot){
+    // Also when the mains state or its length in minutes changed.
+    const uint32_t mains=svitlobotKey();
     if(repaint||miniClient.statusRevision()!=lastStatusRevision_||
        v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_||
-       v.second/60!=lastSecond_/60||v.dots!=lastDots_)drawSvitlobot(v.lang,v.bg);
+       v.second/60!=lastSecond_/60||v.dots!=lastDots_||mains!=lastMainsKey_)
+      drawSvitlobot(v.lang,v.bg);
+    lastMainsKey_=mains;
   }
   // The weather page has no clock (owner's choice): its top row shows
   // sunrise and sunset instead.

@@ -161,9 +161,45 @@ int testReview() {
   return failed;
 }
 
+// True when formatMainsLength() writes `expected` for `minutes`.
+bool lengthIs(uint32_t minutes, const char* expected) {
+  char text[24];
+  formatMainsLength(text, sizeof(text), minutes, "H", "MIN");
+  return !strcmp(text, expected);
+}
+
+// Since when the mains is on or off (the line on the SvitloBot screen).
+int testSince() {
+  int failed = 0;
+  MainsSince since;
+  failed += check("since: nothing known at the start", since.minutes() == 0 && !since.exact());
+  since.update(Mains::On, 1000);
+  since.update(Mains::On, 1000 + 5 * 60000u + 59000u);
+  failed += check("since: five whole minutes on", since.minutes() == 5);
+  failed += check("since: first state is not exact", !since.exact());
+  since.update(Mains::Off, 400000);
+  failed += check("since: a seen change starts from zero", since.minutes() == 0 && since.exact());
+  since.update(Mains::Off, 400000 + 192 * 60000u);
+  failed += check("since: 3 h 12 min off", since.minutes() == 192);
+  since.update(Mains::Unknown, 400000 + 193 * 60000u);
+  since.update(Mains::On, 400000 + 194 * 60000u);
+  failed += check("since: after a pause the length is not exact",
+                  since.minutes() == 0 && !since.exact());
+  // millis() starts from zero again: the minutes keep growing.
+  MainsSince wrap;
+  wrap.update(Mains::On, 0xFFFFFFFFu - 30000u);
+  wrap.update(Mains::On, 40000u);
+  wrap.update(Mains::On, 40000u + 60000u);
+  failed += check("since: millis() overflow", wrap.minutes() == 2);
+  failed += check("length: minutes only", lengthIs(12, "12 MIN"));
+  failed += check("length: hours and minutes", lengthIs(192, "3 H 12 MIN"));
+  failed += check("length: days as hours", lengthIs(3000, "50 H 0 MIN"));
+  return failed;
+}
+
 int main() {
   const int failed = testKeys() + testUrls() + testMains() + testSender() +
-                     testReview();
+                     testReview() + testSince();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

@@ -507,6 +507,9 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   // SvitloBot reports: what the panel believes about the mains, the last
   // request ("ping", "ping off" or ""), its HTTP code and the last error.
   member(out, PSTR(",\"miniSvitlobot\":"), c.svitlobotEnabled() ? uspmini::mainsName(c.svitlobotMains()) : "off");
+  // Minutes in that state; "exact" is false when it began before the panel saw it.
+  member(out, PSTR(",\"miniMainsMinutes\":"), c.mainsSince().minutes());
+  member(out, PSTR(",\"miniMainsExact\":"), c.mainsSince().exact());
   member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(c.svitlobotLast()));
   member(out, PSTR(",\"miniSvitlobotHttp\":"), c.svitlobotStatus());
   member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());

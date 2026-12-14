@@ -1335,7 +1335,7 @@ function showStatus(s){
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
     (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
-    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobot==='waiting'||s.miniMainsMinutes==null?'':' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2))+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
     (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+

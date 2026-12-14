@@ -103,6 +103,8 @@ class MiniClient {
   void setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host);
   /** What the panel believes about the mains ("Unknown" while switched off). */
   Mains svitlobotMains() const;
+  /** Since when the mains is in that state (minutes, and whether exact). */
+  const MainsSince& mainsSince() const { return mainsSince_; }
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   const PowerHistory& meterHistory() const { return meterHistory_; }
   void compareHost(bool selected) {
@@ -267,6 +269,7 @@ class MiniClient {
   bool hostReply_=false, hostChecked_=false, hostStartError_=false;
   uint32_t statusRevision_=0;
   MainsWatch mains_;                      // mains seen by the Shelly or the ping (SvitloBot)
+  MainsSince mainsSince_;                 // since when the mains is on or off
   char svitloHost_[16] = "";              // device to ping (Host mode)
   uint32_t hostAt_ = 0, hostDelay_ = 0;   // last ping check and the wait after it
   // Number of the SvitloBot setting (mode and device), raised on each

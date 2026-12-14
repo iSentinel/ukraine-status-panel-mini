@@ -1577,6 +1577,7 @@ void MiniClient::service() {
   expireRates(now);
   expireCrypto(now);
   serviceHostWatch(now);   // in the background: needs no free network turn
+  mainsSince_.update(svitlobotMains(),now);
   if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   // Without the right time only the requests in plain HTTP run (Shelly and
