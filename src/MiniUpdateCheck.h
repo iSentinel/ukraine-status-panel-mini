@@ -96,6 +96,10 @@ inline const UpdateBuild* updateBuild(const char* variant) {
       {"esp8266", "-shelly", kEsp8266MaxSize},
       {"esp8266-nopower", "-nopower", kEsp8266MaxSize},
       {"esp8266-full", "-shelly", kEsp8266MaxSize},   // 0.4.2 build, now -shelly
+#ifndef ARDUINO_ARCH_ESP8266
+      // Left out of the ESP8266 builds: there this table takes scarce
+      // memory (a few hundred bytes for these rows), and a panel only ever
+      // looks up its own build name.
       {"sdc2-noshelly", "-sdc2", kSdc2MaxSize},
       {"sdc2", "-sdc2-shelly", kSdc2MaxSize},
       {"sdc2-nopower", "-sdc2-nopower", kSdc2MaxSize},
@@ -107,7 +111,9 @@ inline const UpdateBuild* updateBuild(const char* variant) {
       {"nmtv-nopower", "-nmtv-nopower", kSdc2MaxSize},
       {"pro-noshelly", "-pro", kProMaxSize},
       {"pro", "-pro-shelly", kProMaxSize},
-      {"pro-nopower", "-pro-nopower", kProMaxSize}};
+      {"pro-nopower", "-pro-nopower", kProMaxSize},
+#endif
+  };
   for (const auto& b : kBuilds)
     if (variant && !strcmp(variant, b.variant)) return &b;
   return nullptr;
