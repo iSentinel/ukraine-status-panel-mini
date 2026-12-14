@@ -46,6 +46,9 @@
 </table>
 
 The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 240×240 ST7789 screen; they share one firmware file. The ESP32 devices have their own builds with the model in the file name (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Devices marked 🟡 run the same code but nobody has tested them yet: take a backup before installing, and tell us how it went.
+
+> ⚠️ Nobody has tested the builds marked 🟡 on a real device. You install them at your own risk: the authors accept no claims if the device stops working or is damaged.
+
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## What it does
