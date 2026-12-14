@@ -24,12 +24,15 @@ over a cable (INSTALL_ESP32_EN.md):
 
 Each file is checked with the check of its board, the same one the
 release job runs (tools/verify_release_images.py). The folder also gets
-a SHA256SUMS file and latest.json: the version and, for each build, its
-file name, size and SHA-256. The "Check for updates" button of the
-panel's web page reads latest.json from firmware/latest.json in the GitHub
-repository. The loaders and the factory files are never listed in
-latest.json: the panel must not offer them as an update. Nothing is
-uploaded or flashed.
+a SHA256SUMS file and the update lists: the version and, for each build,
+its file name, size and SHA-256. latest.json lists the ESP8266 and SDC2
+builds; latest-c2.json, latest-nmtv.json and latest-pro.json list the
+builds of the newer boards (a panel reads at most 2048 bytes of a list,
+so one list for all boards would be too large). The panel and the "Check
+for updates" button of its web page read the list of their board from the
+firmware/ folder of the GitHub repository. The loaders and the factory
+files are never in a list: the panel must not offer them as an update.
+Nothing is uploaded or flashed.
 
 Examples:
     python tools/build_release_set.py
@@ -51,7 +54,12 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check_release_dir import NEW_BOARDS, board_builds  # noqa: E402
+from check_release_dir import (  # noqa: E402
+    LIST_LIMIT,
+    NEW_BOARDS,
+    board_builds,
+    release_lists,
+)
 from verify_factory_layout import check_directory  # noqa: E402
 from verify_release_images import check_build  # noqa: E402
 from verify_usp_mini_image import verify  # noqa: E402
@@ -252,27 +260,33 @@ def write_sums(files, out):
     logger.info("SHA256SUMS written for {} files", len(files))
 
 
-def write_latest(version, images, out):
-    """Write latest.json for the online update of the web page.
+def write_lists(version, images, out):
+    """Write the update lists that the panels and the web page read.
+
+    latest.json is for the ESP8266 and SDC2 builds; each newer board gets
+    a list of its own, such as latest-c2.json (check_release_dir.py,
+    release_lists). A panel reads at most LIST_LIMIT bytes of a list.
 
     Args:
         version: firmware version, for example "0.4.1".
         images: build name ("variant") -> copied image file.
         out: the release folder.
     """
-    files = {
-        variant: {
-            "name": path.name,
-            "size": path.stat().st_size,
-            "sha256": sha256_of(path),
-        }
-        for variant, path in images.items()
-    }
-    for former, current in FORMER_BUILDS.items():
-        files[former] = files[current]
-    text = json.dumps({"version": version, "files": files}, indent=2)
-    (out / "latest.json").write_text(text + "\n", encoding="utf-8")
-    logger.info("latest.json written for {} builds", len(files))
+    for name, builds in release_lists().items():
+        files = {}
+        for variant in builds:
+            # A former build name is offered the file that replaced it.
+            path = images[FORMER_BUILDS.get(variant, variant)]
+            files[variant] = {
+                "name": path.name,
+                "size": path.stat().st_size,
+                "sha256": sha256_of(path),
+            }
+        text = json.dumps({"version": version, "files": files}, indent=2)
+        if len(text) + 1 > LIST_LIMIT:
+            sys.exit(f"{name} is larger than {LIST_LIMIT} bytes")
+        (out / name).write_text(text + "\n", encoding="utf-8")
+        logger.info("{} written for {} builds", name, len(files))
 
 
 def collect_set(envs, version, args):
@@ -322,7 +336,7 @@ def main():
             "is not in the set"
         )
     write_sums(files, args.out)
-    write_latest(version, images, args.out)
+    write_lists(version, images, args.out)
     logger.success("Release set {} is in {}", version, args.out)
 
 

@@ -22,7 +22,13 @@ firmware/<version>/. It stops the release when:
 * firmware/latest.json is for another version (unless --historical is
   given, to publish an older release again), or a file, size or SHA-256 in
   it differs from the folder, or from 0.5.0 on it does not list exactly
-  the builds of the release (and never a loader).
+  the ESP8266 and SDC2 builds of the release (and never a loader);
+* from 0.6.0 on, one of the lists firmware/latest-c2.json,
+  latest-nmtv.json or latest-pro.json is missing or fails the same checks
+  for the three builds of its board;
+* a list is larger than 2048 bytes: a panel does not read more, and the
+  panels of 0.5.x read latest.json with the same limit. This is why the
+  newer boards have lists of their own.
 
 Usage:
     python3 tools/check_release_dir.py 0.5.0
@@ -76,6 +82,9 @@ INVENTORY_FROM = (0, 5, 0)
 # build) for the first install over a cable.
 NEW_BOARDS = ("c2", "nmtv", "pro")
 NEW_BOARDS_FROM = (0, 6, 0)
+# A panel reads at most this many bytes of a list (kBodyMax in
+# src/MiniClient.cpp; the released 0.5.x panels have the same limit).
+LIST_LIMIT = 2048
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -122,13 +131,33 @@ def version_tuple(version):
     return tuple(int(part) for part in version.split("."))
 
 
+def release_lists():
+    """Return list file name -> its builds, for every list of a release.
+
+    latest.json is for the ESP8266 and SDC2 panels. Each board added in
+    0.6.0 has a list of its own (latest-c2.json and so on), so that no
+    list grows over LIST_LIMIT.
+    """
+    lists = {"latest.json": BUILD_FILES}
+    for board in NEW_BOARDS:
+        lists[f"latest-{board}.json"] = board_builds(board)
+    return lists
+
+
+def lists_for(version):
+    """Return the lists of one release: only latest.json before 0.6.0."""
+    if version_tuple(version) < NEW_BOARDS_FROM:
+        return {"latest.json": BUILD_FILES}
+    return release_lists()
+
+
 def builds_for(version):
     """Return build name -> file name end for every build of a release."""
-    builds = dict(BUILD_FILES)
-    if version_tuple(version) >= NEW_BOARDS_FROM:
-        for board in NEW_BOARDS:
-            builds.update(board_builds(board))
-    return builds
+    return {
+        build: suffix
+        for builds in lists_for(version).values()
+        for build, suffix in builds.items()
+    }
 
 
 def factory_files(version):
@@ -214,60 +243,73 @@ def check_files(folder, version, sums):
         logger.info("ok: {}", name)
 
 
-def check_latest_builds(files, version):
-    """From 0.5.0 on: latest.json lists exactly the builds, with their names.
+def check_list_builds(files, version, name, builds):
+    """From 0.5.0 on: the list `name` has exactly `builds`, with their names.
     """
     if version_tuple(version) < INVENTORY_FROM:
         return
-    builds = builds_for(version)
     if set(files) != set(builds):
         raise ReleaseError(
-            "latest.json does not list exactly the builds "
+            f"{name} does not list exactly the builds "
             f"{', '.join(sorted(builds))}"
         )
     for build, suffix in builds.items():
         if files[build].get("name") != f"usp-mini-{version}{suffix}.bin":
-            raise ReleaseError(
-                f"latest.json {build}: not the file of this build"
-            )
+            raise ReleaseError(f"{name} {build}: not the file of this build")
 
 
-def check_latest(latest_path, folder, version, historical):
-    """latest.json must describe this version and match the folder.
+def check_list_entry(name, build, entry, folder):
+    """One file entry of a list must match the file in the release folder."""
+    path = folder / str(entry.get("name", ""))
+    if not path.is_file():
+        raise ReleaseError(f"{name} {build}: no file {path.name}")
+    size = entry.get("size")
+    if type(size) is not int or size != path.stat().st_size:
+        raise ReleaseError(f"{name} {build}: size differs from {path.name}")
+    if entry.get("sha256") != sha256_of(path):
+        raise ReleaseError(
+            f"{name} {build}: SHA-256 differs from {path.name}"
+        )
+    logger.info("{} ok: {} -> {}", name, build, path.name)
 
-    With `historical` (publishing an older release again) a latest.json for
+
+def check_list(list_path, folder, version, historical, builds):
+    """One list (such as latest.json) must describe this version and folder.
+
+    With `historical` (publishing an older release again) a list for
     another version is accepted and not compared.
+
+    Args:
+        list_path: the list file, for example firmware/latest.json.
+        folder: the release folder, for example firmware/0.6.0.
+        version: the version to release.
+        historical: True when an older release is published again.
+        builds: build name -> file name end that this list must have.
     """
-    latest = json.loads(latest_path.read_text(encoding="utf-8"))
+    name = list_path.name
+    latest = json.loads(list_path.read_text(encoding="utf-8"))
     if latest.get("version") != version:
         if not historical:
             raise ReleaseError(
-                f"latest.json is for {latest.get('version')}, not {version}"
+                f"{name} is for {latest.get('version')}, not {version}"
             )
         logger.info(
-            "latest.json is for {}, not {}: not compared",
+            "{} is for {}, not {}: not compared",
+            name,
             latest.get("version"),
             version,
         )
         return
+    if list_path.stat().st_size > LIST_LIMIT:
+        raise ReleaseError(
+            f"{name} is larger than {LIST_LIMIT} bytes: panels cannot read it"
+        )
     files = latest.get("files")
     if not isinstance(files, dict) or not files:
-        raise ReleaseError("latest.json has no files")
-    check_latest_builds(files, version)
+        raise ReleaseError(f"{name} has no files")
+    check_list_builds(files, version, name, builds)
     for build, entry in files.items():
-        path = folder / str(entry.get("name", ""))
-        if not path.is_file():
-            raise ReleaseError(f"latest.json {build}: no file {path.name}")
-        size = entry.get("size")
-        if type(size) is not int or size != path.stat().st_size:
-            raise ReleaseError(
-                f"latest.json {build}: size differs from {path.name}"
-            )
-        if entry.get("sha256") != sha256_of(path):
-            raise ReleaseError(
-                f"latest.json {build}: SHA-256 differs from {path.name}"
-            )
-        logger.info("latest.json ok: {} -> {}", build, path.name)
+        check_list_entry(name, build, entry, folder)
 
 
 def main():
@@ -300,7 +342,8 @@ def main():
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
         check_inventory(folder, version, sums)
-        check_latest(root / "latest.json", folder, version, args.historical)
+        for name, builds in lists_for(version).items():
+            check_list(root / name, folder, version, args.historical, builds)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)

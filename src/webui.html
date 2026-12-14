@@ -1501,6 +1501,15 @@ var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:22
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
+// The update list of this panel's board: latest.json for the ESP8266 and
+// SDC2, a list of its own for each newer board, such as latest-c2.json.
+// With `beta` it is the test list of the board, such as beta-c2.json. The
+// panel reads the same lists (MiniUpdateCheck.h, kUpdateUrl and betaListUrl).
+function fwList(beta){
+ var b=boardOf(fwStatus.variant);
+ if(beta)return 'beta-'+b+'.json';
+ return b==='esp8266'||b==='sdc2'?'latest.json':'latest-'+b+'.json';
+}
 var FW_LIST_MS=20000;      // time limits: reading latest.json,
 var FW_DOWNLOAD_MS=120000; // downloading a firmware file,
 var FW_UPLOAD_MS=240000;   // and sending it to the panel
@@ -1572,15 +1581,15 @@ var BUILD_KINDS={
  'nopower':'Alerts only, without the power schedule',
  'full':'Full: everything (needs the most memory)'};
 function buildName(v){return BUILD_KINDS[String(v).split('-').slice(1).join('-')]||v}
-var onlineList=null;  // the list (latest.json or a test list) as read from GitHub
+var onlineList=null;  // the update list (fwList) as read from GitHub
 
-// Reads latest.json and fills the "Build" list with the known builds it
-// has for this panel's board (never a file for the other board), this
-// panel's own build picked first. A file listed under two build
-// names (a former build pointing to the one that replaced it) is shown once.
-// With "Get test versions" ticked the test list of this panel's board
-// (beta-<board>.json, the same shape) is read instead; only that list may
-// name a test version. Only the answer of the latest check is used.
+// Reads the update list of this panel's board (fwList) and fills the
+// "Build" list with the known builds it has for this board (never a file
+// for another board), this panel's own build picked first. A file listed
+// under two build names (a former build pointing to the one that replaced
+// it) is shown once. With "Get test versions" ticked the test list of the
+// board is read instead (the same shape); only that list may name a test
+// version. Only the answer of the latest check is used.
 var onlineCheck=0;
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
@@ -1588,7 +1597,7 @@ function checkOnline(){
  var check=++onlineCheck,beta=gc('miniBetaUpdates');
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
  fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
- fetchWithin(FW_BASE+(beta?'beta-'+boardOf(fwStatus.variant)+'.json':'latest.json'),FW_LIST_MS,function(r){
+ fetchWithin(FW_BASE+fwList(beta),FW_LIST_MS,function(r){
   if(beta&&r.status===404)return null;   // no test list for this board
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){

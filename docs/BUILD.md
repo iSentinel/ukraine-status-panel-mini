@@ -122,8 +122,15 @@ file:
 | `usp-mini-<version>-<board>[-shelly\|-nopower].bin` | the same three builds for each ESP32 board: `sdc2`, `c2`, `nmtv`, `pro` |
 | `usp-mini-<version>-<board>-factory.bin` | C2, NM-TV-154 and Pro: the main build with the boot loader and the memory layout, for the first install over a cable ([INSTALL_ESP32_EN.md](../INSTALL_ESP32_EN.md)) |
 
-Factory files are never put into `latest.json`: a panel installs only the
+Factory files are never put into an update list: a panel installs only the
 plain program file over Wi-Fi.
+
+The script also writes the update lists that the panels and the web page
+read. `latest.json` lists the ESP8266 and SDC2 builds; `latest-c2.json`,
+`latest-nmtv.json` and `latest-pro.json` list the builds of the newer
+boards. A panel reads at most 2048 bytes of a list (the released 0.5.x
+panels too), so one list for all boards would be too large;
+`tools/check_release_dir.py` refuses a larger list.
 
 Our loader is built with `pio run -e usp_mini_loader`; the script builds
 it with the images. It is checked like them, listed in `SHA256SUMS`, and
@@ -184,11 +191,11 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel.
-3. Copy `dist/*` except `latest.json` to `firmware/<version>/`, copy
-   `dist/latest.json` to `firmware/latest.json`, and write
+3. Copy `dist/*` except the `latest*.json` lists to `firmware/<version>/`,
+   copy `dist/latest*.json` to `firmware/`, and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
    changes in Ukrainian, Russian and English). Panels see the new version
-   under **Check for updates** as soon as `firmware/latest.json` is on the
+   under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
    Then run `python tools/make_beta_lists.py firmware/latest.json`: the
    test lists (see below) must name the release too, and the host tests
