@@ -128,9 +128,13 @@
   `tools/verify_release_images.py` checks each release file with the check
   of its board; `tools/panel_soak.py` watches a panel over its status page
   (power, services or a full day) and reviews saved logs.
-- **Tested.** SmallTV-Ultra (ESP8266, Shelly build): 7 h 40 min without a
-  restart, every source answered. SDC2 (ESP32-C2): 11.6 h at a tester,
-  every source answered. Host tests: 66 of 66.
+- **Tested.** The release file on a SmallTV-Ultra (ESP8266, Shelly
+  build): load tests of 15 and 30 minutes without a restart, 1052 loads
+  of the settings page without a failure; alerts, weather, the power
+  schedule, rates and fuel prices answered. Earlier test builds of 0.6.0,
+  made before the features of 14 December: 7 h 40 min on the same panel
+  without a restart, and 11.6 h on an SDC2 (ESP32-C2) at a tester. Host
+  tests: 78 of 78.
 
 ## Changes in 0.5.4
 

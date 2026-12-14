@@ -64,6 +64,7 @@
 - 🧪 **Тестові версії** (вимкнено за замовчуванням; «Система»): панель пропонує також збірки, що виходять перед випуском.
 - 🔌 **Вимкнений екран нічого не завантажує:** погода, графік, курси і пальне запитуються лише поки їхній екран у списку. Налаштування зберігаються.
 - 🧠 **ESP8266:** менше пам’яті під час захищених запитів; очікування сервера, що не відповідає, 10 с замість 20 с.
+- 📶 **ESP8266, слабкий Wi-Fi:** сторінка налаштувань більше не обривається через один загублений пакет (панель чекає 4 с замість 1 с). Перевірка тривоги, якій на мить забракло пам’яті, повторюється через 3 с, а не через 30 с.
 
 ### 🇷🇺 Что нового в 0.6.0
 
@@ -86,6 +87,7 @@
 - 🧪 **Тестовые версии** (выключены по умолчанию; «Система»): панель предлагает также сборки, которые выходят перед выпуском.
 - 🔌 **Выключенный экран ничего не загружает:** погода, график, курсы и топливо запрашиваются только пока их экран в списке. Настройки сохраняются.
 - 🧠 **ESP8266:** меньше памяти во время защищённых запросов; ожидание сервера, который не отвечает, 10 с вместо 20 с.
+- 📶 **ESP8266, слабый Wi-Fi:** страница настроек больше не обрывается из-за одного потерянного пакета (панель ждёт 4 с вместо 1 с). Проверка тревоги, которой на миг не хватило памяти, повторяется через 3 с, а не через 30 с.
 
 ### 🇬🇧 What's new in 0.6.0
 
@@ -108,5 +110,6 @@
 - 🧪 **Test versions** (off by default; System tab): the panel also offers builds made before a release.
 - 🔌 **A switched-off screen downloads nothing:** weather, schedule, rates and fuel are asked for only while their screen is in the list. The settings are kept.
 - 🧠 **ESP8266:** less memory during secure requests; a silent server is waited for 10 s instead of 20 s.
+- 📶 **ESP8266, weak Wi-Fi:** the settings page no longer stops part way because of one lost packet (the panel waits 4 s instead of 1 s). An alert check that was short of memory for a moment is tried again after 3 s, not after 30 s.
 
 Full list / Повний список / Полный список: [RELEASE_NOTES.md](https://github.com/iSentinel/ukraine-status-panel-mini/blob/main/RELEASE_NOTES.md).
