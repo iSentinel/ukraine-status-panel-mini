@@ -8,6 +8,11 @@
 // the new version on the clock screen and in its web page. Nothing is
 // downloaded or installed by the panel: the owner installs the update with
 // the button in the web page.
+//
+// Test versions. With the setting "Get test versions" the panel reads the
+// test list of its board instead (firmware/beta-<board>.json, the same
+// shape). That list names the newest build for testers: a test version such
+// as "0.6.1-dev3", or the latest release when no newer test build exists.
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,14 +30,85 @@ constexpr uint32_t kUpdateMaxAgeSec = 600;
 // The list is small; GitHub's answers fit in this receive buffer. When a
 // GitHub answer does not fit, the next check uses a larger one (nextRx).
 constexpr uint16_t kUpdateRx = 2048;
-constexpr size_t kUpdateVersionMax = 12;       // "999.999.999" and the end mark
+// Room for a version of up to 20 characters and the end mark: a release
+// ("999.999.999") or a test version ("0.6.0-dev14-pr19").
+constexpr size_t kUpdateVersionMax = 21;
+constexpr size_t kUpdateUrlSize = 128;         // room for the address of a test list
 // A found newer version is no longer shown when no check has worked for
 // this long (2 days): the notice could be out of date.
 constexpr uint32_t kUpdateNoticeMs = 172800000;
 
-// Compare two versions such as "0.4.10" and "0.4.9", number by number.
+// The number of characters that the three numbers of a version take at the
+// start of `text`: 5 for "0.4.2" and for "0.4.2-dev3". 0 when `text` does
+// not start with three numbers with dots between them, each of 1 to 3
+// digits and not starting with 0 (except 0 itself).
+inline size_t versionNumbers(const char* text) {
+  if (!text) return 0;
+  const char* p = text;
+  for (int part = 0; part < 3; ++part) {
+    if (part && *p++ != '.') return 0;
+    if (*p == '0' && p[1] >= '0' && p[1] <= '9') return 0;
+    int digits = 0;
+    while (*p >= '0' && *p <= '9') { ++p; ++digits; }
+    if (digits < 1 || digits > 3) return 0;
+  }
+  return size_t(p - text);
+}
+
+// True for a release version: exactly three numbers, such as "0.4.2". The
+// web page (webui.html, plainVersion) uses the same rule.
+inline bool plainVersion(const char* text) {
+  const size_t numbers = versionNumbers(text);
+  return numbers && !text[numbers];
+}
+
+// True for a small Latin letter or a digit: what a test label starts with.
+inline bool labelStart(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
+// True for a test version: three numbers, "-" and a label, such as
+// "0.6.1-dev3" or "0.6.0-dev14-pr19". The label starts with a small Latin
+// letter or a digit and has only such letters, digits, "." and "-". The web
+// page (webui.html, testVersion) uses the same rule.
+inline bool testVersion(const char* text) {
+  const size_t numbers = versionNumbers(text);
+  if (!numbers || text[numbers] != '-' || !labelStart(text[numbers + 1])) return false;
+  for (const char* p = text + numbers + 1; *p; ++p)
+    if (!labelStart(*p) && *p != '.' && *p != '-') return false;
+  return true;
+}
+
+// Compare the labels of two test versions ("dev3" and "dev14") piece by
+// piece: numbers by their value, any other character by its code. So
+// "dev14" is newer than "dev3", and a label that continues another one
+// ("dev14-pr19" after "dev14") is the newer one. Returns 1, -1 or 0 like
+// compareVersions().
+inline int compareLabels(const char* a, const char* b) {
+  while (*a && *b) {
+    const bool numbers = *a >= '0' && *a <= '9' && *b >= '0' && *b <= '9';
+    if (!numbers) {
+      if (*a != *b) return *a > *b ? 1 : -1;
+      ++a;
+      ++b;
+      continue;
+    }
+    char* endA;
+    char* endB;
+    const unsigned long x = strtoul(a, &endA, 10), y = strtoul(b, &endB, 10);
+    if (x != y) return x > y ? 1 : -1;
+    a = endA;
+    b = endB;
+  }
+  return *a ? 1 : *b ? -1 : 0;
+}
+
+// Compare two versions, each a release ("0.4.10") or a test version
+// ("0.6.1-dev3"); both must have passed plainVersion() or testVersion().
 // Returns 1 when `a` is newer, -1 when it is older, 0 when they are the same.
-// Both must have passed plainVersion().
+// The three numbers decide first. With the same numbers a release is newer
+// than a test version (the release comes after its test builds), and two
+// test versions are compared by their labels.
 inline int compareVersions(const char* a, const char* b) {
   for (int part = 0; part < 3; ++part) {
     char* endA;
@@ -42,23 +118,9 @@ inline int compareVersions(const char* a, const char* b) {
     a = *endA == '.' ? endA + 1 : endA;
     b = *endB == '.' ? endB + 1 : endB;
   }
-  return 0;
-}
-
-// True for a version of exactly three numbers with dots between them, such
-// as "0.4.2": each number has 1 to 3 digits and does not start with 0
-// (except 0 itself). Only such text is compared or shown on the screen. The
-// web page (webui.html, plainVersion) uses the same rule.
-inline bool plainVersion(const char* text) {
-  if (!text) return false;
-  for (int part = 0; part < 3; ++part) {
-    if (part && *text++ != '.') return false;
-    if (*text == '0' && text[1] >= '0' && text[1] <= '9') return false;
-    int digits = 0;
-    while (*text >= '0' && *text <= '9') { ++text; ++digits; }
-    if (digits < 1 || digits > 3) return false;
-  }
-  return *text == 0;
+  // Here `a` and `b` are at the "-" of a test version or at the end.
+  if (!*a || !*b) return *a ? -1 : *b ? 1 : 0;
+  return compareLabels(a + 1, b + 1);
 }
 
 // One build in latest.json: its name there (FW_VARIANT), the end of its
@@ -113,6 +175,8 @@ inline bool sha256Text(const char* s) {
 // board's file never fits), a SHA-256 and a whole size the board takes.
 inline bool validUpdateFile(JsonVariantConst file, const char* version, const UpdateBuild& build) {
   const char* name = file["name"] | "";
+  // Room for the longest name: "usp-mini-", a version of 20 characters, the
+  // longest build ending (13 characters), ".bin" and the end mark.
   char expected[48];
   snprintf(expected, sizeof(expected), "usp-mini-%s%s.bin", version, build.suffix);
   if (strcmp(name, expected) || !sha256Text(file["sha256"] | "")) return false;
@@ -121,23 +185,38 @@ inline bool validUpdateFile(JsonVariantConst file, const char* version, const Up
   return size > 0 && size <= build.maxSize;
 }
 
-// Read latest.json. `out` gets the version from the list when the list has
-// a file for `variant` and that version is newer than `current`; otherwise
-// it is left empty. Returns false when the list is not valid: no plain
-// version, no "files" object, or a broken entry for this panel's build.
+// Read latest.json, or with `beta` the test list of a board. `out` gets the
+// version from the list when the list has a file for `variant` and that
+// version is newer than `current` (compareVersions); otherwise it is left
+// empty. Returns false when the list is not valid: no usable version, no
+// "files" object, or a broken entry for this panel's build. A test version
+// is valid only in a test list, and only when it fits into `out`.
 // A list without an entry for this build is valid and offers nothing.
-inline bool newerFirmware(JsonVariantConst list, const char* variant,
-                          const char* current, char (&out)[kUpdateVersionMax]) {
+inline bool newerFirmware(JsonVariantConst list, const char* variant, const char* current,
+                          char (&out)[kUpdateVersionMax], bool beta = false) {
   out[0] = 0;
   const char* version = list["version"] | "";
-  if (!plainVersion(version) || !list["files"].is<JsonObjectConst>()) return false;
+  const bool usable = plainVersion(version) ||
+                      (beta && testVersion(version) && strlen(version) < sizeof(out));
+  if (!usable || !list["files"].is<JsonObjectConst>()) return false;
   JsonVariantConst file = list["files"][variant];
   const UpdateBuild* build = updateBuild(variant);
   if (file.isNull() || !build) return true;   // nothing for this build
   if (!validUpdateFile(file, version, *build)) return false;
-  // A running version that is not plain (a test build) offers nothing.
-  if (plainVersion(current) && compareVersions(version, current) > 0)
+  // A running version of another shape (a private build) offers nothing.
+  if ((plainVersion(current) || testVersion(current)) && compareVersions(version, current) > 0)
     strlcpy(out, version, sizeof(out));
   return true;
+}
+
+// Write the address of the test list for the board of `variant` into `out`:
+// the folder of kUpdateUrl, then "beta-<board>.json", where the board is
+// the part of the build name before the first "-" ("esp8266" for
+// "esp8266-noshelly"). False when the address does not fit.
+inline bool betaListUrl(const char* variant, char* out, size_t capacity) {
+  const int folder = int(strrchr(kUpdateUrl, '/') - kUpdateUrl) + 1;
+  const int board = int(strcspn(variant, "-"));
+  const int n = snprintf(out, capacity, "%.*sbeta-%.*s.json", folder, kUpdateUrl, board, variant);
+  return board > 0 && n > 0 && size_t(n) < capacity;
 }
 }  // namespace uspmini

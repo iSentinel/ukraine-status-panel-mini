@@ -190,6 +190,9 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as `firmware/latest.json` is on the
    main branch (GitHub may serve the old list for up to 5 minutes).
+   Then run `python tools/make_beta_lists.py firmware/latest.json`: the
+   test lists (see below) must name the release too, and the host tests
+   fail while one of them is older than the release.
 4. Commit and push. Then either push the tag
    (`git tag v<version> && git push origin v<version>`), or open the
    **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
@@ -199,6 +202,32 @@ The `Release` workflow (`.github/workflows/release.yml`) checks the sums
 and the images again and publishes the GitHub release with these files and
 the text. It does not rebuild the firmware, so the release holds exactly
 the files that were tested.
+
+### Publishing a test version
+
+A panel with **Get test versions** ticked (System → Firmware update) reads
+the test list of its board, `firmware/beta-<board>.json`, instead of
+`firmware/latest.json`. The list has the same shape and names the newest
+build for testers: a test version such as `0.6.1-dev3`, or the latest
+release. The panel reads at most 2048 bytes, which is why every board has
+a small list of its own. A test version is the release number, `-` and a
+label of small letters, digits, `.` and `-`; 20 characters at most.
+A release is newer than its test builds, and `dev14` is newer than `dev3`.
+
+1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
+   run `python tools/build_release_set.py`; test the images on a panel.
+2. Copy the images of the boards you want to offer from `dist/` to
+   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
+3. `python tools/make_beta_lists.py dist/latest.json --board sdc2` writes
+   `firmware/beta-sdc2.json`; without `--board` it writes the list of every
+   board in the set. `python tools/make_beta_lists.py --check` compares
+   the lists with the files.
+4. Commit and push to the main branch. Testers see the build under
+   **Check for updates**, and their panels show it within 12 hours.
+
+No release is made for a test version, and `firmware/latest.json` stays
+as it is: panels without the tick never see test builds. The folder of an
+old test version can be deleted once no test list names it.
 
 ## Checks and the install page on GitHub
 

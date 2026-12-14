@@ -56,8 +56,10 @@ jobs:
             https://github.com/bblanchon/ArduinoJson/releases/download/v7.4.3/ArduinoJson-v7.4.3.h
           echo "ab5fbb8268b846b5f4bc5a5fee11bb2c96f7b8b846f5bef6540afb6a9cc76a5b  /tmp/arduinojson/ArduinoJson.h" \
             | sha256sum -c -
-          # The image test reads the files of the newest released version
-          newest=$(ls -d firmware/*/ | sort -V | tail -1)
+          # The image test reads the files of the newest released version:
+          # a folder named with three plain numbers. The folder of a test
+          # version (firmware/0.6.1-dev3/) is skipped.
+          newest=$(ls -d firmware/*/ | grep -E '^firmware/[0-9]+\.[0-9]+\.[0-9]+/$' | sort -V | tail -1)
           python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "$newest"
 
   # Reads the list of firmware variants from platformio.ini, so a new

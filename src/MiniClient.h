@@ -136,6 +136,9 @@ class MiniClient {
   const char* svitlobotError() const { return svitloError_; }
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }
+  /** Look for test versions too (the setting "Get test versions"): the
+   *  panel then reads the test list of its board, not the release list. */
+  void setBetaUpdates(bool enabled);
   const char* updateError() const { return updateError_; }
   /** Grows each time updateVersion() changes, so the screen redraws it. */
   uint32_t updateRevision() const { return updateRevision_; }
@@ -244,6 +247,7 @@ class MiniClient {
   uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
   uint32_t updateGood_ = 0;               // when a check last worked
   bool updateChecked_ = false;            // a check has worked since the start
+  bool betaUpdates_ = false;              // read the test list of this board
   uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
   // Exchange rates (MiniCurrency.h).
   bool currencyEnabled_ = false, currencyTried_ = false, ratesKnown_ = false;

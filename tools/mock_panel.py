@@ -68,6 +68,7 @@ DEFAULT_CONFIG = {
         "miniCurrency": {"source": 0, "list": 3, "crypto": 0},
         "miniForecastDays": 3,
         "miniAirOn": True,
+        "miniBetaUpdates": False,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
         "miniShelly": {"host": "", "type": 0, "phase": 0},
@@ -99,7 +100,7 @@ def make_status(started, alert):
     return {
         "fw": "USP Mini",
         "version": "0.6.0-mock",
-        "variant": "shelly",
+        "variant": "esp8266",
         "mode": "sta",
         "connected": True,
         "ip": "192.168.1.57",

@@ -128,6 +128,7 @@ bool ClockSettings::setDefaults() {
   defaultSources(*this);
   defaultLooks(*this);
   defaultLight(*this);
+  miniBetaUpdates = false;   // update check: releases only
   return tzOk&&posixOk&&langOk;
 }
 
@@ -231,6 +232,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   lookToJson(*this, o);
   devicesToJson(*this, o, includeSecrets);
   lightToJson(*this, o);
+  o["miniBetaUpdates"] = miniBetaUpdates;   // update check: test versions too
 }
 
 // True when `text` (of `size` bytes) is well-formed UTF-8 without control
@@ -519,6 +521,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);
+  readBool(o["miniBetaUpdates"], miniBetaUpdates);
   return true;
 }
 

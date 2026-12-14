@@ -2,6 +2,7 @@
 #include "StreamingSummary.h"
 #include "MiniClient.h"
 #include "config.h"
+#include "BuildInfo.h"
 #include "MiniTrust.h"
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
@@ -1100,20 +1101,39 @@ bool MiniClient::lowPriorityReady() const {
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
 }
-// Read the release list once (MiniUpdateCheck.h). A failed check keeps the
-// version found before (for 2 days at most) and is tried again in an hour.
+// Switch between the release list and the test list of this board. The
+// version found in the other list is no longer shown, and the new list is
+// read 10 minutes later, like the first check after a start.
+void MiniClient::setBetaUpdates(bool enabled) {
+  if(enabled==betaUpdates_)return;
+  betaUpdates_=enabled;
+  showUpdate("");
+  updateChecked_=false;
+  updateError_="not checked";
+  updateAt_=millis();
+  updateDelay_=kUpdateFirstMs;
+}
+// Read the release list once, or the test list of this board when test
+// versions are wanted (MiniUpdateCheck.h). A failed check keeps the version
+// found before (for 2 days at most) and is tried again in an hour.
 void MiniClient::serviceUpdate() {
   JsonDocument doc;
   SessionCache session;   // one request in 12 hours: no saved session
   FetchDiag diag;
   int status=0;
-  bool tooLarge=false;
+  bool tooLarge=false,received=false;
   char found[kUpdateVersionMax];
-  FetchRequest rq{kUpdateUrl,kWeatherRoots,updateRx_,session};
+  // The address of the test list is made for this request only. It lives
+  // on the heap: the main stack is small.
+  std::unique_ptr<char[]> testList;
+  if(betaUpdates_)testList.reset(new(std::nothrow) char[kUpdateUrlSize]);
+  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,session};
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
-  const bool received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
-  if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
+  if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
+    updateError_="update URL";
+  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
+  if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_="invalid update list";
   if(received && !updateError_[0]) {
     updateGood_=millis();

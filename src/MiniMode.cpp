@@ -1825,6 +1825,7 @@ void MiniMode::service(const Settings& settings) {
   const uint16_t screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
   miniClient.setAir(settings.clock.miniAirOn);
+  miniClient.setBetaUpdates(settings.clock.miniBetaUpdates);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);

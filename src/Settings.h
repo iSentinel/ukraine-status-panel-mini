@@ -81,6 +81,7 @@ struct ClockSettings {
   bool currencyFromJson(JsonVariantConst v);
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
+  bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
