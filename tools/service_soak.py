@@ -14,7 +14,7 @@ from observe_services import SERVICES, snapshot, summarize as short_summary
 VERSION = "0.6.0-rc10"
 WEATHER_VERSION = "0.6.0-dev13"
 # Versions that report the weather TLS admission (miniWeatherTlsAdmission).
-WEATHER_VERSIONS = (WEATHER_VERSION, "0.6.0-dev14")
+WEATHER_VERSIONS = (WEATHER_VERSION, "0.6.0-dev14", "0.6.0")
 SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", *WEATHER_VERSIONS)
 DAY = 86400
 INTERVAL = 300

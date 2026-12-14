@@ -1,4 +1,56 @@
-# Ukraine Status Panel Mini 0.5.4
+# Ukraine Status Panel Mini 0.6.0
+
+## Changes in 0.6.0
+
+- **More devices.** One firmware for all seven devices that smalltv-mod
+  supports. New builds: SmallTV ESP32-C2 (`-c2`), NM-TV-154 (`-nmtv`) and
+  SmallTV Pro (`-pro`), three builds each, and one factory file per board
+  for the first install over a USB cable. These three boards, the first
+  SmallTV and the SDPro clock have **not been tested on real hardware**:
+  use them at your own risk and take a backup first
+  ([INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md)). SmallTV-Ultra and the SDC2
+  board are tested.
+- **An update file is checked for its board.** Every ESP32 file carries
+  the board name and the memory layout it was built for. The panel refuses
+  a file for another board or layout before anything is written.
+- **Crypto rates screen** (off by default; web page: Rates). Up to three
+  coins out of 24, with a search by symbol, in US dollars from Kraken. One
+  request every 5 minutes; prices older than 15 minutes are marked old and
+  dropped after an hour. Never asked during an alert.
+- **Rates tab in the web page.** Bank rates and crypto rates are two
+  screens, each with its own settings, and the tab has its own Save button
+  that changes nothing else.
+- **Plan and fact on the Power screen** (two new layouts). Under the
+  published schedule the panel draws what really happened: the voltage of
+  the chosen Shelly phase, or the answers of a device watched by its IP
+  address (the SvitloBot check). A failed reading is never drawn as "no
+  power".
+- **SvitloBot status screen** (off by default): the local source, the
+  last report and its result.
+- **Own screen order** (web page: Screens). Move the rows, save, or put
+  the default order back. By default the Shelly and SvitloBot screens are
+  last.
+- **Own network name for every panel.** The default name is `usp-mini-`
+  and the twelve characters of the Wi-Fi address, so two panels in one
+  network no longer share a name. A name typed by hand stays.
+- **ESP8266: less memory during HTTPS.** Each source loads only the
+  certificates it needs, in binary form, without the temporary copies the
+  text form needed. The reading code is split into small steps, which
+  leaves more free stack (832 bytes at the lowest point on the test panel,
+  596 before).
+- **Shorter waiting for a silent server.** The handshake limit is 10 s
+  instead of 20 s (a good server answers in 0.8 to 2.4 s), so a dead source
+  holds the screen and the alert checks half as long.
+- **Update lists per board.** A panel reads at most 2048 bytes of its
+  list. `firmware/latest.json` keeps the ESP8266 and SDC2 builds; C2,
+  NM-TV-154 and Pro read `firmware/latest-<board>.json`.
+- **Tools.** `tools/build_release_set.py` builds and checks every board;
+  `tools/verify_release_images.py` checks each release file with the check
+  of its board; `tools/panel_soak.py` watches a panel over its status page
+  (power, services or a full day) and reviews saved logs.
+- **Tested.** SmallTV-Ultra (ESP8266, Shelly build): 7 h 40 min without a
+  restart, every source answered. SDC2 (ESP32-C2): 11.6 h at a tester,
+  every source answered. Host tests: 66 of 66.
 
 ## Changes in 0.5.4
 
