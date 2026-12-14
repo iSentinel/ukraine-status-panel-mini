@@ -14,6 +14,17 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the
 bottom of every screen and can take over the whole screen.
 
+During the alert of a chosen region the panel also shows the nearest target
+NEPTUN tracks at a known point: its kind, how far it is from the weather
+place and on which side, for example "БПЛА ~23 КМ" and "НА ПН-СХ ВІД ВАС",
+or "ПН-СХ НАБЛИЖАЄТЬСЯ" when its course leads towards the place (within 45
+degrees of the straight line). The distance is about right, not exact: the
+list is a minute or two old and NEPTUN's points come from open reports.
+Targets farther than 300 km, targets of which only the region is known and
+targets NEPTUN no longer confirms are not shown. The line needs the weather
+place to be set; with Kyiv city as the alert place (Kyiv Digital) there is
+no target list and no such line. NEPTUN is not an official warning system.
+
 ## Settings
 
 Open `http://usp-mini.local/` or `http://<panel IP>/` in a browser. The IP
@@ -32,6 +43,10 @@ For alerts only, without the power outage schedule, use
 `pio run -e usp_mini_release_nopower`: the build without Shelly, minus the
 Power screen and its requests (variant `esp8266-nopower`). The web page
 hides the Power settings.
+
+The nearest target can be left out of any build with the flag
+`-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
+kinds of targets in the region stay.
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can

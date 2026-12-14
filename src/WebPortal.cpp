@@ -467,6 +467,18 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   // NEPTUN target list (regional alerts): last error, "" after a good read.
   member(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
 #endif
+#if USP_MINI_NEAREST
+  // The nearest target NEPTUN tracks at a known point (MiniNearest.h), sent
+  // only while one is known: its kind (one ThreatBits value), the distance
+  // in km, the side of the horizon it is on (0 north, clockwise to 7
+  // north-west) and whether it flies towards the weather place.
+  if (const uspmini::NearestTarget* target = c.nearestTarget()) {
+    member(out, PSTR(",\"miniNearestKind\":"), unsigned(target->kind));
+    member(out, PSTR(",\"miniNearestKm\":"), unsigned(target->km));
+    member(out, PSTR(",\"miniNearestSide\":"), unsigned(target->side));
+    member(out, PSTR(",\"miniNearestApproaching\":"), target->approaching);
+  }
+#endif
   member(out, PSTR(",\"miniAlertError\":"), c.alertError());
   const DiagKeys keys{PSTR(",\"miniAlertStatus\":"), PSTR(",\"miniAlertTls\":"),
                       PSTR(",\"miniAlertBodyResult\":"), PSTR(",\"miniAlertBodyBytes\":"),

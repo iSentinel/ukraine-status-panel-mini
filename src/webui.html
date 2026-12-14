@@ -1369,6 +1369,13 @@ function recoveryStatus(s){
   clock:safe?'Clock: disabled in safe mode':'Clock: '+(s.synced?(s.time||'synced'):'waiting for NTP…'),
   header:(safe?'SAFE MODE · ':'')+(s.mode==='ap'?'setup mode':(s.ip||''))};
 }
+// The nearest target NEPTUN tracks at a known point, as the status sends
+// it: "drone ~23 km NE, approaching". Sides go clockwise from north.
+function nearestText(s){
+ var kinds={1:'drone',2:'missile',4:'ballistic missile',8:'MiG-31K',32:'guided bomb'};
+ var sides=['N','NE','E','SE','S','SW','W','NW'];
+ return (kinds[s.miniNearestKind]||'target')+' ~'+s.miniNearestKm+' km '+sides[s.miniNearestSide&7]+(s.miniNearestApproaching?', approaching':'');
+}
 // What is wrong right now, as plain sentences; an empty list means all is
 // well. Only things the owner can see or fix are named.
 function healthProblems(s){
@@ -1427,6 +1434,7 @@ function showStatus(s){
     kv('Alerts today',s.miniAlertsToday==null?'-':s.miniAlertsToday+' / '+Math.floor(s.miniAlertsTodaySec/3600)+':'+('0'+Math.floor(s.miniAlertsTodaySec/60)%60).slice(-2))+
     kv('Alert display',s.miniAlertPriority!==false?'Priority screen':s.miniAlertInRotation?'Full-screen alert in rotation':'Rotation + color/icon')+
     kv('Threat type',esc(s.miniAlertType||'-'))+
+    (s.miniNearestKm==null?'':kv('Nearest target',esc(nearestText(s))))+
     kv('Weather city',esc(s.miniWeatherCity||'-'))+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
@@ -1919,7 +1927,7 @@ var I18N=[
  ['Everything works','Усе працює','Всё работает'],['The panel runs in safe mode','Панель працює в безпечному режимі','Панель работает в безопасном режиме'],
  ['The panel is not joined to Wi-Fi','Панель не під’єднана до Wi-Fi','Панель не подключена к Wi-Fi'],['The clock is not set yet','Годинник ще не налаштовано','Часы ещё не настроены'],
  ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
- ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],
+ ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],

@@ -105,6 +105,12 @@ class MiniClient {
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
 #endif
+#if USP_MINI_NEAREST
+  /** The target closest to the weather place among those NEPTUN tracks at
+   *  a known point (MiniNearest.h), during a reported regional alert.
+   *  nullptr: none within kNearestMaxKm, no place set, or no recent list. */
+  const NearestTarget* nearestTarget() const;
+#endif
   /**
    * Report the power to SvitloBot (MiniSvitlobot.h).
    * @param mode   SvitlobotMode number; Shelly mode needs a build with Shelly
@@ -284,6 +290,9 @@ class MiniClient {
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";
+#endif
+#if USP_MINI_NEAREST
+  NearestTarget nearest_;                 // of the last good list, see nearestTarget()
 #endif
 #if USP_MINI_SHELLY
   char shellyHost_[16] = "";              // "" while switched off

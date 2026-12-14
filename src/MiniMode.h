@@ -49,6 +49,7 @@ class MiniMode {
   void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
   void drawFull(const View&);
+  void drawAlertParts(const View&);
   void drawTimeParts(const View&,bool repaint);
   void drawPowerParts(const View&,bool repaint);
   void drawCommonParts(const View&,bool repaint);
@@ -76,6 +77,7 @@ class MiniMode {
   uspmini::Page lastPage_=uspmini::Page::Time;
   uspmini::Alert lastAlert_=uspmini::Alert::Unknown;
   uint8_t lastThreats_=0;
+  uint32_t lastNearest_=0;       // nearest target in the last drawing, see View::nearest
   uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;

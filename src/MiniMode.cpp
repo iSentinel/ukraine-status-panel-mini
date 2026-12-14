@@ -323,6 +323,84 @@ int threatText(Language lang,uint8_t bits,char (&out)[80]) {
   }
   return count;
 }
+#if USP_MINI_NEAREST
+// Sides of the horizon, clockwise from north, short as on a map:
+// Ukrainian, Russian, English.
+const char kSides[3][8][10] PROGMEM={
+  {"ПН","ПН-СХ","СХ","ПД-СХ","ПД","ПД-ЗХ","ЗХ","ПН-ЗХ"},
+  {"С","С-В","В","Ю-В","Ю","Ю-З","З","С-З"},
+  {"N","NE","E","SE","S","SW","W","NW"}};
+// Kind and distance of the nearest target (MiniNearest.h): "БПЛА ~23 КМ".
+// The list is a minute or two old and the place is the weather town, so
+// the distance is only about right: hence the "~".
+void nearestDistance(Language lang,const uspmini::NearestTarget& t,char (&out)[40]) {
+  char kind[24],unit[8];
+  uspmini::copyFlashLabel(kind,t.kind==uspmini::Other?pick(lang,MINI_LABEL_LITERAL("ЦІЛЬ"),
+      MINI_LABEL_LITERAL("ЦЕЛЬ"),MINI_LABEL_LITERAL("TARGET")):causeName(lang,t.kind));
+  uspmini::copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("КМ"),MINI_LABEL_LITERAL("КМ"),
+      MINI_LABEL_LITERAL("KM")));
+  snprintf_P(out,sizeof(out),PSTR("%s ~%u %s"),kind,unsigned(t.km),unit);
+}
+// The side of the horizon the target is on, seen from the place: "ПН-СХ".
+void nearestSide(Language lang,const uspmini::NearestTarget& t,char* out,size_t size) {
+  const int row=lang==Language::Uk?0:lang==Language::Ru?1:2;
+  strncpy_P(out,kSides[row][t.side&7],size);
+  out[size-1]=0;
+}
+// The word for a target whose course leads to the place.
+const char* approachWord(Language lang) {
+  return pick(lang,MINI_LABEL_LITERAL("НАБЛИЖАЄТЬСЯ"),MINI_LABEL_LITERAL("ПРИБЛИЖАЕТСЯ"),
+              MINI_LABEL_LITERAL("INBOUND"));
+}
+// Kind of the nearest target (one ThreatBits value); 0 when none is known.
+uint8_t nearestKind() {
+  const uspmini::NearestTarget* t=miniClient.nearestTarget();
+  return t?t->kind:0;
+}
+// Two lines about the nearest target on the alert screen, at `y` and
+// `step` points below: "БПЛА ~23 КМ" and "НА ПН-СХ ВІД ВАС", or "ПН-СХ
+// НАБЛИЖАЄТЬСЯ" when it flies towards the place. Nothing is drawn when no
+// target is known.
+void nearestLines(Language lang,int y,int step,uint16_t color) {
+  const uspmini::NearestTarget* t=miniClient.nearestTarget();
+  if(!t)return;
+  char distance[40],side[10],word[28],where[48];
+  nearestDistance(lang,*t,distance);
+  nearestSide(lang,*t,side,sizeof(side));
+  if(t->approaching) {
+    uspmini::copyFlashLabel(word,approachWord(lang));
+    snprintf_P(where,sizeof(where),PSTR("%s %s"),side,word);
+  } else {
+    snprintf_P(where,sizeof(where),pick(lang,PSTR("НА %s ВІД ВАС"),PSTR("НА %s ОТ ВАС"),
+                                       PSTR("%s OF YOU")),side);
+  }
+  label(lang,distance,distance,distance,y,2,color);
+  label(lang,where,where,where,y+step,2,color);
+}
+// The place line of the alert footer while a nearest target is known:
+// "NEPTUN БПЛА ~23 КМ ПН-СХ", with "НАБЛИЖАЄТЬСЯ" in place of the side when
+// the target flies towards the place. Nothing is drawn, and false is
+// returned, when no target is known.
+bool footerNearest(Language lang,int y,uint16_t color) {
+  const uspmini::NearestTarget* t=miniClient.nearestTarget();
+  if(!t)return false;
+  char distance[40],tail[28],line[80];
+  nearestDistance(lang,*t,distance);
+  if(t->approaching)uspmini::copyFlashLabel(tail,approachWord(lang));
+  else nearestSide(lang,*t,tail,sizeof(tail));
+  snprintf_P(line,sizeof(line),PSTR("NEPTUN %s %s"),distance,tail);
+  // The longest texts are wider than the footer: then without the source
+  // name (the alert screen and the web page still name it).
+  const char* shown=uspmini::centeredWidth(line,1)<=222?line:line+7;
+  label(lang,shown,shown,shown,y,1,color);
+  return true;
+}
+#else
+// Built without the nearest target: none is ever known, nothing is drawn.
+uint8_t nearestKind() { return 0; }
+void nearestLines(Language,int,int,uint16_t) {}
+bool footerNearest(Language,int,uint16_t) { return false; }
+#endif
 // Rows of text in the alert footer (y 200..233, 34 points high). Letters
 // of the built-in font are 7 points high (14 when doubled), so:
 //  - a large first line and a small second line: 204..217 and 223..229,
@@ -364,7 +442,9 @@ void alertFooter(Language lang,Alert state,uint8_t bits,bool duration) {
     // Kinds of targets in the region, when the build reads them (bits!=0).
     if(bits)footerCause(lang,bits,duration,p.fg);
     else regionalWarningLine(lang,footerFirstY(duration,duration?1:2),p.fg,duration?1:2);
-    regionalRegionLine(footerPlaceY(duration),p.fg);
+    // The nearest target, when one is known, in place of the region name.
+    if(!footerNearest(lang,footerPlaceY(duration),p.fg))
+      regionalRegionLine(footerPlaceY(duration),p.fg);
     return;
   }
   if(footerCause(lang,bits,duration,p.fg))threatIcon(203,205,bits,p.fg,p.card);
@@ -1750,10 +1830,37 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
 }
 // Alert screen text for a region whose report is only a warning ("yellow")
-// or no longer fresh: what NEPTUN says and the region.
+// or no longer fresh: what NEPTUN says, the region and, when one is known,
+// the nearest target (the last rows of the card, which ends at y 188).
 void regionalCaution(Language lang,uint16_t color) {
   regionalWarningLine(lang,111,color);
   regionalRegionLine(139,color);
+  nearestLines(lang,152,18,color);
+}
+// The texts of a full alert in the card: "ТРИВОГА", the causes, and the
+// place. A region with a known nearest target shows its two lines and has
+// the region name below the call to the shelter. The causes then get a line
+// of their own only when they say more than the nearest target does; with
+// four lines of text the rows stand closer.
+void alarmLines(Language lang,uint8_t threats,uint16_t color) {
+  const bool regional=miniClient.regionalMode();
+  const uint8_t nearKind=regional?nearestKind():0;   // 0: no nearest target
+  // One cause is large; several causes, or an unknown one, a size smaller.
+  // A region only knows the targets NEPTUN tracks there. When it tracks none
+  // the line stays empty: an empty list does not mean there is no threat.
+  char causes[80];
+  const int count=threatText(lang,threats,causes);
+  const bool causesLine=count&&threats!=nearKind;
+  const bool four=nearKind&&causesLine;
+  labelFlash(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"),four?107:111,3,color);
+  if(causesLine)label(lang,causes,causes,causes,four?133:139,count==1&&!nearKind?3:2,color);
+  else if(!regional)labelFlash(lang,MINI_LABEL_LITERAL("ТИП НЕВІДОМИЙ"),
+      MINI_LABEL_LITERAL("ТИП НЕИЗВЕСТЕН"),MINI_LABEL_LITERAL("TYPE UNKNOWN"),139,2,color);
+  if(nearKind) {
+    nearestLines(lang,four?152:141,four?18:22,color);
+    regionalRegionLine(224,C_WHITE);
+  } else if(regional)regionalRegionLine(169,color);
+  else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),169,2,color);
 }
 void drawAlarm(Language lang,Alert alert,uint8_t threats,bool timer) {
   auto* d=gfxDev();
@@ -1773,17 +1880,7 @@ void drawAlarm(Language lang,Alert alert,uint8_t threats,bool timer) {
     regionalCaution(lang,p.fg);
     return;
   }
-  labelFlash(lang,MINI_LABEL_LITERAL("ТРИВОГА"),MINI_LABEL_LITERAL("ТРЕВОГА"),MINI_LABEL_LITERAL("AIR ALERT"),111,3,p.fg);
-  // One cause is large; several causes, or an unknown one, a size smaller.
-  // A region only knows the targets NEPTUN tracks there. When it tracks none
-  // the line stays empty: an empty list does not mean there is no threat.
-  char causes[80];
-  const int count=threatText(lang,threats,causes);
-  if(count)label(lang,causes,causes,causes,139,count==1?3:2,p.fg);
-  else if(!regional)labelFlash(lang,MINI_LABEL_LITERAL("ТИП НЕВІДОМИЙ"),
-      MINI_LABEL_LITERAL("ТИП НЕИЗВЕСТЕН"),MINI_LABEL_LITERAL("TYPE UNKNOWN"),139,2,p.fg);
-  if(regional)regionalRegionLine(169,p.fg);
-  else labelFlash(lang,MINI_LABEL_LITERAL("КИЇВ"),MINI_LABEL_LITERAL("КИЕВ"),MINI_LABEL_LITERAL("KYIV CITY"),169,2,p.fg);
+  alarmLines(lang,threats,p.fg);
   labelFlash(lang,MINI_LABEL_LITERAL("ПРЯМУЙТЕ В УКРИТТЯ"),MINI_LABEL_LITERAL("ПРОЙДИТЕ В УКРЫТИЕ"),MINI_LABEL_LITERAL("GO TO SHELTER"),199,2,C_WHITE);
   if(alert==Alert::StaleActive)   // the source stopped answering
     labelFlash(lang,MINI_LABEL_LITERAL("ДАНІ ЗАСТАРІЛІ"),MINI_LABEL_LITERAL("ДАННЫЕ УСТАРЕЛИ"),MINI_LABEL_LITERAL("STALE DATA"),224,1,C_YELLOW);
@@ -1861,6 +1958,7 @@ struct MiniMode::View {
   int second=-1,date=-1;               // second of the day, day number
   Alert alert=Alert::Unknown;
   uint8_t threats=0;
+  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uspmini::RegionalDisplay regional=uspmini::RegionalDisplay::Unknown;
   uint16_t region=0;
   bool alarm=false;
@@ -1977,6 +2075,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
                               settings.clock.miniCurfewEndMin,v.valid?v.second/60:-1);
   v.alert=miniClient.alert();
   v.threats=miniClient.threats();
+#if USP_MINI_NEAREST
+  if(const auto* target=miniClient.nearestTarget())v.nearest=uspmini::nearestKey(*target);
+#endif
   v.regional=miniClient.regionalDisplay();
   v.region=miniClient.alertRegion();
   v.alarm=uspmini::alarmVisible(v.alert);
@@ -2104,11 +2205,7 @@ bool MiniMode::needsRepaint(const View& v) const {
 void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
-  if(v.page==Page::Alert){
-    drawAlarm(v.lang,v.test?Alert::Active:v.alert,v.threats,c.miniAlertDuration);
-    if(v.test)testMark(v.lang,v.bg);
-    return;
-  }
+  if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
@@ -2116,10 +2213,23 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
-  if(c.miniAlertsOn&&v.allClear)footerAllClear(v.lang,v.lasted,v.alertsToday);
-  else if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes,v.curfew);
+  drawAlertParts(v);
   // Last: the page titles start at y=2, inside the edge band.
   if(v.frame)drawAlertFrame(v.frame);
+}
+
+// The part of the screen that tells about alerts: the alert screen below
+// its clock, or the footer of any other screen. It is drawn with the whole
+// screen, and on its own when only the nearest target changed.
+void MiniMode::drawAlertParts(const View& v) {
+  const auto& c=*v.clock;
+  if(v.page==Page::Alert) {
+    drawAlarm(v.lang,v.test?Alert::Active:v.alert,v.threats,c.miniAlertDuration);
+    if(v.test)testMark(v.lang,v.bg);
+    return;
+  }
+  if(c.miniAlertsOn&&v.allClear)footerAllClear(v.lang,v.lasted,v.alertsToday);
+  else if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes,v.curfew);
 }
 
 // Parts of the clock screen that change: address, clock, second clock.
@@ -2191,7 +2301,16 @@ void MiniMode::drawCommonParts(const View& v,bool repaint) {
   if(!repaint&&key!=lastAgoKey_&&v.page!=Page::Alert&&c.miniAlertsOn&&!v.alarm&&
      !v.allClear&&v.curfew<0&&!miniClient.regionalMode())footerPlace(v.lang,v.agoMinutes);
   lastAgoKey_=key;
-  if(!c.miniAlertDuration||(!repaint&&duration_.seconds()==lastDuration_))return;
+  // A new nearest target (its distance changes with almost every target
+  // list) redraws only the alert part, so the screen does not blink. On the
+  // alert screen the lines below the card are wiped first: the region name
+  // stands there only while a nearest target is known.
+  const bool nearest=!repaint&&v.nearest!=lastNearest_;
+  if(nearest) {
+    if(v.page==Page::Alert)gfxDev()->fillRect(0,189,240,51,v.bg);
+    drawAlertParts(v);
+  }
+  if(!c.miniAlertDuration||(!repaint&&!nearest&&duration_.seconds()==lastDuration_))return;
   if(v.page==Page::Alert)drawDuration(duration_.seconds(),v.threats);
   else if(v.alarm)footerDuration(duration_.seconds(),v.threats);
 }
@@ -2207,6 +2326,7 @@ void MiniMode::remember(const View& v) {
   lastAlertFrame_=c.miniAlertFrame;
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastDate_=v.date; lastSecond_=v.second; lastAlert_=v.alert; lastThreats_=v.threats;
+  lastNearest_=v.nearest;
   lastBg_=v.bg; lastFrame_=v.frame;
   lastAllClear_=v.allClear;
   lastCurfew_=v.curfew;

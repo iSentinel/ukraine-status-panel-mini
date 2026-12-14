@@ -346,7 +346,7 @@ class ParserSink final : public BodySink {
     Framed framed(reader,expected,chunked,limit_);
     // The parser lives on the heap: the main stack is small.
     std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-    if(parser)parser->setDistrict(selected_.district);
+    if(parser)parser->setChoice(selected_);
     const bool ok=parser&&parser->parse(selected_.region,out_)&&framed.complete();
     seen_=framed.bytes();
     return ok?int(seen_):-1;
@@ -824,6 +824,11 @@ bool MiniClient::targetsRecent() const {
 bool MiniClient::targetsUsable() const {
   return alertsEnabled_&&regionalMode()&&targetsRecent()&&regionalReported();
 }
+#if USP_MINI_NEAREST
+const NearestTarget* MiniClient::nearestTarget() const {
+  return nearest_.kind&&targetsUsable()?&nearest_:nullptr;
+}
+#endif
 uint8_t MiniClient::colourTargets() const {
 #if USP_MINI_TARGETS
   if(targetsUsable())return targets_;
@@ -1493,6 +1498,9 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 void MiniClient::forgetTargets() {
   targets_=0;
   unplaced_=RegionalTargets{};
+#if USP_MINI_NEAREST
+  nearest_=NearestTarget{};
+#endif
   targetsKnown_=targetsTried_=false;
   targetsError_="not checked";
 }
@@ -1522,11 +1530,18 @@ void MiniClient::serviceTargets() {
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,alertSession};
   rq.handshakeMs=kTargetsBudgetMs;
   rq.httpMs=kTargetsHttpMs;
-  ParserSink<TargetScanner,RegionalTargets> sink(alertRegion(),found,
+  // The weather place is the owner's place for the nearest target.
+  RegionalChoice place(alertRegion());
+  place.lat=latitude_;
+  place.lon=longitude_;
+  ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,size,FetchReport{diag,targetsError_,status,tooLarge});
   if(ok) {
     targets_=found.bits;
+#if USP_MINI_NEAREST
+    nearest_=found.nearest;
+#endif
     targetsKnown_=true;
     targetsGood_=millis();
     noteUnplaced(found);   // uses the time of this list (targetsGood_)
