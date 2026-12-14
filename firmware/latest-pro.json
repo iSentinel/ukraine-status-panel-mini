@@ -3,18 +3,18 @@
   "files": {
     "pro-noshelly": {
       "name": "usp-mini-0.6.0-pro.bin",
-      "size": 1517696,
-      "sha256": "2fe14ab3b8a6f4d25c585390d9f97015640051184f4340523c492dff1b5a8651"
+      "size": 1544528,
+      "sha256": "f152de53a6d924c07bb51839bd44e8fcc9b15e92db9c4a929d2c1c5b2f5570a0"
     },
     "pro": {
       "name": "usp-mini-0.6.0-pro-shelly.bin",
-      "size": 1526096,
-      "sha256": "9e9a24e2e91e59ce7f51dcb2f3567540eda26b3864668c5dcb5f9be93bd50943"
+      "size": 1553056,
+      "sha256": "dbd0013c120088ccddfdb597b2266687b129eb733520dfd82a775a3b3a04e073"
     },
     "pro-nopower": {
       "name": "usp-mini-0.6.0-pro-nopower.bin",
-      "size": 1514128,
-      "sha256": "993a23696faf95454a1925c7dcb51818f5a6d740c965d8dc7089269722ad9b35"
+      "size": 1540688,
+      "sha256": "40cc6b09ddd16edb13ab94f0b66329259a14079e5aabed7e5118e913ac3756f7"
     }
   }
 }
