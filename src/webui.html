@@ -6,7 +6,9 @@
 <title>Ukraine Status Panel Mini</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJjNTVlIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNyIgeT0iMTMiIHdpZHRoPSI1MCIgaGVpZ2h0PSIzOCIgcng9IjYiLz48cG9seWxpbmUgcG9pbnRzPSIxNSwzOCAyMywzMCAzMCwzNCAzNywyMiA0NCwyOCA1MCwyMCIvPjxwYXRoIGQ9Ik0yNCA1MXY2TTQwIDUxdjZNMjAgNTdoOE0zNiA1N2g4Ii8+PC9nPjwvc3ZnPg==">
 <style>
-:root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38}
+:root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38;--in:#0b0e13;--btn:#222b36;--link:#81baff;color-scheme:dark}
+/* Light look for a phone or computer that is set to a light theme */
+@media (prefers-color-scheme:light){:root{--bg:#f4f6f8;--card:#fff;--mut:#5b6673;--fg:#16191d;--acc:#2da44e;--acc2:#0969da;--red:#cf222e;--bd:#d0d7de;--in:#fff;--btn:#e6eaef;--link:#0969da;color-scheme:light}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
 header{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px}
@@ -39,16 +41,16 @@ main{padding:16px;max-width:680px;margin:0 auto}
 h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 12px}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}
 input[type=text],input[type=password],input[type=number],input[type=url],select{
- width:100%;padding:9px 10px;background:#0b0e13;border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
+ width:100%;padding:9px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
 input[type=range]{width:100%}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .chk{display:flex;align-items:center;gap:8px;margin:8px 0}
 .chk input{width:18px;height:18px}
 .chk label{margin:0;color:var(--fg);font-size:14px}
-.req{border:1px solid var(--bd);background:#0b0e13;border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--mut)}
+.req{border:1px solid var(--bd);background:var(--in);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--mut)}
 .req b{color:var(--fg);font-weight:600}
 button.btn{background:var(--acc);color:#04130a;border:0;padding:10px 16px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer}
-button.btn.sec{background:#222b36;color:var(--fg)}
+button.btn.sec{background:var(--btn);color:var(--fg)}
 button.btn.danger{background:var(--red);color:#1a0606}
 button.btn:disabled{opacity:.5}
 .muted{color:var(--mut);font-size:13px}
@@ -57,13 +59,13 @@ td{padding:6px 4px}
 .symrow input{margin:0}
 .kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)}
 .kv:last-child{border:0}.kv b{font-weight:600}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0e13;border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
 .toast.err{border-color:var(--red);color:var(--red);font-weight:600}
 .muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
 .net:hover{border-color:var(--acc2)}
-.bar{height:8px;background:#0b0e13;border-radius:6px;overflow:hidden;margin-top:8px}
+.bar{height:8px;background:var(--in);border-radius:6px;overflow:hidden;margin-top:8px}
 .bar>div{height:100%;width:0;background:var(--acc2);transition:.2s}
 .color-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:12px}
 .color-controls label{margin-top:0}
@@ -75,10 +77,13 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
 #screenOrder label,.orderLink{flex:1;display:flex;gap:9px;min-width:0;align-items:center;font:14px/1.28 system-ui;color:var(--fg);cursor:pointer;min-height:40px;margin:0}
 #screenOrder input,.orderLink:before{flex:0 0 17px;width:17px;height:17px;margin:0;accent-color:var(--acc2)}
-.orderLink{background:none;border:none;padding:0;text-align:left;color:#81baff;text-decoration:underline;text-underline-offset:3px}
+.orderLink{background:none;border:none;padding:0;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
-.move,.peek{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:#222b36;border-radius:9px;font:20px system-ui;cursor:pointer}
+.health{border-left:4px solid var(--acc);padding:8px 12px;margin:0 0 12px;border-radius:6px;background:var(--in);color:var(--fg);font-weight:600}
+.health.bad{border-left-color:#d29922}
+.health:empty{display:none}
+.move,.peek{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:var(--btn);border-radius:9px;font:20px system-ui;cursor:pointer}
 .move:disabled{opacity:.25;cursor:default}
 .move:enabled:hover,.move:enabled:active,.peek:hover,.peek:active{border-color:var(--acc2)}
 .peek{font-size:15px}
@@ -103,7 +108,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
  <!-- STATUS -->
  <section id="status" class="tab active">
-  <div class="card"><h2>Device</h2><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+  <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
  </section>
 
  <!-- WIFI -->
@@ -1324,7 +1329,28 @@ function recoveryStatus(s){
   clock:safe?'Clock: disabled in safe mode':'Clock: '+(s.synced?(s.time||'synced'):'waiting for NTP…'),
   header:(safe?'SAFE MODE · ':'')+(s.mode==='ap'?'setup mode':(s.ip||''))};
 }
+// What is wrong right now, as plain sentences; an empty list means all is
+// well. Only things the owner can see or fix are named.
+function healthProblems(s){
+ var list=[];
+ if(s.miniSafeMode===true)list.push('The panel runs in safe mode');
+ if(s.mode==='ap')list.push('The panel is not joined to Wi-Fi');
+ else if(!s.synced)list.push('The clock is not set yet');
+ if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
+ if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
+ if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
+ if(s.miniSvitlobotError)list.push('SvitloBot: the report was not accepted');
+ return list;
+}
+// One line at the top of the status card: green when all is well, yellow
+// with the list of problems otherwise.
+function showHealth(s){
+ var box=$('healthBox'),list=healthProblems(s);
+ box.className='health'+(list.length?' bad':'');
+ box.innerHTML=list.length?list.map(function(t){return '<div>'+esc(T(t))+'</div>'}).join(''):esc(T('Everything works'));
+}
 function showStatus(s){
+ showHealth(s);
  var recovery=recoveryStatus(s);
  $('dot').className='dot'+(s.connected?' ok':'');
  $('hi').textContent=recovery.header;
@@ -1789,6 +1815,10 @@ var I18N=[
  ['Alerts today','Тривог сьогодні','Тревог сегодня'],
  ['Stack now','Стек зараз','Стек сейчас'],['Power report','Графік світла','График света'],
  ['reported schedule (not live power state)','отримано графік (не стан світла наживо)','получен график (не текущее состояние света)'],
+ ['Everything works','Усе працює','Всё работает'],['The panel runs in safe mode','Панель працює в безпечному режимі','Панель работает в безопасном режиме'],
+ ['The panel is not joined to Wi-Fi','Панель не під’єднана до Wi-Fi','Панель не подключена к Wi-Fi'],['The clock is not set yet','Годинник ще не налаштовано','Часы ещё не настроены'],
+ ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
+ ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
