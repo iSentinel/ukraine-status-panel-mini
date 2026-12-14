@@ -46,6 +46,12 @@ static void testParse() {
         !parse("{\"current\":{\"european_aqi\":-4}}", kept) &&
         !parse("{\"current\":{\"european_aqi\":90000}}", kept) &&
         !parse("{\"current\":{\"european_aqi\":\"32\"}}", kept));
+  check("two zeros mean no data: refused, the old values stay",
+        !parse("{\"current\":{\"european_aqi\":0,\"pm2_5\":0.0}}", kept) &&
+        kept.index == 77);
+  check("a zero index with some dust, or without PM2.5, is still accepted",
+        parse("{\"current\":{\"european_aqi\":0,\"pm2_5\":0.4}}", air) &&
+        air.index == 0 && parse("{\"current\":{\"european_aqi\":0}}", air));
   check("the error answer of the service is refused",
         !parse("{\"error\":true,\"reason\":\"Latitude must be in range\"}", kept));
 }

@@ -110,10 +110,16 @@
   before a release.
 - **Browser install page** for the C2, NM-TV-154 and Pro boards: the first
   install over a USB cable from Chrome or Edge, without extra programs.
-- **ESP8266: more free memory.** The web server keeps its list of
-  addresses in flash, and screen words are kept in flash too: about 3 KB
-  more free memory at rest than before, with all the new features built
-  in.
+- **ESP8266: memory.** The web server keeps its list of addresses in
+  flash, and screen words are kept in flash too, which makes room for the
+  new features.
+- **Alerts stay first under load.** An alert check that could not start
+  because memory was short for a moment (for example while the web page
+  was loading) is now tried again after 3 seconds, up to five times in a
+  row, instead of after 30 seconds.
+- **Air quality: no made-up "good".** For an hour without values the
+  service answers with zeros; the panel now treats that as "no data"
+  instead of showing index 0.
 - **Tools.** `tools/build_release_set.py` builds and checks every board;
   `tools/verify_release_images.py` checks each release file with the check
   of its board; `tools/panel_soak.py` watches a panel over its status page

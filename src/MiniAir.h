@@ -49,7 +49,8 @@ inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
 }
 
 // Read the answer. The index is needed; PM2.5 is an extra and is left at
-// -1 when the answer has none. False (and `out` unchanged) without an index.
+// -1 when the answer has none. False (and `out` unchanged) without an index
+// or when both numbers are zero.
 inline bool parseAir(JsonVariantConst root, Air& out) {
   const auto current = root["current"].as<JsonObjectConst>();
   float index = 0;
@@ -57,6 +58,9 @@ inline bool parseAir(JsonVariantConst root, Air& out) {
   if (!number(current["european_aqi"], 0, 2000, index)) return false;
   next.index = uint16_t(index + 0.5f);
   if (!number(current["pm2_5"], 0, 5000, next.pm25)) next.pm25 = -1;
+  // For an hour without values the service answers with zeros. Air with no
+  // fine dust at all does not exist, so two zeros mean "no data".
+  if (next.index == 0 && next.pm25 == 0) return false;
   out = next;
   return true;
 }

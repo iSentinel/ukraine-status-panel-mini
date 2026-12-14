@@ -1620,7 +1620,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
   alertAt_=networkDone_=millis();
   networkTried_=true;
-  alertDelay_=retryDelay(status,true,!alertError_[0]);
+  alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
 }
 
 /** One request to the regional alert list (NEPTUN). */

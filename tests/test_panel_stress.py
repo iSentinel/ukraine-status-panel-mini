@@ -71,6 +71,14 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(report["rounds_without_status"], 1)
         self.assertEqual(report["alert_source_errors"], 1)
 
+    def test_failure_reasons_are_counted(self):
+        rows = [row(0, 10), row(1, 13, failed=["config"]), row(2, 16, failed=["config", "page"])]
+        rows[1]["why"] = {"config": "HTTP 503"}
+        rows[2]["why"] = {"config": "HTTP 503", "page": "ConnectionError"}
+        report = panel_stress.summarize(rows)
+        self.assertEqual(report["failure_reasons"],
+                         {"config: HTTP 503": 2, "page: ConnectionError": 1})
+
     def test_alert_error_at_the_end_fails(self):
         report = panel_stress.summarize([row(0, 10), row(1, 13, alert_ok=False)])
         self.assertFalse(report["passed"])

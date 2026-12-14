@@ -262,6 +262,7 @@ class MiniClient {
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
+  uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
   uint32_t revision_ = 0;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

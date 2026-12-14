@@ -1179,10 +1179,17 @@ function tabRestore(values){
  values.forEach(function(v){if(v[0].type==='checkbox')v[0].checked=v[1];else v[0].value=v[1]})}
 // After the main Save: reads the settings again, so the page shows what the
 // panel really keeps. The Rates tab has a Save button of its own, so what is
-// changed there and not saved yet is put back.
+// changed there and not saved yet is put back. A panel that is busy for a
+// moment may refuse the read, so it is asked once more after REREAD_MS. If
+// that fails too, the notice with the Retry button stays on the page; the
+// settings themselves are saved, so no "Save failed" is shown.
+var REREAD_MS=2000;
 function rereadConfig(){
  var rates=tabValues('ratesSettings');
- return loadConfig().then(function(){tabRestore(rates);coinChoicesChanged();refreshOrder()});
+ function shown(){tabRestore(rates);coinChoicesChanged();refreshOrder()}
+ return loadConfig().then(shown,function(){
+  return new Promise(function(done){setTimeout(done,REREAD_MS)}).then(loadConfig).then(shown,function(){});
+ });
 }
 // Read the latest rotation mask so unrelated pages and unsaved form edits stay intact.
 function saveRatesOnly(){

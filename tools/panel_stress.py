@@ -16,7 +16,7 @@ One round, repeated every --pause seconds for --minutes:
     GET  /api/status      --burst times at once; one answer is recorded
 
 Each round is appended to --output as one JSON line (free memory, uptime,
-which requests failed and how long they took), so a stopped run keeps
+which requests failed, why, and how long they took), so a stopped run keeps
 everything done so far. An existing output file is never overwritten. At
 the end, or with --review, a JSON summary is printed. For the status the
 summary counts rounds as "requests" and shows the slowest answer of each
@@ -65,15 +65,22 @@ NUMBERS = ("uptime", "heap", "maxblk", "lowHeap", "lowBlk", "contstk",
 
 
 def timed(action):
-    """Run `action`; returns (True when it worked, milliseconds, its result)."""
+    """Run `action`; returns (True when it worked, milliseconds, its result).
+
+    After a failure the result is a short reason instead: "HTTP 503" for an
+    answer with another code, or the kind of the network error (its text
+    could hold the address of the panel, so it is not kept).
+    """
     import requests
 
     started = time.monotonic()
     try:
         result = action()
         ok = True
-    except (requests.RequestException, ValueError):
-        result, ok = None, False
+    except ValueError as error:
+        result, ok = str(error), False
+    except requests.RequestException as error:
+        result, ok = type(error).__name__, False
     return ok, int((time.monotonic() - started) * 1000), result
 
 
@@ -128,11 +135,12 @@ def one_round(client, host, number, burst):
         steps.append(("notify", lambda: fetch(
             client, "POST", base + "/api/notify",
             {"text": "Stress test", "sec": 3})))
-    row = {"n": number, "ms": {}, "failed": []}
+    row = {"n": number, "ms": {}, "failed": [], "why": {}}
     for name, action in steps:
-        ok, row["ms"][name], _ = timed(action)
+        ok, row["ms"][name], result = timed(action)
         if not ok:
             row["failed"].append(name)
+            row["why"][name] = result
     failed, row["ms"]["status"], status = status_burst(client, host, burst)
     row["failed"] += ["status"] * failed
     row["status"] = health(status) if status else None
@@ -193,6 +201,19 @@ def request_times(rows):
     return report
 
 
+def failure_reasons(rows):
+    """How often each failure was seen, such as {"config: HTTP 503": 5}.
+
+    Rows of older logs have no reasons and add nothing.
+    """
+    counts = {}
+    for row in rows:
+        for kind, reason in row.get("why", {}).items():
+            key = f"{kind}: {reason}"
+            counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def summarize(rows):
     """The summary of a run and its verdict ("passed": true or false)."""
     samples = [row["status"] for row in rows if row["status"]]
@@ -203,6 +224,7 @@ def summarize(rows):
         "rounds": len(rows),
         "seconds": rows[-1]["t"] - rows[0]["t"],
         "requests": request_times(rows),
+        "failure_reasons": failure_reasons(rows),
         "restarts": restarts,
         "safe_mode_seen": any(s["safe"] for s in samples),
         "rounds_without_status": sum(row["status"] is None for row in rows),
