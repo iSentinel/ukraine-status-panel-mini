@@ -34,7 +34,13 @@
   <img src="assets/screens/alert-region.png" width="200" alt="Regional alert">
   <img src="assets/screens/alert-frame.png" width="200" alt="Alert frame round the clock screen">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4), with made-up data.</sub></p>
+<p align="center">
+  <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
+  <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
+  <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
+  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
 
 ## Supported devices
 

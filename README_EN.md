@@ -40,16 +40,24 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="assets/screens/alert-region.png" width="200" alt="Regional alert">
   <img src="assets/screens/alert-frame.png" width="200" alt="Alert frame round the clock screen">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4), with made-up data.</sub></p>
+<p align="center">
+  <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
+  <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
+  <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
+  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
 | 🕐 Clock | time, date, panel IP address, an optional second clock (another city) |
-| 🌦️ Weather | temperature, "feels like", humidity and a forecast for 2–3 days |
+| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
+| 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
+| 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
 
