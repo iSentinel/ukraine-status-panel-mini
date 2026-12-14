@@ -108,6 +108,12 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
  <!-- STATUS -->
  <section id="status" class="tab active">
+  <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
+   <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('placeSettings')">Open / Відкрити / Открыть</button></div>
+   <div class="kv"><span>Choose your alert region / Виберіть свій регіон тривог / Выберите свой регион тревог</span><button class="btn sec" type="button" onclick="openTab('alertSettings')">Open / Відкрити / Открыть</button></div>
+   <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
+   <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
+  </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
  </section>
 
@@ -406,6 +412,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
     <select id="onlBuild" onchange="showOnline()"></select></div>
    <div id="onlMsg" class="muted" style="margin-top:8px"></div>
+   <a id="onlNotes" target="_blank" rel="noopener" hidden>What is new in this version / Що нового в цій версії / Что нового в этой версии</a>
    <small class="hint">The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
    <label for="fw">Or upload a file</label>
    <input id="fw" type="file" accept=".bin">
@@ -929,6 +936,17 @@ function refreshOrder(){
   }
  });
 }
+// "First steps" card on the status tab. It is shown while the settings are
+// still the ones of a new panel (Kyiv everywhere, no outage group) and the
+// owner has not hidden it in this browser.
+function openTab(name){var b=document.querySelector('nav button[data-t="'+name+'"]');if(b)b.click()}
+function firstStepsHidden(){try{return localStorage.getItem('uspFirstSteps')==='done'}catch(e){return false}}
+function firstStepsDone(){try{localStorage.setItem('uspFirstSteps','done')}catch(e){}$('firstSteps').hidden=true}
+function firstStepsShow(ck){
+ var fresh=!ck.weatherName&&!ck.weatherCity&&(ck.miniAlertRegion||31)===31&&!(ck.miniPower||{}).group;
+ $('firstSteps').hidden=!fresh||firstStepsHidden();
+ $('firstStepsPower').hidden=$('navPower').hidden;
+}
 function loadConfig(){
  if(configRead)return configRead;
  configReady=false; $('saveRates').disabled=true; $('saveSettings').disabled=true; $('saveWifiBtn').disabled=true;
@@ -937,6 +955,7 @@ function loadConfig(){
  configRead=j('/api/config',{cache:'no-store',signal:ac.signal}).then(function(c){
  if(!c||c.mode!=='mini'||!c.clock||typeof c.brightness!=='number')throw Error('Invalid Mini configuration');
  C=c;
+ firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
  renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
@@ -1527,7 +1546,7 @@ function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
  if(fwBusy)return;
  var check=++onlineCheck;
- onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
+ onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
  fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+'latest.json',FW_LIST_MS,function(r){
   if(!r.ok)throw Error();return r.json();
@@ -1560,6 +1579,9 @@ function showOnline(){
  var own=v===fwStatus.variant;
  var order=plainVersion(fwStatus.version)?versionOrder(m.version,fwStatus.version):1;
  onlineFile=null;$('onlBtn').hidden=true;
+ // Link to the release text on GitHub, shown only for a newer version
+ $('onlNotes').hidden=order<=0;
+ $('onlNotes').href='https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(m.version);
  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
  onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
  $('onlMsg').textContent=(!own?'Another build, version ':order>0?'New version: ':'This version is installed: ')+m.version;
