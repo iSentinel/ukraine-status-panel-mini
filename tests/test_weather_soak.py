@@ -27,7 +27,8 @@ class WeatherReview(unittest.TestCase):
         admission as dev13."""
         for version in (
             "0.6.0-dev14", "0.6.0-dev14-pr19", "0.6.0-dev14-pr19b",
-            "0.6.0-dev14-pr19c", "0.6.0-dev14-pr19d", "0.6.0",
+            "0.6.0-dev14-pr19c", "0.6.0-dev14-pr19d",
+            "0.6.0-dev14-pr19e", "0.6.0",
         ):
             data = dict(weather_sample(), version=version)
             row = capture(data, "esp8266", 0, version)
