@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 
 // The list this build reads. A panel takes at most 2048 bytes of it
 // (kBodyMax in MiniClient.cpp, the same in the released 0.5.x panels), so
@@ -236,7 +237,7 @@ inline bool newerFirmware(JsonVariantConst list, const char* variant, const char
 inline bool betaListUrl(const char* variant, char* out, size_t capacity) {
   const int folder = int(strrchr(kUpdateUrl, '/') - kUpdateUrl) + 1;
   const int board = int(strcspn(variant, "-"));
-  const int n = snprintf(out, capacity, "%.*sbeta-%.*s.json", folder, kUpdateUrl, board, variant);
+  const int n = USP_SNPRINTF(out, capacity, "%.*sbeta-%.*s.json", folder, kUpdateUrl, board, variant);
   return board > 0 && n > 0 && size_t(n) < capacity;
 }
 }  // namespace uspmini

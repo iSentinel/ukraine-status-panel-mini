@@ -12,11 +12,8 @@
 // fire may not show in them.
 #include <ArduinoJson.h>
 #include <stdint.h>
-#include <stdio.h>
-#ifdef ARDUINO
-#include <pgmspace.h>
-#endif
 #include "MiniData.h"   // number()
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
 // Values older than this are no longer shown (3 hours without a good answer).
@@ -40,22 +37,14 @@ inline AirLevel airLevel(unsigned index) {
   return index >= 100 ? AirLevel::Hazardous : AirLevel(index / 20);
 }
 
-// The request address; the two "%.5f" stand for the latitude and longitude.
-#define USP_AIR_URL_FORMAT \
-  "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.5f" \
-  "&longitude=%.5f&current=european_aqi,pm2_5"
-
 // Write the request address for a place into `out`. False when the place
 // is not on the globe or the address does not fit.
 inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
   if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) return false;
-#ifdef ARDUINO
-  // On the panel the address text stays in flash: on the ESP8266 a plain
-  // text constant would take RAM all the time.
-  const int n = snprintf_P(out, capacity, PSTR(USP_AIR_URL_FORMAT), double(lat), double(lon));
-#else
-  const int n = snprintf(out, capacity, USP_AIR_URL_FORMAT, double(lat), double(lon));
-#endif
+  // The two "%.5f" stand for the latitude and longitude.
+  const int n = USP_SNPRINTF(out, capacity,
+      "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=%.5f"
+      "&longitude=%.5f&current=european_aqi,pm2_5", double(lat), double(lon));
   return n > 0 && unsigned(n) < capacity;
 }
 

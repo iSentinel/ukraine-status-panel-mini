@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
 
@@ -236,10 +237,10 @@ class MainsSince {
 inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
                               const char* hourWord, const char* minuteWord) {
   if (minutes >= 60)
-    snprintf(out, size, "%lu %s %u %s", (unsigned long)(minutes / 60), hourWord,
-             unsigned(minutes % 60), minuteWord);
+    USP_SNPRINTF(out, size, "%lu %s %u %s", (unsigned long)(minutes / 60), hourWord,
+                 unsigned(minutes % 60), minuteWord);
   else
-    snprintf(out, size, "%u %s", unsigned(minutes), minuteWord);
+    USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
 }
 
 /** The request to send now. */

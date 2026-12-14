@@ -5,6 +5,7 @@
 #ifdef ARDUINO
 #include <pgmspace.h>
 #endif
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 namespace uspmini {
 enum class Language : uint8_t { En, Uk, Ru };
 struct alignas(4) City { char id[20]; char en[20]; char uk[40]; char ru[40]; float lat; float lon; };
@@ -58,7 +59,7 @@ inline City city(unsigned index) {
 inline bool validForecastDays(int days) { return days==0 || days==2 || days==3; }
 inline bool weatherUrl(float lat,float lon,char* out,unsigned capacity,int days=0) {
   if (!(lat>=-90 && lat<=90 && lon>=-180 && lon<=180) || !validForecastDays(days)) return false;
-  const int n=snprintf(out,capacity,
+  const int n=USP_SNPRINTF(out,capacity,
       "https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f"
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code"
       ",wind_speed_10m&wind_speed_unit=ms"

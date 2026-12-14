@@ -826,7 +826,7 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf(line,sizeof(line),"%+.0f°C",w.temp);
+  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),w.temp);
   miniUaText(line,76,rows.top,forecast?4:5,ink());
   weatherHeadline(lang,w,rows.headline);
   weatherDetails(lang,w,air,rows,s_alarmScreen?ink():muted());
@@ -1225,7 +1225,7 @@ void svitlobotLength(Language lang,char* out,size_t size){
   const auto& since=miniClient.mainsSince();
   formatMainsLength(length,sizeof(length),since.minutes(),hour,minute);
   if(since.exact())snprintf(out,size,"%s",length);
-  else snprintf(out,size,"%s %s",more,length);
+  else snprintf_P(out,size,PSTR("%s %s"),more,length);
 }
 // Card 1: the mains state and its length.
 void svitlobotState(Language lang){

@@ -7,7 +7,7 @@
 // not official: an alert that began before the panel started is counted
 // from the start of the panel.
 #include <stdint.h>
-#include <stdio.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
 // How long the "all clear" note stays in the footer after an alert ends.
@@ -64,11 +64,8 @@ class AlertDay {
 
 /** Write a length as hours and minutes, "1:24" (at most "99:59"). */
 inline void formatLasted(char (&out)[8], uint32_t seconds) {
-  const uint32_t minutes = seconds / 60;
-  if (minutes >= 6000) {
-    snprintf(out, sizeof(out), "99:59");
-    return;
-  }
-  snprintf(out, sizeof(out), "%u:%02u", unsigned(minutes / 60), unsigned(minutes % 60));
+  const uint32_t whole = seconds / 60;
+  const uint32_t minutes = whole < 5999 ? whole : 5999;   // 5999 minutes are "99:59"
+  USP_SNPRINTF(out, sizeof(out), "%u:%02u", unsigned(minutes / 60), unsigned(minutes % 60));
 }
 }  // namespace uspmini
