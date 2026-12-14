@@ -664,7 +664,8 @@ void drawForecast(const uspmini::Weather& w) {
 // Rows of the weather screen: `top` of the picture and the temperature,
 // the `headline` under them, the first row of the `details`, the `step`
 // between their rows and the size of their letters (`scale`).
-struct WeatherRows { int top,headline,details,step,scale; };
+// Small numbers on purpose: the three sets then need no table in RAM.
+struct WeatherRows { uint8_t top,headline,details,step,scale; };
 // The screen has three looks. With the forecast cards the details are
 // small. Without the cards they are large: three rows, or four rows that
 // start higher and stand closer together when the air quality is shown.
