@@ -95,8 +95,11 @@ DEFAULT_CONFIG = {
 }
 
 
-def make_status(started, alert):
-    """Answer of GET /api/status: a healthy panel, with an alert if asked."""
+def make_status(started, alert, svitlobot_mode=0):
+    """Answer of GET /api/status: a healthy panel, with an alert if asked.
+
+    `svitlobot_mode` is the "Power report" setting (0: switched off).
+    """
     return {
         "fw": "USP Mini",
         "version": "0.6.0-mock",
@@ -131,6 +134,26 @@ def make_status(started, alert):
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        **svitlobot_status(svitlobot_mode),
+    }
+
+
+def svitlobot_status(mode):
+    """The SvitloBot part of the status, as the firmware sends it.
+
+    With the reports switched off (mode 0) the firmware says "off" and
+    "disabled"; otherwise the mock says that the last ping was accepted.
+    """
+    if not mode:
+        return {
+            "miniSvitlobot": "off",
+            "miniMainsMinutes": 0,
+            "miniMainsExact": False,
+            "miniSvitlobotLast": "",
+            "miniSvitlobotHttp": 0,
+            "miniSvitlobotError": "disabled",
+        }
+    return {
         "miniSvitlobot": "power on",
         "miniMainsMinutes": 192,
         "miniMainsExact": True,
@@ -185,7 +208,8 @@ class Panel(BaseHTTPRequestHandler):
         elif path in ("/api/config", "/api/export"):
             self.reply(Panel.config)
         elif path == "/api/status":
-            self.reply(make_status(Panel.started, Panel.alert))
+            mode = Panel.config["clock"]["miniSvitlobot"].get("mode")
+            self.reply(make_status(Panel.started, Panel.alert, mode))
         elif path == "/api/scan":
             self.reply({"networks": [{"ssid": "HomeWiFi", "rssi": -58}]})
         else:

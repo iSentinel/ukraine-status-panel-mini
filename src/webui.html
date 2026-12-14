@@ -1379,7 +1379,10 @@ function healthProblems(s){
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
  if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
- if(s.miniSvitlobotError)list.push('SvitloBot: the report was not accepted');
+ // SvitloBot counts only while it is switched on and a report was really
+ // sent: a panel with SvitloBot off says "disabled", and "not sent" means
+ // there was nothing to report yet.
+ if(s.miniSvitlobot&&s.miniSvitlobot!=='off'&&s.miniSvitlobotLast&&s.miniSvitlobotError)list.push('SvitloBot: the report was not accepted');
  return list;
 }
 // One line at the top of the status card: green when all is well, yellow
