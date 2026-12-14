@@ -7,7 +7,8 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 240 x 240 screen). The panel shows, one screen after another:
 
 - **Clock** with the date and the panel IP address.
-- **Weather** for a chosen city (Open-Meteo).
+- **Weather** for a chosen city (Open-Meteo), with an optional line about
+  the air quality (Open-Meteo Air Quality, off by default).
 - **Power** – today's planned outage schedule for your group (SvitloPulse).
 
 An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the

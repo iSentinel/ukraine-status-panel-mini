@@ -16,6 +16,7 @@
 
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
 alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts and targets),
-Open-Meteo (weather), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/)
-(power schedule). The settings page uses Open-Meteo and GeoNames in the
+Open-Meteo (weather and, when the owner switches it on, the air quality:
+forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule). The settings page uses Open-Meteo and GeoNames in the
 browser for the place search.

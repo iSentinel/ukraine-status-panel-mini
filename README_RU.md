@@ -161,7 +161,9 @@
 ## 🌐 Источники данных
 
 Киев Цифровой и [NEPTUN](https://neptun.in.ua/) (тревоги), Open-Meteo
-(погода), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (график
+(погода и, если включено, качество воздуха: данные прогноза службы
+Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (график
 отключений). Поиск места на странице настроек работает через Open-Meteo и
 GeoNames в вашем браузере.
 

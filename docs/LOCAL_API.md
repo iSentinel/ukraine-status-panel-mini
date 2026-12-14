@@ -23,6 +23,8 @@ Returns JSON. Useful fields:
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
 | `miniSvitlobot` | `off`, `waiting`, `power on` or `power off` |
 | `miniMainsMinutes`, `miniMainsExact` | how long the power has been on or off, in minutes; `miniMainsExact` is `false` when the panel started later than the change, so the real time is longer |
+| `miniAirIndex`, `miniAirPm25` | air quality of the weather place, when "Show the air quality" is on: the European air quality index (0 is clean air; 20, 40, 60, 80 and 100 start the next worse step) and the fine dust PM2.5 in µg/m³. Both are left out while the panel has no fresh values |
+| `miniAirError` | `disabled` when the air quality is off, empty after a good answer, otherwise a short reason |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 ## Show a screen now

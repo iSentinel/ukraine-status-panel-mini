@@ -161,7 +161,9 @@
 ## 🌐 Джерела даних
 
 Київ Цифровий і [NEPTUN](https://neptun.in.ua/) (тривоги), Open-Meteo
-(погода), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
+(погода і, якщо увімкнено, якість повітря: дані прогнозу служби
+Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
 відключень). Пошук місця на сторінці налаштувань працює через Open-Meteo і
 GeoNames у вашому браузері.
 

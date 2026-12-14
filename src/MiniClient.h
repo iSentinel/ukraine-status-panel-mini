@@ -1,6 +1,7 @@
 #pragma once
 #include "MiniAlertState.h"
 #include "MiniData.h"
+#include "MiniAir.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -76,6 +77,18 @@ class MiniClient {
 #endif
   const FetchDiag& weatherDiag() const { return weatherDiag_; }
   bool weatherSeen() const { return weatherSeen_; }
+  /** Ask for the air quality of the weather place while `enabled`
+   *  (MiniAir.h). It is asked only while the weather is downloaded too. */
+  void setAir(bool enabled);
+  /** The last air quality values, or nullptr when there are none: switched
+   *  off, not asked yet, or no good answer for 3 hours. */
+  const Air* air() const { return airKnown_?&air_:nullptr; }
+  /** "" after a good answer, "disabled" when off, else a short reason. */
+  const char* airError() const { return airError_; }
+  /** HTTP code of the last air quality request (0: none yet). */
+  int airStatus() const { return airStatus_; }
+  /** Seconds since the last good air quality answer (0 when there is none). */
+  uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -155,6 +168,10 @@ class MiniClient {
   bool currencyDue(uint32_t now) const;
   void serviceCurrency();
   bool cryptoDue(uint32_t now) const;
+  bool airDue(uint32_t now) const;
+  void serviceAir();
+  void expireAir(uint32_t now);
+  void forgetAir(const char* reason);
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
@@ -246,6 +263,16 @@ class MiniClient {
   uint16_t cryptoRx_ = 4096;
   FetchDiag cryptoDiag_;
   const char* cryptoError_ = "disabled";
+  // Air quality of the weather place (MiniAir.h).
+  Air air_;
+  bool airEnabled_ = false, airTried_ = false, airKnown_ = false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  WeatherTrustPolicy airTrust_;           // the same choice of certificates as weather
+#endif
+  int16_t airStatus_ = 0;                 // HTTP code of the last request
+  uint16_t airRx_ = 4096;                 // grows when a TLS record does not fit
+  uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
+  const char* airError_ = "disabled";
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()

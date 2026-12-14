@@ -874,6 +874,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherTried_=false;
     weatherError_="city changed";
     weatherDiag_=FetchDiag{};
+    if(airEnabled_)forgetAir("city changed");
 #if defined(ARDUINO_ARCH_ESP8266)
     weatherAdmission_=WeatherAdmission{};
 #endif
@@ -1185,6 +1186,72 @@ void MiniClient::expireCrypto(uint32_t now) {
   if (age == cryptoAge_) return;
   cryptoAge_ = age;
   ++cryptoRevision_;
+}
+
+// ---- Air quality (MiniAir.h) -----------------------------------------------
+void MiniClient::setAir(bool enabled) {
+  if(enabled==airEnabled_)return;
+  airEnabled_=enabled;
+  forgetAir(enabled?"not checked":"disabled");
+}
+// Forget the air values (another place, or switched off or on) and note
+// why; the next request then starts as soon as a low priority one may run.
+void MiniClient::forgetAir(const char* reason) {
+  if(airKnown_)++revision_;   // the weather screen drops its air line
+  airKnown_=false;
+  airTried_=false;
+  airStatus_=0;
+  airError_=reason;
+}
+// True when the air quality should be asked now: it is switched on, the
+// weather is downloaded too, the wait after the last request is over and a
+// low priority request may run.
+bool MiniClient::airDue(uint32_t now) const {
+  if(!airEnabled_||!weatherEnabled_)return false;
+  if(airTried_&&uint32_t(now-airAt_)<airDelay_)return false;
+  return lowPriorityReady();
+}
+// Ask Open-Meteo Air Quality once. Good values replace the old ones; after
+// a failure the old values stay until they are 3 hours old (expireAir()).
+USP_STEP void MiniClient::serviceAir() {
+  const char* trust=kWeatherRoots;
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(airTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
+#endif
+  JsonDocument doc;
+  SessionCache session;   // one request an hour: no saved session
+  FetchDiag diag;
+  int status=0;
+  bool tooLarge=false;
+  // The address lives on the heap: the main stack is small.
+  std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
+  FetchRequest rq{url.get(),trust,airRx_,session};
+  useShortDeadline(rq);
+  rq.maxAgeSec=kAirMaxAgeSec;
+  if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize))airError_="air URL";
+  else if(fetch(rq,doc,FetchReport{diag,airError_,status,tooLarge})) {
+    if(parseAir(doc.as<JsonVariantConst>(),air_)) {
+      airKnown_=true;
+      airGood_=millis();
+      ++revision_;   // the weather screen draws the new values
+    } else airError_="invalid air data";
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  airTrust_.finish(status,diag.tls);
+#endif
+  airStatus_=int16_t(status);
+  airRx_=nextRx(airRx_,tooLarge);
+  airTried_=true;
+  airAt_=networkDone_=millis();
+  networkTried_=true;
+  airDelay_=currencyDelay(!airError_[0],status);
+}
+// Stop showing air values when no request has worked for 3 hours. Called
+// on every service() pass, so they also go away while the panel is offline.
+void MiniClient::expireAir(uint32_t now) {
+  if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
+  airKnown_=false;
+  ++revision_;
 }
 
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
@@ -1552,8 +1619,8 @@ USP_STEP void MiniClient::serviceWeather() {
 
 /**
  * The low-priority requests: the schedule, then the firmware list, bank
- * rates and crypto prices, each only in a free window between alert and
- * weather checks.
+ * rates, crypto prices and the air quality, each only in a free window
+ * between alert and weather checks.
  */
 USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // A TLS connect can run past its deadline, so a schedule request starts
@@ -1567,7 +1634,8 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
   if(updateDue(now)){serviceUpdate();return;}
   if(currencyDue(now)){serviceCurrency();return;}
-  if(cryptoDue(now))serviceCrypto();
+  if(cryptoDue(now)){serviceCrypto();return;}
+  if(airDue(now))serviceAir();
 }
 
 /** One step of the network work: at most one request per call. */
@@ -1576,6 +1644,7 @@ void MiniClient::service() {
   expireUpdateNotice(now);
   expireRates(now);
   expireCrypto(now);
+  expireAir(now);
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
   if (!netConnected()) return;

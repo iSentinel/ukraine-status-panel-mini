@@ -159,7 +159,9 @@ If the panel restarts by itself 3 times in a row, it starts the
 ## 🌐 Data sources
 
 Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
-(weather), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
+(weather and, when switched on, the air quality: forecast data of the
+Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
 schedule). The place search in the web page uses Open-Meteo and GeoNames in
 your browser.
 

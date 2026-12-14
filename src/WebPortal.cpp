@@ -491,6 +491,16 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
                       PSTR(",\"miniWeatherRx\":"), PSTR(",\"miniWeatherElapsedMs\":"),
                       PSTR(",\"miniWeatherHandshakeMs\":")};
   statusDiag(out, keys, c.weatherDiag());
+  // Air quality line (MiniAir.h): "disabled" when off, "" after a good
+  // answer, and the HTTP code of the last request. The values are sent
+  // only while the screen shows them.
+  member(out, PSTR(",\"miniAirError\":"), c.airError());
+  member(out, PSTR(",\"miniAirHttp\":"), c.airStatus());
+  if (const uspmini::Air* air = c.air()) {
+    member(out, PSTR(",\"miniAirIndex\":"), unsigned(air->index));
+    if (air->pm25 >= 0) member(out, PSTR(",\"miniAirPm25\":"), air->pm25);
+    member(out, PSTR(",\"miniAirAgeSec\":"), c.airAgeSec());
+  }
 }
 
 // Home devices: the Shelly voltage and SvitloBot.

@@ -98,6 +98,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniCurrencyList = uspmini::kCurrencyDefault;
   c.miniCoinList = uspmini::kAllCoins;
   c.miniForecastDays = 0;
+  c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniPowerLayout = 0;   // the original two-band screen
   c.miniPowerLargeCells = false;   // the grid as it was before 0.5.1
   c.miniPowerShowProgress = false;  // large cells: no progress bar,
@@ -176,6 +177,7 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   currency["list"] = c.miniCurrencyList;
   currency["crypto"] = c.miniCoinList;
   o["miniForecastDays"] = c.miniForecastDays;
+  o["miniAirOn"] = c.miniAirOn;
   o["miniPowerLayout"] = c.miniPowerLayout;
   o["miniPowerLargeCells"] = c.miniPowerLargeCells;
   o["miniPowerShowProgress"] = c.miniPowerShowProgress;
@@ -433,6 +435,7 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o["miniCurrency"]);
   readValid(o["miniForecastDays"], miniForecastDays, uspmini::validForecastDays);
+  readBool(o["miniAirOn"], miniAirOn);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on.
   if (o["miniScreens"].is<int>()) {

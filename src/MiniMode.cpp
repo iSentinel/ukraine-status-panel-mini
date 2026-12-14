@@ -661,25 +661,92 @@ void drawForecast(const uspmini::Weather& w) {
     cardText(v,x,width,179,2,accent());
   }
 }
-// One line of the weather details, centred at row `y`: the word in the
-// chosen language (kept in flash), then the value.
+// Rows of the weather screen: `top` of the picture and the temperature,
+// the `headline` under them, the first row of the `details`, the `step`
+// between their rows and the size of their letters (`scale`).
+struct WeatherRows { int top,headline,details,step,scale; };
+// The screen has three looks. With the forecast cards the details are
+// small. Without the cards they are large: three rows, or four rows that
+// start higher and stand closer together when the air quality is shown.
+WeatherRows weatherRows(bool forecast,bool air) {
+  if(forecast)return {54,94,115,13,1};
+  return air?WeatherRows{54,102,122,20,2}:WeatherRows{61,112,137,22,2};
+}
+// Text of one line of the weather details: the word in the chosen
+// language (kept in flash), then the value.
+template <size_t N>
+void detailText(char (&out)[N],Language lang,const char* uk,const char* ru,
+                const char* en,const char* value) {
+  char word[32];
+  uspmini::copyFlashLabel(word,pick(lang,uk,ru,en));
+  snprintf_P(out,N,PSTR("%s %s"),word,value);
+}
+// One line of the weather details, centred at row `y`.
 void weatherDetail(Language lang,const char* uk,const char* ru,const char* en,
                    const char* value,int y,int scale,uint16_t color) {
-  char word[32],line[72];
-  uspmini::copyFlashLabel(word,pick(lang,uk,ru,en));
-  snprintf_P(line,sizeof(line),PSTR("%s %s"),word,value);
+  char line[72];
+  detailText(line,lang,uk,ru,en,value);
   miniUaCentered(line,y,scale,color);
 }
+// Word for the air on the screen, by the step of the European index.
+const char* airWord(Language lang,uspmini::AirLevel level) {
+  using uspmini::AirLevel;
+  switch(level) {
+    case AirLevel::Good:
+      return pick(lang,MINI_LABEL_LITERAL("ДОБРЕ"),MINI_LABEL_LITERAL("ХОРОШИЙ"),MINI_LABEL_LITERAL("GOOD"));
+    case AirLevel::Fair:
+      return pick(lang,MINI_LABEL_LITERAL("НОРМАЛЬНЕ"),MINI_LABEL_LITERAL("НОРМАЛЬНЫЙ"),MINI_LABEL_LITERAL("FAIR"));
+    case AirLevel::Moderate:
+      return pick(lang,MINI_LABEL_LITERAL("СЕРЕДНЄ"),MINI_LABEL_LITERAL("СРЕДНИЙ"),MINI_LABEL_LITERAL("MODERATE"));
+    case AirLevel::Poor:
+      return pick(lang,MINI_LABEL_LITERAL("ПОГАНЕ"),MINI_LABEL_LITERAL("ПЛОХОЙ"),MINI_LABEL_LITERAL("POOR"));
+    case AirLevel::VeryPoor:
+      return pick(lang,MINI_LABEL_LITERAL("ШКІДЛИВЕ"),MINI_LABEL_LITERAL("ВРЕДНЫЙ"),MINI_LABEL_LITERAL("VERY POOR"));
+    default:
+      return pick(lang,MINI_LABEL_LITERAL("НЕБЕЗПЕЧНЕ"),MINI_LABEL_LITERAL("ОПАСНЫЙ"),MINI_LABEL_LITERAL("HAZARDOUS"));
+  }
+}
+// Colour of the air word: the colour of the other details while the air is
+// good or fair (and on an alert background, where another colour would be
+// hard to read), then yellow, orange and red.
+uint16_t airInk(uspmini::AirLevel level,uint16_t usual) {
+  using uspmini::AirLevel;
+  if(s_alarmScreen||level<=AirLevel::Fair)return usual;
+  if(level==AirLevel::Moderate)return gfxTint(0xFE40);
+  return level==AirLevel::Poor?gfxTint(0xFC60):C_RED;
+}
+// Air quality on one centred line: `before` (the start of the line, may be
+// empty) and "ПОВІТРЯ:" in `color`, then the word for the air in its own
+// colour.
+void airDetail(Language lang,const uspmini::Air& air,const char* before,
+               int y,int scale,uint16_t color) {
+  const auto level=uspmini::airLevel(air.index);
+  char label[24],left[72],word[24];
+  uspmini::copyFlashLabel(label,pick(lang,MINI_LABEL_LITERAL("ПОВІТРЯ:"),
+      MINI_LABEL_LITERAL("ВОЗДУХ:"),MINI_LABEL_LITERAL("AIR:")));
+  snprintf_P(left,sizeof(left),PSTR("%s%s "),before,label);
+  uspmini::copyFlashLabel(word,airWord(lang,level));
+  const int leftWide=int(uspmini::glyphCount(left))*6*scale;
+  const int x=(240-leftWide-uspmini::centeredWidth(word,scale))/2;
+  miniUaText(left,x,y,scale,color);
+  miniUaText(word,x+leftWide,y,scale,airInk(level,color));
+}
 // Lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ: 78%" and, when
-// the wind is known, "ВІТЕР: 5 М/С" (each one stands on its own, so the
-// word is in its base form). With the small letters (scale 1, used above
-// the forecast cards) humidity and wind share one line.
-void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint16_t color) {
-  const int step=9*scale+4;
-  char value[40],wind[24]="",unit[8];
-  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),w.feels);
-  weatherDetail(lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
-      MINI_LABEL_LITERAL("FEELS LIKE"),value,y,scale,color);
+// they are known, "ВІТЕР: 5 М/С" and "ПОВІТРЯ: ДОБРЕ" (each one stands on
+// its own, so the word is in its base form). With the small letters (scale
+// 1, used above the forecast cards) there are two lines: the air follows
+// the feels-like temperature, the wind follows the humidity.
+void weatherDetails(Language lang,const uspmini::Weather& w,const uspmini::Air* air,
+                    const WeatherRows& rows,uint16_t color) {
+  const int y=rows.details,step=rows.step,scale=rows.scale;
+  const bool airBeside=scale==1&&air;   // small letters: the air ends the first line
+  char feels[48],value[40],wind[24]="",unit[8];
+  // Two spaces after the temperature when the air follows on the same line.
+  snprintf_P(value,sizeof(value),PSTR("%+.0f°C%*s"),w.feels,airBeside?2:0,"");
+  detailText(feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
+      MINI_LABEL_LITERAL("FEELS LIKE"),value);
+  if(airBeside)airDetail(lang,*air,feels,y,scale,color);
+  else miniUaCentered(feels,y,scale,color);
   uspmini::copyFlashLabel(unit,lang==Language::En?MINI_LABEL_LITERAL("M/S"):MINI_LABEL_LITERAL("М/С"));
   if(w.wind>=0)snprintf_P(wind,sizeof(wind),PSTR("%.0f %s"),w.wind,unit);
   const bool together=scale==1&&wind[0];
@@ -693,6 +760,7 @@ void weatherDetails(Language lang,const uspmini::Weather& w,int y,int scale,uint
   if(wind[0]&&!together)
     weatherDetail(lang,MINI_LABEL_LITERAL("ВІТЕР:"),MINI_LABEL_LITERAL("ВЕТЕР:"),
         MINI_LABEL_LITERAL("WIND:"),wind,y+2*step,scale,color);
+  if(air&&!airBeside)airDetail(lang,*air,"",y+(wind[0]?3:2)*step,scale,color);
 }
 // The weather in one word ("ДОЩ"), or a warning in yellow when roads and
 // pavements can be icy.
@@ -751,14 +819,16 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   drawSunTimes(place,bg);
   if(!fresh){unavailable(lang,97);return;}
   const auto& w=miniClient.weather();
+  const auto* air=miniClient.air();
   const bool forecast=w.forecastDays!=0;
-  weatherIcon(20,forecast?54:61,w.code,bg);
+  const WeatherRows rows=weatherRows(forecast,air!=nullptr);
+  weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
   snprintf(line,sizeof(line),"%+.0f°C",w.temp);
-  miniUaText(line,76,forecast?54:61,forecast?4:5,ink());
-  weatherHeadline(lang,w,forecast?94:112);
-  weatherDetails(lang,w,forecast?115:137,forecast?1:2,s_alarmScreen?ink():muted());
+  miniUaText(line,76,rows.top,forecast?4:5,ink());
+  weatherHeadline(lang,w,rows.headline);
+  weatherDetails(lang,w,air,rows,s_alarmScreen?ink():muted());
   if(forecast)drawForecast(w);
 }
 // ---------------------------------------------------------------------------
@@ -1754,6 +1824,7 @@ void MiniMode::service(const Settings& settings) {
   // Data is downloaded only for screens that are shown.
   const uint16_t screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
+  miniClient.setAir(settings.clock.miniAirOn);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
