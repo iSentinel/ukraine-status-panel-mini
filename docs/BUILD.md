@@ -204,7 +204,9 @@ the files that were tested.
 `.github/workflows/ci.yml` runs on every pull request and on pushes to
 `main` and `dev/` branches: it runs the host tests and builds every
 firmware variant listed in `platformio.ini`. The memory use of each variant
-is shown in the summary of the run.
+is shown in the summary of the run. For a pull request the same variants
+are also built from the base branch, the difference is shown, and a growth
+of more than 256 bytes of RAM gets a warning.
 
 `.github/workflows/pages.yml` publishes the browser install page
 (`flasher/index.html`) for the C2, NM-TV-154 and Pro boards. It needs

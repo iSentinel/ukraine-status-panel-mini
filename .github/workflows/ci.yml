@@ -96,11 +96,32 @@ jobs:
           pip install --quiet platformio
           pio run -e "${{ matrix.variant }}" | tee build.log
 
+      # Pull requests only: the same variant is built from the branch the
+      # change goes into, and the difference is shown. Memory is tight on
+      # the ESP8266, so a growth of more than 256 bytes of RAM gets a
+      # warning. It is a warning, not a failure: a new feature may need it.
+      - name: Compare the memory use with the base branch
+        if: github.event_name == 'pull_request'
+        run: |
+          used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' || echo 0; }
+          git checkout --quiet "${{ github.event.pull_request.base.sha }}"
+          if ! pio run -e "${{ matrix.variant }}" > base.log; then
+            echo "The base branch does not build this variant: nothing to compare" > compare.txt
+            exit 0
+          fi
+          ram=$(( $(used RAM build.log) - $(used RAM base.log) ))
+          flash=$(( $(used Flash build.log) - $(used Flash base.log) ))
+          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" > compare.txt
+          if [ "$ram" -gt 256 ]; then
+            echo "::warning title=${{ matrix.variant }}::RAM use grew by ${ram} bytes"
+          fi
+
       - name: Write the memory use to the summary
         run: |
           {
             echo "### ${{ matrix.variant }}"
             echo '```'
             grep -E '^(RAM|Flash):' build.log || echo "no size lines in the build output"
+            cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
