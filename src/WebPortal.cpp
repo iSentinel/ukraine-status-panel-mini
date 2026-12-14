@@ -1010,11 +1010,10 @@ void webPortalBegin(Settings& settings) {
   // before it is installed (beginImage(), writeImage()).
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
 
-  // Common captive-portal probe endpoints
-  server.on("/generate_204", handleNotFound);
-  server.on("/gen_204", handleNotFound);
-  server.on("/hotspot-detect.html", handleNotFound);
-  server.on("/connecttest.txt", handleNotFound);
+  // Every other address, the captive-portal probes of phones and computers
+  // included (/generate_204, /hotspot-detect.html, /connecttest.txt and so
+  // on): in setup mode they are sent to the setup page. No rows of their
+  // own: each server.on() keeps about 100 bytes of memory for good.
   server.onNotFound(handleNotFound);
 
   // Headers the guard reads; the server drops all others.
