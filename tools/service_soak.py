@@ -22,6 +22,7 @@ WEATHER_VERSIONS = (
     "0.6.0-dev14-pr19",
     "0.6.0-dev14-pr19b",
     "0.6.0-dev14-pr19c",
+    "0.6.0-dev14-pr19d",
     "0.6.0",
 )
 SOAK_VERSIONS = (VERSION, "0.6.0-dev11", "0.6.0-dev12", *WEATHER_VERSIONS)
