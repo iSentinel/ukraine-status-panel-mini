@@ -208,6 +208,11 @@ is shown in the summary of the run. For a pull request the same variants
 are also built from the base branch, the difference is shown, and a growth
 of more than 256 bytes of RAM gets a warning.
 
+The same workflow builds the test installer for SDC2 clocks on their
+factory firmware (`installer_sdc2/`, see its `README.md`) with
+`tools/build_sdc2_installer.py` and keeps the file with the run. It is a
+test build: not tried on a real clock and not part of any release.
+
 `.github/workflows/pages.yml` publishes the browser install page
 (`flasher/index.html`) for the C2, NM-TV-154 and Pro boards. It needs
 Settings -> Pages -> Source -> "GitHub Actions" switched on once. To look
@@ -239,6 +244,7 @@ they have no data lines on the USB socket.
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
+| `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |

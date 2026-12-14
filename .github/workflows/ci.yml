@@ -7,6 +7,9 @@
 #   2. Build: every firmware variant from platformio.ini is built. A build
 #      that does not fit into the panel's memory fails here. The RAM and
 #      flash use of each variant is written to the summary of the run.
+#   3. SDC2 installer: the test installer for SDC2 clocks on their factory
+#      firmware is built for the newest release and kept with the run. It
+#      fails when it no longer fits the factory update page (768 KB).
 #
 # Nothing is published and nothing is sent to a panel.
 name: CI
@@ -19,6 +22,13 @@ on:
 
 permissions:
   contents: read
+
+# Steps run in "bash" named here, not in the default shell: only then a
+# step fails when a command in the middle of a pipe fails, for example a
+# build whose output goes through "tee".
+defaults:
+  run:
+    shell: bash
 
 # A newer push to the same branch or pull request stops the older run
 concurrency:
@@ -124,5 +134,46 @@ jobs:
             echo '```'
             grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
             cat compare.txt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The installer for SDC2 clocks that still run their factory firmware
+  # (installer_sdc2/README.md). A TEST build: it is kept with this run for
+  # testers and is not part of any release.
+  sdc2-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Keep the build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-sdc2-installer-${{ hashFiles('installer_sdc2/platformio.ini') }}
+
+      # The script checks the firmware file, builds the installer for it and
+      # fails when the result is not a valid program of at most 768 KB
+      - name: Build the installer for the newest release
+        run: |
+          pip install --quiet platformio loguru
+          python3 tools/build_sdc2_installer.py 2>&1 | tee installer.log
+
+      - name: Keep the installer file with this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdc2-installer-test-build
+          path: dist/SDC2-USP-Mini-Installer-*.bin
+          if-no-files-found: error
+
+      - name: Write the size to the summary
+        run: |
+          {
+            echo "### SDC2 installer (test build)"
+            echo '```'
+            grep -E 'Firmware |Installer: |SHA-256' installer.log || echo "no size lines in the build output"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
