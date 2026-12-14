@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Collect fuel prices of Ukrainian filling station chains into one small file.
+
+The panel is too small to read the web sites of the chains itself. This
+script reads the public price page of every chain once, takes the prices
+of petrol A-95, diesel and gas, and writes them as a short JSON file. A
+GitHub Actions job (.github/workflows/fuel-prices.yml) runs it every few
+hours and publishes the file; the panel downloads that file.
+
+A chain is read only if its robots.txt allows it. A chain that cannot be
+read keeps its last prices from the previous file for a day, then it is
+left out. Prices are whole kopecks: 5899 means 58.99 UAH per litre.
+
+The file looks like this ("t" is the time of collection, Unix seconds):
+    {"v":1,"t":1797260000,"n":{"wog":{"t":1797260000,"a95":5899,"dp":5549,
+    "lpg":3299}}}
+
+Examples:
+    python3 tools/fuel_prices.py --out fuel.json
+    python3 tools/fuel_prices.py --out fuel.json --previous old.json
+    python3 tools/fuel_prices.py --out fuel.json --only wog,okko
+    python3 tools/fuel_prices.py --out fuel.json --pages saved_pages/
+    python3 tools/fuel_prices.py --help
+
+Needs: Python 3.8+, loguru (pip install loguru). See docs/FUEL_PRICES.md.
+
+The page readers follow the ones of the project ukraine-fuel-prices
+(https://github.com/serg-ill/ukraine-fuel-prices, MIT licence, its text is
+in tools/LICENSE-UKRAINE-FUEL-PRICES).
+"""
+
+import argparse
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import urllib.robotparser
+from html import unescape
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from loguru import logger
+
+# Name the script gives to the sites. It says what it is and nothing more.
+USER_AGENT = "fuel-price-collector/1.0"
+TIMEOUT_SEC = 20
+FORMAT_VERSION = 1
+# The fuels the panel shows, as they are named in the file.
+FUELS = ("a95", "dp", "lpg")
+# A price outside these limits (UAH per litre) is a reading mistake.
+MIN_PRICE = 5.0
+MAX_PRICE = 200.0
+NUMBER = r"([0-9]+[.,][0-9]+)"
+
+
+class PageError(ValueError):
+    """The page of a chain has no prices the script can read."""
+
+
+def page_text(html):
+    """The visible text of a page: tags removed, spaces joined."""
+    text = unescape(re.sub(r"<[^>]+>", " ", html))
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def to_price(value):
+    """A price written as "58,99" or "58.99", as a number."""
+    return float(value.replace(",", ".").replace(" ", ""))
+
+
+def fuel_key(title):
+    """Which of the panel's fuels a product name means, or None.
+
+    Branded (more expensive) petrol and diesel, A-92, A-98, A-100, methane
+    and AdBlue are not shown by the panel and give None.
+    """
+    name = re.sub(r"\s+", " ", title).strip().lower()
+    branded = ("pro", "ventus", "evox", "+", "mustang",
+               "nano", "pulls", "еко", "eco")
+    if any(word in name for word in ("adblue", "ad blue", "метан", "100", "98", "92")):
+        return None
+    if "газ" in name or "lpg" in name:
+        return "lpg"
+    if any(word in name for word in branded):
+        return None
+    if "95" in name:
+        return "a95"
+    if any(word in name for word in ("diesel", "дп", "дизел")):
+        return "dp"
+    return None
+
+
+def first_matches(text, patterns):
+    """Prices found by `patterns`: {fuel: regular expression with one group}."""
+    prices = {}
+    for fuel, pattern in patterns.items():
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            prices[fuel] = to_price(match.group(1))
+    return prices
+
+
+def titled_prices(pairs):
+    """Prices from (product name, price text) pairs; the first of a fuel wins."""
+    prices = {}
+    for title, value in pairs:
+        fuel = fuel_key(title)
+        if fuel and fuel not in prices:
+            prices[fuel] = to_price(value)
+    return prices
+
+
+def parse_autotrans(body):
+    """Autotrans: the price block of the home page."""
+    return first_matches(page_text(body), {
+        "a95": r"EURO\s*95\s*" + NUMBER,
+        "dp": r"EURO\s*ДП\s*" + NUMBER,
+        "lpg": r"ГАЗ\s*пропан\s*бутан\s*" + NUMBER,
+    })
+
+
+def parse_wog(body):
+    """WOG: the block of average prices of the chain."""
+    return first_matches(page_text(body), {
+        "a95": r"95\s+Євро5-Е10\s+" + NUMBER,
+        "dp": r"ДП\s+Євро5\s+" + NUMBER,
+        "lpg": r"ГАЗ\s+" + NUMBER,
+    })
+
+
+def parse_okko(body):
+    """OKKO: the fuel records inside the data of the page."""
+    codes = {"A-95": "a95", "DP": "dp", "SPBT": "lpg"}
+    record = re.compile(
+        r"\{[^{}]{0,260}?price:\s*[\"']" + NUMBER + r"[\"']"
+        r"[^{}]{0,260}?fuel_code:\s*[\"']?([^,\"'}]+)", re.IGNORECASE)
+    prices = {}
+    for price, code in record.findall(body):
+        fuel = codes.get(code.strip().upper())
+        if fuel:
+            prices[fuel] = to_price(price)
+    return prices
+
+
+def parse_klo(body):
+    """KLO: pairs of a product name and its price."""
+    return titled_prices(re.findall(
+        r"general-price-item__title[^>]*>\s*([^<]+?)\s*</div>"
+        r".{0,500}?general-price-item__value[^>]*>\s*" + NUMBER,
+        body, re.IGNORECASE | re.DOTALL))
+
+
+def parse_bvs(body):
+    """BVS: pairs of a product name and its price."""
+    return titled_prices(re.findall(
+        r"front-info-fuel-wgt__label[^>]*>\s*([^<]+?)\s*</div>"
+        r".{0,500}?front-info-fuel-wgt__value-price[^>]*>\s*" + NUMBER,
+        body, re.IGNORECASE | re.DOTALL))
+
+
+def parse_marshal(body):
+    """Marshal: the product list of the site's own data service (JSON)."""
+    data = json.loads(body)
+    page = data[0] if isinstance(data, list) and data else data
+    if not isinstance(page, dict):
+        raise PageError("the product list of Marshal was not found")
+    pairs = []
+    for item in page.get("msr_products_items_items", []):
+        if not isinstance(item, dict):
+            continue
+        price = re.search(NUMBER, str(item.get("msr_products_items_price", "")))
+        if price:
+            pairs.append((str(item.get("msr_products_items_title", "")), price.group(1)))
+    return titled_prices(pairs)
+
+
+# The chains: short name in the file, address of the price page, its reader.
+# The panel knows the chains by these short names; do not rename them.
+# A chain is listed here only when its robots.txt and its published rules
+# do not forbid reading the price page by a program (docs/FUEL_PRICES.md
+# says which chains were left out and why).
+CHAINS = {
+    "wog": ("https://wog.ua/ua/fuels/", parse_wog),
+    "okko": ("https://www.okko.ua/fuels", parse_okko),
+    "klo": ("https://www.klo.ua/", parse_klo),
+    "bvs": ("https://bvsua.com/", parse_bvs),
+    "marshal": ("https://marshal.ua/wp-json/wp/v2/pages?slug=products", parse_marshal),
+    "autotrans": ("https://autotrans.ua/", parse_autotrans),
+}
+
+
+def download(url):
+    """The body of `url` as text."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as answer:
+        charset = answer.headers.get_content_charset() or "utf-8"
+        return answer.read().decode(charset, "replace")
+
+
+def robots_allow(url):
+    """True when the site's robots.txt lets this script read `url`.
+
+    A site without robots.txt allows everything. When robots.txt cannot be
+    read at all (the site is down), the page is not read either.
+    """
+    parts = urlsplit(url)
+    rules = urllib.robotparser.RobotFileParser()
+    try:
+        text = download(f"{parts.scheme}://{parts.netloc}/robots.txt")
+    except urllib.error.HTTPError as error:
+        return 400 <= error.code < 500   # no such file: no rules
+    except (OSError, ValueError):
+        return False
+    rules.parse(text.splitlines())
+    return rules.can_fetch(USER_AGENT, url)
+
+
+def kopecks(prices):
+    """Checked prices of the panel's fuels in whole kopecks."""
+    result = {}
+    for fuel in FUELS:
+        price = prices.get(fuel)
+        if price is not None and MIN_PRICE <= price <= MAX_PRICE:
+            result[fuel] = round(price * 100)
+    return result
+
+
+def read_chain(name, pages):
+    """The prices of one chain in kopecks, or None when it cannot be read.
+
+    `pages` is a folder with saved pages (<name>.html) to read in place of
+    the sites, or None to read the sites.
+    """
+    url, parser = CHAINS[name]
+    try:
+        if pages is not None:
+            body = (Path(pages) / f"{name}.html").read_text(encoding="utf-8")
+        elif not robots_allow(url):
+            logger.warning("{}: robots.txt does not allow reading, skipped", name)
+            return None
+        else:
+            body = download(url)
+        prices = kopecks(parser(body))
+    except (OSError, ValueError) as error:   # network, bad page, bad JSON
+        logger.warning("{}: not read: {}", name, error)
+        return None
+    if not prices:
+        logger.warning("{}: no prices found on the page", name)
+        return None
+    logger.info("{}: {}", name, prices)
+    return prices
+
+
+def load_previous(path):
+    """The chains of an earlier file, or {} when there is none to use."""
+    if not path:
+        return {}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        chains = data["n"] if data.get("v") == FORMAT_VERSION else {}
+    except (OSError, ValueError, KeyError, AttributeError):
+        logger.warning("the previous file {} is not usable", path)
+        return {}
+    return chains if isinstance(chains, dict) else {}
+
+
+def collect(names, pages, previous, now, keep_sec):
+    """Read the chains; returns (the "n" part of the file, how many are fresh)."""
+    chains = {}
+    fresh = 0
+    for name in names:
+        prices = read_chain(name, pages)
+        if prices:
+            chains[name] = {"t": now, **prices}
+            fresh += 1
+            continue
+        old = previous.get(name)
+        if isinstance(old, dict) and now - int(old.get("t", 0)) < keep_sec:
+            chains[name] = old
+            logger.info("{}: kept the prices of the previous file", name)
+    return chains, fresh
+
+
+def parse_args():
+    """Read the command line."""
+    parser = argparse.ArgumentParser(
+        description=__doc__.split("\n")[0],
+        epilog="See docs/FUEL_PRICES.md for the file format and the rules.")
+    parser.add_argument("--out", required=True, help="file to write, for example fuel.json")
+    parser.add_argument("--previous", help="the file written last time: a chain that "
+                        "cannot be read now keeps its prices from it")
+    parser.add_argument("--only", help="read only these chains, by short name, "
+                        "separated by commas (all: " + ",".join(CHAINS) + ")")
+    parser.add_argument("--pages", help="folder with saved pages (<chain>.html) to read "
+                        "in place of the sites, for trying the readers")
+    parser.add_argument("--keep-hours", type=int, default=24,
+                        help="how long a chain keeps its old prices (24)")
+    parser.add_argument("--min-chains", type=int, default=1,
+                        help="fail, and write nothing, with fewer chains read now (1)")
+    return parser.parse_args()
+
+
+def main():
+    """Collect the prices and write the file; returns the exit code."""
+    args = parse_args()
+    names = args.only.split(",") if args.only else list(CHAINS)
+    unknown = [name for name in names if name not in CHAINS]
+    if unknown:
+        logger.error("unknown chains: {}", ", ".join(unknown))
+        return 2
+    now = int(time.time())
+    chains, fresh = collect(names, args.pages, load_previous(args.previous),
+                            now, args.keep_hours * 3600)
+    if fresh < args.min_chains:
+        logger.error("only {} chains read now, {} needed: nothing written",
+                     fresh, args.min_chains)
+        return 1
+    text = json.dumps({"v": FORMAT_VERSION, "t": now, "n": chains},
+                      separators=(",", ":"), sort_keys=True)
+    Path(args.out).write_text(text + "\n", encoding="utf-8")
+    logger.success("{}: {} chains ({} read now), {} bytes",
+                   args.out, len(chains), fresh, len(text) + 1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

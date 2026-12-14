@@ -1,0 +1,144 @@
+"""Checks of the fuel price collector (tools/fuel_prices.py).
+
+The pages here are short hand-made pieces in the layout of the real sites;
+no site is read. Run: python3 tests/test_fuel_prices.py
+"""
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import fuel_prices as fp
+
+fp.logger.remove()   # the checks need no log lines
+
+AUTOTRANS = ("<div>ЦІНИ НА ПАЛЬНЕ * 14.12.2026</div><b>EURO 95</b> <i>78.90</i>"
+             "<b>EURO А-98</b> <i>85.90</i><b>EURO ДП</b> <i>92.90</i>"
+             "<b>ГАЗ пропан бутан</b> <i>57.90</i>")
+WOG = ("<li>ДП Євро5 <b>94.90</b></li><li>ДП Mustang+ <b>99.90</b></li>"
+       "<li>95 Євро5-Е10 <b>81.90</b></li><li>95 Mustang Євро5-Е10 <b>84.90</b></li>"
+       "<li>100 Mustang Євро5-Е0 <b>91.90</b></li><li>ГАЗ <b>59.90</b></li>"
+       "<li>AdBlue <b>62.90</b></li>")
+OKKO = ('<script>window.__NUXT__={bullets:{items:['
+        '{__id:192,color:"#000",title:a,price:"99.90",fuel_code:"DP-PULLS"},'
+        '{__id:191,color:"#111",title:b,price:"94.90",fuel_code:"DP"},'
+        '{__id:194,color:"#222",title:c,price:"81.90",fuel_code:"A-95"},'
+        '{__id:195,color:"#333",title:d,price:"59.90",fuel_code:"SPBT"}]}}</script>')
+
+
+def pair(block, name, price):
+    """One name and price pair in the layout of KLO or BVS."""
+    title, value = {
+        "klo": ("general-price-item__title", "general-price-item__value"),
+        "bvs": ("front-info-fuel-wgt__label", "front-info-fuel-wgt__value-price"),
+    }[block]
+    return (f'<div class="{title}">{name}</div><div class="x">'
+            f'<div class="{value}">{price} грн</div></div>')
+
+
+KLO = "".join(pair("klo", name, price) for name, price in (
+    ("F 100", "89,20"), ("Ventus 95", "81,40"), ("Euro 95", "79,70"),
+    ("А-95", "75,20"), ("А-92", "73,30"), ("Ad Blue", "52,59"),
+    ("Diesel Euro", "91,70"), ("Diesel Ventus", "95,70"), ("Газ", "58,40")))
+BVS = "".join(pair("bvs", name, price) for name, price in (
+    ("Газ", "57.90"), ("Метан", "43.99"), ("ДП", "93.90"), ("ДП PRO", "96.90"),
+    ("А95", "79.90"), ("А95 PRO", "82.90"), ("A98", "85.90"), ("A95 ЕКО", "66.90")))
+MARSHAL = json.dumps([{
+    # An old list the site still carries: it must not be read.
+    "mrs_products": [{"title": "A95", "price": "49,00 грн"}],
+    "msr_products_items_items": [
+        {"msr_products_items_title": title, "msr_products_items_price": price}
+        for title, price in (("95 ЄВРО", "78,90 грн/л"), ("95 EVOX", "81,90"),
+                             ("ДП EVOX", "96,90"), ("ДП ЄВРО", "93,90"),
+                             ("LPG", "57,50"), ("100", "93,90"))],
+}])
+
+PAGES = {"autotrans": AUTOTRANS, "wog": WOG, "okko": OKKO, "klo": KLO,
+         "bvs": BVS, "marshal": MARSHAL}
+EXPECTED = {
+    "autotrans": {"a95": 7890, "dp": 9290, "lpg": 5790},
+    "wog": {"a95": 8190, "dp": 9490, "lpg": 5990},
+    "okko": {"a95": 8190, "dp": 9490, "lpg": 5990},
+    "klo": {"a95": 7970, "dp": 9170, "lpg": 5840},
+    "bvs": {"a95": 7990, "dp": 9390, "lpg": 5790},
+    "marshal": {"a95": 7890, "dp": 9390, "lpg": 5750},
+}
+
+
+def save_pages(folder, pages):
+    """Write the pages as <chain>.html files into `folder`."""
+    for name, body in pages.items():
+        (Path(folder) / f"{name}.html").write_text(body, encoding="utf-8")
+
+
+class ReaderTests(unittest.TestCase):
+    """Each reader finds the three plain fuels and skips the branded ones."""
+
+    def test_every_chain_has_a_page_here(self):
+        self.assertEqual(sorted(fp.CHAINS), sorted(PAGES))
+
+    def test_readers(self):
+        for name, (_, reader) in fp.CHAINS.items():
+            with self.subTest(chain=name):
+                self.assertEqual(fp.kopecks(reader(PAGES[name])), EXPECTED[name])
+
+    def test_fuel_names(self):
+        for title, fuel in (("Euro 95", "a95"), ("А95", "a95"), ("ДП", "dp"),
+                            ("Diesel Euro", "dp"), ("Газ", "lpg"), ("LPG", "lpg"),
+                            ("А95 PRO", None), ("A98", None), ("А-92", None),
+                            ("Метан", None), ("Ad Blue", None), ("F 100", None)):
+            with self.subTest(title=title):
+                self.assertEqual(fp.fuel_key(title), fuel)
+
+    def test_wrong_prices_are_dropped(self):
+        self.assertEqual(fp.kopecks({"a95": 0.5, "dp": 950.0, "lpg": 59.9}),
+                         {"lpg": 5990})
+
+    def test_page_without_prices(self):
+        self.assertEqual(fp.parse_wog("<p>Сайт на обслуговуванні</p>"), {})
+        with self.assertRaises(ValueError):
+            fp.parse_marshal("<html>not JSON</html>")
+
+
+class CollectTests(unittest.TestCase):
+    """The whole file: fresh chains, kept chains and forgotten chains."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        save_pages(self.folder.name, PAGES)
+
+    def test_all_chains(self):
+        chains, fresh = fp.collect(list(fp.CHAINS), self.folder.name, {}, 1000, 3600)
+        self.assertEqual(fresh, len(PAGES))
+        self.assertEqual(chains["klo"], {"t": 1000, **EXPECTED["klo"]})
+
+    def test_failed_chain_keeps_recent_prices(self):
+        (Path(self.folder.name) / "wog.html").write_text("no prices", encoding="utf-8")
+        old = {"wog": {"t": 900, "a95": 8000}, "okko": {"t": 1, "a95": 1}}
+        chains, fresh = fp.collect(["wog", "okko"], self.folder.name, old, 1000, 3600)
+        self.assertEqual(fresh, 1)
+        self.assertEqual(chains["wog"], {"t": 900, "a95": 8000})   # kept as it was
+        self.assertEqual(chains["okko"]["t"], 1000)                # read again
+
+    def test_failed_chain_loses_old_prices(self):
+        (Path(self.folder.name) / "wog.html").unlink()
+        old = {"wog": {"t": 100, "a95": 8000}}
+        chains, fresh = fp.collect(["wog"], self.folder.name, old, 100 + 3600, 3600)
+        self.assertEqual((chains, fresh), ({}, 0))
+
+    def test_previous_file(self):
+        path = Path(self.folder.name) / "old.json"
+        path.write_text('{"v":1,"t":5,"n":{"wog":{"t":5,"a95":8000}}}', encoding="utf-8")
+        self.assertEqual(fp.load_previous(path), {"wog": {"t": 5, "a95": 8000}})
+        path.write_text('{"v":2,"n":{"wog":{}}}', encoding="utf-8")
+        self.assertEqual(fp.load_previous(path), {})   # another format: not used
+        path.write_text("broken", encoding="utf-8")
+        self.assertEqual(fp.load_previous(path), {})
+        self.assertEqual(fp.load_previous(None), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
