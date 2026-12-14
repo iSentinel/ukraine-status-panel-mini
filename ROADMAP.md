@@ -27,16 +27,16 @@ its board, memory layout and integrity before it is installed.
 
 ## Next steps, in order
 
-1. Finish the 24-hour run on the ESP8266 cube (`tools/panel_soak.py
-   --kind day`) and compare with dev13: lowHeap 6584 B, lowBlk 3504 B,
-   contstk 596 B. Get a day of status from the SDC2 tester.
-2. Set `FW_VERSION` to 0.6.0 and write the release notes.
-3. Build the release set with `tools/build_release_set.py` (all boards,
-   factory files for C2, NM-TV-154 and Pro) and commit it to
-   `firmware/0.6.0/`.
-4. Release: tag, release files, `firmware/latest.json`, after the owner's
-   approval.
-5. After the release: test on real hardware whenever a C2, NM-TV-154,
+1. Done: the release set of 0.6.0 is in `firmware/0.6.0/` (built from
+   e96a7ee: 15 panel images, loaders, 3 factory files) with the update
+   lists in `firmware/`. ESP8266 cube: 7 h 40 min without a restart on the
+   0.6.0 code (lowHeap 6520 B, lowBlk 3600 B, contstk 832 B; dev13: 6584,
+   3504, 596). SDC2 tester: 11.6 h, every source answered.
+2. Run the exact 0.6.0 ESP8266 file on the cube for a few hours.
+3. Merge into `dev/0.6.0` and `main`, then tag and release, after the
+   owner's approval. Panels are offered 0.6.0 as soon as the lists are on
+   `main`.
+4. After the release: test on real hardware whenever a C2, NM-TV-154,
    Pro, first SmallTV or SDPro owner can help, and change its status in
    the README tables.
 
