@@ -145,7 +145,11 @@ def parse_okko(body):
 
 
 def parse_klo(body):
-    """KLO: pairs of a product name and its price."""
+    """KLO: pairs of a product name and its price.
+
+    KLO sells two plain petrols: "Euro 95" and a cheaper "А-95". The first
+    one is taken, as it is the fuel the other chains call A-95.
+    """
     return titled_prices(re.findall(
         r"general-price-item__title[^>]*>\s*([^<]+?)\s*</div>"
         r".{0,500}?general-price-item__value[^>]*>\s*" + NUMBER,
@@ -155,8 +159,8 @@ def parse_klo(body):
 def parse_bvs(body):
     """BVS: pairs of a product name and its price."""
     return titled_prices(re.findall(
-        r"front-info-fuel-wgt__label[^>]*>\s*([^<]+?)\s*</div>"
-        r".{0,500}?front-info-fuel-wgt__value-price[^>]*>\s*" + NUMBER,
+        r"front-fuel-wgt-new__name[^>]*>\s*([^<]+?)\s*</span>"
+        r".{0,500}?front-fuel-wgt-new__price[^>]*>\s*" + NUMBER,
         body, re.IGNORECASE | re.DOTALL))
 
 
@@ -250,6 +254,9 @@ def read_chain(name, pages):
         logger.warning("{}: no prices found on the page", name)
         return None
     logger.info("{}: {}", name, prices)
+    missing = [fuel for fuel in FUELS if fuel not in prices]
+    if missing:   # the chain does not sell it, or its page has changed
+        logger.warning("{}: no price for {}", name, ", ".join(missing))
     return prices
 
 

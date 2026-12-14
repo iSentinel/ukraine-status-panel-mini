@@ -53,7 +53,7 @@ DEFAULT_CONFIG = {
         "lang": "uk",
         "weatherCity": 0,
         "miniScreens": 27,
-        "miniScreenOrder": [0, 1, 3, 5, 6, 7, 4, 8],
+        "miniScreenOrder": [0, 1, 3, 5, 6, 7, 4, 8, 9],
         "miniRotateSec": 15,
         "miniAlertPriority": True,
         "miniAlertInRotation": False,
@@ -66,6 +66,7 @@ DEFAULT_CONFIG = {
         "miniAlertFrame": False,
         "miniBackground": "",
         "miniCurrency": {"source": 0, "list": 3, "crypto": 0},
+        "miniFuel": 15,
         "miniForecastDays": 3,
         "miniAirOn": True,
         "miniBetaUpdates": False,
@@ -95,10 +96,11 @@ DEFAULT_CONFIG = {
 }
 
 
-def make_status(started, alert, svitlobot_mode=0):
+def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
     """Answer of GET /api/status: a healthy panel, with an alert if asked.
 
-    `svitlobot_mode` is the "Power report" setting (0: switched off).
+    `svitlobot_mode` is the "Power report" setting (0: switched off);
+    `fuel_on` says that the fuel screen is in the rotation.
     """
     return {
         "fw": "USP Mini",
@@ -135,6 +137,23 @@ def make_status(started, alert, svitlobot_mode=0):
         "miniPowerEmergency": False,
         "miniPowerError": "",
         **svitlobot_status(svitlobot_mode),
+        **fuel_status(fuel_on),
+    }
+
+
+def fuel_status(enabled):
+    """The fuel prices part of the status, as the firmware sends it.
+
+    With the fuel screen off the firmware says "disabled" and sends no
+    prices; otherwise the mock says a file made two hours ago was read.
+    """
+    if not enabled:
+        return {"miniFuelError": "disabled", "miniFuelHttp": 0}
+    return {
+        "miniFuelError": "",
+        "miniFuelHttp": 200,
+        "miniFuelTime": int(time.time()) - 7200,
+        "miniFuelChains": 5,
     }
 
 
@@ -208,8 +227,10 @@ class Panel(BaseHTTPRequestHandler):
         elif path in ("/api/config", "/api/export"):
             self.reply(Panel.config)
         elif path == "/api/status":
-            mode = Panel.config["clock"]["miniSvitlobot"].get("mode")
-            self.reply(make_status(Panel.started, Panel.alert, mode))
+            clock = Panel.config["clock"]
+            mode = clock["miniSvitlobot"].get("mode")
+            fuel_on = bool(clock.get("miniScreens", 0) & 512)
+            self.reply(make_status(Panel.started, Panel.alert, mode, fuel_on))
         elif path == "/api/scan":
             self.reply({"networks": [{"ssid": "HomeWiFi", "rssi": -58}]})
         else:

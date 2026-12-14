@@ -537,8 +537,8 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
 }
 
-// Crypto prices and bank rates: last error ("" after a good answer), age
-// and the details of the last request.
+// Crypto prices, bank rates and fuel prices: last error ("" after a good
+// answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
   const auto& c = uspmini::miniClient;
   member(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
@@ -553,6 +553,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
                           PSTR(",\"miniCurrencyHandshakeMs\":")};
   statusDiag(out, currency, c.currencyDiag());
+#if USP_MINI_FUEL
+  // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
+  // a good answer; the time the file was made and how many chains it has.
+  member(out, PSTR(",\"miniFuelError\":"), c.fuelError());
+  member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
+  if (const uspmini::FuelPrices* fuel = c.fuel()) {
+    member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
+    member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
+  }
+#endif
 }
 
 // Flash size as the chip reports it and as the image was built for.
@@ -656,7 +666,7 @@ static bool validMiniNames(const JsonDocument& doc) {
 // (0 bands, 1 list, 2 hour grid, 3 Shelly, 4 SvitloBot host) and the place
 // of the compact seconds (0 as before, 1 upper right, 2 lower right).
 static bool validMiniLooks(JsonObjectConst clock) {
-  uint32_t order;
+  uspmini::ScreenOrder order;
   if(!clock["miniScreenOrder"].isUnbound()&&
      !uspmini::readScreenOrder(clock["miniScreenOrder"],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
@@ -670,12 +680,15 @@ static bool validMiniLooks(JsonObjectConst clock) {
 }
 
 // Where the data comes from: outage group, currency (source 0..2 and a
-// list of 1..7, MiniCurrency.h), alert region and weather place.
+// list of 1..7, MiniCurrency.h), fuel chains (one to four, MiniFuel.h),
+// alert region and weather place.
 static bool validMiniSources(JsonObjectConst clock) {
   if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
   if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
+  if(!validNumber(clock["miniFuel"],[](int list){return uspmini::validFuelList(list);}))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid fuel chains"})"));
   if(!validNumber(clock["miniAlertRegion"],validRegionNumber))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
   if(!clock["weatherLocation"].isUnbound()&&

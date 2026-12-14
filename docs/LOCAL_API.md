@@ -26,6 +26,8 @@ Returns JSON. Useful fields:
 | `miniMainsMinutes`, `miniMainsExact` | how long the power has been on or off, in minutes; `miniMainsExact` is `false` when the panel started later than the change, so the real time is longer |
 | `miniAirIndex`, `miniAirPm25` | air quality of the weather place, when "Show the air quality" is on: the European air quality index (0 is clean air; 20, 40, 60, 80 and 100 start the next worse step) and the fine dust PM2.5 in µg/m³. Both are left out while the panel has no fresh values |
 | `miniAirError` | `disabled` when the air quality is off, empty after a good answer, otherwise a short reason |
+| `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
+| `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 ## Show a screen now
@@ -35,7 +37,7 @@ curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
 `page` is one of `time`, `weather`, `power`, `voltage`, `currency`,
-`crypto`, `svitlobot`. The screen is shown for one full turn, then the usual
+`crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen

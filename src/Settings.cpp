@@ -97,6 +97,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
   c.miniCurrencyList = uspmini::kCurrencyDefault;
   c.miniCoinList = uspmini::kAllCoins;
+  c.miniFuelList = uspmini::kFuelDefault;
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniPowerLayout = 0;   // the original two-band screen
@@ -177,6 +178,7 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   currency["source"] = c.miniCurrencySource;
   currency["list"] = c.miniCurrencyList;
   currency["crypto"] = c.miniCoinList;
+  o["miniFuel"] = c.miniFuelList;
   o["miniForecastDays"] = c.miniForecastDays;
   o["miniAirOn"] = c.miniAirOn;
   o["miniPowerLayout"] = c.miniPowerLayout;
@@ -436,6 +438,7 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o["miniCurrency"]);
+  readValid(o["miniFuel"], miniFuelList, uspmini::validFuelList);
   readValid(o["miniForecastDays"], miniForecastDays, uspmini::validForecastDays);
   readBool(o["miniAirOn"], miniAirOn);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are

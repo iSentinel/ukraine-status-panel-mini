@@ -30,12 +30,14 @@ OKKO = ('<script>window.__NUXT__={bullets:{items:['
 
 def pair(block, name, price):
     """One name and price pair in the layout of KLO or BVS."""
-    title, value = {
-        "klo": ("general-price-item__title", "general-price-item__value"),
-        "bvs": ("front-info-fuel-wgt__label", "front-info-fuel-wgt__value-price"),
-    }[block]
-    return (f'<div class="{title}">{name}</div><div class="x">'
-            f'<div class="{value}">{price} грн</div></div>')
+    if block == "klo":
+        return ('<div class="general-price-item">'
+                f'<div class="general-price-item__title">{name}</div>'
+                f'<div class="general-price-item__value">{price} грн</div></div>')
+    return ('<div class="front-fuel-wgt-new__header"><div class="front-fuel-wgt-new__icon">'
+            f'<img src="x.png"></div><span class="front-fuel-wgt-new__name">{name}</span>'
+            '</div><div class="front-fuel-wgt-new__content">'
+            f'<span class="front-fuel-wgt-new__price">{price}</span><span>грн/л</span></div>')
 
 
 KLO = "".join(pair("klo", name, price) for name, price in (

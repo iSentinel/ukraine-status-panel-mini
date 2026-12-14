@@ -5,7 +5,7 @@
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen).
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Alert=255 };
+enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -16,18 +16,22 @@ constexpr uint16_t kCryptoPageMask=64;    // crypto prices in USD
 // "miniScreens": it is added only while an alert is on.
 constexpr uint16_t kAlertPageMask=128;
 constexpr uint16_t kSvitlobotPageMask=256;
+constexpr uint16_t kFuelPageMask=512;     // fuel prices (MiniFuel.h, off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
-                             kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask;
+                             kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 // Four bits per slot, least significant first: clock, weather, power,
-// currency, crypto, optional rotating alert, Shelly, SvitloBot.
-constexpr uint32_t kDefaultScreenOrder=0x84765310u;
-constexpr uint8_t kOrderSize=8;
-constexpr uint8_t screenId(uint32_t order,unsigned pos) {
+// currency, crypto, optional rotating alert, Shelly, SvitloBot, fuel.
+// Nine slots need 36 bits, so the order is a 64-bit number.
+using ScreenOrder=uint64_t;
+constexpr ScreenOrder kDefaultScreenOrder=0x984765310ull;
+constexpr uint8_t kOrderSize=9;
+constexpr uint8_t kNewestScreenId=9;   // the screen that older saved orders lack
+constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
-constexpr Page orderedPage(uint32_t order,unsigned pos) {
+constexpr Page orderedPage(ScreenOrder order,unsigned pos) {
   return screenId(order,pos)==7?Page::Alert:Page(screenId(order,pos));
 }
 
@@ -57,7 +61,7 @@ inline uint8_t screenCount(uint16_t mask) {
 }
 
 /** Enabled screen at an index in the selected order. */
-inline Page screenAt(uint16_t mask,uint8_t index,uint32_t order=kDefaultScreenOrder) {
+inline Page screenAt(uint16_t mask,uint8_t index,ScreenOrder order=kDefaultScreenOrder) {
   for(unsigned i=0;i<kOrderSize;++i){
     const auto page=orderedPage(order,i);
     if(!(mask&pageBit(page)))continue;
@@ -77,6 +81,7 @@ inline const char* pageName(Page page) {
     case Page::Currency:return "currency";
     case Page::Crypto:return "crypto";
     case Page::Svitlobot:return "svitlobot";
+    case Page::Fuel:return "fuel";
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -89,7 +94,7 @@ inline const char* pageName(Page page) {
  */
 inline bool pageByName(const char* name,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
-                                  Page::Currency,Page::Crypto,Page::Svitlobot};
+                                  Page::Currency,Page::Crypto,Page::Svitlobot,Page::Fuel};
   for(const Page page:kPages) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}
@@ -131,7 +136,7 @@ class Rotation {
    * @param alarm true while an alert must take over the screen.
    */
   Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,
-              ScreenAction action=ScreenAction::None,uint32_t order=kDefaultScreenOrder) {
+              ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder) {
     sec=screenInterval(sec);
     const uint16_t screens=visibleScreens(mask);
     mask=uint16_t(screens|(mask&kAlertPageMask));
@@ -174,7 +179,8 @@ class Rotation {
       if(mask&pageBit(orderedPage(order_,slot_)))return;
     }
   }
-  uint32_t at_=0,order_=kDefaultScreenOrder;
+  uint32_t at_=0;
+  ScreenOrder order_=kDefaultScreenOrder;
   uint16_t sec_=0;
   uint16_t screens_=0;
   uint8_t slot_=0;

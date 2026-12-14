@@ -48,6 +48,12 @@ The nearest target can be left out of any build with the flag
 `-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
 kinds of targets in the region stay.
 
+The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
+build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
+the prices file is not downloaded, and the web page hides the fuel
+settings. A fork that collects its own prices file names its address with
+`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.

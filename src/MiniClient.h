@@ -2,6 +2,7 @@
 #include "MiniAlertState.h"
 #include "MiniData.h"
 #include "MiniAir.h"
+#include "MiniFuel.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -89,6 +90,19 @@ class MiniClient {
   int airStatus() const { return airStatus_; }
   /** Seconds since the last good air quality answer (0 when there is none). */
   uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
+#if USP_MINI_FUEL
+  /** Download the fuel prices file (MiniFuel.h) while `enabled`. */
+  void setFuel(bool enabled);
+  /** The last prices read, or nullptr when there are none. How old they
+   *  are is told by their own time: see uspmini::fuelAge(). */
+  const FuelPrices* fuel() const { return fuelKnown_?&fuel_:nullptr; }
+  /** Grows each time new prices come or go, so the screen redraws. */
+  uint32_t fuelRevision() const { return fuelRevision_; }
+  /** Why the last request failed ("" after a good one). */
+  const char* fuelError() const { return fuelError_; }
+  /** HTTP code of the last fuel request (0: none yet). */
+  int fuelStatus() const { return fuelStatus_; }
+#endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -181,6 +195,10 @@ class MiniClient {
   void serviceAir();
   void expireAir(uint32_t now);
   void forgetAir(const char* reason);
+#if USP_MINI_FUEL
+  bool fuelDue(uint32_t now) const;
+  void serviceFuel();
+#endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
@@ -283,6 +301,15 @@ class MiniClient {
   uint16_t airRx_ = 4096;                 // grows when a TLS record does not fit
   uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
   const char* airError_ = "disabled";
+#if USP_MINI_FUEL
+  // Fuel prices (MiniFuel.h).
+  FuelPrices fuel_;
+  bool fuelEnabled_ = false, fuelTried_ = false, fuelKnown_ = false;
+  int16_t fuelStatus_ = 0;                // HTTP code of the last request
+  uint16_t fuelRx_ = 4096;                // grows when a TLS record does not fit
+  uint32_t fuelAt_ = 0, fuelDelay_ = 0, fuelRevision_ = 0;
+  const char* fuelError_ = "disabled";
+#endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()

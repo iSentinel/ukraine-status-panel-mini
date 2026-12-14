@@ -1279,6 +1279,53 @@ void MiniClient::expireAir(uint32_t now) {
   ++revision_;
 }
 
+#if USP_MINI_FUEL
+// ---- Fuel prices (MiniFuel.h) ----------------------------------------------
+// Switched off: the prices are forgotten. Switched on: the first request
+// starts as soon as a low priority one may run.
+void MiniClient::setFuel(bool enabled) {
+  if(enabled==fuelEnabled_)return;
+  fuelEnabled_=enabled;
+  if(fuelKnown_)++fuelRevision_;
+  fuelKnown_=false;
+  fuelTried_=false;
+  fuelStatus_=0;
+  fuelError_=enabled?"not checked":"disabled";
+}
+// True when the prices file should be asked now: the screen is on, the
+// wait after the last request is over and a low priority request may run.
+bool MiniClient::fuelDue(uint32_t now) const {
+  if(!fuelEnabled_)return false;
+  if(fuelTried_&&uint32_t(now-fuelAt_)<fuelDelay_)return false;
+  return lowPriorityReady();
+}
+// Download the prices file once. Good prices replace the old ones; after a
+// failure the old ones stay, and the screen marks them as old by their age.
+USP_STEP void MiniClient::serviceFuel() {
+  JsonDocument doc;
+  SessionCache session;   // one request in three hours: no saved session
+  FetchDiag diag;
+  int status=0;
+  bool tooLarge=false;
+  // The file is on the same server as the list of new versions.
+  FetchRequest rq{kFuelUrl,kWeatherRoots,fuelRx_,session};
+  useShortDeadline(rq);
+  rq.maxAgeSec=kFuelMaxAgeSec;
+  if(fetch(rq,doc,FetchReport{diag,fuelError_,status,tooLarge})) {
+    if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_)) {
+      fuelKnown_=true;
+      ++fuelRevision_;
+    } else fuelError_="invalid fuel data";
+  }
+  fuelStatus_=int16_t(status);
+  fuelRx_=nextRx(fuelRx_,tooLarge);
+  fuelTried_=true;
+  fuelAt_=networkDone_=millis();
+  networkTried_=true;
+  fuelDelay_=fuelError_[0]?currencyDelay(false,status):kFuelPollMs;
+}
+#endif  // USP_MINI_FUEL
+
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
   const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
@@ -1654,7 +1701,7 @@ USP_STEP void MiniClient::serviceWeather() {
 
 /**
  * The low-priority requests: the schedule, then the firmware list, bank
- * rates, crypto prices and the air quality, each only in a free window
+ * rates, crypto prices, the air quality and fuel prices, each only in a free window
  * between alert and weather checks.
  */
 USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
@@ -1670,7 +1717,10 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(updateDue(now)){serviceUpdate();return;}
   if(currencyDue(now)){serviceCurrency();return;}
   if(cryptoDue(now)){serviceCrypto();return;}
-  if(airDue(now))serviceAir();
+  if(airDue(now)){serviceAir();return;}
+#if USP_MINI_FUEL
+  if(fuelDue(now))serviceFuel();
+#endif
 }
 
 /** One step of the network work: at most one request per call. */

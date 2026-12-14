@@ -19,6 +19,17 @@ where the numbers come from and how to look after the collection.
 No server of the project is involved: the collection runs on GitHub, and
 the panel reads a file from GitHub.
 
+## On the panel
+
+Settings page, tab "Screens": tick "Fuel prices" in the rotation list and
+choose up to four chains in the card "Fuel prices". The screen has one
+row per chain and three columns: A-95, diesel, gas. The bottom line says
+when the prices were collected. While the screen is switched off the
+panel does not download the file; the chosen chains stay saved.
+
+Prices older than 36 hours are grey and marked as old; after a week they
+are hidden. A chain the file does not have shows dashes.
+
 The prices are the average of each chain, as its own site shows them. The
 price at one filling station can differ.
 

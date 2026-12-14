@@ -11,6 +11,8 @@
 #include "MiniSvitlobot.h"          // SvitloBot key size
 #include "MiniClockLook.h"          // clock screen colours and seconds place
 #include "MiniCurrency.h"           // currency screen choices
+#include "MiniFuel.h"               // fuel screen choices
+#include "MiniRotation.h"           // the type of the screen order
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -46,7 +48,7 @@ struct ClockSettings {
   static bool validWeatherLocation(JsonObjectConst location);
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
-  uint32_t miniScreenOrder;  // eight packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // nine packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -79,6 +81,10 @@ struct ClockSettings {
   uint32_t miniCoinList;  // miniCurrency.crypto: persistent catalog bits, up to three
   static bool validCurrency(JsonVariantConst v);
   bool currencyFromJson(JsonVariantConst v);
+  // Fuel screen (shown when bit 512 of miniScreens is on). JSON: "miniFuel",
+  // the chosen chains as bits in the order of uspmini::kFuelChainList
+  // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans), one to four.
+  uint8_t miniFuelList;
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
