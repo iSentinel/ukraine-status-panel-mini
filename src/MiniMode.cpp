@@ -398,6 +398,26 @@ int footerPlaceKey(int agoMinutes) {
   if(agoMinutes<0)return -1;
   return agoMinutes>=48*60?200000+agoMinutes/1440:agoMinutes>=60?100000+agoMinutes/60:agoMinutes;
 }
+/**
+ * Footer for ten minutes after an alert ended: "ВІДБІЙ ТРИВОГИ" in green
+ * and below it how long the alert was and how many there were today,
+ * for example "ТРИВАЛА 1:24 - СЬОГОДНІ 3" (hours:minutes).
+ */
+void footerAllClear(Language lang,uint32_t lasted,uint8_t today) {
+  auto* d=gfxDev();
+  d->fillRoundRect(8,200,224,34,8,tile());
+  d->fillCircle(20,kFooterLastY+3,3,C_GREEN);
+  labelFlash(lang,MINI_LABEL_LITERAL("ВІДБІЙ ТРИВОГИ"),MINI_LABEL_LITERAL("ОТБОЙ ТРЕВОГИ"),
+             MINI_LABEL_LITERAL("ALL CLEAR"),kFooterFirstY,2,C_GREEN);
+  char length[8],was[24],day[24],line[72];
+  uspmini::formatLasted(length,lasted);
+  uspmini::copyFlashLabel(was,pick(lang,MINI_LABEL_LITERAL("ТРИВАЛА"),
+      MINI_LABEL_LITERAL("ДЛИЛАСЬ"),MINI_LABEL_LITERAL("LASTED")));
+  uspmini::copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("СЬОГОДНІ"),
+      MINI_LABEL_LITERAL("СЕГОДНЯ"),MINI_LABEL_LITERAL("TODAY")));
+  snprintf(line,sizeof(line),"%s %s - %s %u",was,length,day,unsigned(today));
+  label(lang,line,line,line,kFooterLastY,1,muted());
+}
 void footer(Language lang,Alert state,uint8_t threats,bool duration,int agoMinutes) {
   if(uspmini::alarmVisible(state)){alertFooter(lang,state,threats,duration);return;}
   auto* d=gfxDev();
@@ -835,6 +855,12 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
   // Neutral color: tomorrow's plan is not known yet, so nothing is promised.
   if(title==PowerTitle::DoneToday)
     return {MINI_LABEL_LITERAL("СЬОГОДНІ ВСЕ"),MINI_LABEL_LITERAL("СЕГОДНЯ ВСЁ"),MINI_LABEL_LITERAL("NO MORE TODAY"),ink()};
+  // Emergency outages: the plan is off. With a known return time the big
+  // digits show that time, so the title says "until".
+  if(title==PowerTitle::EmergencyUntil)
+    return {MINI_LABEL_LITERAL("АВАРІЙНЕ ДО"),MINI_LABEL_LITERAL("АВАРИЙНОЕ ДО"),MINI_LABEL_LITERAL("EMERGENCY UNTIL"),C_RED};
+  if(title==PowerTitle::Emergency)
+    return {MINI_LABEL_LITERAL("АВАРІЙНІ ВІДКЛ."),MINI_LABEL_LITERAL("АВАРИЙНЫЕ ОТКЛ."),MINI_LABEL_LITERAL("EMERGENCY OUTAGES"),C_RED};
   // Some time ahead is not in the plan: nothing is promised, gray like "no data".
   if(title==PowerTitle::Incomplete)
     return {MINI_LABEL_LITERAL("ПЛАН НЕПОВНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕПОЛНЫЙ"),MINI_LABEL_LITERAL("PLAN INCOMPLETE"),muted()};
@@ -870,13 +896,19 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   using namespace uspmini;
   auto* d=gfxDev();
   const auto b=s&&state==PowerViewState::Reported?nextDisplayPowerBoundary(*s,epoch,true):PowerBoundary{};
-  powerCardTitle(lang,powerTitle(s,state,epoch,b),b);
+  const auto title=powerTitle(s,state,epoch,b);
+  powerCardTitle(lang,title,b);
+  // The big digits: time left to the next change of the plan, or the
+  // expected return of power during an emergency outage.
+  const int restore=title==PowerTitle::EmergencyUntil?powerRestoreMinute(*s,epoch):-1;
+  const bool digits=b.valid||restore>=0;
   char cd[10]="--:--";
-  if(b.valid)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
+  if(restore>=0)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(restore/60),unsigned(restore%60));
+  else if(b.valid)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
   // "--:--" is narrower than digits, so the old text is cleared first.
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
-  smoothText(kSmoothBig,cd,16,top,b.valid?ink():muted(),tile());
+  smoothText(kSmoothBig,cd,16,top,digits?ink():muted(),tile());
   if(!g.progress)return;
   // Progress of the outage that is going on now; empty otherwise.
   const int y=kPowerCardY+g.cardH-12;
@@ -1670,6 +1702,9 @@ struct MiniMode::View {
   uint32_t shellyRevision=0;
   uint32_t currencyRevision=0;         // exchange rates (currency screen)
   int agoMinutes=-1;                   // minutes since the last alert ended
+  bool allClear=false;                 // an alert ended in the last ten minutes
+  uint32_t lasted=0;                   // its length in seconds
+  uint8_t alertsToday=0;               // alerts seen today
   uint16_t bg=0;
   uint16_t frame=0;                    // alert frame colour, 0: no frame
 };
@@ -1769,18 +1804,28 @@ void drawAlertFrame(uint16_t color) {
 }
 } // namespace
 
-// Remember when the last Kyiv alert ended (since start-up), for the footer.
+// Remember when the last alert ended (since start-up) and count the alerts
+// of today, for the footer and the status page.
 void MiniMode::noteAlertEnd(View& v) {
   // With alerts switched off nothing is known about alerts, so the last end
   // is forgotten and none is recorded (alert() just says "clear" then).
   if(!v.clock->miniAlertsOn||v.region!=lastRegion_)alertEnded_=false;
   if(!v.clock->miniAlertsOn)return;
+  lastAlertDate_=v.date;
+  if(v.alarm&&!uspmini::alarmVisible(lastAlert_))alertDay_.started(v.date);
   if(v.alert==Alert::Clear&&uspmini::alarmVisible(lastAlert_)) {
     alertEnded_=true;
     alertEndedAt_=millis();
+    // duration_ is already reset; lastDuration_ is the value last drawn.
+    endedSeconds_=lastDuration_==UINT32_MAX?0:lastDuration_;
+    alertDay_.ended(v.date,endedSeconds_);
   }
-  if(alertEnded_&&!miniClient.regionalMode())
-    v.agoMinutes=int((millis()-alertEndedAt_)/60000);
+  if(!alertEnded_)return;
+  const uint32_t since=millis()-alertEndedAt_;
+  v.allClear=v.alert==Alert::Clear&&uspmini::allClearShown(true,since);
+  v.lasted=endedSeconds_;
+  v.alertsToday=alertDay_.count(v.date);
+  if(!miniClient.regionalMode())v.agoMinutes=int(since/60000);
 }
 
 // True when the whole screen has to be drawn again.
@@ -1790,6 +1835,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
+  if(v.allClear!=lastAllClear_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
@@ -1817,7 +1863,8 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
-  if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
+  if(c.miniAlertsOn&&v.allClear)footerAllClear(v.lang,v.lasted,v.alertsToday);
+  else if(c.miniAlertsOn)footer(v.lang,v.alert,v.threats,c.miniAlertDuration,v.agoMinutes);
   // Last: the page titles start at y=2, inside the edge band.
   if(v.frame)drawAlertFrame(v.frame);
 }
@@ -1889,7 +1936,7 @@ void MiniMode::drawCommonParts(const View& v,bool repaint) {
   if(v.page!=Page::Alert&&(repaint||v.dots!=lastDots_))drawStatusDots(v.dots);
   const int key=footerPlaceKey(v.agoMinutes);
   if(!repaint&&key!=lastAgoKey_&&v.page!=Page::Alert&&c.miniAlertsOn&&!v.alarm&&
-     !miniClient.regionalMode())footerPlace(v.lang,v.agoMinutes);
+     !v.allClear&&!miniClient.regionalMode())footerPlace(v.lang,v.agoMinutes);
   lastAgoKey_=key;
   if(!c.miniAlertDuration||(!repaint&&duration_.seconds()==lastDuration_))return;
   if(v.page==Page::Alert)drawDuration(duration_.seconds(),v.threats);
@@ -1908,6 +1955,7 @@ void MiniMode::remember(const View& v) {
   drawn_=true; lastPage_=v.page; lastLang_=v.lang; lastCity_=c.weatherCity;
   lastDate_=v.date; lastSecond_=v.second; lastAlert_=v.alert; lastThreats_=v.threats;
   lastBg_=v.bg; lastFrame_=v.frame;
+  lastAllClear_=v.allClear;
   lastWeather_=v.weather; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastStatusRevision_=miniClient.statusRevision();

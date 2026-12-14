@@ -31,6 +31,7 @@
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
 #include "MiniPowerLayout.h"
+#include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
 #include "MiniMode.h"
 #include "TlsGate.h"
@@ -417,6 +418,9 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
+  // Alerts this panel saw today: their number and total length.
+  member(out, PSTR(",\"miniAlertsToday\":"), unsigned(g_miniMode.alertsToday()));
+  member(out, PSTR(",\"miniAlertsTodaySec\":"), g_miniMode.alertSecondsToday());
   member(out, PSTR(",\"miniAlertDuration\":"), S->clock.miniAlertDuration);
   member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
@@ -436,6 +440,10 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   member(out, PSTR(",\"miniPowerError\":"), c.powerError());
+  // Emergency outages reported for the group: the hourly plan is off.
+  const auto* plan = c.power();
+  member(out, PSTR(",\"miniPowerEmergency\":"),
+         plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
   // Last schedule request: HTTP code, TLS error, body, handshake and total time.
   const DiagKeys keys{PSTR(",\"miniPowerHttp\":"), PSTR(",\"miniPowerTls\":"), nullptr,
                       PSTR(",\"miniPowerBodyBytes\":"), nullptr,

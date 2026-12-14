@@ -4,6 +4,7 @@
 #include "MiniCities.h"
 #include "MiniRotation.h"
 #include "MiniClockDisplay.h"
+#include "MiniAlertRecap.h"
 
 /**
  * The panel screens: clock, weather, power schedule and the alert screen.
@@ -21,6 +22,9 @@ class MiniMode {
   bool alertAttention() const;
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
+  /** Alerts seen today and their total length in seconds (status page). */
+  uint8_t alertsToday() const { return alertDay_.count(lastAlertDate_); }
+  uint32_t alertSecondsToday() const { return alertDay_.seconds(lastAlertDate_); }
   struct View;   // what one screen update shows (defined in MiniMode.cpp)
  private:
   // One screen update, in steps: read the state, decide if everything has
@@ -72,5 +76,9 @@ class MiniMode {
   bool alertEnded_=false;       // a Kyiv alert ended since start-up
   uint32_t alertEndedAt_=0;     // millis() when it ended
   int lastAgoKey_=-1;           // footer "last alert" text last drawn
+  uspmini::AlertDay alertDay_;  // alerts of today (count and length)
+  int lastAlertDate_=-1;        // day number of the clock at the last update
+  uint32_t endedSeconds_=0;     // length of the alert that ended last
+  bool lastAllClear_=false;     // the "all clear" note was in the last footer
 };
 extern MiniMode g_miniMode;

@@ -1328,12 +1328,13 @@ function showStatus(s){
   (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:'')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
     kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
+    kv('Alerts today',s.miniAlertsToday==null?'-':s.miniAlertsToday+' / '+Math.floor(s.miniAlertsTodaySec/3600)+':'+('0'+Math.floor(s.miniAlertsTodaySec/60)%60).slice(-2))+
     kv('Alert display',s.miniAlertPriority!==false?'Priority screen':s.miniAlertInRotation?'Full-screen alert in rotation':'Rotation + color/icon')+
     kv('Threat type',esc(s.miniAlertType||'-'))+
     kv('Weather city',esc(s.miniWeatherCity||'-'))+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
     (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
@@ -1758,8 +1759,10 @@ var I18N=[
  ['Alert display','Показ тривоги','Показ тревоги'],['Rotation + color/icon','Ротація + колір/значок','Ротация + цвет/значок'],
  ['Priority screen','Пріоритетний екран','Приоритетный экран'],['Threat type','Тип загрози','Тип угрозы'],
  ['Weather city','Місто погоди','Город погоды'],['Forecast','Прогноз','Прогноз'],['Current only','Лише поточна','Только текущая'],
+ ['Alerts today','Тривог сьогодні','Тревог сегодня'],
  ['Stack now','Стек зараз','Стек сейчас'],['Power report','Графік світла','График света'],
  ['reported schedule (not live power state)','отримано графік (не стан світла наживо)','получен график (не текущее состояние света)'],
+ ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
  ['Alert transport','Зʼєднання тривог','Соединение тревог'],['Weather transport',"Зʼєднання погоди",'Соединение погоды'],
