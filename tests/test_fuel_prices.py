@@ -7,7 +7,9 @@ import json
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import fuel_prices as fp
@@ -151,6 +153,92 @@ class CollectTests(unittest.TestCase):
         path.write_text("broken", encoding="utf-8")
         self.assertEqual(fp.load_previous(path), {})
         self.assertEqual(fp.load_previous(None), {})
+
+    def test_bad_previous_chain_is_dropped(self):
+        # A broken kept chain must not stop the other chains.
+        (Path(self.folder.name) / "wog.html").unlink()
+        now, keep = 100000, 86400
+        for taken in (None, "invalid", True, [5], -1, now + 1, now - keep):
+            with self.subTest(t=taken):
+                old = {"wog": {"t": taken, "a95": 8000}}
+                chains, fresh = fp.collect(["wog", "okko"], self.folder.name,
+                                           old, now, keep)
+                self.assertNotIn("wog", chains)
+                self.assertEqual(fresh, 1)   # okko is still read
+
+    def test_kept_chain_is_cleaned(self):
+        old = {"t": 90, "a95": 8000, "dp": 1, "lpg": "5990", "x": 7}
+        self.assertEqual(fp.valid_cached_chain(old, 100, 3600), {"t": 90, "a95": 8000})
+        self.assertIsNone(fp.valid_cached_chain({"t": 90, "dp": 1}, 100, 3600))
+        self.assertIsNone(fp.valid_cached_chain("wog", 100, 3600))
+        # Just less than keep_sec old: kept, at keep_sec: forgotten.
+        self.assertIsNotNone(fp.valid_cached_chain({"t": 1, "a95": 8000}, 3600, 3600))
+        self.assertIsNone(fp.valid_cached_chain({"t": 0, "a95": 8000}, 3600, 3600))
+
+
+class FakeAnswer:
+    """A stand-in for the answer of urlopen, with a body and headers."""
+
+    def __init__(self, body, length=None):
+        self.body = body
+        self.headers = mock.Mock()
+        self.headers.get.return_value = "" if length is None else str(length)
+        self.headers.get_content_charset.return_value = "utf-8"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *details):
+        return False
+
+    def read(self, limit):
+        return self.body[:limit]
+
+
+class NetworkTests(unittest.TestCase):
+    """robots.txt answers and too long pages; no site is read."""
+
+    URL = "https://example.invalid/fuels"
+
+    def robots_answer(self, code):
+        """What robots_allow says when robots.txt answers `code`."""
+        error = urllib.error.HTTPError(self.URL, code, "test", {}, None)
+        with mock.patch.object(fp, "download", side_effect=error):
+            return fp.robots_allow(self.URL)
+
+    def test_robots_errors(self):
+        for code, allowed in ((404, True), (410, True), (401, False), (403, False),
+                              (429, False), (500, False), (503, False)):
+            with self.subTest(code=code):
+                self.assertEqual(self.robots_answer(code), allowed)
+
+    def test_robots_rules(self):
+        for rules, allowed in (("User-agent: *\nDisallow:", True),
+                               ("User-agent: *\nDisallow: /fuels", False)):
+            with self.subTest(rules=rules):
+                with mock.patch.object(fp, "download", return_value=rules):
+                    self.assertEqual(fp.robots_allow(self.URL), allowed)
+
+    def test_robots_unreachable(self):
+        with mock.patch.object(fp, "download", side_effect=OSError("timed out")):
+            self.assertFalse(fp.robots_allow(self.URL))
+
+    def test_denied_page_is_not_read(self):
+        with mock.patch.object(fp, "robots_allow", return_value=False), \
+                mock.patch.object(fp, "download") as download:
+            self.assertIsNone(fp.read_chain("wog", None))
+        download.assert_not_called()
+
+    def test_long_answer_is_refused(self):
+        for body, length in ((b"x" * 11, None), (b"x", 11)):
+            with self.subTest(length=length):
+                with mock.patch.object(fp.urllib.request, "urlopen",
+                                       return_value=FakeAnswer(body, length)):
+                    with self.assertRaises(fp.PageError):
+                        fp.download(self.URL, limit=10)
+        with mock.patch.object(fp.urllib.request, "urlopen",
+                               return_value=FakeAnswer(b"x" * 10, 10)):
+            self.assertEqual(fp.download(self.URL, limit=10), "x" * 10)
 
 
 if __name__ == "__main__":

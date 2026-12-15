@@ -8,7 +8,9 @@
 // three hours. The file looks like this:
 //   {"v":1,"t":1797260000,"n":{"wog":{"t":1797260000,"a95":8190,"dp":9490,
 //   "lpg":5990}}}
-// "t" is the Unix time of the collection; prices are whole kopecks.
+// "t" is the Unix time of the collection, "n.<chain>.t" the time that
+// chain was really read (it can be up to a day older); prices are whole
+// kopecks.
 //
 // A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
 #include <ArduinoJson.h>
@@ -67,6 +69,9 @@ constexpr bool validFuelList(int value) {
 
 struct FuelPrices {
   uint32_t at = 0;                                // when the file was made
+  // When each chain was really read. The collector keeps the prices of a
+  // chain it cannot read for a day, so a chain can be older than the file.
+  uint32_t chainAt[kFuelChains] = {};             // 0: no prices of the chain
   uint16_t price[kFuelChains][kFuelKinds] = {};   // kopecks; 0: no price
 };
 
@@ -77,10 +82,40 @@ inline RatesAge fuelAge(int64_t now, uint32_t at) {
          age < int64_t(kFuelKeepSec) ? RatesAge::Stale : RatesAge::Expired;
 }
 
+// How old the prices of one chain are; Expired when it has none.
+inline RatesAge fuelChainAge(const FuelPrices& prices, int chain, int64_t now) {
+  const uint32_t at = prices.chainAt[chain];
+  return at ? fuelAge(now, at) : RatesAge::Expired;
+}
+
+// True for a usable time of reading a chain: set, not later than the file
+// itself and not older than a week before it.
+inline bool validFuelChainTime(JsonVariantConst value, uint32_t fileAt) {
+  if (!value.is<uint32_t>()) return false;
+  const uint32_t at = value.as<uint32_t>();
+  return at && at <= fileAt && fileAt - at < kFuelKeepSec;
+}
+
+// Read the prices of one chain into `out`; returns how many were taken.
+// Fuels the panel does not know and prices that cannot be real are skipped.
+inline int parseFuelChain(JsonObjectConst prices, uint16_t (&out)[kFuelKinds]) {
+  int found = 0;
+  for (int kind = 0; kind < kFuelKinds; kind++) {
+    const JsonVariantConst value = prices[kFuelKeys[kind]];
+    if (!value.is<uint16_t>()) continue;
+    const uint16_t kopecks = value.as<uint16_t>();
+    if (kopecks < kFuelMinKopecks || kopecks > kFuelMaxKopecks) continue;
+    out[kind] = kopecks;
+    ++found;
+  }
+  return found;
+}
+
 // Read the file. Chains and fuels the panel does not know are skipped, and
-// so is a price that cannot be real. False (and `out` unchanged) for
-// another format, a time of collection later than tomorrow, or no usable
-// price at all.
+// so is a price that cannot be real. A chain without a usable time of its
+// own ("t", see validFuelChainTime) is skipped as a whole: its age is
+// unknown. False (and `out` unchanged) for another format, a time of
+// collection later than tomorrow, or no usable price at all.
 inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out) {
   if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
   if (!root["t"].is<uint32_t>()) return false;
@@ -91,14 +126,10 @@ inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out) {
   int found = 0;
   for (int chain = 0; chain < kFuelChains; chain++) {
     const auto prices = chains[kFuelChainList[chain].key].as<JsonObjectConst>();
-    for (int kind = 0; kind < kFuelKinds; kind++) {
-      const JsonVariantConst value = prices[kFuelKeys[kind]];
-      if (!value.is<uint16_t>()) continue;
-      const uint16_t kopecks = value.as<uint16_t>();
-      if (kopecks < kFuelMinKopecks || kopecks > kFuelMaxKopecks) continue;
-      next.price[chain][kind] = kopecks;
-      ++found;
-    }
+    if (!validFuelChainTime(prices["t"], next.at)) continue;
+    const int taken = parseFuelChain(prices, next.price[chain]);
+    if (taken) next.chainAt[chain] = prices["t"].as<uint32_t>();
+    found += taken;
   }
   if (!found) return false;
   out = next;

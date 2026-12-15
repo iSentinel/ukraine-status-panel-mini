@@ -1878,10 +1878,22 @@ uspmini::RatesAge fuelShownAge() {
   const uspmini::FuelPrices* fuel=miniClient.fuel();
   return fuel?uspmini::fuelAge(int64_t(time(nullptr)),fuel->at):uspmini::RatesAge::Expired;
 }
+// How old the prices of one chain on the screen are; Expired when none.
+uspmini::RatesAge fuelRowAge(int chain) {
+  const uspmini::FuelPrices* fuel=miniClient.fuel();
+  return fuel?uspmini::fuelChainAge(*fuel,chain,int64_t(time(nullptr))):
+      uspmini::RatesAge::Expired;
+}
 // Changes whenever the fuel rows have to be drawn again: new prices,
-// another age class, or another choice of chains.
+// another age class of the file or of one chosen chain, or another choice
+// of chains. Bits: 0-5 the choice, 6-17 two bits of age per chain, 18-19
+// the age of the file, from 20 up the number of the download.
 uint32_t fuelDrawKey(const ClockSettings& clock) {
-  return (miniClient.fuelRevision()<<8)|(uint32_t(fuelShownAge())<<6)|clock.miniFuelList;
+  uint32_t rows=0;
+  for(int chain=0;chain<uspmini::kFuelChains;chain++)
+    if(clock.miniFuelList&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
+  return (miniClient.fuelRevision()<<20)|(uint32_t(fuelShownAge())<<18)|(rows<<6)|
+      clock.miniFuelList;
 }
 void fuelTitle(Language lang,uint16_t bg) {
   char title[24];
@@ -1931,6 +1943,9 @@ void fuelRow(int chain,const uint16_t* prices,int top,uint16_t color,uint16_t bg
   smoothText(kSmoothSmall,name,kFuelNameX,top+3,accent(),bg);
 }
 // Column names, rows and the bottom line; redrawn when fuelDrawKey() changes.
+// Each row has the colour of its own age: a chain the collector could not
+// read lately is grey beside fresh ones, and a chain older than a week
+// shows dashes. The bottom line tells when the file was made.
 void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
   using namespace uspmini;
   const RatesAge age=fuelShownAge();
@@ -1940,7 +1955,9 @@ void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
   int top=kFuelRowTop;
   for(int chain=0;chain<kFuelChains;chain++) {
     if(!(clock.miniFuelList&(1u<<chain)))continue;
-    fuelRow(chain,fuel?fuel->price[chain]:nullptr,top,age==RatesAge::Fresh?ink():muted(),bg);
+    const RatesAge rowAge=fuel?fuelRowAge(chain):RatesAge::Expired;
+    fuelRow(chain,rowAge==RatesAge::Expired?nullptr:fuel->price[chain],top,
+            rowAge==RatesAge::Fresh?ink():muted(),bg);
     top+=kFuelRowStep;
   }
   // The day and time the prices were collected, by the panel's clock.

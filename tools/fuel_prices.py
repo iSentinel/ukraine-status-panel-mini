@@ -46,6 +46,14 @@ from loguru import logger
 # Name the script gives to the sites. It says what it is and nothing more.
 USER_AGENT = "fuel-price-collector/1.0"
 TIMEOUT_SEC = 20
+# The most the script reads from a site. A price page is far smaller
+# (about 0.3 MB at most); a bigger answer is a mistake and is not read.
+MAX_PAGE_BYTES = 2 * 1024 * 1024
+MAX_ROBOTS_BYTES = 512 * 1024
+# Answers to robots.txt that mean "there is no such file": no rules, so
+# reading is allowed. Any other error (no access, too many requests, the
+# site is down) means the page is not read this time.
+ROBOTS_MISSING = (404, 410)
 SUMMARY_CHARS = 200   # visible text of a page shown in the log
 FORMAT_VERSION = 1
 # The fuels the panel shows, as they are named in the file.
@@ -211,27 +219,44 @@ CHAINS = {
 }
 
 
-def download(url):
-    """The body of `url` as text."""
+def download(url, limit=MAX_PAGE_BYTES):
+    """The body of `url` as text.
+
+    Raises PageError when the answer is longer than `limit` bytes: such a
+    page is not cut and read in part, it is not read at all.
+    """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as answer:
+        declared = answer.headers.get("Content-Length", "")
+        if declared.isdigit() and int(declared) > limit:
+            raise PageError(f"the answer is {declared} bytes, more than {limit}")
+        body = answer.read(limit + 1)   # one byte more shows a longer answer
+        if len(body) > limit:
+            raise PageError(f"the answer is longer than {limit} bytes")
         charset = answer.headers.get_content_charset() or "utf-8"
-        return answer.read().decode(charset, "replace")
+        return body.decode(charset, "replace")
 
 
 def robots_allow(url):
     """True when the site's robots.txt lets this script read `url`.
 
-    A site without robots.txt allows everything. When robots.txt cannot be
-    read at all (the site is down), the page is not read either.
+    A site without robots.txt (answer 404 or 410) allows everything. Any
+    other error, such as "no access" (401, 403), "too many requests" (429)
+    or "the site is down" (5xx, no connection), means the page is not read
+    this time; the next run asks again.
     """
     parts = urlsplit(url)
     rules = urllib.robotparser.RobotFileParser()
     try:
-        text = download(f"{parts.scheme}://{parts.netloc}/robots.txt")
+        text = download(f"{parts.scheme}://{parts.netloc}/robots.txt",
+                        MAX_ROBOTS_BYTES)
     except urllib.error.HTTPError as error:
-        return 400 <= error.code < 500   # no such file: no rules
-    except (OSError, ValueError):
+        if error.code in ROBOTS_MISSING:
+            return True   # no such file: no rules
+        logger.warning("{}: robots.txt answered {}", parts.netloc, error.code)
+        return False
+    except (OSError, ValueError) as error:
+        logger.warning("{}: robots.txt not read: {}", parts.netloc, error)
         return False
     rules.parse(text.splitlines())
     return rules.can_fetch(USER_AGENT, url)
@@ -289,6 +314,26 @@ def load_previous(path):
     return chains if isinstance(chains, dict) else {}
 
 
+def valid_cached_chain(record, now, keep_sec):
+    """A checked copy of one chain of the previous file, or None.
+
+    The chain is used only when its time "t" is a whole number, is not in
+    the future and is less than `keep_sec` seconds old, and it has at least
+    one price of a known fuel within the limits. Other fields are dropped.
+    The time is kept as it was, so the panel knows how old the prices are.
+    """
+    if not isinstance(record, dict):
+        return None
+    taken = record.get("t")
+    # bool is a kind of int in Python, so it is refused by name
+    if type(taken) is not int or not 0 <= now - taken < keep_sec:
+        return None
+    lowest, highest = round(MIN_PRICE * 100), round(MAX_PRICE * 100)
+    prices = {fuel: record[fuel] for fuel in FUELS
+              if type(record.get(fuel)) is int and lowest <= record[fuel] <= highest}
+    return {"t": taken, **prices} if prices else None
+
+
 def collect(names, pages, previous, now, keep_sec):
     """Read the chains; returns (the "n" part of the file, how many are fresh)."""
     chains = {}
@@ -299,10 +344,12 @@ def collect(names, pages, previous, now, keep_sec):
             chains[name] = {"t": now, **prices}
             fresh += 1
             continue
-        old = previous.get(name)
-        if isinstance(old, dict) and now - int(old.get("t", 0)) < keep_sec:
+        old = valid_cached_chain(previous.get(name), now, keep_sec)
+        if old:
             chains[name] = old
             logger.info("{}: kept the prices of the previous file", name)
+        elif name in previous:
+            logger.warning("{}: the previous prices are too old or not valid", name)
     return chains, fresh
 
 
@@ -342,7 +389,12 @@ def main():
         return 1
     text = json.dumps({"v": FORMAT_VERSION, "t": now, "n": chains},
                       separators=(",", ":"), sort_keys=True)
-    Path(args.out).write_text(text + "\n", encoding="utf-8")
+    # Write a temporary file first and then put it in place, so a broken
+    # run never leaves half a file behind.
+    out = Path(args.out)
+    temporary = out.with_name(out.name + ".tmp")
+    temporary.write_text(text + "\n", encoding="utf-8")
+    temporary.replace(out)
     logger.success("{}: {} chains ({} read now), {} bytes",
                    args.out, len(chains), fresh, len(text) + 1)
     return 0
