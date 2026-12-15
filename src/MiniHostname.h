@@ -8,8 +8,8 @@
 namespace uspmini {
 constexpr size_t kHostnameCapacity=32;
 // Short model words that may appear in an automatic name. Keep this list in
-// step with FW_HOST_MODEL in BoardTarget.h: a name with any of these words
-// is treated as automatic, so a backup copied from another model is renamed.
+// step with FW_HOST_MODEL in BoardTarget.h: names of the automatic form with
+// any of these words are reserved (see reservedHostname).
 constexpr const char* kHostModels[]={"ultra","sdc2","c2","nmtv","pro"};
 constexpr size_t kMacTailDigits=6;  // last three MAC bytes as hex
 inline bool hostAlnum(char c) {
@@ -32,9 +32,12 @@ inline bool prefixHex(const char* s,const char* prefix,size_t digits) {
   for(size_t i=p;i<p+digits;++i)if(!hostHex(s[i]))return false;
   return true;
 }
-// True for usp-<known model> and usp-<known model>-<6 hex>.
-inline bool modelHostname(const char* s) {
-  if(strncmp(s,"usp-",4)!=0)return false;
+// True for usp-<known model> and usp-<known model>-<6 hex>: the form of the
+// automatic name. Such a name is reserved: it cannot be newly saved as a
+// custom name (see acceptedHostname), so a saved name of this form is always
+// one the owner typed before 0.6.1 and is kept.
+inline bool reservedHostname(const char* s) {
+  if(!s||strncmp(s,"usp-",4)!=0)return false;
   for(const char* model:kHostModels){
     const size_t m=strlen(model);
     if(strncmp(s+4,model,m)!=0)continue;
@@ -43,12 +46,21 @@ inline bool modelHostname(const char* s) {
   }
   return false;
 }
-// Reserve the generated namespace. A copied backup gets the new unit's ID.
-// Also covers the older automatic names usp-mini and usp-mini-<12 hex>
-// (0.6.0), so those panels move to the new form after an update.
+// Saved names that mean "use the automatic name": empty and the automatic
+// names of 0.6.0 and earlier (usp-mini, usp-mini-<12 hex>). A copied backup
+// with such a name therefore gets the new unit's own name.
 inline bool automaticHostname(const char* s) {
   if(!s||!*s||strcmp(s,"usp-mini")==0)return true;
-  return prefixHex(s,"usp-mini-",12)||modelHostname(s);
+  return prefixHex(s,"usp-mini-",12);
+}
+// May `wanted` be saved, given the name saved now? Empty selects the
+// automatic name. A reserved name is refused unless it is the saved one
+// already, so a name kept from an older version can be saved again as is.
+inline bool acceptedHostname(const char* wanted,const char* saved) {
+  if(!wanted)return false;
+  if(!*wanted)return true;
+  if(!validHostname(wanted))return false;
+  return !reservedHostname(wanted)||(saved&&strcmp(wanted,saved)==0);
 }
 inline bool usableStationMac(const uint8_t* mac) {
   if(!mac||(mac[0]&1))return false;

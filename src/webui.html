@@ -1012,6 +1012,9 @@ function loadConfig(){
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
+ // An old automatic name (usp-mini, usp-mini-<12 hex>) means "automatic":
+ // show the field empty, as for a new panel (see src/MiniHostname.h).
+ if(/^usp-mini(-[0-9a-f]{12})?$/i.test($('hostname').value))$('hostname').value='';
  // Show the name the panel uses now as a hint in the empty field.
  $('hostname').placeholder=c.effectiveHostname||'';
  renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
