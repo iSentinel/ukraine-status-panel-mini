@@ -26,6 +26,12 @@ firmware/<version>/. It stops the release when:
 * from 0.6.0 on, one of the lists firmware/latest-c2.json,
   latest-nmtv.json or latest-pro.json is missing or fails the same checks
   for the three builds of its board;
+* the list of a board that is not tested on hardware (C2, NM-TV-154 and
+  Pro, see HELD_BOARDS) is not exactly the list kept for it: the same
+  version and the same file content (SHA-256) as when it was held, with
+  every file it names still in firmware/<that version>/. A new release
+  reaches these boards only through their test list (beta-<board>.json),
+  that is, only on panels with "Get test versions" ticked;
 * a list is larger than 2048 bytes: a panel does not read more, and the
   panels of 0.5.x read latest.json with the same limit. This is why the
   newer boards have lists of their own.
@@ -82,6 +88,25 @@ INVENTORY_FROM = (0, 5, 0)
 # build) for the first install over a cable.
 NEW_BOARDS = ("c2", "nmtv", "pro")
 NEW_BOARDS_FROM = (0, 6, 0)
+# Boards not tested on a real device (see ROADMAP.md, "Devices"): their
+# release list (firmware/latest-<board>.json) must stay exactly as it is
+# here, the version and the SHA-256 of the whole list file. Later
+# releases reach them only through their test lists. Remove a board, in
+# its own pull request, once its exact release file has been tested.
+HELD_BOARDS = {
+    "c2": (
+        "0.6.0",
+        "11d6385337410579178790a5a51a62637d038a3ef5d0239f43ae1642718d66d8",
+    ),
+    "nmtv": (
+        "0.6.0",
+        "ce11c19a956087c73c0484975090381fccbf7f7d00932ffd7c72e334a9f550dc",
+    ),
+    "pro": (
+        "0.6.0",
+        "141ef643962c48f1e2bc5682b6498b5055555bfcce72b854e6e3b69dc96b99a3",
+    ),
+}
 # A panel reads at most this many bytes of a list (kBodyMax in
 # src/MiniClient.cpp; the released 0.5.x panels have the same limit).
 LIST_LIMIT = 2048
@@ -149,6 +174,25 @@ def lists_for(version):
     if version_tuple(version) < NEW_BOARDS_FROM:
         return {"latest.json": BUILD_FILES}
     return release_lists()
+
+
+def held_lists(version, held=None):
+    """Return the lists that the release `version` must not change.
+
+    These are the lists of the boards in `held` (HELD_BOARDS unless
+    given) that are kept at an older version. The release of that version
+    itself (0.6.0) checks its lists the usual way. Example for 0.6.1:
+    latest-c2.json, latest-nmtv.json and latest-pro.json.
+
+    Returns:
+        dict: list file name -> (board, (kept version, list SHA-256)).
+    """
+    held = HELD_BOARDS if held is None else held
+    return {
+        f"latest-{board}.json": (board, pin)
+        for board, pin in held.items()
+        if version_tuple(version) > version_tuple(pin[0])
+    }
 
 
 def builds_for(version):
@@ -312,6 +356,56 @@ def check_list(list_path, folder, version, historical, builds):
         check_list_entry(name, build, entry, folder)
 
 
+def check_held_list(root, board, pin):
+    """The list of an untested board must be exactly the one kept for it.
+
+    Its SHA-256 must be the kept one (so neither the version nor any file
+    entry changed), and the files it names must still be in
+    root/<kept version>/: a panel downloads them from there.
+
+    Args:
+        root: the folder with the lists and the version folders, for
+            example firmware.
+        board: the board, for example "c2".
+        pin: (kept version, SHA-256 of the list file), see HELD_BOARDS.
+    """
+    version, digest = pin
+    list_path = root / f"latest-{board}.json"
+    if sha256_of(list_path) != digest:
+        raise ReleaseError(
+            f"{list_path.name} changed, but {board} is not tested on "
+            f"hardware: it must stay the {version} list (HELD_BOARDS)"
+        )
+    logger.info(
+        "{}: board not tested on hardware, stays at {}",
+        list_path.name,
+        version,
+    )
+    check_list(list_path, root / version, version, False, board_builds(board))
+
+
+def check_held_lists(root, held=None):
+    """Check the kept list of every untested board (HELD_BOARDS).
+
+    The host tests run this on firmware/ for every pull request, so a
+    list that a panel reads from the main branch cannot change by mistake.
+    """
+    held = HELD_BOARDS if held is None else held
+    for board, pin in held.items():
+        check_held_list(root, board, pin)
+
+
+def check_lists(root, version, historical, held=None):
+    """Check every update list of the release `version` in `root`."""
+    kept = held_lists(version, held)
+    for name, builds in lists_for(version).items():
+        if name in kept and not historical:
+            check_held_list(root, *kept[name])
+        else:
+            check_list(root / name, root / version, version, historical,
+                       builds)
+
+
 def main():
     """Run every check; exit with 1 on the first problem."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -342,8 +436,7 @@ def main():
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
         check_inventory(folder, version, sums)
-        for name, builds in lists_for(version).items():
-            check_list(root / name, folder, version, args.historical, builds)
+        check_lists(root, version, args.historical)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)

@@ -150,5 +150,12 @@ After that the firmware updates from the panel's own page (System →
 firmware update) with a plain file without `factory`. The panel takes
 only files of its own model.
 
+Until a board is tested on real hardware, **Check for updates** offers it
+only the release it already got (0.6.0 for these three boards). A new
+release reaches it only with **Get test versions** ticked (System →
+firmware update): that is for owners who agree to try an untested file
+and to tell us how it works. Once the board is tested, its updates come
+in the usual way again.
+
 Sources: memory layout, screen pins and install routes come from
 [smalltv-mod](https://github.com/giovi321/smalltv-mod/blob/main/docs/src/content/docs/getting-started/flashing.md).
