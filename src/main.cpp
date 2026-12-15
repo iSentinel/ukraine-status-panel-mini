@@ -246,7 +246,7 @@ void setup() {
     gfxCrash(g_epcStr, g_addrStr, netIP().c_str());
   } else {
     // Show which network we joined and how to reach the web UI, long enough to read.
-    gfxStaInfo(netSSID().c_str(), netIP().c_str(), g_settings.hostname.c_str());
+    gfxStaInfo(netSSID().c_str(), netIP().c_str(), netHostname());
     delay(3500);
   }
   g_setupDoneMs = millis();   // the confirmation time counts from here
@@ -287,6 +287,11 @@ void loop() {
   // their data and draw themselves.
   clockService(g_settings);
   appApplyBrightness();
+#if defined(USP_TOUCH_PIN) && defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
+  static uspmini::TouchPolicy touch;
+  const auto action=touch.sample(millis(),touchRead(USP_TOUCH_PIN));
+  if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
+#endif
   g_miniMode.service(g_settings);
   delay(5);
 }

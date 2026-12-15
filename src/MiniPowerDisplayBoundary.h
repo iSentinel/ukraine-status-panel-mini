@@ -43,8 +43,29 @@ inline PowerBoundary nextDisplayPowerBoundary(const PowerSnapshot& s,
 // in"). CountdownPlanEnd: an outage goes on and the plan says nothing
 // about the time right after it, so its end is only the end of what is
 // known ("plan ends in").
+// Emergency: the operator reports emergency outages, so the hourly plan
+// is not in force. EmergencyUntil: the same, and the server names the
+// expected return of power (shown instead of the countdown).
 enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incomplete,
-                                CountdownGap,CountdownPlanEnd };
+                                CountdownGap,CountdownPlanEnd,Emergency,EmergencyUntil };
+
+/**
+ * True when a fresh, checked answer says the group is under emergency
+ * outages right now. The same age limits as for a plan (45 minutes).
+ */
+inline bool powerEmergency(const PowerSnapshot& s,int64_t now,bool online){
+    return online&&s.emergency&&s.fresh&&s.matchingSummary&&powerEpochValid(now)&&
+        recent(s.snapshotAt,now,2700)&&recent(s.operatorAt,now,2700);
+}
+
+/**
+ * Kyiv minute of the day when the power is expected back, or -1 when the
+ * server gave no time, the time has passed or it is more than a day away.
+ */
+inline int powerRestoreMinute(const PowerSnapshot& s,int64_t now){
+    if(!powerEpochValid(now)||s.restoreAt<=now||s.restoreAt-now>86400)return -1;
+    return kyivPowerMinute(s.restoreAt);
+}
 
 /** True when the plan says something about `minute` of the day. */
 inline bool coveredAt(const PowerDay& d,unsigned minute){
@@ -96,6 +117,8 @@ inline PowerTitle countdownTitle(const PowerSnapshot& s,int64_t now,int minute,
 inline PowerTitle powerTitle(const PowerSnapshot* s,PowerViewState state,
                              int64_t now,const PowerBoundary& b){
     if(state==PowerViewState::Stale)return PowerTitle::Stale;
+    if(s&&powerEmergency(*s,now,true))
+        return powerRestoreMinute(*s,now)>=0?PowerTitle::EmergencyUntil:PowerTitle::Emergency;
     if(!s||state!=PowerViewState::Reported||!powerDayReported(*s,false,now,true))
         return PowerTitle::NoData;
     const int minute=kyivPowerMinute(now);

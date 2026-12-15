@@ -1,0 +1,75 @@
+# Universal hardware qualification — evidence contract
+
+Offline build, image audit and physical acceptance are separate gates.
+tools/hardware_qualification.py validates local evidence completeness against
+a specific audited standard image and source commit. It never flashes,
+contacts a device or authorizes installation. Synthetic test receipts are
+not evidence of physical behavior.
+
+## Physical preparation
+
+Identify the PCB and chip, physical and configured flash size, partition
+layout and boot security settings. Obtain a full stock backup and verify its
+length and SHA-256. Establish a tested recovery path on an appropriate lab
+fixture before attempting an install. Do not change eFuses or use the device
+as the sole source of official alerts. Factory and app images are distinct;
+the factory image is not a Web OTA upload. Follow model-specific recovery
+instructions; SDC2 and ordinary C2 have different wiring.
+
+## Functional checks
+
+For every standard variant record evidence of board identity, backup and
+recovery, LCD, Wi-Fi reconnect, NTP, settings persistence, weather, priority
+alert, stale alert and clear transitions, certificate validation, heap and
+stack measurements, and reboot recovery. Also test the power schedule
+except on NoPower, and Shelly voltage on Shelly builds. Validate night mode,
+rotation and the optional currency screen when enabled. Keep official alert
+channels independent. Exercise source failures with controlled fixtures,
+not live emergency simulations.
+
+Record at least 24 hours of uninterrupted soak with no unexpected reboot,
+watchdog reset or observed alert failure. Use timestamped logs and record
+coverage; a missing alert event is not automatically a PASS. Review actual
+heap/stack margins, latency, configuration and test conditions independently.
+Touch-enabled builds require their separate experimental qualification;
+they are not part of this standard receipt.
+
+## Receipt format
+
+JSON schema 1 includes board, variant, source (full Git commit), image_sha256
+and checks. Each required check maps to an object with result "PASS",
+file (a simple local filename) and sha256. The soak object contains seconds,
+unexpected_reboots, watchdog_resets, alert_failures, file and sha256.
+Use checks_for(variant) from the tool for the exact required keys. Evidence
+files must be nonempty and match their digests. Do not store passwords,
+network credentials or API keys in shared evidence.
+
+Run the validator with --audit <matrix-audit.json> --receipt <receipt.json>
+--evidence <local evidence directory>. EVIDENCE_COMPLETE means that the
+declared record is complete and internally consistent. It does not prove
+that measurements are genuine or grant permission to install. Independent
+review, signed distribution and actual OTA activation/recovery qualification
+remain separate release gates.
+
+## Status
+
+No physical receipts have been collected for the new boards. This contract
+and its tests are preparatory work, not completed hardware qualification.
+
+## Working directly from a release candidate
+
+Use a new output directory. The command reconciles all 15 target
+identifiers, application hashes, sizes and the source of the nested
+audit against the reviewed inventory before writing pending forms.
+
+    python3 tools/hardware_qualification.py --audit rc-evidence.json --drafts pending
+
+Keep the original forms unchanged. Populate a separate copy with actual
+measurements and evidence hashes. Null soak metrics mean unmeasured.
+Review a completed record against the same bundle.
+
+    python3 tools/hardware_qualification.py --audit rc-evidence.json \
+      --receipt completed/esp8266.json --evidence evidence/esp8266
+
+The original standalone matrix audit is still supported for review.
+Generating a form is not evidence of a physical test.

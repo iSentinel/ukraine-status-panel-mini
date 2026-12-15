@@ -1,10 +1,16 @@
 Import("env")
 import os
 import subprocess
+import sys
 
 # Windows: SCons's default cmd.exe-based SPAWN can mis-tokenize quoted/long
 # build-tool command lines, dropping args. This re-tokenizes and dispatches directly.
 PROJECT_DIR = env.subst("$PROJECT_DIR")
+
+# Never compile a stale generated Web UI, even for local development builds.
+subprocess.run([sys.executable, os.path.join(PROJECT_DIR, "tools", "gzip_webui.py"),
+                "--check"], cwd=PROJECT_DIR, check=True)
+
 
 
 def _tokenize(cmdline):

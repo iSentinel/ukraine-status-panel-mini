@@ -11,12 +11,14 @@
 #include "JsonStream.h"
 #include "CrashRecord.h"   // CrashSnapshot: the record of the last crash, written as it is
 
+#include "MiniTlsAdmission.h"
+
 namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
 // must live until writeStatusHead() returns.
 struct StatusData {
   const char *fw = "", *version = "", *variant = "", *repo = "";
-  const char *mode = "", *ssid = "", *ip = "";
+  const char *mode = "", *ssid = "", *ip = "", *hostname = "";
   const char* wifiFail = "";    // left out when empty
   const char* reset = "";
   const char* time = "";        // left out when empty
@@ -58,6 +60,31 @@ template <class Out> void hex(Out& out, uint32_t v, unsigned minDigits = 8) {
 }
 }
 
+template<class Out> void writeAdmission(Out& out,const char* key,
+    const uspmini::TlsGateReceipt& a,const char* profile) {
+  using statusout::member;
+  member(out,key,uspmini::admissionName(a.stage));
+  member(out,PSTR(",\"preFree\":"),a.preFree);
+  member(out,PSTR(",\"preBlock\":"),a.preBlock);
+  member(out,PSTR(",\"preNeed\":"),a.preNeed);
+  member(out,PSTR(",\"blockNeed\":"),a.blockNeed);
+  member(out,PSTR(",\"postFree\":"),a.postFree);
+  member(out,PSTR(",\"postBlock\":"),a.postBlock);
+  member(out,PSTR(",\"postNeed\":"),a.postNeed);
+  member(out,PSTR(",\"roots\":"),a.roots);
+  member(out,PSTR(",\"profile\":"),profile);
+  jsonout::raw(out,PSTR("}"));
+}
+
+template<class Out> void writePowerAdmission(Out& out,const uspmini::TlsAdmission& a) {
+  writeAdmission(out,PSTR(",\"miniPowerTlsAdmission\":{\"stage\":"),a,
+                 uspmini::powerTrustName(a.profile));
+}
+template<class Out> void writeWeatherAdmission(Out& out,const uspmini::WeatherAdmission& a) {
+  writeAdmission(out,PSTR(",\"miniWeatherTlsAdmission\":{\"stage\":"),a,
+                 uspmini::weatherTrustName(a.profile));
+}
+
 // The first part of the reply. No ArduinoJson document holds more
 // than the one value being written: a document with an object in it takes a
 // 1 KB block of heap in one piece, which the ESP8266 may not have.
@@ -71,6 +98,7 @@ template <class Out> void writeStatusHead(Out& out, const StatusData& d) {
   member(out, PSTR(",\"connected\":"), d.connected);
   member(out, PSTR(",\"ssid\":"), d.ssid);
   member(out, PSTR(",\"ip\":"), d.ip);
+  if(d.hostname[0])member(out,PSTR(",\"hostname\":"),d.hostname);
   member(out, PSTR(",\"rssi\":"), d.rssi);
   if (d.wifiFail[0]) member(out, PSTR(",\"wifiFail\":"), d.wifiFail);
   member(out, PSTR(",\"heap\":"), d.heap);
@@ -147,14 +175,12 @@ template <class Out> void writeStatusTls(Out& out, uint32_t free, uint32_t block
   jsonout::raw(out, PSTR("}"));
 }
 
-// `,"lowHeap":N,"lowBlk":N`: the lowest free heap and the lowest largest block
-// since boot or the last POST /api/crash/clear (ESP8266 images; the 100 ms
-// sampler in Platform.cpp), live, so a run without a crash can show them. Until
-// now they were readable only inside `lastCrash`. 0xFFFF means "no sample yet":
-// that key is left out. Reading the status does not reset them.
-template <class Out> void writeStatusLows(Out& out, uint16_t heap, uint16_t blk) {
-  if (heap != 0xFFFF) statusout::member(out, PSTR(",\"lowHeap\":"), heap);
-  if (blk != 0xFFFF) statusout::member(out, PSTR(",\"lowBlk\":"), blk);
+// Live sampled heap and largest-block minima since boot or crash clear.
+// UINT32_MAX means no sample yet; the corresponding key is omitted.
+// Reading status does not reset the sampler.
+template <class Out> void writeStatusLows(Out& out, uint32_t heap, uint32_t blk) {
+  if (heap != UINT32_MAX) statusout::member(out, PSTR(",\"lowHeap\":"), heap);
+  if (blk != UINT32_MAX) statusout::member(out, PSTR(",\"lowBlk\":"), blk);
 }
 
 // Closes the object and sends the last piece.

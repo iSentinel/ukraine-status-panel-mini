@@ -11,6 +11,8 @@
 #include "MiniSvitlobot.h"          // SvitloBot key size
 #include "MiniClockLook.h"          // clock screen colours and seconds place
 #include "MiniCurrency.h"           // currency screen choices
+#include "MiniFuel.h"               // fuel screen choices
+#include "MiniRotation.h"           // the type of the screen order
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -33,6 +35,11 @@ struct ClockSettings {
   uint16_t nightStartMin; // minutes since local midnight (0..1439)
   uint16_t nightEndMin;
   uint8_t  nightLevel;    // 0..100, 0 = backlight off
+  // Curfew note in the quiet footer (MiniCurfew.h). JSON: "miniCurfewOn",
+  // "miniCurfewStart" and "miniCurfewEnd" ("HH:MM", local time).
+  bool     miniCurfewOn;
+  uint16_t miniCurfewStartMin; // minutes since local midnight (0..1439)
+  uint16_t miniCurfewEndMin;
   // Location (0,0 = not set), used by the weather and the sun schedule.
   float    lat, lon;
   uint8_t weatherCity;  // 255 selects a custom forecast location.
@@ -41,6 +48,7 @@ struct ClockSettings {
   static bool validWeatherLocation(JsonObjectConst location);
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
+  uspmini::ScreenOrder miniScreenOrder;  // nine packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -52,6 +60,7 @@ struct ClockSettings {
   // list writes it ("" = the whole region), and its name for the screen.
   char miniDistrictKey[uspmini::kDistrictKeySize];
   char miniDistrictName[uspmini::kDistrictNameSize];
+  bool validDistrict(JsonObjectConst o) const;   // what districtFromJson() takes
   bool districtFromJson(JsonObjectConst o);
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
@@ -70,11 +79,22 @@ struct ClockSettings {
   //                  "list": 1..7 (bits: 1 USD, 2 EUR, 4 PLN)}.
   uint8_t miniCurrencySource;
   uint8_t miniCurrencyList;
+  uint32_t miniCoinList;  // miniCurrency.crypto: persistent catalog bits, up to three
   static bool validCurrency(JsonVariantConst v);
   bool currencyFromJson(JsonVariantConst v);
+  // Fuel screen (shown when bit 512 of miniScreens is on). JSON: "miniFuel",
+  // the chosen chains as bits in the order of uspmini::kFuelChainList
+  // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans), one to four.
+  uint8_t miniFuelList;
   uint8_t miniForecastDays;
+  bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
+  // Lines shown on the weather screen: bits uspmini::kWeatherFeels,
+  // kWeatherHumidity, kWeatherWind, kWeatherIce (MiniCities.h). JSON:
+  // "miniWeatherLines", 0..15; all on by default.
+  uint8_t miniWeatherLines;
+  bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   char miniPowerOperator[41],miniPowerGroup[13];
-  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..2)
+  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   bool miniPowerShowProgress; // large cells: keep the progress bar in the card
   bool miniPowerShowNote;     // large cells: keep the note "plan, not live"
@@ -84,6 +104,7 @@ struct ClockSettings {
   char miniShellyHost[16];   // IPv4 address, e.g. "192.168.1.50"
   uint8_t miniShellyType;    // uspmini::ShellyType
   uint8_t miniShellyPhase;   // 0..2 = A..C (Pro 3EM only)
+  static bool validShelly(JsonObjectConst o);    // what shellyFromJson() takes
   bool shellyFromJson(JsonObjectConst o);
   // SvitloBot power reports (MiniSvitlobot.h). The key is a secret: like the
   // passwords it reaches the config file and the settings export, never the
@@ -92,11 +113,13 @@ struct ClockSettings {
   char miniSvitlobotKey[uspmini::kSvitlobotKeySize];  // channel key from @SvitloUkraineBot, "" = none
   uint16_t miniSvitlobotOffSec;   // seconds without mains before "no power"
   char miniSvitlobotHost[16];     // IPv4 address of the device to ping (Host mode)
+  static bool validSvitlobot(JsonObjectConst o); // what svitlobotFromJson() takes
   bool svitlobotFromJson(JsonObjectConst o);
   // Second clock on the clock screen. An empty clock2Posix turns it off.
   char clock2Tz[41];      // IANA name, e.g. "Asia/Shanghai" (only for the web page)
   char clock2Posix[49];   // POSIX TZ rule used to compute the time, e.g. "CST-8"
   char clock2Label[37];   // city name shown on the screen, UTF-8, e.g. "ПЕКІН"
+  bool validClock2(JsonObjectConst o) const;     // what clock2FromJson() takes
   bool clock2FromJson(JsonObjectConst o);
   // Brightness that follows sunrise and sunset (see SunTimes.h)
   bool     sunEnabled;
@@ -109,6 +132,12 @@ struct ClockSettings {
   // includeSecrets: also write the SvitloBot key (config file, not web API).
   void toJson(JsonObject o, bool includeSecrets) const;
   bool fromJson(JsonObjectConst o);
+  // The parts of fromJson(), one group of settings each.
+  bool textFromJson(JsonObjectConst o);
+  void screensFromJson(JsonObjectConst o);
+  void alertFromJson(JsonObjectConst o);
+  void powerFromJson(JsonObjectConst o);
+  void weatherFromJson(JsonObjectConst o);
 };
 
 // ---- Web UI password slice (device-wide) -----------------------------------

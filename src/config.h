@@ -10,7 +10,10 @@
 // Firmware identity (shown in the web UI and in /api/status)
 // ---------------------------------------------------------------------------
 #define FW_NAME     "USP Mini"
-#define FW_VERSION  "0.5.4"
+#define FW_VERSION  "0.6.0"
+#ifndef FW_VERSION_SUFFIX
+#define FW_VERSION_SUFFIX ""
+#endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule: no schedule requests, no Power screen, and the
 // web page hides the Power settings.
@@ -20,12 +23,16 @@
 // Shown in the status, so a panel tells which image it runs. The update
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.
-#if defined(USP_BOARD_SDC2)
-#define FW_BOARD    "sdc2"
-#else
-#define FW_BOARD    "esp8266"
+#include "BoardTarget.h"
+#if defined(USP_ENABLE_EXPERIMENTAL_TOUCH)
+#if USP_ENABLE_EXPERIMENTAL_TOUCH != 1 || !defined(USP_TOUCH_PIN)
+#error "Experimental touch requires a supported board and explicit value 1"
 #endif
-#if USP_MINI_POWER == 0
+#if USP_MINI_POWER != 1 || !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY != 0
+#error "Experimental touch is only qualified for Main (no Shelly)"
+#endif
+#define FW_VARIANT FW_BOARD "-noshelly-touch"
+#elif USP_MINI_POWER == 0
 #define FW_VARIANT  FW_BOARD "-nopower"
 #elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0
 #define FW_VARIANT  FW_BOARD "-noshelly"
@@ -37,11 +44,7 @@
 // ---------------------------------------------------------------------------
 // Display wiring (TFT_* pins, TFT_BGR, HAS_LDR/LDR_PIN/ADC_MAX)
 // ---------------------------------------------------------------------------
-#if defined(USP_BOARD_SDC2)
-#include "board_sdc2.h"
-#else
-#include "board_esp8266.h"
-#endif
+// Board wiring selected by BoardTarget.h.
 
 #define TFT_WIDTH  240
 #define TFT_HEIGHT 240
@@ -83,7 +86,7 @@
 // ---------------------------------------------------------------------------
 #define DEFAULT_AP_SSID    "USP-mini-Setup"
 #define DEFAULT_AP_PASS    ""     // empty => open setup hotspot
-#define DEFAULT_HOSTNAME   "usp-mini"   // web page at http://usp-mini.local/
+#define DEFAULT_HOSTNAME   "usp-mini"   // automatic Wi-Fi MAC hostname sentinel
 #define DEFAULT_BRIGHTNESS 50     // 0..100 %; used until a value is saved in the settings
 
 // --- Panel colour correction ---

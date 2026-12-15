@@ -1,24 +1,39 @@
 #pragma once
 #include <stdint.h>
 #include "MiniAlertState.h"
+#include "MiniTouch.h"
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen).
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Alert=255 };
+enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
 constexpr uint16_t kVoltagePageMask=16;   // mains voltage from a Shelly
 constexpr uint16_t kCurrencyPageMask=32;  // exchange rates (off by default)
+constexpr uint16_t kCryptoPageMask=64;    // crypto prices in USD
 // The full-screen alert as one screen of the rotation. Never saved in
-// "miniScreens": it is added only while an alert is on (bit 6 is kept free).
+// "miniScreens": it is added only while an alert is on.
 constexpr uint16_t kAlertPageMask=128;
+constexpr uint16_t kSvitlobotPageMask=256;
+constexpr uint16_t kFuelPageMask=512;     // fuel prices (MiniFuel.h, off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
-                             kCurrencyPageMask;
+                             kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
-constexpr Page kRotationOrder[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,Page::Currency,
-                                 Page::Alert};
+// Four bits per slot, least significant first: clock, weather, power,
+// currency, crypto, optional rotating alert, Shelly, SvitloBot, fuel.
+// Nine slots need 36 bits, so the order is a 64-bit number.
+using ScreenOrder=uint64_t;
+constexpr ScreenOrder kDefaultScreenOrder=0x984765310ull;
+constexpr uint8_t kOrderSize=9;
+constexpr uint8_t kNewestScreenId=9;   // the screen that older saved orders lack
+constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
+  return uint8_t((order>>(4*pos))&15u);
+}
+constexpr Page orderedPage(ScreenOrder order,unsigned pos) {
+  return screenId(order,pos)==7?Page::Alert:Page(screenId(order,pos));
+}
 
 /**
  * Bit of one screen in the rotation mask. The alert screen has its own bit:
@@ -40,15 +55,17 @@ inline uint16_t visibleScreens(uint16_t mask) {
 /** Number of screens switched on in `mask` (at least one). */
 inline uint8_t screenCount(uint16_t mask) {
   uint8_t count=0;
-  for(Page page:kRotationOrder) if(mask&pageBit(page)) ++count;
+  for(unsigned i=0;i<kOrderSize;++i)
+    if(mask&pageBit(orderedPage(kDefaultScreenOrder,i)))++count;
   return count?count:1;
 }
 
-/** The `index`-th switched-on screen of `mask`, in rotation order. */
-inline Page screenAt(uint16_t mask,uint8_t index) {
-  for(Page page:kRotationOrder) {
-    if(!(mask&pageBit(page))) continue;
-    if(index==0) return page;
+/** Enabled screen at an index in the selected order. */
+inline Page screenAt(uint16_t mask,uint8_t index,ScreenOrder order=kDefaultScreenOrder) {
+  for(unsigned i=0;i<kOrderSize;++i){
+    const auto page=orderedPage(order,i);
+    if(!(mask&pageBit(page)))continue;
+    if(!index)return page;
     --index;
   }
   return Page::Time;
@@ -62,9 +79,28 @@ inline const char* pageName(Page page) {
     case Page::Power:return "power";
     case Page::Voltage:return "voltage";
     case Page::Currency:return "currency";
+    case Page::Crypto:return "crypto";
+    case Page::Svitlobot:return "svitlobot";
+    case Page::Fuel:return "fuel";
     case Page::Alert:return "alert";
     default:return "time";
   }
+}
+/**
+ * Find a rotation screen by the name pageName() gives it ("time",
+ * "weather", ...). The alert screen is not a screen to ask for.
+ *
+ * @return true and the page in `out` when the name is known.
+ */
+inline bool pageByName(const char* name,Page& out) {
+  static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
+                                  Page::Currency,Page::Crypto,Page::Svitlobot,Page::Fuel};
+  for(const Page page:kPages) {
+    const char* a=name;const char* b=pageName(page);
+    while(*a&&*a==*b){++a;++b;}
+    if(!*a&&!*b){out=page;return true;}
+  }
+  return false;
 }
 inline bool alarmVisible(Alert alert) {
   return alert==Alert::Active || alert==Alert::StaleActive;
@@ -99,31 +135,55 @@ class Rotation {
    * @param sec   seconds per screen (5..300).
    * @param alarm true while an alert must take over the screen.
    */
-  Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm) {
+  Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,
+              ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder) {
     sec=screenInterval(sec);
-    // The alert bit is not a saved screen, so visibleScreens() drops it;
-    // it is put back here.
     const uint16_t screens=visibleScreens(mask);
     mask=uint16_t(screens|(mask&kAlertPageMask));
     if(alarm){interrupted_=true;return Page::Alert;}
-    // A changed setting or the end of a priority alert starts again from
-    // the first screen. The alert screen coming or going does not: the
-    // other screens keep their turn.
-    if(!started_||interrupted_||sec!=sec_||screens!=screens_){
-      sec_=sec;screens_=screens;at_=now;index_=0;started_=true;interrupted_=false;
-    }else if(index_>=screenCount(mask)){
-      // The alert screen was shown and the alert has ended.
-      at_=now;index_=0;
-    }else if(uint32_t(now-at_)>=uint32_t(sec)*1000u){
-      at_=now;index_=uint8_t((index_+1)%screenCount(mask));
+    // Track the physical slot rather than the rank among active pages.
+    // A transient alert before this slot must not move the current screen.
+    if(!started_||interrupted_||sec!=sec_||screens!=screens_||order!=order_){
+      sec_=sec;screens_=screens;order_=order;started_=true;interrupted_=false;
+      select(now,mask,0);
+    }else if(action==ScreenAction::First){
+      select(now,mask,0);
+    }else if(!(mask&pageBit(orderedPage(order_,slot_)))||action==ScreenAction::Next||
+             uint32_t(now-at_)>=uint32_t(sec)*1000u){
+      select(now,mask,slot_+1);
     }
-    return screenAt(mask,index_);
+    return orderedPage(order_,slot_);
+  }
+
+  /**
+   * Show `page` now and give it a full turn (asked from the web page).
+   * Call it after update(). Nothing changes when the page is not one of
+   * the screens in `mask`.
+   *
+   * @return true when the page is shown.
+   */
+  bool show(uint32_t now,uint16_t mask,Page page) {
+    if(!started_||interrupted_||!(mask&pageBit(page)))return false;
+    for(unsigned i=0;i<kOrderSize;++i){
+      if(orderedPage(order_,i)!=page)continue;
+      slot_=uint8_t(i);at_=now;
+      return true;
+    }
+    return false;
   }
  private:
+  void select(uint32_t now,uint16_t mask,unsigned first){
+    at_=now;
+    for(unsigned i=0;i<kOrderSize;++i){
+      slot_=uint8_t((first+i)%kOrderSize);
+      if(mask&pageBit(orderedPage(order_,slot_)))return;
+    }
+  }
   uint32_t at_=0;
+  ScreenOrder order_=kDefaultScreenOrder;
   uint16_t sec_=0;
-  uint16_t screens_=0;  // switched-on screens, without the alert screen
-  uint8_t index_=0;
+  uint16_t screens_=0;
+  uint8_t slot_=0;
   bool started_=false,interrupted_=false;
 };
 }

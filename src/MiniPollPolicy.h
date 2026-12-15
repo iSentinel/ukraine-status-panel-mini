@@ -1,10 +1,33 @@
 #pragma once
 #include <stdint.h>
+#include <string.h>
 namespace uspmini {
 inline uint32_t retryDelay(int status, bool alert, bool ok) {
   if (status==403 || status==429) return 120000UL;
   if (alert) return ok ? 10000UL : 30000UL;
   return ok ? 900000UL : 60000UL;
+}
+// An alert check that could not start because free memory was short for a
+// moment (for example while the web page was being sent) is tried again
+// soon: the first kQuickAlertRetries times after kQuickAlertRetryMs, then
+// after the usual pause for an error.
+constexpr uint8_t kQuickAlertRetries = 5;
+constexpr uint32_t kQuickAlertRetryMs = 3000UL;
+// True when `error` says that the request was not sent for lack of memory
+// (the two "TLS heap ..." reasons of the memory check before a request).
+inline bool skippedForMemory(const char* error) {
+  return error && strncmp(error, "TLS heap", 8) == 0;
+}
+// The pause before the next alert check. `skips` counts the checks in a row
+// that were not sent for lack of memory; any other outcome clears it.
+inline uint32_t alertRetryDelay(int status, const char* error, uint8_t& skips) {
+  if (!skippedForMemory(error)) {
+    skips = 0;
+    return retryDelay(status, true, !(error && error[0]));
+  }
+  if (skips >= kQuickAlertRetries) return retryDelay(status, true, false);
+  ++skips;
+  return kQuickAlertRetryMs;
 }
 inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;

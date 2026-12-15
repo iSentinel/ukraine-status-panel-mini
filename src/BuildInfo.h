@@ -14,7 +14,8 @@
 #endif
 
 // The label to show people: the status reply, the serial line, the boot
-// screen and the mDNS record. It is for display only. Where the release
-// number is compared or stored (the crash record's 16 byte field) use
-// FW_VERSION.
+// screen and the mDNS record. The update check also compares it, so that a
+// test build ("0.6.1-dev3") counts as older than its release ("0.6.1").
+// Where only the release number is stored (the crash record's 16 byte
+// field) use FW_VERSION.
 #define FW_VERSION_FULL FW_VERSION FW_VERSION_SUFFIX

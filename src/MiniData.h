@@ -4,6 +4,7 @@
 #include <math.h>
 #include "MiniThreat.h"
 #include "MiniCities.h"
+#include "MiniWeatherCodes.h"
 
 namespace uspmini {
 struct Day {
@@ -13,6 +14,7 @@ struct Day {
 };
 struct Weather {
   float temp = 0, feels = 0, humidity = 0;
+  float wind = -1;          // metres per second; -1 when the answer has none
   uint8_t code = 0;
   uint8_t forecastDays=0;
   Day days[3];
@@ -67,6 +69,16 @@ inline bool forecastDate(JsonVariantConst value,char (&out)[6]) {
   out[0]=p[8];out[1]=p[9];out[2]='.';out[3]=p[5];out[4]=p[6];out[5]=0;
   return true;
 }
+/**
+ * True when roads and pavements can be icy now: freezing rain or freezing
+ * drizzle (Open-Meteo codes 56, 57, 66, 67), or rain or drizzle while the
+ * air is at +1 degree or colder. Snow alone is not counted.
+ */
+inline bool iceRisk(const Weather& w) {
+  if (w.code==56 || w.code==57 || w.code==66 || w.code==67) return true;
+  const Condition kind = condition(w.code);
+  return (kind==Condition::Rain || kind==Condition::Drizzle) && w.temp <= 1;
+}
 inline bool parseWeather(JsonVariantConst root, Weather& out,int days=0) {
   if(!validForecastDays(days))return false;
   const auto c = root["current"].as<JsonObjectConst>();
@@ -76,6 +88,8 @@ inline bool parseWeather(JsonVariantConst root, Weather& out,int days=0) {
       !number(c["apparent_temperature"], -100, 90, next.feels) ||
       !number(c["relative_humidity_2m"], 0, 100, next.humidity) ||
       !code(c["weather_code"], next.code)) return false;
+  // The wind is an extra: weather without it is still shown.
+  if (!number(c["wind_speed_10m"], 0, 120, next.wind)) next.wind = -1;
   if(days==0){out=next;return true;}
   const auto hi = d["temperature_2m_max"].as<JsonArrayConst>();
   const auto lo = d["temperature_2m_min"].as<JsonArrayConst>();

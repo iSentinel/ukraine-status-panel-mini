@@ -6,13 +6,23 @@
 | Device photos shown in the README, linked from smalltv-mod (`docs/public/assets/product-*.png`), not stored here | README links only | see smalltv-mod |
 | smalltv-mod loader v3.17.0, unchanged file | release files only, `smalltv-mod-loader-v3.17.0.bin` | WTFPL |
 | `tools/c2_link_rv32imc.py` and the SDC2 screen pin map, from smalltv-mod v3.17.0 | `tools/c2_link_rv32imc.py`, `src/board_sdc2.h` | WTFPL |
-| [CAW Clock](https://github.com/caw7777/caw-clock) notes on the SDC2 board and its installer, used only as information for the SDC2 guide (no code copied) | `INSTALL_SDC2_*.md` | MIT |
+| [CAW Clock](https://github.com/caw7777/caw-clock) notes on the SDC2 board and its installer, used as information for the SDC2 guide | `INSTALL_SDC2_*.md` | MIT |
+| [CAW Clock](https://github.com/caw7777/caw-clock) v1.2.0 installer for SDC2 clocks (`caw-c2/installer`, `caw-c2/src/relay_table.h`, four files of `caw-c2/src/port`), changed to install USP Mini: a test build, not in any release | `installer_sdc2/` (see its `README.md`) | MIT, text in `installer_sdc2/LICENSE-CAW-CLOCK` |
+| [ukraine-fuel-prices](https://github.com/serg-ill/ukraine-fuel-prices) by serg-ill: the readers of the price pages of filling station chains, shortened and changed | `tools/fuel_prices.py` | MIT, text in `tools/LICENSE-UKRAINE-FUEL-PRICES` |
+| [ESP-IDF](https://github.com/espressif/esp-idf) 5.5, through the pioarduino platform, for the SDC2 installer | downloaded by PlatformIO at build time | Apache-2.0 and the licences of its parts (FreeRTOS MIT, lwIP BSD-3-Clause, mbedTLS Apache-2.0) |
 | `ESP8266mDNS` (LEAmDNS) from the [ESP8266 Arduino core](https://github.com/esp8266/Arduino) 3.1.2, with two changes | `lib/ESP8266mDNS/` (see its `README-SMALLTV.md`) | MIT, headers kept in every file |
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) 7.4.3 | downloaded by PlatformIO at build time | MIT |
 | [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX) 1.6.9 | downloaded by PlatformIO at build time | see its repository |
+| [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 | loaded by the browser install page (`flasher/index.html`), not stored here | Apache-2.0 |
 
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
 alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts and targets),
-Open-Meteo (weather), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/)
-(power schedule). The settings page uses Open-Meteo and GeoNames in the
+Open-Meteo (weather and, when the owner switches it on, the air quality:
+forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule). The settings page uses Open-Meteo and GeoNames in the
 browser for the place search.
+
+Fuel prices (the "Fuel" screen) are the averages that the filling station
+chains WOG, OKKO, KLO, BVS, Marshal and Autotrans publish on their own
+sites. A job on GitHub collects them into one file; the panel reads that
+file from GitHub (`docs/FUEL_PRICES.md`).

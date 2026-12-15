@@ -1,0 +1,9 @@
+# Flash layout of the factory SDC2 firmware (two 768 KB program slots and
+# storage from 0x190000), as the CAW Clock project read it from a clock.
+# The installer is built for this layout and changes it to the one in
+# ../partitions/usp_sdc2_4mb_ota.csv.
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0xC0000,
+app1,     app,  ota_1,   0xD0000,  0xC0000,
+spiffs,   data, spiffs,  0x190000, 0x270000,

@@ -5,6 +5,7 @@
 #ifdef ARDUINO
 #include <pgmspace.h>
 #endif
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 namespace uspmini {
 enum class Language : uint8_t { En, Uk, Ru };
 struct alignas(4) City { char id[20]; char en[20]; char uk[40]; char ru[40]; float lat; float lon; };
@@ -56,11 +57,20 @@ inline City city(unsigned index) {
   return out;
 }
 inline bool validForecastDays(int days) { return days==0 || days==2 || days==3; }
+// Lines of the weather screen that the owner can switch off (setting
+// "miniWeatherLines", one bit a line, all on by default). Switching one
+// off only hides it: these values come in the same answer as the
+// temperature. The air quality line has its own switch ("miniAirOn"),
+// because it needs a request of its own.
+constexpr uint8_t kWeatherFeels=1,kWeatherHumidity=2,kWeatherWind=4,kWeatherIce=8;
+constexpr uint8_t kWeatherAllLines=kWeatherFeels|kWeatherHumidity|kWeatherWind|kWeatherIce;
+inline bool validWeatherLines(int lines) { return lines>=0 && lines<=kWeatherAllLines; }
 inline bool weatherUrl(float lat,float lon,char* out,unsigned capacity,int days=0) {
   if (!(lat>=-90 && lat<=90 && lon>=-180 && lon<=180) || !validForecastDays(days)) return false;
-  const int n=snprintf(out,capacity,
+  const int n=USP_SNPRINTF(out,capacity,
       "https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f"
       "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code"
+      ",wind_speed_10m&wind_speed_unit=ms"
       "%s&forecast_days=%d&timezone=auto",double(lat),double(lon),
       days?"&daily=weather_code,temperature_2m_max,temperature_2m_min":"",
       days?days:1);

@@ -1,0 +1,82 @@
+# Local API of the panel
+
+The panel answers plain HTTP requests in the home network. With them a
+smart home (Home Assistant, Node-RED) or a script can read the panel state
+and show something on the screen. Nothing here leaves the home network.
+
+If a web password is set, every request needs it (HTTP Digest, user name
+`admin`). With curl add `--digest -u admin:PASSWORD`.
+
+## Read the state
+
+```
+curl http://PANEL/api/status
+```
+
+Returns JSON. Useful fields:
+
+| Field | Meaning |
+|---|---|
+| `miniAlert` | alert state of the chosen region |
+| `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
+| `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
+| `miniPowerState` | power by the outage schedule, as a number code |
+| `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
+| `miniSvitlobot` | `off`, `waiting`, `power on` or `power off` |
+| `miniMainsMinutes`, `miniMainsExact` | how long the power has been on or off, in minutes; `miniMainsExact` is `false` when the panel started later than the change, so the real time is longer |
+| `miniAirIndex`, `miniAirPm25` | air quality of the weather place, when "Show the air quality" is on: the European air quality index (0 is clean air; 20, 40, 60, 80 and 100 start the next worse step) and the fine dust PM2.5 in µg/m³. Both are left out while the panel has no fresh values |
+| `miniAirError` | `disabled` when the air quality is off, empty after a good answer, otherwise a short reason |
+| `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
+| `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
+| `heap`, `lowHeap` | free memory now and the lowest since start |
+
+## Show a screen now
+
+```
+curl -X POST http://PANEL/api/screen -d page=weather
+```
+
+`page` is one of `time`, `weather`, `power`, `voltage`, `currency`,
+`crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
+rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Test the alert screen
+
+```
+curl -X POST http://PANEL/api/screen -d test=alert -d sec=10
+```
+
+Shows the alert screen with the note "TEST, NOT AN ALERT" for `sec`
+seconds (3 to 60, 10 when left out). A real alert replaces the test at once.
+
+## Show a message
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Пральна машина закінчила" -d sec=15
+```
+
+Shows the text on the whole screen for `sec` seconds (3 to 60, 10 when left
+out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
+without line breaks; long text is wrapped to at most four lines. An alert
+removes the message at once.
+
+Home Assistant example (`configuration.yaml`):
+
+```yaml
+rest_command:
+  panel_notify:
+    url: "http://PANEL/api/notify"
+    method: post
+    content_type: "application/x-www-form-urlencoded"
+    payload: "text={{ text | urlencode }}&sec=15"
+```
+
+## Try the web page without a panel
+
+```
+python3 tools/mock_panel.py --port 8080
+```
+
+Opens the settings page of the panel on the computer with made-up data.
+Requests to `/api/screen` and `/api/notify` are only written to the log.
+Add `--alert` to see the page during an alert, `--help` for all options.

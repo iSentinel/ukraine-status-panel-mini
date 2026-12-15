@@ -12,10 +12,21 @@ enum class PowerLayout : uint8_t {
   Bands = 0,  // two 12-hour bands and tomorrow's band (the original screen)
   List = 1,   // list of the next outages and a thin 24-hour band
   Grid = 2,   // 24 hour cells in 3 rows of 8, and tomorrow's band
+  Compare = 3,  // today's schedule and selected Shelly phase
+  CompareHost = 4,  // today's schedule and estimated mains via SvitloBot IP
 };
 
-/** True for a value the setting may hold (0, 1 or 2). */
-inline bool validPowerLayout(int value) { return value >= 0 && value <= 2; }
+inline bool validPowerLayout(int value) {
+  if(value>=0&&value<=2)return true;
+#if defined(USP_MINI_POWER) && !USP_MINI_POWER
+  return false;
+#else
+#if !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY
+  if(value==int(PowerLayout::Compare))return true;
+#endif
+  return value==int(PowerLayout::CompareHost);
+#endif
+}
 
 // ---------------------------------------------------------------------------
 // Where the parts of the Power screen go, in screen points (240 x 240).

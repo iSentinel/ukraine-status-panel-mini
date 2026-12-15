@@ -1,0 +1,6 @@
+#pragma once
+// Host-only stand-in for flash string access; never on target include paths.
+#include <cstring>
+#define PSTR(s) (s)
+#define strlen_P strlen
+#define memcpy_P memcpy

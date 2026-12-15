@@ -158,6 +158,10 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,const char* op
       at.epoch>=summary.at&&at.epoch-summary.at<=90;
   s.matchingSummary=summary.real&&recent(summary.at,now,120)&&(sameSnapshot||nextSnapshot);
   s.reportedPlan=s.fresh&&s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
+  // Emergency outages replace the plan. "restore_at" is sent only while the
+  // power is off; w.start is free here (the intervals are read later).
+  s.emergency=s.fresh&&s.matchingSummary&&spanEqual(cls,"emergency");
+  s.restoreAt=spanStamp(spanField(g,"restore_at"),w.start)?w.start.epoch:0;
   return true;
 }
 inline bool spanGroup(const char* data,size_t size,const char* op,const char* group,

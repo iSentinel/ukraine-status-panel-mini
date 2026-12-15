@@ -2,8 +2,9 @@
 
 [English](README_EN.md) · [Русский](README_RU.md) · [Головна](README.md)
 
-**Ukraine Status Panel Mini** — прошивка для настільного кубика
-**GeekMagic SmallTV Ultra** (ESP8266, екран 240×240). Він показує повітряні
+**Ukraine Status Panel Mini** — прошивка для настільних кубиків
+**GeekMagic SmallTV** і схожих годинників (ESP8266 та ESP32, екран 240×240,
+перелік нижче). Вона показує повітряні
 тривоги, погоду і графік відключень світла, екран за екраном. Налаштування —
 у вебсторінці українською, російською або англійською.
 
@@ -11,10 +12,15 @@
 
 <table>
 <tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-ultra.png" width="200" alt="GeekMagic SmallTV-Ultra"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-8266.png" width="170" alt="GeekMagic SmallTV (ESP8266)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-sdpro.png" width="200" alt="SDPro Smart Weather Clock"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/e546abcc8a520a0e59e7fbe0eb4d7b643d269f7d/docs/public/assets/product-sdc2.jpg" width="160" alt="JUZIPi SD PRO (SDC2)"></td></tr>
-<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b><br>✅ перевірено</td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, перша версія)<br>🟡 той самий чип і екран, не перевірено</td><td align="center"><b>SDPro Smart Weather Clock</b><br>🟡 клон Ultra, не перевірено</td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ перевірено · <a href="INSTALL_SDC2_UA.md">встановлення</a></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV-Ultra</b> (ESP8266)<br>✅ перевірено · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b>GeekMagic SmallTV</b> (ESP8266, перша версія)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b>SDPro Smart Weather Clock</b> (клон Ultra)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_UA.md">встановлення</a></td><td align="center"><b><a href="https://www.aliexpress.com/item/1005011924447121.html">JUZIPi SD PRO</a></b> (плата SDC2, ESP32-C2)<br>✅ перевірено · <a href="INSTALL_SDC2_UA.md">встановлення</a></td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-c2.png" width="170" alt="GeekMagic SmallTV (ESP32-C2)"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-esp32.png" width="170" alt="NM-TV-154"></td><td align="center"><img src="https://raw.githubusercontent.com/giovi321/smalltv-mod/a5d33e14/docs/public/assets/product-pro.png" width="170" alt="GeekMagic SmallTV Pro"></td></tr>
+<tr><td align="center"><b>GeekMagic SmallTV</b> (ESP32-C2, CH340C)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td><td align="center"><b>NM-TV-154</b> (ESP32)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td><td align="center"><b>GeekMagic SmallTV Pro</b> (ESP32, 8 MB)<br>🟡 не перевірено, на власний ризик · <a href="INSTALL_ESP32_UA.md">встановлення</a></td></tr>
 </table>
 
-У перших трьох — ESP-12F (ESP8266) з 4 МБ пам'яті та екран 1,54" 240×240 ST7789. **JUZIPi SD PRO з платою SDC2** (ESP32-C2 / ESP8684, 4 МБ) має власні збірки з `-sdc2` у назві та свою інструкцію: [INSTALL_SDC2_UA.md](INSTALL_SDC2_UA.md). **Не підходять:** SmallTV Pro, NM-TV-154 та інші версії на ESP32-C2 / ESP8684.
+У пристроїв на ESP8266 (перші три) — ESP-12F з 4 МБ пам'яті та екран 1,54" 240×240 ST7789, для них один і той самий файл прошивки. У пристроїв на ESP32 власні збірки з моделлю в назві файлу (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Пристрої з позначкою 🟡 працюють на тому самому коді, але їх ще ніхто не перевіряв: перед встановленням зробіть резервну копію й напишіть нам, як пройшло.
+
+> ⚠️ Збірки з позначкою 🟡 ніхто не перевіряв на справжньому пристрої. Ви встановлюєте їх на власний ризик: автори не приймають претензій, якщо пристрій перестане працювати або буде пошкоджений.
+
 <sub>Фото пристроїв: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Екрани
@@ -34,15 +40,24 @@
   <img src="assets/screens/alert-region.png" width="200" alt="Тривога в області">
   <img src="assets/screens/alert-frame.png" width="200" alt="Рамка тривоги навколо годинника">
 </p>
-<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (0.5.4), з вигаданими даними.</sub></p>
+<p align="center">
+  <img src="assets/screens/alert-nearest.png" width="200" alt="Тривога в області з найближчою ціллю">
+  <img src="assets/screens/fuel.png" width="200" alt="Ціни на пальне">
+  <img src="assets/screens/crypto.png" width="200" alt="Криптовалюти">
+  <img src="assets/screens/svitlobot.png" width="200" alt="Світлобот">
+</p>
+<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (0.5.4; погода й останні чотири: 0.6.0), з вигаданими даними.</sub></p>
 
 | Екран | Що на ньому |
 |---|---|
 | 🕐 Годинник | час, дата, IP-адреса панелі, за бажанням другий годинник (інше місто) |
-| 🌦️ Погода | температура, «відчувається як», вологість і прогноз на 2–3 дні |
+| 🌦️ Погода | температура, «відчувається як», вологість, вітер, попередження про ожеледицю, прогноз на 2–3 дні і, якщо увімкнено, якість повітря |
 | ⚡ Електрика | планові відключення вашої черги сьогодні й завтра, час до наступної зміни |
 | 🔌 Напруга | напруга в мережі з лічильника Shelly, для Pro 3EM — усі три фази |
 | 💱 Курси валют | USD, EUR і PLN: ПриватБанк (картка), monobank (лише SDC2) або НБУ |
+| ⛽ Пальне (типово вимкнено) | ціни на бензин А-95, дизель і газ у мережах на ваш вибір, до чотирьох: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
+| 🪙 Криптовалюти (типово вимкнено) | до трьох монет із 24, ціни в доларах з Kraken |
+| 💡 Світлобот (типово вимкнено) | є світло чи немає, як довго, і останній звіт |
 
 Нижній рядок кожного екрана показує стан тривоги у вашому місті чи області.
 
@@ -51,7 +66,10 @@
 - **Київ**: Київ Цифровий, з типом загрози (ракети, балістика, БПЛА та інші).
 - **Інші області**: NEPTUN. Збірки без Shelly також показують, що летить
   в області (наприклад, «БПЛА» або «БАЛІСТИКА, РАКЕТИ І БПЛА»), зі списку
-  цілей NEPTUN, оновлення приблизно раз на 90 секунд.
+  цілей NEPTUN, оновлення приблизно раз на 90 секунд. Якщо NEPTUN знає,
+  де ціль, панель називає найближчу: що це, приблизно як далеко від
+  вашого місця і з якого боку (наприклад, «БПЛА ~23 КМ / НА ПН-СХ ВІД
+  ВАС»).
 - **Пріоритетний екран тривоги**: під час тривоги панель показує великий
   екран з таймером і «ПРЯМУЙТЕ В УКРИТТЯ». Якщо його вимкнути, екрани
   змінюються далі з кольоровим тлом або кольоровою рамкою.
@@ -131,6 +149,9 @@
   Налаштування зберігаються.
   З версії 0.4.2 панель сама раз на 12 годин шукає нову версію своєї збірки
   й показує «↑0.4.x» після IP-адреси на екрані годинника.
+  Для тестувальників у тій самій картці є **Отримувати тестові версії**:
+  тоді панель і кнопка пропонують також тестові збірки, що виходять перед
+  випуском.
 
 ## ⚙️ Налаштування
 
@@ -141,7 +162,8 @@
 | 📊 Стан | стан панелі, тривог, погоди й пам'яті |
 | 📶 Wi-Fi | до 4 мереж (лише 2,4 ГГц), ім'я пристрою, точка доступу для налаштування |
 | 📍 Місце | пошук міста: задає погоду, схід і захід сонця, а також може виставити часовий пояс, область тривог і оператора світла |
-| 🖥️ Екрани | які екрани показувати й скільки секунд, формат часу й дати, другий годинник, дні прогнозу |
+| 🖥️ Екрани | які екрани показувати й скільки секунд, формат часу й дати, другий годинник |
+| 🌦️ Погода | прогноз на 2–3 дні; які рядки показує екран погоди (відчувається, вологість, вітер, попередження про ожеледицю); якість повітря |
 | 💡 Яскравість | яскравість, датчик світла, нічний режим, світанок і сутінки |
 | 🚨 Тривоги | тривоги увімк./вимк., область, таймер, пріоритетний екран, колір тривоги рамкою |
 | ⚡ Електрика | оператор і черга графіка відключень; вигляд екрана (дві смуги по 12 годин, список найближчих відключень або сітка з 24 годин); адреса й модель Shelly |
@@ -158,12 +180,17 @@
 ## 🌐 Джерела даних
 
 Київ Цифровий і [NEPTUN](https://neptun.in.ua/) (тривоги), Open-Meteo
-(погода), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
-відключень). Пошук місця на сторінці налаштувань працює через Open-Meteo і
+(погода і, якщо увімкнено, якість повітря: дані прогнозу служби
+Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
+відключень). Ціни на пальне беруться з відкритих сторінок мереж АЗС і
+збираються в один невеликий файл ([як саме](docs/FUEL_PRICES.md),
+англійською). Пошук місця на сторінці налаштувань працює через Open-Meteo і
 GeoNames у вашому браузері.
 
 ## 🔗 Більше
 
 - 🛠️ [Збірка та нотатки для розробників](docs/BUILD.md) (англійською)
+- 🏠 [Запити до панелі для розумного дому](docs/LOCAL_API.md) (англійською)
 - 📝 [Що нового](RELEASE_NOTES.md) (англійською)
 - 📜 [Сторонній код і ліцензії](THIRD_PARTY_NOTICES.md)

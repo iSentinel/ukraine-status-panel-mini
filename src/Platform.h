@@ -19,12 +19,14 @@
 #include <Update.h>
 #include <esp_system.h>
 #include <esp_random.h>
+#include <esp_mac.h>
 
 using WebServerClass = WebServer;
 // On the ESP32 the plain and the TLS client are both NetworkClient.
 using NetClient      = NetworkClient;
 
-static inline void platformSetHostname(const char* h) { WiFi.setHostname(h); }
+static inline bool platformSetHostname(const char* h) { return WiFi.setHostname(h); }
+static inline bool platformReadStationMac(uint8_t* mac) { return esp_read_mac(mac, ESP_MAC_WIFI_STA)==ESP_OK; }
 // Sets the time zone and starts time sync; the sync interval is set in
 // Platform_esp32.cpp (the ESP8266 asks MiniNtpCadence.cpp for it).
 void platformTimeBegin(const char* tz, const char* s1, const char* s2);
@@ -80,7 +82,8 @@ using WebServerClass = ESP8266WebServer;
 // is the base that can hold either a plain or a TLS client.
 using NetClient      = WiFiClient;
 
-static inline void platformSetHostname(const char* h) { WiFi.hostname(h); }
+static inline bool platformSetHostname(const char* h) { return WiFi.hostname(h); }
+static inline bool platformReadStationMac(uint8_t* mac) { return wifi_get_macaddr(STATION_IF,mac); }
 static inline void platformTimeBegin(const char* tz, const char* s1, const char* s2) {
   configTime(tz, s1, s2);     // ESP8266 core: TZ-string overload, sets TZ + starts SNTP
 }
@@ -156,10 +159,9 @@ void platformCrashRecordBegin();
 // Start the lows over: at boot and on POST /api/crash/clear, never on a status
 // read.
 void platformCrashLowsReset();
-// The lows so far, as the sampler holds them (the same values a crash would
-// store): lowest free heap and lowest largest block since boot or the last
-// clear. 0xFFFF each when there is no sample yet. Changes nothing.
-void platformLows(uint16_t& heap, uint16_t& blk);
+// Live sampled minima since boot or the last clear. UINT32_MAX means no
+// sample yet. ESP8266 RTC crash storage retains its separate compact ABI.
+void platformLows(uint32_t& heap, uint32_t& blk);
 bool platformCrashRecordGet(PlatformCrashRecord& out);
 void platformCrashRecordClear();
 

@@ -16,6 +16,7 @@ NetMode  netMode();
 bool     netConnected();  // STA associated with an IP
 String   netIP();         // current IP (STA or AP)
 uint32_t netIPv4();       // network-order IPv4, zero if STA disconnected
+const char* netHostname(); // effective DHCP and mDNS name; stable until reboot
 String   netSSID();       // joined SSID (STA) or AP SSID
 int      netRSSI();       // STA signal, 0 in AP mode
 

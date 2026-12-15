@@ -7,11 +7,23 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 240 x 240 screen). The panel shows, one screen after another:
 
 - **Clock** with the date and the panel IP address.
-- **Weather** for a chosen city (Open-Meteo).
+- **Weather** for a chosen city (Open-Meteo), with an optional line about
+  the air quality (Open-Meteo Air Quality, off by default).
 - **Power** – today's planned outage schedule for your group (SvitloPulse).
 
 An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the
 bottom of every screen and can take over the whole screen.
+
+During the alert of a chosen region the panel also shows the nearest target
+NEPTUN tracks at a known point: its kind, how far it is from the weather
+place and on which side, for example "БПЛА ~23 КМ" and "НА ПН-СХ ВІД ВАС",
+or "ПН-СХ НАБЛИЖАЄТЬСЯ" when its course leads towards the place (within 45
+degrees of the straight line). The distance is about right, not exact: the
+list is a minute or two old and NEPTUN's points come from open reports.
+Targets farther than 300 km, targets of which only the region is known and
+targets NEPTUN no longer confirms are not shown. The line needs the weather
+place to be set; with Kyiv city as the alert place (Kyiv Digital) there is
+no target list and no such line. NEPTUN is not an official warning system.
 
 ## Settings
 
@@ -31,6 +43,16 @@ For alerts only, without the power outage schedule, use
 `pio run -e usp_mini_release_nopower`: the build without Shelly, minus the
 Power screen and its requests (variant `esp8266-nopower`). The web page
 hides the Power settings.
+
+The nearest target can be left out of any build with the flag
+`-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
+kinds of targets in the region stay.
+
+The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
+build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
+the prices file is not downloaded, and the web page hides the fuel
+settings. A fork that collects its own prices file names its address with
+`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
@@ -73,13 +95,17 @@ Needs [PlatformIO](https://platformio.org/).
 pio run -e usp_mini_release
 ```
 
-The image is `.pio/build/usp_mini_release/firmware.bin`. Upload it in the
-web page (System -> Firmware update) or with the script:
+The local image is `.pio/build/usp_mini_release/firmware.bin`.
+The client below accepts only catalogued files. This example checks a known
+Ultra release against a panel and exits without uploading. Replace PANEL_IP
+with the panel address.
 
 ```
 pip install requests loguru
-python tools/ota_upload.py --host <panel IP> --image .pio/build/usp_mini_release/firmware.bin
+python tools/ota_upload.py --check-only --host PANEL_IP --image firmware/0.5.4/usp-mini-0.5.4.bin
 ```
+
+See [Host verification](HOST_VERIFICATION.md) for the supported images. The OTA client rejects unlisted local builds.
 
 `tools/ota_upload.py` and `tools/verify_usp_mini_image.py` explain their options with `--help`.
 
@@ -103,8 +129,9 @@ Storage that USP Mini already used is never formatted automatically.
 ## Release files
 
 `python tools/build_release_set.py` builds every release image, checks each
-one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
-`SHA256SUMS` file:
+one with the check of its board (`tools/verify_release_images.py`, the same
+check the release job runs) and puts them into `dist/` with a `SHA256SUMS`
+file:
 
 | File | What it is |
 |---|---|
@@ -113,6 +140,18 @@ one with `tools/verify_usp_mini_image.py` and puts them into `dist/` with a
 | `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
 | `usp-mini-loader-<version>.bin` | our loader for the first install from the factory firmware ([src/loader](../src/loader/README.md)) |
 | `smalltv-mod-loader-v3.17.0.bin` | the older loader, kept as a spare (with `--loader`) |
+| `usp-mini-<version>-<board>[-shelly\|-nopower].bin` | the same three builds for each ESP32 board: `sdc2`, `c2`, `nmtv`, `pro` |
+| `usp-mini-<version>-<board>-factory.bin` | C2, NM-TV-154 and Pro: the main build with the boot loader and the memory layout, for the first install over a cable ([INSTALL_ESP32_EN.md](../INSTALL_ESP32_EN.md)) |
+
+Factory files are never put into an update list: a panel installs only the
+plain program file over Wi-Fi.
+
+The script also writes the update lists that the panels and the web page
+read. `latest.json` lists the ESP8266 and SDC2 builds; `latest-c2.json`,
+`latest-nmtv.json` and `latest-pro.json` list the builds of the newer
+boards. A panel reads at most 2048 bytes of a list (the released 0.5.x
+panels too), so one list for all boards would be too large;
+`tools/check_release_dir.py` refuses a larger list.
 
 Our loader is built with `pio run -e usp_mini_loader`; the script builds
 it with the images. It is checked like them, listed in `SHA256SUMS`, and
@@ -161,23 +200,27 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
-`usp_mini_sdc2_nopower`. `python tools/build_release_set.py --sdc2` adds
+`usp_mini_sdc2_nopower`. `python tools/build_release_set.py` puts
 `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and `-sdc2-nopower.bin`
-to `dist/`. A panel offers updates only for its own board.
+into `dist/`. A panel offers updates only for its own board.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
 
-1. Raise `FW_VERSION` in `src/config.h` and add the changes to
-   `RELEASE_NOTES.md`.
+1. Raise `FW_VERSION` in `src/config.h`, set `FW_VERSION_SUFFIX` there to
+   `""` (a test suffix such as `-dev14` goes into the file names and the
+   release job refuses it), and add the changes to `RELEASE_NOTES.md`.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel.
-3. Copy `dist/*` except `latest.json` to `firmware/<version>/`, copy
-   `dist/latest.json` to `firmware/latest.json`, and write
+3. Copy `dist/*` except the `latest*.json` lists to `firmware/<version>/`,
+   copy `dist/latest*.json` to `firmware/`, and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
    changes in Ukrainian, Russian and English). Panels see the new version
-   under **Check for updates** as soon as `firmware/latest.json` is on the
+   under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
+   Then run `python tools/make_beta_lists.py firmware/latest*.json`: the
+   test lists (see below) must name the release too, and the host tests
+   fail while a board's test list is missing or older than its release.
 4. Commit and push. Then either push the tag
    (`git tag v<version> && git push origin v<version>`), or open the
    **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
@@ -191,6 +234,59 @@ the files that were tested.
 Only the newest release stays in `firmware/`. After the GitHub release is
 published, delete the folder of the previous version: its files stay in
 that version's GitHub release.
+
+### Publishing a test version
+
+A panel with **Get test versions** ticked (System → Firmware update) reads
+the test list of its board, `firmware/beta-<board>.json`, instead of its
+release list (`latest.json` or `latest-<board>.json`). The test list has
+the same shape and names the newest build for testers: a test version
+such as `0.6.1-dev3`, or the latest release. A test version is the release
+number, `-` and a label of small letters, digits, `.` and `-`; 20
+characters at most. A release is newer than its test builds, and `dev14`
+is newer than `dev3`.
+
+1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
+   run `python tools/build_release_set.py`; test the images on a panel.
+2. Copy the images of the boards you want to offer from `dist/` to
+   `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
+3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
+   `firmware/beta-sdc2.json`; without `--board` it writes the list of every
+   board in the set. `python tools/make_beta_lists.py --check` compares
+   the lists with the files.
+4. Commit and push to the main branch. Testers see the build under
+   **Check for updates**, and their panels show it within 12 hours.
+
+No release is made for a test version, and the release lists stay as
+they are: panels without the tick never see test builds. The folder of an
+old test version can be deleted once no test list names it.
+
+## Checks and the install page on GitHub
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to
+`main` and `dev/` branches: it runs the host tests and builds every
+firmware variant listed in `platformio.ini`. The memory use of each variant
+is shown in the summary of the run. For a pull request the same variants
+are also built from the base branch, the difference is shown, and a growth
+of more than 256 bytes of RAM gets a warning.
+
+The same workflow builds the test installer for SDC2 clocks on their
+factory firmware (`installer_sdc2/`, see its `README.md`) with
+`tools/build_sdc2_installer.py` and keeps the file with the run. It is a
+test build: not tried on a real clock and not part of any release.
+
+`.github/workflows/pages.yml` publishes the browser install page
+(`flasher/index.html`) for the C2, NM-TV-154 and Pro boards. It needs
+Settings -> Pages -> Source -> "GitHub Actions" switched on once. To look
+at the site on a computer:
+
+```
+python3 tools/make_flasher_site.py --out /tmp/site
+python3 -m http.server --directory /tmp/site 8000
+```
+
+The SDC2 board and the ESP8266 cubes cannot be installed from this page:
+they have no data lines on the USB socket.
 
 ## Files
 
@@ -210,14 +306,23 @@ that version's GitHub release.
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
+| `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
+| `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
+| `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
+| `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
+| `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
+| `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
+| `tools/fuel_prices.py` | Collects the fuel prices of the chains into the file the Fuel screen reads (`docs/FUEL_PRICES.md`) |
 | `INSTALL_UA.md`, `INSTALL_RU.md`, `INSTALL_EN.md` | First install over the factory firmware |
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
 After editing `src/webui.html` run `python tools/gzip_webui.py`.
+After changing a certificate in `src/MiniTrust.h` run
+`python tools/make_trust_der.py` (a host test fails until you do).
 
 ### Screen fonts
 

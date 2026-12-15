@@ -36,6 +36,10 @@ Page step(Rotation& r, uint32_t now, Alert alert, bool priority, bool inRotation
 // The bits and helpers of the alert screen.
 int testBits() {
   int failed = 0;
+  failed += check("SvitloBot is opt-in",!(kDefaultScreens&kSvitlobotPageMask));
+  failed += check("SvitloBot after rates",screenAt(kCryptoPageMask|kSvitlobotPageMask,1)==Page::Svitlobot);
+  failed += check("SvitloBot never claims the alert bit",visibleScreens(256|128)==256);
+  failed += check("SvitloBot and rotating alert",screenAt(256|128,0)==Page::Alert && screenAt(256|128,1)==Page::Svitlobot);
   failed += check("alert screen has its own bit (128)", pageBit(Page::Alert) == kAlertPageMask);
   failed += check("alert bit is not a saved screen", visibleScreens(kScreens | kAlertPageMask) == kScreens);
   failed += check("alert bit alone still shows the clock",
@@ -136,9 +140,35 @@ int testLongAlert() {
 
 }  // namespace
 
+// A screen asked from the web page (/api/screen) is shown at once and gets
+// a full turn; a switched-off screen and the alert takeover are refused.
+static int testShowPage() {
+  int failed = 0;
+  Rotation r;
+  r.update(0, kScreens, kSec, false);
+  failed += check("show: asked screen is shown", r.show(1000, kScreens, Page::Power) &&
+                  r.update(1001, kScreens, kSec, false) == Page::Power);
+  failed += check("show: it keeps a full turn",
+                  r.update(1000 + kStep - 1, kScreens, kSec, false) == Page::Power);
+  failed += check("show: then the rotation goes on",
+                  r.update(1000 + kStep, kScreens, kSec, false) == Page::Time);
+  failed += check("show: a switched-off screen is refused",
+                  !r.show(1000 + kStep, kScreens, Page::Currency));
+  r.update(40000, kScreens, kSec, true);   // a priority alert takes over
+  failed += check("show: refused during an alert", !r.show(40001, kScreens, Page::Weather));
+  Rotation fresh;
+  failed += check("show: refused before the first update", !fresh.show(0, kScreens, Page::Time));
+  Page page = Page::Time;
+  failed += check("name: weather", pageByName("weather", page) && page == Page::Weather);
+  failed += check("name: svitlobot", pageByName("svitlobot", page) && page == Page::Svitlobot);
+  failed += check("name: alert is not a screen to ask for", !pageByName("alert", page));
+  failed += check("name: unknown and empty", !pageByName("weath", page) && !pageByName("", page));
+  return failed;
+}
+
 int main() {
   int failed = testBits() + testMask() + testCycle() + testStartAndEnd() +
-               testPrioritySwitch() + testLongAlert();
+               testPrioritySwitch() + testLongAlert() + testShowPage();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }

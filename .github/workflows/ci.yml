@@ -1,0 +1,182 @@
+# Checks every change before it is merged.
+#
+# Runs on each pull request, on pushes to main and to dev/ branches, and by
+# hand from the Actions tab ("CI" -> "Run workflow").
+#
+#   1. Host tests: every test in tests/ is built and run on the computer.
+#   2. Build: every firmware variant from platformio.ini is built. A build
+#      that does not fit into the panel's memory fails here. The RAM and
+#      flash use of each variant is written to the summary of the run.
+#   3. SDC2 installer: the test installer for SDC2 clocks on their factory
+#      firmware is built for the newest release and kept with the run. It
+#      fails when it no longer fits the factory update page (768 KB).
+#
+# Nothing is published and nothing is sent to a panel.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "dev/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Steps run in "bash" named here, not in the default shell: only then a
+# step fails when a command in the middle of a pipe fails, for example a
+# build whose output goes through "tee".
+defaults:
+  run:
+    shell: bash
+
+# A newer push to the same branch or pull request stops the older run
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout
+      # cannot fetch, so the code is fetched with plain git instead.
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Run the host tests
+        run: |
+          pip install --quiet loguru
+          # ArduinoJson 7.4.3 for the update check test, checked by its SHA-256
+          mkdir -p /tmp/arduinojson
+          curl -sSfL -o /tmp/arduinojson/ArduinoJson.h \
+            https://github.com/bblanchon/ArduinoJson/releases/download/v7.4.3/ArduinoJson-v7.4.3.h
+          echo "ab5fbb8268b846b5f4bc5a5fee11bb2c96f7b8b846f5bef6540afb6a9cc76a5b  /tmp/arduinojson/ArduinoJson.h" \
+            | sha256sum -c -
+          # The image test reads the files of the latest release: the version
+          # that firmware/latest.json names. The folder of the next release
+          # can be there before its files are, and a test version
+          # (firmware/0.6.1-dev3/) is not a release.
+          newest="firmware/$(python3 -c "import json; print(json.load(open('firmware/latest.json'))['version'])")"
+          python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "$newest"
+
+  # Reads the list of firmware variants from platformio.ini, so a new
+  # variant is built here without editing this file.
+  variants:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Read the variants from platformio.ini
+        id: read
+        run: |
+          list=$(grep -oP '^\[env:\K[^\]]+' platformio.ini | jq -R . | jq -sc .)
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: variants
+    runs-on: ubuntu-latest
+    strategy:
+      # One variant that fails does not hide the result of the others
+      fail-fast: false
+      matrix:
+        variant: ${{ fromJSON(needs.variants.outputs.list) }}
+    steps:
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      # The compilers and libraries are large; keep them between runs
+      - name: Keep the build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ matrix.variant }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Build ${{ matrix.variant }}
+        run: |
+          pip install --quiet platformio
+          pio run -e "${{ matrix.variant }}" | tee build.log
+
+      # Pull requests only: the same variant is built from the branch the
+      # change goes into, and the difference is shown. Memory is tight on
+      # the ESP8266, so a growth of more than 256 bytes of RAM gets a
+      # warning. It is a warning, not a failure: a new feature may need it.
+      - name: Compare the memory use with the base branch
+        if: github.event_name == 'pull_request'
+        run: |
+          # The last line counts: ESP32 builds print the boot loader first
+          used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' | tail -1; }
+          git checkout --quiet "${{ github.event.pull_request.base.sha }}"
+          if ! pio run -e "${{ matrix.variant }}" > base.log; then
+            echo "The base branch does not build this variant: nothing to compare" > compare.txt
+            exit 0
+          fi
+          ram=$(( $(used RAM build.log) - $(used RAM base.log) ))
+          flash=$(( $(used Flash build.log) - $(used Flash base.log) ))
+          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" | tee compare.txt
+          if [ "$ram" -gt 256 ]; then
+            echo "::warning title=${{ matrix.variant }}::RAM use grew by ${ram} bytes"
+          fi
+
+      - name: Write the memory use to the summary
+        run: |
+          {
+            echo "### ${{ matrix.variant }}"
+            echo '```'
+            grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
+            cat compare.txt 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The installer for SDC2 clocks that still run their factory firmware
+  # (installer_sdc2/README.md). A TEST build: it is kept with this run for
+  # testers and is not part of any release.
+  sdc2-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git fetch --quiet origin "$GITHUB_REF"
+          git checkout --quiet FETCH_HEAD
+
+      - name: Keep the build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-sdc2-installer-${{ hashFiles('installer_sdc2/platformio.ini') }}
+
+      # The script checks the firmware file, builds the installer for it and
+      # fails when the result is not a valid program of at most 768 KB
+      - name: Build the installer for the newest release
+        run: |
+          pip install --quiet platformio loguru
+          python3 tools/build_sdc2_installer.py 2>&1 | tee installer.log
+
+      - name: Keep the installer file with this run
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdc2-installer-test-build
+          path: dist/SDC2-USP-Mini-Installer-*.bin
+          if-no-files-found: error
+
+      - name: Write the size to the summary
+        run: |
+          {
+            echo "### SDC2 installer (test build)"
+            echo '```'
+            grep -E 'Firmware |Installer: |SHA-256' installer.log || echo "no size lines in the build output"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

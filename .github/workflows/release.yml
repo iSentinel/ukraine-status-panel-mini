@@ -60,16 +60,9 @@ jobs:
           # format, SHA256SUMS, no extra files, latest.json (see the script)
           pip install --quiet loguru
           python3 tools/check_release_dir.py "${VERSION#v}"
-          dir="firmware/${VERSION#v}"
-          # Every panel image must pass the image check of its board:
-          # files with "-sdc2" are for the SDC2 board (ESP32-C2)
-          for image in "$dir"/usp-mini-*.bin; do
-            case "$image" in
-              *-sdc2*) python3 tools/verify_sdc2_image.py "$image" > /dev/null ;;
-              *)       python3 tools/verify_usp_mini_image.py "$image" > /dev/null ;;
-            esac
-            echo "image check passed: $image"
-          done
+          # Every panel image and factory file must pass the check of its
+          # board (ESP8266, SDC2, C2, NM-TV-154 or Pro), picked by file name
+          python3 tools/verify_release_images.py "${VERSION#v}"
 
       - name: Run the host tests
         run: |
