@@ -1,0 +1,86 @@
+# Request times and alert checks under load
+
+The panel does one network request at a time. While it waits for a slow
+weather, power schedule or rates server, the next alert check waits too.
+This page says how to measure how long these requests take and how late
+the alert checks start, with every optional screen on and a slow network.
+
+What the panel reports in `/api/status` (from 0.6.1 on):
+
+| Field | Meaning |
+|---|---|
+| `miniAlertLateMaxMs` | the most an alert check started later than planned since the panel started, in ms |
+| `miniAlertLateNowMs` | how late the next alert check is right now, in ms (0 while it is not due yet): shows a check that is still waiting |
+| `miniAlertElapsedMs`, `miniWeatherElapsedMs`, `miniPowerElapsedMs`, `miniCryptoMs`, `miniCurrencyMs` | how long the last request to that source took, in ms |
+| `...HandshakeMs` | how much of it was the connection and the TLS handshake |
+
+`miniAlertLateMaxMs` also grows while the panel has no Wi-Fi or no exact
+time, because it does not check alerts then. Use runs where Wi-Fi stayed
+connected; restart the panel before each run so the value starts at 0.
+
+## What you need
+
+* the panel in the home network and its address;
+* a Linux computer that the panel's traffic goes through, for example a
+  laptop that shares its connection as a Wi-Fi hotspot, to slow the
+  network down (any router with a "delay" or "bad network" test mode
+  works too);
+* Python 3.8+ with `pip install loguru requests`.
+
+## Steps
+
+1. In the panel's web page turn on every optional screen the build has:
+   weather, power schedule, voltage, bank rates, crypto rates, SvitloBot,
+   fuel prices, air quality. Save, then restart the panel (System →
+   Reboot).
+2. Normal network first, 30 minutes:
+
+   ```
+   python3 tools/panel_stress.py --host PANEL_IP --output normal.jsonl \
+       --minutes 30 --pause 2 --burst 3 --strict-timing
+   ```
+
+3. Slow network. On the hotspot computer find the Wi-Fi interface that the
+   panel is connected to (`ip link`, for example `wlan0`) and add a delay
+   of 300 ms with a spread of 100 ms to everything sent to the panel:
+
+   ```
+   sudo tc qdisc add dev wlan0 root netem delay 300ms 100ms
+   ```
+
+   Restart the panel and run step 2 again with `--output slow.jsonl`.
+4. Bad network: change the delay to 800 ms and lose 3 % of the packets:
+
+   ```
+   sudo tc qdisc change dev wlan0 root netem delay 800ms 200ms loss 3%
+   ```
+
+   Restart the panel and run step 2 again with `--output bad.jsonl`.
+5. Put the network back to normal:
+
+   ```
+   sudo tc qdisc del dev wlan0 root
+   ```
+
+6. For each log keep the summary:
+   `python3 tools/panel_stress.py --review slow.jsonl --strict-timing`. Write down the
+   board, the build, the firmware version and the network settings next
+   to it.
+
+## Reading the summary
+
+* `slowest` holds the longest time of each source seen during the run and
+  `miniAlertLateMaxMs`.
+* `alert_late_max_ms` is the most an alert check was late, counting both
+  checks that ended and a check still waiting at a sample.
+* `alert_checks_on_time` is false when that is more than
+  `ALERT_LATE_LIMIT_MS` (22 s, see `tools/panel_stress.py`); the run then
+  does not pass. It is null when a sample lacks one of these numbers or
+  has a broken one (not a whole number from 0 to 4294967295), for example
+  with firmware before 0.6.1: that is no evidence, not a pass. With
+  `--strict-timing`, which these steps use, a missing number in any sample
+  fails the run.
+* `restarts` and `safe_mode_seen` must stay 0 and false.
+
+A run on a real panel is the only evidence for this check. Host tests show
+only that the tool counts correctly.

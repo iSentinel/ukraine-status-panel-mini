@@ -73,6 +73,12 @@ class MiniClient {
   const char* weatherError() const { return weatherError_; }
   uint32_t revision() const { return revision_; }
   const FetchDiag& alertDiag() const { return alertDiag_; }
+  /** The most an alert check started later than planned since the start,
+   *  in ms: how long other work kept the alerts waiting. */
+  uint32_t alertLateMaxMs() const { return alertLateMaxMs_; }
+  /** How late the next alert check is right now, in ms (0: not yet due,
+   *  alerts off or none checked yet). Shows a check that is still waiting. */
+  uint32_t alertLateNowMs() const;
 #if defined(ARDUINO_ARCH_ESP8266)
   const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
 #endif
@@ -267,6 +273,7 @@ class MiniClient {
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
   uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
+  uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t revision_ = 0;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

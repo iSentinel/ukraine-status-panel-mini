@@ -83,6 +83,9 @@ settings. A fork that collects its own prices file names its address with
 `GET /api/status` returns the panel state as JSON, including how long the
 last HTTPS handshakes took (`miniPowerHandshakeMs`, `miniWeatherHandshakeMs`,
 `miniAlertHandshakeMs`) and the lowest free memory since boot (`lowHeap`).
+`miniAlertLateMaxMs` is the most an alert check started later than planned
+since boot ([LOAD_TIMING.md](LOAD_TIMING.md) says how to measure it under
+load).
 `miniSvitlobot` ("off", "waiting", "power on", "power off"),
 `miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
 SvitloBot reports. The channel key is never sent to the web page.

@@ -1417,6 +1417,11 @@ void MiniClient::showUpdate(const char* version) {
   ++updateRevision_;
 }
 
+uint32_t MiniClient::alertLateNowMs() const {
+  if(!alertsEnabled_||!alertTried_)return 0;
+  return alertLateMs(millis(),alertAt_,alertDelay_);
+}
+
 // True when a short request that takes at most `worstMs` (a Shelly or a
 // SvitloBot request, even a hung one) ends before the next alert check is due.
 bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {
@@ -1743,6 +1748,11 @@ void MiniClient::service() {
   // schedule) are not fetched, so nothing has to be kept free for them.
   if (!clockSynced()) { serviceLan(now,false); return; }
   if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
+    // Remember the longest delay of an alert check (for /api/status).
+    if (alertTried_) {
+      const uint32_t late=alertLateMs(now,alertAt_,alertDelay_);
+      if (late>alertLateMaxMs_) alertLateMaxMs_=late;
+    }
     alertTried_=true;
     if(regionalMode())serviceRegionalAlert();
     else serviceKyivAlert();

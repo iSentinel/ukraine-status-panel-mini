@@ -23,9 +23,20 @@ summary counts rounds as "requests" and shows the slowest answer of each
 burst; "failed" counts single requests.
 
 The run passes when the panel did not restart, did not go to safe mode,
-answered the last status request and its alert source had no error at the
-end. Failed and slow requests are counted and shown, but do not fail the
-run by themselves: while the panel downloads data it answers late.
+answered the last status request, its alert source had no error at the
+end, and no alert check started (or was still waiting) more than
+ALERT_LATE_LIMIT_MS later than planned (miniAlertLateMaxMs and
+miniAlertLateNowMs, from 0.6.1 on). A log without these numbers shows
+"alert_checks_on_time": null and is not failed by them; with
+--strict-timing it is failed, so a missing measurement is never a pass. Failed and slow requests to
+the panel are counted and shown, but do not fail the run by themselves:
+while the panel downloads data it answers late.
+
+The summary also shows, under "slowest", the longest time of the panel's
+own requests to the data sources (alerts, weather, power schedule, bank
+and crypto rates) seen in the status during the run. To measure them on
+a slow network, slow down the panel's Wi-Fi as described in
+docs/LOAD_TIMING.md and run this test at the same time.
 
 Examples:
     python3 tools/panel_stress.py --host 192.0.2.10 --output stress.jsonl
@@ -62,6 +73,18 @@ ALERT_EVERY = 7    # the test alert every 7th round
 # Numbers copied from the status into the log (no names, no addresses).
 NUMBERS = ("uptime", "heap", "maxblk", "lowHeap", "lowBlk", "contstk",
            "miniStackNow")
+# Times of the panel's own requests and of its alert checks, in ms, copied
+# into the log too. A firmware older than 0.6.1 has no miniAlertLateMaxMs.
+TIMINGS = ("miniAlertLateMaxMs", "miniAlertLateNowMs",
+           "miniAlertElapsedMs", "miniAlertHandshakeMs",
+           "miniWeatherElapsedMs", "miniWeatherHandshakeMs",
+           "miniPowerElapsedMs", "miniPowerHandshakeMs",
+           "miniCryptoMs", "miniCurrencyMs")
+# The latest an alert check may start. The longest request of the panel
+# waits 10 s for the connection and 6 s for the answer (kHandshakeMs and
+# kHttpMs in src/MiniClient.cpp), then 2 s pass before the next one
+# (kNetworkGapMs); 4 s more are left for the name lookup and the web page.
+ALERT_LATE_LIMIT_MS = 22000
 
 
 def timed(action):
@@ -115,7 +138,7 @@ def status_burst(client, host, burst):
 
 def health(status):
     """The part of a status answer kept in the log."""
-    row = {name: status.get(name) for name in NUMBERS}
+    row = {name: status.get(name) for name in NUMBERS + TIMINGS}
     row["safe"] = status.get("miniSafeMode") is True
     row["alert_ok"] = not status.get("miniAlertError")
     row["weather_ok"] = not status.get("miniWeatherError")
@@ -191,6 +214,53 @@ def lowest(samples, name):
     return min(values) if values else None
 
 
+def highest(samples, name):
+    """The largest value of a status number, or None when never reported."""
+    values = [s[name] for s in samples if isinstance(s.get(name), int)]
+    return max(values) if values else None
+
+
+def timing_value(value):
+    """True for a time the panel can report: a whole number 0..2**32-1.
+
+    True and False are refused even though Python counts them as numbers.
+    """
+    return type(value) is int and 0 <= value <= 0xFFFFFFFF
+
+
+def alert_lateness(samples):
+    """The most an alert check was late in the run, and whether it is known.
+
+    Both the late checks that ended (miniAlertLateMaxMs) and a check still
+    waiting at a sample (miniAlertLateNowMs) count. The value is known only
+    when every status sample has both numbers and each one is a valid
+    time (timing_value); otherwise only the valid ones are used.
+
+    Returns:
+        tuple: (largest lateness in ms or None, True when known).
+    """
+    names = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
+    found = [s.get(name) for s in samples for name in names]
+    values = [value for value in found if timing_value(value)]
+    known = bool(samples) and len(values) == len(found)
+    return (max(values) if values else None), known
+
+
+def alert_verdict(late_ms, known, strict):
+    """True, False or None (no evidence) for the alert check times.
+
+    True only when every sample has valid numbers within the limit. A
+    delay over the limit is always False. Otherwise the evidence is missing
+    or broken: None without --strict-timing (a log of an older firmware does
+    not fail the run), False with it.
+    """
+    if late_ms is not None and late_ms > ALERT_LATE_LIMIT_MS:
+        return False
+    if late_ms is None or not known:
+        return False if strict else None
+    return True
+
+
 def request_times(rows):
     """Per kind of request: how many, how many failed, median and slowest."""
     report = {}
@@ -219,8 +289,12 @@ def failure_reasons(rows):
     return counts
 
 
-def summarize(rows):
-    """The summary of a run and its verdict ("passed": true or false)."""
+def summarize(rows, strict=False):
+    """The summary of a run and its verdict ("passed": true or false).
+
+    With `strict` (--strict-timing) the run passes only when every status
+    sample reports the alert check times and they stay within the limit.
+    """
     samples = [row["status"] for row in rows if row["status"]]
     uptimes = [s["uptime"] for s in samples if isinstance(s.get("uptime"), int)]
     restarts = sum(later < earlier for earlier, later in zip(uptimes, uptimes[1:]))
@@ -236,11 +310,16 @@ def summarize(rows):
         "alert_source_errors": sum(not s["alert_ok"] for s in samples),
         "weather_source_errors": sum(not s["weather_ok"] for s in samples),
         "lowest": {name: lowest(samples, name) for name in NUMBERS[1:]},
+        "slowest": {name: highest(samples, name) for name in TIMINGS},
         "answered_at_the_end": last is not None,
     }
+    late_ms, known = alert_lateness(samples)
+    report["alert_late_max_ms"] = late_ms
+    report["alert_timing_complete"] = known
+    report["alert_checks_on_time"] = alert_verdict(late_ms, known, strict)
     report["passed"] = bool(
         last and not restarts and not report["safe_mode_seen"]
-        and last["alert_ok"])
+        and last["alert_ok"] and report["alert_checks_on_time"] is not False)
     return report
 
 
@@ -260,6 +339,9 @@ def parse_args(argv=None):
                         help="seconds between rounds, 0.5 to 60 (3)")
     parser.add_argument("--burst", type=int, default=2,
                         help="status requests sent at once, 1 to 6 (2)")
+    parser.add_argument("--strict-timing", action="store_true",
+                        help="fail the run when the panel does not report "
+                        "the alert check times (firmware 0.6.1 and later)")
     args = parser.parse_args(argv)
     if bool(args.host) == bool(args.review) or bool(args.host) != bool(args.output):
         parser.error("use --host with --output, or --review alone")
@@ -275,7 +357,7 @@ def main(argv=None):
     try:
         rows = (run(args.host, args.output, args.minutes, args.pause, args.burst)
                 if args.host else read_log(args.review))
-        report = summarize(rows)
+        report = summarize(rows, args.strict_timing)
     except (OSError, ImportError, ValueError, TypeError, KeyError) as exc:
         logger.error("FAIL: {}", exc)
         return 1
