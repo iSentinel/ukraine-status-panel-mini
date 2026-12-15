@@ -11,8 +11,7 @@ The release job (.github/workflows/release.yml) runs this before it
 publishes anything.
 
 Examples:
-    python3 tools/run_host_tests.py --arduinojson /tmp/aj743 \\
-        --images firmware/0.5.0
+    python3 tools/run_host_tests.py --arduinojson /tmp/aj743 --images firmware/0.5.4
     python3 tools/run_host_tests.py --help
 
 Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).

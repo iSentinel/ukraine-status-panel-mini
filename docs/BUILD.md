@@ -231,6 +231,10 @@ and the images again and publishes the GitHub release with these files and
 the text. It does not rebuild the firmware, so the release holds exactly
 the files that were tested.
 
+Only the newest release stays in `firmware/`. After the GitHub release is
+published, delete the folder of the previous version: its files stay in
+that version's GitHub release.
+
 ### Publishing a test version
 
 A panel with **Get test versions** ticked (System → Firmware update) reads
