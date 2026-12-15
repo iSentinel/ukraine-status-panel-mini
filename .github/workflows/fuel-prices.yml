@@ -36,6 +36,8 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
+    # A normal run takes about a minute; a stuck one is stopped here.
+    timeout-minutes: 15
     steps:
       # This repository uses SHA-256 commit ids, which actions/checkout
       # cannot fetch, so the code is cloned with plain git instead.

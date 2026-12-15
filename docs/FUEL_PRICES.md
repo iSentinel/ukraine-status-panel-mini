@@ -49,7 +49,12 @@ price at one filling station can differ.
 A chain is in this list only when its `robots.txt` allows a program to read
 the price page and its published rules do not forbid it (checked on
 14.12.2026). Before every reading the program asks `robots.txt` again and
-skips a chain that no longer allows it.
+skips a chain that no longer allows it. A site without `robots.txt`
+(answer 404 or 410) has no rules and is read. Any other error on
+`robots.txt`, such as "no access" (401, 403), "too many requests" (429) or
+"the site is down" (5xx), means the price page is not read this time; the
+next run asks again. An answer longer than 2 MB (512 KB for `robots.txt`)
+is not read at all.
 
 Left out on purpose:
 
@@ -88,7 +93,10 @@ Ventus, EVOX, PRO and the like), A-92, A-98, A-100, methane and AdBlue are
 skipped.
 
 A chain that cannot be read keeps its last prices for a day and is then
-left out of the file. When no chain at all can be read, nothing is
+left out of the file. The kept prices keep their own time `n.<chain>.t`,
+the time they were really read. A kept chain whose time is not a whole
+number, is in the future or is older than a day is dropped, and the other
+chains are written as usual. When no chain at all can be read, nothing is
 published and the old file stays; the panel then shows the prices as old
 (after 36 hours) and hides them after a week.
 
