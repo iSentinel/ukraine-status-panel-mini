@@ -49,6 +49,10 @@ On Windows: `certutil -hashfile <file> SHA256`, on macOS or Linux:
 If there is a CH340C chip next to the USB‑C socket, or the device is sold
 as "Pro", this firmware is not for it.
 
+> ⚠️ **Tested on SmallTV‑Ultra only.** Nobody has tested the first
+> SmallTV and SDPro yet. You install on them at your own risk: the
+> authors accept no claims if the device stops working or is damaged.
+
 ## 🔁 Coming from another (not factory) firmware
 
 The path is the same: the loader, then the panel firmware. There is one

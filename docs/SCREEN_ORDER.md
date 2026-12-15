@@ -6,7 +6,8 @@ to apply it. The reset does not change which screens are enabled or how
 many seconds each stays on screen.
 
 The default sequence is Clock, Weather, Power, Currency, Crypto,
-the optional active alert, Shelly voltage and SvitloBot status.
+the optional active alert, Shelly voltage, SvitloBot status and Fuel
+prices.
 Use the two rate links to edit their selections in Rates. The separate
 Rates save updates the rate configuration and screen bits only. Use
 the regular Save settings button for changes to the order.
@@ -21,12 +22,14 @@ the clock is used.
 ## Persistence
 
 The optional clock.miniScreenOrder array is a permutation of
-[0, 1, 3, 5, 6, 7, 4, 8]. IDs are bit positions, including 7 for the
-temporary alert slot. ID 2 remains retired. The order is independent
-of clock.miniScreens. Older settings start in the new default order.
+[0, 1, 3, 5, 6, 7, 4, 8, 9]. IDs are bit positions, including 7 for the
+temporary alert slot and 9 for the fuel screen. ID 2 remains retired.
+The order is independent of clock.miniScreens. Older settings start in
+the new default order. An array of eight entries, saved before the fuel
+screen existed, is accepted: the fuel screen goes to the end.
 A partial edit without the field preserves the current order.
 Malformed orders are rejected on Web save and import. Each slot takes
-four bits in memory. Changing the order restarts at the first enabled
+four bits in memory (nine slots: a 64-bit number). Changing the order restarts at the first enabled
 screen. The touch actions Next and First use this same sequence.
 
 ## Verification

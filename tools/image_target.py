@@ -1,19 +1,28 @@
 """Decode the compiled USP Mini v1 target in the application data region."""
+
 import struct
 
-LAYOUTS = {"esp8266": "4m1m", "sdc2": "dual180", "c2": "dual180",
-           "nmtv": "dual180", "pro": "dual220"}
+LAYOUTS = {
+    "esp8266": "4m1m",
+    "sdc2": "dual180",
+    "c2": "dual180",
+    "nmtv": "dual180",
+    "pro": "dual220",
+}
 FEATURES = {"": "S", "-noshelly": "N", "-nopower": "P"}
 
 
 def expected(variant):
     """The identifier is independent of firmware release numbering."""
     board = variant.split("-")[0]
-    return f"@USP1:app:{board}:{LAYOUTS[board]}:{FEATURES[variant[len(board):]]}!"
+    return (
+        f"@USP1:app:{board}:{LAYOUTS[board]}:{FEATURES[variant[len(board):]]}!"
+    )
 
 
 def check_target(data, variant):
-    """Call after the core image verifier. Reject missing and ambiguous targets."""
+    """Call after the core image verifier. Reject missing and ambiguous
+    targets."""
     board = variant.split("-")[0]
     if board == "esp8266":
         region = memoryview(data)[4096:]

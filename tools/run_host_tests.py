@@ -11,11 +11,12 @@ The release job (.github/workflows/release.yml) runs this before it
 publishes anything.
 
 Examples:
-    python3 tools/run_host_tests.py --arduinojson /tmp/aj743 --images firmware/0.5.0
+    python3 tools/run_host_tests.py --arduinojson /tmp/aj743 --images firmware/0.5.4
     python3 tools/run_host_tests.py --help
 
 Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).
 """
+
 import argparse
 import re
 import subprocess
@@ -36,29 +37,47 @@ def image_files(folder):
     version = r"(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){2}"
     panel = re.compile(rf"usp-mini-{version}(?:-shelly|-nopower)?\.bin")
     loader = re.compile(rf"usp-mini-loader-{version}\.bin")
-    return sorted(str(p) for p in Path(folder).glob("usp-mini-*.bin")
-                  if p.is_file() and not p.is_symlink()
-                  and (panel.fullmatch(p.name) or loader.fullmatch(p.name)))
+    return sorted(
+        str(p)
+        for p in Path(folder).glob("usp-mini-*.bin")
+        if p.is_file()
+        and not p.is_symlink()
+        and (panel.fullmatch(p.name) or loader.fullmatch(p.name))
+    )
 
 
 def run_cpp(source, out_dir, arduinojson, images):
     """Build one C++ test and run it; True when both worked."""
     binary = Path(out_dir) / source.stem
-    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-I", str(ROOT / "src")]
+    command = [
+        "g++",
+        "-std=c++17",
+        "-Wall",
+        "-Wextra",
+        "-I",
+        str(ROOT / "src"),
+    ]
     if source.stem == "test_status_lows":
         command += ["-I", str(TESTS / "host_include")]
     if arduinojson:
         command += ["-I", str(arduinojson)]
-    built = subprocess.run(command + [str(source), "-o", str(binary)],
-                           capture_output=True, text=True)
+    built = subprocess.run(
+        command + [str(source), "-o", str(binary)],
+        capture_output=True,
+        text=True,
+    )
     if built.returncode:
-        logger.error("{} does not build:\n{}", source.name, built.stderr[-2000:])
+        logger.error(
+            "{} does not build:\n{}", source.name, built.stderr[-2000:]
+        )
         return False
     args = images if source.stem == "test_image_check" else []
     if source.stem == "test_image_check" and not images:
         logger.error("test_image_check needs --images")
         return False
-    result = subprocess.run([str(binary), *args], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run(
+        [str(binary), *args], cwd=ROOT, capture_output=True, text=True
+    )
     if result.returncode:
         logger.error("{} failed:\n{}", source.name, result.stdout[-3000:])
         return False
@@ -68,10 +87,16 @@ def run_cpp(source, out_dir, arduinojson, images):
 
 def run_python(script):
     """Run one Python test; True when it passed."""
-    result = subprocess.run([sys.executable, str(script)], cwd=ROOT,
-                            capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True
+    )
     if result.returncode:
-        logger.error("{} failed:\n{}{}", script.name, result.stdout[-3000:], result.stderr[-1000:])
+        logger.error(
+            "{} failed:\n{}{}",
+            script.name,
+            result.stdout[-3000:],
+            result.stderr[-1000:],
+        )
         return False
     logger.info("{}: passed", script.name)
     return True
@@ -80,9 +105,15 @@ def run_python(script):
 def main():
     """Run all host tests; exit with 1 when any fails or none ran."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--arduinojson", type=Path, required=True,
-                        help="folder with ArduinoJson.h 7.4.3")
-    parser.add_argument("--images", type=Path, help="release folder for test_image_check")
+    parser.add_argument(
+        "--arduinojson",
+        type=Path,
+        required=True,
+        help="folder with ArduinoJson.h 7.4.3",
+    )
+    parser.add_argument(
+        "--images", type=Path, help="release folder for test_image_check"
+    )
     args = parser.parse_args()
     cpp = sorted(TESTS.glob("test_*.cpp"))
     py = sorted(TESTS.glob("test_*.py"))

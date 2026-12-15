@@ -1,0 +1,20 @@
+{
+  "version": "0.6.0",
+  "files": {
+    "pro-noshelly": {
+      "name": "usp-mini-0.6.0-pro.bin",
+      "size": 1544528,
+      "sha256": "f152de53a6d924c07bb51839bd44e8fcc9b15e92db9c4a929d2c1c5b2f5570a0"
+    },
+    "pro": {
+      "name": "usp-mini-0.6.0-pro-shelly.bin",
+      "size": 1553056,
+      "sha256": "dbd0013c120088ccddfdb597b2266687b129eb733520dfd82a775a3b3a04e073"
+    },
+    "pro-nopower": {
+      "name": "usp-mini-0.6.0-pro-nopower.bin",
+      "size": 1540688,
+      "sha256": "40cc6b09ddd16edb13ab94f0b66329259a14079e5aabed7e5118e913ac3756f7"
+    }
+  }
+}

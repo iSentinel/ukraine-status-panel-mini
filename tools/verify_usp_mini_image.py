@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Validate Arduino ESP8266 combined eboot/application BIN without writing flash."""
+"""Validate Arduino ESP8266 combined eboot/application BIN without writing
+flash."""
+
 import argparse
 import hashlib
 import json
@@ -44,8 +46,12 @@ def require(condition, reason):
 def image_segments(data, offset, limit, expected_count):
     """Check the ESP8266 header, segment bounds, and normalized XOR."""
     require(offset + 8 <= limit, "truncated header")
-    magic, count, mode, size_freq, entry = struct.unpack_from("<BBBBI", data, offset)
-    require(magic == 0xE9 and count == expected_count, "unexpected image header")
+    magic, count, mode, size_freq, entry = struct.unpack_from(
+        "<BBBBI", data, offset
+    )
+    require(
+        magic == 0xE9 and count == expected_count, "unexpected image header"
+    )
     require(mode == 2 and size_freq == 0x40, "expected DIO/4MB/40MHz")
     require(0x40100000 <= entry < 0x40110000, "unexpected entry point")
     cursor, checksum = offset + 8, 0xEF
@@ -53,34 +59,51 @@ def image_segments(data, offset, limit, expected_count):
         require(cursor + 8 <= limit, "truncated segment header")
         address, length = struct.unpack_from("<II", data, cursor)
         cursor += 8
-        require(length > 0 and length <= limit - cursor, "invalid segment length")
+        require(
+            length > 0 and length <= limit - cursor, "invalid segment length"
+        )
         require(0x3FFE0000 <= address < 0x40300000, "unexpected load address")
-        for byte in memoryview(data)[cursor:cursor + length]:
+        for byte in memoryview(data)[cursor : cursor + length]:
             checksum ^= byte
         cursor += length
     end = cursor | 15
     require(end < limit, "truncated checksum")
     require(checksum == data[end], "segment XOR mismatch")
-    return {"offset": offset, "segments": count, "entry": hex(entry),
-            "checksum": hex(checksum), "end": end + 1}
+    return {
+        "offset": offset,
+        "segments": count,
+        "entry": hex(entry),
+        "checksum": hex(checksum),
+        "end": end + 1,
+    }
 
 
 def verify(raw, expected_sha=None):
     """Check both images and the Arduino CRC inserted after segment XOR."""
-    require(APP_OFFSET + 24 <= len(raw) <= FLASH_LIMIT, "image size out of range")
+    require(
+        APP_OFFSET + 24 <= len(raw) <= FLASH_LIMIT, "image size out of range"
+    )
     digest = hashlib.sha256(raw).hexdigest()
     require(expected_sha is None or expected_sha == digest, "SHA256 mismatch")
     size, expected_crc = struct.unpack_from("<II", raw, CRC_OFFSET)
     require(size == len(raw), "embedded size mismatch")
     normalized = bytearray(raw)
-    normalized[CRC_OFFSET:CRC_OFFSET + 8] = bytes(8)
+    normalized[CRC_OFFSET : CRC_OFFSET + 8] = bytes(8)
     require(eboot_crc(normalized) == expected_crc, "eboot CRC mismatch")
     boot = image_segments(normalized, 0, APP_OFFSET, 2)
     app = image_segments(normalized, APP_OFFSET, len(raw), 5)
     require(app["end"] == len(raw), "unexpected trailing application data")
-    return {"status": "PASS", "sha256": digest, "bytes": len(raw),
-            "flash_bytes": 4194304, "flash_mode": "DIO", "flash_mhz": 40,
-            "crc": f"{expected_crc:08x}", "boot": boot, "application": app}
+    return {
+        "status": "PASS",
+        "sha256": digest,
+        "bytes": len(raw),
+        "flash_bytes": 4194304,
+        "flash_mode": "DIO",
+        "flash_mhz": 40,
+        "crc": f"{expected_crc:08x}",
+        "boot": boot,
+        "application": app,
+    }
 
 
 def main():

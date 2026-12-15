@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Estimate direct Xtensa call0 stack frames from demangled objdump text."""
+
 import argparse
 import json
 import re
@@ -53,7 +54,9 @@ def save_frame(result, symbol, instructions):
     """Append only recognized direct adjustments."""
     size = frame(instructions)
     if size is not None:
-        result.append(dict(address=symbol[0], symbol=symbol[1], frame_bytes=size))
+        result.append(
+            dict(address=symbol[0], symbol=symbol[1], frame_bytes=size)
+        )
 
 
 def main():
@@ -63,13 +66,28 @@ def main():
     rows = scan(sys.stdin)
     if not rows:
         parser.exit(1, "FAIL: no recognized prologues\n")
-    keys = ("MiniClient::service", "MiniMode::draw", "sendStatus",
-            "statusPowerAdmission", "statusWeatherAdmission")
-    print(json.dumps(dict(
-        method="direct immediate and adjacent movi/add or sub; not total call depth",
-        recognized_frames=len(rows), top_frames=rows[:20],
-        application_frames=[r for r in rows if any(k in r["symbol"] for k in keys)],
-        hardware_qualified=False), indent=2))
+    keys = (
+        "MiniClient::service",
+        "MiniMode::draw",
+        "sendStatus",
+        "statusPowerAdmission",
+        "statusWeatherAdmission",
+    )
+    print(
+        json.dumps(
+            dict(
+                method="direct immediate and adjacent movi/add or sub; "
+                "not total call depth",
+                recognized_frames=len(rows),
+                top_frames=rows[:20],
+                application_frames=[
+                    r for r in rows if any(k in r["symbol"] for k in keys)
+                ],
+                hardware_qualified=False,
+            ),
+            indent=2,
+        )
+    )
     return 0
 
 

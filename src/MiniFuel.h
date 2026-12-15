@@ -1,0 +1,118 @@
+#pragma once
+// Fuel prices screen (optional, off by default; docs/FUEL_PRICES.md).
+//
+// The screen shows what a litre of petrol A-95, diesel and gas costs at up
+// to four filling station chains. The panel does not read the sites of
+// the chains: a job on GitHub collects the prices into one small file
+// (tools/fuel_prices.py) and the panel downloads that file about every
+// three hours. The file looks like this:
+//   {"v":1,"t":1797260000,"n":{"wog":{"t":1797260000,"a95":8190,"dp":9490,
+//   "lpg":5990}}}
+// "t" is the Unix time of the collection; prices are whole kopecks.
+//
+// A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
+#include <ArduinoJson.h>
+#include <stdint.h>
+#include "MiniCurrency.h"   // RatesAge
+
+#ifndef USP_MINI_FUEL
+#define USP_MINI_FUEL 1
+#endif
+// Where the file is. A fork that collects its own file names its address
+// here or with -D USP_FUEL_URL=... in the build flags.
+#ifndef USP_FUEL_URL
+#define USP_FUEL_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel.json"
+#endif
+
+namespace uspmini {
+constexpr char kFuelUrl[] = USP_FUEL_URL;
+constexpr uint32_t kFuelPollMs = 3UL * 3600 * 1000;   // ask every 3 hours
+// GitHub keeps a copy of the file for some minutes; the collector writes a
+// new one every four hours, so a copy up to 10 minutes old is still good.
+constexpr uint32_t kFuelMaxAgeSec = 600;
+// Prices are shown as old after 36 hours and hidden after a week.
+constexpr uint32_t kFuelFreshSec = 36UL * 3600;
+constexpr uint32_t kFuelKeepSec = 7UL * 86400;
+// A price outside 5..200 UAH is a mistake (the collector's own limits).
+constexpr uint16_t kFuelMinKopecks = 500, kFuelMaxKopecks = 20000;
+
+constexpr int kFuelChains = 6;   // chains the panel knows
+constexpr int kFuelKinds = 3;    // petrol A-95, diesel, gas
+constexpr int kFuelRows = 4;     // rows that fit on the screen
+
+// One chain: its name in the file and the name shown on the screen. The
+// place in this list is the chain's bit in the "miniFuel" setting, so new
+// chains go to the end.
+struct FuelChain {
+  const char* key;
+  const char* title;
+};
+constexpr FuelChain kFuelChainList[kFuelChains] = {
+    {"wog", "WOG"},       {"okko", "OKKO"},       {"klo", "KLO"},
+    {"bvs", "BVS"},       {"marshal", "Marshal"}, {"autotrans", "Autotrans"}};
+// The fuels, in the order of the columns of the screen.
+constexpr const char* kFuelKeys[kFuelKinds] = {"a95", "dp", "lpg"};
+
+constexpr uint8_t kFuelAll = (1u << kFuelChains) - 1;
+constexpr uint8_t kFuelDefault = 15;   // WOG, OKKO, KLO, BVS
+
+// True for a usable choice of chains: at least one, at most four (the
+// rows of the screen), and only chains of the list.
+constexpr bool validFuelList(int value) {
+  if (value <= 0 || value > kFuelAll) return false;
+  int chosen = 0;
+  for (int i = 0; i < kFuelChains; i++) chosen += (value >> i) & 1;
+  return chosen <= kFuelRows;
+}
+
+struct FuelPrices {
+  uint32_t at = 0;                                // when the file was made
+  uint16_t price[kFuelChains][kFuelKinds] = {};   // kopecks; 0: no price
+};
+
+// How old the prices are by the panel's clock (`now`, Unix seconds).
+inline RatesAge fuelAge(int64_t now, uint32_t at) {
+  const int64_t age = now - int64_t(at);
+  return age < int64_t(kFuelFreshSec) ? RatesAge::Fresh :
+         age < int64_t(kFuelKeepSec) ? RatesAge::Stale : RatesAge::Expired;
+}
+
+// Read the file. Chains and fuels the panel does not know are skipped, and
+// so is a price that cannot be real. False (and `out` unchanged) for
+// another format, a time of collection later than tomorrow, or no usable
+// price at all.
+inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out) {
+  if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
+  if (!root["t"].is<uint32_t>()) return false;
+  FuelPrices next;
+  next.at = root["t"].as<uint32_t>();
+  if (!next.at || int64_t(next.at) > now + 86400) return false;
+  const auto chains = root["n"].as<JsonObjectConst>();
+  int found = 0;
+  for (int chain = 0; chain < kFuelChains; chain++) {
+    const auto prices = chains[kFuelChainList[chain].key].as<JsonObjectConst>();
+    for (int kind = 0; kind < kFuelKinds; kind++) {
+      const JsonVariantConst value = prices[kFuelKeys[kind]];
+      if (!value.is<uint16_t>()) continue;
+      const uint16_t kopecks = value.as<uint16_t>();
+      if (kopecks < kFuelMinKopecks || kopecks > kFuelMaxKopecks) continue;
+      next.price[chain][kind] = kopecks;
+      ++found;
+    }
+  }
+  if (!found) return false;
+  out = next;
+  return true;
+}
+
+// How many chains of the choice `list` have at least one price.
+inline int fuelChainsKnown(const FuelPrices& prices, uint8_t list = kFuelAll) {
+  int known = 0;
+  for (int chain = 0; chain < kFuelChains; chain++) {
+    if (!(list & (1u << chain))) continue;
+    for (int kind = 0; kind < kFuelKinds; kind++)
+      if (prices.price[chain][kind]) { ++known; break; }
+  }
+  return known;
+}
+}  // namespace uspmini

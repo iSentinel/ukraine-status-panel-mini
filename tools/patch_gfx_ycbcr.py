@@ -36,6 +36,7 @@ an ESP8266 ELF has to be in flash, not DRAM.
 Standalone use (the host test does this):
     python3 tools/patch_gfx_ycbcr.py <path to the GFX library folder>
 """
+
 import hashlib
 import os
 import sys
@@ -59,8 +60,19 @@ PATCHED = {
     SOURCE: "d4de87dd5d7e29d5b84476bc565b71c917c3e58c7dd77041681aac1a5394833b",
 }
 
-TABLES = ("Y2I16", "CR2R16", "CR2G16", "CB2G16", "CB2B16",
-          "CLIPR", "CLIPG", "CLIPB", "CLIPRBE", "CLIPGBE", "CLIPBBE")
+TABLES = (
+    "Y2I16",
+    "CR2R16",
+    "CR2G16",
+    "CB2G16",
+    "CB2B16",
+    "CLIPR",
+    "CLIPG",
+    "CLIPB",
+    "CLIPRBE",
+    "CLIPGBE",
+    "CLIPBBE",
+)
 
 HEADER_ANCHOR = "\nstatic const int16_t Y2I16[]"
 HEADER_PRELUDE = """
@@ -119,7 +131,9 @@ def _patch_header(text):
     for name in TABLES:
         old = " %s[] = {" % name
         if text.count(old) != 1:
-            raise PatchError("%s: table %s was not found once" % (HEADER, name))
+            raise PatchError(
+                "%s: table %s was not found once" % (HEADER, name)
+            )
         text = text.replace(old, " %s[] GFX_YCBCR_TABLE = {" % name, 1)
     return text
 
@@ -154,7 +168,9 @@ def apply(lib_dir, log=print):
             raise PatchError(
                 "%s is not the %s %s file this patch was made for (sha256 %s). "
                 "Look at the new file, then update tools/patch_gfx_ycbcr.py "
-                "(the patch and both hashes)." % (rel, LIB_NAME, VERSION, digest))
+                "(the patch and both hashes)."
+                % (rel, LIB_NAME, VERSION, digest)
+            )
         new = patched_bytes(rel, data)
         if _sha(new) != PATCHED[rel]:
             raise PatchError("%s: the patch gave an unexpected result" % rel)
@@ -167,8 +183,11 @@ def apply(lib_dir, log=print):
 
 def _run_in_platformio():
     Import("env")  # noqa: F821  (provided by SCons)
-    lib_dir = os.path.join(env.subst("$PROJECT_LIBDEPS_DIR"),  # noqa: F821
-                           env.subst("$PIOENV"), LIB_NAME)  # noqa: F821
+    lib_dir = os.path.join(
+        env.subst("$PROJECT_LIBDEPS_DIR"),  # noqa: F821
+        env.subst("$PIOENV"),
+        LIB_NAME,
+    )  # noqa: F821
     try:
         apply(lib_dir)
     except PatchError as e:

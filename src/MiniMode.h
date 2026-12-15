@@ -4,6 +4,9 @@
 #include "MiniCities.h"
 #include "MiniRotation.h"
 #include "MiniClockDisplay.h"
+#include "MiniAlertRecap.h"
+#include "MiniCurfew.h"
+#include <memory>
 
 /**
  * The panel screens: clock, weather, power schedule and the alert screen.
@@ -16,24 +19,42 @@ class MiniMode {
   /** Fetch data when due and update the screen. */
   void service(const Settings&);
   void requestScreen(uspmini::ScreenAction action) { screenAction_=action; }
+  /**
+   * Requests from the web page (/api/screen, /api/notify). A real alert
+   * always wins over them.
+   */
+  /** Show this screen now, when it is one of the screens in rotation. */
+  void showPage(uspmini::Page page) { wantedPage_=page; pageWanted_=true; }
+  /** Show the alert screen marked "TEST" for `seconds`. */
+  void showTestAlert(uint8_t seconds);
+  /** Show a short message on the whole screen for `seconds`. */
+  void showNotice(const char* text,uint8_t seconds);
+  static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
   /** Settings changed: redraw the whole screen on the next service(). */
   void invalidate(const Settings&) { drawn_=false; }
   bool alertAttention() const;
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
+  /** Alerts seen today and their total length in seconds (status page). */
+  uint8_t alertsToday() const { return alertDay_.count(lastAlertDate_); }
+  uint32_t alertSecondsToday() const { return alertDay_.seconds(lastAlertDate_); }
   struct View;   // what one screen update shows (defined in MiniMode.cpp)
  private:
   // One screen update, in steps: read the state, decide if everything has
   // to be drawn again, draw what changed, keep the values for next time.
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
+  void readPage(View&);
   void noteAlertEnd(View&);
+  void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
   void drawFull(const View&);
+  void drawAlertParts(const View&);
   void drawTimeParts(const View&,bool repaint);
   void drawPowerParts(const View&,bool repaint);
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
+  bool drawNotice(const View&);
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
@@ -51,11 +72,13 @@ class MiniMode {
   bool drawn_=false;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
+  uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)
   int lastDate_=-2;
   int lastSecond_=-2;
   uspmini::Page lastPage_=uspmini::Page::Time;
   uspmini::Alert lastAlert_=uspmini::Alert::Unknown;
   uint8_t lastThreats_=0;
+  uint32_t lastNearest_=0;       // nearest target in the last drawing, see View::nearest
   uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
@@ -72,5 +95,18 @@ class MiniMode {
   bool alertEnded_=false;       // a Kyiv alert ended since start-up
   uint32_t alertEndedAt_=0;     // millis() when it ended
   int lastAgoKey_=-1;           // footer "last alert" text last drawn
+  uspmini::AlertDay alertDay_;  // alerts of today (count and length)
+  int lastAlertDate_=-1;        // day number of the clock at the last update
+  uint32_t endedSeconds_=0;     // length of the alert that ended last
+  uspmini::Page wantedPage_=uspmini::Page::Time;   // screen asked by the web page
+  bool pageWanted_=false;
+  bool testAlert_=false;        // the test alert screen is on
+  uint32_t testAlertAt_=0,testAlertMs_=0;
+  std::unique_ptr<char[]> notice_;   // message from /api/notify; empty = none
+  uint32_t noticeAt_=0,noticeMs_=0;
+  bool noticeDrawn_=false;
+  uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
+  bool lastAllClear_=false;     // the "all clear" note was in the last footer
+  int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
 };
 extern MiniMode g_miniMode;

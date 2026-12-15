@@ -6,7 +6,9 @@
 <title>Ukraine Status Panel Mini</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJjNTVlIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNyIgeT0iMTMiIHdpZHRoPSI1MCIgaGVpZ2h0PSIzOCIgcng9IjYiLz48cG9seWxpbmUgcG9pbnRzPSIxNSwzOCAyMywzMCAzMCwzNCAzNywyMiA0NCwyOCA1MCwyMCIvPjxwYXRoIGQ9Ik0yNCA1MXY2TTQwIDUxdjZNMjAgNTdoOE0zNiA1N2g4Ii8+PC9nPjwvc3ZnPg==">
 <style>
-:root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38}
+:root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38;--in:#0b0e13;--btn:#222b36;--link:#81baff;color-scheme:dark}
+/* Light look: picked in "Page theme", or taken from the phone or computer (applyTheme) */
+:root[data-theme=light]{--bg:#f4f6f8;--card:#fff;--mut:#5b6673;--fg:#16191d;--acc:#2da44e;--acc2:#0969da;--red:#cf222e;--bd:#d0d7de;--in:#fff;--btn:#e6eaef;--link:#0969da;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
 header{padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px}
@@ -26,6 +28,9 @@ main{padding:16px;max-width:680px;margin:0 auto}
 #ratesSettings .coinGrid label:has(:disabled){opacity:.48;cursor:default}
 .rateChoices label{flex:1;min-width:0;border:1px solid var(--bd);border-radius:9px;min-height:42px;color:var(--fg);background:var(--card);font:inherit;cursor:pointer}
 #saveRates{width:100%;min-height:44px}
+#fuelChains{flex-wrap:wrap;margin-top:10px}
+#fuelChains label{flex:1 0 30%;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0}
+#fuelChains input{width:16px;height:16px;margin:0}
 #ratesSettings .rateChoices label{margin:12px 0 0}
 #ratesSettings .rateChoices input{width:16px;height:16px}
 #ratesSettings .hint{display:block;line-height:1.45}
@@ -39,16 +44,16 @@ main{padding:16px;max-width:680px;margin:0 auto}
 h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:0 0 12px}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}
 input[type=text],input[type=password],input[type=number],input[type=url],select{
- width:100%;padding:9px 10px;background:#0b0e13;border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
+ width:100%;padding:9px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font-size:15px}
 input[type=range]{width:100%}
 .row{display:flex;gap:10px}.row>*{flex:1}
 .chk{display:flex;align-items:center;gap:8px;margin:8px 0}
 .chk input{width:18px;height:18px}
 .chk label{margin:0;color:var(--fg);font-size:14px}
-.req{border:1px solid var(--bd);background:#0b0e13;border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--mut)}
+.req{border:1px solid var(--bd);background:var(--in);border-radius:8px;padding:10px 12px;margin:0 0 14px;font-size:13px;line-height:1.5;color:var(--mut)}
 .req b{color:var(--fg);font-weight:600}
 button.btn{background:var(--acc);color:#04130a;border:0;padding:10px 16px;border-radius:9px;font-size:15px;font-weight:600;cursor:pointer}
-button.btn.sec{background:#222b36;color:var(--fg)}
+button.btn.sec{background:var(--btn);color:var(--fg)}
 button.btn.danger{background:var(--red);color:#1a0606}
 button.btn:disabled{opacity:.5}
 .muted{color:var(--mut);font-size:13px}
@@ -57,13 +62,13 @@ td{padding:6px 4px}
 .symrow input{margin:0}
 .kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)}
 .kv:last-child{border:0}.kv b{font-weight:600}
-.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0b0e13;border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
 .toast.err{border-color:var(--red);color:var(--red);font-weight:600}
 .muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
 .net:hover{border-color:var(--acc2)}
-.bar{height:8px;background:#0b0e13;border-radius:6px;overflow:hidden;margin-top:8px}
+.bar{height:8px;background:var(--in);border-radius:6px;overflow:hidden;margin-top:8px}
 .bar>div{height:100%;width:0;background:var(--acc2);transition:.2s}
 .color-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:12px}
 .color-controls label{margin-top:0}
@@ -75,15 +80,33 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
 #screenOrder label,.orderLink{flex:1;display:flex;gap:9px;min-width:0;align-items:center;font:14px/1.28 system-ui;color:var(--fg);cursor:pointer;min-height:40px;margin:0}
 #screenOrder input,.orderLink:before{flex:0 0 17px;width:17px;height:17px;margin:0;accent-color:var(--acc2)}
-.orderLink{background:none;border:none;padding:0;text-align:left;color:#81baff;text-decoration:underline;text-underline-offset:3px}
+.orderLink{background:none;border:none;padding:0;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
-.move{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:#222b36;border-radius:9px;font:20px system-ui;cursor:pointer}
+.health{border-left:4px solid var(--acc);padding:8px 12px;margin:0 0 12px;border-radius:6px;background:var(--in);color:var(--fg);font-weight:600}
+.health.bad{border-left-color:#d29922}
+.health:empty{display:none}
+.move,.peek{flex:0 0 40px;height:40px;border:1px solid var(--bd);color:var(--fg);background:var(--btn);border-radius:9px;font:20px system-ui;cursor:pointer}
 .move:disabled{opacity:.25;cursor:default}
-.move:enabled:hover,.move:enabled:active{border-color:var(--acc2)}
+.move:enabled:hover,.move:enabled:active,.peek:hover,.peek:active{border-color:var(--acc2)}
+.peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
-</style></head>
+</style>
+<script>
+// Page theme. "auto" follows the phone or computer; "light" and "dark" are
+// the choice made in "Page theme". The choice is kept in this browser only
+// (localStorage), so the panel stores nothing for it.
+var THEME_MEDIA=matchMedia('(prefers-color-scheme:light)');
+function pageTheme(){try{return localStorage.getItem('uspTheme')||'auto'}catch(e){return 'auto'}}
+function applyTheme(){
+ var choice=pageTheme(),light=choice==='light'||(choice!=='dark'&&THEME_MEDIA.matches);
+ document.documentElement.setAttribute('data-theme',light?'light':'dark')}
+function setTheme(choice){try{localStorage.setItem('uspTheme',choice)}catch(e){}applyTheme()}
+applyTheme();
+THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
+</script>
+</head>
 <body>
 <header><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="var(--acc)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="50" height="38" rx="6"/><polyline points="15,38 23,30 30,34 37,22 44,28 50,20"/><path d="M24 51v6M40 51v6M20 57h8M36 57h8"/></g></svg><span id="dot" class="dot"></span><h1>Ukraine Status Panel Mini</h1><span id="chip" class="chip" style="display:none"></span><span id="hi" class="muted"></span></header>
 <nav>
@@ -91,6 +114,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <button data-t="wifi">WiFi</button>
  <button data-t="placeSettings">Place</button>
  <button data-t="screenSettings">Screens</button>
+ <button data-t="weatherSettings" id="navWeather">Weather / Погода / Погода</button>
  <button data-t="ratesSettings" id="navRates">Rates / Курси / Курсы</button>
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
@@ -102,7 +126,13 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
  <!-- STATUS -->
  <section id="status" class="tab active">
-  <div class="card"><h2>Device</h2><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+  <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
+   <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('placeSettings')">Open / Відкрити / Открыть</button></div>
+   <div class="kv"><span>Choose your alert region / Виберіть свій регіон тривог / Выберите свой регион тревог</span><button class="btn sec" type="button" onclick="openTab('alertSettings')">Open / Відкрити / Открыть</button></div>
+   <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
+   <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
+  </div>
+  <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
  </section>
 
  <!-- WIFI -->
@@ -170,6 +200,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
      <li data-page="7" id="orderAlert" hidden><button type="button" class="orderLink" onclick="$('navAlerts').click()">Active alert / Активна тривога / Активная тревога</button></li>
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
      <li data-page="8"><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
+     <li data-page="9" id="scrFuelBox"><label><input id="scrFuel" type="checkbox">Fuel prices / Ціни на пальне / Цены на топливо</label></li>
     </ol>
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -205,9 +236,38 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <div id="clockColors"></div>
     <small class="hint">A ready set fills the colours and the background below and above; you can change any of them, then save. Only the clock screen uses them. Alerts, warnings and the alert line keep their colours. A colour too dark to read on the background is not used: the part keeps its usual colour. / Набір заповнює кольори й фон; будь-який можна змінити, потім зберегти. Діють лише на екрані годинника. Тривоги, попередження й рядок тривоги свої кольори не змінюють. Колір, який погано видно на фоні, не застосовується: частина лишається звичайного кольору. / Набор заполняет цвета и фон; любой можно поменять, затем сохранить. Действуют только на экране часов. Тревоги, предупреждения и строка тревоги свои цвета не меняют. Цвет, который плохо видно на фоне, не применяется: часть остаётся обычного цвета.</small>
   </div>
-  <div class="card"><h2>Weather / Погода / Погода</h2>
+  <div class="card" id="miniFuelCard"><h2>Fuel prices / Ціни на пальне / Цены на топливо</h2>
+    <small class="hint">The "Fuel" screen shows the price of a litre of petrol A-95, diesel and gas at the chains you choose (up to four). Switch the screen on in the rotation list above. / Екран «Пальне» показує ціну літра бензину А-95, дизеля та газу у вибраних мережах (не більше чотирьох). Увімкніть екран у списку ротації вище. / Экран «Топливо» показывает цену литра бензина А-95, дизеля и газа в выбранных сетях (не больше четырёх). Включите экран в списке ротации выше.</small>
+    <div id="fuelChains" class="rateChoices">
+     <label><input type="checkbox" id="fuelChain0" data-fuel-bit="1">WOG</label>
+     <label><input type="checkbox" id="fuelChain1" data-fuel-bit="2">OKKO</label>
+     <label><input type="checkbox" id="fuelChain2" data-fuel-bit="4">KLO</label>
+     <label><input type="checkbox" id="fuelChain3" data-fuel-bit="8">BVS</label>
+     <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
+     <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
+    </div>
+    <small class="hint">These are the average prices that the chains publish on their own sites; the price at one filling station can differ. A job on GitHub collects them every four hours, and the panel reads the result about every three hours. / Це середні ціни, які мережі публікують на власних сайтах; ціна на окремій АЗС може відрізнятися. Завдання на GitHub збирає їх кожні чотири години, а панель читає результат приблизно раз на три години. / Это средние цены, которые сети публикуют на своих сайтах; цена на отдельной АЗС может отличаться. Задание на GitHub собирает их каждые четыре часа, а панель читает результат примерно раз в три часа.</small>
+  </div>
+ </section>
+
+ <!-- WEATHER: what the weather screen shows. The place is on the Place tab. -->
+ <section id="weatherSettings" class="tab" aria-labelledby="navWeather">
+  <div class="card"><h2>Weather screen / Екран погоди / Экран погоды</h2>
     <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
     <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
+    <label>Lines on the screen / Рядки на екрані / Строки на экране</label>
+    <div id="weatherLines">
+     <div class="chk"><input id="wlFeels" type="checkbox" data-weather-bit="1" checked><label for="wlFeels">Feels like / Відчувається / Ощущается</label></div>
+     <div class="chk"><input id="wlHumidity" type="checkbox" data-weather-bit="2" checked><label for="wlHumidity">Humidity / Вологість / Влажность</label></div>
+     <div class="chk"><input id="wlWind" type="checkbox" data-weather-bit="4" checked><label for="wlWind">Wind / Вітер / Ветер</label></div>
+     <div class="chk"><input id="wlIce" type="checkbox" data-weather-bit="8" checked><label for="wlIce">Ice warning / Попередження про ожеледицю / Предупреждение о гололедице</label></div>
+    </div>
+    <small class="hint">The temperature and the weather picture are always shown. These values come together with the temperature, so a line switched off is only hidden: the panel sends the same requests. / Температуру й малюнок погоди видно завжди. Ці значення надходять разом із температурою, тому вимкнений рядок лише приховано: панель надсилає ті самі запити. / Температура и рисунок погоды видны всегда. Эти значения приходят вместе с температурой, поэтому выключенная строка только скрыта: панель отправляет те же запросы.</small>
+    <div class="chk"><input id="miniAirOn" type="checkbox"><label for="miniAirOn">Show the air quality / Показувати якість повітря / Показывать качество воздуха</label></div>
+    <small class="hint">One more line on the weather screen, such as "AIR: GOOD". The panel asks Open-Meteo once an hour. The values come from a forecast model (one value for an area of about 11 km), not from a sensor near you, so the smoke of one local fire may not show. / Ще один рядок на екрані погоди, наприклад «ПОВІТРЯ: ДОБРЕ». Панель запитує Open-Meteo раз на годину. Значення дає модель прогнозу (одне значення на ділянку близько 11 км), а не датчик поруч із вами, тому дим однієї місцевої пожежі може бути не видно. / Ещё одна строка на экране погоды, например «ВОЗДУХ: ХОРОШИЙ». Панель спрашивает Open-Meteo раз в час. Значения даёт модель прогноза (одно значение на участок около 11 км), а не датчик рядом с вами, поэтому дым одного местного пожара может быть не виден.</small>
+  </div>
+  <div class="card">
+   <div class="kv"><span>The place for the weather is chosen on the Place tab / Місце для погоди вибирають на вкладці «Місце» / Место для погоды выбирают на вкладке «Место»</span><button class="btn sec" type="button" onclick="openTab('placeSettings')">Open / Відкрити / Открыть</button></div>
   </div>
  </section>
 
@@ -308,6 +368,14 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
     <small class="hint">During an alert the big alert screen becomes one more screen of the rotation; it is removed after the all-clear. Works only with the priority alert screen off. / Під час тривоги додає великий екран до звичайної ротації. Після відбою прибирає його. Діє лише з вимкненим пріоритетним екраном. / Во время тревоги добавляет большой экран в обычную ротацию. После отбоя убирает его. Действует только с выключенным приоритетным экраном.</small>
     <div class="chk"><input id="miniAlertFrame" type="checkbox"><label for="miniAlertFrame">Alert colour as a frame / Колір тривоги рамкою / Цвет тревоги рамкой</label></div>
     <small class="hint">On: during an alert only a red or yellow frame runs round the screen edges. Off: the whole background takes the alert colour. The alert screen is always fully coloured. / Увімкнено: під час тривоги лише червона або жовта рамка по краях екрана. Вимкнено: колір тривоги на весь фон. Екран тривоги завжди повністю кольоровий. / Включено: во время тревоги только красная или жёлтая рамка по краям экрана. Выключено: цвет тревоги на весь фон. Экран тревоги всегда полностью цветной.</small>
+    <button id="testAlert" class="btn sec" type="button" onclick="showOnPanel('test=alert')">Show a test alert / Показати пробну тривогу / Показать пробную тревогу</button>
+    <small class="hint">The panel shows the alert screen marked "test" for 10 seconds, so you can check its look. Nothing is sent anywhere. / Панель на 10 секунд покаже екран тривоги з позначкою «тест», щоб перевірити його вигляд. Нічого нікуди не надсилається. / Панель на 10 секунд покажет экран тревоги с пометкой «тест», чтобы проверить его вид. Ничего никуда не отправляется.</small>
+    <div class="chk"><input id="miniCurfewOn" type="checkbox"><label for="miniCurfewOn">Show the curfew hours / Показувати комендантську годину / Показывать комендантский час</label></div>
+    <div class="row">
+     <div><label>From / Від / С</label><input id="miniCurfewStart" type="time"></div>
+     <div><label>To / До / До</label><input id="miniCurfewEnd" type="time"></div>
+    </div>
+    <small class="hint">The hours differ between regions, so type the ones of your region. During the curfew the bottom line of the screen says until when it lasts. / Години в областях різні, тому введіть години своєї області. Під час комендантської години нижній рядок екрана показує, до котрої вона триває. / Часы в областях разные, поэтому введите часы своей области. Во время комендантского часа нижняя строка экрана показывает, до скольких он длится.</small>
   </div>
  </section>
 
@@ -381,17 +449,23 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    <label for="lang">Display language</label>
    <select id="lang" onchange="weatherCityLabels();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
    <small class="hint">Language of the panel screens and of this page. The page switches right away; the panel after saving.</small>
+   <label for="theme">Page theme</label>
+   <select id="theme" onchange="setTheme(this.value)"><option value="auto">As on this device</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select>
+   <small class="hint">The look of this page in this browser. The panel screens do not change.</small>
   </div>
   <div class="card"><h2>Firmware update</h2>
    <div class="muted">Installed: <b id="fwVer">-</b></div>
    <div id="updNote" hidden style="margin-top:6px;color:var(--acc)"></div>
    <div id="otaUnavailable" class="hint" hidden>Development build. Web update unavailable. / Тестова збірка. Вебоновлення недоступне. / Тестовая сборка. Веб-обновление недоступно.</div>
    <div id="otaControls">
+   <div class="chk" style="margin-top:12px"><input id="miniBetaUpdates" type="checkbox"><label for="miniBetaUpdates">Get test versions / Отримувати тестові версії / Получать тестовые версии</label></div>
+   <small class="hint">For testers: test builds made before a release are offered too. They may have errors; an earlier version is put back with a file. After "Save settings" the panel looks for them itself as well. / Для тестувальників: пропонуються також тестові збірки, що виходять перед випуском. У них можуть бути помилки; попередню версію повертають файлом. Після «Зберегти налаштування» панель шукає їх і сама. / Для тестировщиков: предлагаются также тестовые сборки, которые выходят перед выпуском. В них могут быть ошибки; прежнюю версию возвращают файлом. После «Сохранить настройки» панель ищет их и сама.</small>
    <div style="margin-top:12px"><button class="btn sec" onclick="checkOnline()" id="onlCheck">Check for updates</button>
     <button class="btn" onclick="installOnline()" id="onlBtn" hidden>Install</button></div>
    <div id="onlBuildBox" hidden><label for="onlBuild">Build</label>
     <select id="onlBuild" onchange="showOnline()"></select></div>
    <div id="onlMsg" class="muted" style="margin-top:8px"></div>
+   <a id="onlNotes" target="_blank" rel="noopener" hidden>What is new in this version / Що нового в цій версії / Что нового в этой версии</a>
    <small class="hint">The chosen build (this panel's own build at first) is downloaded from the project page on GitHub, checked against its SHA-256 sum in this browser, then uploaded to the panel. This browser needs internet access; the panel itself downloads nothing.</small>
    <label for="fw">Or upload a file</label>
    <input id="fw" type="file" accept=".bin">
@@ -402,10 +476,11 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
    </div>
   </div>
   <div class="card"><h2>Settings backup</h2>
-   <button class="btn sec" onclick="location.href='/api/export'">Export settings</button>
+   <button class="btn sec" onclick="exportCfg(false)">Export settings</button>
+   <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">The export is the stored <code>config.json</code>, including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords and the SvitloBot key are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки та ключа Світлобота в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы и ключа Світлобота в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -847,7 +922,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,1,3,5,6,7,4,8];
+var defaultOrder=[0,1,3,5,6,7,4,8,9];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -869,6 +944,14 @@ function moveScreen(row,step){
  var button=row.querySelector(step<0?'.moveUp':'.moveDown');
  var next=button.disabled?row.querySelector('.move:not(:disabled)'):button;
  if(next)next.focus();
+}
+// Screen names of /api/screen by their number in the order list.
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel'};
+// Ask the panel to show a screen or the test alert now (POST /api/screen).
+function showOnPanel(query){
+ j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
+  .then(function(){toast(T(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён'))})
+  .catch(function(e){toast(e.message,true)});
 }
 function refreshOrder(){
  var list=$('screenOrder');
@@ -895,7 +978,28 @@ function refreshOrder(){
    btn.setAttribute('aria-label',label);btn.title=label;
    btn.disabled=index+step<0||index+step>=rows.length;
   });
+  // "Show now" button: puts this screen on the panel at once (not for the alert row).
+  if(PAGE_NAMES[id]&&!row.querySelector('.peek')){
+   var peek=document.createElement('button');peek.type='button';peek.className='peek';peek.textContent='▶';
+   peek.onclick=function(){showOnPanel('page='+PAGE_NAMES[id])};
+   row.insertBefore(peek,row.querySelector('.move'));
+  }
+  if(row.querySelector('.peek')){
+   var hint=T('Show on the panel now / Показати на панелі зараз / Показать на панели сейчас')+' · '+name;
+   row.querySelector('.peek').setAttribute('aria-label',hint);row.querySelector('.peek').title=hint;
+  }
  });
+}
+// "First steps" card on the status tab. It is shown while the settings are
+// still the ones of a new panel (Kyiv everywhere, no outage group) and the
+// owner has not hidden it in this browser.
+function openTab(name){var b=document.querySelector('nav button[data-t="'+name+'"]');if(b)b.click()}
+function firstStepsHidden(){try{return localStorage.getItem('uspFirstSteps')==='done'}catch(e){return false}}
+function firstStepsDone(){try{localStorage.setItem('uspFirstSteps','done')}catch(e){}$('firstSteps').hidden=true}
+function firstStepsShow(ck){
+ var fresh=!ck.weatherName&&!ck.weatherCity&&(ck.miniAlertRegion||31)===31&&!(ck.miniPower||{}).group;
+ $('firstSteps').hidden=!fresh||firstStepsHidden();
+ $('firstStepsPower').hidden=$('navPower').hidden;
 }
 function loadConfig(){
  if(configRead)return configRead;
@@ -905,6 +1009,7 @@ function loadConfig(){
  configRead=j('/api/config',{cache:'no-store',signal:ac.signal}).then(function(c){
  if(!c||c.mode!=='mini'||!c.clock||typeof c.brightness!=='number')throw Error('Invalid Mini configuration');
  C=c;
+ firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
  renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
@@ -927,18 +1032,18 @@ function loadConfig(){
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); var c2=ck.clock2||{}; tzSelect('clock2Tz',c2.tz||'',c2.tzPosix); sv('clock2Label',c2.label||''); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
- sv('nightStart',ck.nightStart||'22:00'); sv('nightEnd',ck.nightEnd||'07:00');
+ sv('nightStart',ck.nightStart||'22:00'); sv('nightEnd',ck.nightEnd||'07:00'); sc('miniCurfewOn',ck.miniCurfewOn===true); sv('miniCurfewStart',ck.miniCurfewStart||'00:00'); sv('miniCurfewEnd',ck.miniCurfewEnd||'05:00');
  sv('nightLevel',ck.nightLevel!=null?ck.nightLevel:0); $('nlVal')&&($('nlVal').textContent=(ck.nightLevel!=null?ck.nightLevel:0));
  {
   const place=ck.weatherLocation;
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
- sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -998,10 +1103,10 @@ function collect(){
  if($('tz')){var _tzn=gv('tz'); var _tzp=zonePosix(_tzn)||'UTC0';
   o.clock={tz:_tzn,tzPosix:_tzp,lang:gv('lang')||'en',
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
-  nightEnd:gv('nightEnd')||'07:00',nightLevel:parseInt(gv('nightLevel'))||0,
+  nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1066,19 +1171,39 @@ function checkRates(){
 }
 ['scrCurrency','scrCrypto'].forEach(id=>$(id).addEventListener('change',refreshOrder));
 function rateBits(){return (gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0)}
+// The values of every field of one tab, and putting them back.
+function tabValues(id){
+ return Array.from($(id).querySelectorAll('input,select')).map(function(el){
+  return [el,el.type==='checkbox'?el.checked:el.value]})}
+function tabRestore(values){
+ values.forEach(function(v){if(v[0].type==='checkbox')v[0].checked=v[1];else v[0].value=v[1]})}
+// After the main Save: reads the settings again, so the page shows what the
+// panel really keeps. The Rates tab has a Save button of its own, so what is
+// changed there and not saved yet is put back. A panel that is busy for a
+// moment may refuse the read, so it is asked once more after REREAD_MS. If
+// that fails too, the notice with the Retry button stays on the page; the
+// settings themselves are saved, so no "Save failed" is shown.
+var REREAD_MS=2000;
+function rereadConfig(){
+ var rates=tabValues('ratesSettings');
+ function shown(){tabRestore(rates);coinChoicesChanged();refreshOrder()}
+ return loadConfig().then(shown,function(){
+  return new Promise(function(done){setTimeout(done,REREAD_MS)}).then(loadConfig).then(shown,function(){});
+ });
+}
 // Read the latest rotation mask so unrelated pages and unsaved form edits stay intact.
 function saveRatesOnly(){
  var btn=$('saveRates');
  if(!configReady||settingsSaving||btn.disabled||!checkRates())return;
  var bits=rateBits(),rates=currencySettings();
  settingsSaving=true;btn.disabled=true;$('saveSettings').disabled=true;
- return j('/api/config',{cache:'no-store'}).then(function(c){
+ return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  var screens=((mask&~96)|bits)||1;
+  var screens=((mask&~96)|bits)||1;   // other screens, the fuel one too, stay as saved
   var changes={clock:{miniScreens:screens,miniCurrency:rates}};
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
- }).then(function(r){
+ })).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
  .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady});
@@ -1209,20 +1334,23 @@ try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.messag
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
  settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
- return j('/api/config',{cache:'no-store'}).then(function(c){
+ return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
- }).then(function(r){if(!configSaved(r))return;if(typed)authShow(true);if(!r.reboot)loadStatus()})
- .catch(function(e){toast('Save failed: '+e.message,true)})
+ })).then(function(r){
+  if(!configSaved(r)||r.reboot)return;
+  loadStatus();
+  return rereadConfig();
+ }).catch(function(e){toast('Save failed: '+e.message,true)})
  .finally(function(){settingsSaving=false;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady})}
 
 function saveWifi(){
  if(settingsSaving)return;
  if(!configReady){toast("Load settings first");return;}
  var o={wifi:collectWifi()};
- j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}).then(function(r){
+ quiet(j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast('Save failed: '+e.message,true)});
 }
@@ -1244,11 +1372,17 @@ function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var 
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
 // symbols
+var SCAN_MS=20000;   // the search itself takes a few seconds
 function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
- j('/api/scan').then(function(l){var h='';l.sort(function(a,b){return b.rssi-a.rssi});
+ quiet(fetchWithin('/api/scan',SCAN_MS,function(r){return r.json()})).then(function(l){
+  if(!Array.isArray(l))throw Error('Invalid answer');
+  var h='';l.sort(function(a,b){return b.rssi-a.rssi});
   l.forEach(function(n){h+='<div class="net" onclick="scanPick(this.dataset.s)" data-s="'+
-   esc(n.ssid)+'"><span>'+(n.enc?'🔒 ':'')+esc(n.ssid)+'</span><span class="muted">'+n.rssi+' dBm</span></div>'});
-  $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';})}
+   esc(n.ssid)+'"><span>'+(n.enc?'🔒 ':'')+esc(n.ssid)+'</span><span class="muted">'+esc(n.rssi)+' dBm</span></div>'});
+  $('scanList').innerHTML=h||'<div class="muted">No networks found</div>';
+ }).catch(function(){
+  $('scanList').innerHTML='<div class="muted err">'+esc(T('The search failed. Try again. / Пошук не вдався. Спробуйте ще раз. / Поиск не удался. Попробуйте ещё раз.'))+'</div>';
+ })}
 
 // status
 // The device answers one request at a time and keeps the others waiting in
@@ -1257,6 +1391,13 @@ function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
 // still answering), a lost reply is given up after STATUS_TIMEOUT_MS, and a
 // hidden tab stops asking until it is shown again.
 var STATUS_MS=5000,STATUS_TIMEOUT_MS=8000,statusTimer=0,statusRead=null;
+// While one long request runs (saving, a firmware upload, the Wi-Fi search)
+// the status is not asked for: statusHold() before it, statusRelease() after.
+var statusHeld=0;
+function statusHold(){statusHeld++;clearTimeout(statusTimer);statusTimer=0}
+function statusRelease(){if(statusHeld&&!--statusHeld)statusNext()}
+// Runs one long request (a promise) with the status reads paused.
+function quiet(request){statusHold();return request.finally(statusRelease)}
 var lastStatusAt=null;
 function statusUnavailable(){
  var notice=$('statusNotice');
@@ -1271,6 +1412,7 @@ function statusUnavailable(){
 }
 function loadStatus(){
  clearTimeout(statusTimer);statusTimer=0;
+ if(statusHeld)return Promise.resolve();   // a long request runs; statusRelease() goes on
  if(statusRead)return statusRead;   // one is under way; it schedules the next
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
  statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
@@ -1286,7 +1428,7 @@ function loadStatus(){
   clearTimeout(kill);statusRead=null;statusNext()});
  return statusRead;
 }
-function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden)statusTimer=setTimeout(loadStatus,STATUS_MS)}
+function statusNext(){clearTimeout(statusTimer);statusTimer=0;if(!document.hidden&&!statusHeld)statusTimer=setTimeout(loadStatus,STATUS_MS)}
 document.addEventListener('visibilitychange',function(){
  if(document.hidden){clearTimeout(statusTimer);statusTimer=0}else loadStatus()});
 function recoveryStatus(s){
@@ -1297,18 +1439,50 @@ function recoveryStatus(s){
   clock:safe?'Clock: disabled in safe mode':'Clock: '+(s.synced?(s.time||'synced'):'waiting for NTP…'),
   header:(safe?'SAFE MODE · ':'')+(s.mode==='ap'?'setup mode':(s.ip||''))};
 }
+// The nearest target NEPTUN tracks at a known point, as the status sends
+// it: "drone ~23 km NE, approaching". Sides go clockwise from north.
+function nearestText(s){
+ var kinds={1:'drone',2:'missile',4:'ballistic missile',8:'MiG-31K',32:'guided bomb'};
+ var sides=['N','NE','E','SE','S','SW','W','NW'];
+ return (kinds[s.miniNearestKind]||'target')+' ~'+s.miniNearestKm+' km '+sides[s.miniNearestSide&7]+(s.miniNearestApproaching?', approaching':'');
+}
+// What is wrong right now, as plain sentences; an empty list means all is
+// well. Only things the owner can see or fix are named.
+function healthProblems(s){
+ var list=[];
+ if(s.miniSafeMode===true)list.push('The panel runs in safe mode');
+ if(s.mode==='ap')list.push('The panel is not joined to Wi-Fi');
+ else if(!s.synced)list.push('The clock is not set yet');
+ if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
+ if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
+ if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
+ // SvitloBot counts only while it is switched on and a report was really
+ // sent: a panel with SvitloBot off says "disabled", and "not sent" means
+ // there was nothing to report yet.
+ if(s.miniSvitlobot&&s.miniSvitlobot!=='off'&&s.miniSvitlobotLast&&s.miniSvitlobotError)list.push('SvitloBot: the report was not accepted');
+ return list;
+}
+// One line at the top of the status card: green when all is well, yellow
+// with the list of problems otherwise.
+function showHealth(s){
+ var box=$('healthBox'),list=healthProblems(s);
+ box.className='health'+(list.length?' bad':'');
+ box.innerHTML=list.length?list.map(function(t){return '<div>'+esc(T(t))+'</div>'}).join(''):esc(T('Everything works'));
+}
 function showStatus(s){
+ showHealth(s);
  var recovery=recoveryStatus(s);
  $('dot').className='dot'+(s.connected?' ok':'');
  $('hi').textContent=recovery.header;
  var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
- fwStatus={version:s.version,variant:s.variant||''};
+ fwStatus={version:s.version,variant:s.variant||'',uptime:s.uptime,at:Date.now()};
  // The panel checks GitHub itself about every 12 hours (its own build only).
- var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?'New version on GitHub: '+s.miniUpdate:''}
+ var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
+ featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
@@ -1316,32 +1490,75 @@ function showStatus(s){
  planFactShown();
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=
-  kv('Firmware',esc(s.fw+' '+s.version+(s.variant?' ('+s.variant+')':'')))+
-  (s.miniUpdate?kv('Firmware update',esc(s.miniUpdate)):'')+kv('Mode',s.mode.toUpperCase())+
+  kv('Firmware',s.fw+' '+s.version+(s.variant?' ('+s.variant+')':''))+
+  (s.miniUpdate?kv('Firmware update',s.miniUpdate):'')+kv('Mode',s.mode.toUpperCase())+
   kv('Boot mode',recovery.boot)+kv('LCD init',recovery.display)+
-  kv('Network',esc(s.ssid||'-'))+kv('IP',esc(s.ip||'-'))+kv('mDNS',esc('http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local'))+
+  kv('Network',s.ssid||'-')+kv('IP',s.ip||'-')+kv('mDNS','http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local')+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
-  (s.wifiFail?kv('Last join failure',esc(s.wifiFail)):'')+
+  (s.wifiFail?kv('Last join failure',s.wifiFail):'')+
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
-  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',esc(s.reset||'-'))+
-  (s.lastCrash?kv('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
-  (s.miniAlert?kv('Alert region',esc(String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:'')))+kv('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
+  (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
     kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
+    kv('Alerts today',s.miniAlertsToday==null?'-':s.miniAlertsToday+' / '+Math.floor(s.miniAlertsTodaySec/3600)+':'+('0'+Math.floor(s.miniAlertsTodaySec/60)%60).slice(-2))+
     kv('Alert display',s.miniAlertPriority!==false?'Priority screen':s.miniAlertInRotation?'Full-screen alert in rotation':'Rotation + color/icon')+
-    kv('Threat type',esc(s.miniAlertType||'-'))+
-    kv('Weather city',esc(s.miniWeatherCity||'-'))+
+    kv('Threat type',s.miniAlertType||'-')+
+    (s.miniNearestKm==null?'':kv('Nearest target',nearestText(s)))+
+    kv('Weather city',s.miniWeatherCity||'-')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',esc(s.miniPowerError||'OK')):'')+
-    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',esc(s.miniSvitlobot+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:''))):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',s.miniSvitlobot+(s.miniSvitlobot==='waiting'||s.miniMainsMinutes==null?'':' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2))+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:'')):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
+    (s.miniAirError!=null&&s.miniAirError!=='disabled'?kv('Air quality',airText(s)):'')+
+    (s.miniFuelError!=null&&s.miniFuelError!=='disabled'?kv('Fuel prices',fuelText(s)):'')+
     (s.miniAlertRx?kv('Alert transport','HTTP '+s.miniAlertStatus+' / TLS '+s.miniAlertTls+' / body '+s.miniAlertBodyResult+' ('+s.miniAlertBodyBytes+' B) / '+s.miniAlertElapsedMs+' ms / handshake '+s.miniAlertHandshakeMs+' ms / RX '+s.miniAlertRx):'')+
     (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
 }
+// Air quality for the status list: the word for the index, the index and
+// PM2.5 joined with "; ". Without values: why there are none.
+var AIR_WORDS=['good','fair','moderate','poor','very poor','hazardous'];
+function airText(s){
+ if(s.miniAirIndex==null)return s.miniAirError||'no data yet';
+ var t=AIR_WORDS[Math.min(5,Math.floor(s.miniAirIndex/20))]+'; index '+s.miniAirIndex;
+ if(s.miniAirPm25!=null)t+='; PM2.5 '+s.miniAirPm25+' µg/m³';
+ return t+(s.miniAirError?'; '+s.miniAirError:'');
+}
+// Fuel prices for the status list: when the prices were collected and how
+// many chains the file has. Without prices: why there are none.
+function fuelText(s){
+ if(!s.miniFuelTime)return s.miniFuelError||'no data yet';
+ var d=new Date(s.miniFuelTime*1000),two=function(n){return ('0'+n).slice(-2)};
+ var t='collected '+two(d.getDate())+'.'+two(d.getMonth()+1)+' '+two(d.getHours())+':'+two(d.getMinutes());
+ return t+'; chains: '+s.miniFuelChains+(s.miniFuelError?'; '+s.miniFuelError:'');
+}
+// The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
+// 32 Autotrans). With none chosen the first four are taken.
+// Lines of the weather screen as one number: the bits of the ticked boxes
+// (1 feels like, 2 humidity, 4 wind, 8 ice warning). A panel that sends no
+// number shows every line.
+function weatherLineInputs(){return Array.from(document.querySelectorAll('#weatherLines input[data-weather-bit]'))}
+function weatherLines(){
+ return weatherLineInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.weatherBit):0)},0)}
+function weatherLinesLoad(lines){
+ if(!Number.isInteger(lines))lines=15;
+ weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
+function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
+function fuelList(){
+ return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}
+function fuelLoad(list){
+ list=Number(list)||15;
+ fuelInputs().forEach(function(el){el.checked=!!(list&Number(el.dataset.fuelBit))})}
+// The screen has four rows: a fifth chain is not taken.
+fuelInputs().forEach(function(el){el.addEventListener('change',function(){
+ if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
+ el.checked=false;
+ toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
 // The measured values come after the old ones; a key the device left out is not shown.
 function crashLine(x){
  var t=x.reason+(x.epc?', cause '+x.exccause+', epc '+x.epc+', addr '+x.addr:'')+', fw '+x.fw+(x.uptime!=null?', up '+fmtUp(x.uptime):'');
@@ -1354,19 +1571,28 @@ function crashLine(x){
  if(x.more)t+=', '+x.more+' earlier';
  return t}
 function clearCrash(){j('/api/crash/clear',{method:'POST'}).then(function(){toast('Crash record cleared');loadStatus()}).catch(function(e){toast(e.message)})}
-function kv(k,v){return '<div class="kv"><span class="muted">'+k+'</span><b>'+v+'</b></div>'}
+// One row of the status list. The value is shown as text; kvHtml() is for
+// the few rows that hold a link built on this page.
+function kvHtml(k,html){return '<div class="kv"><span class="muted">'+k+'</span><b>'+html+'</b></div>'}
+function kv(k,v){return kvHtml(k,esc(v))}
 function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
 
 // settings backup
+// Downloads the settings as a file. The usual copy has no passwords; the
+// full one is sent only after the owner has read the warning.
+function exportCfg(secrets){
+ if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password and the SvitloBot key as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки й ключ Світлобота відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы и ключ Світлобота открытым текстом. Скачать?')))return;
+ location.href='/api/export'+(secrets?'?secrets=1':'');
+}
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
  var r=new FileReader();
  r.onload=function(){var txt=r.result;
   try{JSON.parse(txt)}catch(e){toast('Not valid JSON',true);return}
   if(!confirm(T('Apply this configuration and reboot?')))return;
-  j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt})
+  quiet(j('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:txt}))
    .then(function(){toast('Imported, rebooting...');setTimeout(function(){location.reload()},8000)})
-   .catch(function(){toast('Import failed',true)});
+   .catch(function(e){toast(T('Import failed')+' — '+e.message,true)});
  };
  r.readAsText(f);}
 
@@ -1381,7 +1607,9 @@ function upload(){var f=$('fw').files[0];if(!f){toast('Pick a .bin first');retur
  sendFirmware(f,f.name,function(){setFwBusy(false)});
 }
 // Uploads a firmware file to the panel and shows the progress. `done` runs
-// when the upload has ended, well or not. On success the panel restarts.
+// when the upload has ended badly, or when the panel has restarted (or did
+// not come back in time). `want` is {version, variant} of a file from the
+// update list; a file picked by hand has none.
 // One firmware upload at a time: while it runs, every button and list that
 // could start another one (or change the chosen file) is switched off.
 var fwBusy=false;
@@ -1389,15 +1617,61 @@ function setFwBusy(on){
  fwBusy=on;
  ['upBtn','onlBtn','onlBuild','onlCheck'].forEach(function(id){$(id).disabled=on});
 }
-function sendFirmware(file,name,done){
+function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
+ var before=fwStatus;   // what the panel ran, and for how long, before the upload
+ var ended=done;
+ done=function(){statusRelease();ended()};
+ statusHold();          // the panel answers one request at a time
  x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
  x.ontimeout=function(){done();fieldNote('upMsg','Upload timed out')};
  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';fieldClear('upMsg');$('upMsg').textContent='Uploading '+p+'%'}};
- x.onload=function(){done();if(x.status==200){$('upMsg').textContent='Done. Rebooting...';$('upBar').style.width='100%';setTimeout(function(){location.reload()},9000)}else{fieldNote('upMsg','Failed: '+x.responseText)}};
+ x.onload=function(){
+  if(x.status!=200){done();fieldNote('upMsg','Failed: '+x.responseText);return}
+  $('upBar').style.width='100%';
+  waitForPanel(before,want,done);
+ };
  x.onerror=function(){done();fieldNote('upMsg','Upload error')};
  x.send(fd);
+}
+
+// After an upload the panel restarts with the new firmware. This asks for
+// its status every few seconds until it answers with an uptime that started
+// again, then panelReturned() says what it runs. `before` is the status
+// known before the upload ({uptime, at}); `end` runs when the waiting is
+// over, well or not.
+var FW_RETURN_MS=120000,FW_ASK_MS=3000;
+function waitForPanel(before,want,end){
+ var until=Date.now()+FW_RETURN_MS;
+ $('upMsg').textContent=T('Uploaded. Waiting for the panel to restart… / Завантажено. Чекаємо, поки панель перезапуститься… / Загружено. Ждём, пока панель перезапустится…');
+ function again(){
+  if(Date.now()<until){setTimeout(ask,FW_ASK_MS);return}
+  end();
+  fieldNote('upMsg',T('The panel has not come back. Wait a minute, reload the page and look at the version on the Status tab. / Панель не повернулася. Зачекайте хвилину, оновіть сторінку й перевірте версію на вкладці «Стан». / Панель не вернулась. Подождите минуту, обновите страницу и проверьте версию на вкладке «Состояние».'));
+ }
+ function ask(){
+  fetchWithin('/api/status',FW_ASK_MS,function(r){return r.json()}).then(function(s){
+   // Without a restart the uptime would have grown by the time that passed.
+   var grown=before?before.uptime+(Date.now()-before.at)/1000:Infinity;
+   if(!s||typeof s.version!=='string'||!(s.uptime+5<grown)){again();return}
+   end();panelReturned(s,want);
+  }).catch(again);
+ }
+ setTimeout(ask,FW_ASK_MS);
+}
+// Says which firmware the panel runs after its restart. The page is then
+// loaded again (the new firmware brings its own page), unless the panel
+// does not run the file that was asked for.
+function panelReturned(s,want){
+ var runs=s.version+(s.variant?' ('+s.variant+')':'');
+ if(want&&(s.version!==want.version||(s.variant||'')!==want.variant)){
+  fieldNote('upMsg',T('The panel restarted, but it runs / Панель перезапустилася, але на ній / Панель перезапустилась, но на ней')+' '+runs+
+   T(', not / , а не / , а не')+' '+want.version+' ('+want.variant+')');
+  return;
+ }
+ $('upMsg').textContent=T('Done. The panel runs / Готово. На панелі / Готово. На панели')+' '+runs;
+ setTimeout(function(){location.reload()},4000);
 }
 
 // Online update. The release files and their list (latest.json: version,
@@ -1408,27 +1682,61 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;    // version and build of this panel, from its status
 var onlineFile=null;  // the file offered by "Install"
 // Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage) and the SDC2 board (ESP32-C2, one 1.5 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864};
+// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
+// and the Pro (8 MB flash, one 2.125 MB program slot).
+var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
+// The update list of this panel's board: latest.json for the ESP8266 and
+// SDC2, a list of its own for each newer board, such as latest-c2.json.
+// With `beta` it is the test list of the board, such as beta-c2.json. The
+// panel reads the same lists (MiniUpdateCheck.h, kUpdateUrl and betaListUrl).
+function fwList(beta){
+ var b=boardOf(fwStatus.variant);
+ if(beta)return 'beta-'+b+'.json';
+ return b==='esp8266'||b==='sdc2'?'latest.json':'latest-'+b+'.json';
+}
 var FW_LIST_MS=20000;      // time limits: reading latest.json,
 var FW_DOWNLOAD_MS=120000; // downloading a firmware file,
 var FW_UPLOAD_MS=240000;   // and sending it to the panel
 
-// True for a version of exactly three numbers ("0.4.2"), each 1 to 3
-// digits, not starting with 0 (except 0 itself). The panel uses the same
-// rule (MiniUpdateCheck.h, plainVersion).
-function plainVersion(s){
- return typeof s==='string'&&/^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/.test(s);
+// The shape of a version text. A release has exactly three numbers
+// ("0.4.2"), each 1 to 3 digits, not starting with 0 (except 0 itself). A
+// test version adds "-" and a label of small letters, digits, "." and "-"
+// ("0.6.1-dev3"). The panel uses the same rules (MiniUpdateCheck.h).
+var VERSION_RX=/^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})(-[a-z0-9][a-z0-9.-]*)?$/;
+// The label of version s with its "-" ("-dev3"), "" for a release, and
+// null for a text that is not a version.
+function versionLabel(s){
+ var m=typeof s==='string'?VERSION_RX.exec(s):null;
+ return m?m[4]||'':null;
 }
-// -1, 0 or 1 when version a ("0.4.1") is older than, the same as, or newer
-// than b. Both must pass plainVersion().
+function plainVersion(s){return versionLabel(s)===''}
+// A test version; a list may name one of at most 20 characters.
+function testVersion(s){return !!versionLabel(s)&&s.length<=20}
+// -1, 0 or 1 when version a is older than, the same as, or newer than b.
+// Both must pass plainVersion() or testVersion(). The three numbers decide
+// first; with the same numbers a release is newer than a test version, and
+// two test versions are compared by their labels.
 function versionOrder(a,b){
- var x=a.split('.').map(Number),y=b.split('.').map(Number);
+ var x=a.split('-')[0].split('.').map(Number),y=b.split('-')[0].split('.').map(Number);
  for(var i=0;i<3;i++)if(x[i]!==y[i])return x[i]>y[i]?1:-1;
- return 0;
+ var p=versionLabel(a).slice(1),q=versionLabel(b).slice(1);
+ if(!p||!q)return p?-1:q?1:0;
+ return labelOrder(p,q);
+}
+// Compares two test labels piece by piece: numbers by their value, any
+// other character by its code. So "dev14" is newer than "dev3", and a label
+// that continues another one ("dev14-pr19" after "dev14") is the newer one.
+function labelOrder(a,b){
+ var x=a.match(/[0-9]+|[^0-9]/g),y=b.match(/[0-9]+|[^0-9]/g);
+ for(var i=0;i<x.length&&i<y.length;i++){
+  var numbers=/^[0-9]/.test(x[i])&&/^[0-9]/.test(y[i]);
+  var u=numbers?Number(x[i]):x[i],v=numbers?Number(y[i]):y[i];
+  if(u!==v)return u>v?1:-1;
+ }
+ return x.length===y.length?0:x.length>y.length?1:-1;
 }
 // Downloads `url` and reads its body with `read` (for example r.json());
 // gives up when the whole download, body included, takes over `ms` ms.
@@ -1440,7 +1748,11 @@ function fetchWithin(url,ms,read){
 // The end of each build's file name after "usp-mini-<version>". The panel
 // has the same table (MiniUpdateCheck.h, updateBuild).
 var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly','sdc2-noshelly':'-sdc2','sdc2':'-sdc2-shelly','sdc2-nopower':'-sdc2-nopower'};
+ 'esp8266-full':'-shelly'};
+// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
+// "-<board>", "-<board>-shelly" and "-<board>-nopower".
+['sdc2','c2','nmtv','pro'].forEach(function(b){
+ BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){
@@ -1448,45 +1760,48 @@ function goodFile(f,version,v){
   Number.isSafeInteger(f.size)&&f.size>0&&f.size<=fwMax()&&
   f.name==='usp-mini-'+version+BUILD_FILES[v]+'.bin';
 }
-// What each build has, as shown in the "Build" list.
-var BUILD_NAMES={
- 'esp8266-noshelly':'Main: alerts, target kinds, power schedule',
- 'esp8266':'With Shelly: alerts, target kinds, power schedule, voltage',
- 'esp8266-nopower':'Alerts only, without the power schedule',
- 'esp8266-full':'Full: everything (needs the most memory)',
- 'sdc2-noshelly':'Main: alerts, target kinds, power schedule',
- 'sdc2':'With Shelly: alerts, target kinds, power schedule, voltage',
- 'sdc2-nopower':'Alerts only, without the power schedule'};
-var onlineList=null;  // latest.json as read from GitHub
+// What each build has, as shown in the "Build" list, by the part of the
+// build name after the board ("" for the Shelly build, such as "c2").
+var BUILD_KINDS={
+ 'noshelly':'Main: alerts, target kinds, power schedule',
+ '':'With Shelly: alerts, target kinds, power schedule, voltage',
+ 'nopower':'Alerts only, without the power schedule',
+ 'full':'Full: everything (needs the most memory)'};
+function buildName(v){return BUILD_KINDS[String(v).split('-').slice(1).join('-')]||v}
+var onlineList=null;  // the update list (fwList) as read from GitHub
 
-// Reads latest.json and fills the "Build" list with the known builds it
-// has for this panel's board (never a file for the other board), this
-// panel's own build picked first. A file listed under two build
-// names (a former build pointing to the one that replaced it) is shown once.
-// Only the answer of the latest check is used.
+// Reads the update list of this panel's board (fwList) and fills the
+// "Build" list with the known builds it has for this board (never a file
+// for another board), this panel's own build picked first. A file listed
+// under two build names (a former build pointing to the one that replaced
+// it) is shown once. With "Get test versions" ticked the test list of the
+// board is read instead (the same shape); only that list may name a test
+// version. Only the answer of the latest check is used.
 var onlineCheck=0;
 function checkOnline(){
  if(!fwStatus){toast('Panel status not loaded yet');return}
  if(fwBusy)return;
- var check=++onlineCheck;
- onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;
+ var check=++onlineCheck,beta=gc('miniBetaUpdates');
+ onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
  fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
- fetchWithin(FW_BASE+'latest.json',FW_LIST_MS,function(r){
+ fetchWithin(FW_BASE+fwList(beta),FW_LIST_MS,function(r){
+  if(beta&&r.status===404)return null;   // no test list for this board
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
   if(check!==onlineCheck)return;
-  if(!m||!plainVersion(m.version)){
+  if(beta&&m===null){$('onlMsg').textContent='No test versions for this board on GitHub yet';return}
+  if(!m||!(plainVersion(m.version)||(beta&&testVersion(m.version)))){
    fieldNote('onlMsg','The list on GitHub is not valid');return}
   var own=fwStatus.variant,seen={};
   var names=Object.keys(m.files||{}).filter(function(v){
-   return BUILD_NAMES.hasOwnProperty(v)&&boardOf(v)===boardOf(own)&&
+   return boardOf(v)===boardOf(own)&&
     goodFile(m.files[v],m.version,v)})
    .sort(function(a,b){return (b===own)-(a===own)})
    .filter(function(v){var n=m.files[v].name;if(seen[n])return false;seen[n]=1;return true});
   if(!names.length){$('onlMsg').textContent='No update for this build on GitHub';return}
   onlineList=m;
   $('onlBuild').innerHTML=names.map(function(v){
-   return '<option value="'+esc(v)+'">'+esc(BUILD_NAMES[v]||v)+'</option>'}).join('');
+   return '<option value="'+esc(v)+'">'+esc(buildName(v))+'</option>'}).join('');
   $('onlBuild').value=names[0];
   $('onlBuildBox').hidden=false;
   showOnline();
@@ -1498,13 +1813,18 @@ function checkOnline(){
 function showOnline(){
  var m=onlineList,v=$('onlBuild').value,f=m&&m.files[v];
  if(!f)return;
- // A panel version that is not plain (a test build) counts as older.
- var own=v===fwStatus.variant;
- var order=plainVersion(fwStatus.version)?versionOrder(m.version,fwStatus.version):1;
+ // A panel version of another shape (a private build) counts as older.
+ var own=v===fwStatus.variant,test=testVersion(m.version);
+ var known=plainVersion(fwStatus.version)||testVersion(fwStatus.version);
+ var order=known?versionOrder(m.version,fwStatus.version):1;
  onlineFile=null;$('onlBtn').hidden=true;
+ // Link to the release text on GitHub, shown only for a newer release
+ // (a test version has no release text).
+ $('onlNotes').hidden=order<=0||test;
+ $('onlNotes').href='https://github.com/iSentinel/ukraine-status-panel-mini/releases/tag/v'+encodeURIComponent(m.version);
  if(order<0){$('onlMsg').textContent='The panel has a newer version than GitHub: '+m.version;return}
- onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256};
- $('onlMsg').textContent=(!own?'Another build, version ':order>0?'New version: ':'This version is installed: ')+m.version;
+ onlineFile={url:FW_BASE+m.version+'/'+f.name,name:f.name,size:f.size,sha256:f.sha256,version:m.version,variant:v};
+ $('onlMsg').textContent=(!own?'Another build, version ':order<=0?'This version is installed: ':test?'New test version: ':'New version: ')+m.version;
  $('onlBtn').textContent=!own?'Install this build':order>0?'Install':'Install again';
  $('onlBtn').hidden=false;
 }
@@ -1519,7 +1839,7 @@ function installOnline(){
  }).then(function(buf){
   if(buf.byteLength!==f.size||sha256Hex(buf)!==f.sha256)throw Error('Checksum does not match; nothing was installed');
   $('onlMsg').textContent='Checksum OK';
-  sendFirmware(new Blob([buf]),f.name,done);
+  sendFirmware(new Blob([buf]),f.name,done,{version:f.version,variant:f.variant});
  }).catch(function(e){
   done();
   fieldNote('onlMsg',/^Checksum/.test(e.message)?e.message:'Download failed');
@@ -1609,6 +1929,11 @@ var I18N=[
  ['Set the device location on the Place tab.','Вкажіть місце пристрою на вкладці «Місце».','Укажите место устройства на вкладке «Место».'],
  // Place, Screens and System tabs
  ['Timezone','Часовий пояс','Часовой пояс'],['Display language','Мова','Язык'],
+ ['Page theme','Тема сторінки','Тема страницы'],['As on this device','Як на пристрої','Как на устройстве'],
+ ['Light theme','Світла тема','Светлая тема'],['Dark theme','Темна тема','Тёмная тема'],
+ ['The look of this page in this browser. The panel screens do not change.',
+  'Вигляд цієї сторінки в цьому браузері. Екрани панелі не змінюються.',
+  'Вид этой страницы в этом браузере. Экраны панели не меняются.'],
  ['Language of the panel screens and of this page. The page switches right away; the panel after saving.',
   'Мова екранів панелі та цієї сторінки. Сторінка перемикається одразу, панель — після збереження.',
   'Язык экранов панели и этой страницы. Страница переключается сразу, панель — после сохранения.'],
@@ -1666,10 +1991,6 @@ var I18N=[
  ['or a local build. The device reboots when done.','або власну збірку. Після цього пристрій перезавантажиться.','или свою сборку. После этого устройство перезагрузится.'],
  ['Settings backup','Резервна копія налаштувань','Резервная копия настроек'],
  ['Export settings','Експортувати налаштування','Экспортировать настройки'],['Import & reboot','Імпортувати й перезавантажити','Импортировать и перезагрузить'],
- ['The export is the stored','Експорт — це збережений','Экспорт — это сохранённый'],
- [', including WiFi passwords; keep it private. Import applies supported settings and reboots. Retired settings are ignored and omitted on the next successful save.',
-  ', разом із паролями Wi-Fi; нікому його не передавайте. Імпорт застосовує відомі налаштування й перезавантажує пристрій. Застарілі налаштування пропускаються й зникають після наступного збереження.',
-  ', вместе с паролями Wi-Fi; никому его не передавайте. Импорт применяет известные настройки и перезагружает устройство. Устаревшие настройки пропускаются и исчезают после следующего сохранения.'],
  ['Password','Пароль','Пароль'],['Username',"Ім'я користувача",'Имя пользователя'],['Password again','Пароль ще раз','Пароль ещё раз'],
  ['Remove password','Прибрати пароль','Убрать пароль'],['set a password','задайте пароль','задайте пароль'],['type it again','повторіть його','повторите его'],
  ['Off by default, which leaves the page open to anyone on your network. A saved password locks it: the settings page, the API, and the firmware upload then sit behind HTTP digest auth, so the password itself is never sent over the wire. Type the new password twice; if the two fields differ, nothing is saved. Leave both blank to keep the stored password. "Remove password" opens the page again.',
@@ -1720,6 +2041,7 @@ var I18N=[
  ['No update for this build on GitHub','На GitHub немає оновлення для цієї збірки','На GitHub нет обновления для этой сборки'],
  ['Could not read GitHub','Не вдалося прочитати GitHub','Не удалось прочитать GitHub'],
  ['The list on GitHub is not valid','Список на GitHub некоректний','Список на GitHub некорректен'],
+ ['No test versions for this board on GitHub yet','На GitHub ще немає тестових версій для цієї плати','На GitHub пока нет тестовых версий для этой платы'],
  ['Upload timed out','Час завантаження вичерпано','Время загрузки истекло'],
  ['Download the firmware from GitHub and install it? The panel restarts.','Завантажити прошивку з GitHub і встановити? Панель перезапуститься.','Скачать прошивку с GitHub и установить? Панель перезапустится.'],
  ['Downloading from GitHub…','Завантажую з GitHub…','Скачиваю с GitHub…'],
@@ -1754,10 +2076,20 @@ var I18N=[
  ['Alert display','Показ тривоги','Показ тревоги'],['Rotation + color/icon','Ротація + колір/значок','Ротация + цвет/значок'],
  ['Priority screen','Пріоритетний екран','Приоритетный экран'],['Threat type','Тип загрози','Тип угрозы'],
  ['Weather city','Місто погоди','Город погоды'],['Forecast','Прогноз','Прогноз'],['Current only','Лише поточна','Только текущая'],
+ ['Alerts today','Тривог сьогодні','Тревог сегодня'],
  ['Stack now','Стек зараз','Стек сейчас'],['Power report','Графік світла','График света'],
  ['reported schedule (not live power state)','отримано графік (не стан світла наживо)','получен график (не текущее состояние света)'],
+ ['Everything works','Усе працює','Всё работает'],['The panel runs in safe mode','Панель працює в безпечному режимі','Панель работает в безопасном режиме'],
+ ['The panel is not joined to Wi-Fi','Панель не під’єднана до Wi-Fi','Панель не подключена к Wi-Fi'],['The clock is not set yet','Годинник ще не налаштовано','Часы ещё не настроены'],
+ ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
+ ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
+ ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
+ ['Air quality','Якість повітря','Качество воздуха'],['Fuel prices','Ціни на пальне','Цены на топливо'],
+ ['invalid fuel data','файл цін не прочитано','файл цен не прочитан'],['no data yet','даних ще немає','данных пока нет'],
+ ['good','добре','хороший'],['fair','нормальне','нормальный'],['moderate','середнє','средний'],
+ ['poor','погане','плохой'],['very poor','шкідливе','вредный'],['hazardous','небезпечне','опасный'],
  ['Alert transport','Зʼєднання тривог','Соединение тревог'],['Weather transport',"Зʼєднання погоди",'Соединение погоды'],
  ['Flash chip','Флеш-пам’ять','Флеш-память'],['Free sketch space','Вільно для прошивки','Свободно для прошивки'],
 
@@ -1790,11 +2122,16 @@ var I18N_RX=[
  [/^Failed: (.*)$/,'Помилка: $1','Ошибка: $1'],
  [/^New version: (.*)$/,'Нова версія: $1','Новая версия: $1'],
  [/^New version on GitHub: (.*)$/,'Нова версія на GitHub: $1','Новая версия на GitHub: $1'],
+ [/^New test version: (.*)$/,'Нова тестова версія: $1','Новая тестовая версия: $1'],
+ [/^New test version on GitHub: (.*)$/,'Нова тестова версія на GitHub: $1','Новая тестовая версия на GitHub: $1'],
  [/^Another build, version (.*)$/,'Інша збірка, версія $1','Другая сборка, версия $1'],
  [/^This version is installed: (.*)$/,'Ця версія вже встановлена: $1','Эта версия уже установлена: $1'],
  [/^The panel has a newer version than GitHub: (.*)$/,'На панелі новіша версія, ніж на GitHub: $1','На панели более новая версия, чем на GitHub: $1'],
  [/^(\d+) B$/,'$1 Б','$1 Б'],
  [/^(\d+) days$/,'$1 дні','$1 дня'],
+ [/^index (\d+)$/,'індекс $1','индекс $1'],
+ [/^collected (.+)$/,'зібрано $1','собрано $1'],[/^chains: (\d+)$/,'мереж: $1','сетей: $1'],
+ [/^PM2\.5 ([0-9.]+) µg\/m³$/,'PM2.5 $1 мкг/м³','PM2.5 $1 мкг/м³'],
  [/^(\d+) B \((\d+) B largest block\)$/,'$1 Б (найбільший блок $2 Б)','$1 Б (наибольший блок $2 Б)']
 ];
 
@@ -1877,5 +2214,6 @@ new MutationObserver(function(list){list.forEach(function(m){
  .observe(document.body,{childList:true,characterData:true,subtree:true,
   attributes:true,attributeFilter:['placeholder']});
 try{applyLang(localStorage.getItem('uspLang')||'en')}catch(e){applyLang('en')}
+sv('theme',pageTheme());
 </script>
 </body></html>

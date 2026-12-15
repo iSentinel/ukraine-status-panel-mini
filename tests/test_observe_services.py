@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from observe_services import SERVICES, snapshot, summarize
-from test_observe_power_rc7 import fixture
+from test_observe_power import fixture
 
 
 def sample():
