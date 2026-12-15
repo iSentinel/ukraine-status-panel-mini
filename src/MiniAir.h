@@ -67,11 +67,27 @@ inline const char* parseAir(JsonVariantConst root, Air& out) {
   return "";
 }
 
+// True when `text` is exactly an hour as the service writes it in UTC:
+// "2026-12-15T13:00" (digits, with "-", "T" and ":" in their places).
+inline bool airTimeText(const char* text) {
+  // The mark that stands at each place; 0 means a digit. Worked out here
+  // rather than kept as a text, which would take RAM on the ESP8266.
+  for (unsigned i = 0; i < kAirTimeSize - 1; ++i) {
+    const char mark = i == 4 || i == 7 ? '-' : i == 10 ? 'T' : i == 13 ? ':' : 0;
+    const char c = text[i];
+    const bool ok = mark ? c == mark : (c >= '0' && c <= '9');
+    if (!ok) return false;   // also stops at the end of a shorter text
+  }
+  return text[kAirTimeSize - 1] == 0;   // nothing after it, no time zone
+}
+
 // Copy the hour the answer is about ("2026-12-15T13:00", the "time" of
-// "current") into `out`, so the web page can show which hour the service
-// answered for. An empty text when the answer has no such time.
-inline void readAirTime(JsonVariantConst root, char* out, unsigned capacity) {
+// "current") into `out` (kAirTimeSize bytes), so the web page can show
+// which hour the service answered for. Any other text, or none, gives an
+// empty text: the status page never shows a cut or unexpected time.
+inline void readAirTime(JsonVariantConst root, char (&out)[kAirTimeSize]) {
   const char* hour = root["current"]["time"] | "";
-  USP_SNPRINTF(out, capacity, "%s", hour);   // cut to fit `out`
+  if (!airTimeText(hour)) hour = "";
+  USP_SNPRINTF(out, sizeof(out), "%s", hour);
 }
 }  // namespace uspmini

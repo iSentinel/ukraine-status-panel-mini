@@ -87,18 +87,26 @@ static void testUrl() {
   check("a buffer too small is reported", !airUrl(50.45f, 30.52f, small, sizeof small));
 }
 
-static void testTime() {
+// The hour readAirTime() keeps for one answer body.
+static bool hourIs(const char* body, const char* expected) {
   JsonDocument doc;
   char hour[kAirTimeSize];
-  deserializeJson(doc, "{\"current\":{\"time\":\"2026-12-15T13:00\",\"european_aqi\":0}}");
-  readAirTime(doc.as<JsonVariantConst>(), hour, sizeof hour);
-  check("the hour of the answer is kept", !std::strcmp(hour, "2026-12-15T13:00"));
-  deserializeJson(doc, "{\"current\":{\"time\":\"2026-12-15T13:00:00+02:00\"}}");
-  readAirTime(doc.as<JsonVariantConst>(), hour, sizeof hour);
-  check("a longer time is cut to fit", !std::strcmp(hour, "2026-12-15T13:00"));
-  deserializeJson(doc, "{\"current\":{\"time\":5}}");
-  readAirTime(doc.as<JsonVariantConst>(), hour, sizeof hour);
-  check("no time text: empty", hour[0] == 0);
+  deserializeJson(doc, body);
+  readAirTime(doc.as<JsonVariantConst>(), hour);
+  return !std::strcmp(hour, expected);
+}
+
+static void testTime() {
+  check("the hour of the answer is kept",
+        hourIs("{\"current\":{\"time\":\"2026-12-15T13:00\"}}", "2026-12-15T13:00"));
+  check("a time with a time zone is not shown",
+        hourIs("{\"current\":{\"time\":\"2026-12-15T13:00+02:00\"}}", ""));
+  check("a shorter or odd text is not shown",
+        hourIs("{\"current\":{\"time\":\"2026-12-15\"}}", "") &&
+        hourIs("{\"current\":{\"time\":\"2026-12-15 13:00\"}}", "") &&
+        hourIs("{\"current\":{\"time\":\"\xd0\x9f" "026-12-15T13:00\"}}", ""));
+  check("no time text: empty",
+        hourIs("{\"current\":{\"time\":5}}", "") && hourIs("{}", ""));
 }
 
 int main() {

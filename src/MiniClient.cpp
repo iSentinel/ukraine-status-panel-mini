@@ -1258,7 +1258,7 @@ USP_STEP void MiniClient::serviceAir() {
     airError_="air URL";
   } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
     const JsonVariantConst root=doc.as<JsonVariantConst>();
-    readAirTime(root,airTime_,sizeof(airTime_));   // kept for the web page
+    readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
     if(!airError_[0]) {
       airKnown_=true;
