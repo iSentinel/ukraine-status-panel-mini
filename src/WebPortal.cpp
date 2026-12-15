@@ -511,6 +511,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertLateMaxMs\":"), c.alertLateMaxMs());
   // How late the next alert check is right now (a check still waiting).
   member(out, PSTR(",\"miniAlertLateNowMs\":"), c.alertLateNowMs());
+  // Alert checks started since boot: grows while alerts are checked.
+  member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
 }
 
 // Weather place, freshness and the last weather request.
