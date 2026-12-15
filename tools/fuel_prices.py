@@ -46,6 +46,7 @@ from loguru import logger
 # Name the script gives to the sites. It says what it is and nothing more.
 USER_AGENT = "fuel-price-collector/1.0"
 TIMEOUT_SEC = 20
+SUMMARY_CHARS = 200   # visible text of a page shown in the log
 FORMAT_VERSION = 1
 # The fuels the panel shows, as they are named in the file.
 FUELS = ("a95", "dp", "lpg")
@@ -63,6 +64,21 @@ def page_text(html):
     """The visible text of a page: tags removed, spaces joined."""
     text = unescape(re.sub(r"<[^>]+>", " ", html))
     return re.sub(r"\s+", " ", text).strip()
+
+
+def page_summary(body):
+    """A short description of a page for the log.
+
+    Says how long the page is, its title and its first visible words, so
+    the log shows what a site answered when no price was found in it (for
+    example a page that asks the visitor to prove they are not a program).
+    """
+    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
+    visible = re.sub(r"<(script|style)\b.*?</\1>", " ", body,
+                     flags=re.IGNORECASE | re.DOTALL)
+    return "{} characters, title {!r}, starts with {!r}".format(
+        len(body), page_text(title.group(1)) if title else "",
+        page_text(visible)[:SUMMARY_CHARS])
 
 
 def to_price(value):
@@ -251,7 +267,7 @@ def read_chain(name, pages):
         logger.warning("{}: not read: {}", name, error)
         return None
     if not prices:
-        logger.warning("{}: no prices found on the page", name)
+        logger.warning("{}: no prices found on the page ({})", name, page_summary(body))
         return None
     logger.info("{}: {}", name, prices)
     missing = [fuel for fuel in FUELS if fuel not in prices]
