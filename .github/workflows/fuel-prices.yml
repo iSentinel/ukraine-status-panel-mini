@@ -46,11 +46,13 @@ jobs:
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
           git -C code checkout --quiet "$GITHUB_SHA"
 
-      # tools/publish_fuel_prices.py downloads the file published last time
-      # (a chain that cannot be read now keeps its prices from it for a
-      # day), runs the collector and publishes the new file as the only
-      # commit of the branch "fuel-data". The same program runs on a timer
-      # on a computer at home, for a chain that does not answer GitHub.
+      # tools/publish_fuel_prices.py runs the collector, merges the new
+      # prices with the file published now (a chain that cannot be read
+      # now keeps its prices for a day) and publishes the result as the
+      # only commit of the branch "fuel-data". The same program runs on a
+      # timer on a computer at home, for a chain that does not answer
+      # GitHub; the push only replaces the commit it merged with, so the
+      # two never overwrite each other's newer prices.
       - name: Collect and publish the prices
         env:
           GITHUB_TOKEN: ${{ github.token }}

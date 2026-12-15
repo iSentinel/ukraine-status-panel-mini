@@ -4,16 +4,20 @@
 The panels read one small file, fuel.json, from the branch "fuel-data" of
 the repository (docs/FUEL_PRICES.md). This program does the whole round:
 
-  1. downloads the file published last time (none on the very first run);
-  2. runs tools/fuel_prices.py, which reads the sites of the chains; a
-     chain that cannot be read now keeps its prices from the old file for
-     a day;
+  1. runs tools/fuel_prices.py, which reads the sites of the chains;
+  2. fetches the commit published now and adds from its file what that
+     file knows better: a chain that cannot be read now keeps its prices
+     for a day, and a newer record is never replaced by an older one;
   3. publishes the new file as the only commit of the branch "fuel-data"
      (each run replaces that commit, so the repository does not grow).
 
 It is used in two places: by GitHub every four hours
 (.github/workflows/fuel-prices.yml) and, where a chain does not answer
-GitHub's servers, by a computer at home on a timer.
+GitHub's servers, by a computer at home on a timer. The two may run at
+the same moment, so the push names the commit it replaces. When the
+branch has changed in the meantime the push is refused; the program then
+fetches the newer commit, merges again and tries once more (three tries
+in all, the sites are not read again).
 
 Examples:
     python3 tools/publish_fuel_prices.py --repo owner/name
@@ -32,84 +36,146 @@ Needs: Python 3.8+, git 2.29+, loguru (pip install loguru).
 """
 import argparse
 import os
+import random
 import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.error
-import urllib.request
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from loguru import logger
 
-from fuel_prices import TIMEOUT_SEC, USER_AGENT
+from fuel_prices import (CHAINS, KEEP_HOURS, file_text, load_previous,
+                         merge_chains, write_file)
 
 BRANCH = "fuel-data"
+REF = f"refs/heads/{BRANCH}"
 FILE_NAME = "fuel.json"
 COLLECTOR = Path(__file__).with_name("fuel_prices.py")
 # Name and address written into the commit of the branch.
 AUTHOR = ("fuel-price-collector", "fuel-price-collector@users.noreply.github.com")
-
-
-def previous_url(repo):
-    """The public address of the file published last time."""
-    return f"https://raw.githubusercontent.com/{repo}/{BRANCH}/{FILE_NAME}"
+MAX_TRIES = 3            # pushes tried when the branch keeps changing
+RETRY_PAUSE_SEC = (1, 5)  # wait a random time in this range before the next try
+GIT_TIMEOUT_SEC = 120    # a git command that takes longer is stopped
+NO_SUCH_BRANCH = 2       # exit code of "git ls-remote --exit-code"
 
 
 def remote_url(repo, token):
-    """Where to push: with the job's token on GitHub, plain at home."""
+    """Where to fetch from and push to: with the job's token on GitHub,
+    plain at home."""
     login = f"x-access-token:{token}@" if token else ""
     return f"https://{login}github.com/{repo}.git"
 
 
 class GitError(Exception):
-    """A git command failed. The text never holds the address pushed to,
-    because on GitHub that address carries the job's token."""
+    """A git command failed. The text never holds the address of the
+    repository, because on GitHub that address carries the job's token."""
 
 
-def download_previous(repo, target):
-    """Save the file published last time to `target`; False when there is none."""
-    request = urllib.request.Request(previous_url(repo),
-                                     headers={"User-Agent": USER_AGENT})
+def run_git(folder, *words):
+    """Run one git command in `folder`; returns the finished process.
+
+    Raises GitError when the command takes longer than GIT_TIMEOUT_SEC.
+    """
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as answer:
-            target.write_bytes(answer.read())
-    except (urllib.error.URLError, OSError) as error:
-        logger.info("no previous file ({}): every chain is read anew", error)
-        return False
-    return True
-
-
-def collect(work, previous):
-    """Run the collector; returns the new file, or None when it failed."""
-    data = work / "data"
-    data.mkdir()
-    command = [sys.executable, str(COLLECTOR), "--out", str(data / FILE_NAME)]
-    if previous:
-        command += ["--previous", str(previous)]
-    if subprocess.run(command, check=False).returncode != 0:
-        return None
-    return data / FILE_NAME
+        return subprocess.run(["git", "-C", str(folder), *words], check=False,
+                              stdout=subprocess.PIPE, text=True,
+                              timeout=GIT_TIMEOUT_SEC)
+    except subprocess.TimeoutExpired:
+        # "from None": the original error names the whole command line.
+        raise GitError(f"git {words[0]} took too long") from None
 
 
 def git(folder, *words):
-    """Run one git command in `folder`; raises GitError when it fails."""
-    if subprocess.run(["git", "-C", str(folder), *words], check=False).returncode != 0:
+    """Run one git command in `folder` and return what it printed.
+
+    Raises GitError when the command fails.
+    """
+    done = run_git(folder, *words)
+    if done.returncode != 0:
         raise GitError(f"git {words[0]} failed")
+    return done.stdout.strip()
 
 
-def commit(folder, stamp):
-    """Make `folder` a repository with one commit that holds the file.
+def collect(work):
+    """Run the collector; returns the chains read now, or None when it failed."""
+    file = work / "fresh.json"
+    command = [sys.executable, str(COLLECTOR), "--out", str(file)]
+    if subprocess.run(command, check=False).returncode != 0:
+        return None
+    return load_previous(file)
+
+
+def fetch_published(folder, remote):
+    """Fetch the commit published now into the repository `folder`.
+
+    Returns the id of that commit and the chains of its file. The id is
+    "" when the branch does not exist yet; the chains are {} when there
+    is no usable file. Raises GitError when the remote cannot be reached.
+    """
+    listing = run_git(folder, "ls-remote", "--exit-code", remote, REF)
+    if listing.returncode == NO_SUCH_BRANCH:
+        logger.info("the branch {} does not exist yet", BRANCH)
+        return "", {}
+    if listing.returncode != 0:
+        raise GitError("git ls-remote failed")
+    git(folder, "fetch", "--quiet", "--depth=1", remote, REF)
+    commit_id = git(folder, "rev-parse", "FETCH_HEAD")
+    shown = run_git(folder, "show", f"FETCH_HEAD:{FILE_NAME}")
+    if shown.returncode != 0:
+        logger.warning("the published commit has no {}", FILE_NAME)
+        return commit_id, {}
+    copy = folder / "published.json"
+    copy.write_text(shown.stdout, encoding="utf-8")
+    return commit_id, load_previous(copy)
+
+
+def start_repository(folder):
+    """Make `folder` an empty repository on the branch "fuel-data".
 
     The repository of the project uses SHA-256 commit ids, so the new
     one must too.
     """
-    name, email = AUTHOR
+    folder.mkdir()
     git(folder, "init", "--quiet", "--object-format=sha256", f"--initial-branch={BRANCH}")
+
+
+def commit(folder, stamp):
+    """Make the one commit of the repository `folder`: it holds the file."""
+    name, email = AUTHOR
     git(folder, "add", FILE_NAME)
     git(folder, "-c", f"user.name={name}", "-c", f"user.email={email}",
         "commit", "--quiet", "-m", f"Fuel prices of {stamp}")
+
+
+def prepare(folder, remote, fresh):
+    """Make in the new folder `folder` the commit to publish.
+
+    The chains read now (`fresh`) are merged with the file published at
+    this moment. Returns the id of the published commit, which the push
+    must replace ("" when the branch does not exist yet).
+    """
+    start_repository(folder)
+    expected, published = fetch_published(folder, remote)
+    now = int(time.time())
+    chains = merge_chains(list(CHAINS), fresh, published, now, KEEP_HOURS * 3600)
+    write_file(folder / FILE_NAME, file_text(chains, now))
+    commit(folder, utc_stamp())
+    return expected
+
+
+def push(folder, remote, expected):
+    """Publish the commit of `folder`, but only in place of `expected`.
+
+    Git refuses the push when the branch no longer points at the commit
+    `expected` (for "": when the branch exists by now), so the work of
+    another run is never overwritten unseen. Returns False when the push
+    was refused or failed.
+    """
+    lease = f"--force-with-lease={REF}:{expected}"
+    return run_git(folder, "push", "--quiet", lease, remote, f"{BRANCH}:{REF}").returncode == 0
 
 
 def utc_stamp():
@@ -140,7 +206,7 @@ def parse_args(argv=None):
                              "https://github.com/<owner>/<name>.git (for "
                              "example an SSH address)")
     parser.add_argument("--dry-run", action="store_true",
-                        help="collect and make the commit, but do not push")
+                        help="collect, merge and make the commit, but do not push")
     args = parser.parse_args(argv)
     if not args.repo or args.repo.count("/") != 1:
         parser.error("--repo owner/name is needed")
@@ -149,21 +215,31 @@ def parse_args(argv=None):
 
 def publish(args, work):
     """One round in the folder `work`; returns the exit code."""
-    previous = work / "previous.json"
-    found = download_previous(args.repo, previous)
-    file = collect(work, previous if found else None)
-    if file is None:
+    fresh = collect(work)
+    if not fresh:
         logger.error("nothing published: the old file stays")
         return 1
-    commit(file.parent, utc_stamp())
-    add_to_summary(file)
-    if args.dry_run:
-        logger.info("dry run: not pushed. The file: {}", file.read_text().strip())
-        return 0
     remote = args.remote or remote_url(args.repo, os.environ.get("GITHUB_TOKEN"))
-    git(file.parent, "push", "--quiet", "--force", remote, BRANCH)
-    logger.success("published to the branch {} of {}", BRANCH, args.repo)
-    return 0
+    refused = None   # the commit the last refused push wanted to replace
+    for attempt in range(1, MAX_TRIES + 1):
+        folder = work / f"try{attempt}"
+        expected = prepare(folder, remote, fresh)
+        file = folder / FILE_NAME
+        if args.dry_run:
+            logger.info("dry run: not pushed. The file: {}", file.read_text().strip())
+            return 0
+        if expected == refused:
+            # The branch did not change, so the push failed for another reason.
+            raise GitError("git push failed")
+        if push(folder, remote, expected):
+            add_to_summary(file)
+            logger.success("published to the branch {} of {}", BRANCH, args.repo)
+            return 0
+        logger.warning("the push was not accepted (try {} of {})", attempt, MAX_TRIES)
+        refused = expected
+        time.sleep(random.uniform(*RETRY_PAUSE_SEC))
+    logger.error("the branch changed during every try: nothing published")
+    return 1
 
 
 def main(argv=None):

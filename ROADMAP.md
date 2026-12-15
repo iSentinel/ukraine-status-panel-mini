@@ -52,11 +52,24 @@ its board, memory layout and integrity before it is installed.
    coloured by the time it was really read, not by the time of the file.
    CI: every build must leave 8 KB of its flash slot free and warns below
    32 KB (NM-TV-154 full build has 19,808 B free in 0.6.0).
+   Fuel publisher: the job on GitHub and the timer at home may publish at
+   the same moment; each now merges with the file published at that
+   moment and pushes only in place of that commit (`--force-with-lease`),
+   so neither replaces newer prices with older ones.
 
 Planned after 0.6.1, from the same review: a separate update channel for
 boards not tested on hardware; signed records that tie each release file
 to its source and build tools; measured request times and alert check
 gaps with every optional screen on and a slow network.
+
+Ideas from the second review (15.12.2026), not started, each needs room
+on NM-TV-154 first: a size report per build (which parts of the program
+grew); outage statistics for the day from the existing power history;
+cost of running a generator from the fuel price; a diagnostics screen;
+a local `/api/widgets` for values from a home server. A second fuel
+source with daily average prices (AZS24 open data, CC BY 4.0) would be
+a separate file beside `fuel.json`, never mixed into it, because an
+average over stations is not the price of a chain.
 
 ## Rules that stay
 

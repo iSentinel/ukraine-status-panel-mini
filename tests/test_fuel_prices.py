@@ -105,10 +105,10 @@ class ReaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fp.parse_marshal("<html>not JSON</html>")
 
-
     def test_page_summary(self):
         page = ("<html><head><title> Just a\nmoment... </title><style>b{}</style>"
-                "<script>var a = 1;</script></head><body><p>Checking your browser</p></body></html>")
+                "<script>var a = 1;</script></head>"
+                "<body><p>Checking your browser</p></body></html>")
         summary = fp.page_summary(page)
         self.assertIn(f"{len(page)} characters", summary)
         self.assertIn("title 'Just a moment...'", summary)
@@ -174,6 +174,34 @@ class CollectTests(unittest.TestCase):
         # Just less than keep_sec old: kept, at keep_sec: forgotten.
         self.assertIsNotNone(fp.valid_cached_chain({"t": 1, "a95": 8000}, 3600, 3600))
         self.assertIsNone(fp.valid_cached_chain({"t": 0, "a95": 8000}, 3600, 3600))
+
+
+class MergeTests(unittest.TestCase):
+    def test_newer_record_is_never_replaced(self):
+        mine = {"wog": {"t": 900, "a95": 8000}}
+        other = {"wog": {"t": 800, "a95": 7000}, "okko": {"t": 850, "a95": 8100}}
+        merged = fp.merge_chains(["wog", "okko"], mine, other, 1000, 3600)
+        self.assertEqual(merged, {"wog": {"t": 900, "a95": 8000},
+                                  "okko": {"t": 850, "a95": 8100}})
+
+    def test_newer_record_of_the_other_file_wins(self):
+        mine = {"wog": {"t": 800, "a95": 7000}}
+        other = {"wog": {"t": 900, "a95": 8000}}
+        merged = fp.merge_chains(["wog"], mine, other, 1000, 3600)
+        self.assertEqual(merged["wog"], {"t": 900, "a95": 8000})
+        self.assertEqual(mine["wog"]["t"], 800)   # the input is not changed
+
+    def test_unknown_chain_of_the_other_file_is_left_out(self):
+        merged = fp.merge_chains(["wog"], {}, {"socar": {"t": 900, "a95": 8000}}, 1000, 3600)
+        self.assertEqual(merged, {})
+
+    def test_file_time_is_never_older_than_a_chain(self):
+        # A chain from a computer whose clock runs ahead is not dropped by
+        # the panel, because the file is at least as new as that chain.
+        text = fp.file_text({"wog": {"t": 1005, "a95": 8000}}, 1000)
+        self.assertEqual(json.loads(text)["t"], 1005)
+        self.assertEqual(json.loads(fp.file_text({}, 1000))["t"], 1000)
+        self.assertTrue(text.endswith("\n"))
 
 
 class FakeAnswer:
