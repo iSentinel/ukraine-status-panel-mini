@@ -155,6 +155,63 @@ class RoundTests(unittest.TestCase):
         self.assertFalse(report["alert_timing_complete"])
         self.assertFalse(report["passed"])
 
+    def qualify_rows(self, rounds=601, step=3, checks_step=1):
+        """A run of `rounds` rounds, `step` s apart, with full evidence."""
+        rows = []
+        for n in range(rounds):
+            one = row(n, 100 + step * n)
+            one["t"] = 1000 + step * n
+            one["status"].update(miniAlertLateMaxMs=0, miniAlertLateNowMs=0,
+                                 miniAlertChecks=10 + checks_step * n)
+            rows.append(one)
+        return rows
+
+    def test_full_qualification_passes(self):
+        report = panel_stress.summarize(self.qualify_rows(), qualify=True)
+        self.assertTrue(report["qualification"]["passed"])
+        self.assertTrue(report["passed"])
+
+    def test_short_run_is_no_qualification(self):
+        report = panel_stress.summarize(self.qualify_rows(rounds=2), qualify=True)
+        self.assertFalse(report["qualification"]["checks"]["long_enough"])
+        self.assertFalse(report["passed"])
+        # The same run still passes as a plain strict stress test.
+        self.assertTrue(panel_stress.summarize(
+            self.qualify_rows(rounds=2), strict=True)["passed"])
+
+    def test_missing_status_round_is_no_qualification(self):
+        rows = self.qualify_rows()
+        rows[300]["status"] = None
+        report = panel_stress.summarize(rows, qualify=True)
+        self.assertFalse(report["qualification"]["checks"]["status_every_round"])
+        self.assertFalse(report["passed"])
+
+    def test_long_gap_is_no_qualification(self):
+        rows = self.qualify_rows()
+        for one in rows[300:]:
+            one["t"] += 31
+        report = panel_stress.summarize(rows, qualify=True)
+        self.assertEqual(report["qualification"]["largest_gap_seconds"], 34)
+        self.assertFalse(report["passed"])
+
+    def test_no_alert_check_is_no_qualification(self):
+        report = panel_stress.summarize(self.qualify_rows(checks_step=0), qualify=True)
+        self.assertFalse(report["qualification"]["checks"]["alert_checks_ran"])
+        self.assertFalse(report["passed"])
+
+    def test_burst_keeps_the_largest_delay(self):
+        merged = panel_stress.merged_evidence([
+            {"miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 100, "miniAlertChecks": 5},
+            {"miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 9000, "miniAlertChecks": 5}])
+        self.assertEqual(merged["miniAlertLateNowMs"], 9000)
+        self.assertEqual(merged["miniAlertChecks"], 5)
+
+    def test_burst_keeps_broken_evidence_visible(self):
+        merged = panel_stress.merged_evidence([
+            {"miniAlertLateNowMs": 100}, {"miniAlertLateNowMs": True}])
+        self.assertIs(merged["miniAlertLateNowMs"], True)
+        self.assertIsNone(merged["miniAlertLateMaxMs"])
+
     def test_health_keeps_no_names(self):
         kept = panel_stress.health({
             "uptime": 5, "heap": 1, "ssid": "Home", "ip": "192.0.2.1",

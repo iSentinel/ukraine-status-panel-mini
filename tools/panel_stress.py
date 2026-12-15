@@ -28,7 +28,11 @@ end, and no alert check started (or was still waiting) more than
 ALERT_LATE_LIMIT_MS later than planned (miniAlertLateMaxMs and
 miniAlertLateNowMs, from 0.6.1 on). A log without these numbers shows
 "alert_checks_on_time": null and is not failed by them; with
---strict-timing it is failed, so a missing measurement is never a pass. Failed and slow requests to
+--strict-timing it is failed, so a missing measurement is never a pass.
+--qualify (a full timing qualification, docs/LOAD_TIMING.md) adds: at
+least QUALIFY_SECONDS of run, a status answer in every round, no more than
+QUALIFY_GAP_SECONDS between rounds, and the alert check count
+(miniAlertChecks) must grow, so that alert checks really ran. Failed and slow requests to
 the panel are counted and shown, but do not fail the run by themselves:
 while the panel downloads data it answers late.
 
@@ -85,6 +89,15 @@ TIMINGS = ("miniAlertLateMaxMs", "miniAlertLateNowMs",
 # kHttpMs in src/MiniClient.cpp), then 2 s pass before the next one
 # (kNetworkGapMs); 4 s more are left for the name lookup and the web page.
 ALERT_LATE_LIMIT_MS = 22000
+# Alert checks started since boot (firmware 0.6.1 and later): it must grow
+# during a qualification run, or no alert check was seen at all.
+ALERT_CHECKS = "miniAlertChecks"
+# Numbers that serve as evidence of the alert check times.
+EVIDENCE = TIMINGS + (ALERT_CHECKS,)
+# A qualification run (--qualify): at least 30 minutes, a status answer in
+# every round and no more than 30 s between two rounds.
+QUALIFY_SECONDS = 1800
+QUALIFY_GAP_SECONDS = 30
 
 
 def timed(action):
@@ -125,20 +138,36 @@ def screen_request(number):
 def status_burst(client, host, burst):
     """Ask the status `burst` times at once.
 
-    Returns (how many failed, milliseconds of the slowest, one answer or
-    None when all failed).
+    Returns (how many failed, milliseconds of the slowest, the answers
+    that came back; an empty list when all failed).
     """
     with ThreadPoolExecutor(max_workers=burst) as pool:
         results = list(pool.map(
             lambda _: timed(lambda: read_status(client, host)), range(burst)))
     answers = [result for ok, _, result in results if ok]
     failed = burst - len(answers)
-    return failed, max(ms for _, ms, _ in results), answers[0] if answers else None
+    return failed, max(ms for _, ms, _ in results), answers
+
+
+def merged_evidence(answers):
+    """The evidence numbers (EVIDENCE) of all answers of one burst.
+
+    Each number is the largest of the answers, so a larger delay seen by a
+    later answer is not lost. When any answer lacks a number or has a broken
+    one, that value is kept instead, so the gap in the evidence stays
+    visible (timing_value).
+    """
+    merged = {}
+    for name in EVIDENCE:
+        values = [answer.get(name) for answer in answers]
+        broken = [value for value in values if not timing_value(value)]
+        merged[name] = broken[0] if broken else max(values)
+    return merged
 
 
 def health(status):
     """The part of a status answer kept in the log."""
-    row = {name: status.get(name) for name in NUMBERS + TIMINGS}
+    row = {name: status.get(name) for name in NUMBERS + EVIDENCE}
     row["safe"] = status.get("miniSafeMode") is True
     row["alert_ok"] = not status.get("miniAlertError")
     row["weather_ok"] = not status.get("miniWeatherError")
@@ -164,9 +193,12 @@ def one_round(client, host, number, burst):
         if not ok:
             row["failed"].append(name)
             row["why"][name] = result
-    failed, row["ms"]["status"], status = status_burst(client, host, burst)
+    failed, row["ms"]["status"], answers = status_burst(client, host, burst)
     row["failed"] += ["status"] * failed
-    row["status"] = health(status) if status else None
+    row["status"] = None
+    if answers:
+        row["status"] = health(answers[0])
+        row["status"].update(merged_evidence(answers))
     return row
 
 
@@ -289,12 +321,50 @@ def failure_reasons(rows):
     return counts
 
 
-def summarize(rows, strict=False):
+def largest_gap(rows):
+    """The longest time between two rounds, in seconds (0 for one round)."""
+    times = [row["t"] for row in rows]
+    return max((b - a for a, b in zip(times, times[1:])), default=0)
+
+
+def alert_checks_grew(samples):
+    """True when the alert check count is valid in the first and the last
+    sample and grew between them: alert checks really ran in the run."""
+    if not samples:
+        return False
+    first, last = samples[0].get(ALERT_CHECKS), samples[-1].get(ALERT_CHECKS)
+    return timing_value(first) and timing_value(last) and last > first
+
+
+def qualification(rows, report):
+    """The checks of a full timing qualification run (--qualify).
+
+    A run that passes the stress test can still be too short, miss status
+    answers or never see an alert check; this tells such a run apart from
+    a completed qualification.
+    """
+    samples = [row["status"] for row in rows if row["status"]]
+    checks = {
+        "long_enough": report["seconds"] >= QUALIFY_SECONDS,
+        "status_every_round": report["rounds_without_status"] == 0,
+        "no_long_gaps": largest_gap(rows) <= QUALIFY_GAP_SECONDS,
+        "alert_checks_ran": alert_checks_grew(samples),
+        "timing_complete": report["alert_timing_complete"],
+        "alert_checks_on_time": report["alert_checks_on_time"] is True,
+    }
+    return {"checks": checks, "largest_gap_seconds": largest_gap(rows),
+            "passed": all(checks.values())}
+
+
+def summarize(rows, strict=False, qualify=False):
     """The summary of a run and its verdict ("passed": true or false).
 
     With `strict` (--strict-timing) the run passes only when every status
     sample reports the alert check times and they stay within the limit.
+    With `qualify` (--qualify, which includes `strict`) it must also be a
+    complete qualification run (see qualification()).
     """
+    strict = strict or qualify
     samples = [row["status"] for row in rows if row["status"]]
     uptimes = [s["uptime"] for s in samples if isinstance(s.get("uptime"), int)]
     restarts = sum(later < earlier for earlier, later in zip(uptimes, uptimes[1:]))
@@ -320,6 +390,10 @@ def summarize(rows, strict=False):
     report["passed"] = bool(
         last and not restarts and not report["safe_mode_seen"]
         and last["alert_ok"] and report["alert_checks_on_time"] is not False)
+    if qualify:
+        report["qualification"] = qualification(rows, report)
+        report["passed"] = report["passed"] and \
+            report["qualification"]["passed"]
     return report
 
 
@@ -342,6 +416,10 @@ def parse_args(argv=None):
     parser.add_argument("--strict-timing", action="store_true",
                         help="fail the run when the panel does not report "
                         "the alert check times (firmware 0.6.1 and later)")
+    parser.add_argument("--qualify", action="store_true",
+                        help="a full timing qualification: --strict-timing, "
+                        "at least 30 minutes, a status answer every round, "
+                        "no gap over 30 s and alert checks seen")
     args = parser.parse_args(argv)
     if bool(args.host) == bool(args.review) or bool(args.host) != bool(args.output):
         parser.error("use --host with --output, or --review alone")
@@ -357,7 +435,7 @@ def main(argv=None):
     try:
         rows = (run(args.host, args.output, args.minutes, args.pause, args.burst)
                 if args.host else read_log(args.review))
-        report = summarize(rows, args.strict_timing)
+        report = summarize(rows, args.strict_timing, args.qualify)
     except (OSError, ImportError, ValueError, TypeError, KeyError) as exc:
         logger.error("FAIL: {}", exc)
         return 1

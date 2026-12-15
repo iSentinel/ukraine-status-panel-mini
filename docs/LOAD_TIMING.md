@@ -11,6 +11,7 @@ What the panel reports in `/api/status` (from 0.6.1 on):
 |---|---|
 | `miniAlertLateMaxMs` | the most an alert check started later than planned since the panel started, in ms |
 | `miniAlertLateNowMs` | how late the next alert check is right now, in ms (0 while it is not due yet): shows a check that is still waiting |
+| `miniAlertChecks` | how many alert checks started since the panel started: it grows while alerts are checked |
 | `miniAlertElapsedMs`, `miniWeatherElapsedMs`, `miniPowerElapsedMs`, `miniCryptoMs`, `miniCurrencyMs` | how long the last request to that source took, in ms |
 | `...HandshakeMs` | how much of it was the connection and the TLS handshake |
 
@@ -33,11 +34,12 @@ connected; restart the panel before each run so the value starts at 0.
    weather, power schedule, voltage, bank rates, crypto rates, SvitloBot,
    fuel prices, air quality. Save, then restart the panel (System →
    Reboot).
-2. Normal network first, 30 minutes:
+2. Normal network first, 31 minutes (a qualification needs 30 full
+   minutes between the first and the last round):
 
    ```
    python3 tools/panel_stress.py --host PANEL_IP --output normal.jsonl \
-       --minutes 30 --pause 2 --burst 3 --strict-timing
+       --minutes 31 --pause 2 --burst 3 --qualify
    ```
 
 3. Slow network. On the hotspot computer find the Wi-Fi interface that the
@@ -63,7 +65,7 @@ connected; restart the panel before each run so the value starts at 0.
    ```
 
 6. For each log keep the summary:
-   `python3 tools/panel_stress.py --review slow.jsonl --strict-timing`. Write down the
+   `python3 tools/panel_stress.py --review slow.jsonl --qualify`. Write down the
    board, the build, the firmware version and the network settings next
    to it.
 
@@ -78,9 +80,18 @@ connected; restart the panel before each run so the value starts at 0.
   does not pass. It is null when a sample lacks one of these numbers or
   has a broken one (not a whole number from 0 to 4294967295), for example
   with firmware before 0.6.1: that is no evidence, not a pass. With
-  `--strict-timing`, which these steps use, a missing number in any sample
+  `--strict-timing` (part of `--qualify`), a missing number in any sample
   fails the run.
 * `restarts` and `safe_mode_seen` must stay 0 and false.
+* With `--qualify`, which these steps use, `qualification` lists the checks
+  of a complete run: at least 30 minutes, a status answer in every round,
+  no more than 30 s between rounds, `miniAlertChecks` grew (alert checks
+  really ran), all timing numbers valid and on time. Only a run with
+  `"passed": true` there counts as a timing qualification; a shorter or
+  broken run is at most a test of the tool.
+* Each round asks the status several times at once (`--burst`); the log
+  keeps the largest timing numbers of these answers, or the broken value
+  when an answer lacks one.
 
 A run on a real panel is the only evidence for this check. Host tests show
 only that the tool counts correctly.
