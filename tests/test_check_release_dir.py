@@ -21,7 +21,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check_release_dir import release_files, release_lists  # noqa: E402
+from check_release_dir import (  # noqa: E402
+    board_builds,
+    release_files,
+    release_lists,
+)
 
 # A made-up release with the boards added in 0.6.0 (C2, NM-TV-154, Pro).
 NEW_VERSION = "0.6.0"
@@ -42,30 +46,41 @@ def make_copy(work):
     return folder
 
 
-def make_new_release(work):
-    """Write a complete made-up 0.6.0 release into `work`; return its folder.
+def make_new_release(work, version=NEW_VERSION, lists=None):
+    """Write a complete made-up release into `work`; return its folder.
 
     The files hold only their own name: this check looks at names, sizes
     and SHA-256 values, not at what is inside (tools/verify_release_images.py
     does that).
+
+    Args:
+        work: the folder that stands for firmware/.
+        version: the made-up version, 0.6.0 unless given.
+        lists: names of the update lists to write for this version
+            (default: every list of a release).
     """
-    folder = work / NEW_VERSION
+    folder = work / version
     folder.mkdir()
     sums = ""
-    for name in sorted(release_files(NEW_VERSION)):
+    for name in sorted(release_files(version)):
         (folder / name).write_text(name)
         sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n"
     (folder / "SHA256SUMS").write_text(sums)
     (folder / "RELEASE.md").write_text("test release\n")
     for list_name, builds in release_lists().items():
-        files = {}
-        for build, suffix in builds.items():
-            name = f"usp-mini-{NEW_VERSION}{suffix}.bin"
-            files[build] = {"name": name, "size": len(name),
-                            "sha256": hashlib.sha256(name.encode()).hexdigest()}
-        latest = {"version": NEW_VERSION, "files": files}
-        (work / list_name).write_text(json.dumps(latest, indent=2))
+        if lists is None or list_name in lists:
+            write_list(work / list_name, version, builds)
     return folder
+
+
+def write_list(path, version, builds):
+    """Write one update list of the made-up `version` for `builds`."""
+    files = {}
+    for build, suffix in builds.items():
+        name = f"usp-mini-{version}{suffix}.bin"
+        files[build] = {"name": name, "size": len(name),
+                        "sha256": hashlib.sha256(name.encode()).hexdigest()}
+    path.write_text(json.dumps({"version": version, "files": files}, indent=2))
 
 
 def edit_list(work, name, change):
@@ -98,6 +113,43 @@ def new_board_cases():
         ("0.6.0: list too large for a panel",
          lambda w, f: (w / "latest.json").write_text(
              (w / "latest.json").read_text() + " " * 2048), False),
+    ]
+
+
+# A made-up release after 0.6.0. The boards not tested on hardware (C2,
+# NM-TV-154, Pro) keep their 0.6.0 lists; only latest.json offers it.
+HELD_VERSION = "0.6.1"
+
+
+def make_held_release(work):
+    """Write made-up 0.6.0 and 0.6.1 releases; the new boards stay at 0.6.0.
+
+    Returns the folder of 0.6.0, which the held lists still name.
+    """
+    older = make_new_release(work)
+    make_new_release(work, HELD_VERSION, lists={"latest.json"})
+    return older
+
+
+def held_board_cases():
+    """Name, what to break in the made-up 0.6.1 release, must it pass."""
+    return [
+        ("0.6.1: untested boards stay at 0.6.0", lambda w, f: None, True),
+        ("0.6.1: C2 list offers the new release",
+         lambda w, f: write_list(w / "latest-c2.json", HELD_VERSION,
+                                 board_builds("c2")), False),
+        ("0.6.1: Pro list offers a newer version",
+         lambda w, f: edit_list(
+             w, "latest-pro.json",
+             lambda d: d.__setitem__("version", "0.6.2")), False),
+        ("0.6.1: NM-TV list without a version",
+         lambda w, f: edit_list(w, "latest-nmtv.json",
+                                lambda d: d.pop("version")), False),
+        ("0.6.1: file of a held list deleted",
+         lambda w, f: drop_file(f, "usp-mini-0.6.0-c2-shelly.bin"), False),
+        ("0.6.1: held list without one build",
+         lambda w, f: edit_list(w, "latest-c2.json",
+                                lambda d: d["files"].pop("c2")), False),
     ]
 
 
@@ -169,6 +221,13 @@ def main():
             work = Path(temp)
             breaker(work, make_new_release(work))
             got = passes(work, version=NEW_VERSION)
+        failed += got != want
+        print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
+    for name, breaker, want in held_board_cases():
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            breaker(work, make_held_release(work))
+            got = passes(work, version=HELD_VERSION)
         failed += got != want
         print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
     with tempfile.TemporaryDirectory() as temp:

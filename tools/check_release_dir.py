@@ -26,6 +26,12 @@ firmware/<version>/. It stops the release when:
 * from 0.6.0 on, one of the lists firmware/latest-c2.json,
   latest-nmtv.json or latest-pro.json is missing or fails the same checks
   for the three builds of its board;
+* from 0.6.1 on, the list of a board that is not tested on hardware
+  (C2, NM-TV-154 and Pro until they are added to TESTED_BOARDS) offers
+  the new release. Such a list stays at an older release, and its files
+  must still be in firmware/<that version>/. The new release reaches
+  these boards only through their test list (beta-<board>.json), that
+  is, only on panels with "Get test versions" ticked;
 * a list is larger than 2048 bytes: a panel does not read more, and the
   panels of 0.5.x read latest.json with the same limit. This is why the
   newer boards have lists of their own.
@@ -82,6 +88,14 @@ INVENTORY_FROM = (0, 5, 0)
 # build) for the first install over a cable.
 NEW_BOARDS = ("c2", "nmtv", "pro")
 NEW_BOARDS_FROM = (0, 6, 0)
+# Boards of NEW_BOARDS whose exact release file was tested on a real
+# device (see ROADMAP.md, "Devices"). Only these get a new release through
+# their release list (latest-<board>.json). Add a board here, in its own
+# pull request, once its test is done.
+TESTED_BOARDS = ()
+# The first release that holds back the lists of untested boards. 0.6.0
+# was the first release of these boards, so their lists name it.
+HELD_FROM = (0, 6, 1)
 # A panel reads at most this many bytes of a list (kBodyMax in
 # src/MiniClient.cpp; the released 0.5.x panels have the same limit).
 LIST_LIMIT = 2048
@@ -149,6 +163,25 @@ def lists_for(version):
     if version_tuple(version) < NEW_BOARDS_FROM:
         return {"latest.json": BUILD_FILES}
     return release_lists()
+
+
+def held_lists(version):
+    """Return the lists that this release must not change.
+
+    These are the lists of the boards of NEW_BOARDS that are not in
+    TESTED_BOARDS, from HELD_FROM on. Example for 0.6.1 with no tested
+    board: latest-c2.json, latest-nmtv.json and latest-pro.json.
+
+    Returns:
+        dict: list file name -> its builds.
+    """
+    if version_tuple(version) < HELD_FROM:
+        return {}
+    return {
+        f"latest-{board}.json": board_builds(board)
+        for board in NEW_BOARDS
+        if board not in TESTED_BOARDS
+    }
 
 
 def builds_for(version):
@@ -312,6 +345,47 @@ def check_list(list_path, folder, version, historical, builds):
         check_list_entry(name, build, entry, folder)
 
 
+def check_held_list(list_path, root, version, builds):
+    """The list of an untested board must still offer an older release.
+
+    The list keeps its older version, and the files it names must still
+    be in root/<that version>/ (a panel downloads them from there).
+
+    Args:
+        list_path: the list file, for example firmware/latest-c2.json.
+        root: the folder with the version folders, for example firmware.
+        version: the version to release.
+        builds: build name -> file name end that this list must have.
+    """
+    name = list_path.name
+    held = json.loads(list_path.read_text(encoding="utf-8"))
+    held_version = held.get("version")
+    if not isinstance(held_version, str) or not VERSION.fullmatch(
+        held_version
+    ):
+        raise ReleaseError(f"{name} has no release version")
+    if version_tuple(held_version) >= version_tuple(version):
+        raise ReleaseError(
+            f"{name} offers {held_version}, but this board is not tested "
+            f"on hardware: keep its older list (TESTED_BOARDS)"
+        )
+    logger.info(
+        "{}: board not tested on hardware, stays at {}", name, held_version
+    )
+    check_list(list_path, root / held_version, held_version, False, builds)
+
+
+def check_lists(root, version, historical):
+    """Check every update list of the release `version` in `root`."""
+    held = held_lists(version)
+    for name, builds in lists_for(version).items():
+        if name in held and not historical:
+            check_held_list(root / name, root, version, builds)
+        else:
+            check_list(root / name, root / version, version, historical,
+                       builds)
+
+
 def main():
     """Run every check; exit with 1 on the first problem."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -342,8 +416,7 @@ def main():
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
         check_inventory(folder, version, sums)
-        for name, builds in lists_for(version).items():
-            check_list(root / name, folder, version, args.historical, builds)
+        check_lists(root, version, args.historical)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)
