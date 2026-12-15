@@ -42,7 +42,21 @@ its board, memory layout and integrity before it is installed.
    2026-12-15. Panels are offered 0.6.0 from the lists on `main`.
 4. After the release: test on real hardware whenever a C2, NM-TV-154,
    Pro, first SmallTV or SDPro owner can help, and change its status in
-   the README tables.
+   the README tables. A board counts as tested only with a test of the
+   exact 0.6.x file on that board; the passing offline checks of the
+   release files (sizes, checksums, board marks) are not such a test.
+5. In progress, 0.6.1: fixes from the review of 0.6.0 (15.12.2026).
+   Fuel collector: `robots.txt` answers "no access" and "too many
+   requests" no longer allow reading, broken kept prices no longer stop
+   a run, too long answers are refused. Fuel screen: each chain is
+   coloured by the time it was really read, not by the time of the file.
+   CI: every build must leave 8 KB of its flash slot free and warns below
+   32 KB (NM-TV-154 full build has 19,808 B free in 0.6.0).
+
+Planned after 0.6.1, from the same review: a separate update channel for
+boards not tested on hardware; signed records that tie each release file
+to its source and build tools; measured request times and alert check
+gaps with every optional screen on and a slow network.
 
 ## Rules that stay
 

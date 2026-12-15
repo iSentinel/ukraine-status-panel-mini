@@ -98,7 +98,11 @@ the time they were really read. A kept chain whose time is not a whole
 number, is in the future or is older than a day is dropped, and the other
 chains are written as usual. When no chain at all can be read, nothing is
 published and the old file stays; the panel then shows the prices as old
-(after 36 hours) and hides them after a week.
+(after 36 hours) and hides them after a week. The panel counts the age of
+each chain from its own `n.<chain>.t`: a kept chain is grey beside fresh
+ones once it is 36 hours old, its row shows dashes after a week, and a
+chain without a usable `t` is not shown. The bottom line of the screen
+gives the time the file was made.
 
 ## Running it by hand
 

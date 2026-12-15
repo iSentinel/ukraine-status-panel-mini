@@ -5,7 +5,8 @@
 #
 #   1. Host tests: every test in tests/ is built and run on the computer.
 #   2. Build: every firmware variant from platformio.ini is built. A build
-#      that does not fit into the panel's memory fails here. The RAM and
+#      that does not fit into the panel's memory, or leaves less than 8 KB
+#      of its flash slot free, fails here (below 32 KB free: a warning). The RAM and
 #      flash use of each variant is written to the summary of the run.
 #   3. SDC2 installer: the test installer for SDC2 clocks on their factory
 #      firmware is built for the newest release and kept with the run. It
@@ -109,6 +110,14 @@ jobs:
           pip install --quiet platformio
           pio run -e "${{ matrix.variant }}" | tee build.log
 
+      # The program must leave at least 8 KB of its flash slot free (the
+      # build fails otherwise); below 32 KB free a warning is shown.
+      - name: Check the room left in the flash slot
+        run: |
+          pip install --quiet loguru
+          python3 tools/check_image_size.py --log build.log \
+            --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
       # Pull requests only: the same variant is built from the branch the
       # change goes into, and the difference is shown. Memory is tight on
       # the ESP8266, so a growth of more than 256 bytes of RAM gets a
@@ -136,6 +145,7 @@ jobs:
             echo "### ${{ matrix.variant }}"
             echo '```'
             grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
+            grep -v '^::' size.txt 2>/dev/null || true
             cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
