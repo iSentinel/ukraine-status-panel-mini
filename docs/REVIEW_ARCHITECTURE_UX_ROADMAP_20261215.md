@@ -108,6 +108,10 @@ ROADMAP reports the exact 0.6.0 ESP8266 image passed 15/30-minute load tests wit
 
 F01–F04 are highest product value for a panel on UPS. MiniClient.cpp:937–966 already records meter evidence and uses voltage/failure rules; 1481–1509 records host estimates. Do not replace these with a second polling engine. Keep power state as known ON, known OFF, inferred ON/OFF, UNKNOWN, with confidence/source and age. A report to SvitloBot is a separate delivery state. A ping or unreachable meter is not direct evidence of utility mains; explain inference. If the panel loses power it cannot observe that interval; do not reconstruct history as fact. Retain local standalone operation.
 
+### Owner-requested personal five-screen preset
+
+See [Personal dashboard and currency selection](PERSONAL_DASHBOARD_PROPOSAL.md) for CUR-01/02 and SCN-01–05. CUR-01 is a targeted bugfix candidate for 0.6.1: source-aware currency selection and no unsupported PLN placeholder with PrivatBank card rates. SCN-01–05 is an opt-in 0.6.2 preset: home clock/temperature/date, detailed home weather, Kyiv clock/weather/alert frame, four configurable world clocks, selected currencies. Home weather and Kyiv alert scope are independent; share a weather cache when locations match, otherwise admit a bounded second current-only weather fetch only after resource proof. Existing screen rotation and other pages remain available. No additional NTP clients. Explicitly preserve alert priority and user choice of monitored region.
+
 ## 4. Display design proposal (240 × 240)
 
 The existing screens already have partial redraw and configurable rotation. The redesign is a consistent visual system, not an extra full-screen graphics stack. Use existing fonts and primitives; no framebuffer on ESP8266. Proposed coordinate budget: top context y=0–27, primary information y=28–198, persistent alert/source footer y=199–239 (exact values to be validated against real fonts and existing alert behavior). Keep actual alert/unknown/test states highest priority. Never encode a state with color alone.
