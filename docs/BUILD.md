@@ -213,12 +213,14 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 2. `python tools/build_release_set.py --loader <loader file>`; test the
    images on a panel.
 3. Copy `dist/*` except the `latest*.json` lists to `firmware/<version>/`,
-   copy `dist/latest*.json` to `firmware/`, and write
+   copy the release lists of the tested boards (`dist/latest.json`, and
+   `dist/latest-<board>.json` only for a board that is not in
+   `HELD_BOARDS`, see below) to `firmware/`, and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as the lists in `firmware/` are on the
    main branch (GitHub may serve the old list for up to 5 minutes).
-   Then run `python tools/make_beta_lists.py firmware/latest*.json`: the
+   Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
 4. Commit and push. Then either push the tag
@@ -230,6 +232,37 @@ The `Release` workflow (`.github/workflows/release.yml`) checks the sums
 and the images again and publishes the GitHub release with these files and
 the text. It does not rebuild the firmware, so the release holds exactly
 the files that were tested.
+
+Only the newest release stays in `firmware/`, together with every older
+folder that a release list still names (see below). After the GitHub
+release is published, delete the folder of the previous version when no
+list names it: its files stay in that version's GitHub release.
+
+### Boards not tested on hardware
+
+From 0.6.1 on, a board that has not been tested on a real device does not
+get a new release through its release list. Today these are the C2,
+NM-TV-154 and Pro boards, listed in `HELD_BOARDS` in
+`tools/check_release_dir.py` with the version and the SHA-256 of their
+kept list. Their lists (`firmware/latest-c2.json` and so on) stay exactly
+as they were at 0.6.0, and the files they name stay in `firmware/0.6.0/`.
+The new release reaches them only through their test lists
+(`beta-<board>.json`), so only panels with **Get test versions** ticked
+see it. Panels read these lists straight from the main branch, so the
+host tests check them on every pull request (`tests/test_check_release_dir.py`),
+and the release job checks them again: a changed list or a missing file
+stops both. `build_release_set.py` still
+writes these lists into `dist/`, with a warning, because
+`make_beta_lists.py` makes the test lists from them.
+
+A board counts as tested only after a test of the exact release file on
+that board (ROADMAP.md, "Devices"). Then remove it from `HELD_BOARDS` in
+its own pull request; from the next release on its list gets new versions
+again.
+
+The first SmallTV and the SDPro clock run the same file as the tested
+SmallTV-Ultra and read the same `latest.json`: the panel cannot tell these
+devices apart, so they get releases together with the Ultra.
 
 ### Checking a release file
 
@@ -247,10 +280,12 @@ To check a downloaded file, with the GitHub command line tool `gh`:
 1. Find the commit of the release tag yourself, not from the record:
 
    ```
-   git ls-remote https://github.com/iSentinel/ukraine-status-panel-mini 'refs/tags/v0.6.1*'
+   git ls-remote https://github.com/iSentinel/ukraine-status-panel-mini \
+       refs/tags/v0.6.1 'refs/tags/v0.6.1^{}'
    ```
 
-   The commit is on the line ending in `^{}` (or on the only line).
+   The commit is on the line ending in `^{}`; when there is no such line,
+   on the only one.
 2. Check the file against that commit:
 
    ```
@@ -274,10 +309,6 @@ What the record does not say:
   `tools/build_release_set.py`, not on GitHub.
 * The panel itself does not check these records; it checks the SHA-256
   from the update list and the board mark of the file.
-
-Only the newest release stays in `firmware/`. After the GitHub release is
-published, delete the folder of the previous version: its files stay in
-that version's GitHub release.
 
 ### Publishing a test version
 

@@ -1225,7 +1225,8 @@ void MiniClient::forgetAir(const char* reason) {
   if(airKnown_)++revision_;   // the weather screen drops its air line
   airKnown_=false;
   airTried_=false;
-  airStatus_=0;
+  airDiag_=FetchDiag{};
+  airTime_[0]=0;
   airError_=reason;
 }
 // True when the air quality should be asked now: it is switched on, the
@@ -1245,7 +1246,6 @@ USP_STEP void MiniClient::serviceAir() {
 #endif
   JsonDocument doc;
   SessionCache session;   // one request an hour: no saved session
-  FetchDiag diag;
   int status=0;
   bool tooLarge=false;
   // The address lives on the heap: the main stack is small.
@@ -1253,18 +1253,22 @@ USP_STEP void MiniClient::serviceAir() {
   FetchRequest rq{url.get(),trust,airRx_,session};
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
-  if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize))airError_="air URL";
-  else if(fetch(rq,doc,FetchReport{diag,airError_,status,tooLarge})) {
-    if(parseAir(doc.as<JsonVariantConst>(),air_)) {
+  if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
+    airDiag_=FetchDiag{};
+    airError_="air URL";
+  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
+    const JsonVariantConst root=doc.as<JsonVariantConst>();
+    readAirTime(root,airTime_);   // kept for the web page
+    airError_=parseAir(root,air_);
+    if(!airError_[0]) {
       airKnown_=true;
       airGood_=millis();
       ++revision_;   // the weather screen draws the new values
-    } else airError_="invalid air data";
+    }
   }
 #if defined(ARDUINO_ARCH_ESP8266)
-  airTrust_.finish(status,diag.tls);
+  airTrust_.finish(status,airDiag_.tls);
 #endif
-  airStatus_=int16_t(status);
   airRx_=nextRx(airRx_,tooLarge);
   airTried_=true;
   airAt_=networkDone_=millis();

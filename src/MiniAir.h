@@ -22,6 +22,7 @@ constexpr uint32_t kAirFreshMs = 3UL * 3600 * 1000;
 // cache for up to an hour is still the current one.
 constexpr uint32_t kAirMaxAgeSec = 3600;
 constexpr unsigned kAirUrlSize = 160;   // room for the longest request address
+constexpr unsigned kAirTimeSize = 17;   // "2026-12-15T13:00" and the end byte
 
 struct Air {
   uint16_t index = 0;   // European air quality index: 0 is clean air
@@ -49,19 +50,44 @@ inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
 }
 
 // Read the answer. The index is needed; PM2.5 is an extra and is left at
-// -1 when the answer has none. False (and `out` unchanged) without an index
-// or when both numbers are zero.
-inline bool parseAir(JsonVariantConst root, Air& out) {
+// -1 when the answer has none. Returns "" when the values were taken, or a
+// short English reason (then `out` is unchanged): no index in the answer,
+// or both numbers are zero.
+inline const char* parseAir(JsonVariantConst root, Air& out) {
   const auto current = root["current"].as<JsonObjectConst>();
   float index = 0;
   Air next;
-  if (!number(current["european_aqi"], 0, 2000, index)) return false;
+  if (!number(current["european_aqi"], 0, 2000, index)) return "no air index";
   next.index = uint16_t(index + 0.5f);
   if (!number(current["pm2_5"], 0, 5000, next.pm25)) next.pm25 = -1;
   // For an hour without values the service answers with zeros. Air with no
   // fine dust at all does not exist, so two zeros mean "no data".
-  if (next.index == 0 && next.pm25 == 0) return false;
+  if (next.index == 0 && next.pm25 == 0) return "air values all zero";
   out = next;
-  return true;
+  return "";
+}
+
+// True when `text` is exactly an hour as the service writes it in UTC:
+// "2026-12-15T13:00" (digits, with "-", "T" and ":" in their places).
+inline bool airTimeText(const char* text) {
+  // The mark that stands at each place; 0 means a digit. Worked out here
+  // rather than kept as a text, which would take RAM on the ESP8266.
+  for (unsigned i = 0; i < kAirTimeSize - 1; ++i) {
+    const char mark = i == 4 || i == 7 ? '-' : i == 10 ? 'T' : i == 13 ? ':' : 0;
+    const char c = text[i];
+    const bool ok = mark ? c == mark : (c >= '0' && c <= '9');
+    if (!ok) return false;   // also stops at the end of a shorter text
+  }
+  return text[kAirTimeSize - 1] == 0;   // nothing after it, no time zone
+}
+
+// Copy the hour the answer is about ("2026-12-15T13:00", the "time" of
+// "current") into `out` (kAirTimeSize bytes), so the web page can show
+// which hour the service answered for. Any other text, or none, gives an
+// empty text: the status page never shows a cut or unexpected time.
+inline void readAirTime(JsonVariantConst root, char (&out)[kAirTimeSize]) {
+  const char* hour = root["current"]["time"] | "";
+  if (!airTimeText(hour)) hour = "";
+  USP_SNPRINTF(out, sizeof(out), "%s", hour);
 }
 }  // namespace uspmini
