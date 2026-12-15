@@ -9,6 +9,13 @@
   even one of the new form saved before; a new name of the form
   `usp-<model>-…` can no longer be saved by hand (leave the field empty).
   The 6 characters are not unique across MAC vendor prefixes. See [docs/UNIQUE_HOSTNAME.md](docs/UNIQUE_HOSTNAME.md).
+- **Place search finds local names abroad.** Open-Meteo finds a name only
+  in the language of the search, so "Warszawa" typed on a Ukrainian page
+  found a park in Ohio instead of Warsaw. The page now also searches in the
+  browser's own language (Polish in a Polish browser). A picked name keeps
+  only letters the screen can draw: "Łódź" is saved as "Lodz" (before, the
+  marked letters were shown as gaps). Names saved earlier stay as they are:
+  pick the place again to fix one.
 
 # Ukraine Status Panel Mini 0.6.0
 

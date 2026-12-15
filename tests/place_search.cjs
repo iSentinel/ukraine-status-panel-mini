@@ -1,0 +1,119 @@
+// Offline Chromium check of the place search on the Place tab.
+//
+// The page asks Open-Meteo for places. Here those answers are made up (the
+// test needs no internet), but they follow what Open-Meteo really sends:
+// it matches a name only in the language of the request, so "Warszawa"
+// asked in Ukrainian finds a park in Ohio, and only a Polish request finds
+// Warsaw. The test checks that:
+//   1. a place typed in the browser's own language (Polish) is found even
+//      when the page is in Ukrainian;
+//   2. a picked name keeps only letters the screen can draw
+//      ("Łódź" is saved as "Lodz", Cyrillic letters stay as they are);
+//   3. the picked place is what the page saves.
+//
+// Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+let chromium;
+try {({chromium} = require('playwright-core'));} catch (e) {({chromium} = require('playwright'));}
+const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
+
+// Places as Open-Meteo sends them (shortened to the fields the page reads).
+const WARSAW = {id: 756135, name: 'Warszawa', latitude: 52.22977, longitude: 21.01178,
+  country_code: 'PL', admin1: 'Województwo mazowieckie', timezone: 'Europe/Warsaw'};
+const OHIO = {id: 5175742, name: 'Warszawa Neighborhood Historic District',
+  latitude: 41.4595, longitude: -81.64485, country_code: 'US', admin1: 'Ohio',
+  timezone: 'America/New_York'};
+const LODZ = {id: 3093132, name: 'Łódź', latitude: 52.2, longitude: 17.6,
+  country_code: 'PL', admin1: 'Wielkopolskie', timezone: 'Europe/Warsaw'};
+const KYIV = {id: 703448, name: 'Київ', latitude: 50.45466, longitude: 30.5238,
+  country_code: 'UA', admin1: 'Місто Київ', timezone: 'Europe/Kyiv'};
+
+// Answer of the made-up Open-Meteo for one search: name and language.
+function geocoding(url) {
+  const name = url.searchParams.get('name'), lang = url.searchParams.get('language');
+  if (name === 'Warszawa') return {results: lang === 'pl' ? [WARSAW, OHIO] : [OHIO]};
+  if (name === 'Łódź') return {results: [LODZ]};
+  if (name === 'Київ') return {results: [KYIV]};
+  return {};
+}
+
+// Opens the page in a browser set to `locale` and returns it with the list
+// of saved settings and of the languages the page searched in.
+async function openPage(browser, locale) {
+  const context = await browser.newContext({locale});
+  const page = await context.newPage();
+  const errors = [], writes = [], langs = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
+    clock: {lang: 'uk', weatherCity: 0, miniScreens: 11, miniRotateSec: 15}};
+  await page.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.hostname === 'geocoding-api.open-meteo.com') {
+      langs.push(url.searchParams.get('language'));
+      return route.fulfill({json: geocoding(url), headers: {'access-control-allow-origin': '*'}});
+    }
+    if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
+    if (url.pathname === '/api/config') {
+      if (req.method() === 'GET') return route.fulfill({json: state});
+      writes.push(req.postDataJSON());
+      return route.fulfill({json: {ok: true, reboot: false}});
+    }
+    if (url.pathname === '/api/status') return route.fulfill({json: {fw: 'USP Mini', mode: 'sta',
+      connected: true, version: '0.6.0'}});
+    return route.abort();
+  });
+  page.setDefaultTimeout(4000);
+  await page.goto('http://mock.test/');
+  await page.waitForFunction(() => window.configReady);
+  return {page, context, errors, writes, langs};
+}
+
+// Types `query`, searches and returns the labels of the found places.
+async function search(page, query) {
+  await page.locator('nav button[data-t=placeSettings]').click();
+  await page.fill('#miniQuery', query);
+  await page.click('button[onclick="miniFind(false)"]');
+  await page.waitForFunction(() => !document.getElementById('miniMatches').hidden ||
+    /No matching|unavailable/.test(document.getElementById('miniFindStatus').textContent));
+  return page.locator('#miniMatches option').allInnerTexts();
+}
+
+async function main() {
+  const browser = await chromium.launch();
+  try {
+    // 1. Polish browser, Ukrainian page: Warsaw is found by its Polish name.
+    let t = await openPage(browser, 'pl-PL');
+    const found = await search(t.page, 'Warszawa');
+    assert(found.some(label => label.includes('#756135')), 'Warsaw not found: ' + found);
+    assert.deepEqual(t.langs, ['uk', 'pl']);
+    // Each place is listed once, even when both searches find it.
+    assert.equal(found.filter(label => label.includes('#5175742')).length, 1);
+
+    // 2 and 3. A Polish name is saved with plain letters.
+    await search(t.page, 'Łódź');
+    await t.page.selectOption('#miniMatches', '0');
+    assert.equal(await t.page.inputValue('#miniPlaceLabel'), 'Lodz');
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    const saved = t.writes.at(-1).clock.weatherLocation;
+    assert.deepEqual(saved, {id: 3093132, label: 'Lodz', lat: 52.2, lon: 17.6});
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // A browser in one of the page's languages searches only once, and a
+    // Cyrillic name keeps its letters (й and ї are not "plain letters").
+    t = await openPage(browser, 'uk-UA');
+    await search(t.page, 'Київ');
+    assert.deepEqual(t.langs, ['uk']);
+    await t.page.selectOption('#miniMatches', '0');
+    assert.equal(await t.page.inputValue('#miniPlaceLabel'), 'Київ');
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+  } finally {
+    await browser.close();
+  }
+  console.log('place search: ok');
+}
+
+main().catch(e => {console.error(e); process.exit(1);});

@@ -559,8 +559,35 @@ function miniPick(){
  const place=miniMatches[Number(gv('miniMatches'))];
  if(!place || gv('miniMatches')==='')return;
  sv('weatherCity',255); miniPresetChanged();
- miniFillPlace({id:place.id,label:place.name,lat:place.latitude,lon:place.longitude});
+ miniFillPlace({id:place.id,label:screenName(place.name),lat:place.latitude,lon:place.longitude});
  cityApply(place);
+}
+// The place name with letters that the panel's screen can draw. Its fonts
+// have Latin letters without marks and Cyrillic letters, so "Łódź" becomes
+// "Lodz". Marks on Cyrillic letters (й, ї) stay: the fonts have them.
+const PLAIN_LETTERS={'ł':'l','Ł':'L','đ':'d','Đ':'D','ø':'o','Ø':'O','ß':'ss','æ':'ae','Æ':'AE','œ':'oe','Œ':'OE'};
+function screenName(name){
+ return name.normalize('NFD').replace(/([A-Za-z])[\u0300-\u036f]+/g,'$1').normalize('NFC')
+  .replace(/[łŁđĐøØßæÆœŒ]/g,function(c){return PLAIN_LETTERS[c]});
+}
+// Languages for a place search: the page's language and, when it is
+// another one, the browser's own language ("pl" in a Polish browser).
+// Open-Meteo matches a name only in the language of the request:
+// "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
+function searchLangs(pageLang){
+ const own=String(navigator.language||'').slice(0,2).toLowerCase();
+ return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
+}
+// Places found by name in each of `langs` (at most 5 each), every place
+// once, in the order found. Only a failed first search is an error.
+async function geoSearchAll(query,langs){
+ const seen=new Set(), out=[];
+ for(const lang of langs){
+  let rows=[];
+  try{rows=await geoSearch(query,false,lang);}catch(e){if(lang===langs[0])throw e;}
+  rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
+ }
+ return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
 // byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
@@ -587,7 +614,8 @@ async function miniFind(byId){
  miniMatches=[]; list.replaceChildren(); list.hidden=true;
  fieldClear('miniFindStatus');msg.textContent='Searching…';
  let rows;
- try{rows=await geoSearch(query,byId,gv('lang')||'uk');}
+ const lang=gv('lang')||'uk';
+ try{rows=byId?await geoSearch(query,true,lang):await geoSearchAll(query,searchLangs(lang));}
  catch(e){if(attempt===miniSearchSequence)fieldNote('miniFindStatus',e.message);return}
  if(attempt!==miniSearchSequence)return;
  miniMatches=rows;
