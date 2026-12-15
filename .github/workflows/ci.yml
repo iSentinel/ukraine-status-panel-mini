@@ -111,11 +111,15 @@ jobs:
           pio run -e "${{ matrix.variant }}" | tee build.log
 
       # The program must leave at least 8 KB of its flash slot free (the
-      # build fails otherwise); below 32 KB free a warning is shown.
+      # build fails otherwise); below 32 KB free a warning is shown. The
+      # experimental touch builds ("_touch") are only compiled, never
+      # published, so for them 4 KB is enough.
       - name: Check the room left in the flash slot
         run: |
           pip install --quiet loguru
-          python3 tools/check_image_size.py --log build.log \
+          min_free=8192
+          case "${{ matrix.variant }}" in *_touch) min_free=4096 ;; esac
+          python3 tools/check_image_size.py --log build.log --min-free "$min_free" \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
 
       # Pull requests only: the same variant is built from the branch the

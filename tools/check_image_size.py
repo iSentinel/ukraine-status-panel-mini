@@ -8,6 +8,11 @@ rule as tools/verify_esp32_app.py uses for release files), and with less
 than 32 KB free the next feature may no longer fit, so a warning is given
 early.
 
+--min-free sets another limit than 8 KB. The CI uses 4 KB for the
+experimental touch builds (names ending in "_touch"): they are built only
+to check that the code compiles and are never published, so they need no
+room for a later update.
+
 The size of the slot is taken from the build output of PlatformIO, the
 last line that looks like
     Flash: [==========]  98.7% (used 1553056 bytes from 1572864 bytes)
@@ -18,10 +23,13 @@ Examples:
     pio run -e usp_mini_nmtv | tee build.log
     python3 tools/check_image_size.py --log build.log \\
         --image .pio/build/usp_mini_nmtv/firmware.bin
+    python3 tools/check_image_size.py --log build.log \\
+        --image .pio/build/usp_mini_nmtv_noshelly_touch/firmware.bin --min-free 4096
     python3 tools/check_image_size.py --help
 
 Exit code: 0 when the file fits (also with a warning), 1 when less than
-8 KB of the slot stays free, 2 when the log or the file cannot be read.
+8 KB (or --min-free) of the slot stays free, 2 when the log or the file
+cannot be read.
 
 Needs: Python 3.8+, loguru (pip install loguru).
 """
@@ -48,10 +56,13 @@ def slot_size(log_text):
     return int(sizes[-1]) if sizes else None
 
 
-def verdict(image_bytes, slot_bytes):
-    """"fail", "warn" or "ok" for a program of `image_bytes` in its slot."""
+def verdict(image_bytes, slot_bytes, min_free=MIN_FREE_BYTES):
+    """"fail", "warn" or "ok" for a program of `image_bytes` in its slot.
+
+    The program fails when less than `min_free` bytes of the slot stay free.
+    """
     free = slot_bytes - image_bytes
-    if free < MIN_FREE_BYTES:
+    if free < min_free:
         return "fail"
     return "warn" if free < WARN_FREE_BYTES else "ok"
 
@@ -65,6 +76,9 @@ def parse_args():
             MIN_FREE_BYTES, WARN_FREE_BYTES))
     parser.add_argument("--log", required=True, help="build output of 'pio run'")
     parser.add_argument("--image", required=True, help="the built firmware.bin")
+    parser.add_argument(
+        "--min-free", type=int, default=MIN_FREE_BYTES,
+        help="bytes that must stay free (default: %(default)s)")
     return parser.parse_args()
 
 
@@ -82,11 +96,11 @@ def main():
         return 2
     free = slot - size
     line = f"{args.image}: {size} of {slot} bytes, {free} bytes free"
-    result = verdict(size, slot)
+    result = verdict(size, slot, args.min_free)
     if result == "fail":
         # The "::error" and "::warning" lines are shown by GitHub on the run page
-        print(f"::error title=Firmware size::{line}, {MIN_FREE_BYTES} needed")
-        logger.error("{}, at least {} must stay free", line, MIN_FREE_BYTES)
+        print(f"::error title=Firmware size::{line}, {args.min_free} needed")
+        logger.error("{}, at least {} must stay free", line, args.min_free)
         return 1
     if result == "warn":
         print(f"::warning title=Firmware size::{line}, less than {WARN_FREE_BYTES}")
