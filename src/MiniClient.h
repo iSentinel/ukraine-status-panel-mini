@@ -1,6 +1,8 @@
 #pragma once
 #include "MiniAlertState.h"
 #include "MiniData.h"
+#include "MiniAir.h"
+#include "MiniFuel.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -76,6 +78,31 @@ class MiniClient {
 #endif
   const FetchDiag& weatherDiag() const { return weatherDiag_; }
   bool weatherSeen() const { return weatherSeen_; }
+  /** Ask for the air quality of the weather place while `enabled`
+   *  (MiniAir.h). It is asked only while the weather is downloaded too. */
+  void setAir(bool enabled);
+  /** The last air quality values, or nullptr when there are none: switched
+   *  off, not asked yet, or no good answer for 3 hours. */
+  const Air* air() const { return airKnown_?&air_:nullptr; }
+  /** "" after a good answer, "disabled" when off, else a short reason. */
+  const char* airError() const { return airError_; }
+  /** HTTP code of the last air quality request (0: none yet). */
+  int airStatus() const { return airStatus_; }
+  /** Seconds since the last good air quality answer (0 when there is none). */
+  uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
+#if USP_MINI_FUEL
+  /** Download the fuel prices file (MiniFuel.h) while `enabled`. */
+  void setFuel(bool enabled);
+  /** The last prices read, or nullptr when there are none. How old they
+   *  are is told by their own time: see uspmini::fuelAge(). */
+  const FuelPrices* fuel() const { return fuelKnown_?&fuel_:nullptr; }
+  /** Grows each time new prices come or go, so the screen redraws. */
+  uint32_t fuelRevision() const { return fuelRevision_; }
+  /** Why the last request failed ("" after a good one). */
+  const char* fuelError() const { return fuelError_; }
+  /** HTTP code of the last fuel request (0: none yet). */
+  int fuelStatus() const { return fuelStatus_; }
+#endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -92,6 +119,12 @@ class MiniClient {
 #if USP_MINI_TARGETS
   const char* targetsError() const { return targetsError_; }
 #endif
+#if USP_MINI_NEAREST
+  /** The target closest to the weather place among those NEPTUN tracks at
+   *  a known point (MiniNearest.h), during a reported regional alert.
+   *  nullptr: none within kNearestMaxKm, no place set, or no recent list. */
+  const NearestTarget* nearestTarget() const;
+#endif
   /**
    * Report the power to SvitloBot (MiniSvitlobot.h).
    * @param mode   SvitlobotMode number; Shelly mode needs a build with Shelly
@@ -103,6 +136,8 @@ class MiniClient {
   void setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host);
   /** What the panel believes about the mains ("Unknown" while switched off). */
   Mains svitlobotMains() const;
+  /** Since when the mains is in that state (minutes, and whether exact). */
+  const MainsSince& mainsSince() const { return mainsSince_; }
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   const PowerHistory& meterHistory() const { return meterHistory_; }
   void compareHost(bool selected) {
@@ -121,6 +156,9 @@ class MiniClient {
   const char* svitlobotError() const { return svitloError_; }
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }
+  /** Look for test versions too (the setting "Get test versions"): the
+   *  panel then reads the test list of its board, not the release list. */
+  void setBetaUpdates(bool enabled);
   const char* updateError() const { return updateError_; }
   /** Grows each time updateVersion() changes, so the screen redraws it. */
   uint32_t updateRevision() const { return updateRevision_; }
@@ -153,6 +191,14 @@ class MiniClient {
   bool currencyDue(uint32_t now) const;
   void serviceCurrency();
   bool cryptoDue(uint32_t now) const;
+  bool airDue(uint32_t now) const;
+  void serviceAir();
+  void expireAir(uint32_t now);
+  void forgetAir(const char* reason);
+#if USP_MINI_FUEL
+  bool fuelDue(uint32_t now) const;
+  void serviceFuel();
+#endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
@@ -216,6 +262,7 @@ class MiniClient {
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
+  uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
   uint32_t revision_ = 0;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
@@ -225,6 +272,7 @@ class MiniClient {
   uint32_t updateAt_ = 0, updateDelay_ = kUpdateFirstMs, updateRevision_ = 0;
   uint32_t updateGood_ = 0;               // when a check last worked
   bool updateChecked_ = false;            // a check has worked since the start
+  bool betaUpdates_ = false;              // read the test list of this board
   uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
   // Exchange rates (MiniCurrency.h).
   bool currencyEnabled_ = false, currencyTried_ = false, ratesKnown_ = false;
@@ -244,6 +292,25 @@ class MiniClient {
   uint16_t cryptoRx_ = 4096;
   FetchDiag cryptoDiag_;
   const char* cryptoError_ = "disabled";
+  // Air quality of the weather place (MiniAir.h).
+  Air air_;
+  bool airEnabled_ = false, airTried_ = false, airKnown_ = false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  WeatherTrustPolicy airTrust_;           // the same choice of certificates as weather
+#endif
+  int16_t airStatus_ = 0;                 // HTTP code of the last request
+  uint16_t airRx_ = 4096;                 // grows when a TLS record does not fit
+  uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
+  const char* airError_ = "disabled";
+#if USP_MINI_FUEL
+  // Fuel prices (MiniFuel.h).
+  FuelPrices fuel_;
+  bool fuelEnabled_ = false, fuelTried_ = false, fuelKnown_ = false;
+  int16_t fuelStatus_ = 0;                // HTTP code of the last request
+  uint16_t fuelRx_ = 4096;                // grows when a TLS record does not fit
+  uint32_t fuelAt_ = 0, fuelDelay_ = 0, fuelRevision_ = 0;
+  const char* fuelError_ = "disabled";
+#endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
   RegionalTargets unplaced_;              // missiles without a region, see unplacedThreats()
@@ -251,6 +318,9 @@ class MiniClient {
   bool targetsTried_ = false, targetsKnown_ = false;
   uint32_t targetsAt_ = 0, targetsGood_ = 0, targetsDelay_ = 0;
   const char* targetsError_ = "not checked";
+#endif
+#if USP_MINI_NEAREST
+  NearestTarget nearest_;                 // of the last good list, see nearestTarget()
 #endif
 #if USP_MINI_SHELLY
   char shellyHost_[16] = "";              // "" while switched off
@@ -267,6 +337,7 @@ class MiniClient {
   bool hostReply_=false, hostChecked_=false, hostStartError_=false;
   uint32_t statusRevision_=0;
   MainsWatch mains_;                      // mains seen by the Shelly or the ping (SvitloBot)
+  MainsSince mainsSince_;                 // since when the mains is on or off
   char svitloHost_[16] = "";              // device to ping (Host mode)
   uint32_t hostAt_ = 0, hostDelay_ = 0;   // last ping check and the wait after it
   // Number of the SvitloBot setting (mode and device), raised on each

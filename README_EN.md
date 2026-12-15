@@ -18,6 +18,9 @@ page in Ukrainian, Russian or English.
 </table>
 
 The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 240×240 ST7789 screen; they share one firmware file. The ESP32 devices have their own builds with the model in the file name (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Devices marked 🟡 run the same code but nobody has tested them yet: take a backup before installing, and tell us how it went.
+
+> ⚠️ Nobody has tested the builds marked 🟡 on a real device. You install them at your own risk: the authors accept no claims if the device stops working or is damaged.
+
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## 📺 Screens
@@ -37,15 +40,24 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="assets/screens/alert-region.png" width="200" alt="Regional alert">
   <img src="assets/screens/alert-frame.png" width="200" alt="Alert frame round the clock screen">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4), with made-up data.</sub></p>
+<p align="center">
+  <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
+  <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
+  <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
+  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
 | 🕐 Clock | time, date, panel IP address, an optional second clock (another city) |
-| 🌦️ Weather | temperature, "feels like", humidity and a forecast for 2–3 days |
+| 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
+| 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
+| 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
 
@@ -56,6 +68,9 @@ The bottom line of every screen shows the alert state for your city or region.
 - **Other regions**: NEPTUN. The builds without Shelly also show what is
   flying in the region (for example "DRONES" or "BALLISTIC, MISSILES +
   DRONES"), from the NEPTUN target list, updated about every 90 seconds.
+  When NEPTUN knows where a target is, the panel also names the nearest
+  one: what it is, about how far from your place and on which side (for
+  example "DRONES ~23 KM / NE OF YOU").
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
@@ -132,6 +147,8 @@ screen do not fit in one build.
   the section is called **Manual update (OTA)**). Settings are kept.
   From 0.4.2 the panel itself looks for a newer version of its build every
   12 hours and shows "↑0.4.x" after the IP address on the clock screen.
+  For testers the same card has **Get test versions**: the panel and the
+  button then also offer test builds made before a release.
 
 ## ⚙️ Settings
 
@@ -142,7 +159,8 @@ Open `http://usp-mini.local/` or the IP address shown on the clock screen.
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, forecast days |
+| 🖥️ Screens | which screens to show and for how long, time and date format, second clock |
+| 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
@@ -159,12 +177,16 @@ If the panel restarts by itself 3 times in a row, it starts the
 ## 🌐 Data sources
 
 Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
-(weather), [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
-schedule). The place search in the web page uses Open-Meteo and GeoNames in
+(weather and, when switched on, the air quality: forecast data of the
+Copernicus Atmosphere Monitoring Service, CAMS),
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
+schedule). Fuel prices come from the public price pages of the chains,
+collected into one small file ([how](docs/FUEL_PRICES.md)). The place search in the web page uses Open-Meteo and GeoNames in
 your browser.
 
 ## 🔗 More
 
 - 🛠️ [Build and developer notes](docs/BUILD.md)
+- 🏠 [Panel requests for a smart home](docs/LOCAL_API.md)
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)

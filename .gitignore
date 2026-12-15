@@ -16,3 +16,5 @@ sdkconfig
 sdkconfig.*
 /CMakeLists.txt
 dependencies.lock
+# The SDC2 installer keeps its build settings in the repository
+!installer_sdc2/sdkconfig.defaults

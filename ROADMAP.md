@@ -28,11 +28,16 @@ its board, memory layout and integrity before it is installed.
 ## Next steps, in order
 
 1. Done: the release set of 0.6.0 is in `firmware/0.6.0/` (built from
-   e96a7ee: 15 panel images, loaders, 3 factory files) with the update
-   lists in `firmware/`. ESP8266 cube: 7 h 40 min without a restart on the
-   0.6.0 code (lowHeap 6520 B, lowBlk 3600 B, contstk 832 B; dev13: 6584,
-   3504, 596). SDC2 tester: 11.6 h, every source answered.
-2. Run the exact 0.6.0 ESP8266 file on the cube for a few hours.
+   27d7c46: 15 panel images, loaders, 3 factory files) with the update
+   lists in `firmware/`. It holds the features added on 14 December (the
+   nearest target, fuel prices, the Weather tab and the fixes found by the
+   load tests).
+2. Done: the exact ESP8266 release file on the cube. Load tests of 15 and
+   30 minutes: no restart, 1052 loads of the settings page without a
+   failure (lowHeap 7264 B, lowBlk 6616 B, contstk 976 B). In progress:
+   the 24-hour run of the same file, started 2026-12-14 21:51 Kyiv time.
+   Earlier test builds: 7 h 40 min on the cube without a restart; SDC2
+   tester: 11.6 h, every source answered.
 3. Merge into `dev/0.6.0` and `main`, then tag and release, after the
    owner's approval. Panels are offered 0.6.0 as soon as the lists are on
    `main`.

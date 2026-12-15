@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USP Mini: встановлення з браузера</title>
+<!--
+  Installs USP Mini on a clock over a USB cable, straight from the browser.
+  The install buttons come from ESP Web Tools (Apache-2.0); the version is
+  fixed in the address below. The firmware files and the manifest-*.json
+  files next to this page are put here by tools/make_flasher_site.py.
+-->
+<script type="module"
+  src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 720px;
+         margin: 0 auto; padding: 16px; color: #1b1f24; background: #fff; }
+  h1 { font-size: 1.5em; }
+  .warn { border: 2px solid #c62828; border-radius: 8px; padding: 12px;
+          background: #fff5f5; }
+  .board { border: 1px solid #c8ccd0; border-radius: 8px; padding: 12px;
+           margin: 12px 0; }
+  .board h2 { font-size: 1.1em; margin: 0 0 4px; }
+  .note { color: #555; font-size: .9em; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6e6e6; background: #15181c; }
+    .warn { background: #3a1414; }
+    .board { border-color: #444; }
+    .note { color: #aaa; }
+  }
+</style>
+</head>
+<body>
+<h1>🇺🇦 Ukraine Status Panel Mini: встановлення з браузера</h1>
+<p>Версія прошивки: <b id="version">…</b>. Потрібен комп'ютер з Chrome або
+Edge і кабель USB, який передає дані.</p>
+
+<div class="warn">
+  <b>Спочатку зробіть резервну копію.</b> Заводської прошивки цих годинників
+  ніде немає: повернути її можна лише зі своєї копії. Ця сторінка копію не
+  робить. Як її зняти, написано в інструкції, крок 0:
+  <a href="https://github.com/iSentinel/ukraine-status-panel-mini/blob/main/INSTALL_ESP32_UA.md">українською</a>,
+  <a href="https://github.com/iSentinel/ukraine-status-panel-mini/blob/main/INSTALL_ESP32_RU.md">по-русски</a>,
+  <a href="https://github.com/iSentinel/ukraine-status-panel-mini/blob/main/INSTALL_ESP32_EN.md">in English</a>.
+  Прошивку для цих моделей ще не перевірено на справжніх пристроях.
+  Ви встановлюєте її на власний ризик: автори не приймають претензій,
+  якщо пристрій перестане працювати або буде пошкоджений.
+</div>
+
+<div class="board">
+  <h2>SmallTV ESP32-C2</h2>
+  <p class="note">Біля USB-C стоїть мікросхема CH340C. Просто під'єднайте кабель.</p>
+  <esp-web-install-button manifest="manifest-c2.json"></esp-web-install-button>
+</div>
+
+<div class="board">
+  <h2>NM-TV-154</h2>
+  <p class="note">На платі напис «NM-TV-Miner». Просто під'єднайте кабель.</p>
+  <esp-web-install-button manifest="manifest-nmtv.json"></esp-web-install-button>
+</div>
+
+<div class="board">
+  <h2>SmallTV Pro</h2>
+  <p class="note">Простіше встановити по Wi-Fi зі сторінки заводської прошивки
+  (див. інструкцію). Кабелем можна лише через контакти на платі та адаптер
+  USB-UART на 3,3 В.</p>
+  <esp-web-install-button manifest="manifest-pro.json"></esp-web-install-button>
+</div>
+
+<p class="note">Кубики GeekMagic на ESP8266 і плата SDC2 (JUZIPi SD PRO)
+звідси не встановлюються: для них є
+<a href="https://github.com/iSentinel/ukraine-status-panel-mini#readme">свої інструкції</a>.
+Після встановлення годинник відкриє мережу <b>USP-mini-Setup</b>.</p>
+
+<script>
+  // Show which firmware version the buttons install
+  fetch('manifest-c2.json')
+    .then(function (answer) { return answer.json(); })
+    .then(function (manifest) {
+      document.getElementById('version').textContent = manifest.version;
+    })
+    .catch(function () {
+      document.getElementById('version').textContent = 'невідома';
+    });
+</script>
+</body>
+</html>

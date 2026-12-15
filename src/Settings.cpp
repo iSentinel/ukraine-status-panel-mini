@@ -61,131 +61,182 @@ bool ClockSettings::validPowerLocation(JsonObjectConst loc) {
   return (op.size()==0&&group.size()==0)||
       (uspmini::safeId(op.c_str(),false)&&uspmini::safeId(group.c_str(),true));
 }
+// A new panel: weather for the first city of the list, the usual screens,
+// no outage group, no Shelly, no SvitloBot, no second clock.
+static void defaultSources(ClockSettings& c) {
+  c.weatherCity   = 0;
+  c.weatherId = 0;
+  c.weatherName[0] = 0;
+  c.miniScreens   = uspmini::kDefaultScreens;
+  c.miniScreenOrder = uspmini::kDefaultScreenOrder;
+  c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
+  c.miniShellyHost[0]=0;
+  c.miniShellyType=c.miniShellyPhase=0;
+  c.miniSvitlobotMode=uint8_t(uspmini::SvitlobotMode::Off);
+  c.miniSvitlobotKey[0]=0;
+  c.miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
+  c.miniSvitlobotHost[0]=0;
+  c.clock2Tz[0]=c.clock2Posix[0]=c.clock2Label[0]=0;
+  c.miniDistrictKey[0]=c.miniDistrictName[0]=0;
+}
+// A new panel: alerts for Kyiv on the priority screen and the usual look.
+static void defaultLooks(ClockSettings& c) {
+  c.miniRotateSec = 15;
+  c.miniAlertPriority = true;
+  c.miniAlertInRotation = false;
+  c.miniAlertsOn = true;
+  c.miniOffAbroad = 0;
+  c.miniAlertRegion = 31;
+  c.miniTimeFormat = 2;
+  c.miniDateFormat = 2;
+  c.miniAlertDuration = true;
+  c.miniAlertFrame = false;
+  c.miniBackground = kDefaultBackground;
+  c.miniSecondsPosition = 0;   // as before 0.5.3
+  for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
+  c.miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
+  c.miniCurrencyList = uspmini::kCurrencyDefault;
+  c.miniCoinList = uspmini::kAllCoins;
+  c.miniFuelList = uspmini::kFuelDefault;
+  c.miniForecastDays = 0;
+  c.miniAirOn = false;     // one more request an hour: the owner switches it on
+  c.miniWeatherLines = uspmini::kWeatherAllLines;
+  c.miniPowerLayout = 0;   // the original two-band screen
+  c.miniPowerLargeCells = false;   // the grid as it was before 0.5.1
+  c.miniPowerShowProgress = false;  // large cells: no progress bar,
+  c.miniPowerShowNote = false;      // and no note (as in 0.5.1)
+}
+// A new panel: night schedule, curfew note off, sun schedule off.
+static void defaultLight(ClockSettings& c) {
+  c.nightEnabled  = DEFAULT_NIGHT_ENABLED;
+  c.nightStartMin = DEFAULT_NIGHT_START_MIN;
+  c.nightEndMin   = DEFAULT_NIGHT_END_MIN;
+  c.nightLevel    = DEFAULT_NIGHT_LEVEL;
+  c.miniCurfewOn = false;          // the owner types the local hours first
+  c.miniCurfewStartMin = 0;        // 00:00
+  c.miniCurfewEndMin = 5 * 60;     // 05:00
+  c.lat = c.lon     = 0;
+  c.lat=uspmini::city(c.weatherCity).lat;
+  c.lon=uspmini::city(c.weatherCity).lon;
+  c.sunEnabled    = false;
+  c.sunLow        = 5;
+  c.sunRise = c.sunSet = 60;
+  c.sunOverlap    = 0;
+}
 bool ClockSettings::setDefaults() {
   const bool tzOk=uspmini::checkedText(tz,DEFAULT_TZ_NAME,strlen(DEFAULT_TZ_NAME));
   const bool posixOk=uspmini::checkedText(tzPosix,DEFAULT_TZ_POSIX,strlen(DEFAULT_TZ_POSIX));
   const bool langOk=uspmini::checkedText(lang,"uk",2);
-  weatherCity   = 0;
-  weatherId = 0;
-  weatherName[0] = 0;
-  miniScreens   = uspmini::kDefaultScreens;
-  miniScreenOrder = uspmini::kDefaultScreenOrder;
-  miniPowerOperator[0]=miniPowerGroup[0]=0;
-  miniShellyHost[0]=0;
-  miniShellyType=miniShellyPhase=0;
-  miniSvitlobotMode=uint8_t(uspmini::SvitlobotMode::Off);
-  miniSvitlobotKey[0]=0;
-  miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
-  miniSvitlobotHost[0]=0;
-  clock2Tz[0]=clock2Posix[0]=clock2Label[0]=0;
-  miniDistrictKey[0]=miniDistrictName[0]=0;
-  miniRotateSec = 15;
-  miniAlertPriority = true;
-  miniAlertInRotation = false;
-  miniAlertsOn = true;
-  miniOffAbroad = 0;
-  miniAlertRegion = 31;
-  miniTimeFormat = 2;
-  miniDateFormat = 2;
-  miniAlertDuration = true;
-  miniAlertFrame = false;
-  miniBackground = kDefaultBackground;
-  miniSecondsPosition = 0;   // as before 0.5.3
-  for (uint32_t& color : miniClockColors) color = uspmini::kNoOwnColor;
-  miniCurrencySource = uint8_t(uspmini::CurrencySource::Privat);
-  miniCurrencyList = uspmini::kCurrencyDefault;
-  miniCoinList = uspmini::kAllCoins;
-  miniForecastDays = 0;
-  miniPowerLayout = 0;   // the original two-band screen
-  miniPowerLargeCells = false;   // the grid as it was before 0.5.1
-  miniPowerShowProgress = false;  // large cells: no progress bar,
-  miniPowerShowNote = false;      // and no note (as in 0.5.1)
-  nightEnabled  = DEFAULT_NIGHT_ENABLED;
-  nightStartMin = DEFAULT_NIGHT_START_MIN;
-  nightEndMin   = DEFAULT_NIGHT_END_MIN;
-  nightLevel    = DEFAULT_NIGHT_LEVEL;
-  lat = lon     = 0;
-  lat=uspmini::city(weatherCity).lat;
-  lon=uspmini::city(weatherCity).lon;
-  sunEnabled    = false;
-  sunLow        = 5;
-  sunRise = sunSet = 60;
-  sunOverlap    = 0;
+  defaultSources(*this);
+  defaultLooks(*this);
+  defaultLight(*this);
+  miniBetaUpdates = false;   // update check: releases only
   return tzOk&&posixOk&&langOk;
 }
 
-void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
-  o["tz"]           = tz;
-  o["tzPosix"]      = tzPosix;
-  o["lang"]         = lang;
-  if (uspmini::validCity(weatherCity)) {
-    o["weatherCity"] = weatherCity;
+// Time zone, language, weather place and which screens are shown.
+static void placeToJson(const ClockSettings& c, JsonObject o) {
+  o["tz"]           = c.tz;
+  o["tzPosix"]      = c.tzPosix;
+  o["lang"]         = c.lang;
+  if (uspmini::validCity(c.weatherCity)) {
+    o["weatherCity"] = c.weatherCity;
   } else {
     auto place = o["weatherLocation"].to<JsonObject>();
-    place["id"] = weatherId;
-    place["label"] = weatherName;
-    place["lat"] = lat;
-    place["lon"] = lon;
+    place["id"] = c.weatherId;
+    place["label"] = c.weatherName;
+    place["lat"] = c.lat;
+    place["lon"] = c.lon;
   }
-  o["miniScreens"]  = miniScreens;
-  uspmini::writeScreenOrder(o["miniScreenOrder"].to<JsonArray>(),miniScreenOrder);
-  o["miniRotateSec"] = miniRotateSec;
-  o["miniAlertPriority"] = miniAlertPriority;
-  o["miniAlertInRotation"] = miniAlertInRotation;
-  o["miniAlerts"] = miniAlertsOn;
-  o["miniOffAbroad"] = miniOffAbroad;
-  o["miniAlertRegion"] = miniAlertRegion;
+  o["miniScreens"]  = c.miniScreens;
+  uspmini::writeScreenOrder(o["miniScreenOrder"].to<JsonArray>(),c.miniScreenOrder);
+}
+// Rotation, alerts and the look of the clock screen.
+static void alertsToJson(const ClockSettings& c, JsonObject o) {
+  o["miniRotateSec"] = c.miniRotateSec;
+  o["miniAlertPriority"] = c.miniAlertPriority;
+  o["miniAlertInRotation"] = c.miniAlertInRotation;
+  o["miniAlerts"] = c.miniAlertsOn;
+  o["miniOffAbroad"] = c.miniOffAbroad;
+  o["miniAlertRegion"] = c.miniAlertRegion;
   auto district=o["miniDistrict"].to<JsonObject>();
-  district["key"]=miniDistrictKey;
-  district["name"]=miniDistrictName;
-  o["miniTimeFormat"] = miniTimeFormat;
-  o["miniDateFormat"] = miniDateFormat;
-  o["miniAlertDuration"] = miniAlertDuration;
-  o["miniAlertFrame"] = miniAlertFrame;
+  district["key"]=c.miniDistrictKey;
+  district["name"]=c.miniDistrictName;
+  o["miniTimeFormat"] = c.miniTimeFormat;
+  o["miniDateFormat"] = c.miniDateFormat;
+  o["miniAlertDuration"] = c.miniAlertDuration;
+  o["miniAlertFrame"] = c.miniAlertFrame;
+}
+// Colours, currency, forecast and the look of the Power screen.
+static void lookToJson(const ClockSettings& c, JsonObject o) {
   char color[12];
-  o["miniBackground"] = colorText(miniBackground, color);
-  o["miniSecondsPosition"] = miniSecondsPosition;
+  o["miniBackground"] = colorText(c.miniBackground, color);
+  o["miniSecondsPosition"] = c.miniSecondsPosition;
   auto colors = o["miniClockColors"].to<JsonObject>();
   for (int i = 0; i < uspmini::kClockRoleCount; i++)
-    colors[kClockRoleKeys[i]] = colorText(miniClockColors[i], color);
+    colors[kClockRoleKeys[i]] = colorText(c.miniClockColors[i], color);
   auto currency = o["miniCurrency"].to<JsonObject>();
-  currency["source"] = miniCurrencySource;
-  currency["list"] = miniCurrencyList;
-  currency["crypto"] = miniCoinList;
-  o["miniForecastDays"] = miniForecastDays;
-  o["miniPowerLayout"] = miniPowerLayout;
-  o["miniPowerLargeCells"] = miniPowerLargeCells;
-  o["miniPowerShowProgress"] = miniPowerShowProgress;
-  o["miniPowerShowNote"] = miniPowerShowNote;
+  currency["source"] = c.miniCurrencySource;
+  currency["list"] = c.miniCurrencyList;
+  currency["crypto"] = c.miniCoinList;
+  o["miniFuel"] = c.miniFuelList;
+  o["miniForecastDays"] = c.miniForecastDays;
+  o["miniAirOn"] = c.miniAirOn;
+  o["miniWeatherLines"] = c.miniWeatherLines;
+  o["miniPowerLayout"] = c.miniPowerLayout;
+  o["miniPowerLargeCells"] = c.miniPowerLargeCells;
+  o["miniPowerShowProgress"] = c.miniPowerShowProgress;
+  o["miniPowerShowNote"] = c.miniPowerShowNote;
+}
+// Outage group, Shelly, SvitloBot (its key only with `includeSecrets`)
+// and the second clock.
+static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecrets) {
   auto power=o["miniPower"].to<JsonObject>();
-  power["operator"]=miniPowerOperator;
-  power["group"]=miniPowerGroup;
+  power["operator"]=c.miniPowerOperator;
+  power["group"]=c.miniPowerGroup;
   auto shelly=o["miniShelly"].to<JsonObject>();
-  shelly["host"]=miniShellyHost;
-  shelly["type"]=miniShellyType;
-  shelly["phase"]=miniShellyPhase;
+  shelly["host"]=c.miniShellyHost;
+  shelly["type"]=c.miniShellyType;
+  shelly["phase"]=c.miniShellyPhase;
   auto svitlo=o["miniSvitlobot"].to<JsonObject>();
-  svitlo["mode"]=miniSvitlobotMode;
-  svitlo["keySet"]=miniSvitlobotKey[0]!=0;
-  if(includeSecrets)svitlo["key"]=miniSvitlobotKey;
-  svitlo["offSec"]=miniSvitlobotOffSec;
-  svitlo["host"]=miniSvitlobotHost;
+  svitlo["mode"]=c.miniSvitlobotMode;
+  svitlo["keySet"]=c.miniSvitlobotKey[0]!=0;
+  if(includeSecrets)svitlo["key"]=c.miniSvitlobotKey;
+  svitlo["offSec"]=c.miniSvitlobotOffSec;
+  svitlo["host"]=c.miniSvitlobotHost;
   auto second=o["clock2"].to<JsonObject>();
-  second["tz"]=clock2Tz;
-  second["tzPosix"]=clock2Posix;
-  second["label"]=clock2Label;
-  o["nightEnabled"] = nightEnabled;
+  second["tz"]=c.clock2Tz;
+  second["tzPosix"]=c.clock2Posix;
+  second["label"]=c.clock2Label;
+}
+// Night schedule, curfew hours, coordinates and the sun schedule.
+static void lightToJson(const ClockSettings& c, JsonObject o) {
+  o["nightEnabled"] = c.nightEnabled;
   char hhmm[6];
-  minToHhmm(nightStartMin,hhmm);o["nightStart"]=hhmm;
-  minToHhmm(nightEndMin,hhmm);o["nightEnd"]=hhmm;
-  o["nightLevel"]   = nightLevel;
-  o["lat"]          = lat;
-  o["lon"]          = lon;
-  o["sunEnabled"]   = sunEnabled;
-  o["sunLow"]       = sunLow;
-  o["sunRise"]      = sunRise;
-  o["sunSet"]       = sunSet;
-  o["sunOverlap"]   = sunOverlap;
+  minToHhmm(c.nightStartMin,hhmm);o["nightStart"]=hhmm;
+  minToHhmm(c.nightEndMin,hhmm);o["nightEnd"]=hhmm;
+  o["nightLevel"]   = c.nightLevel;
+  o["miniCurfewOn"] = c.miniCurfewOn;
+  minToHhmm(c.miniCurfewStartMin,hhmm);o["miniCurfewStart"]=hhmm;
+  minToHhmm(c.miniCurfewEndMin,hhmm);o["miniCurfewEnd"]=hhmm;
+  o["lat"]          = c.lat;
+  o["lon"]          = c.lon;
+  o["sunEnabled"]   = c.sunEnabled;
+  o["sunLow"]       = c.sunLow;
+  o["sunRise"]      = c.sunRise;
+  o["sunSet"]       = c.sunSet;
+  o["sunOverlap"]   = c.sunOverlap;
+}
+
+// Writes the settings as JSON for the config file, the export and the web
+// page. The keys keep the order they always had.
+void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
+  placeToJson(*this, o);
+  alertsToJson(*this, o);
+  lookToJson(*this, o);
+  devicesToJson(*this, o, includeSecrets);
+  lightToJson(*this, o);
+  o["miniBetaUpdates"] = miniBetaUpdates;   // update check: test versions too
 }
 
 // True when `text` (of `size` bytes) is well-formed UTF-8 without control
@@ -264,12 +315,14 @@ static bool printableAscii(const char* text, size_t size) {
 // All three must be present (empty strings are fine). An empty "tzPosix"
 // turns the second clock off. A bad object is ignored as
 // a whole, so the screen never shows half of an old and half of a new city.
+bool ClockSettings::validClock2(JsonObjectConst o) const {
+  return !o.isNull() && fitsChecked(clock2Tz, o["tz"], printableAscii) &&
+         fitsChecked(clock2Posix, o["tzPosix"], printableAscii) &&
+         fitsChecked(clock2Label, o["label"], validUtf8Text);
+}
 bool ClockSettings::clock2FromJson(JsonObjectConst o) {
-  if (o.isNull()) return false;
   // Check all three first, so a bad object changes nothing.
-  if (!fitsChecked(clock2Tz, o["tz"], printableAscii) ||
-      !fitsChecked(clock2Posix, o["tzPosix"], printableAscii) ||
-      !fitsChecked(clock2Label, o["label"], validUtf8Text)) return false;
+  if (!validClock2(o)) return false;
   copyText(clock2Tz, o["tz"]);
   copyText(clock2Posix, o["tzPosix"]);
   copyText(clock2Label, o["label"]);
@@ -279,10 +332,12 @@ bool ClockSettings::clock2FromJson(JsonObjectConst o) {
 // Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
 // Both empty = the whole region. Checked as a whole: a bad object changes
 // nothing.
+bool ClockSettings::validDistrict(JsonObjectConst o) const {
+  return !o.isNull() && fitsChecked(miniDistrictKey, o["key"], validUtf8Text) &&
+         fitsChecked(miniDistrictName, o["name"], validUtf8Text);
+}
 bool ClockSettings::districtFromJson(JsonObjectConst o) {
-  if (o.isNull() ||
-      !fitsChecked(miniDistrictKey, o["key"], validUtf8Text) ||
-      !fitsChecked(miniDistrictName, o["name"], validUtf8Text)) return false;
+  if (!validDistrict(o)) return false;
   copyText(miniDistrictKey, o["key"]);
   copyText(miniDistrictName, o["name"]);
   return true;
@@ -290,16 +345,19 @@ bool ClockSettings::districtFromJson(JsonObjectConst o) {
 
 // Shelly meter: an IPv4 address (or "" for off), a known model and a phase.
 // Checked as a whole, so a bad object changes nothing.
-bool ClockSettings::shellyFromJson(JsonObjectConst o) {
+bool ClockSettings::validShelly(JsonObjectConst o) {
   if (o.isNull() || !o["host"].is<const char*>() || !o["type"].is<int>() ||
       !o["phase"].is<int>()) return false;
   const char* host = o["host"];
   const int type = o["type"], phase = o["phase"];
-  if ((host[0] && !uspmini::validShellyHost(host)) || type < 0 ||
-      type >= uspmini::kShellyTypeCount || phase < 0 || phase > 2) return false;
-  strlcpy(miniShellyHost, host, sizeof(miniShellyHost));
-  miniShellyType = uint8_t(type);
-  miniShellyPhase = uint8_t(phase);
+  return (!host[0] || uspmini::validShellyHost(host)) && type >= 0 &&
+         type < uspmini::kShellyTypeCount && phase >= 0 && phase <= 2;
+}
+bool ClockSettings::shellyFromJson(JsonObjectConst o) {
+  if (!validShelly(o)) return false;
+  strlcpy(miniShellyHost, o["host"].as<const char*>(), sizeof(miniShellyHost));
+  miniShellyType = uint8_t(o["type"].as<int>());
+  miniShellyPhase = uint8_t(o["phase"].as<int>());
   return true;
 }
 
@@ -308,18 +366,22 @@ bool ClockSettings::shellyFromJson(JsonObjectConst o) {
 // whole, so a bad object changes nothing. A missing or empty "key" keeps the
 // stored one (the web page never receives it, so it sends none back);
 // "removeKey": true deletes it.
-bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
+bool ClockSettings::validSvitlobot(JsonObjectConst o) {
   if (o.isNull() || !o["mode"].is<int>() || !o["offSec"].is<int>()) return false;
-  const int mode = o["mode"], offSec = o["offSec"];
-  if (!uspmini::validSvitlobotMode(mode) || !uspmini::validSvitlobotOffSec(offSec))
-    return false;
-  const char* key = o["key"].is<const char*>() ? o["key"].as<const char*>() : "";
-  if (key[0] && !uspmini::validSvitlobotKey(key)) return false;
-  const char* host = o["host"].is<const char*>() ? o["host"].as<const char*>() : nullptr;
-  if (host && host[0] && !uspmini::validShellyHost(host)) return false;   // any IPv4 address
-  if (host) strlcpy(miniSvitlobotHost, host, sizeof(miniSvitlobotHost));
-  miniSvitlobotMode = uint8_t(mode);
-  miniSvitlobotOffSec = uint16_t(offSec);
+  if (!uspmini::validSvitlobotMode(o["mode"].as<int>()) ||
+      !uspmini::validSvitlobotOffSec(o["offSec"].as<int>())) return false;
+  const char* key = o["key"] | "";
+  const char* host = o["host"] | "";
+  return (!key[0] || uspmini::validSvitlobotKey(key)) &&
+         (!host[0] || uspmini::validShellyHost(host));   // any IPv4 address
+}
+bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
+  if (!validSvitlobot(o)) return false;
+  const char* key = o["key"] | "";
+  if (o["host"].is<const char*>())
+    strlcpy(miniSvitlobotHost, o["host"].as<const char*>(), sizeof(miniSvitlobotHost));
+  miniSvitlobotMode = uint8_t(o["mode"].as<int>());
+  miniSvitlobotOffSec = uint16_t(o["offSec"].as<int>());
   if (key[0]) strlcpy(miniSvitlobotKey, key, sizeof(miniSvitlobotKey));
   else if (o["removeKey"] | false) miniSvitlobotKey[0] = 0;
   return true;
@@ -375,6 +437,11 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if (o["nightStart"].is<const char*>()) nightStartMin = hhmmToMin(o["nightStart"], nightStartMin);
   if (o["nightEnd"].is<const char*>())   nightEndMin = hhmmToMin(o["nightEnd"], nightEndMin);
   readClamped(o["nightLevel"], nightLevel, 0, 100);
+  readBool(o["miniCurfewOn"], miniCurfewOn);
+  if (o["miniCurfewStart"].is<const char*>())
+    miniCurfewStartMin = hhmmToMin(o["miniCurfewStart"], miniCurfewStartMin);
+  if (o["miniCurfewEnd"].is<const char*>())
+    miniCurfewEndMin = hhmmToMin(o["miniCurfewEnd"], miniCurfewEndMin);
   readRange(o["miniTimeFormat"], miniTimeFormat, 0, 2);
   readRange(o["miniDateFormat"], miniDateFormat, 0, 2);
   colorFromJson(o["miniBackground"], miniBackground);
@@ -384,7 +451,10 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   for(int i=0;i<uspmini::kClockRoleCount;i++)
     colorFromJson(colors[kClockRoleKeys[i]],miniClockColors[i]);
   currencyFromJson(o["miniCurrency"]);
+  readValid(o["miniFuel"], miniFuelList, uspmini::validFuelList);
   readValid(o["miniForecastDays"], miniForecastDays, uspmini::validForecastDays);
+  readBool(o["miniAirOn"], miniAirOn);
+  readValid(o["miniWeatherLines"], miniWeatherLines, uspmini::validWeatherLines);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
   // dropped; with none left the clock stays on.
   if (o["miniScreens"].is<int>()) {
@@ -468,6 +538,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);
+  readBool(o["miniBetaUpdates"], miniBetaUpdates);
   return true;
 }
 

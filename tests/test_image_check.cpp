@@ -2,7 +2,7 @@
 //
 // Build and run from the repository folder:
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_image_check.cpp -o /tmp/test_image_check
-//   /tmp/test_image_check firmware/0.4.2/usp-mini-0.4.2.bin
+//   /tmp/test_image_check firmware/0.5.4/usp-mini-0.5.4.bin
 //
 // For each file given, the good file must pass, and damaged copies must be
 // refused with the right reason: one changed byte, a cut-off end, an extra

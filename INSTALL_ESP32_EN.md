@@ -8,6 +8,9 @@
 > the button may not work. Take a backup first (below): the factory
 > firmware is not published anywhere, so your own backup is the only way
 > back. Keep the official alert channels on.
+>
+> The authors accept no claims if the device stops working or is
+> damaged.
 
 GeekMagic SmallTV on ESP8266, SmallTV-Ultra and SDPro have
 [their own guide](INSTALL_EN.md), and so does the SDC2 board

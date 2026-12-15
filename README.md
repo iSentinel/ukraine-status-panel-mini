@@ -34,7 +34,13 @@
   <img src="assets/screens/alert-region.png" width="200" alt="Regional alert">
   <img src="assets/screens/alert-frame.png" width="200" alt="Alert frame round the clock screen">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4), with made-up data.</sub></p>
+<p align="center">
+  <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
+  <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
+  <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
+  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
 
 ## Supported devices
 
@@ -46,6 +52,9 @@
 </table>
 
 The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 240×240 ST7789 screen; they share one firmware file. The ESP32 devices have their own builds with the model in the file name (`-sdc2`, `-c2`, `-nmtv`, `-pro`). Devices marked 🟡 run the same code but nobody has tested them yet: take a backup before installing, and tell us how it went.
+
+> ⚠️ Nobody has tested the builds marked 🟡 on a real device. You install them at your own risk: the authors accept no claims if the device stops working or is damaged.
+
 <sub>Device photos: [smalltv-mod](https://github.com/giovi321/smalltv-mod) (WTFPL).</sub>
 
 ## What it does

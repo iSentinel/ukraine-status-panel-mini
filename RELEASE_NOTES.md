@@ -44,13 +44,97 @@
 - **Update lists per board.** A panel reads at most 2048 bytes of its
   list. `firmware/latest.json` keeps the ESP8266 and SDC2 builds; C2,
   NM-TV-154 and Pro read `firmware/latest-<board>.json`.
+- **Nearest target in a regional alert.** When NEPTUN knows where a
+  target is, the alert screen names the nearest one: what it is, about how
+  far from your place and on which side ("БПЛА ~23 КМ / НА ПН-СХ ВІД ВАС"),
+  or "approaching" when it flies towards you. The other screens show it in
+  one line at the bottom. The place of the panel is the weather place.
+  Targets farther than 300 km and targets NEPTUN marks as old or closed
+  are not named.
+- **Fuel prices screen** (off by default; web page: Screens). Petrol A-95,
+  diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS,
+  Marshal, Autotrans. The panel downloads one small file about every three
+  hours; the file is collected from the public price pages of the chains
+  ([docs/FUEL_PRICES.md](docs/FUEL_PRICES.md)). Prices older than 36 hours
+  are grey and marked as old, after a week they are hidden.
+- **A switched-off screen asks for nothing.** Weather, power schedule,
+  bank rates, crypto and fuel are downloaded only while their screen is
+  in the list. The settings of a switched-off screen are kept.
+- **Power screen: emergency outages.** When the source reports emergency
+  outages, the screen says so (with the expected return time when it is
+  known) instead of a countdown of a schedule that no longer applies.
+- **All-clear note.** For 10 minutes after an alert the bottom line says
+  "all clear", how long the alert lasted and how many there were today.
+- **Curfew hours** (web page: Alerts). Type the hours of your region;
+  during the curfew the bottom line says until when.
+- **Weather: wind, ice warning, air quality.** Wind speed; a yellow ice
+  warning for rain at +1 °C or colder and for freezing rain; an optional
+  line with the air quality in one word (off by default; Open-Meteo Air
+  Quality, forecast data, once an hour).
+- **Weather tab in the web page.** The forecast, the air quality and a
+  box for each line of the weather screen: feels like, humidity, wind and
+  the ice warning. A line switched off is only hidden (these values come
+  with the temperature in one answer); the lines left stand in the middle
+  of the free room. The place stays on the Place tab.
+- **SvitloBot screen in plain words.** In large letters: the power is on
+  or off, and for how long.
+- **For a smart home** ([docs/LOCAL_API.md](docs/LOCAL_API.md)). From the
+  home network a program can show one screen now, show a short message or
+  run a 5-second alert test. The web page has a "show now" button for each
+  screen and a test alert button.
+- **Web page.** A light and a dark look (System → Page theme; by default
+  as on your device), one plain line about the state of the panel on the
+  Status tab, a first-steps card for a new panel, and a link to the
+  release text next to a found update.
+- **Settings export without passwords.** "Export settings" now saves a
+  file without the Wi-Fi, hotspot and page passwords and without the
+  SvitloBot key. Restored on the same panel, it keeps the stored ones.
+  "Full copy with passwords" gives the old file after a warning. The
+  browser is told not to keep either file.
+- **Safer saving.** A wrong value for the second clock, the district,
+  Shelly or SvitloBot is now refused with a message and nothing is saved
+  (before, it was left out and the page still said "saved"). Settings
+  longer than 8 KB are refused. After a save the page reads the settings
+  again and shows what the panel really keeps.
+- **Firmware upload: the page waits for the panel.** After an upload the
+  page waits until the panel has restarted and says which version and
+  build it runs, or that it has not come back. For a file from the update
+  list another version than the chosen one is reported as an error.
+- **Calmer web page.** While a save, a firmware upload or the Wi-Fi
+  search runs, the page does not ask the panel for its status (the panel
+  answers one request at a time). A failed Wi-Fi search says so instead
+  of showing "Scanning..." for ever. Values on the Status tab are shown
+  as plain text.
+- **Test versions** (off by default; System → Firmware update → Get test
+  versions). The panel and the page then also offer test builds made
+  before a release.
+- **Browser install page** for the C2, NM-TV-154 and Pro boards: the first
+  install over a USB cable from Chrome or Edge, without extra programs.
+- **ESP8266: memory.** The web server keeps its list of addresses in
+  flash, and screen words are kept in flash too, which makes room for the
+  new features.
+- **Alerts stay first under load.** An alert check that could not start
+  because memory was short for a moment (for example while the web page
+  was loading) is now tried again after 3 seconds, up to five times in a
+  row, instead of after 30 seconds.
+- **ESP8266: the web page loads on a weak Wi-Fi.** The web server gave
+  an answer up when the browser took no data for 1 second, so one lost
+  Wi-Fi packet (sent again after 1 to 3 seconds) cut the settings page or
+  the settings part way. The page and the settings now wait 4 seconds.
+- **Air quality: no made-up "good".** For an hour without values the
+  service answers with zeros; the panel now treats that as "no data"
+  instead of showing index 0.
 - **Tools.** `tools/build_release_set.py` builds and checks every board;
   `tools/verify_release_images.py` checks each release file with the check
   of its board; `tools/panel_soak.py` watches a panel over its status page
   (power, services or a full day) and reviews saved logs.
-- **Tested.** SmallTV-Ultra (ESP8266, Shelly build): 7 h 40 min without a
-  restart, every source answered. SDC2 (ESP32-C2): 11.6 h at a tester,
-  every source answered. Host tests: 66 of 66.
+- **Tested.** The release file on a SmallTV-Ultra (ESP8266, Shelly
+  build): load tests of 15 and 30 minutes without a restart, 1052 loads
+  of the settings page without a failure; alerts, weather, the power
+  schedule, rates and fuel prices answered. Earlier test builds of 0.6.0,
+  made before the features of 14 December: 7 h 40 min on the same panel
+  without a restart, and 11.6 h on an SDC2 (ESP32-C2) at a tester. Host
+  tests: 78 of 78.
 
 ## Changes in 0.5.4
 

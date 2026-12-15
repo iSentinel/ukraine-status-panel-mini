@@ -84,6 +84,9 @@ struct RegionalChoice {
   RegionalChoice(uint16_t r=31,const char* d=nullptr):region(r),district(d){}
   uint16_t region;
   const char* district;
+  // The owner's place on the map, in degrees, for the nearest target
+  // (MiniNearest.h). These defaults mean "not set".
+  float lat=91, lon=181;
 };
 inline bool validRegion(uint16_t id) {
   return id==3 || id==4 || id==5 || (id>=8 && id<=28) ||
@@ -103,6 +106,9 @@ template<class Reader> class RegionalParser {
   // is this one; a record of the "oblasts" list (an alert for the whole
   // region) always counts. The text must outlive parse().
   void setDistrict(const char* key){district_=key&&key[0]?key:nullptr;}
+  // Everything a reader takes from the owner's choice of place. The alert
+  // list needs the district; TargetScanner has its own setChoice().
+  void setChoice(const RegionalChoice& choice){setDistrict(choice.district);}
   bool parse(uint16_t selected,RegionalFrame& output) {
     if(!validRegion(selected) || !take('{'))return false;
     RegionalFrame frame;

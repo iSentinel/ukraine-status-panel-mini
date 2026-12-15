@@ -2,6 +2,7 @@
 #include "StreamingSummary.h"
 #include "MiniClient.h"
 #include "config.h"
+#include "BuildInfo.h"
 #include "MiniTrust.h"
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
@@ -345,7 +346,7 @@ class ParserSink final : public BodySink {
     Framed framed(reader,expected,chunked,limit_);
     // The parser lives on the heap: the main stack is small.
     std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-    if(parser)parser->setDistrict(selected_.district);
+    if(parser)parser->setChoice(selected_);
     const bool ok=parser&&parser->parse(selected_.region,out_)&&framed.complete();
     seen_=framed.bytes();
     return ok?int(seen_):-1;
@@ -823,6 +824,11 @@ bool MiniClient::targetsRecent() const {
 bool MiniClient::targetsUsable() const {
   return alertsEnabled_&&regionalMode()&&targetsRecent()&&regionalReported();
 }
+#if USP_MINI_NEAREST
+const NearestTarget* MiniClient::nearestTarget() const {
+  return nearest_.kind&&targetsUsable()?&nearest_:nullptr;
+}
+#endif
 uint8_t MiniClient::colourTargets() const {
 #if USP_MINI_TARGETS
   if(targetsUsable())return targets_;
@@ -874,6 +880,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherTried_=false;
     weatherError_="city changed";
     weatherDiag_=FetchDiag{};
+    if(airEnabled_)forgetAir("city changed");
 #if defined(ARDUINO_ARCH_ESP8266)
     weatherAdmission_=WeatherAdmission{};
 #endif
@@ -1099,20 +1106,39 @@ bool MiniClient::lowPriorityReady() const {
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
 }
-// Read the release list once (MiniUpdateCheck.h). A failed check keeps the
-// version found before (for 2 days at most) and is tried again in an hour.
+// Switch between the release list and the test list of this board. The
+// version found in the other list is no longer shown, and the new list is
+// read 10 minutes later, like the first check after a start.
+void MiniClient::setBetaUpdates(bool enabled) {
+  if(enabled==betaUpdates_)return;
+  betaUpdates_=enabled;
+  showUpdate("");
+  updateChecked_=false;
+  updateError_="not checked";
+  updateAt_=millis();
+  updateDelay_=kUpdateFirstMs;
+}
+// Read the release list once, or the test list of this board when test
+// versions are wanted (MiniUpdateCheck.h). A failed check keeps the version
+// found before (for 2 days at most) and is tried again in an hour.
 void MiniClient::serviceUpdate() {
   JsonDocument doc;
   SessionCache session;   // one request in 12 hours: no saved session
   FetchDiag diag;
   int status=0;
-  bool tooLarge=false;
+  bool tooLarge=false,received=false;
   char found[kUpdateVersionMax];
-  FetchRequest rq{kUpdateUrl,kWeatherRoots,updateRx_,session};
+  // The address of the test list is made for this request only. It lives
+  // on the heap: the main stack is small.
+  std::unique_ptr<char[]> testList;
+  if(betaUpdates_)testList.reset(new(std::nothrow) char[kUpdateUrlSize]);
+  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,session};
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
-  const bool received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
-  if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION,found))
+  if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
+    updateError_="update URL";
+  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
+  if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_="invalid update list";
   if(received && !updateError_[0]) {
     updateGood_=millis();
@@ -1186,6 +1212,119 @@ void MiniClient::expireCrypto(uint32_t now) {
   cryptoAge_ = age;
   ++cryptoRevision_;
 }
+
+// ---- Air quality (MiniAir.h) -----------------------------------------------
+void MiniClient::setAir(bool enabled) {
+  if(enabled==airEnabled_)return;
+  airEnabled_=enabled;
+  forgetAir(enabled?"not checked":"disabled");
+}
+// Forget the air values (another place, or switched off or on) and note
+// why; the next request then starts as soon as a low priority one may run.
+void MiniClient::forgetAir(const char* reason) {
+  if(airKnown_)++revision_;   // the weather screen drops its air line
+  airKnown_=false;
+  airTried_=false;
+  airStatus_=0;
+  airError_=reason;
+}
+// True when the air quality should be asked now: it is switched on, the
+// weather is downloaded too, the wait after the last request is over and a
+// low priority request may run.
+bool MiniClient::airDue(uint32_t now) const {
+  if(!airEnabled_||!weatherEnabled_)return false;
+  if(airTried_&&uint32_t(now-airAt_)<airDelay_)return false;
+  return lowPriorityReady();
+}
+// Ask Open-Meteo Air Quality once. Good values replace the old ones; after
+// a failure the old values stay until they are 3 hours old (expireAir()).
+USP_STEP void MiniClient::serviceAir() {
+  const char* trust=kWeatherRoots;
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(airTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
+#endif
+  JsonDocument doc;
+  SessionCache session;   // one request an hour: no saved session
+  FetchDiag diag;
+  int status=0;
+  bool tooLarge=false;
+  // The address lives on the heap: the main stack is small.
+  std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
+  FetchRequest rq{url.get(),trust,airRx_,session};
+  useShortDeadline(rq);
+  rq.maxAgeSec=kAirMaxAgeSec;
+  if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize))airError_="air URL";
+  else if(fetch(rq,doc,FetchReport{diag,airError_,status,tooLarge})) {
+    if(parseAir(doc.as<JsonVariantConst>(),air_)) {
+      airKnown_=true;
+      airGood_=millis();
+      ++revision_;   // the weather screen draws the new values
+    } else airError_="invalid air data";
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  airTrust_.finish(status,diag.tls);
+#endif
+  airStatus_=int16_t(status);
+  airRx_=nextRx(airRx_,tooLarge);
+  airTried_=true;
+  airAt_=networkDone_=millis();
+  networkTried_=true;
+  airDelay_=currencyDelay(!airError_[0],status);
+}
+// Stop showing air values when no request has worked for 3 hours. Called
+// on every service() pass, so they also go away while the panel is offline.
+void MiniClient::expireAir(uint32_t now) {
+  if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
+  airKnown_=false;
+  ++revision_;
+}
+
+#if USP_MINI_FUEL
+// ---- Fuel prices (MiniFuel.h) ----------------------------------------------
+// Switched off: the prices are forgotten. Switched on: the first request
+// starts as soon as a low priority one may run.
+void MiniClient::setFuel(bool enabled) {
+  if(enabled==fuelEnabled_)return;
+  fuelEnabled_=enabled;
+  if(fuelKnown_)++fuelRevision_;
+  fuelKnown_=false;
+  fuelTried_=false;
+  fuelStatus_=0;
+  fuelError_=enabled?"not checked":"disabled";
+}
+// True when the prices file should be asked now: the screen is on, the
+// wait after the last request is over and a low priority request may run.
+bool MiniClient::fuelDue(uint32_t now) const {
+  if(!fuelEnabled_)return false;
+  if(fuelTried_&&uint32_t(now-fuelAt_)<fuelDelay_)return false;
+  return lowPriorityReady();
+}
+// Download the prices file once. Good prices replace the old ones; after a
+// failure the old ones stay, and the screen marks them as old by their age.
+USP_STEP void MiniClient::serviceFuel() {
+  JsonDocument doc;
+  SessionCache session;   // one request in three hours: no saved session
+  FetchDiag diag;
+  int status=0;
+  bool tooLarge=false;
+  // The file is on the same server as the list of new versions.
+  FetchRequest rq{kFuelUrl,kWeatherRoots,fuelRx_,session};
+  useShortDeadline(rq);
+  rq.maxAgeSec=kFuelMaxAgeSec;
+  if(fetch(rq,doc,FetchReport{diag,fuelError_,status,tooLarge})) {
+    if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_)) {
+      fuelKnown_=true;
+      ++fuelRevision_;
+    } else fuelError_="invalid fuel data";
+  }
+  fuelStatus_=int16_t(status);
+  fuelRx_=nextRx(fuelRx_,tooLarge);
+  fuelTried_=true;
+  fuelAt_=networkDone_=millis();
+  networkTried_=true;
+  fuelDelay_=fuelError_[0]?currencyDelay(false,status):kFuelPollMs;
+}
+#endif  // USP_MINI_FUEL
 
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
@@ -1406,6 +1545,9 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 void MiniClient::forgetTargets() {
   targets_=0;
   unplaced_=RegionalTargets{};
+#if USP_MINI_NEAREST
+  nearest_=NearestTarget{};
+#endif
   targetsKnown_=targetsTried_=false;
   targetsError_="not checked";
 }
@@ -1435,11 +1577,18 @@ void MiniClient::serviceTargets() {
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,alertSession};
   rq.handshakeMs=kTargetsBudgetMs;
   rq.httpMs=kTargetsHttpMs;
-  ParserSink<TargetScanner,RegionalTargets> sink(alertRegion(),found,
+  // The weather place is the owner's place for the nearest target.
+  RegionalChoice place(alertRegion());
+  place.lat=latitude_;
+  place.lon=longitude_;
+  ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,size,FetchReport{diag,targetsError_,status,tooLarge});
   if(ok) {
     targets_=found.bits;
+#if USP_MINI_NEAREST
+    nearest_=found.nearest;
+#endif
     targetsKnown_=true;
     targetsGood_=millis();
     noteUnplaced(found);   // uses the time of this list (targetsGood_)
@@ -1471,7 +1620,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
   alertAt_=networkDone_=millis();
   networkTried_=true;
-  alertDelay_=retryDelay(status,true,!alertError_[0]);
+  alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
 }
 
 /** One request to the regional alert list (NEPTUN). */
@@ -1552,8 +1701,8 @@ USP_STEP void MiniClient::serviceWeather() {
 
 /**
  * The low-priority requests: the schedule, then the firmware list, bank
- * rates and crypto prices, each only in a free window between alert and
- * weather checks.
+ * rates, crypto prices, the air quality and fuel prices, each only in a free window
+ * between alert and weather checks.
  */
 USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // A TLS connect can run past its deadline, so a schedule request starts
@@ -1567,7 +1716,11 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
   if(updateDue(now)){serviceUpdate();return;}
   if(currencyDue(now)){serviceCurrency();return;}
-  if(cryptoDue(now))serviceCrypto();
+  if(cryptoDue(now)){serviceCrypto();return;}
+  if(airDue(now)){serviceAir();return;}
+#if USP_MINI_FUEL
+  if(fuelDue(now))serviceFuel();
+#endif
 }
 
 /** One step of the network work: at most one request per call. */
@@ -1576,7 +1729,9 @@ void MiniClient::service() {
   expireUpdateNotice(now);
   expireRates(now);
   expireCrypto(now);
+  expireAir(now);
   serviceHostWatch(now);   // in the background: needs no free network turn
+  mainsSince_.update(svitlobotMains(),now);
   if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   // Without the right time only the requests in plain HTTP run (Shelly and

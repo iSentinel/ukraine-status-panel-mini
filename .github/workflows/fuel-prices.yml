@@ -1,0 +1,72 @@
+# Collects fuel prices for the panel's "Fuel" screen (docs/FUEL_PRICES.md).
+#
+# Every four hours tools/fuel_prices.py reads the public price pages of the
+# filling station chains and writes one small file, fuel.json. The file is
+# published as the only file of the branch "fuel-data"; the panels download
+# it from there:
+#   https://raw.githubusercontent.com/<owner>/<repository>/fuel-data/fuel.json
+#
+# The branch "fuel-data" always holds one commit: each run replaces it, so
+# the history of the repository does not grow. Do not protect that branch
+# and do not keep anything else in it.
+#
+# When no chain can be read, nothing is published and the run fails; the
+# old file stays. GitHub runs scheduled jobs only from the main branch, and
+# pauses them in a repository without activity for 60 days (it sends an
+# e-mail first; the Actions tab has a button to switch the job back on).
+name: Fuel prices
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"   # at 17 minutes past every fourth hour (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the branch "fuel-data"
+
+defaults:
+  run:
+    shell: bash
+
+# One collection at a time; a running one is allowed to finish
+concurrency:
+  group: fuel-prices
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout
+      # cannot fetch, so the code is cloned with plain git instead.
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
+          git -C code checkout --quiet "$GITHUB_SHA"
+
+      - name: Collect the prices
+        run: |
+          pip install --quiet loguru
+          mkdir data
+          # The file published last time: a chain that cannot be read now
+          # keeps its prices from it for a day. No such file on the first run.
+          curl -sSfL -o previous.json \
+            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/fuel-data/fuel.json" \
+            || rm -f previous.json
+          python3 code/tools/fuel_prices.py --out data/fuel.json \
+            $(test -f previous.json && echo "--previous previous.json")
+          cat data/fuel.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the file
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd data
+          git init --quiet --object-format=sha256 --initial-branch=fuel-data
+          git add fuel.json
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Fuel prices of $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --quiet --force \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
+            fuel-data

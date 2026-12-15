@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
 
@@ -184,6 +185,63 @@ class MainsWatch {
   uint8_t bad_ = 0;      // failed checks in a row
   bool seen_ = false;    // a good check happened
 };
+
+/**
+ * Remembers since when the mains is in its present state, for the line
+ * "power on for 3 h 12 min" on the screen.
+ *
+ * The length is exact only after the panel saw the change itself (on to
+ * off or back). Before that it is the time since the panel first learned
+ * the state, so the real length is that or more: exact() is false then.
+ */
+class MainsSince {
+ public:
+  /** Record the present state; call it often (every loop). */
+  void update(Mains mains, uint32_t now) {
+    if (mains == state_) {
+      grow(now);
+      return;
+    }
+    // A change between "on" and "off" seen by the panel starts an exact count.
+    exact_ = state_ != Mains::Unknown && mains != Mains::Unknown;
+    state_ = mains;
+    at_ = now;
+    minutes_ = 0;
+  }
+
+  /** Whole minutes in the present state (0 while it is not known). */
+  uint32_t minutes() const { return state_ == Mains::Unknown ? 0 : minutes_; }
+
+  /** False when the state may have begun before the panel saw it. */
+  bool exact() const { return exact_; }
+
+ private:
+  // Add the whole minutes that passed; safe when millis() starts from zero
+  // again (about every 49 days) as long as update() runs each minute.
+  void grow(uint32_t now) {
+    const uint32_t passed = uint32_t(now - at_) / 60000u;
+    minutes_ += passed;
+    at_ += passed * 60000u;
+  }
+
+  uint32_t at_ = 0;       // millis() of the start of the current minute
+  uint32_t minutes_ = 0;  // whole minutes in the present state
+  Mains state_ = Mains::Unknown;
+  bool exact_ = false;
+};
+
+/**
+ * Write a length in hours and minutes into `out`: "3 H 12 MIN" style with
+ * the given words, or only minutes below one hour ("12 MIN").
+ */
+inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
+                              const char* hourWord, const char* minuteWord) {
+  if (minutes >= 60)
+    USP_SNPRINTF(out, size, "%lu %s %u %s", (unsigned long)(minutes / 60), hourWord,
+                 unsigned(minutes % 60), minuteWord);
+  else
+    USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
+}
 
 /** The request to send now. */
 enum class SvitlobotSend : uint8_t { None, Ping, PingOff };
