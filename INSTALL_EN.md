@@ -133,7 +133,7 @@ browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
    networks), pick your network, enter the password and press
    **Зберегти й підключитися** (Save & connect). The panel restarts and
    shows its address.
-4. Open `http://usp-mini.local/` or the panel address and set it up:
+4. Open `http://usp-ultra-xxxxxx.local/` (`xxxxxx` is the end of the Wi-Fi MAC; the clock screen shows the full name) or the panel address and set it up:
    **Place** (your city: it also sets the time zone, the alert region and
    the power operator), **Alerts**, **Power** (your group; the `-nopower`
    build has no such tab), **System** (language, page password).

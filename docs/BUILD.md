@@ -27,7 +27,7 @@ no target list and no such line. NEPTUN is not an official warning system.
 
 ## Settings
 
-Open `http://usp-mini.local/` or `http://<panel IP>/` in a browser. The IP
+Open `http://usp-<model>-<6 characters>.local/` (see [UNIQUE_HOSTNAME.md](UNIQUE_HOSTNAME.md)) or `http://<panel IP>/` in a browser. The IP
 is shown on the clock screen.
 The page follows the language picked under **System -> Language**
 (Ukrainian, Russian or English).

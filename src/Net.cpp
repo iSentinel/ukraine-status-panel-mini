@@ -224,7 +224,8 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   g_cfg = &s;
   uint8_t mac[6]={};
   const bool haveMac=platformReadStationMac(mac);
-  if(!uspmini::resolveHostname(s.hostname.c_str(),haveMac?mac:nullptr,g_hostname))
+  if(!uspmini::resolveHostname(s.hostname.c_str(),FW_HOST_MODEL,
+                               haveMac?mac:nullptr,g_hostname))
     Serial.println(F("[net] station MAC unavailable; using fallback hostname"));
   WiFi.persistent(false);
   if (s.integrityFailed) { netDisable(); return; }

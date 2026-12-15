@@ -1,3 +1,13 @@
+# Next version (not released yet)
+
+- **The network name shows the model.** The automatic name is now
+  `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example
+  `usp-ultra-a1b2c3` (model words: `ultra`, `sdc2`, `c2`, `nmtv`, `pro`).
+  Panels with the old automatic name `usp-mini-<12 characters>` get the new
+  name after the update: bookmarks and router entries by the old name stop
+  matching, a reservation by MAC keeps working. A name typed by hand stays.
+  See [docs/UNIQUE_HOSTNAME.md](docs/UNIQUE_HOSTNAME.md).
+
 # Ukraine Status Panel Mini 0.6.0
 
 ## Changes in 0.6.0

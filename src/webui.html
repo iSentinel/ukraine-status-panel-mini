@@ -146,8 +146,8 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <small class="hint">2.4&nbsp;GHz only. Up to 4 networks; at boot the device joins the strongest one it can see. Tap a scan result to fill a row. Leave a password blank to keep the stored one.</small>
   </div>
   <div class="card"><h2>Device name</h2>
-   <label>Hostname</label><input id="hostname" type="text" maxlength="31" placeholder="usp-mini">
-   <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty or usp-mini for an automatic unique name based on the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
+   <label>Hostname</label><input id="hostname" type="text" maxlength="31">
+   <small class="hint">Reachable as <code>http://&lt;hostname&gt;.local</code> via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.</small>
   </div>
   <div class="card"><h2>Setup hotspot (AP)</h2>
    <label>AP name</label><input id="apSsid" type="text">
@@ -1012,6 +1012,8 @@ function loadConfig(){
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
+ // Show the name the panel uses now as a hint in the empty field.
+ $('hostname').placeholder=c.effectiveHostname||'';
  renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
  $('brightness').value=c.brightness; $('brVal').textContent=c.brightness;
  $('rotation').value=c.rotation;
@@ -1883,9 +1885,9 @@ var I18N=[
  ['password','пароль','пароль'],['(unchanged)','(без змін)','(без изменений)'],
  ['Device name',"Ім'я пристрою",'Имя устройства'],["Hostname","Ім'я в мережі",'Имя в сети'],
  ['Reachable as','Доступний за адресою','Доступно по адресу'],
- ['via mDNS. Leave empty or usp-mini for an automatic unique name based on the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.',
-  "через mDNS. Залиште поле порожнім або usp-mini для унікального імені за MAC Wi-Fi. Власні імена зберігаються. Після зміни імені пристрій перезавантажиться.",
-  'через mDNS. Оставьте поле пустым или usp-mini для уникального имени по MAC Wi-Fi. Пользовательские имена сохраняются. После изменения имени устройство перезагрузится.'],
+ ['via mDNS. Leave empty for an automatic name: usp-, the model and the last 6 characters of the Wi-Fi MAC. Custom names are kept. Saving a new name reboots the device.',
+  "через mDNS. Залиште поле порожнім для автоматичного імені: usp-, модель і останні 6 знаків MAC Wi-Fi. Власні імена зберігаються. Після зміни імені пристрій перезавантажиться.",
+  'через mDNS. Оставьте поле пустым для автоматического имени: usp-, модель и последние 6 знаков MAC Wi-Fi. Пользовательские имена сохраняются. После изменения имени устройство перезагрузится.'],
  ['Setup hotspot (AP)','Точка доступу для налаштування','Точка доступа для настройки'],
  ['AP name','Назва точки доступу','Имя точки доступа'],['AP password','Пароль точки доступу','Пароль точки доступа'],
  ['(min 8 chars)','(мінімум 8 символів)','(минимум 8 символов)'],

@@ -24,17 +24,24 @@
 
 #if defined(USP_BOARD_SDC2)
 #define FW_BOARD "sdc2"
+#define FW_HOST_MODEL "sdc2"  // model word in the network name
 #include "board_sdc2.h"
 #elif defined(USP_BOARD_C2)
 #define FW_BOARD "c2"
+#define FW_HOST_MODEL "c2"  // model word in the network name
 #include "board_c2.h"
 #elif defined(USP_BOARD_NMTV)
 #define FW_BOARD "nmtv"
+#define FW_HOST_MODEL "nmtv"  // model word in the network name
 #include "board_nmtv.h"
 #elif defined(USP_BOARD_PRO)
 #define FW_BOARD "pro"
+#define FW_HOST_MODEL "pro"  // model word in the network name
 #include "board_pro.h"
 #else
 #define FW_BOARD "esp8266"
+// The first SmallTV and the SDPro clock run this build too; Ultra is the
+// tested model and the most common one, so the name says "ultra".
+#define FW_HOST_MODEL "ultra"  // model word in the network name
 #include "board_esp8266.h"
 #endif
