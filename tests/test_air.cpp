@@ -13,11 +13,14 @@ static void check(const char* what, bool ok) {
   if (!ok) ++failed;
 }
 
-static bool parse(const char* body, Air& out) {
+// The reason parseAir() gives for a body ("" when the values were taken).
+static const char* reason(const char* body, Air& out) {
   JsonDocument doc;
-  if (deserializeJson(doc, body)) return false;
+  if (deserializeJson(doc, body)) return "invalid JSON";
   return parseAir(doc.as<JsonVariantConst>(), out);
 }
+
+static bool parse(const char* body, Air& out) { return !reason(body, out)[0]; }
 
 static void testParse() {
   Air air;
@@ -52,6 +55,10 @@ static void testParse() {
   check("a zero index with some dust, or without PM2.5, is still accepted",
         parse("{\"current\":{\"european_aqi\":0,\"pm2_5\":0.4}}", air) &&
         air.index == 0 && parse("{\"current\":{\"european_aqi\":0}}", air));
+  check("each refusal names its reason",
+        !std::strcmp(reason("{\"current\":{\"european_aqi\":null}}", kept), "no air index") &&
+        !std::strcmp(reason("{\"current\":{\"european_aqi\":0,\"pm2_5\":0}}", kept),
+                     "air values all zero"));
   check("the error answer of the service is refused",
         !parse("{\"error\":true,\"reason\":\"Latitude must be in range\"}", kept));
 }
@@ -80,8 +87,31 @@ static void testUrl() {
   check("a buffer too small is reported", !airUrl(50.45f, 30.52f, small, sizeof small));
 }
 
+// The hour readAirTime() keeps for one answer body.
+static bool hourIs(const char* body, const char* expected) {
+  JsonDocument doc;
+  char hour[kAirTimeSize];
+  deserializeJson(doc, body);
+  readAirTime(doc.as<JsonVariantConst>(), hour);
+  return !std::strcmp(hour, expected);
+}
+
+static void testTime() {
+  check("the hour of the answer is kept",
+        hourIs("{\"current\":{\"time\":\"2026-12-15T13:00\"}}", "2026-12-15T13:00"));
+  check("a time with a time zone is not shown",
+        hourIs("{\"current\":{\"time\":\"2026-12-15T13:00+02:00\"}}", ""));
+  check("a shorter or odd text is not shown",
+        hourIs("{\"current\":{\"time\":\"2026-12-15\"}}", "") &&
+        hourIs("{\"current\":{\"time\":\"2026-12-15 13:00\"}}", "") &&
+        hourIs("{\"current\":{\"time\":\"\xd0\x9f" "026-12-15T13:00\"}}", ""));
+  check("no time text: empty",
+        hourIs("{\"current\":{\"time\":5}}", "") && hourIs("{}", ""));
+}
+
 int main() {
   testParse();
+  testTime();
   testLevels();
   testUrl();
   std::puts(failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
