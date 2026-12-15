@@ -129,9 +129,9 @@
 | `usp-mini-<версія>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<версія>-nopower.bin` | ✅ | ✅ | — | — |
 
-Для плати SDC2 ті самі три збірки з `-sdc2` у назві, наприклад `usp-mini-<версія>-sdc2-shelly.bin`.
+Для плат ESP32 ті самі три збірки з назвою плати в імені: `-sdc2`, `-c2`, `-nmtv` або `-pro`, наприклад `usp-mini-<версія>-sdc2-shelly.bin`. Для плат C2, NM-TV-154 і Pro є ще файл `-factory` для першого встановлення кабелем.
 
-Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.5.4](firmware/0.5.4/).
+Файли — у розділі [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) або в теці [firmware/0.6.0](firmware/0.6.0/).
 Пам'яті в кубику мало, тому тип загрози в областях і екран Shelly в одну
 збірку не вміщаються.
 

@@ -104,6 +104,17 @@ class ReaderTests(unittest.TestCase):
             fp.parse_marshal("<html>not JSON</html>")
 
 
+    def test_page_summary(self):
+        page = ("<html><head><title> Just a\nmoment... </title><style>b{}</style>"
+                "<script>var a = 1;</script></head><body><p>Checking your browser</p></body></html>")
+        summary = fp.page_summary(page)
+        self.assertIn(f"{len(page)} characters", summary)
+        self.assertIn("title 'Just a moment...'", summary)
+        self.assertIn("starts with 'Just a moment... Checking your browser'", summary)
+        self.assertNotIn("var a", summary)
+        self.assertIn("title ''", fp.page_summary("no tags here"))
+
+
 class CollectTests(unittest.TestCase):
     """The whole file: fresh chains, kept chains and forgotten chains."""
 

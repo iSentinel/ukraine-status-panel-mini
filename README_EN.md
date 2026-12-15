@@ -128,9 +128,9 @@ Good to know:
 | `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
 | `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
 
-For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.5.4](firmware/0.5.4/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
 screen do not fit in one build.
 

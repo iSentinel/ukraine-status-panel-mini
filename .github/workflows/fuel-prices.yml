@@ -44,29 +44,14 @@ jobs:
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
           git -C code checkout --quiet "$GITHUB_SHA"
 
-      - name: Collect the prices
-        run: |
-          pip install --quiet loguru
-          mkdir data
-          # The file published last time: a chain that cannot be read now
-          # keeps its prices from it for a day. No such file on the first run.
-          curl -sSfL -o previous.json \
-            "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/fuel-data/fuel.json" \
-            || rm -f previous.json
-          python3 code/tools/fuel_prices.py --out data/fuel.json \
-            $(test -f previous.json && echo "--previous previous.json")
-          cat data/fuel.json >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish the file
+      # tools/publish_fuel_prices.py downloads the file published last time
+      # (a chain that cannot be read now keeps its prices from it for a
+      # day), runs the collector and publishes the new file as the only
+      # commit of the branch "fuel-data". The same program runs on a timer
+      # on a computer at home, for a chain that does not answer GitHub.
+      - name: Collect and publish the prices
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          cd data
-          git init --quiet --object-format=sha256 --initial-branch=fuel-data
-          git add fuel.json
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit --quiet -m "Fuel prices of $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push --quiet --force \
-            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" \
-            fuel-data
+          pip install --quiet loguru
+          python3 code/tools/publish_fuel_prices.py

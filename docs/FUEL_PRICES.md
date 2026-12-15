@@ -11,13 +11,15 @@ where the numbers come from and how to look after the collection.
 2. GitHub runs that program every four hours
    (`.github/workflows/fuel-prices.yml`). It writes one small file,
    `fuel.json`, and publishes it as the only file of the branch `fuel-data`
-   of this repository.
+   of this repository (`tools/publish_fuel_prices.py` does the round:
+   old file, collector, publication).
 3. The panel downloads that file about every three hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel.json`,
    with the same certificate check as the list of new versions.
 
 No server of the project is involved: the collection runs on GitHub, and
-the panel reads a file from GitHub.
+the panel reads a file from GitHub. One chain needs a helper at home, see
+"A chain that does not answer GitHub" below.
 
 ## On the panel
 
@@ -106,13 +108,49 @@ site again and again.
 The checks are in `tests/test_fuel_prices.py` (hand-made pieces of pages,
 no site is read): `python3 tests/test_fuel_prices.py`.
 
+The whole round (old file, collector, publication) without pushing:
+
+```
+python3 tools/publish_fuel_prices.py --repo iSentinel/ukraine-status-panel-mini --dry-run
+```
+
 ## When a chain disappears from the screen
 
-A site changed its page and the reader no longer finds the prices. The log
-of the "Fuel prices" job on the Actions tab names the chain ("no prices
-found on the page"). Save the page, correct the reader of that chain in
-`tools/fuel_prices.py`, add the new layout to the test, and run the job by
-hand ("Fuel prices" -> "Run workflow").
+The log of the "Fuel prices" job on the Actions tab names the chain ("no
+prices found on the page") and says what the site answered: the length of
+the page, its title and its first words. The usual reasons:
+
+- **The site changed its page** and the reader no longer finds the prices.
+  Save the page, correct the reader of that chain in
+  `tools/fuel_prices.py`, add the new layout to the test, and run the job
+  by hand ("Fuel prices" -> "Run workflow").
+- **The site shows no prices at the moment.** BVS, for example, shows
+  prices for the current date only, and for some hours after midnight its
+  price block is empty. Nothing to do: the chain keeps its prices from the
+  file before for a day.
+- **The site does not answer GitHub's servers** (an empty page, 0
+  characters). See the next section.
+
+## A chain that does not answer GitHub
+
+WOG answers GitHub's servers with an empty page (seen on 2026-12-15),
+while the same request from a home network in Ukraine gets the usual page.
+The collector does not try to get around that. Instead the same program
+runs on a timer on a computer at home, where the site answers:
+
+```
+47 */6 * * * cd /path/to/repository && python3 tools/publish_fuel_prices.py --repo iSentinel/ukraine-status-panel-mini >> ~/fuel-prices.log 2>&1
+```
+
+That computer reads all chains and publishes the file. The job on GitHub
+goes on every four hours: it reads the chains that answer it and keeps the
+prices of the others from the file before, for a day. So WOG stays in the
+file as long as the home computer has run within the last day; when it is
+off for longer, the WOG row shows dashes until it runs again.
+
+The home computer needs git with the right to push to the repository,
+Python 3.8+ and loguru. The timer above runs at 47 minutes past, away
+from the job on GitHub (17 minutes past).
 
 ## Adding a chain
 
