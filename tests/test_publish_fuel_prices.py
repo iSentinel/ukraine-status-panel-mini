@@ -3,11 +3,13 @@
 No site is read and nothing is pushed. Run:
 python3 tests/test_publish_fuel_prices.py
 """
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import publish_fuel_prices as publisher
@@ -28,10 +30,18 @@ class AddressTests(unittest.TestCase):
                          "https://x-access-token:abc@github.com/owner/name.git")
 
     def test_repository_is_needed(self):
-        for argv in ([], ["--repo", "name-only"], ["--repo", "a/b/c"]):
-            with self.assertRaises(SystemExit):
-                publisher.parse_args(argv)
+        # GitHub sets GITHUB_REPOSITORY for every job; hide it, so that the
+        # check behaves the same there and on a home computer.
+        with mock.patch.dict(os.environ):
+            os.environ.pop("GITHUB_REPOSITORY", None)
+            for argv in ([], ["--repo", "name-only"], ["--repo", "a/b/c"]):
+                with self.assertRaises(SystemExit):
+                    publisher.parse_args(argv)
         self.assertEqual(publisher.parse_args(["--repo", "owner/name"]).repo, "owner/name")
+
+    def test_repository_from_github(self):
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/name"}):
+            self.assertEqual(publisher.parse_args([]).repo, "owner/name")
 
 
 class CommitTests(unittest.TestCase):
