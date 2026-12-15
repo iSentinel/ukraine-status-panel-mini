@@ -15,7 +15,9 @@
   browser's own language (Polish in a Polish browser). A picked name keeps
   only letters the screen can draw: "Łódź" is saved as "Lodz" (before, the
   marked letters were shown as gaps). Names saved earlier stay as they are:
-  pick the place again to fix one.
+  pick the place again to fix one. Saving "Custom location" without a
+  picked place now says how to find it, instead of asking for latitude and
+  longitude.
 
 # Ukraine Status Panel Mini 0.6.0
 

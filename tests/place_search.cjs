@@ -9,7 +9,9 @@
 //      when the page is in Ukrainian;
 //   2. a picked name keeps only letters the screen can draw
 //      ("Łódź" is saved as "Lodz", Cyrillic letters stay as they are);
-//   3. the picked place is what the page saves.
+//   3. the picked place is what the page saves;
+//   4. "Custom location" saved without a picked place explains how to find
+//      the place, instead of only asking for latitude and longitude.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -99,6 +101,16 @@ async function main() {
     const saved = t.writes.at(-1).clock.weatherLocation;
     assert.deepEqual(saved, {id: 3093132, label: 'Lodz', lat: 52.2, lon: 17.6});
     assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 4. "Custom location" without a picked place: nothing is saved and the
+    // message points to the search.
+    t = await openPage(browser, 'pl-PL');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.selectOption('#weatherCity', '255');
+    await t.page.click('#saveSettings');
+    assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
+    assert.deepEqual(t.writes, []);
     await t.context.close();
 
     // A browser in one of the page's languages searches only once, and a
