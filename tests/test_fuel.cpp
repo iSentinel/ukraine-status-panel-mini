@@ -34,7 +34,9 @@ static void testParse() {
               "\"t\":1797260000,\"v\":1}", fuel) &&
         fuel.at == 1797260000u && fuel.price[0][0] == 8190 &&
         fuel.price[0][1] == 9490 && fuel.price[0][2] == 5990 &&
-        fuel.price[2][0] == 7970 && fuel.price[2][2] == 0 && fuel.price[1][0] == 0);
+        fuel.price[2][0] == 7970 && fuel.price[2][2] == 0 && fuel.price[1][0] == 0 &&
+        fuel.chainAt[0] == 1797260000u && fuel.chainAt[2] == 1797250000u &&
+        fuel.chainAt[1] == 0);
   check("two chains are known, one of the chosen WOG and OKKO",
         fuelChainsKnown(fuel) == 2 && fuelChainsKnown(fuel, 3) == 1);
   FuelPrices kept;
@@ -54,7 +56,8 @@ static void testParse() {
         !parse("{\"v\":1,\"t\":1797260000,\"n\":[1,2]}", kept) && !parse("[]", kept));
   check("a price that cannot be real is skipped, the others stay",
         parse("{\"v\":1,\"t\":1797260000,\"n\":{\"okko\":{\"a95\":499,\"dp\":20001,"
-              "\"lpg\":-5},\"bvs\":{\"a95\":81.9,\"dp\":9390}}}", fuel) &&
+              "\"lpg\":-5,\"t\":1797260000},\"bvs\":{\"a95\":81.9,\"dp\":9390,"
+              "\"t\":1797260000}}}", fuel) &&
         fuel.price[1][0] == 0 && fuel.price[1][1] == 0 && fuel.price[1][2] == 0 &&
         fuel.price[3][0] == 0 && fuel.price[3][1] == 9390 && fuel.price[0][0] == 0);
 }
@@ -84,6 +87,45 @@ static void testAge() {
   check("hidden after a week", fuelAge(int64_t(at) + 7 * 86400, at) == RatesAge::Expired);
 }
 
+// Each chain keeps the time it was really read: the collector keeps the
+// prices of a chain it could not read for a day (review finding F01).
+static void testChainTimes() {
+  const uint32_t file = 1797260000u;
+  FuelPrices fuel;
+  // The file is 20 hours old; WOG in it was read 23 hours before the file.
+  check("a kept chain is older than the file",
+        parse("{\"v\":1,\"t\":1797260000,\"n\":{"
+              "\"wog\":{\"a95\":5500,\"t\":1797177200},"
+              "\"okko\":{\"a95\":8190,\"t\":1797260000}}}", fuel) &&
+        fuel.chainAt[0] == 1797177200u && fuel.chainAt[1] == file);
+  const int64_t later = int64_t(file) + 20 * 3600;
+  check("43 hours old WOG is grey beside 20 hours old OKKO",
+        fuelAge(later, fuel.at) == RatesAge::Fresh &&
+        fuelChainAge(fuel, 0, later) == RatesAge::Stale &&
+        fuelChainAge(fuel, 1, later) == RatesAge::Fresh);
+  check("a chain without prices is hidden",
+        fuelChainAge(fuel, 2, later) == RatesAge::Expired);
+  check("a chain read a week ago is hidden while the file is still shown",
+        fuelChainAge(fuel, 0, int64_t(1797177200) + 7 * 86400) == RatesAge::Expired &&
+        fuelAge(int64_t(1797177200) + 7 * 86400, fuel.at) == RatesAge::Stale);
+  // A chain without a usable time of its own is skipped; the others stay.
+  for (const char* bad : {"", ",\"t\":0", ",\"t\":\"1797260000\"", ",\"t\":-5",
+                          ",\"t\":1797260001", ",\"t\":1796655200", ",\"t\":null"}) {
+    char body[200];
+    std::snprintf(body, sizeof(body),
+                  "{\"v\":1,\"t\":1797260000,\"n\":{\"wog\":{\"a95\":8190%s},"
+                  "\"okko\":{\"a95\":8000,\"t\":1797260000}}}", bad);
+    FuelPrices one;
+    const bool ok = parse(body, one) && one.price[0][0] == 0 && one.chainAt[0] == 0 &&
+                    one.price[1][0] == 8000;
+    std::printf("  chain time case: %s\n", bad[0] ? bad + 1 : "(none)");
+    check("a chain with a missing, future or bad time is skipped", ok);
+  }
+  check("a file whose only chain has no time is refused",
+        !parse("{\"v\":1,\"t\":1797260000,\"n\":{\"wog\":{\"a95\":8190}}}", fuel) &&
+        fuel.chainAt[0] == 1797177200u);
+}
+
 static void testChoice() {
   check("one to four chains of the list can be chosen",
         validFuelList(1) && validFuelList(kFuelDefault) && validFuelList(32 | 16 | 8 | 1));
@@ -96,6 +138,7 @@ int main() {
   testParse();
   testRealFile();
   testAge();
+  testChainTimes();
   testChoice();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
