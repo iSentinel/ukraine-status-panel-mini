@@ -57,10 +57,12 @@ its board, memory layout and integrity before it is installed.
    moment and pushes only in place of that commit (`--force-with-lease`),
    so neither replaces newer prices with older ones.
 
-Planned after 0.6.1, from the same review: a separate update channel for
-boards not tested on hardware; signed records that tie each release file
-to its source and build tools; measured request times and alert check
-gaps with every optional screen on and a slow network.
+From the same review, in progress: from 0.6.1 on, boards not tested on
+hardware (C2, NM-TV-154, Pro) keep 0.6.0 in their release lists and get
+new releases only through the test lists (docs/BUILD.md, "Boards not
+tested on hardware"). Planned after 0.6.1: signed records that tie each
+release file to its source and build tools; measured request times and
+alert check gaps with every optional screen on and a slow network.
 
 Ideas from the second review (15.12.2026), not started, each needs room
 on NM-TV-154 first: a size report per build (which parts of the program

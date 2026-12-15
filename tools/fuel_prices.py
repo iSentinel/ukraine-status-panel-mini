@@ -195,8 +195,14 @@ def parse_marshal(body):
     page = data[0] if isinstance(data, list) and data else data
     if not isinstance(page, dict):
         raise PageError("the product list of Marshal was not found")
+    items = page.get("msr_products_items_items", [])
+    # A broken answer may hold null, a number or a text here in place of
+    # the list. It is refused as a bad page, so only Marshal is skipped
+    # this time and the other chains are still read.
+    if not isinstance(items, list):
+        raise PageError("the product list of Marshal is not a list")
     pairs = []
-    for item in page.get("msr_products_items_items", []):
+    for item in items:
         if not isinstance(item, dict):
             continue
         price = re.search(NUMBER, str(item.get("msr_products_items_price", "")))

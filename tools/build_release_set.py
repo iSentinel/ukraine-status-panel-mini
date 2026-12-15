@@ -32,7 +32,10 @@ so one list for all boards would be too large). The panel and the "Check
 for updates" button of its web page read the list of their board from the
 firmware/ folder of the GitHub repository. The loaders and the factory
 files are never in a list: the panel must not offer them as an update.
-Nothing is uploaded or flashed.
+The lists of boards not tested on hardware are written too, but they are
+not copied to firmware/: there such a board keeps its older list, and the
+new release reaches it only through its test list (docs/BUILD.md,
+"Publishing a release"). Nothing is uploaded or flashed.
 
 Examples:
     python tools/build_release_set.py
@@ -58,6 +61,7 @@ from check_release_dir import (  # noqa: E402
     LIST_LIMIT,
     NEW_BOARDS,
     board_builds,
+    held_lists,
     release_lists,
 )
 from verify_factory_layout import check_directory  # noqa: E402
@@ -287,6 +291,14 @@ def write_lists(version, images, out):
             sys.exit(f"{name} is larger than {LIST_LIMIT} bytes")
         (out / name).write_text(text + "\n", encoding="utf-8")
         logger.info("{} written for {} builds", name, len(files))
+        if name in held_lists(version):
+            # The board is not tested on hardware: this list is only the
+            # source of its test list (tools/make_beta_lists.py).
+            logger.warning(
+                "{}: board not tested on hardware, do not copy this list "
+                "to firmware/",
+                name,
+            )
 
 
 def collect_set(envs, version, args):

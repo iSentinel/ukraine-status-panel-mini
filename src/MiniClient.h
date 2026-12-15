@@ -92,8 +92,12 @@ class MiniClient {
   const Air* air() const { return airKnown_?&air_:nullptr; }
   /** "" after a good answer, "disabled" when off, else a short reason. */
   const char* airError() const { return airError_; }
-  /** HTTP code of the last air quality request (0: none yet). */
-  int airStatus() const { return airStatus_; }
+  /** Details of the last air quality request: HTTP code, TLS error, body
+   *  size and times (all 0 before the first request). */
+  const FetchDiag& airDiag() const { return airDiag_; }
+  /** The hour the last air answer was about ("2026-12-15T13:00"), also when
+   *  its values were refused; "" before the first answer. */
+  const char* airTime() const { return airTime_; }
   /** Seconds since the last good air quality answer (0 when there is none). */
   uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
 #if USP_MINI_FUEL
@@ -305,7 +309,8 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherTrustPolicy airTrust_;           // the same choice of certificates as weather
 #endif
-  int16_t airStatus_ = 0;                 // HTTP code of the last request
+  FetchDiag airDiag_;                     // details of the last request
+  char airTime_[kAirTimeSize] = "";       // hour of the last answer
   uint16_t airRx_ = 4096;                 // grows when a TLS record does not fit
   uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
   const char* airError_ = "disabled";
