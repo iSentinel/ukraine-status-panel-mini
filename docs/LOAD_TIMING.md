@@ -89,8 +89,9 @@ connected; restart the panel before each run so the value starts at 0.
   has its time since the start by a clock that never jumps, `mono`, and
   the rounds are numbered without a gap), at least 30 minutes by that
   clock, a status answer in every round, no more than 30 s between
-  rounds, the alert check count was valid in every sample, never went
-  down and grew, and all timing numbers are valid and on time. Only a run
+  rounds, the alert check count was valid in every answer, never went
+  down and grew, every answer sent the alert error as text (`""` when
+  none), and both alert check times are valid and on time. Only a run
   with `"passed": true` there counts as a timing qualification; a shorter
   or broken run is at most a test of the tool. Logs made before `mono`
   was kept cannot qualify.
@@ -100,8 +101,13 @@ connected; restart the panel before each run so the value starts at 0.
 * Each round asks the status several times at once (`--burst`). The log
   keeps, from all these answers, the largest valid timing numbers, the
   smallest free memory and uptime, safe mode or a source error when any
-  answer shows it, and `evidence_complete`: false when an answer lacked a
-  timing number or had a broken one.
+  answer shows it, and two flags: `alert_times_complete` (false when an
+  answer lacked an alert check time or had a broken one) and
+  `alert_checks_complete` (the same for `miniAlertChecks`, needed only by
+  `--qualify`). The other times, such as those of the power schedule, are
+  only shown: a build without the power schedule never sends them.
+* A restart is also counted when the uptimes of one burst differ by more
+  than 15 s: the panel restarted during that burst.
 
 A run on a real panel is the only evidence for this check. Host tests show
 only that the tool counts correctly.

@@ -32,7 +32,8 @@ miniAlertLateNowMs, from 0.6.1 on). A log without these numbers shows
 --qualify (a full timing qualification, docs/LOAD_TIMING.md) adds: at
 least QUALIFY_SECONDS of run, a status answer in every round, no more than
 QUALIFY_GAP_SECONDS between rounds, and the alert check count
-(miniAlertChecks) must grow, so that alert checks really ran. Failed and slow requests to
+(miniAlertChecks) must grow, so that alert checks really ran, and every
+answer must send the alert error as text ("" when none). Failed and slow requests to
 the panel are counted and shown, but do not fail the run by themselves:
 while the panel downloads data it answers late.
 
@@ -57,6 +58,7 @@ Needs: Python 3.8+, loguru and requests (pip install loguru requests).
 
 import argparse
 import json
+import math
 import re
 import statistics
 import sys
@@ -92,8 +94,18 @@ ALERT_LATE_LIMIT_MS = 22000
 # Alert checks started since boot (firmware 0.6.1 and later): it must grow
 # during a qualification run, or no alert check was seen at all.
 ALERT_CHECKS = "miniAlertChecks"
-# Numbers that serve as evidence of the alert check times.
-EVIDENCE = TIMINGS + (ALERT_CHECKS,)
+# The alert check times every timing check needs (--strict-timing).
+ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
+# Groups of evidence numbers, each with its own flag in the log that tells
+# whether every answer of a burst had all of them valid. The other numbers
+# of TIMINGS are only shown: a build without the power schedule
+# (USP_MINI_POWER 0) never sends the power times, and that is fine.
+EVIDENCE = {"alert_times_complete": ALERT_TIMES,
+            "alert_checks_complete": (ALERT_CHECKS,)}
+# The answers of one burst all come within the request timeout (TIMEOUT,
+# 12 s), so a larger difference of their uptimes means the panel restarted
+# during the burst.
+BURST_UPTIME_SPREAD = 15
 # A qualification run (--qualify): at least 30 minutes, a status answer in
 # every round and no more than 30 s between two rounds.
 QUALIFY_SECONDS = 1800
@@ -150,22 +162,33 @@ def status_burst(client, host, burst):
 
 
 def merged_evidence(answers):
-    """The evidence numbers (EVIDENCE) of all answers of one burst.
+    """The times (TIMINGS) and the alert check count of one burst.
 
     Each number is the largest valid value of the answers (timing_value),
     so a larger delay seen by any answer is never lost, also when another
-    answer lacks it. "evidence_complete" tells separately whether every
-    answer had every number valid.
+    answer lacks it. For each group of EVIDENCE a flag tells separately
+    whether every answer had every number of the group valid.
     """
     merged = {}
-    complete = True
-    for name in EVIDENCE:
-        values = [answer.get(name) for answer in answers]
-        valid = [value for value in values if timing_value(value)]
-        complete = complete and len(valid) == len(values)
+    for name in TIMINGS + (ALERT_CHECKS,):
+        valid = [a.get(name) for a in answers if timing_value(a.get(name))]
         merged[name] = max(valid) if valid else None
-    merged["evidence_complete"] = complete
+    for flag, names in EVIDENCE.items():
+        merged[flag] = all(timing_value(answer.get(name))
+                           for answer in answers for name in names)
     return merged
+
+
+def restarted_in_burst(answers):
+    """True when the uptimes of one burst differ by more than
+    BURST_UPTIME_SPREAD seconds: the panel restarted during the burst.
+
+    Such a restart is not seen between two rounds when it happens in the
+    first burst, because all later uptimes are then larger.
+    """
+    uptimes = [a.get("uptime") for a in answers
+               if type(a.get("uptime")) is int]
+    return bool(uptimes) and max(uptimes) - min(uptimes) > BURST_UPTIME_SPREAD
 
 
 def smallest_number(answers, name):
@@ -180,11 +203,16 @@ def health(answers):
     The answers are joined the careful way: the smallest free memory and
     uptime (a restarted panel answers with a small uptime), safe mode or a
     source error when any answer shows it, and the evidence numbers of
-    merged_evidence(). No names or addresses are kept.
+    merged_evidence(). An alert error that is not text counts as an error;
+    "alert_error_reported" tells whether every answer sent it as text
+    ("" means no error). No names or addresses are kept.
     """
+    errors = [a.get("miniAlertError") for a in answers]
     row = {name: smallest_number(answers, name) for name in NUMBERS}
     row["safe"] = any(a.get("miniSafeMode") is True for a in answers)
-    row["alert_ok"] = all(not a.get("miniAlertError") for a in answers)
+    row["restart_in_burst"] = restarted_in_burst(answers)
+    row["alert_ok"] = all(error in (None, "") for error in errors)
+    row["alert_error_reported"] = all(type(e) is str for e in errors)
     row["weather_ok"] = all(not a.get("miniWeatherError") for a in answers)
     row.update(merged_evidence(answers))
     return row
@@ -284,16 +312,17 @@ def alert_lateness(samples):
     waiting at a sample (miniAlertLateNowMs) count. The value is known only
     when every status sample has both numbers and each one is a valid
     time (timing_value), and no answer of a burst lacked one
-    ("evidence_complete"); otherwise only the valid ones are used.
+    ("alert_times_complete"; logs of 0.6.1 test tools before it was kept
+    have no such flag); otherwise only the valid ones are used. Other
+    times, such as those of the power schedule, are not needed.
 
     Returns:
         tuple: (largest lateness in ms or None, True when known).
     """
-    names = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
-    found = [s.get(name) for s in samples for name in names]
+    found = [s.get(name) for s in samples for name in ALERT_TIMES]
     values = [value for value in found if timing_value(value)]
     known = bool(samples) and len(values) == len(found) and all(
-        s.get("evidence_complete", True) is True for s in samples)
+        s.get("alert_times_complete", True) is True for s in samples)
     return (max(values) if values else None), known
 
 
@@ -343,16 +372,21 @@ def failure_reasons(rows):
 def run_clock(rows):
     """The monotonic times ("mono") of the rounds, or None when unusable.
 
-    Usable means: every round has one, as a number, never going back, and
-    the rounds are numbered 0, 1, 2 ... without a gap. Logs written before
-    "mono" was kept have none and cannot qualify.
+    Usable means: every round has one, as a finite number (not Infinity
+    or NaN), never going back, and the rounds are numbered 0, 1, 2 ...
+    with whole numbers and without a gap. Logs written before "mono" was
+    kept have none and cannot qualify.
     """
     times = [row.get("mono") for row in rows]
-    if not all(type(t) in (int, float) and t >= 0 for t in times):
+    if not all(type(t) in (int, float) and math.isfinite(t) and t >= 0
+               for t in times):
         return None
     if any(b < a for a, b in zip(times, times[1:])):
         return None
-    if [row.get("n") for row in rows] != list(range(len(rows))):
+    numbers = [row.get("n") for row in rows]
+    # True counts as 1 in Python, so the type is checked too.
+    if not all(type(n) is int for n in numbers) or \
+            numbers != list(range(len(rows))):
         return None
     return times
 
@@ -372,6 +406,8 @@ def alert_checks_grew(samples):
     counts = [s.get(ALERT_CHECKS) for s in samples]
     if not counts or not all(timing_value(c) for c in counts):
         return False
+    if not all(s.get("alert_checks_complete") is True for s in samples):
+        return False   # an answer of a burst lacked the count
     steady = all(b >= a for a, b in zip(counts, counts[1:]))
     return steady and counts[-1] > counts[0]
 
@@ -395,6 +431,8 @@ def qualification(rows, report, healthy):
         "status_every_round": report["rounds_without_status"] == 0,
         "no_long_gaps": gap is not None and gap <= QUALIFY_GAP_SECONDS,
         "alert_checks_started": alert_checks_grew(samples),
+        "alert_error_reported": all(
+            s.get("alert_error_reported") is True for s in samples),
         "timing_complete": report["alert_timing_complete"],
         "alert_checks_on_time": report["alert_checks_on_time"] is True,
     }
@@ -414,6 +452,7 @@ def summarize(rows, strict=False, qualify=False):
     samples = [row["status"] for row in rows if row["status"]]
     uptimes = [s["uptime"] for s in samples if isinstance(s.get("uptime"), int)]
     restarts = sum(later < earlier for earlier, later in zip(uptimes, uptimes[1:]))
+    restarts += sum(s.get("restart_in_burst") is True for s in samples)
     last = rows[-1]["status"]
     report = {
         "rounds": len(rows),
@@ -482,10 +521,12 @@ def main(argv=None):
         rows = (run(args.host, args.output, args.minutes, args.pause, args.burst)
                 if args.host else read_log(args.review))
         report = summarize(rows, args.strict_timing, args.qualify)
+        # Only standard JSON: no Infinity or NaN in the summary.
+        text = json.dumps(report, indent=2, allow_nan=False)
     except (OSError, ImportError, ValueError, TypeError, KeyError) as exc:
         logger.error("FAIL: {}", exc)
         return 1
-    print(json.dumps(report, indent=2))
+    print(text)
     if not report["passed"]:
         logger.warning("the run did not pass")
         return 2
