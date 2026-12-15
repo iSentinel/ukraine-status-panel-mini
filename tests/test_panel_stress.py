@@ -93,28 +93,55 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(asked[8], {"page": "time"})
         self.assertEqual(sum("test" in form for form in asked), 2)
 
-    def test_slowest_requests_are_shown(self):
+    def timed_rows(self, late_max=(0, 0, 0), late_now=(0, 0, 0)):
+        """Three rounds whose status reports the alert check times."""
         rows = [row(0, 100), row(1, 103), row(2, 106)]
-        rows[1]["status"].update(miniAlertLateMaxMs=4000, miniWeatherElapsedMs=9000)
-        rows[2]["status"].update(miniAlertLateMaxMs=5000, miniWeatherElapsedMs=3000)
-        report = panel_stress.summarize(rows)
+        for one, most, now in zip(rows, late_max, late_now):
+            one["status"].update(miniAlertLateMaxMs=most, miniAlertLateNowMs=now)
+        return rows
+
+    def test_slowest_requests_are_shown(self):
+        rows = self.timed_rows(late_max=(0, 4000, 5000))
+        rows[1]["status"]["miniWeatherElapsedMs"] = 9000
+        rows[2]["status"]["miniWeatherElapsedMs"] = 3000
+        report = panel_stress.summarize(rows, strict=True)
         self.assertEqual(report["slowest"]["miniAlertLateMaxMs"], 5000)
         self.assertEqual(report["slowest"]["miniWeatherElapsedMs"], 9000)
         self.assertIsNone(report["slowest"]["miniCryptoMs"])
-        self.assertTrue(report["alert_checks_on_time"])
+        self.assertEqual(report["alert_late_max_ms"], 5000)
+        self.assertIs(report["alert_checks_on_time"], True)
         self.assertTrue(report["passed"])
 
     def test_late_alert_check_fails(self):
-        rows = [row(0, 100), row(1, 103)]
-        rows[1]["status"]["miniAlertLateMaxMs"] = panel_stress.ALERT_LATE_LIMIT_MS + 1
-        report = panel_stress.summarize(rows)
-        self.assertFalse(report["alert_checks_on_time"])
+        limit = panel_stress.ALERT_LATE_LIMIT_MS
+        report = panel_stress.summarize(self.timed_rows(late_max=(0, limit + 1, 0)))
+        self.assertIs(report["alert_checks_on_time"], False)
         self.assertFalse(report["passed"])
 
-    def test_older_firmware_without_late_count_passes(self):
+    def test_check_still_waiting_at_the_end_fails(self):
+        # No later check ended, so only the waiting time shows the delay.
+        limit = panel_stress.ALERT_LATE_LIMIT_MS
+        report = panel_stress.summarize(self.timed_rows(late_now=(0, 0, limit + 1)))
+        self.assertIs(report["alert_checks_on_time"], False)
+        self.assertFalse(report["passed"])
+
+    def test_older_firmware_is_no_evidence(self):
         report = panel_stress.summarize([row(0, 100), row(1, 103)])
-        self.assertIsNone(report["slowest"]["miniAlertLateMaxMs"])
+        self.assertIsNone(report["alert_late_max_ms"])
+        self.assertIsNone(report["alert_checks_on_time"])
         self.assertTrue(report["passed"])
+
+    def test_strict_mode_needs_the_numbers(self):
+        report = panel_stress.summarize([row(0, 100), row(1, 103)], strict=True)
+        self.assertIs(report["alert_checks_on_time"], False)
+        self.assertFalse(report["passed"])
+
+    def test_strict_mode_needs_every_sample(self):
+        rows = self.timed_rows()
+        del rows[1]["status"]["miniAlertLateNowMs"]
+        report = panel_stress.summarize(rows, strict=True)
+        self.assertFalse(report["alert_timing_complete"])
+        self.assertFalse(report["passed"])
 
     def test_health_keeps_no_names(self):
         kept = panel_stress.health({
@@ -142,6 +169,8 @@ class CommandLineTests(unittest.TestCase):
             code, text = run(["--review", str(log)])
             self.assertEqual(code, 0)
             self.assertTrue(json.loads(text)["passed"])
+            # The same log of an older firmware has no alert check times.
+            self.assertEqual(run(["--review", str(log), "--strict-timing"])[0], 2)
             log.write_text("not a log\n", encoding="utf-8")
             self.assertEqual(run(["--review", str(log)])[0], 1)
 

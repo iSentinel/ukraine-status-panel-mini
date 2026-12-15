@@ -10,6 +10,7 @@ What the panel reports in `/api/status` (from 0.6.1 on):
 | Field | Meaning |
 |---|---|
 | `miniAlertLateMaxMs` | the most an alert check started later than planned since the panel started, in ms |
+| `miniAlertLateNowMs` | how late the next alert check is right now, in ms (0 while it is not due yet): shows a check that is still waiting |
 | `miniAlertElapsedMs`, `miniWeatherElapsedMs`, `miniPowerElapsedMs`, `miniCryptoMs`, `miniCurrencyMs` | how long the last request to that source took, in ms |
 | `...HandshakeMs` | how much of it was the connection and the TLS handshake |
 
@@ -36,7 +37,7 @@ connected; restart the panel before each run so the value starts at 0.
 
    ```
    python3 tools/panel_stress.py --host PANEL_IP --output normal.jsonl \
-       --minutes 30 --pause 2 --burst 3
+       --minutes 30 --pause 2 --burst 3 --strict-timing
    ```
 
 3. Slow network. On the hotspot computer find the Wi-Fi interface that the
@@ -62,7 +63,7 @@ connected; restart the panel before each run so the value starts at 0.
    ```
 
 6. For each log keep the summary:
-   `python3 tools/panel_stress.py --review slow.jsonl`. Write down the
+   `python3 tools/panel_stress.py --review slow.jsonl --strict-timing`. Write down the
    board, the build, the firmware version and the network settings next
    to it.
 
@@ -70,9 +71,14 @@ connected; restart the panel before each run so the value starts at 0.
 
 * `slowest` holds the longest time of each source seen during the run and
   `miniAlertLateMaxMs`.
-* `alert_checks_on_time` is false when an alert check started more than
-  `ALERT_LATE_LIMIT_MS` (22 s, see `tools/panel_stress.py`) later than
-  planned; the run then does not pass.
+* `alert_late_max_ms` is the most an alert check was late, counting both
+  checks that ended and a check still waiting at a sample.
+* `alert_checks_on_time` is false when that is more than
+  `ALERT_LATE_LIMIT_MS` (22 s, see `tools/panel_stress.py`); the run then
+  does not pass. It is null when the panel does not report these numbers
+  (firmware before 0.6.1): that is no evidence, not a pass. With
+  `--strict-timing`, which these steps use, a missing number in any sample
+  fails the run.
 * `restarts` and `safe_mode_seen` must stay 0 and false.
 
 A run on a real panel is the only evidence for this check. Host tests show

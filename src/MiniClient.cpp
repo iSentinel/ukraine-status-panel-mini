@@ -1413,6 +1413,11 @@ void MiniClient::showUpdate(const char* version) {
   ++updateRevision_;
 }
 
+uint32_t MiniClient::alertLateNowMs() const {
+  if(!alertsEnabled_||!alertTried_)return 0;
+  return alertLateMs(millis(),alertAt_,alertDelay_);
+}
+
 // True when a short request that takes at most `worstMs` (a Shelly or a
 // SvitloBot request, even a hung one) ends before the next alert check is due.
 bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {

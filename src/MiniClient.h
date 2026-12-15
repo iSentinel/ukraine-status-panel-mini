@@ -76,6 +76,9 @@ class MiniClient {
   /** The most an alert check started later than planned since the start,
    *  in ms: how long other work kept the alerts waiting. */
   uint32_t alertLateMaxMs() const { return alertLateMaxMs_; }
+  /** How late the next alert check is right now, in ms (0: not yet due,
+   *  alerts off or none checked yet). Shows a check that is still waiting. */
+  uint32_t alertLateNowMs() const;
 #if defined(ARDUINO_ARCH_ESP8266)
   const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
 #endif
