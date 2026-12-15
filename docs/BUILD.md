@@ -264,6 +264,52 @@ The first SmallTV and the SDPro clock run the same file as the tested
 SmallTV-Ultra and read the same `latest.json`: the panel cannot tell these
 devices apart, so they get releases together with the Ultra.
 
+### Checking a release file
+
+Before it makes the release, the `Release` workflow asks GitHub to sign a
+record (an attestation) for every file named in `SHA256SUMS`. The record
+holds the file's SHA-256, this repository, the `Release` workflow, the
+commit it ran on and the reference that started it (the tag, or `main`
+when started by hand). The workflow runs only on commits of the main
+branch and signs only after every check and host test passed. The signing
+key is made by GitHub for that one run, so there is no key to keep or to
+lose.
+
+To check a downloaded file, with the GitHub command line tool `gh`:
+
+1. Find the commit of the release tag yourself, not from the record:
+
+   ```
+   git ls-remote https://github.com/iSentinel/ukraine-status-panel-mini \
+       refs/tags/v0.6.1 'refs/tags/v0.6.1^{}'
+   ```
+
+   The commit is on the line ending in `^{}`; when there is no such line,
+   on the only one.
+2. Check the file against that commit:
+
+   ```
+   gh attestation verify usp-mini-0.6.1.bin \
+       --repo iSentinel/ukraine-status-panel-mini \
+       --signer-workflow iSentinel/ukraine-status-panel-mini/.github/workflows/release.yml \
+       --source-digest <commit from step 1> \
+       --deny-self-hosted-runners
+   ```
+
+The check passes only for a file that the `Release` workflow of this
+repository checked and signed on that commit of main.
+
+What the record does not say:
+
+* It does not prove that the release was published: the record is made
+  before the tag and the release, and a later step can still fail. Take
+  the file from the GitHub release page of that tag.
+* It does not prove that the file was built from that commit: the files
+  are built on the computer of the maintainer with
+  `tools/build_release_set.py`, not on GitHub.
+* The panel itself does not check these records; it checks the SHA-256
+  from the update list and the board mark of the file.
+
 ### Publishing a test version
 
 A panel with **Get test versions** ticked (System → Firmware update) reads
