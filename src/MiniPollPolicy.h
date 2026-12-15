@@ -29,6 +29,15 @@ inline uint32_t alertRetryDelay(int status, const char* error, uint8_t& skips) {
   ++skips;
   return kQuickAlertRetryMs;
 }
+// How much later than planned an alert check starts. `lastAt` is when the
+// last check ended and `delay` the pause planned after it. Other requests,
+// the web page and a lost Wi-Fi connection all make a check late; 0 when it
+// starts on time. The millis() counter may wrap around: the subtraction
+// of unsigned numbers still gives the right time.
+inline uint32_t alertLateMs(uint32_t now, uint32_t lastAt, uint32_t delay) {
+  const uint32_t waited = now - lastAt;
+  return waited > delay ? waited - delay : 0;
+}
 inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;

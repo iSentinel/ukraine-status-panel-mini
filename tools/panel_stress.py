@@ -23,9 +23,17 @@ summary counts rounds as "requests" and shows the slowest answer of each
 burst; "failed" counts single requests.
 
 The run passes when the panel did not restart, did not go to safe mode,
-answered the last status request and its alert source had no error at the
-end. Failed and slow requests are counted and shown, but do not fail the
-run by themselves: while the panel downloads data it answers late.
+answered the last status request, its alert source had no error at the
+end, and no alert check started more than ALERT_LATE_LIMIT_MS later than
+planned (miniAlertLateMaxMs, from 0.6.1 on). Failed and slow requests to
+the panel are counted and shown, but do not fail the run by themselves:
+while the panel downloads data it answers late.
+
+The summary also shows, under "slowest", the longest time of the panel's
+own requests to the data sources (alerts, weather, power schedule, bank
+and crypto rates) seen in the status during the run. To measure them on
+a slow network, slow down the panel's Wi-Fi as described in
+docs/LOAD_TIMING.md and run this test at the same time.
 
 Examples:
     python3 tools/panel_stress.py --host 192.0.2.10 --output stress.jsonl
@@ -62,6 +70,17 @@ ALERT_EVERY = 7    # the test alert every 7th round
 # Numbers copied from the status into the log (no names, no addresses).
 NUMBERS = ("uptime", "heap", "maxblk", "lowHeap", "lowBlk", "contstk",
            "miniStackNow")
+# Times of the panel's own requests and of its alert checks, in ms, copied
+# into the log too. A firmware older than 0.6.1 has no miniAlertLateMaxMs.
+TIMINGS = ("miniAlertLateMaxMs", "miniAlertElapsedMs", "miniAlertHandshakeMs",
+           "miniWeatherElapsedMs", "miniWeatherHandshakeMs",
+           "miniPowerElapsedMs", "miniPowerHandshakeMs",
+           "miniCryptoMs", "miniCurrencyMs")
+# The latest an alert check may start. The longest request of the panel
+# waits 10 s for the connection and 6 s for the answer (kHandshakeMs and
+# kHttpMs in src/MiniClient.cpp), then 2 s pass before the next one
+# (kNetworkGapMs); 4 s more are left for the name lookup and the web page.
+ALERT_LATE_LIMIT_MS = 22000
 
 
 def timed(action):
@@ -115,7 +134,7 @@ def status_burst(client, host, burst):
 
 def health(status):
     """The part of a status answer kept in the log."""
-    row = {name: status.get(name) for name in NUMBERS}
+    row = {name: status.get(name) for name in NUMBERS + TIMINGS}
     row["safe"] = status.get("miniSafeMode") is True
     row["alert_ok"] = not status.get("miniAlertError")
     row["weather_ok"] = not status.get("miniWeatherError")
@@ -191,6 +210,17 @@ def lowest(samples, name):
     return min(values) if values else None
 
 
+def highest(samples, name):
+    """The largest value of a status number, or None when never reported."""
+    values = [s[name] for s in samples if isinstance(s.get(name), int)]
+    return max(values) if values else None
+
+
+def alert_late_ok(late_ms):
+    """True when no alert check was too late (or the panel does not say)."""
+    return late_ms is None or late_ms <= ALERT_LATE_LIMIT_MS
+
+
 def request_times(rows):
     """Per kind of request: how many, how many failed, median and slowest."""
     report = {}
@@ -236,11 +266,14 @@ def summarize(rows):
         "alert_source_errors": sum(not s["alert_ok"] for s in samples),
         "weather_source_errors": sum(not s["weather_ok"] for s in samples),
         "lowest": {name: lowest(samples, name) for name in NUMBERS[1:]},
+        "slowest": {name: highest(samples, name) for name in TIMINGS},
         "answered_at_the_end": last is not None,
     }
+    alerts_on_time = alert_late_ok(report["slowest"]["miniAlertLateMaxMs"])
+    report["alert_checks_on_time"] = alerts_on_time
     report["passed"] = bool(
         last and not restarts and not report["safe_mode_seen"]
-        and last["alert_ok"])
+        and last["alert_ok"] and alerts_on_time)
     return report
 
 

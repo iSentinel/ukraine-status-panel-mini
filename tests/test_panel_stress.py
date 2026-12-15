@@ -93,6 +93,29 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(asked[8], {"page": "time"})
         self.assertEqual(sum("test" in form for form in asked), 2)
 
+    def test_slowest_requests_are_shown(self):
+        rows = [row(0, 100), row(1, 103), row(2, 106)]
+        rows[1]["status"].update(miniAlertLateMaxMs=4000, miniWeatherElapsedMs=9000)
+        rows[2]["status"].update(miniAlertLateMaxMs=5000, miniWeatherElapsedMs=3000)
+        report = panel_stress.summarize(rows)
+        self.assertEqual(report["slowest"]["miniAlertLateMaxMs"], 5000)
+        self.assertEqual(report["slowest"]["miniWeatherElapsedMs"], 9000)
+        self.assertIsNone(report["slowest"]["miniCryptoMs"])
+        self.assertTrue(report["alert_checks_on_time"])
+        self.assertTrue(report["passed"])
+
+    def test_late_alert_check_fails(self):
+        rows = [row(0, 100), row(1, 103)]
+        rows[1]["status"]["miniAlertLateMaxMs"] = panel_stress.ALERT_LATE_LIMIT_MS + 1
+        report = panel_stress.summarize(rows)
+        self.assertFalse(report["alert_checks_on_time"])
+        self.assertFalse(report["passed"])
+
+    def test_older_firmware_without_late_count_passes(self):
+        report = panel_stress.summarize([row(0, 100), row(1, 103)])
+        self.assertIsNone(report["slowest"]["miniAlertLateMaxMs"])
+        self.assertTrue(report["passed"])
+
     def test_health_keeps_no_names(self):
         kept = panel_stress.health({
             "uptime": 5, "heap": 1, "ssid": "Home", "ip": "192.0.2.1",

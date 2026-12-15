@@ -44,9 +44,19 @@ static void testMemorySkips() {
         alertRetryDelay(429, "HTTP status", skips) == 120000UL && skips == 0);
 }
 
+static void testAlertLate() {
+  check("a check on time or early is not late",
+        alertLateMs(20000, 10000, 10000) == 0 && alertLateMs(15000, 10000, 10000) == 0);
+  check("a check held by a 9 s request is 9 s late",
+        alertLateMs(29000, 10000, 10000) == 9000);
+  check("the millis() counter wrapping around does not matter",
+        alertLateMs(4000, 0xFFFFF000UL, 3000) == 5096);
+}
+
 int main() {
   testUsualPauses();
   testMemorySkips();
+  testAlertLate();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
 }

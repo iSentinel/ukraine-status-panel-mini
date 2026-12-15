@@ -1739,6 +1739,11 @@ void MiniClient::service() {
   // schedule) are not fetched, so nothing has to be kept free for them.
   if (!clockSynced()) { serviceLan(now,false); return; }
   if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
+    // Remember the longest delay of an alert check (for /api/status).
+    if (alertTried_) {
+      const uint32_t late=alertLateMs(now,alertAt_,alertDelay_);
+      if (late>alertLateMaxMs_) alertLateMaxMs_=late;
+    }
     alertTried_=true;
     if(regionalMode())serviceRegionalAlert();
     else serviceKyivAlert();
