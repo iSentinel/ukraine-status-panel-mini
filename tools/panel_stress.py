@@ -152,25 +152,41 @@ def status_burst(client, host, burst):
 def merged_evidence(answers):
     """The evidence numbers (EVIDENCE) of all answers of one burst.
 
-    Each number is the largest of the answers, so a larger delay seen by a
-    later answer is not lost. When any answer lacks a number or has a broken
-    one, that value is kept instead, so the gap in the evidence stays
-    visible (timing_value).
+    Each number is the largest valid value of the answers (timing_value),
+    so a larger delay seen by any answer is never lost, also when another
+    answer lacks it. "evidence_complete" tells separately whether every
+    answer had every number valid.
     """
     merged = {}
+    complete = True
     for name in EVIDENCE:
         values = [answer.get(name) for answer in answers]
-        broken = [value for value in values if not timing_value(value)]
-        merged[name] = broken[0] if broken else max(values)
+        valid = [value for value in values if timing_value(value)]
+        complete = complete and len(valid) == len(values)
+        merged[name] = max(valid) if valid else None
+    merged["evidence_complete"] = complete
     return merged
 
 
-def health(status):
-    """The part of a status answer kept in the log."""
-    row = {name: status.get(name) for name in NUMBERS + EVIDENCE}
-    row["safe"] = status.get("miniSafeMode") is True
-    row["alert_ok"] = not status.get("miniAlertError")
-    row["weather_ok"] = not status.get("miniWeatherError")
+def smallest_number(answers, name):
+    """The smallest whole number `name` of the answers, or None."""
+    values = [a.get(name) for a in answers if type(a.get(name)) is int]
+    return min(values) if values else None
+
+
+def health(answers):
+    """The part of the status answers of one burst kept in the log.
+
+    The answers are joined the careful way: the smallest free memory and
+    uptime (a restarted panel answers with a small uptime), safe mode or a
+    source error when any answer shows it, and the evidence numbers of
+    merged_evidence(). No names or addresses are kept.
+    """
+    row = {name: smallest_number(answers, name) for name in NUMBERS}
+    row["safe"] = any(a.get("miniSafeMode") is True for a in answers)
+    row["alert_ok"] = all(not a.get("miniAlertError") for a in answers)
+    row["weather_ok"] = all(not a.get("miniWeatherError") for a in answers)
+    row.update(merged_evidence(answers))
     return row
 
 
@@ -195,10 +211,7 @@ def one_round(client, host, number, burst):
             row["why"][name] = result
     failed, row["ms"]["status"], answers = status_burst(client, host, burst)
     row["failed"] += ["status"] * failed
-    row["status"] = None
-    if answers:
-        row["status"] = health(answers[0])
-        row["status"].update(merged_evidence(answers))
+    row["status"] = health(answers) if answers else None
     return row
 
 
@@ -208,7 +221,8 @@ def run(host, output, minutes, pause, burst):
 
     require(re.fullmatch(HOST_RE, host), "invalid LAN host")
     rows = []
-    end = time.monotonic() + minutes * 60
+    start = time.monotonic()
+    end = start + minutes * 60
     with output.open("x", encoding="utf-8") as log, \
             requests.Session() as client:
         client.trust_env = False   # never send panel requests through a proxy
@@ -221,6 +235,9 @@ def run(host, output, minutes, pause, burst):
         while time.monotonic() < end:
             row = one_round(client, host, number, burst)
             row["t"] = int(time.time())
+            # Seconds since the start by a clock that never jumps; a
+            # qualification measures the run by this (--qualify).
+            row["mono"] = round(time.monotonic() - start, 3)
             log.write(json.dumps(row, sort_keys=True) + "\n")
             log.flush()
             rows.append(row)
@@ -266,7 +283,8 @@ def alert_lateness(samples):
     Both the late checks that ended (miniAlertLateMaxMs) and a check still
     waiting at a sample (miniAlertLateNowMs) count. The value is known only
     when every status sample has both numbers and each one is a valid
-    time (timing_value); otherwise only the valid ones are used.
+    time (timing_value), and no answer of a burst lacked one
+    ("evidence_complete"); otherwise only the valid ones are used.
 
     Returns:
         tuple: (largest lateness in ms or None, True when known).
@@ -274,7 +292,8 @@ def alert_lateness(samples):
     names = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
     found = [s.get(name) for s in samples for name in names]
     values = [value for value in found if timing_value(value)]
-    known = bool(samples) and len(values) == len(found)
+    known = bool(samples) and len(values) == len(found) and all(
+        s.get("evidence_complete", True) is True for s in samples)
     return (max(values) if values else None), known
 
 
@@ -321,38 +340,65 @@ def failure_reasons(rows):
     return counts
 
 
-def largest_gap(rows):
+def run_clock(rows):
+    """The monotonic times ("mono") of the rounds, or None when unusable.
+
+    Usable means: every round has one, as a number, never going back, and
+    the rounds are numbered 0, 1, 2 ... without a gap. Logs written before
+    "mono" was kept have none and cannot qualify.
+    """
+    times = [row.get("mono") for row in rows]
+    if not all(type(t) in (int, float) and t >= 0 for t in times):
+        return None
+    if any(b < a for a, b in zip(times, times[1:])):
+        return None
+    if [row.get("n") for row in rows] != list(range(len(rows))):
+        return None
+    return times
+
+
+def largest_gap(times):
     """The longest time between two rounds, in seconds (0 for one round)."""
-    times = [row["t"] for row in rows]
     return max((b - a for a, b in zip(times, times[1:])), default=0)
 
 
 def alert_checks_grew(samples):
-    """True when the alert check count is valid in the first and the last
-    sample and grew between them: alert checks really ran in the run."""
-    if not samples:
+    """True when the alert check count is valid in every sample, never goes
+    down and grew from the first to the last sample.
+
+    It counts alert checks that started, not answers that worked: whether
+    the alert source answered is shown by "alert_ok" and the source errors.
+    """
+    counts = [s.get(ALERT_CHECKS) for s in samples]
+    if not counts or not all(timing_value(c) for c in counts):
         return False
-    first, last = samples[0].get(ALERT_CHECKS), samples[-1].get(ALERT_CHECKS)
-    return timing_value(first) and timing_value(last) and last > first
+    steady = all(b >= a for a, b in zip(counts, counts[1:]))
+    return steady and counts[-1] > counts[0]
 
 
-def qualification(rows, report):
+def qualification(rows, report, healthy):
     """The checks of a full timing qualification run (--qualify).
 
     A run that passes the stress test can still be too short, miss status
     answers or never see an alert check; this tells such a run apart from
-    a completed qualification.
+    a completed qualification. `healthy` is the verdict of the stress test
+    itself (no restart, no safe mode, alerts working at the end), so the
+    qualification never passes without it.
     """
     samples = [row["status"] for row in rows if row["status"]]
+    times = run_clock(rows)
+    gap = largest_gap(times) if times else None
     checks = {
-        "long_enough": report["seconds"] >= QUALIFY_SECONDS,
+        "stress_test_passed": healthy,
+        "clock_usable": times is not None,
+        "long_enough": bool(times) and times[-1] - times[0] >= QUALIFY_SECONDS,
         "status_every_round": report["rounds_without_status"] == 0,
-        "no_long_gaps": largest_gap(rows) <= QUALIFY_GAP_SECONDS,
-        "alert_checks_ran": alert_checks_grew(samples),
+        "no_long_gaps": gap is not None and gap <= QUALIFY_GAP_SECONDS,
+        "alert_checks_started": alert_checks_grew(samples),
         "timing_complete": report["alert_timing_complete"],
         "alert_checks_on_time": report["alert_checks_on_time"] is True,
     }
-    return {"checks": checks, "largest_gap_seconds": largest_gap(rows),
+    return {"checks": checks, "largest_gap_seconds": gap,
             "passed": all(checks.values())}
 
 
@@ -391,9 +437,9 @@ def summarize(rows, strict=False, qualify=False):
         last and not restarts and not report["safe_mode_seen"]
         and last["alert_ok"] and report["alert_checks_on_time"] is not False)
     if qualify:
-        report["qualification"] = qualification(rows, report)
-        report["passed"] = report["passed"] and \
-            report["qualification"]["passed"]
+        report["qualification"] = qualification(rows, report,
+                                                report["passed"])
+        report["passed"] = report["qualification"]["passed"]
     return report
 
 

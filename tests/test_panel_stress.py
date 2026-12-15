@@ -161,18 +161,24 @@ class RoundTests(unittest.TestCase):
         for n in range(rounds):
             one = row(n, 100 + step * n)
             one["t"] = 1000 + step * n
+            one["mono"] = float(step * n)
             one["status"].update(miniAlertLateMaxMs=0, miniAlertLateNowMs=0,
-                                 miniAlertChecks=10 + checks_step * n)
+                                 miniAlertChecks=10 + checks_step * n,
+                                 evidence_complete=True)
             rows.append(one)
         return rows
 
+    def qualify(self, rows):
+        """The summary of `rows` as a qualification run."""
+        return panel_stress.summarize(rows, qualify=True)
+
     def test_full_qualification_passes(self):
-        report = panel_stress.summarize(self.qualify_rows(), qualify=True)
+        report = self.qualify(self.qualify_rows())
         self.assertTrue(report["qualification"]["passed"])
         self.assertTrue(report["passed"])
 
     def test_short_run_is_no_qualification(self):
-        report = panel_stress.summarize(self.qualify_rows(rounds=2), qualify=True)
+        report = self.qualify(self.qualify_rows(rounds=2))
         self.assertFalse(report["qualification"]["checks"]["long_enough"])
         self.assertFalse(report["passed"])
         # The same run still passes as a plain strict stress test.
@@ -182,22 +188,70 @@ class RoundTests(unittest.TestCase):
     def test_missing_status_round_is_no_qualification(self):
         rows = self.qualify_rows()
         rows[300]["status"] = None
-        report = panel_stress.summarize(rows, qualify=True)
+        report = self.qualify(rows)
         self.assertFalse(report["qualification"]["checks"]["status_every_round"])
         self.assertFalse(report["passed"])
 
     def test_long_gap_is_no_qualification(self):
         rows = self.qualify_rows()
         for one in rows[300:]:
-            one["t"] += 31
-        report = panel_stress.summarize(rows, qualify=True)
+            one["mono"] += 31
+        report = self.qualify(rows)
         self.assertEqual(report["qualification"]["largest_gap_seconds"], 34)
         self.assertFalse(report["passed"])
 
+    def test_wall_clock_jump_does_not_count(self):
+        # The wall clock jumps an hour; the monotonic times decide.
+        rows = self.qualify_rows()
+        for one in rows[300:]:
+            one["t"] += 3600
+        self.assertTrue(self.qualify(rows)["passed"])
+
+    def test_broken_run_clock_is_no_qualification(self):
+        for change in ("missing", "back", "round_skipped"):
+            with self.subTest(change=change):
+                rows = self.qualify_rows()
+                if change == "missing":
+                    del rows[10]["mono"]
+                elif change == "back":
+                    rows[10]["mono"] = 1.0
+                else:
+                    rows[10]["n"] = 11
+                report = self.qualify(rows)
+                self.assertFalse(report["qualification"]["checks"]["clock_usable"])
+                self.assertFalse(report["passed"])
+
     def test_no_alert_check_is_no_qualification(self):
-        report = panel_stress.summarize(self.qualify_rows(checks_step=0), qualify=True)
-        self.assertFalse(report["qualification"]["checks"]["alert_checks_ran"])
+        report = self.qualify(self.qualify_rows(checks_step=0))
+        self.assertFalse(report["qualification"]["checks"]["alert_checks_started"])
         self.assertFalse(report["passed"])
+
+    def test_broken_alert_check_count_is_no_qualification(self):
+        for middle in (None, 2, True, -1):
+            with self.subTest(middle=middle):
+                rows = self.qualify_rows(rounds=601)
+                rows[0]["status"]["miniAlertChecks"] = 10
+                rows[300]["status"]["miniAlertChecks"] = middle
+                report = self.qualify(rows)
+                self.assertFalse(
+                    report["qualification"]["checks"]["alert_checks_started"])
+                self.assertFalse(report["passed"])
+
+    def test_unhealthy_run_is_no_qualification(self):
+        for problem in ("safe", "restart", "alert_error"):
+            with self.subTest(problem=problem):
+                rows = self.qualify_rows()
+                if problem == "safe":
+                    rows[200]["status"]["safe"] = True
+                elif problem == "restart":
+                    rows[200]["status"]["uptime"] = 1
+                else:
+                    rows[-1]["status"]["alert_ok"] = False
+                report = self.qualify(rows)
+                self.assertFalse(
+                    report["qualification"]["checks"]["stress_test_passed"])
+                self.assertFalse(report["qualification"]["passed"])
+                self.assertFalse(report["passed"])
 
     def test_burst_keeps_the_largest_delay(self):
         merged = panel_stress.merged_evidence([
@@ -206,17 +260,43 @@ class RoundTests(unittest.TestCase):
         self.assertEqual(merged["miniAlertLateNowMs"], 9000)
         self.assertEqual(merged["miniAlertChecks"], 5)
 
-    def test_burst_keeps_broken_evidence_visible(self):
+    def test_burst_marks_missing_evidence(self):
         merged = panel_stress.merged_evidence([
             {"miniAlertLateNowMs": 100}, {"miniAlertLateNowMs": True}])
-        self.assertIs(merged["miniAlertLateNowMs"], True)
+        self.assertEqual(merged["miniAlertLateNowMs"], 100)
         self.assertIsNone(merged["miniAlertLateMaxMs"])
+        self.assertFalse(merged["evidence_complete"])
+
+    def test_late_check_beside_broken_answer_fails_in_both_modes(self):
+        limit = panel_stress.ALERT_LATE_LIMIT_MS
+        for broken in (None, True):
+            with self.subTest(broken=broken):
+                answers = [{"uptime": 50, "miniAlertLateMaxMs": 0,
+                            "miniAlertLateNowMs": limit + 3000,
+                            "miniAlertChecks": 3},
+                           {"uptime": 50, "miniAlertLateMaxMs": 0,
+                            "miniAlertLateNowMs": broken, "miniAlertChecks": 3}]
+                rows = [row(0, 40), row(1, 50)]
+                rows[1]["status"] = panel_stress.health(answers)
+                for strict in (False, True):
+                    report = panel_stress.summarize(rows, strict=strict)
+                    self.assertIs(report["alert_checks_on_time"], False)
+                    self.assertFalse(report["passed"])
+
+    def test_later_answer_in_a_burst_is_not_hidden(self):
+        kept = panel_stress.health([
+            {"uptime": 500, "heap": 30000, "miniSafeMode": False, "miniAlertError": ""},
+            {"uptime": 3, "heap": 9000, "miniSafeMode": True,
+             "miniAlertError": "timeout"}])
+        self.assertTrue(kept["safe"])
+        self.assertFalse(kept["alert_ok"])
+        self.assertEqual((kept["uptime"], kept["heap"]), (3, 9000))
 
     def test_health_keeps_no_names(self):
-        kept = panel_stress.health({
+        kept = panel_stress.health([{
             "uptime": 5, "heap": 1, "ssid": "Home", "ip": "192.0.2.1",
             "miniAlertError": "", "miniWeatherError": "timeout",
-            "miniSafeMode": False})
+            "miniSafeMode": False}])
         self.assertNotIn("ssid", kept)
         self.assertNotIn("ip", kept)
         self.assertEqual((kept["alert_ok"], kept["weather_ok"], kept["safe"]),

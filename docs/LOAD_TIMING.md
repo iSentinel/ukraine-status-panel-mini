@@ -84,14 +84,24 @@ connected; restart the panel before each run so the value starts at 0.
   fails the run.
 * `restarts` and `safe_mode_seen` must stay 0 and false.
 * With `--qualify`, which these steps use, `qualification` lists the checks
-  of a complete run: at least 30 minutes, a status answer in every round,
-  no more than 30 s between rounds, `miniAlertChecks` grew (alert checks
-  really ran), all timing numbers valid and on time. Only a run with
-  `"passed": true` there counts as a timing qualification; a shorter or
-  broken run is at most a test of the tool.
-* Each round asks the status several times at once (`--burst`); the log
-  keeps the largest timing numbers of these answers, or the broken value
-  when an answer lacks one.
+  of a complete run: the stress test itself passed (no restart, no safe
+  mode, alerts working at the end), the run clock is usable (every round
+  has its time since the start by a clock that never jumps, `mono`, and
+  the rounds are numbered without a gap), at least 30 minutes by that
+  clock, a status answer in every round, no more than 30 s between
+  rounds, the alert check count was valid in every sample, never went
+  down and grew, and all timing numbers are valid and on time. Only a run
+  with `"passed": true` there counts as a timing qualification; a shorter
+  or broken run is at most a test of the tool. Logs made before `mono`
+  was kept cannot qualify.
+* `miniAlertChecks` counts alert checks that **started**, not answers that
+  worked. Whether the alert source answered is shown by `alert_ok` and
+  `alert_source_errors`.
+* Each round asks the status several times at once (`--burst`). The log
+  keeps, from all these answers, the largest valid timing numbers, the
+  smallest free memory and uptime, safe mode or a source error when any
+  answer shows it, and `evidence_complete`: false when an answer lacked a
+  timing number or had a broken one.
 
 A run on a real panel is the only evidence for this check. Host tests show
 only that the tool counts correctly.
