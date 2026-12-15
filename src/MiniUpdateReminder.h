@@ -10,17 +10,21 @@
 // the owner updates the panel from its web page.
 //
 // Alerts always come first. The reminder waits while an alert is on (or
-// its state is unknown), while the "all clear" note is shown and while
-// another message covers the screen, and an alert that starts removes the
-// reminder at once (MiniMode::drawNotice()).
+// its state is unknown), during a test alert, while the "all clear" note is
+// shown and while another message covers the screen. The same checks are
+// made while the reminder is on the screen: when one of them fails, or the
+// version it names is no longer the newer one, the reminder goes away at
+// once (MiniMode::drawNotice()). A message from /api/notify replaces it.
 #include <stddef.h>
 #include <stdint.h>
+#include "MiniAlertState.h"  // Alert
 #include "MiniCities.h"      // Language
 #include "MiniFlashText.h"   // USP_SNPRINTF()
 
 namespace uspmini {
 constexpr uint32_t kUpdateReminderMs = 14400000;   // shown again every 4 hours
 constexpr uint8_t kUpdateReminderSec = 8;          // each time for 8 seconds
+constexpr uint32_t kUpdateReminderRetryMs = 60000; // no memory for it: try in 1 minute
 
 /**
  * Write the reminder text in the screen language into `out`, for example
@@ -53,40 +57,73 @@ inline int updateReminderText(Language lang, const char* version, uint32_t ip,
 }
 
 /**
+ * True when nothing more important than the reminder wants the screen:
+ * the alert state is known and clear, no test alert, no "all clear" note,
+ * and the owner did not just ask for a screen (web page or touch). Checked
+ * before the reminder is shown and on every screen update while it is.
+ */
+inline bool reminderQuiet(Alert alert, bool testAlert, bool allClear, bool asked) {
+  return alert == Alert::Clear && !testAlert && !allClear && !asked;
+}
+
+/**
  * Decides when the update reminder is shown: right after a newer version
- * becomes known, then every kUpdateReminderMs. While the panel is not
- * quiet (an alert, another message), the reminder waits and is shown as
- * soon as the panel is quiet again.
+ * becomes known (or another newer version replaces it), then every
+ * kUpdateReminderMs. While the panel is not quiet, the reminder waits and
+ * is shown as soon as it is quiet again. When the screen message could not
+ * be made (no free memory), it is tried again in kUpdateReminderRetryMs.
+ *
+ * The version is known by its revision (MiniClient::updateRevision()),
+ * a number that grows each time the found version changes.
  */
 class UpdateReminder {
  public:
   /**
-   * Call on every screen update.
+   * Call on every screen update, before showing anything.
    *
    * @param now       millis().
    * @param available true while a newer version is known.
-   * @param quiet     true when nothing more important is on the screen.
-   * @return true when the reminder should be shown now.
+   * @param revision  the revision of that version.
+   * @param quiet     reminderQuiet(), and no other screen message.
+   * @return true when the reminder should be shown now. Then call shown()
+   *         or failed().
    */
-  bool due(uint32_t now, bool available, bool quiet) {
+  bool due(uint32_t now, bool available, uint32_t revision, bool quiet) {
     if (!available) {
       known_ = false;   // a version found later is shown at once again
       return false;
     }
-    if (!known_) {      // a newer version has just become known
+    if (!known_ || revision != revision_) {   // a new version is known
       known_ = true;
-      shownAt_ = now;
+      revision_ = revision;
+      at_ = now;
       wait_ = 0;
     }
-    if (!quiet || uint32_t(now - shownAt_) < wait_) return false;
-    shownAt_ = now;
-    wait_ = kUpdateReminderMs;
-    return true;
+    return quiet && uint32_t(now - at_) >= wait_;
+  }
+
+  /** The reminder is on the screen: the next one comes in 4 hours. */
+  void shown(uint32_t now) { next(now, kUpdateReminderMs); }
+
+  /** The reminder could not be shown (no memory): try again soon. */
+  void failed(uint32_t now) { next(now, kUpdateReminderRetryMs); }
+
+  /**
+   * True while a shown reminder may stay on the screen: the panel is
+   * still quiet and the version it names is still the newer one.
+   */
+  bool keep(bool quiet, bool available, uint32_t revision) const {
+    return quiet && available && known_ && revision == revision_;
   }
 
  private:
-  uint32_t shownAt_ = 0;   // millis() of the last reminder
-  uint32_t wait_ = 0;      // time to wait after it
+  void next(uint32_t now, uint32_t wait) {
+    at_ = now;
+    wait_ = wait;
+  }
+  uint32_t revision_ = 0;  // revision of the version last seen
+  uint32_t at_ = 0;        // millis() when the wait started
+  uint32_t wait_ = 0;      // time to wait before the next reminder
   bool known_ = false;     // a newer version was known at the last call
 };
 }  // namespace uspmini

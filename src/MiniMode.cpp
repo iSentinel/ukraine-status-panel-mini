@@ -13,6 +13,7 @@
 #include "MiniSmoothText.h"
 #include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
+#include "MiniNoticeText.h"
 #include "Net.h"
 #include <Arduino_GFX_Library.h>
 #include <new>
@@ -2128,6 +2129,7 @@ struct MiniMode::View {
   int agoMinutes=-1;                   // minutes since the last alert ended
   int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
+  bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
   uint32_t lasted=0;                   // its length in seconds
   uint8_t alertsToday=0;               // alerts seen today
@@ -2183,19 +2185,28 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
-// The text is kept only while it is shown, so a panel that never gets a
-// message spends no memory on it. Without free memory nothing is shown.
+// A message from /api/notify. It replaces the update reminder, if that
+// is on the screen.
 void MiniMode::showNotice(const char* text,uint8_t seconds) {
+  startNotice(text,seconds);
+  noticeUpdate_=false;
+}
+
+// The text is kept only while it is shown, so a panel that never gets a
+// message spends no memory on it. Without free memory nothing is shown
+// and false is returned.
+bool MiniMode::startNotice(const char* text,uint8_t seconds) {
   notice_.reset(new(std::nothrow) char[kNoticeSize]);
-  if(!notice_)return;
+  if(!notice_)return false;
   strlcpy(notice_.get(),text?text:"",kNoticeSize);
   noticeAt_=millis();noticeMs_=uint32_t(seconds)*1000u;noticeDrawn_=false;
+  return true;
 }
 
 // Requests from the web page: a screen to show now, or the test alert.
 // A real alert comes first: the test is dropped while one is on.
 void MiniMode::applyWebRequests(View& v,uint16_t screens) {
-  if(pageWanted_&&rotation_.show(millis(),screens,wantedPage_))v.page=wantedPage_;
+  if(pageWanted_&&rotation_.show(millis(),screens,wantedPage_)){v.page=wantedPage_;v.asked=true;}
   pageWanted_=false;
   if(testAlert_&&(v.alarm||uint32_t(millis()-testAlertAt_)>=testAlertMs_))testAlert_=false;
   if(!testAlert_)return;
@@ -2212,6 +2223,7 @@ void MiniMode::readPage(View& v) {
       c.miniAlertPriority,c.miniAlertInRotation);
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
+  v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
   applyWebRequests(v,screens);
 }
@@ -2265,34 +2277,16 @@ void testMark(Language lang,uint16_t bg) {
   labelFlash(lang,MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРИВОГА"),MINI_LABEL_LITERAL("ТЕСТ, НЕ ТРЕВОГА"),
              MINI_LABEL_LITERAL("TEST, NOT AN ALERT"),199,2,C_WHITE);
 }
-// Copy the next line of `text` into `out`: as many whole words as fit in
-// 224 points of the 17 px font. Returns the rest of the text.
-const char* noticeLine(const char* text,char (&out)[MiniMode::kNoticeSize]) {
-  size_t used=0,fit=0;
-  const char* rest=text;
-  while(*text) {
-    const char* word=text;
-    while(*text&&*text!=' ')++text;
-    const size_t length=size_t(text-word);
-    if(used+length+1>=sizeof(out))break;
-    memcpy(out+used,word,length);
-    out[used+length]=0;
-    if(fit&&uspmini::smoothWidth(kSmoothText,out)>224)break;
-    used+=length;fit=used;
-    while(*text==' ')++text;
-    rest=text;
-    out[used++]=' ';
-  }
-  out[fit]=0;
-  return rest;
-}
-// A message from /api/notify: up to four centred lines on a dark screen.
+// Width in points of `text` in the 17 px font of the screen messages.
+int noticeWidth(const char* text) { return uspmini::smoothWidth(kSmoothText,text); }
+// A screen message (/api/notify or the update reminder): up to four
+// centred lines on a dark screen.
 void noticeScreen(const char* text) {
   gfxDev()->fillScreen(base());
   gfxDev()->fillRoundRect(8,40,224,160,10,tile());
   char line[MiniMode::kNoticeSize];
-  for(int y=60;y<180&&*text;y+=30) {
-    text=noticeLine(text,line);
+  for(int n=0,y=60;n<uspmini::kNoticeLines&&*text;++n,y+=30) {
+    text=uspmini::noticeLine(text,line,noticeWidth);
     if(!line[0])break;   // nothing left that fits
     uspmini::smoothCentered(kSmoothText,line,y,ink(),tile());
   }
@@ -2498,11 +2492,23 @@ void MiniMode::remember(const View& v) {
   lastPowerCellH_=v.powerLook.cellH;
 }
 
-// A message from the web page covers the screen until its time is over
-// or an alert begins. Returns true while it is shown.
+namespace {
+// True when nothing more important than the update reminder wants the
+// screen (MiniUpdateReminder.h).
+bool reminderQuiet(const MiniMode::View& v) {
+  return uspmini::reminderQuiet(v.alert,v.test,v.allClear,v.asked);
+}
+} // namespace
+
+// A screen message covers the screen until its time is over or an alert
+// begins. The update reminder also goes away as soon as anything more
+// important wants the screen, or its version is no longer the newer one.
+// Returns true while a message is shown.
 bool MiniMode::drawNotice(const View& v) {
   if(!notice_)return false;
-  if(v.alarm||uint32_t(millis()-noticeAt_)>=noticeMs_) {
+  const bool stale=noticeUpdate_&&!updateReminder_.keep(reminderQuiet(v),
+      miniClient.updateVersion()[0]!=0,miniClient.updateRevision());
+  if(v.alarm||stale||uint32_t(millis()-noticeAt_)>=noticeMs_) {
     notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;
@@ -2514,18 +2520,21 @@ bool MiniMode::drawNotice(const View& v) {
 
 // From time to time show on the whole screen that a newer firmware is
 // available (MiniUpdateReminder.h). Only when nothing more important is
-// on the screen: no alert and no unknown alert state, no test alert, no
-// "all clear" note and no other message. The panel's address is in the
-// text, so the owner knows where to open the web page. Kept out of
-// render() so that the text buffer takes stack room only during this call.
+// on the screen (reminderQuiet()) and no other message is shown. The
+// panel's address is in the text, so the owner knows where to open the
+// web page. Kept out of render() so that the text buffer takes stack room
+// only during this call.
 __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   const uint32_t ip=netIPv4();
   const char* version=miniClient.updateVersion();
-  const bool quiet=v.alert==Alert::Clear&&!v.test&&!v.allClear&&!notice_&&ip;
-  if(!updateReminder_.due(millis(),version[0]!=0,quiet))return;
+  const bool quiet=reminderQuiet(v)&&!notice_&&ip;
+  const uint32_t now=millis();
+  if(!updateReminder_.due(now,version[0]!=0,miniClient.updateRevision(),quiet))return;
   char text[kNoticeSize];
   uspmini::updateReminderText(v.lang,version,ip,text,sizeof(text));
-  showNotice(text,uspmini::kUpdateReminderSec);
+  if(!startNotice(text,uspmini::kUpdateReminderSec)){updateReminder_.failed(now);return;}
+  noticeUpdate_=true;
+  updateReminder_.shown(now);
 }
 
 void MiniMode::render(const Settings& settings,Language lang) {
