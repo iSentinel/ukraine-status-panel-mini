@@ -12,7 +12,7 @@ where the numbers come from and how to look after the collection.
    (`.github/workflows/fuel-prices.yml`). It writes one small file,
    `fuel.json`, and publishes it as the only file of the branch `fuel-data`
    of this repository (`tools/publish_fuel_prices.py` does the round:
-   old file, collector, publication).
+   collector, merge with the file published now, publication).
 3. The panel downloads that file about every three hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel.json`,
    with the same certificate check as the list of new versions.
@@ -120,7 +120,8 @@ site again and again.
 The checks are in `tests/test_fuel_prices.py` (hand-made pieces of pages,
 no site is read): `python3 tests/test_fuel_prices.py`.
 
-The whole round (old file, collector, publication) without pushing:
+The whole round (collector, merge with the file published now,
+publication) without pushing:
 
 ```
 python3 tools/publish_fuel_prices.py --repo iSentinel/ukraine-status-panel-mini --dry-run
@@ -163,6 +164,29 @@ off for longer, the WOG row shows dashes until it runs again.
 The home computer needs git with the right to push to the repository,
 Python 3.8+ and loguru. The timer above runs at 47 minutes past, away
 from the job on GitHub (17 minutes past).
+
+### When both run at the same moment
+
+GitHub often starts scheduled jobs late, so the two can still meet. The
+publisher is made for that:
+
+1. It reads the sites first.
+2. Then it fetches the commit that is published at this moment and merges
+   its file with the new prices, chain by chain: the newer record of a
+   chain wins, an older one never replaces it.
+3. It pushes with `--force-with-lease`, naming the commit it replaces.
+   When the other computer has published in the meantime, git refuses the
+   push. The publisher then fetches the newer commit, merges again (it
+   does not read the sites again) and tries once more, three tries in all.
+   It never falls back to a plain `--force`.
+
+When the branch cannot be reached at all, nothing is published and the
+old file stays. The tests in `tests/test_publish_fuel_prices.py` run two
+publishers against a local repository that stands in for GitHub.
+
+The time of the file `t` is the time of the run, or the time of its
+newest chain when that is later (a computer whose clock runs a little
+ahead), because the panel skips a chain that is newer than its file.
 
 ## Adding a chain
 

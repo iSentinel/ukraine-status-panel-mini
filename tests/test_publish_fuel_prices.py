@@ -3,10 +3,12 @@
 No site is read and nothing is pushed. Run:
 python3 tests/test_publish_fuel_prices.py
 """
+import json
 import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,11 +20,6 @@ publisher.logger.remove()   # the checks need no log lines
 
 
 class AddressTests(unittest.TestCase):
-    def test_previous_file_address(self):
-        self.assertEqual(
-            publisher.previous_url("owner/name"),
-            "https://raw.githubusercontent.com/owner/name/fuel-data/fuel.json")
-
     def test_push_address(self):
         self.assertEqual(publisher.remote_url("owner/name", None),
                          "https://github.com/owner/name.git")
@@ -44,21 +41,25 @@ class AddressTests(unittest.TestCase):
             self.assertEqual(publisher.parse_args([]).repo, "owner/name")
 
 
+def git_out(folder, *words):
+    """What one git command in `folder` prints."""
+    return subprocess.run(["git", "-C", str(folder), *words], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
 class CommitTests(unittest.TestCase):
     def test_one_commit_with_the_file(self):
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "fuel.json").write_text('{"v":1}\n', encoding="utf-8")
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent) / "data"
+            publisher.start_repository(folder)
+            (folder / "fuel.json").write_text('{"v":1}\n', encoding="utf-8")
             publisher.commit(folder, "2026-12-15T01:17Z")
 
-            def git(*words):
-                return subprocess.run(["git", "-C", folder, *words], check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            self.assertEqual(git("rev-parse", "--show-object-format"), "sha256")
-            self.assertEqual(git("rev-parse", "--abbrev-ref", "HEAD"), "fuel-data")
-            self.assertEqual(git("rev-list", "--count", "HEAD"), "1")
-            self.assertEqual(git("ls-files"), "fuel.json")
-            self.assertEqual(git("log", "-1", "--format=%s"),
+            self.assertEqual(git_out(folder, "rev-parse", "--show-object-format"), "sha256")
+            self.assertEqual(git_out(folder, "rev-parse", "--abbrev-ref", "HEAD"), "fuel-data")
+            self.assertEqual(git_out(folder, "rev-list", "--count", "HEAD"), "1")
+            self.assertEqual(git_out(folder, "ls-files"), "fuel.json")
+            self.assertEqual(git_out(folder, "log", "-1", "--format=%s"),
                              "Fuel prices of 2026-12-15T01:17Z")
 
     def test_failed_git_command_does_not_name_the_address(self):
@@ -67,6 +68,133 @@ class CommitTests(unittest.TestCase):
                 publisher.git(folder, "push", "--quiet",
                               "https://x-access-token:secret@example.invalid/x.git", "main")
             self.assertNotIn("secret", str(caught.exception))
+
+    def test_slow_git_command_does_not_name_the_address(self):
+        slow = subprocess.TimeoutExpired(["git", "push", "https://secret@x"], 1)
+        with mock.patch.object(publisher.subprocess, "run", side_effect=slow):
+            with self.assertRaises(publisher.GitError) as caught:
+                publisher.git(".", "push", "https://secret@x")
+        self.assertNotIn("secret", str(caught.exception))
+        self.assertIsNone(caught.exception.__cause__)
+
+
+class TwoPublishersTests(unittest.TestCase):
+    """Two computers publish to one branch; a local repository stands in
+    for GitHub, so nothing leaves this computer."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.work = Path(self.folder.name)
+        self.remote = str(self.work / "remote.git")
+        subprocess.run(["git", "init", "--quiet", "--bare", "--object-format=sha256",
+                        self.remote], check=True)
+        self.now = int(time.time())
+        self.count = 0
+
+    def record(self, age_sec, a95=8000):
+        """One chain read `age_sec` seconds ago."""
+        return {"t": self.now - age_sec, "a95": a95}
+
+    def prepare(self, fresh):
+        """A new folder with the commit one publisher wants to push."""
+        self.count += 1
+        folder = self.work / f"run{self.count}"
+        return folder, publisher.prepare(folder, self.remote, fresh)
+
+    def publish(self, fresh):
+        """One whole round of a publisher that has just read `fresh`."""
+        args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote])
+        self.count += 1
+        work = self.work / f"round{self.count}"
+        work.mkdir()
+        with mock.patch.object(publisher, "collect", return_value=fresh), \
+                mock.patch.object(publisher, "RETRY_PAUSE_SEC", (0, 0)):
+            return publisher.publish(args, work)
+
+    def published(self):
+        """The chains of the file the branch holds now."""
+        text = git_out(self.remote, "show", "fuel-data:fuel.json")
+        return json.loads(text)["n"]
+
+    def test_first_publication_and_the_next(self):
+        self.assertEqual(self.publish({"okko": self.record(60)}), 0)
+        self.assertEqual(self.publish({"klo": self.record(0)}), 0)
+        # okko could not be read the second time: it keeps its record.
+        self.assertEqual(self.published(),
+                         {"okko": self.record(60), "klo": self.record(0)})
+        self.assertEqual(git_out(self.remote, "rev-list", "--count", "fuel-data"), "1")
+
+    def test_stale_push_is_refused(self):
+        self.publish({"wog": self.record(600), "okko": self.record(600)})
+        # The slow publisher fetches the branch, cannot read wog and keeps
+        # its old record ...
+        slow, expected = self.prepare({"okko": self.record(30)})
+        # ... the other one publishes a new wog in the meantime ...
+        self.publish({"wog": self.record(20, a95=8100)})
+        # ... so the push of the slow one must not go through.
+        self.assertFalse(publisher.push(slow, self.remote, expected))
+        self.assertEqual(self.published()["wog"], self.record(20, a95=8100))
+
+    def test_refused_round_merges_again(self):
+        self.publish({"wog": self.record(600), "okko": self.record(600)})
+        real_prepare = publisher.prepare
+        calls = []
+
+        def prepare_with_a_rival(folder, remote, fresh):
+            """Before the first push another publisher gets in."""
+            expected = real_prepare(folder, remote, fresh)
+            if not calls:
+                calls.append(1)
+                rival = self.work / "rival"
+                real_prepare(rival, remote, {"wog": self.record(20, a95=8100)})
+                subprocess.run(["git", "-C", str(rival), "push", "--quiet", "--force",
+                                remote, "fuel-data"], check=True)
+            return expected
+
+        with mock.patch.object(publisher, "prepare", prepare_with_a_rival):
+            self.assertEqual(self.publish({"okko": self.record(30, a95=8200)}), 0)
+        self.assertEqual(self.published(), {"wog": self.record(20, a95=8100),
+                                            "okko": self.record(30, a95=8200)})
+
+    def test_first_publication_does_not_replace_another(self):
+        slow, expected = self.prepare({"okko": self.record(30)})
+        self.assertEqual(expected, "")
+        self.publish({"wog": self.record(20)})
+        self.assertFalse(publisher.push(slow, self.remote, expected))
+        self.assertEqual(self.published(), {"wog": self.record(20)})
+
+    def test_unreachable_remote_publishes_nothing(self):
+        self.publish({"wog": self.record(600)})
+        before = git_out(self.remote, "rev-parse", "fuel-data")
+        args = publisher.parse_args(["--repo", "owner/name",
+                                     "--remote", str(self.work / "missing.git")])
+        with mock.patch.object(publisher, "collect", return_value={"okko": self.record(0)}):
+            with self.assertRaises(publisher.GitError):
+                publisher.publish(args, self.work)
+        self.assertEqual(git_out(self.remote, "rev-parse", "fuel-data"), before)
+
+    def test_broken_published_file_is_not_used(self):
+        self.publish({"wog": self.record(600)})
+        broken, _ = self.prepare({})
+        (broken / "fuel.json").write_text("not a file of prices\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(broken), "-c", "user.name=x", "-c",
+                        "user.email=x@x", "commit", "--quiet", "-am", "broken"], check=True)
+        subprocess.run(["git", "-C", str(broken), "push", "--quiet", "--force",
+                        self.remote, "fuel-data"], check=True)
+        self.assertEqual(self.publish({"okko": self.record(0)}), 0)
+        self.assertEqual(self.published(), {"okko": self.record(0)})
+
+    def test_dry_run_pushes_nothing(self):
+        args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote,
+                                     "--dry-run"])
+        with mock.patch.object(publisher, "collect", return_value={"okko": self.record(0)}):
+            self.assertEqual(publisher.publish(args, self.work), 0)
+        self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_nothing_read_publishes_nothing(self):
+        self.assertEqual(self.publish(None), 1)
+        self.assertEqual(git_out(self.remote, "for-each-ref"), "")
 
 
 if __name__ == "__main__":

@@ -56,6 +56,7 @@ MAX_ROBOTS_BYTES = 512 * 1024
 ROBOTS_MISSING = (404, 410)
 SUMMARY_CHARS = 200   # visible text of a page shown in the log
 FORMAT_VERSION = 1
+KEEP_HOURS = 24       # how long a chain keeps prices that cannot be read anew
 # The fuels the panel shows, as they are named in the file.
 FUELS = ("a95", "dp", "lpg")
 # A price outside these limits (UAH per litre) is a reading mistake.
@@ -334,23 +335,55 @@ def valid_cached_chain(record, now, keep_sec):
     return {"t": taken, **prices} if prices else None
 
 
+def merge_chains(names, chains, other, now, keep_sec):
+    """The records of `chains`, plus what the file `other` knows better.
+
+    For every chain of `names` the record of `other` is taken when it is
+    still usable (see valid_cached_chain) and `chains` has no record of
+    that chain or an older one. So a chain that could not be read now
+    keeps its last prices for a while, and a newer record is never
+    replaced by an older one. Returns a new dictionary.
+    """
+    merged = dict(chains)
+    for name in names:
+        old = valid_cached_chain(other.get(name), now, keep_sec)
+        if old and (name not in merged or old["t"] > merged[name]["t"]):
+            merged[name] = old
+            logger.info("{}: kept the prices of the previous file", name)
+        elif name in other and name not in merged:
+            logger.warning("{}: the previous prices are too old or not valid", name)
+    return merged
+
+
 def collect(names, pages, previous, now, keep_sec):
     """Read the chains; returns (the "n" part of the file, how many are fresh)."""
     chains = {}
-    fresh = 0
     for name in names:
         prices = read_chain(name, pages)
         if prices:
             chains[name] = {"t": now, **prices}
-            fresh += 1
-            continue
-        old = valid_cached_chain(previous.get(name), now, keep_sec)
-        if old:
-            chains[name] = old
-            logger.info("{}: kept the prices of the previous file", name)
-        elif name in previous:
-            logger.warning("{}: the previous prices are too old or not valid", name)
-    return chains, fresh
+    return merge_chains(names, chains, previous, now, keep_sec), len(chains)
+
+
+def file_text(chains, now):
+    """The text of the file for these chains.
+
+    The time of the file is `now`, or the time of its newest chain when
+    that is later: the panel skips a chain that is newer than its file.
+    """
+    stamp = max([now] + [record["t"] for record in chains.values()])
+    return json.dumps({"v": FORMAT_VERSION, "t": stamp, "n": chains},
+                      separators=(",", ":"), sort_keys=True) + "\n"
+
+
+def write_file(out, text):
+    """Write the file in one step, so a broken run never leaves half a file.
+
+    The text goes to a temporary file first, which is then put in place.
+    """
+    temporary = out.with_name(out.name + ".tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(out)
 
 
 def parse_args():
@@ -365,8 +398,8 @@ def parse_args():
                         "separated by commas (all: " + ",".join(CHAINS) + ")")
     parser.add_argument("--pages", help="folder with saved pages (<chain>.html) to read "
                         "in place of the sites, for trying the readers")
-    parser.add_argument("--keep-hours", type=int, default=24,
-                        help="how long a chain keeps its old prices (24)")
+    parser.add_argument("--keep-hours", type=int, default=KEEP_HOURS,
+                        help=f"how long a chain keeps its old prices ({KEEP_HOURS})")
     parser.add_argument("--min-chains", type=int, default=1,
                         help="fail, and write nothing, with fewer chains read now (1)")
     return parser.parse_args()
@@ -387,16 +420,10 @@ def main():
         logger.error("only {} chains read now, {} needed: nothing written",
                      fresh, args.min_chains)
         return 1
-    text = json.dumps({"v": FORMAT_VERSION, "t": now, "n": chains},
-                      separators=(",", ":"), sort_keys=True)
-    # Write a temporary file first and then put it in place, so a broken
-    # run never leaves half a file behind.
-    out = Path(args.out)
-    temporary = out.with_name(out.name + ".tmp")
-    temporary.write_text(text + "\n", encoding="utf-8")
-    temporary.replace(out)
+    text = file_text(chains, now)
+    write_file(Path(args.out), text)
     logger.success("{}: {} chains ({} read now), {} bytes",
-                   args.out, len(chains), fresh, len(text) + 1)
+                   args.out, len(chains), fresh, len(text))
     return 0
 
 
