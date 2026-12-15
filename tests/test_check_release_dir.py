@@ -22,9 +22,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from check_release_dir import (  # noqa: E402
+    NEW_BOARDS,
+    ReleaseError,
     board_builds,
+    check_held_lists,
+    check_lists,
+    logger,
     release_files,
     release_lists,
+    sha256_of,
 )
 
 # A made-up release with the boards added in 0.6.0 (C2, NM-TV-154, Pro).
@@ -116,19 +122,26 @@ def new_board_cases():
     ]
 
 
-# A made-up release after 0.6.0. The boards not tested on hardware (C2,
-# NM-TV-154, Pro) keep their 0.6.0 lists; only latest.json offers it.
+logger.remove()   # the cases run in this process need no log lines
+
+# Made-up releases after 0.6.0. The boards not tested on hardware (C2,
+# NM-TV-154, Pro) keep their 0.6.0 lists; only latest.json moves on.
 HELD_VERSION = "0.6.1"
+LATER_VERSION = "0.6.2"
 
 
 def make_held_release(work):
     """Write made-up 0.6.0 and 0.6.1 releases; the new boards stay at 0.6.0.
 
-    Returns the folder of 0.6.0, which the held lists still name.
+    Returns:
+        tuple: the folder of 0.6.0, which the held lists still name, and
+        the pins of the held lists (as HELD_BOARDS, for these files).
     """
     older = make_new_release(work)
+    pins = {board: ("0.6.0", sha256_of(work / f"latest-{board}.json"))
+            for board in NEW_BOARDS}
     make_new_release(work, HELD_VERSION, lists={"latest.json"})
-    return older
+    return older, pins
 
 
 def held_board_cases():
@@ -151,6 +164,83 @@ def held_board_cases():
          lambda w, f: edit_list(w, "latest-c2.json",
                                 lambda d: d["files"].pop("c2")), False),
     ]
+
+
+def held_passes(work, version, pins):
+    """Check only the update lists of `version`; True when they pass."""
+    try:
+        check_lists(work, version, False, pins)
+    except (ReleaseError, OSError, ValueError):
+        return False
+    return True
+
+
+def later_release_cases():
+    """Releasing 0.6.2: a held list moved on to 0.6.1 is refused too."""
+    def advance(work):
+        make_new_release(work, LATER_VERSION, lists={"latest.json"})
+        write_list(work / "latest-c2.json", HELD_VERSION, board_builds("c2"))
+    return [
+        ("0.6.2: untested boards still at 0.6.0",
+         lambda w: make_new_release(w, LATER_VERSION, lists={"latest.json"}),
+         True),
+        ("0.6.2: C2 list moved on to 0.6.1", advance, False),
+    ]
+
+
+def run_held_cases():
+    """Run the cases of held lists in this process; return the failures."""
+    failed = 0
+    for name, breaker, want in held_board_cases():
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            older, pins = make_held_release(work)
+            breaker(work, older)
+            got = held_passes(work, HELD_VERSION, pins)
+        failed += report(name, got, want)
+    for name, breaker, want in later_release_cases():
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            _, pins = make_held_release(work)
+            breaker(work)
+            got = held_passes(work, LATER_VERSION, pins)
+        failed += report(name, got, want)
+    return failed
+
+
+def held_lists_pass(root):
+    """True when the held lists in `root` are the kept ones (HELD_BOARDS)."""
+    try:
+        check_held_lists(root)
+    except (ReleaseError, OSError, ValueError):
+        return False
+    return True
+
+
+def run_repository_cases():
+    """The held lists in firmware/ are the kept ones: run on every PR.
+
+    A copy with one changed list must be refused, so the check really
+    looks at the committed files that panels read from the main branch.
+    """
+    failed = report("repository: held lists unchanged",
+                    held_lists_pass(ROOT / "firmware"), True)
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        shutil.copytree(ROOT / "firmware" / "0.6.0", work / "0.6.0")
+        for board in NEW_BOARDS:
+            shutil.copy(ROOT / "firmware" / f"latest-{board}.json", work)
+        edit_list(work, "latest-pro.json",
+                  lambda d: d.__setitem__("version", "0.6.1"))
+        failed += report("repository copy: changed Pro list",
+                         held_lists_pass(work), False)
+    return failed
+
+
+def report(name, got, want):
+    """Print one case; return 1 when it gave the wrong answer."""
+    print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
+    return int(got != want)
 
 
 def passes(work, *extra, version=None):
@@ -223,13 +313,8 @@ def main():
             got = passes(work, version=NEW_VERSION)
         failed += got != want
         print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
-    for name, breaker, want in held_board_cases():
-        with tempfile.TemporaryDirectory() as temp:
-            work = Path(temp)
-            breaker(work, make_held_release(work))
-            got = passes(work, version=HELD_VERSION)
-        failed += got != want
-        print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
+    failed += run_held_cases()
+    failed += run_repository_cases()
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         make_copy(work)

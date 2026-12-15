@@ -214,8 +214,8 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    images on a panel.
 3. Copy `dist/*` except the `latest*.json` lists to `firmware/<version>/`,
    copy the release lists of the tested boards (`dist/latest.json`, and
-   `dist/latest-<board>.json` only for a board in `TESTED_BOARDS`, see
-   below) to `firmware/`, and write
+   `dist/latest-<board>.json` only for a board that is not in
+   `HELD_BOARDS`, see below) to `firmware/`, and write
    `firmware/<version>/RELEASE.md`: the release text (files table and the
    changes in Ukrainian, Russian and English). Panels see the new version
    under **Check for updates** as soon as the lists in `firmware/` are on the
@@ -242,19 +242,22 @@ list names it: its files stay in that version's GitHub release.
 
 From 0.6.1 on, a board that has not been tested on a real device does not
 get a new release through its release list. Today these are the C2,
-NM-TV-154 and Pro boards: `TESTED_BOARDS` in `tools/check_release_dir.py`
-is empty. Their lists (`firmware/latest-c2.json` and so on) stay at the
-release they have (0.6.0), and its files stay in `firmware/0.6.0/`. The
-new release reaches them only through their test lists
+NM-TV-154 and Pro boards, listed in `HELD_BOARDS` in
+`tools/check_release_dir.py` with the version and the SHA-256 of their
+kept list. Their lists (`firmware/latest-c2.json` and so on) stay exactly
+as they were at 0.6.0, and the files they name stay in `firmware/0.6.0/`.
+The new release reaches them only through their test lists
 (`beta-<board>.json`), so only panels with **Get test versions** ticked
-see it. The release job refuses a release when such a list offers the new
-version or when a file it names is missing. `build_release_set.py` still
+see it. Panels read these lists straight from the main branch, so the
+host tests check them on every pull request (`tests/test_check_release_dir.py`),
+and the release job checks them again: a changed list or a missing file
+stops both. `build_release_set.py` still
 writes these lists into `dist/`, with a warning, because
 `make_beta_lists.py` makes the test lists from them.
 
 A board counts as tested only after a test of the exact release file on
-that board (ROADMAP.md, "Devices"). Then add it to `TESTED_BOARDS` in its
-own pull request; from the next release on its list gets new versions
+that board (ROADMAP.md, "Devices"). Then remove it from `HELD_BOARDS` in
+its own pull request; from the next release on its list gets new versions
 again.
 
 The first SmallTV and the SDPro clock run the same file as the tested
