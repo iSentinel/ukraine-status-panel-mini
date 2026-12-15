@@ -220,33 +220,45 @@ def highest(samples, name):
     return max(values) if values else None
 
 
+def timing_value(value):
+    """True for a time the panel can report: a whole number 0..2**32-1.
+
+    True and False are refused even though Python counts them as numbers.
+    """
+    return type(value) is int and 0 <= value <= 0xFFFFFFFF
+
+
 def alert_lateness(samples):
     """The most an alert check was late in the run, and whether it is known.
 
     Both the late checks that ended (miniAlertLateMaxMs) and a check still
     waiting at a sample (miniAlertLateNowMs) count. The value is known only
-    when every status sample has both numbers.
+    when every status sample has both numbers and each one is a valid
+    time (timing_value); otherwise only the valid ones are used.
 
     Returns:
         tuple: (largest lateness in ms or None, True when known).
     """
     names = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
-    known = bool(samples) and all(
-        isinstance(s.get(name), int) for s in samples for name in names)
-    values = [s[name] for s in samples for name in names
-              if isinstance(s.get(name), int)]
+    found = [s.get(name) for s in samples for name in names]
+    values = [value for value in found if timing_value(value)]
+    known = bool(samples) and len(values) == len(found)
     return (max(values) if values else None), known
 
 
 def alert_verdict(late_ms, known, strict):
     """True, False or None (no evidence) for the alert check times.
 
-    Without --strict-timing a log without the numbers (older firmware) does
-    not fail the run; with it, missing numbers fail it.
+    True only when every sample has valid numbers within the limit. A
+    delay over the limit is always False. Otherwise the evidence is missing
+    or broken: None without --strict-timing (a log of an older firmware does
+    not fail the run), False with it.
     """
-    if late_ms is None or (strict and not known):
+    if late_ms is not None and late_ms > ALERT_LATE_LIMIT_MS:
+        return False
+    if late_ms is None or not known:
         return False if strict else None
-    return late_ms <= ALERT_LATE_LIMIT_MS
+    return True
 
 
 def request_times(rows):

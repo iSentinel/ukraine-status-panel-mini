@@ -136,6 +136,18 @@ class RoundTests(unittest.TestCase):
         self.assertIs(report["alert_checks_on_time"], False)
         self.assertFalse(report["passed"])
 
+    def test_strict_mode_refuses_broken_numbers(self):
+        for bad in (False, True, -1, 1.5, "0", None, 2 ** 32, [0]):
+            with self.subTest(value=bad):
+                rows = self.timed_rows()
+                rows[1]["status"]["miniAlertLateNowMs"] = bad
+                strict = panel_stress.summarize(rows, strict=True)
+                self.assertIs(strict["alert_checks_on_time"], False)
+                self.assertFalse(strict["passed"])
+                # Without the strict mode it is no evidence, not on time.
+                loose = panel_stress.summarize(rows)
+                self.assertIsNone(loose["alert_checks_on_time"])
+
     def test_strict_mode_needs_every_sample(self):
         rows = self.timed_rows()
         del rows[1]["status"]["miniAlertLateNowMs"]

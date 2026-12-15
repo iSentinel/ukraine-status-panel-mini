@@ -75,8 +75,9 @@ connected; restart the panel before each run so the value starts at 0.
   checks that ended and a check still waiting at a sample.
 * `alert_checks_on_time` is false when that is more than
   `ALERT_LATE_LIMIT_MS` (22 s, see `tools/panel_stress.py`); the run then
-  does not pass. It is null when the panel does not report these numbers
-  (firmware before 0.6.1): that is no evidence, not a pass. With
+  does not pass. It is null when a sample lacks one of these numbers or
+  has a broken one (not a whole number from 0 to 4294967295), for example
+  with firmware before 0.6.1: that is no evidence, not a pass. With
   `--strict-timing`, which these steps use, a missing number in any sample
   fails the run.
 * `restarts` and `safe_mode_seen` must stay 0 and false.
