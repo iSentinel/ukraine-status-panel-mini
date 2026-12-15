@@ -231,6 +231,33 @@ and the images again and publishes the GitHub release with these files and
 the text. It does not rebuild the firmware, so the release holds exactly
 the files that were tested.
 
+### Checking a release file
+
+Before it makes the release, the `Release` workflow asks GitHub to sign a
+record (an attestation) for every file named in `SHA256SUMS`. The record
+holds the file's SHA-256, this repository, the `Release` workflow and the
+commit it ran on. The signing key is made by GitHub for that one run, so
+there is no key to keep or to lose.
+
+To check a downloaded file, with the GitHub command line tool `gh`:
+
+```
+gh attestation verify usp-mini-0.6.1.bin \
+    --repo iSentinel/ukraine-status-panel-mini \
+    --signer-workflow iSentinel/ukraine-status-panel-mini/.github/workflows/release.yml
+```
+
+The check passes only for the exact file that the release workflow of
+this repository published. It shows the commit; it must be the commit of
+the release tag (`git rev-parse v0.6.1^{commit}`).
+
+What the record does not say: the files are built on the computer of the
+maintainer with `tools/build_release_set.py`, not on GitHub, so the record
+does not prove that a file was built from that commit. It proves that the
+file is the one that passed the release checks and was published from
+that commit. The panel itself does not check these records; it checks the
+SHA-256 from the update list and the board mark of the file.
+
 Only the newest release stays in `firmware/`. After the GitHub release is
 published, delete the folder of the previous version: its files stay in
 that version's GitHub release.

@@ -9,6 +9,11 @@
 # and checked with tools/build_release_set.py and committed to
 # firmware/<version>/ together with SHA256SUMS and RELEASE.md (the release
 # text). This job checks them again and attaches them to the release.
+#
+# Before the release is made, GitHub signs a record (an "attestation") for
+# every file named in SHA256SUMS: its SHA-256, this repository, this
+# workflow and the commit it ran on. Anyone can check a downloaded file
+# with `gh attestation verify` (docs/BUILD.md, "Checking a release file").
 name: Release
 
 on:
@@ -22,6 +27,10 @@ on:
 
 permissions:
   contents: write
+  # For the signed records of the release files (actions/attest): the
+  # signing key is made for this run only, so no key is kept anywhere.
+  id-token: write
+  attestations: write
 
 env:
   # The version without the "v": typed in by hand, or taken from the tag
@@ -63,6 +72,8 @@ jobs:
           # Every panel image and factory file must pass the check of its
           # board (ESP8266, SDC2, C2, NM-TV-154 or Pro), picked by file name
           python3 tools/verify_release_images.py "${VERSION#v}"
+          # The folder for the signing step below, which cannot cut the "v"
+          echo "RELEASE_DIR=firmware/${VERSION#v}" >> "$GITHUB_ENV"
 
       - name: Run the host tests
         run: |
@@ -74,6 +85,13 @@ jobs:
             | sha256sum -c -
           # Nothing is published when one test fails
           python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "firmware/${VERSION#v}"
+
+      # Signed records of every file named in SHA256SUMS. Made before the tag,
+      # so a failure here leaves no tag and no release behind.
+      - name: Sign the release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6  # v4.2.2
+        with:
+          subject-checksums: ${{ env.RELEASE_DIR }}/SHA256SUMS
 
       - name: Put the tag on the checked commit
         env:
