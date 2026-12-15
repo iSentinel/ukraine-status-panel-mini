@@ -78,9 +78,9 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | |
 | `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | |
 
-For the SDC2 board the same three builds have `-sdc2` in the name, for example `usp-mini-<version>-sdc2-shelly.bin`.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.5.4](firmware/0.5.4/) folder, with `SHA256SUMS`.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.0](firmware/0.6.0/) folder, with `SHA256SUMS`.
 You can switch between the three builds at any time; settings are kept.
 
 ## Install

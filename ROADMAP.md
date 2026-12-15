@@ -1,8 +1,8 @@
 # USP Mini roadmap
 
 Goal of 0.6.0: one firmware with the Ukraine Status Panel features for every
-device that smalltv-mod supports. The stable public version stays 0.5.4 until
-0.6.0 passes the checks below. The full 0.6.0 development log (RC1 to dev14)
+device that smalltv-mod supports. 0.6.0 is the stable public version since
+2026-12-15. The full 0.6.0 development log (RC1 to dev14)
 is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md).
 
 ## Devices
@@ -38,9 +38,8 @@ its board, memory layout and integrity before it is installed.
    the 24-hour run of the same file, started 2026-12-14 21:51 Kyiv time.
    Earlier test builds: 7 h 40 min on the cube without a restart; SDC2
    tester: 11.6 h, every source answered.
-3. Merge into `dev/0.6.0` and `main`, then tag and release, after the
-   owner's approval. Panels are offered 0.6.0 as soon as the lists are on
-   `main`.
+3. Done: merged into `dev/0.6.0` and `main` and released as v0.6.0 on
+   2026-12-15. Panels are offered 0.6.0 from the lists on `main`.
 4. After the release: test on real hardware whenever a C2, NM-TV-154,
    Pro, first SmallTV or SDPro owner can help, and change its status in
    the README tables.
