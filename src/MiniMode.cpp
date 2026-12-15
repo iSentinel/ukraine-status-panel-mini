@@ -2512,8 +2512,25 @@ bool MiniMode::drawNotice(const View& v) {
   return true;
 }
 
+// From time to time show on the whole screen that a newer firmware is
+// available (MiniUpdateReminder.h). Only when nothing more important is
+// on the screen: no alert and no unknown alert state, no test alert, no
+// "all clear" note and no other message. The panel's address is in the
+// text, so the owner knows where to open the web page. Kept out of
+// render() so that the text buffer takes stack room only during this call.
+__attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
+  const uint32_t ip=netIPv4();
+  const char* version=miniClient.updateVersion();
+  const bool quiet=v.alert==Alert::Clear&&!v.test&&!v.allClear&&!notice_&&ip;
+  if(!updateReminder_.due(millis(),version[0]!=0,quiet))return;
+  char text[kNoticeSize];
+  uspmini::updateReminderText(v.lang,version,ip,text,sizeof(text));
+  showNotice(text,uspmini::kUpdateReminderSec);
+}
+
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+  remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);
   if(repaint)drawFull(v);

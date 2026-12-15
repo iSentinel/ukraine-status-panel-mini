@@ -147,6 +147,9 @@ screen do not fit in one build.
   the section is called **Manual update (OTA)**). Settings are kept.
   From 0.4.2 the panel itself looks for a newer version of its build every
   12 hours and shows "↑0.4.x" after the IP address on the clock screen.
+  From the next version it also says so on the whole screen for 8 seconds
+  (when the new version is found, then every 4 hours), with the address
+  of the web page. Never during an alert: an alert removes the message.
   For testers the same card has **Get test versions**: the panel and the
   button then also offer test builds made before a release.
 
