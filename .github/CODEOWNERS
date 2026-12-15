@@ -1,0 +1,12 @@
+# Code owners for this repository.
+#
+# GitHub reads this file and automatically asks the listed account
+# to review every pull request that changes a matching file.
+# The pattern "*" matches every file, so each pull request gets
+# a review request for @isentinel-reviewer.
+#
+# The listed account must have write access to the repository,
+# otherwise GitHub ignores the line.
+# Syntax help: https://docs.github.com/articles/about-code-owners
+
+* @isentinel-reviewer
