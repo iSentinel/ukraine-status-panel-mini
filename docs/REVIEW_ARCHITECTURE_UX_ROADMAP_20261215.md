@@ -103,7 +103,7 @@ ROADMAP reports the exact 0.6.0 ESP8266 image passed 15/30-minute load tests wit
 | F06 | P3 | Optional history persistence | Off by default. Compact versioned ring of time buckets/events, batched append/rotation; CRC, bounded retention and recovery. | Flash write budget measured, power loss safe, corrupt record skipped, UTC + local-day conversion; no startup blocking. |
 | F07 | P3 | Local export | Read-only compact CSV/JSONL of observed power history and sanitized diagnostics, optional collector. | Bounded page/chunk size; no mandatory helper; no secret export. |
 | F08 | P3 | Generator-cost calculator | Host/browser calculation from user fuel consumption (L/h), running hours and selected valid fuel price. No autonomous control. | Units explicit, stale price labelled, no cost when missing data, no precision beyond input. |
-| F09 | P3 | Custom information widgets | Optional bounded LAN-only values, fixed small schema, TTL and units. Prefer ESP32 first; no remote code/HTML on device. | Disabled default, size cap, stale/unknown state, authentication, no added alerts scheduling load; ESP8266 only after resource proof. |
+| F09 | P2 | MQTT / Home Assistant widgets | Optional local MQTT, bounded versioned snapshots, TTL, generic pages and panel telemetry/Discovery. See [MQTT specification](MQTT_HOME_ASSISTANT_PROPOSAL.md). | Disabled default, size cap, stale/unknown state, authentication, no alert scheduling regression; board-specific resource and hardware proof. |
 | F10 | P3 | Fleet/tester support | Sanitized export and board capability matrix with qualification receipts and exact BIN hashes. | No untested board labelled tested on compile alone; no cloud dependency. |
 
 F01–F04 are highest product value for a panel on UPS. MiniClient.cpp:937–966 already records meter evidence and uses voltage/failure rules; 1481–1509 records host estimates. Do not replace these with a second polling engine. Keep power state as known ON, known OFF, inferred ON/OFF, UNKNOWN, with confidence/source and age. A report to SvitloBot is a separate delivery state. A ping or unreachable meter is not direct evidence of utility mains; explain inference. If the panel loses power it cannot observe that interval; do not reconstruct history as fact. Retain local standalone operation.
@@ -164,10 +164,10 @@ Accessibility: visible focus, labelled form fields, 44 px touch targets where po
 7. Verify update/rollback/recovery, source errors and reconnect, flash/RAM/stack gates; preserve independent official warning channel. Publish evidence and promote exactly tested bytes. No release based on source review alone.
 
 ### 0.6.2 — measurement and UX
-A02/A03/A04/A06/A07/A09/A10/A13/A15/A16 in small reviewed changes; F01/F02/F03/F05; improve common display tokens and Web UI grouping. Prioritize bounded source-health reporting and power evidence. Measure before adding optional runtime state.
+A02/A03/A04/A06/A07/A09/A10/A13/A15/A16 in small reviewed changes; F01/F02/F03/F05; improve common display tokens and Web UI grouping. Prioritize bounded source-health reporting and power evidence. Measure before adding optional runtime state. Include F09 MQTT-01–04 as an opt-in feasibility/MVP track only after the 0.6.1 reliability gates; see [MQTT / Home Assistant proposal](MQTT_HOME_ASSISTANT_PROPOSAL.md).
 
 ### 0.7.x — optional extensions
-A05 full CI-built provenance promotion; F04/F06/F07, then F08/F09/F10 only within resource and user-value gates. Keep ESP8266 lean; ESP32-first for memory-heavy opt-in features, without dropping ESP8266 support. Add board-specific qualification as hardware becomes available. Version numbers are proposed milestones, not commitments.
+A05 full CI-built provenance promotion; F04/F06/F07, then F08/F10 and extended F09 MQTT-05/06 only within resource and user-value gates. MQTT-07 qualification applies throughout. Keep ESP8266 lean; ESP32-first for memory-heavy opt-in features, without dropping ESP8266 support. Add board-specific qualification as hardware becomes available. Version numbers are proposed milestones, not commitments.
 
 ### Acceptance matrix (record exact commit, variant, SHA256, test environment and actual result)
 | Gate | Requirement | Initial evidence |
