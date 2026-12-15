@@ -47,6 +47,16 @@ class ReleaseSigningTests(unittest.TestCase):
         self.assertLess(sign, self.position("Put the tag on the checked commit"))
         self.assertLess(sign, self.position("Create the release"))
 
+    def test_only_main_is_released(self):
+        # Started by hand: only from main. Started by a tag: the commit
+        # must be on main. Both before anything is signed.
+        self.assertIn('[ "$GITHUB_REF_NAME" != "main" ]', self.text)
+        guard = self.text.find('git merge-base --is-ancestor "$GITHUB_SHA"')
+        self.assertGreaterEqual(guard, 0)
+        self.assertLess(guard, self.position("Sign the release files"))
+        self.assertLess(self.position("Check where the tag goes"),
+                        self.position("Sign the release files"))
+
     def test_folder_set_before_signing(self):
         folder = re.search(r"RELEASE_DIR=", self.text).start()
         self.assertLess(folder, self.position("Sign the release files"))

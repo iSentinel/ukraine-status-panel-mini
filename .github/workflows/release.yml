@@ -12,7 +12,7 @@
 #
 # Before the release is made, GitHub signs a record (an "attestation") for
 # every file named in SHA256SUMS: its SHA-256, this repository, this
-# workflow and the commit it ran on. Anyone can check a downloaded file
+# workflow and the commit it ran on (always a commit of main). Anyone can check a downloaded file
 # with `gh attestation verify` (docs/BUILD.md, "Checking a release file").
 name: Release
 
@@ -50,6 +50,15 @@ jobs:
       - name: Check where the tag goes
         run: |
           version="${VERSION#v}"
+          # Only the main branch is released: started by hand, the job must
+          # run on main; started by a tag, the tagged commit must be on main
+          # (an ancestor of its newest commit). Nothing is signed otherwise.
+          if [ "$GITHUB_REF_TYPE" = "branch" ] && [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "releases are made from main only, not from $GITHUB_REF_NAME"; exit 1
+          fi
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD || {
+            echo "commit $GITHUB_SHA is not on main"; exit 1; }
           # Started by hand: the branch must still be at the commit checked
           # here, or a commit pushed meanwhile would get the tag
           if [ "$GITHUB_REF_TYPE" = "branch" ]; then
