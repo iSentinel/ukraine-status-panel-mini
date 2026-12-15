@@ -71,6 +71,11 @@ EXPECTED = {
 }
 
 
+def marshal_page(items):
+    """A Marshal answer whose product list is `items` (any JSON value)."""
+    return json.dumps([{"msr_products_items_items": items}])
+
+
 def save_pages(folder, pages):
     """Write the pages as <chain>.html files into `folder`."""
     for name, body in pages.items():
@@ -105,6 +110,15 @@ class ReaderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fp.parse_marshal("<html>not JSON</html>")
 
+    def test_marshal_product_list_kinds(self):
+        # Only a real list is read; any other kind is a bad page.
+        for items in (None, 42, "95 ЄВРО", {"title": "95 ЄВРО"}):
+            with self.subTest(items=items):
+                with self.assertRaises(fp.PageError):
+                    fp.parse_marshal(marshal_page(items))
+        self.assertEqual(fp.parse_marshal(marshal_page([])), {})
+        self.assertEqual(fp.kopecks(fp.parse_marshal(MARSHAL)), EXPECTED["marshal"])
+
     def test_page_summary(self):
         page = ("<html><head><title> Just a\nmoment... </title><style>b{}</style>"
                 "<script>var a = 1;</script></head>"
@@ -137,6 +151,20 @@ class CollectTests(unittest.TestCase):
         self.assertEqual(fresh, 1)
         self.assertEqual(chains["wog"], {"t": 900, "a95": 8000})   # kept as it was
         self.assertEqual(chains["okko"]["t"], 1000)                # read again
+
+    def test_broken_marshal_list_skips_only_marshal(self):
+        # A broken list must not stop the round: the other chains are read
+        # anew and Marshal keeps its kept prices with their old time.
+        old = {"marshal": {"t": 900, "a95": 7800}}
+        for items in (None, 42):
+            with self.subTest(items=items):
+                (Path(self.folder.name) / "marshal.html").write_text(
+                    marshal_page(items), encoding="utf-8")
+                chains, fresh = fp.collect(list(fp.CHAINS), self.folder.name,
+                                           old, 1000, 3600)
+                self.assertEqual(fresh, len(PAGES) - 1)
+                self.assertEqual(chains["marshal"], {"t": 900, "a95": 7800})
+                self.assertEqual(chains["wog"], {"t": 1000, **EXPECTED["wog"]})
 
     def test_failed_chain_loses_old_prices(self):
         (Path(self.folder.name) / "wog.html").unlink()
