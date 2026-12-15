@@ -1,24 +1,91 @@
-# Unique network hostname — 0.6.0-rc6
+# Network name of the panel
 
-The automatic hostname is usp-mini- followed by all twelve lowercase hex
-digits of the station Wi-Fi MAC. No MAC separators, IP address or random
-boot identifier are used. DHCP, mDNS, Host-header validation, boot display
-and the status/UI use the same resolved hostname. Setup AP SSID is unchanged.
+## The automatic name
 
-An empty saved hostname, usp-mini, or an existing usp-mini-<12 hex digits>
-name selects automatic mode. Restoring a backup from another unit therefore
-cannot copy its automatic identity. A valid explicitly chosen custom label
-is preserved (manual names must be unique by operator choice). DNS label
-validation rejects spaces, dots, non-ASCII, leading/trailing hyphens and
-lengths over 31 (the ESP32 Arduino network manager stores a 32-byte
-NUL-terminated hostname). Invalid old saved names use the automatic name. If hardware
-MAC retrieval fails, log the failure and use usp-mini as a recovery fallback;
-uniqueness is then not guaranteed. No settings write is needed at boot.
+The panel picks its network name by itself:
+
+    usp-<model>-<last 6 hex digits of the Wi-Fi MAC>
+
+For example `usp-ultra-d85812` for a SmallTV-Ultra with the Wi-Fi MAC
+`ec:64:c9:d8:58:12`. The name shows which device it is in the router's list
+of devices, and the MAC part keeps two panels in one network apart (see
+"The MAC part is short" below for the rare exception).
+
+| Build | Model word | Example |
+|---|---|---|
+| ESP8266 (SmallTV-Ultra, the first SmallTV, SDPro) | `ultra` | `usp-ultra-d85812` |
+| JUZIPi SD PRO (SDC2) | `sdc2` | `usp-sdc2-d85812` |
+| SmallTV ESP32-C2 | `c2` | `usp-c2-d85812` |
+| NM-TV-154 | `nmtv` | `usp-nmtv-d85812` |
+| SmallTV Pro | `pro` | `usp-pro-d85812` |
+
+The ESP8266 build cannot tell the three ESP8266 devices apart, so all of them
+are called `ultra`, after the tested and most common one.
+
+The model word is set per build in `src/BoardTarget.h` (`FW_HOST_MODEL`).
+The list of all model words is in `src/MiniHostname.h` (`kHostModels`); add a
+new board in both places.
+
+The same name is used for DHCP, mDNS (`http://<name>.local/`), the Host
+header check of the web page, the boot screen and the status page. Only
+Latin letters, digits and hyphens are used, at most 16 characters, well under
+the limit of 31.
+
+The setup hotspot keeps its name `USP-mini-Setup`: the QR code on the screen
+and the install guides depend on it, and it is shown only while the panel has
+no Wi-Fi.
+
+## Which saved names are automatic
+
+The settings keep the name the owner saved, not the name in use. These saved
+names mean "use the automatic name":
+
+- empty, or `usp-mini`;
+- `usp-mini-` and 12 hex digits (the automatic name of 0.6.0).
+
+So a backup restored on another panel never copies the other panel's
+automatic name: the backup holds an empty or old automatic name, and the new
+panel makes its own.
+
+## Reserved names
+
+`usp-<model word>` and `usp-<model word>-` with 6 hex digits are the form of
+the automatic name. The web page refuses to save such a name as a custom one
+("Hostname reserved for the automatic name; leave it empty"); leave the field
+empty instead. 0.6.0 accepted these names as ordinary ones, so a name of this
+form that is already saved, or that comes in a backup, was typed by the owner:
+it is kept as it is, and the page lets you save it again unchanged.
+
+Any other valid name was typed by hand and is kept as it is; such names must
+be unique by the owner's choice. Invalid saved names (spaces, dots, letters
+other than Latin, a hyphen at the start or end, longer than 31) fall back to
+the automatic name. Nothing is written to the settings at boot.
+
+If the Wi-Fi MAC cannot be read, the panel logs it and uses `usp-<model>`;
+the name may then be shared with another panel of the same model.
+
+## The MAC part is short, not unique everywhere
+
+Only the last 3 bytes of the MAC are used (the owner's choice: a short name
+that is easy to read in the router list). These bytes are different for
+every chip of one vendor prefix, but two chips with different vendor prefixes
+(Espressif has several) can end in the same 3 bytes and then get the same
+name. In one home network this is very unlikely. If it happens, two panels
+answer to one `.local` name: type a custom name on the Wi-Fi tab of one of
+them. The IP address keeps working in any case.
+
+## After the update from 0.6.0
+
+A panel with the automatic name `usp-mini-<12 hex digits>` gets the new short
+name after the update. Bookmarks and router entries made by the old name stop
+matching; an address reservation made by MAC keeps working. A name the owner
+typed keeps working. Settings, OTA updates and backups need no other change.
+
+## Earlier evidence (0.6.0-rc6, old name form)
 
 RC4 live panel: manually saved the generated hostname via a single normal
 configuration transaction and rebooted. Private full configuration backup
 was verified, and before/after settings match except hostname. The new
 Host header returned HTTP 200; old name returned HTTP 403. A multicast
 mDNS reply returned the panel IPv4. This is RC4 configuration evidence,
-not live RC6 firmware qualification. The planned restart interrupted the
-prior RC4 continuous soak and must be excluded from any continuous PASS.
+not live RC6 firmware qualification.
