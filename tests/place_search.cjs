@@ -19,7 +19,9 @@
 //      choice is still there after the page is opened again; picking the
 //      page language makes one request; a wrong stored value counts as
 //      "Browser language"; a browser that blocks storage still uses the
-//      choice while the page is open.
+//      choice while the page is open;
+//   7. with a city picked from the list (Kyiv), a search that finds places
+//      switches to "Custom location", so the found place is saved.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -129,6 +131,29 @@ async function main() {
     await t.page.click('#saveSettings');
     assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
     assert.deepEqual(t.writes, []);
+    await t.context.close();
+
+    // 7. Kyiv picked from the city list: a search that finds places
+    // switches to "Custom location", so the found place is what gets
+    // saved, not Kyiv. Saving before a pick asks to pick one.
+    t = await openPage(browser, 'uk-UA');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    assert.equal(await t.page.inputValue('#weatherCity'), '0');
+    await search(t.page, 'Łódź');
+    assert.equal(await t.page.inputValue('#weatherCity'), '255');
+    assert.equal(await t.page.isHidden('#miniCustom'), false);
+    await t.page.click('#saveSettings');
+    assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
+    assert.deepEqual(t.writes, []);
+    await t.page.selectOption('#miniMatches', '0');
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.equal(t.writes.at(-1).clock.weatherLocation.id, 3093132);
+    // Nothing found: the city stays as it was.
+    await t.page.selectOption('#weatherCity', '0');
+    await search(t.page, 'Nowhere');
+    assert.equal(await t.page.inputValue('#weatherCity'), '0');
+    assert.deepEqual(t.errors, []);
     await t.context.close();
 
     // 5. One language fails or stalls: the other one's places are listed.

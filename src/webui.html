@@ -724,6 +724,16 @@ async function miniFind(byId){
  list.add(new Option('Select a place',''));
  miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
  list.hidden=false; msg.textContent='Select a result, then save settings.';
+ miniUseCustom();
+}
+// A search that found places means the user wants another place, so a city
+// from the list (Kyiv, say) gives way to "Custom location". Its fields are
+// emptied: a place left there from before is not saved by mistake, and
+// saving without a pick asks to pick one from the results.
+function miniUseCustom(){
+ if(gv('weatherCity')==='255')return;
+ sv('weatherCity',255); miniPresetChanged();
+ miniFillPlace({id:0,label:'',lat:'',lon:''});
 }
 // ---- Alert district (NEPTUN) ---------------------------------------------
 // The districts of each region (region id as in the list above), written as
