@@ -74,12 +74,14 @@ class EmbeddedWebUiTests(unittest.TestCase):
         )
 
     def test_unsupported_script_text(self):
-        """A template string or a continued string line stops the build,
-        also when it comes from an included file."""
+        """A template string, a continued string line or the end of a
+        /* ... */ block on a comment-looking line stops the build, also
+        when it comes from an included file."""
         cases = [
             (b"<script>\nvar a=`x\n// y`;\n</script>\n", b""),
             (b"<script>\nvar a='x\\\n// y';\n</script>\n", b""),
             (b"<script>\n//@include web/shared.js\n</script>\n", b"var a=`x`;\n"),
+            (b"<script>\n/* block\n// x */ code();\n</script>\n", b""),
         ]
         for page, shared in cases:
             with self.subTest(page=page, shared=shared):
