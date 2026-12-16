@@ -113,8 +113,11 @@ class MiniClient {
    * @param id      its GeoNames ID (0 when typed by hand).
    */
   void setWeather2(bool enabled,float lat,float lon,uint32_t id);
-  /** State of the second weather place, or nullptr when it is off. */
+  /** State of the second weather place, or nullptr when it is off or the
+   *  panel had no memory for it (see weather2NoMemory()). */
   const SecondWeather* weather2() const { return weather2_.get(); }
+  /** True while memory for the second place could not be taken. */
+  bool weather2NoMemory() const { return weather2NoMemory_; }
   /** True while the second place has a forecast young enough to show. */
   bool weather2Fresh() const;
   /** Ask for the air quality of the weather place while `enabled`
@@ -292,6 +295,8 @@ class MiniClient {
   char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;
   std::unique_ptr<SecondWeather> weather2_;   // nullptr: no second place
+  bool weather2NoMemory_=false;               // the last try to take its memory failed
+  uint32_t weather2NoMemoryAt_=0;             // millis() of that try
   bool weatherSeen_ = false;
   float latitude_=91, longitude_=181;
   uint32_t locationId_=0;

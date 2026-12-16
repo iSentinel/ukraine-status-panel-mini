@@ -1741,12 +1741,29 @@ USP_STEP void MiniClient::serviceWeather() {
 
 // ---- Second weather place ---------------------------------------------------
 void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
-  const SecondWeather* old=weather2_.get();
-  if(enabled&&old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
-  SecondWeather* next=enabled?new(std::nothrow) SecondWeather:nullptr;
-  if(!next&&!old)return;   // off already, or no memory now: tried again later
-  if(next){next->lat=lat;next->lon=lon;next->id=id;}
-  weather2_.reset(next);
+  SecondWeather* old=weather2_.get();
+  if(!enabled) {
+    weather2NoMemory_=false;
+    if(!old)return;          // off already
+    weather2_.reset();
+    ++revision_;
+    return;
+  }
+  if(old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
+  if(old) {
+    *old=SecondWeather{};    // another place: the same memory, an empty state
+  } else {
+    // After a failed try memory is asked for again only a minute later.
+    const uint32_t now=millis();
+    if(!allocRetryDue(weather2NoMemory_,now,weather2NoMemoryAt_))return;
+    weather2_.reset(new(std::nothrow) SecondWeather);
+    weather2NoMemory_=!weather2_;
+    weather2NoMemoryAt_=now;
+    if(!weather2_)return;    // no memory now: nothing changed
+  }
+  weather2_->lat=lat;
+  weather2_->lon=lon;
+  weather2_->id=id;
   ++revision_;   // the screen of the second place is drawn again
 }
 bool MiniClient::weather2Fresh() const {

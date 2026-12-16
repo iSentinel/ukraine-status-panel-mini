@@ -7,6 +7,20 @@ inline uint32_t retryDelay(int status, bool alert, bool ok) {
   if (alert) return ok ? 10000UL : 30000UL;
   return ok ? 900000UL : 60000UL;
 }
+// A block of memory that could not be taken (the second weather place) is
+// asked for again at most once in kAllocRetryMs, not on every pass of the
+// main loop.
+constexpr uint32_t kAllocRetryMs = 60000UL;
+/**
+ * True when memory may be asked for (again).
+ *
+ * @param failed the last try failed.
+ * @param now    millis().
+ * @param at     millis() of that failed try.
+ */
+inline bool allocRetryDue(bool failed, uint32_t now, uint32_t at) {
+  return !failed || uint32_t(now - at) >= kAllocRetryMs;
+}
 // An alert check that could not start because free memory was short for a
 // moment (for example while the web page was being sent) is tried again
 // soon: the first kQuickAlertRetries times after kQuickAlertRetryMs, then
