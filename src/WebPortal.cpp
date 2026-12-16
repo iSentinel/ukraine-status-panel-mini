@@ -511,6 +511,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertLateMaxMs\":"), c.alertLateMaxMs());
   // How late the next alert check is right now (a check still waiting).
   member(out, PSTR(",\"miniAlertLateNowMs\":"), c.alertLateNowMs());
+  // Alert checks started since boot: grows while alerts are checked.
+  member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
 }
 
 // Weather place, freshness and the last weather request.
@@ -675,8 +677,9 @@ static bool validRegionNumber(int id) {
   return id >= 0 && id <= 65535 && uspmini::validRegion(uint16_t(id));
 }
 
-// The panel's name in the network and the hotspot password.
-static bool validMiniNames(const JsonDocument& doc) {
+// The panel's name in the network and the hotspot password. `restoring` is
+// true for a backup: its name is taken as it was saved, even a reserved one.
+static bool validMiniNames(const JsonDocument& doc,bool restoring) {
   const auto hostname=doc["hostname"];
   if(!hostname.isUnbound()){
     const char* h=hostname.as<const char*>();
@@ -684,6 +687,9 @@ static bool validMiniNames(const JsonDocument& doc) {
       server.send_P(400,"application/json",PSTR(R"({"ok":false,"error":"Invalid hostname"})"));
       return false;
     }
+    // usp-<model>-<hex> is the automatic form: leave the field empty for it.
+    if(!restoring&&!uspmini::acceptedHostname(h,S->hostname.c_str()))
+      return rejectSettings(PSTR(R"({"ok":false,"error":"Hostname reserved for the automatic name; leave it empty"})"));
   }
   const auto ap=doc["apPass"];
   if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
@@ -751,8 +757,8 @@ static bool validMiniObjects(JsonObjectConst clock) {
 
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
-static bool validMiniPlace(const JsonDocument& doc) {
-  if(!validMiniNames(doc))return false;
+static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
+  if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock)&&validMiniObjects(clock);
 }
@@ -928,7 +934,7 @@ static void handleExport() {
 static void handleImport() {
   if (!requireAuth()) return;
   JsonDocument doc;
-  if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
+  if (!readSettingsBody(doc) || !validMiniPlace(doc,true)) return;
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());

@@ -1753,6 +1753,7 @@ void MiniClient::service() {
       const uint32_t late=alertLateMs(now,alertAt_,alertDelay_);
       if (late>alertLateMaxMs_) alertLateMaxMs_=late;
     }
+    ++alertChecks_;
     alertTried_=true;
     if(regionalMode())serviceRegionalAlert();
     else serviceKyivAlert();

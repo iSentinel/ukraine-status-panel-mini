@@ -155,15 +155,263 @@ class RoundTests(unittest.TestCase):
         self.assertFalse(report["alert_timing_complete"])
         self.assertFalse(report["passed"])
 
+    def qualify_rows(self, rounds=601, step=3, checks_step=1):
+        """A run of `rounds` rounds, `step` s apart, with full evidence."""
+        rows = []
+        for n in range(rounds):
+            one = row(n, 100 + step * n)
+            one["t"] = 1000 + step * n
+            one["mono"] = float(step * n)
+            one["status"].update(miniAlertLateMaxMs=0, miniAlertLateNowMs=0,
+                                 miniAlertChecks=10 + checks_step * n,
+                                 alert_times_complete=True,
+                                 alert_checks_complete=True,
+                                 alert_error_reported=True)
+            rows.append(one)
+        return rows
+
+    def qualify(self, rows):
+        """The summary of `rows` as a qualification run."""
+        return panel_stress.summarize(rows, qualify=True)
+
+    def test_full_qualification_passes(self):
+        report = self.qualify(self.qualify_rows())
+        self.assertTrue(report["qualification"]["passed"])
+        self.assertTrue(report["passed"])
+
+    def test_short_run_is_no_qualification(self):
+        report = self.qualify(self.qualify_rows(rounds=2))
+        self.assertFalse(report["qualification"]["checks"]["long_enough"])
+        self.assertFalse(report["passed"])
+        # The same run still passes as a plain strict stress test.
+        self.assertTrue(panel_stress.summarize(
+            self.qualify_rows(rounds=2), strict=True)["passed"])
+
+    def test_missing_status_round_is_no_qualification(self):
+        rows = self.qualify_rows()
+        rows[300]["status"] = None
+        report = self.qualify(rows)
+        self.assertFalse(report["qualification"]["checks"]["status_every_round"])
+        self.assertFalse(report["passed"])
+
+    def test_long_gap_is_no_qualification(self):
+        rows = self.qualify_rows()
+        for one in rows[300:]:
+            one["mono"] += 31
+        report = self.qualify(rows)
+        self.assertEqual(report["qualification"]["largest_gap_seconds"], 34)
+        self.assertFalse(report["passed"])
+
+    def test_wall_clock_jump_does_not_count(self):
+        # The wall clock jumps an hour; the monotonic times decide.
+        rows = self.qualify_rows()
+        for one in rows[300:]:
+            one["t"] += 3600
+        self.assertTrue(self.qualify(rows)["passed"])
+
+    def test_broken_run_clock_is_no_qualification(self):
+        for change in ("missing", "back", "round_skipped"):
+            with self.subTest(change=change):
+                rows = self.qualify_rows()
+                if change == "missing":
+                    del rows[10]["mono"]
+                elif change == "back":
+                    rows[10]["mono"] = 1.0
+                else:
+                    rows[10]["n"] = 11
+                report = self.qualify(rows)
+                self.assertFalse(report["qualification"]["checks"]["clock_usable"])
+                self.assertFalse(report["passed"])
+
+    def test_no_alert_check_is_no_qualification(self):
+        report = self.qualify(self.qualify_rows(checks_step=0))
+        self.assertFalse(report["qualification"]["checks"]["alert_checks_started"])
+        self.assertFalse(report["passed"])
+
+    def test_broken_alert_check_count_is_no_qualification(self):
+        for middle in (None, 2, True, -1):
+            with self.subTest(middle=middle):
+                rows = self.qualify_rows(rounds=601)
+                rows[0]["status"]["miniAlertChecks"] = 10
+                rows[300]["status"]["miniAlertChecks"] = middle
+                report = self.qualify(rows)
+                self.assertFalse(
+                    report["qualification"]["checks"]["alert_checks_started"])
+                self.assertFalse(report["passed"])
+
+    def test_unhealthy_run_is_no_qualification(self):
+        for problem in ("safe", "restart", "alert_error"):
+            with self.subTest(problem=problem):
+                rows = self.qualify_rows()
+                if problem == "safe":
+                    rows[200]["status"]["safe"] = True
+                elif problem == "restart":
+                    rows[200]["status"]["uptime"] = 1
+                else:
+                    rows[-1]["status"]["alert_ok"] = False
+                report = self.qualify(rows)
+                self.assertFalse(
+                    report["qualification"]["checks"]["stress_test_passed"])
+                self.assertFalse(report["qualification"]["passed"])
+                self.assertFalse(report["passed"])
+
+    def test_burst_keeps_the_largest_delay(self):
+        merged = panel_stress.merged_evidence([
+            {"miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 100, "miniAlertChecks": 5},
+            {"miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 9000, "miniAlertChecks": 5}])
+        self.assertEqual(merged["miniAlertLateNowMs"], 9000)
+        self.assertEqual(merged["miniAlertChecks"], 5)
+
+    def test_burst_marks_missing_evidence(self):
+        merged = panel_stress.merged_evidence([
+            {"miniAlertLateNowMs": 100}, {"miniAlertLateNowMs": True}])
+        self.assertEqual(merged["miniAlertLateNowMs"], 100)
+        self.assertIsNone(merged["miniAlertLateMaxMs"])
+        self.assertFalse(merged["alert_times_complete"])
+        self.assertFalse(merged["alert_checks_complete"])
+
+    def test_late_check_beside_broken_answer_fails_in_both_modes(self):
+        limit = panel_stress.ALERT_LATE_LIMIT_MS
+        for broken in (None, True):
+            with self.subTest(broken=broken):
+                answers = [{"uptime": 50, "miniAlertLateMaxMs": 0,
+                            "miniAlertLateNowMs": limit + 3000,
+                            "miniAlertChecks": 3},
+                           {"uptime": 50, "miniAlertLateMaxMs": 0,
+                            "miniAlertLateNowMs": broken, "miniAlertChecks": 3}]
+                rows = [row(0, 40), row(1, 50)]
+                rows[1]["status"] = panel_stress.health(answers)
+                for strict in (False, True):
+                    report = panel_stress.summarize(rows, strict=strict)
+                    self.assertIs(report["alert_checks_on_time"], False)
+                    self.assertFalse(report["passed"])
+
+    def test_later_answer_in_a_burst_is_not_hidden(self):
+        kept = panel_stress.health([
+            {"uptime": 500, "heap": 30000, "miniSafeMode": False, "miniAlertError": ""},
+            {"uptime": 3, "heap": 9000, "miniSafeMode": True,
+             "miniAlertError": "timeout"}])
+        self.assertTrue(kept["safe"])
+        self.assertFalse(kept["alert_ok"])
+        self.assertEqual((kept["uptime"], kept["heap"]), (3, 9000))
+
     def test_health_keeps_no_names(self):
-        kept = panel_stress.health({
+        kept = panel_stress.health([{
             "uptime": 5, "heap": 1, "ssid": "Home", "ip": "192.0.2.1",
             "miniAlertError": "", "miniWeatherError": "timeout",
-            "miniSafeMode": False})
+            "miniSafeMode": False}])
         self.assertNotIn("ssid", kept)
         self.assertNotIn("ip", kept)
         self.assertEqual((kept["alert_ok"], kept["weather_ok"], kept["safe"]),
                          (True, False, False))
+
+
+def nopower_answer(uptime, checks=5, error=""):
+    """A status answer shaped like one of usp_mini_release_nopower.
+
+    A build without the power schedule (USP_MINI_POWER 0) sends no
+    miniPower* fields at all (statusPower in src/WebPortal.cpp).
+    """
+    return {"uptime": uptime, "heap": 30000, "maxblk": 20000,
+            "lowHeap": 6000, "lowBlk": 3000, "contstk": 1200,
+            "miniStackNow": 3000, "miniSafeMode": False,
+            "miniAlertError": error, "miniWeatherError": "",
+            "miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 0,
+            "miniAlertChecks": checks, "miniAlertElapsedMs": 900,
+            "miniAlertHandshakeMs": 400, "miniWeatherElapsedMs": 800,
+            "miniWeatherHandshakeMs": 300, "miniCryptoMs": 500,
+            "miniCurrencyMs": 600}
+
+
+class StatusShapeTests(unittest.TestCase):
+    def nopower_rows(self, rounds=601, answers=3):
+        """A qualification run of a NoPower panel, built by health()."""
+        rows = []
+        for n in range(rounds):
+            one = row(n, 100 + 3 * n)
+            one["mono"] = float(3 * n)
+            one["status"] = panel_stress.health(
+                [nopower_answer(100 + 3 * n, 10 + n)] * answers)
+            rows.append(one)
+        return rows
+
+    def test_nopower_build_passes_strict_and_qualify(self):
+        rows = self.nopower_rows()
+        self.assertTrue(rows[0]["status"]["alert_times_complete"])
+        self.assertIsNone(rows[0]["status"]["miniPowerElapsedMs"])
+        self.assertTrue(panel_stress.summarize(rows, strict=True)["passed"])
+        report = panel_stress.summarize(rows, qualify=True)
+        self.assertTrue(report["qualification"]["passed"], report)
+
+    def test_log_of_the_first_timing_tool_passes_strict(self):
+        # Rows as the tool of 0.6.1 before qualification wrote them: the
+        # alert check times, no completeness flags, no alert check count.
+        rows = [row(n, 100 + 3 * n) for n in range(3)]
+        for one in rows:
+            one["status"].update(miniAlertLateMaxMs=0, miniAlertLateNowMs=0)
+        self.assertTrue(panel_stress.summarize(rows, strict=True)["passed"])
+        # It has no alert check count and no clock, so it cannot qualify.
+        self.assertFalse(panel_stress.summarize(rows, qualify=True)["passed"])
+
+    def test_strict_timing_does_not_need_the_check_count(self):
+        answers = [nopower_answer(50)]
+        del answers[0]["miniAlertChecks"]
+        rows = [row(0, 40), row(1, 50)]
+        rows[1]["status"] = panel_stress.health(answers)
+        rows[0]["status"] = panel_stress.health(answers)
+        self.assertFalse(rows[1]["status"]["alert_checks_complete"])
+        self.assertTrue(panel_stress.summarize(rows, strict=True)["passed"])
+
+    def test_answer_without_the_count_is_no_qualification(self):
+        rows = self.nopower_rows()
+        answers = [nopower_answer(400, 200), nopower_answer(400, 200)]
+        del answers[1]["miniAlertChecks"]
+        rows[100]["status"] = panel_stress.health(answers)
+        report = panel_stress.summarize(rows, qualify=True)
+        self.assertFalse(
+            report["qualification"]["checks"]["alert_checks_started"])
+
+    def test_restart_inside_the_first_burst_is_seen(self):
+        rows = self.nopower_rows()
+        rows[0]["status"] = panel_stress.health(
+            [nopower_answer(900), nopower_answer(2)])
+        report = panel_stress.summarize(rows)
+        self.assertEqual(report["restarts"], 1)
+        self.assertFalse(report["passed"])
+
+    def test_alert_error_must_be_text(self):
+        for error in (None, "missing", 0, False, ["x"]):
+            with self.subTest(error=error):
+                rows = self.nopower_rows()
+                answer = nopower_answer(400, 200)
+                if error == "missing":
+                    del answer["miniAlertError"]
+                else:
+                    answer["miniAlertError"] = error
+                rows[100]["status"] = panel_stress.health([answer])
+                report = panel_stress.summarize(rows, qualify=True)
+                self.assertFalse(
+                    report["qualification"]["checks"]["alert_error_reported"])
+                self.assertFalse(report["passed"])
+        # An empty text is an explicit "no error".
+        kept = panel_stress.health([nopower_answer(5, error="")])
+        self.assertTrue(kept["alert_ok"] and kept["alert_error_reported"])
+        # A broken error value counts as an error, not as "no error".
+        self.assertFalse(
+            panel_stress.health([nopower_answer(5, error=0)])["alert_ok"])
+
+    def test_broken_clock_values_are_refused(self):
+        for change, value in (("mono", float("inf")), ("mono", float("nan")),
+                              ("mono", True), ("n", True), ("n", 10.0),
+                              ("n", "10"), ("n", None)):
+            with self.subTest(change=change, value=value):
+                rows = self.nopower_rows()
+                if change == "n" and value is True:
+                    rows = rows[:2]   # True would equal 1 here
+                    rows[1]["n"] = True
+                else:
+                    rows[10][change] = value
+                self.assertIsNone(panel_stress.run_clock(rows))
 
 
 class CommandLineTests(unittest.TestCase):
@@ -185,6 +433,20 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(run(["--review", str(log), "--strict-timing"])[0], 2)
             log.write_text("not a log\n", encoding="utf-8")
             self.assertEqual(run(["--review", str(log)])[0], 1)
+
+    def test_infinite_time_in_a_log_gives_standard_json(self):
+        rows = [row(n, 10 + 3 * n) for n in range(3)]
+        for n, one in enumerate(rows):
+            one["mono"] = float(3 * n)
+        with TemporaryDirectory() as folder:
+            log = Path(folder) / "stress.jsonl"
+            text = "".join(json.dumps(r) + "\n" for r in rows)
+            log.write_text(text.replace('"mono": 6.0', '"mono": Infinity'),
+                           encoding="utf-8")
+            code, printed = run(["--review", str(log), "--qualify"])
+            self.assertEqual(code, 2)
+            self.assertNotIn("Infinity", printed)
+            json.loads(printed, parse_constant=self.fail)
 
     def test_existing_output_is_kept(self):
         with TemporaryDirectory() as folder:

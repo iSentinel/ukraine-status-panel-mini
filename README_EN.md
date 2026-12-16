@@ -155,7 +155,9 @@ screen do not fit in one build.
 
 ## ⚙️ Settings
 
-Open `http://usp-mini.local/` or the IP address shown on the clock screen.
+Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a1b2c3.local/`, or the IP address shown on the clock screen. The model word is `ultra` (ESP8266 build: SmallTV-Ultra, the first SmallTV and SDPro), `sdc2`, `c2`, `nmtv` or `pro`; the 6 characters are the end of the Wi-Fi MAC address.
+
+> **Name change after the update.** Panels that used the automatic name `usp-mini-<12 characters>` get the new short name after the update. Bookmarks and router entries made by the old name stop working; an address reservation made by MAC keeps working. A name you typed yourself on the Wi-Fi tab stays.
 
 | Tab | What is there |
 |---|---|
