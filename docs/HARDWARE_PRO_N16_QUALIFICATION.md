@@ -36,3 +36,19 @@ A larger flash capacity would allow more program/filesystem space but not automa
 - RTC RX8025T footprint is unpopulated in photographs. Any RTC retrofit is a separate experimental hardware investigation: trace I2C/power/backup supply and components first; no automatic detection or populated-hardware claim.
 
 Milestone: hardware intake when delivered; initial port after evidence; optional advanced features after baseline qualification. No fixed version or date promised. Documentation only — no firmware code, release manifest, build or OTA changes.
+
+## HW-PRO-N16-05 — supplied photo evidence inventory
+
+The following images were supplied by the owner from purchase listings/customer reviews. They are reference photos, not photos of a received or tested lab unit. Do not interpret them as evidence of a measured 16 MiB flash chip. Preserve the original WebP bytes and attribution to the source material; the source images are not project-authored.
+
+Source listing for Pro: https://www.aliexpress.com/item/1005010250156249.html . Related TC14 reference listing: https://www.aliexpress.com/item/1005012095184366.html (a separate device, not a Pro revision).
+
+| Intended repository path | Contents | Dimensions | Bytes | SHA-256 |
+|---|---|---|---:|---|
+| `docs/hardware/pro-n16/assembled-board.webp` | Installed board, GM32-N16 shield and six service holes | 723×960 | 81896 | `7c86e3a89bec75c5714714e2bd2522619a475087fd0aa7f83d4318aad18e8772` |
+| `docs/hardware/pro-n16/pcb-module-side.webp` | Module close-up, V05-23 and N4XX markings | 960×720 | 45838 | `0f68e28408a7bd793ea1c697beff9aef9d40de51f984185c7aa0e0743464bacb` |
+| `docs/hardware/pro-n16/factory-screen.webp` | SmallTV Pro V3.3.75EN, AP and top touch area | 960×720 | 29930 | `65e9b7c11b5718b097ebe2e2742c1ce1c8c1a6beeb20527094b7571f32f93af2` |
+| `docs/hardware/pro-n16/pcb-reverse.webp` | USB-C, display connector, unpopulated RX8025T footprint | 960×720 | 52196 | `2613fcdfb2fef8e75ec2a0f9cf21b33fb5e5fe18c84a72de390c81075da3652a` |
+| `docs/hardware/tc14/product-specifications.webp` | Separate TC14 vendor specification, ESP8266EX, 32 Mbit flash, 240×320 | 1024×1024 | 44606 | `bfd0cdeb0eed5d14624b2da108f6eb78348accc672c6b1b9eb7d2c253ebb1924` |
+
+Binary transfer status: **PENDING**. The chat has the actual images, but the GitHub connector cannot consume the uploaded chat-image handles as raw bytes. The owner can unpack the prepared original-byte evidence archive at the repository root, verify its SHA256SUMS and commit the listed files to this PR branch. Do not replace reference photographs with generated images or add links to nonexistent paths. Once binaries are present, render them inline and record the exact commit. TC14 is included as a separate reference only; it is not qualified by this Pro plan.
