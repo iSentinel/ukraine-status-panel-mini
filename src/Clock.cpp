@@ -47,8 +47,11 @@ void clockBegin(const Settings& s) {
 }
 
 static time_t  s_sunAt = (time_t)-1;   // second of the cached sun level (see clockSunSteps)
+// Remembered offsets of the second clock and the world clocks (see clockNowIn).
+static uspmini::ZoneOffsets s_zoneOffsets;
 void clockReapply(const Settings& s) {
   s_sunAt = (time_t)-1;
+  s_zoneOffsets.forget();   // the zone rules may have changed
   // Starting the lwIP SNTP client is a permanent heap allocation, so it is
   // started once and restarted only when the timezone changes.
   if (!s_ntpStarted || s.clock.tzPosix != s_armedTz) clockBegin(s);
@@ -124,13 +127,13 @@ static bool zoneOffset(const char* posix, time_t now, long& offset) {
 // Local time in another time zone, given as a POSIX TZ rule ("CST-8").
 // Each zone switch makes tzset() copy the rule again, so each zone's offset
 // is worked out once per quarter hour of UTC and kept (MiniZoneOffset.h);
-// in between it is plain arithmetic.
+// in between it is plain arithmetic. `posix` must be a rule kept in the
+// settings: its place there tells the zones apart.
 bool clockNowIn(const char* posix, struct tm& out) {
-  static uspmini::ZoneOffsets offsets;   // second clock and world clocks
   if (!posix || !posix[0] || !platformTimeValid()) return false;
   const time_t now = time(nullptr);
   long offset = 0;
-  if (!offsets.get(posix, now, offset, zoneOffset)) return false;
+  if (!s_zoneOffsets.get(posix, now, offset, zoneOffset)) return false;
   const time_t shifted = now + offset;
   gmtime_r(&shifted, &out);
   return true;

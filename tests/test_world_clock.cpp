@@ -6,14 +6,19 @@
 // local and UTC time, and switch back. Summer time changes, half and
 // quarter hour zones and the change of date are checked.
 //
-// Build and run (tools/run_host_tests.py does the same):
-//   g++ -std=c++17 -I src tests/test_world_clock.cpp -o /tmp/t && /tmp/t
+// Build and run from the project folder (tools/run_host_tests.py does the
+// same; the folder with ArduinoJson.h 7.4.3 is given with -I):
+//   g++ -std=c++17 -I src -I /tmp/aj tests/test_world_clock.cpp -o /tmp/t && /tmp/t
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <regex>
+#include <sstream>
 #include <string>
 #include "MiniWorldClock.h"
+#include "MiniZoneClockJson.h"
 #include "MiniZoneOffset.h"
 using namespace uspmini;
 
@@ -100,7 +105,8 @@ void dayMarks() {
 }
 
 // Each zone is worked out once per quarter hour; up to five zones are kept,
-// and a sixth one replaces the zone used longest ago.
+// and a sixth one replaces the zone used longest ago. A zone is known by
+// the place of its rule, and forget() drops everything.
 void offsetMemory() {
   ZoneOffsets kept;
   int asked = 0;
@@ -127,6 +133,102 @@ void offsetMemory() {
   auto failing = [](const char*, time_t, long&) { return false; };
   assert(!kept.get("XYZ-1", start + 904, offset, failing));
   assert(kept.get("XYZ-1", start + 904, offset, counting) && asked == 9);
+}
+
+// Two clocks with rules of the same text are two zones; a rule changed in
+// its place (new settings) is worked out again after forget().
+void offsetIdentity() {
+  ZoneOffsets kept;
+  int asked = 0;
+  auto counting = [&asked](const char* rule, time_t now, long& offset) {
+    ++asked;
+    return libcOffset(rule, now, offset);
+  };
+  const time_t now = utcAt(2026, 12, 16, 12, 0, 0);
+  char first[49] = "JST-9", second[49] = "JST-9";
+  long offset = 0;
+  assert(kept.get(first, now, offset, counting) && offset == 9 * 3600);
+  assert(kept.get(second, now, offset, counting) && asked == 2);
+  strcpy(first, kKathmandu);   // the settings were changed
+  kept.forget();
+  assert(kept.get(first, now, offset, counting) && offset == 5 * 3600 + 45 * 60 && asked == 3);
+}
+
+// Only rules whose offsets and change times are whole quarter hours are
+// taken: for them the remembered offsets are always right.
+void ruleChecks() {
+  for (const char* good : {"", "UTC0", "EST5", "IST-5:30", kKyiv, kNewYork, kAdelaide,
+                           kKathmandu, kAuckland, "<-03>3", "<+0330>-3:30",
+                           "EST5EDT", "<-01>1<+00>,M3.5.0/0,M10.5.0/1",
+                           "<-02>2<-01>,M3.5.0/-1,M10.5.0/0", "AAA3BBB,J60/2:30,300/2",
+                           "CST6CDT,M3.2.0/2:00:00,M11.1.0/2:00:00"}) {
+    if (!quarterHourRule(good)) printf("refused: %s\n", good);
+    assert(quarterHourRule(good));
+  }
+  for (const char* bad : {"EST", "ES5", "5", "EST5:20", "EST5:30:10", "<+0545>-5:44",
+                          "EST5EDT,M3.2.0/2:10,M11.1.0", "EST5EDT,M13.2.0,M11.1.0",
+                          "EST5EDT,M3.6.0,M11.1.0", "EST5EDT,M3.2.7,M11.1.0",
+                          "EST5EDT,M3.2.0", "EST5EDT,M3.2.0,M11.1.0,", "EST5 EDT",
+                          "EST25", "<+05", "<+5>-5", "EST5EDT,J0,J300",
+                          "EST5EDT,M3.2.0/168,M11.1.0", "EST5x"}) {
+    if (quarterHourRule(bad)) printf("taken: %s\n", bad);
+    assert(!quarterHourRule(bad));
+  }
+}
+
+// Every rule of the web page's zone list is one the panel takes.
+void pageRules() {
+  std::ifstream file("src/webui.html");
+  assert(file);
+  std::stringstream text;
+  text << file.rdbuf();
+  const std::string page = text.str();
+  const size_t from = page.find("var TZMAP=");
+  assert(from != std::string::npos);
+  const std::string map = page.substr(from, page.find("};", from) - from);
+  const std::regex pair("'([A-Za-z_/]+)':'([^']*)'");
+  int count = 0;
+  for (auto it = std::sregex_iterator(map.begin(), map.end(), pair); it != std::sregex_iterator(); ++it) {
+    const std::string rule = (*it)[2];
+    if (!quarterHourRule(rule.c_str())) printf("page rule refused: %s\n", rule.c_str());
+    assert(quarterHourRule(rule.c_str()));
+    ++count;
+  }
+  assert(count > 40);
+}
+
+// The settings JSON: a list of up to four clocks, taken whole or not at all.
+void jsonLists() {
+  ZoneClock clocks[kWorldClocks]{};
+  strcpy(clocks[0].posix, "JST-9");
+  strcpy(clocks[0].label, "ТОКІО");
+  auto read = [&clocks](const char* text) {
+    JsonDocument doc;
+    assert(!deserializeJson(doc, text));
+    return readWorldClockList(doc.as<JsonVariantConst>(), clocks);
+  };
+  const char* refused[] = {
+      "null", "{}", "[1]", "[{}]",
+      R"([{"tz":"Asia/Tokyo","tzPosix":"JST-9"}])",                          // no label
+      R"([{"tz":"A","tzPosix":"JST-9:10","label":"X"}])",                     // not a quarter hour
+      R"([{"tz":"A","tzPosix":"JST-9","label":""}])",                   // control character
+      R"([{"tz":"A b","tzPosix":"JST-9","label":"X"}])",                      // space in the name
+      R"([{"tz":"A","tzPosix":"JST-9","label":"1234567890123456789012345678901234567"}])",
+      R"([{"tz":"","tzPosix":"","label":""},{"tz":"","tzPosix":"","label":""},
+          {"tz":"","tzPosix":"","label":""},{"tz":"","tzPosix":"","label":""},
+          {"tz":"","tzPosix":"","label":""}])",                                // five clocks
+      R"([{"tz":"Europe/Warsaw","tzPosix":"CET-1CEST,M3.5.0,M10.5.0/3","label":"ВАРШАВА"},
+          {"tz":"X","tzPosix":"BAD","label":"X"}])"};                         // one bad of two
+  for (const char* text : refused) {
+    assert(!read(text));
+    assert(strcmp(clocks[0].posix, "JST-9") == 0 && strcmp(clocks[0].label, "ТОКІО") == 0);
+    assert(worldClockCount(clocks) == 1);
+  }
+  assert(read(R"([{"tz":"Europe/Warsaw","tzPosix":"CET-1CEST,M3.5.0,M10.5.0/3","label":"ВАРШАВА"},
+                  {"tz":"Asia/Kathmandu","tzPosix":"<+0545>-5:45","label":"КАТМАНДУ"}])"));
+  assert(worldClockCount(clocks) == 2 && strcmp(clocks[1].label, "КАТМАНДУ") == 0);
+  assert(strcmp(clocks[0].tz, "Europe/Warsaw") == 0);
+  assert(read("[]") && worldClockCount(clocks) == 0 && !clocks[0].label[0]);
 }
 
 // Tiles: inside the screen, above the alert footer, never on top of each
@@ -169,8 +271,13 @@ int main() {
   offsets();
   dayMarks();
   offsetMemory();
+  offsetIdentity();
+  ruleChecks();
+  pageRules();
+  jsonLists();
   tiles();
   counting();
   assert(strcmp(getenv("TZ"), kKyiv) == 0);
-  printf("PASS: zone offsets, summer time, day marks, offset memory, tile layout\n");
+  printf("PASS: zone offsets, summer time, day marks, offset memory and identity, "
+         "rule checks, page rules, JSON lists, tile layout\n");
 }

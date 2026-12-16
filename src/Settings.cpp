@@ -12,6 +12,8 @@
 #include "MiniShelly.h"
 #include "MiniSvitlobot.h"
 #include "AtomicJson.h"
+#include "MiniJsonText.h"
+#include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
 #if defined(ARDUINO_ARCH_ESP32)
@@ -22,6 +24,11 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdlib.h>
+
+// Text checks of the settings JSON (MiniJsonText.h).
+using uspmini::copyText;
+using uspmini::fitsChecked;
+using uspmini::validUtf8Text;
 
 static const char* CONFIG_PATH = "/config.json";
 
@@ -260,42 +267,6 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["miniBetaUpdates"] = miniBetaUpdates;   // update check: test versions too
 }
 
-// True when `text` (of `size` bytes) is well-formed UTF-8 without control
-// characters. Used for names that are shown on the screen.
-static bool validUtf8Text(const char* text, size_t size) {
-  if (!text || strlen(text) != size) return false;
-  const auto* data = reinterpret_cast<const uint8_t*>(text);
-  for (size_t i = 0; i < size;) {
-    const uint8_t a = data[i++];
-    if (a < 0x20 || a == 0x7f) return false;
-    if (a < 0x80) continue;
-    if (a < 0xc2 || a > 0xf4) return false;
-    const size_t n = a < 0xe0 ? 1 : a < 0xf0 ? 2 : 3;
-    if (size - i < n) return false;
-    const uint8_t b = data[i];
-    if ((a == 0xe0 && b < 0xa0) || (a == 0xed && b >= 0xa0) ||
-        (a == 0xf0 && b < 0x90) || (a == 0xf4 && b >= 0x90)) return false;
-    for (size_t k = 0; k < n; ++k)
-      if ((data[i++] & 0xc0) != 0x80) return false;
-  }
-  return true;
-}
-
-// True when the JSON string `v` fits in `N` bytes (with its end mark) and
-// passes `ok`. Nothing is copied, so no extra stack space is needed.
-template <size_t N, class Check>
-static bool fitsChecked(const char (&)[N], JsonVariantConst v, Check ok) {
-  const auto text = v.as<JsonString>();
-  return text.c_str() && text.size() < N && ok(text.c_str(), text.size());
-}
-
-// Copy a JSON string that fitsChecked() has accepted.
-template <size_t N>
-static void copyText(char (&out)[N], JsonVariantConst v) {
-  const auto text = v.as<JsonString>();
-  memcpy(out, text.c_str(), text.size() + 1);
-}
-
 // A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
 // a colour. Anything else (or no value) keeps `out` as it is.
 static void colorFromJson(JsonVariantConst v, uint32_t& out) {
@@ -324,65 +295,25 @@ bool ClockSettings::currencyFromJson(JsonVariantConst v) {
   return true;
 }
 
-// Printable ASCII only: POSIX time zone rules and IANA names.
-static bool printableAscii(const char* text, size_t size) {
-  if (strlen(text) != size) return false;
-  for (size_t i = 0; i < size; i++)
-    if (text[i] < 0x21 || text[i] > 0x7e) return false;
-  return true;
-}
-
-// One clock of another city as JSON: {"tz": IANA name, "tzPosix": rule,
-// "label": name}. All three must be present (empty strings are fine) and
-// fit their fields. Used by the second clock and the world clocks.
-template <size_t A, size_t B, size_t C>
-static bool validZone(const char (&tz)[A], const char (&posix)[B],
-                      const char (&label)[C], JsonObjectConst o) {
-  return !o.isNull() && fitsChecked(tz, o["tz"], printableAscii) &&
-         fitsChecked(posix, o["tzPosix"], printableAscii) &&
-         fitsChecked(label, o["label"], validUtf8Text);
-}
-// Copy a clock that validZone() has accepted.
-template <size_t A, size_t B, size_t C>
-static void copyZone(char (&tz)[A], char (&posix)[B], char (&label)[C], JsonObjectConst o) {
-  copyText(tz, o["tz"]);
-  copyText(posix, o["tzPosix"]);
-  copyText(label, o["label"]);
-}
-
-// Read the "clock2" object (see validZone()). An empty "tzPosix" turns the
-// second clock off. A bad object is ignored as a whole, so the screen
-// never shows half of an old and half of a new city.
+// Read the "clock2" object (see uspmini::validZone()). An empty "tzPosix"
+// turns the second clock off. A bad object is ignored as a whole, so the
+// screen never shows half of an old and half of a new city.
 bool ClockSettings::validClock2(JsonObjectConst o) const {
-  return validZone(clock2Tz, clock2Posix, clock2Label, o);
+  return uspmini::validZone(clock2Tz, clock2Posix, clock2Label, o);
 }
 bool ClockSettings::clock2FromJson(JsonObjectConst o) {
   if (!validClock2(o)) return false;
-  copyZone(clock2Tz, clock2Posix, clock2Label, o);
+  uspmini::copyZone(clock2Tz, clock2Posix, clock2Label, o);
   return true;
 }
 
-// Read the "worldClocks" list: up to four clocks like "clock2". The list
-// is checked as a whole first: a bad entry changes nothing. Clocks not in
-// the list (and entries with an empty "tzPosix") are switched off.
+// The "worldClocks" list (see MiniZoneClockJson.h): checked as a whole,
+// a bad list changes nothing.
 bool ClockSettings::validWorldClocks(JsonVariantConst v) const {
-  const JsonArrayConst list = v.as<JsonArrayConst>();
-  if (list.isNull() || list.size() > size_t(uspmini::kWorldClocks)) return false;
-  const uspmini::ZoneClock& w = worldClocks[0];   // only its field sizes are used
-  for (JsonVariantConst one : list)
-    if (!validZone(w.tz, w.posix, w.label, one.as<JsonObjectConst>())) return false;
-  return true;
+  return uspmini::validWorldClockList(v);
 }
 bool ClockSettings::worldClocksFromJson(JsonVariantConst v) {
-  if (!validWorldClocks(v)) return false;
-  int n = 0;
-  for (JsonVariantConst one : v.as<JsonArrayConst>()) {
-    uspmini::ZoneClock& w = worldClocks[n++];
-    copyZone(w.tz, w.posix, w.label, one.as<JsonObjectConst>());
-  }
-  for (; n < uspmini::kWorldClocks; n++)
-    worldClocks[n].tz[0] = worldClocks[n].posix[0] = worldClocks[n].label[0] = 0;
-  return true;
+  return uspmini::readWorldClockList(v, worldClocks);
 }
 
 // Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
