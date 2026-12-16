@@ -10,8 +10,8 @@
 //   2. a picked name keeps only letters the screen can draw
 //      ("Łódź" is saved as "Lodz", Cyrillic letters stay as they are);
 //   3. the picked place is what the page saves;
-//   4. "Custom location" saved without a picked place explains how to find
-//      the place, instead of only asking for latitude and longitude;
+//   4. a place saved with empty fields explains how to find the place,
+//      instead of only asking for latitude and longitude;
 //   5. a search in one language that fails or stalls does not hide the
 //      places found in the other one; only when both fail is it an error;
 //   6. an English browser in Poland finds Warsaw once Polish is picked as
@@ -19,7 +19,14 @@
 //      choice is still there after the page is opened again; picking the
 //      page language makes one request; a wrong stored value counts as
 //      "Browser language"; a browser that blocks storage still uses the
-//      choice while the page is open.
+//      choice while the page is open;
+//   7. a panel still on a city of the old built-in list (Kyiv) keeps it
+//      on an unrelated save; a found or typed place replaces it, and
+//      emptying that place later does not bring the old city back;
+//   8. a place typed by hand without all of name, latitude and longitude
+//      is refused, nothing is sent;
+//   9. another old list city (Lviv) is named in the page language, also
+//      after a language switch, and kept on save.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -52,15 +59,16 @@ function geocoding(url) {
 // of saved settings and of the languages the page searched in. `broken`
 // maps a search language to "fail" (no answer) or "stall" (never answers).
 // `init` (optional) is a script run in the page before its own scripts,
-// with `initArg` as its argument.
-async function openPage(browser, locale, broken = {}, init = null, initArg) {
+// with `initArg` as its argument. `clock` (optional) replaces saved
+// settings of the clock part, for example the weather place.
+async function openPage(browser, locale, broken = {}, init = null, initArg, clock = {}) {
   const context = await browser.newContext({locale});
   const page = await context.newPage();
   if (init) await page.addInitScript(init, initArg);
   const errors = [], writes = [], langs = [];
   page.on('pageerror', e => errors.push(e.message));
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
-    clock: {lang: 'uk', weatherCity: 0, miniScreens: 11, miniRotateSec: 15}};
+    clock: {lang: 'uk', weatherCity: 0, miniScreens: 11, miniRotateSec: 15, ...clock}};
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.hostname === 'geocoding-api.open-meteo.com') {
@@ -73,7 +81,12 @@ async function openPage(browser, locale, broken = {}, init = null, initArg) {
     if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
     if (url.pathname === '/api/config') {
       if (req.method() === 'GET') return route.fulfill({json: state});
-      writes.push(req.postDataJSON());
+      const sent = req.postDataJSON();
+      writes.push(sent);
+      // Keep the weather place as the panel does: one of the two forms.
+      const {weatherCity, weatherLocation} = sent.clock || {};
+      if (weatherLocation) {delete state.clock.weatherCity; state.clock.weatherLocation = weatherLocation;}
+      else if (weatherCity !== undefined) {delete state.clock.weatherLocation; state.clock.weatherCity = weatherCity;}
       return route.fulfill({json: {ok: true, reboot: false}});
     }
     if (url.pathname === '/api/status') return route.fulfill({json: {fw: 'USP Mini', mode: 'sta',
@@ -121,14 +134,84 @@ async function main() {
     assert.deepEqual(t.errors, []);
     await t.context.close();
 
-    // 4. "Custom location" without a picked place: nothing is saved and the
-    // message points to the search.
-    t = await openPage(browser, 'pl-PL');
+    // 4. A found place saved before: its fields emptied by hand and saved,
+    // nothing is saved and the message points to the search.
+    t = await openPage(browser, 'pl-PL', {}, null, undefined,
+      {weatherLocation: {id: 3093132, label: 'Lodz', lat: 52.2, lon: 17.6}});
     await t.page.locator('nav button[data-t=placeSettings]').click();
-    await t.page.selectOption('#weatherCity', '255');
+    for (const id of ['#miniPlaceLabel', '#miniLat', '#miniLon']) await t.page.fill(id, '');
     await t.page.click('#saveSettings');
     assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
     assert.deepEqual(t.writes, []);
+    await t.context.close();
+
+    // 7. A panel on Kyiv from the old built-in list (there is no city list
+    // on the page any more): the page names it, an unrelated save keeps
+    // it, and a found place replaces it.
+    t = await openPage(browser, 'uk-UA');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    assert.equal(await t.page.locator('#weatherCity').count(), 0);
+    assert.match(await t.page.innerText('#miniPresetNote'), /КИЇВ/);
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.equal(t.writes.at(-1).clock.weatherCity, 0);
+    assert.equal(t.writes.at(-1).clock.weatherLocation, undefined);
+    await search(t.page, 'Łódź');
+    await t.page.selectOption('#miniMatches', '0');
+    assert.equal(await t.page.innerText('#miniPresetNote'), '');
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.equal(t.writes.at(-1).clock.weatherLocation.id, 3093132);
+    assert.equal(t.writes.at(-1).clock.weatherCity, undefined);
+    // Coordinates typed by hand, with no internet, are saved too.
+    await t.page.fill('#miniPlaceLabel', 'Dacha');
+    await t.page.fill('#miniLat', '50.1');
+    await t.page.fill('#miniLon', '30.2');
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.deepEqual(t.writes.at(-1).clock.weatherLocation, {id: 0, label: 'Dacha', lat: 50.1, lon: 30.2});
+    // Fields emptied after that save: the old Kyiv does not come back,
+    // the page asks to find a place and sends nothing.
+    let count = t.writes.length;
+    for (const id of ['#miniPlaceLabel', '#miniLat', '#miniLon']) await t.page.fill(id, '');
+    await t.page.click('#saveSettings');
+    assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
+    assert.equal(t.writes.length, count);
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 8. An incomplete place typed by hand over an old list city (only a
+    // name, or a name and latitude) is refused: nothing is sent and the
+    // old city is not saved in its place.
+    t = await openPage(browser, 'uk-UA');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    for (const [label, lat] of [['Dacha', ''], ['Dacha', '50.1']]) {
+      await t.page.fill('#miniPlaceLabel', label);
+      await t.page.fill('#miniLat', lat);
+      await t.page.click('#saveSettings');
+      assert.match(await t.page.locator('#toast').innerText(), /./);
+      assert.deepEqual(t.writes, [], label + ' ' + lat);
+    }
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 9. Another old list city (Lviv, number 11): the note names it in the
+    // page language and follows a language switch; a save keeps it.
+    t = await openPage(browser, 'uk-UA', {}, null, undefined, {weatherCity: 11});
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    assert.match(await t.page.innerText('#miniPresetNote'), /ЛЬВІВ/);
+    // The language is picked on the System tab.
+    for (const [lang, name] of [['ru', /ЛЬВОВ/], ['en', /LVIV/]]) {
+      await t.page.locator('nav button[data-t=update]').click();
+      await t.page.selectOption('#lang', lang);
+      await t.page.locator('nav button[data-t=placeSettings]').click();
+      assert.match(await t.page.innerText('#miniPresetNote'), name);
+    }
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.equal(t.writes.at(-1).clock.weatherCity, 11);
+    assert.equal(t.writes.at(-1).clock.weatherLocation, undefined);
+    assert.deepEqual(t.errors, []);
     await t.context.close();
 
     // 5. One language fails or stalls: the other one's places are listed.
