@@ -1072,7 +1072,9 @@ function loadConfig(){
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
  // An old automatic name (usp-mini, usp-mini-<12 hex>) means "automatic":
  // show the field empty, as for a new panel (see src/MiniHostname.h).
- if(/^usp-mini(-[0-9a-f]{12})?$/i.test($('hostname').value))$('hostname').value='';
+ // Lower-case usp-mini only, as the panel reads it: a saved USP-Mini is a
+ // name the owner typed and must not be emptied by an unrelated save.
+ if(/^usp-mini(-[0-9a-fA-F]{12})?$/.test($('hostname').value))$('hostname').value='';
  // Show the name the panel uses now as a hint in the empty field.
  $('hostname').placeholder=c.effectiveHostname||'';
  renderWifi(c.wifi||(c.staSsid?[{ssid:c.staSsid,passSet:c.staPassSet}]:[]));
