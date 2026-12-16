@@ -1389,7 +1389,7 @@ function loadConfig(){
   const place=ck.weatherLocation;
   miniPresetCity=place?null:(ck.weatherCity==null?0:ck.weatherCity);
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
-  weather2Fill(ck.weather2Location); sv('miniWeatherLayout',ck.miniWeatherLayout||0);
+  weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);

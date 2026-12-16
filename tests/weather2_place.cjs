@@ -163,6 +163,33 @@ async function save(page) {
  await page.locator('#weather2Card button',{hasText:'Прибрати місто 2'}).click();
  await save(page);
  assert.equal(writes[0].clock.weather2Location,null);
+ await page.close();
+ // 5. Each layout is saved and read back after a reload; with a shared
+ // screen the city 2 row leaves the rotation list. Settings without the
+ // layout, or with a value the page does not know, read as 0 and save 0.
+ const both={id:756135,label:'Warsaw',lat:52.22977,lon:21.01178};
+ for(const [saved,shown] of [[undefined,'0'],[7,'0']]){
+  writes=[];
+  page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:1027,weather2Location:both,
+   ...(saved===undefined?{}:{miniWeatherLayout:saved})},writes);
+  assert.equal(await page.locator('#miniWeatherLayout').inputValue(),shown,'layout '+saved);
+  await save(page);
+  assert.equal(writes[0].clock.miniWeatherLayout,0,'layout '+saved);
+  await page.close();
+ }
+ writes=[];
+ page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:1027,weather2Location:both},writes);
+ for(const layout of ['1','2','0']){
+  await page.locator('nav [data-t="weatherSettings"]').click();
+  await page.locator('#miniWeatherLayout').selectOption(layout);
+  await save(page);
+  assert.equal(writes.at(-1).clock.miniWeatherLayout,Number(layout));
+  assert.equal(writes.at(-1).clock.miniScreens&1026,1026,'both weather bits kept, layout '+layout);
+  await page.reload();
+  await page.waitForFunction(()=>window.configReady);
+  assert.equal(await page.locator('#miniWeatherLayout').inputValue(),layout);
+  assert.equal(await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden),layout!=='0');
+ }
  await browser.close();
- console.log('PASS: second weather place: old settings, search, typed coordinates, wrong value, answers out of order, remove');
+ console.log('PASS: second weather place: old settings, search, typed coordinates, wrong value, answers out of order, remove, layout save and read back');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -259,6 +259,33 @@ async function noSvitlobot(browser) {
  console.log('PASS nopower build without SvitloBot');
  await page.close();
 }
+// "Save fuel" saves only the fuel chains and the fuel screen bit: unsaved
+// edits of the currency list, of other screens and of the screen order on
+// the same page are not sent and stay on the page (review of #58).
+async function fuelSaveOnly(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|2|32,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5,
+   miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9]}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
+ await el('navRates').click();
+ await el('curEUR').uncheck();          // unsaved currency edit
+ await el('scrCrypto').check();         // unsaved screen edit (crypto, bit 64)
+ await el('fuelChain1').check();        // the fuel edit to save
+ await el('scrFuel').check();
+ await el('saveFuel').click();
+ await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
+ assert.equal(writes.length,1);
+ assert.deepEqual(Object.keys(writes[0].clock).sort(),['miniFuel','miniScreens']);
+ assert.equal(writes[0].clock.miniFuel,3);
+ assert.equal(writes[0].clock.miniScreens,1|2|32|512);
+ assert.deepEqual(state.clock.miniCurrency,{source:0,list:3,crypto:7});
+ assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9]);
+ // The unsaved edits are still on the page.
+ assert(!await el('curEUR').isChecked() && await el('scrCrypto').isChecked());
+ assert.deepEqual(errors,[]);
+ console.log('PASS fuel save sends only fuel');
+ await page.close();
+}
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -273,5 +300,6 @@ async function noSvitlobot(browser) {
   await check(browser,320,'en','Rates','esp32');
   await legacyBackup(browser);
   await noSvitlobot(browser);
+  await fuelSaveOnly(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
