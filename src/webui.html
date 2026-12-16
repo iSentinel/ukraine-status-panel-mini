@@ -1044,7 +1044,7 @@ function loadConfig(){
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4);
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1166,7 +1166,7 @@ function shellySettings(){
 // True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
 function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
 function checkRates(){
- var bad=coinCount()>3?'coinSearch':gc('scrCurrency')&&!gc('curUSD')&&!gc('curEUR')&&!gc('curPLN')?'curUSD':
+ var bad=coinCount()>3?'coinSearch':gc('scrCurrency')&&!(chosenCurrencies()&currencyGiven())?(currencyGiven()?'curUSD':'miniCurrencySource'):
          gc('scrCrypto')&&(!selectedCoins()||coinCount()>3)?'coinSearch':'';
  if(!bad)return true;
  $('navRates').click();
@@ -1191,7 +1191,7 @@ function tabRestore(values){
 var REREAD_MS=2000;
 function rereadConfig(){
  var rates=tabValues('ratesSettings');
- function shown(){tabRestore(rates);coinChoicesChanged();refreshOrder()}
+ function shown(){tabRestore(rates);currencyBoxes();coinChoicesChanged();refreshOrder()}
  return loadConfig().then(shown,function(){
   return new Promise(function(done){setTimeout(done,REREAD_MS)}).then(loadConfig).then(shown,function(){});
  });
@@ -1226,11 +1226,26 @@ function coinChoicesChanged(){
 function selectedCoins(){
  return coinInputs().reduce(function(mask,el){return mask+(el.checked?Number(el.dataset.coinBit):0)},0)
 }
-// The "miniCurrency" object: source and the chosen currencies (bits 1 USD,
-// 2 EUR, 4 PLN). At least one currency stays chosen (USD when none is).
+// The ticked currencies as bits: 1 USD, 2 EUR, 4 PLN.
+function chosenCurrencies(){return (gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0)}
+// The currencies the chosen source gives, as the same bits (review CUR-01):
+// PrivatBank has no PLN card rate; monobank is switched off on the ESP8266.
+function currencyGiven(){
+ var sel=$('miniCurrencySource'),opt=sel.options[sel.selectedIndex];
+ return opt&&opt.disabled?0:Number(sel.value)===0?3:7}
+// Greys out the currencies the chosen source does not give. A tick stays
+// as it was, so it counts again when another source is chosen.
+function currencyBoxes(){
+ var given=currencyGiven();
+ [['curUSD',1],['curEUR',2],['curPLN',4]].forEach(function(c){$(c[0]).disabled=!(given&c[1])})}
+$('miniCurrencySource').addEventListener('change',currencyBoxes);
+// The "miniCurrency" object: source and the chosen currencies. Only the
+// ones the source gives are saved, so the panel shows no empty row. When
+// it gives none (the currency screen is off then, checkRates makes sure),
+// the ticks are kept as they are; USD when nothing is ticked.
 function currencySettings(){
- var list=(gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0);
- return {source:Number(gv('miniCurrencySource'))||0,list:list||1,crypto:selectedCoins()||7}}
+ var list=chosenCurrencies();
+ return {source:Number(gv('miniCurrencySource'))||0,list:(list&currencyGiven())||list||1,crypto:selectedCoins()||7}}
 // Parts of the clock screen that can have their own colour: JSON name,
 // label and the usual colour (the colour picker starts from it).
 var clockRoles=[['digits','Hours and minutes / Години й хвилини / Часы и минуты','#efeeef'],

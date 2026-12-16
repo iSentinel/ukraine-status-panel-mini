@@ -81,6 +81,33 @@ inline int currencyByNumber(int number) {
   return -1;
 }
 
+// True when this firmware runs on the ESP8266 (SmallTV Ultra and others).
+#if defined(ARDUINO_ARCH_ESP8266)
+constexpr bool kCurrencyOnEsp8266 = true;
+#else
+constexpr bool kCurrencyOnEsp8266 = false;
+#endif
+
+// The currencies a source can give, as bits of "miniCurrency.list"
+// (review CUR-01):
+//   PrivatBank card rates: USD and EUR only, its list has no PLN.
+//   monobank: all three, but not on the ESP8266. Its answer needs more
+//     memory than that chip has, so the panel does not ask it there
+//     (MiniClient::monoTooLarge).
+//   National Bank: all three.
+constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
+  return source == CurrencySource::Privat ? uint8_t(3)
+         : source == CurrencySource::Mono ? (esp8266 ? uint8_t(0) : kCurrencyAll)
+                                          : kCurrencyAll;
+}
+// The rows the currency screen shows: chosen by the user and given by the
+// source. 0 means none of the chosen currencies can come from this source
+// (for example only PLN with PrivatBank): the screen then says so instead
+// of showing empty rows. The stored choice itself is never changed.
+constexpr uint8_t currencyShown(CurrencySource source, uint8_t list, bool esp8266) {
+  return uint8_t(list & currencySupported(source, esp8266));
+}
+
 // A rate written as text ("45.45455") in 1/10000 of a hryvnia, rounded.
 // Returns false for anything that is not a plain positive decimal number.
 inline bool rateFromText(const char* text, int32_t& out) {
