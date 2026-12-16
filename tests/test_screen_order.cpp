@@ -12,17 +12,23 @@ static ScreenOrder decode(const char* text) {
   return order;
 }
 
+// Every order of the ten older screens, with the world clock screen (11)
+// put in each of the eleven places in turn: all eleven-screen orders would
+// be too many to try (39916800).
 static void roundTrips() {
   unsigned ids[]={0,1,3,4,5,6,7,8,9,10};
   unsigned count=0;
   do {
+    unsigned full[11];
+    const unsigned place=count%11;
+    for(unsigned i=0,j=0;i<11;++i)full[i]=i==place?11:ids[j++];
     ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<10;++i)packed|=ScreenOrder(ids[i])<<(4*i);
+    for(unsigned i=0;i<11;++i)packed|=ScreenOrder(full[i])<<(4*i);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
-    for(unsigned i=0;i<10;++i){
-      assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<ids[i]));
+    for(unsigned i=0;i<11;++i){
+      assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<full[i]));
     }
     ++count;
   } while(std::next_permutation(ids,ids+10));
@@ -36,7 +42,9 @@ static void invalidOrders() {
       "[0,1,3,5,6,7,4,\"8\"]","[0,1,3,5,6,7,4,9]","[0,1,3,5,6,7,4,8,10]",
       "[0,1,3,5,6,7,4,8,2]","[0,1,3,5,6,7,4,8,9,9]",
       "[0,1,3,5,6,7,4,10]","[0,1,3,5,6,7,4,8,11]","[0,1,3,5,6,7,4,8,9,11]",
-      "[0,1,10,3,5,6,7,4,8,9,10]","[0,1,10,3,5,6,7,4,8,2]"}){
+      "[0,1,10,3,5,6,7,4,8,9,10]","[0,1,10,3,5,6,7,4,8,2]",
+      "[0,11,1,3,5,6,7,4,8,9]","[0,1,3,5,6,7,4,8,11]","[0,11,1,10,3,5,6,7,4,8,9,11]",
+      "[0,11,1,10,3,5,6,7,4,8,12]","[0,1,10,3,5,6,7,4,8,11]"}){
     JsonDocument doc;
     assert(!deserializeJson(doc,bad));
     ScreenOrder retained=kDefaultScreenOrder;
@@ -47,14 +55,19 @@ static void invalidOrders() {
 int main() {
   roundTrips();
   invalidOrders();
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
+  // A list saved before the world clock screen existed: that screen goes
+  // right after the clock screen.
   assert(decode("[0,1,10,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
+  assert(decode("[9,8,7,4,6,5,3,10,1,0]")==decode("[9,8,7,4,6,5,3,10,1,0,11]"));
+  assert(decode("[0,9,8,7,4,6,5,3,10,1]")==decode("[0,11,9,8,7,4,6,5,3,10,1]"));
   // A list saved before the second weather screen existed: that screen
   // goes right after the weather screen.
   assert(decode("[0,1,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
-  assert(decode("[9,8,7,4,6,5,3,1,0]")==decode("[9,8,7,4,6,5,3,1,10,0]"));
+  assert(decode("[9,8,7,4,6,5,3,1,0]")==decode("[9,8,7,4,6,5,3,1,10,0,11]"));
   // A list saved before the fuel screen existed: the fuel screen goes last.
   assert(decode("[0,1,3,5,6,7,4,8]")==kDefaultScreenOrder);
-  assert(decode("[8,7,4,6,5,3,1,0]")==decode("[8,7,4,6,5,3,1,10,0,9]"));
+  assert(decode("[8,7,4,6,5,3,1,0]")==decode("[8,7,4,6,5,3,1,10,0,11,9]"));
   assert(decode("[9,8,7,4,6,5,3,1,0]")!=decode("[8,7,4,6,5,3,1,0,9]"));
   const ScreenOrder custom=decode("[8,7,4,6,5,3,1,0]");
   Rotation r;
@@ -74,11 +87,14 @@ int main() {
   assert(r.update(6000,123,5,false,none,custom)==Page::Voltage);
   assert(r.update(6100,123,5,false)==Page::Time);
   assert(screenAt(123,5)==Page::Voltage);
-  assert(screenAt(kPageMask,8)==Page::Fuel&&screenAt(kPageMask,0,decode("[9,8,7,4,6,5,3,1,0]"))==Page::Fuel);
+  assert(screenAt(kPageMask,9)==Page::Fuel&&screenAt(kPageMask,0,decode("[9,8,7,4,6,5,3,1,0]"))==Page::Fuel);
   // The second weather screen follows the first one in a new panel.
   assert(screenAt(kTimePageMask|kWeatherPageMask|kWeather2PageMask,2)==Page::Weather2);
   assert(weatherPage(Page::Weather)&&weatherPage(Page::Weather2)&&!weatherPage(Page::Time));
   Page named=Page::Time;
   assert(pageByName("weather2",named)&&named==Page::Weather2);
-  printf("PASS: 3628800 order permutations, invalid input, live changes, touch and alert priority\n");
+  // The world clock screen follows the clock screen in a new panel.
+  assert(screenAt(kTimePageMask|kWorldPageMask|kWeatherPageMask,1)==Page::World);
+  assert(pageByName("world",named)&&named==Page::World&&pageBit(Page::World)==kWorldPageMask);
+  printf("PASS: 3628800 order permutations (world clock in every place), invalid input, live changes, touch and alert priority\n");
 }

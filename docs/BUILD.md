@@ -60,7 +60,8 @@ settings. A fork that collects its own prices file names its address with
   The time zone can be changed here too.
 - **Screens**: **Screen rotation** (which screens to show and how many
   seconds each one stays), time and date format, an optional **second
-  clock** (another city's time under the date) and the weather forecast.
+  clock** (another city's time under the date), the **world clock** (up
+  to four cities on a screen of their own) and the weather forecast.
 - **Brightness**: brightness, auto-brightness, night mode and the
   sunrise/sunset schedule.
 - **Alerts**, **Power**: alert region, power operator and group. Leave the

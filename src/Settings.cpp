@@ -80,6 +80,7 @@ static void defaultSources(ClockSettings& c) {
   c.miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
   c.miniSvitlobotHost[0]=0;
   c.clock2Tz[0]=c.clock2Posix[0]=c.clock2Label[0]=0;
+  for(auto& w:c.worldClocks)w.tz[0]=w.posix[0]=w.label[0]=0;   // no world clocks
   c.miniDistrictKey[0]=c.miniDistrictName[0]=0;
 }
 // A new panel: alerts for Kyiv on the priority screen and the usual look.
@@ -220,6 +221,14 @@ static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecr
   second["tz"]=c.clock2Tz;
   second["tzPosix"]=c.clock2Posix;
   second["label"]=c.clock2Label;
+  auto world=o["worldClocks"].to<JsonArray>();   // only the clocks in use
+  for(const auto& w:c.worldClocks) {
+    if(!w.posix[0])continue;
+    auto one=world.add<JsonObject>();
+    one["tz"]=w.tz;
+    one["tzPosix"]=w.posix;
+    one["label"]=w.label;
+  }
 }
 // Night schedule, curfew hours, coordinates and the sun schedule.
 static void lightToJson(const ClockSettings& c, JsonObject o) {
@@ -323,21 +332,56 @@ static bool printableAscii(const char* text, size_t size) {
   return true;
 }
 
-// Read the "clock2" object: {"tz": IANA name, "tzPosix": rule, "label": name}.
-// All three must be present (empty strings are fine). An empty "tzPosix"
-// turns the second clock off. A bad object is ignored as
-// a whole, so the screen never shows half of an old and half of a new city.
+// One clock of another city as JSON: {"tz": IANA name, "tzPosix": rule,
+// "label": name}. All three must be present (empty strings are fine) and
+// fit their fields. Used by the second clock and the world clocks.
+template <size_t A, size_t B, size_t C>
+static bool validZone(const char (&tz)[A], const char (&posix)[B],
+                      const char (&label)[C], JsonObjectConst o) {
+  return !o.isNull() && fitsChecked(tz, o["tz"], printableAscii) &&
+         fitsChecked(posix, o["tzPosix"], printableAscii) &&
+         fitsChecked(label, o["label"], validUtf8Text);
+}
+// Copy a clock that validZone() has accepted.
+template <size_t A, size_t B, size_t C>
+static void copyZone(char (&tz)[A], char (&posix)[B], char (&label)[C], JsonObjectConst o) {
+  copyText(tz, o["tz"]);
+  copyText(posix, o["tzPosix"]);
+  copyText(label, o["label"]);
+}
+
+// Read the "clock2" object (see validZone()). An empty "tzPosix" turns the
+// second clock off. A bad object is ignored as a whole, so the screen
+// never shows half of an old and half of a new city.
 bool ClockSettings::validClock2(JsonObjectConst o) const {
-  return !o.isNull() && fitsChecked(clock2Tz, o["tz"], printableAscii) &&
-         fitsChecked(clock2Posix, o["tzPosix"], printableAscii) &&
-         fitsChecked(clock2Label, o["label"], validUtf8Text);
+  return validZone(clock2Tz, clock2Posix, clock2Label, o);
 }
 bool ClockSettings::clock2FromJson(JsonObjectConst o) {
-  // Check all three first, so a bad object changes nothing.
   if (!validClock2(o)) return false;
-  copyText(clock2Tz, o["tz"]);
-  copyText(clock2Posix, o["tzPosix"]);
-  copyText(clock2Label, o["label"]);
+  copyZone(clock2Tz, clock2Posix, clock2Label, o);
+  return true;
+}
+
+// Read the "worldClocks" list: up to four clocks like "clock2". The list
+// is checked as a whole first: a bad entry changes nothing. Clocks not in
+// the list (and entries with an empty "tzPosix") are switched off.
+bool ClockSettings::validWorldClocks(JsonVariantConst v) const {
+  const JsonArrayConst list = v.as<JsonArrayConst>();
+  if (list.isNull() || list.size() > size_t(uspmini::kWorldClocks)) return false;
+  const uspmini::ZoneClock& w = worldClocks[0];   // only its field sizes are used
+  for (JsonVariantConst one : list)
+    if (!validZone(w.tz, w.posix, w.label, one.as<JsonObjectConst>())) return false;
+  return true;
+}
+bool ClockSettings::worldClocksFromJson(JsonVariantConst v) {
+  if (!validWorldClocks(v)) return false;
+  int n = 0;
+  for (JsonVariantConst one : v.as<JsonArrayConst>()) {
+    uspmini::ZoneClock& w = worldClocks[n++];
+    copyZone(w.tz, w.posix, w.label, one.as<JsonObjectConst>());
+  }
+  for (; n < uspmini::kWorldClocks; n++)
+    worldClocks[n].tz[0] = worldClocks[n].posix[0] = worldClocks[n].label[0] = 0;
   return true;
 }
 
@@ -483,6 +527,7 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
   readRange(o["miniRotateSec"], miniRotateSec, 5, 300);
   if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+  if(!o["worldClocks"].isUnbound())worldClocksFromJson(o["worldClocks"]);
 }
 
 // Alert display and the alert region and district.

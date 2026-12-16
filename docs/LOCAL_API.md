@@ -39,8 +39,8 @@ Returns JSON. Useful fields:
 curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
-`page` is one of `time`, `weather`, `weather2`, `power`, `voltage`, `currency`,
-`crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
+`page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
+`currency`, `crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen

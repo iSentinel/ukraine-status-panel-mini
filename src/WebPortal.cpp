@@ -770,14 +770,16 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
   return true;
 }
 
-// Settings that come as one object each: second clock, district, Shelly and
-// SvitloBot. The reader takes such an object whole or not at all, so a wrong
+// Settings that come as one object each: second clock, world clocks,
+// district, Shelly and SvitloBot. The reader takes such an object whole or not at all, so a wrong
 // one is refused here; otherwise it would be left out without a word and the
 // page would still say "saved".
 static bool validMiniObjects(JsonObjectConst clock) {
   const ClockSettings& stored=S->clock;
   if(!clock["clock2"].isUnbound()&&!stored.validClock2(clock["clock2"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second clock"})"));
+  if(!clock["worldClocks"].isUnbound()&&!stored.validWorldClocks(clock["worldClocks"]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid world clocks"})"));
   if(!clock["miniDistrict"].isUnbound()&&
      !stored.validDistrict(clock["miniDistrict"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
@@ -884,7 +886,7 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|weather|weather2|power|voltage|currency|crypto|svitlobot
+//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

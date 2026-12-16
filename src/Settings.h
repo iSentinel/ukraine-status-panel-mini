@@ -13,6 +13,7 @@
 #include "MiniCurrency.h"           // currency screen choices
 #include "MiniFuel.h"               // fuel screen choices
 #include "MiniRotation.h"           // the type of the screen order
+#include "MiniWorldClock.h"         // clocks of other cities
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -57,7 +58,7 @@ struct ClockSettings {
   static bool validWeather2Location(JsonVariantConst location);
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // ten packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // eleven packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -130,6 +131,12 @@ struct ClockSettings {
   char clock2Label[37];   // city name shown on the screen, UTF-8, e.g. "ПЕКІН"
   bool validClock2(JsonObjectConst o) const;     // what clock2FromJson() takes
   bool clock2FromJson(JsonObjectConst o);
+  // World clock screen (shown when bit 2048 of miniScreens is on). JSON:
+  // "worldClocks", a list of up to four objects like "clock2" ({"tz",
+  // "tzPosix", "label"}). Clocks not in the list are off.
+  uspmini::ZoneClock worldClocks[uspmini::kWorldClocks];
+  bool validWorldClocks(JsonVariantConst v) const;  // what worldClocksFromJson() takes
+  bool worldClocksFromJson(JsonVariantConst v);
   // Brightness that follows sunrise and sunset (see SunTimes.h)
   bool     sunEnabled;
   uint8_t  sunLow;        // 0..100 %, brightness at night (0 = off)

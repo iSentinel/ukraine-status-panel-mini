@@ -19,6 +19,17 @@
   minutes without a fresh answer the screen says that the weather is old.
   It is off until a place is chosen; old settings and saved screen orders
   are kept, and the new screen goes right after the weather screen.
+- **World clock screen.** A new screen, off by default, shows the time of
+  up to four cities as tiles, for example Warsaw, London, New York and
+  Tokyo. Pick each city under Screens -> World clock: from the zone list
+  or by searching the city name, and give it a short name for the screen.
+  A small +1 or -1 after a time means that the city already has the next
+  day (or still has the previous one). The time comes from the panel's
+  own clock and each city's time zone rule, with summer time and half or
+  quarter hour zones: no extra requests. The screen goes right after the
+  clock screen in the rotation; old settings and saved screen orders are
+  kept. A zone whose summer time rules change later needs to be picked
+  again on the web page.
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
   Now the screen shows only the chosen currencies that the source gives.
