@@ -60,11 +60,13 @@ int main() {
   auto wrong=prefix(p,"c2-shelly");
   assert(appPreflight(wrong.data(),wrong.size(),p)==ImagePreflight::Variant);++checks;
   for(const auto& board:boards) {
-    char variant[24];
-    std::snprintf(variant,sizeof(variant),"%s-noshelly-touch",board.board);
-    const auto experimental=prefix(board,variant);
-    assert(appPreflight(experimental.data(),experimental.size(),board)==ImagePreflight::Variant);
-    ++checks;
+    for(const char* suffix:{"-noshelly-touch","-nopower-touch"}) {
+      char variant[24];
+      std::snprintf(variant,sizeof(variant),"%s%s",board.board,suffix);
+      const auto experimental=prefix(board,variant);
+      assert(appPreflight(experimental.data(),experimental.size(),board)==ImagePreflight::Variant);
+      ++checks;
+    }
   }
   std::printf("PASS: %u prefix admission cases\n",checks);
 }

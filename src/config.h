@@ -28,10 +28,20 @@
 #if USP_ENABLE_EXPERIMENTAL_TOUCH != 1 || !defined(USP_TOUCH_PIN)
 #error "Experimental touch requires a supported board and explicit value 1"
 #endif
-#if USP_MINI_POWER != 1 || !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY != 0
-#error "Experimental touch is only qualified for Main (no Shelly)"
+#if !defined(USP_MINI_SHELLY) || USP_MINI_SHELLY != 0
+#error "Experimental touch is only qualified without Shelly"
 #endif
+// Only NM-TV gets a touch build without the outage schedule: with touch
+// and the schedule, its 1.5 MB program slot keeps less than 8 KB free.
+// The variant name says so, so this image never passes for a Main one.
+#if USP_MINI_POWER == 0 && !defined(USP_BOARD_NMTV)
+#error "Experimental touch without the outage schedule is NM-TV only"
+#endif
+#if USP_MINI_POWER == 0
+#define FW_VARIANT FW_BOARD "-nopower-touch"
+#else
 #define FW_VARIANT FW_BOARD "-noshelly-touch"
+#endif
 #elif USP_MINI_POWER == 0
 #define FW_VARIANT  FW_BOARD "-nopower"
 #elif defined(USP_MINI_SHELLY) && USP_MINI_SHELLY == 0

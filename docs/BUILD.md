@@ -58,7 +58,7 @@ The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
 web page hides its settings. The experimental touch build
-`usp_mini_nmtv_noshelly_touch` uses it, together with
+`usp_mini_nmtv_nopower_touch` uses it, together with
 `-D USP_MINI_FUEL=0` and `-D USP_MINI_POWER=0`: its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 

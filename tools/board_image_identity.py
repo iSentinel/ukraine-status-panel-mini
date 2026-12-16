@@ -54,7 +54,7 @@ def parse_identity(
     standard = variant in (board, board + "-noshelly", board + "-nopower")
     experimental = (
         board in ("pro", "nmtv") and variant == board + "-noshelly-touch"
-    )
+    ) or (board == "nmtv" and variant == "nmtv-nopower-touch")
     require(
         standard
         or (
