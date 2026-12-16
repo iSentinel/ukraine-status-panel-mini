@@ -226,15 +226,33 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
-4. Commit and push. Then either push the tag
+4. Record each test on a panel, with the very file that was put on it:
+
+   ```
+   python tools/record_tested.py <version> dist/usp-mini-<version>-shelly.bin \
+       --panel "SmallTV Ultra (ESP8266, Shelly)" --note "what was tested"
+   ```
+
+   The script finds the file in `firmware/<version>/SHA256SUMS` by its
+   SHA-256 and adds a record to `firmware/<version>/TESTED.json` (file,
+   SHA-256, panel, date, note). A file that was rebuilt after the test has
+   other bytes and is refused. From 0.6.1 on, the host tests and the
+   release job refuse a release without this record, or with a record
+   whose SHA-256 is not the one of the released file.
+5. Commit and push. Then either push the tag
    (`git tag v<version> && git push origin v<version>`), or open the
    **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
    type the version (for example `0.4.0`).
 
-The `Release` workflow (`.github/workflows/release.yml`) checks the sums
-and the images again and publishes the GitHub release with these files and
-the text. It does not rebuild the firmware, so the release holds exactly
-the files that were tested.
+The `Release` workflow (`.github/workflows/release.yml`) checks the sums,
+the images and the test record again and makes the GitHub release with
+these files and the text, first as a draft. It then downloads the files of
+the draft and compares them with `SHA256SUMS`
+(`tools/check_published_release.py`); only when every file matches is the
+draft published. It does not rebuild the firmware, so the release holds
+exactly the files that were tested. When the comparison fails, the release
+stays a draft: delete it on the **Releases** page, find the cause and run
+the workflow again.
 
 Only the newest release stays in `firmware/`, together with every older
 folder that a release list still names (see below). After the GitHub
@@ -301,6 +319,16 @@ To check a downloaded file, with the GitHub command line tool `gh`:
 
 The check passes only for a file that the `Release` workflow of this
 repository checked and signed on that commit of main.
+
+To compare all files of a release with the folder in the repository and
+see which of them were tested on a panel (`TESTED.json`), from a copy of
+the repository at the release tag:
+
+```
+gh release download v0.6.1 --repo iSentinel/ukraine-status-panel-mini \
+    --dir /tmp/published
+python tools/check_published_release.py 0.6.1 /tmp/published
+```
 
 What the record does not say:
 
@@ -389,6 +417,8 @@ they have no data lines on the USB socket.
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
 | `tools/verify_release_images.py` | Checks every file of a release folder with the check of its board |
+| `tools/record_tested.py` | Records a release file tested on a panel in `firmware/<version>/TESTED.json` |
+| `tools/check_published_release.py` | Compares the downloaded files of a GitHub release with `SHA256SUMS` |
 | `src/MiniTrustDer.h` | Certificates in binary form for the ESP8266 (made by `tools/make_trust_der.py`, do not edit) |
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |

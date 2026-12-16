@@ -7,8 +7,12 @@
 #
 # The firmware files are not built here: they are the files that were built
 # and checked with tools/build_release_set.py and committed to
-# firmware/<version>/ together with SHA256SUMS and RELEASE.md (the release
-# text). This job checks them again and attaches them to the release.
+# firmware/<version>/ together with SHA256SUMS, RELEASE.md (the release
+# text) and, from 0.6.1 on, TESTED.json (the record of the test on a real
+# panel, written by tools/record_tested.py). This job checks them again and
+# attaches them to the release. The release is first made as a draft; its
+# files are downloaded back and compared with SHA256SUMS, and only then is
+# the draft published, so the published bytes are the tested bytes.
 #
 # Before the release is made, GitHub signs a record (an "attestation") for
 # every file named in SHA256SUMS: its SHA-256, this repository, this
@@ -75,7 +79,8 @@ jobs:
       - name: Check the release files
         run: |
           # Folder of this version, for example firmware/0.4.0: version
-          # format, SHA256SUMS, no extra files, latest.json (see the script)
+          # format, SHA256SUMS, no extra files, latest.json, and from 0.6.1
+          # on the record of the panel test (see the script)
           pip install --quiet loguru
           python3 tools/check_release_dir.py "${VERSION#v}"
           # Every panel image and factory file must pass the check of its
@@ -127,8 +132,31 @@ jobs:
         run: |
           version="${VERSION#v}"
           dir="firmware/$version"
-          # --verify-tag: publish only on the tag made and checked above
+          # --verify-tag: only on the tag made and checked above.
+          # --draft: nobody sees the release until its files are checked
+          # in the next step.
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft \
             --title "Ukraine Status Panel Mini $version" \
             --notes-file "$dir/RELEASE.md" \
             "$dir"/*.bin "$dir/SHA256SUMS"
+
+      - name: Check the uploaded files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${VERSION#v}"
+          # Download what GitHub now holds and compare every file, by its
+          # SHA-256, with SHA256SUMS of the checked and tested folder. When
+          # this fails the release stays a draft: delete it on the Releases
+          # page, fix the cause and run the job again.
+          gh release download "v$version" --repo "$GITHUB_REPOSITORY" \
+            --dir "$RUNNER_TEMP/published"
+          python3 tools/check_published_release.py "$version" "$RUNNER_TEMP/published"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The draft becomes the public release with the checked files
+          gh release edit "v${VERSION#v}" --repo "$GITHUB_REPOSITORY" --draft=false

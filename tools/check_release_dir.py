@@ -34,7 +34,11 @@ firmware/<version>/. It stops the release when:
   that is, only on panels with "Get test versions" ticked;
 * a list is larger than 2048 bytes: a panel does not read more, and the
   panels of 0.5.x read latest.json with the same limit. This is why the
-  newer boards have lists of their own.
+  newer boards have lists of their own;
+* from 0.6.1 on, TESTED.json (the record of the test on a real panel,
+  written by tools/record_tested.py) is missing, empty or malformed, or a
+  file in it has another SHA-256 than in SHA256SUMS: the release would
+  then publish other bytes than the ones that were tested.
 
 Usage:
     python3 tools/check_release_dir.py 0.5.0
@@ -49,6 +53,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 from loguru import logger
@@ -110,6 +115,12 @@ HELD_BOARDS = {
 # A panel reads at most this many bytes of a list (kBodyMax in
 # src/MiniClient.cpp; the released 0.5.x panels have the same limit).
 LIST_LIMIT = 2048
+# From this version on a release folder must hold TESTED.json, the record
+# of the files tested on a real panel (written by tools/record_tested.py).
+TESTED_FROM = (0, 6, 1)
+TESTED_FILE = "TESTED.json"
+# Fields of one test record; "note" may be left out.
+TESTED_KEYS = ("file", "sha256", "panel", "date")
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -149,6 +160,11 @@ def read_sums(path):
     if not sums:
         raise ReleaseError("SHA256SUMS is empty")
     return sums
+
+
+def plain_version(text):
+    """Return the version without a leading "v": "v0.6.1" gives "0.6.1"."""
+    return text[1:] if text.startswith("v") else text
 
 
 def version_tuple(version):
@@ -287,6 +303,80 @@ def check_files(folder, version, sums):
         logger.info("ok: {}", name)
 
 
+def check_tested_entry(entry, number):
+    """Check the fields of one test record in TESTED.json.
+
+    Args:
+        entry: one parsed record, such as {"file": "usp-mini-0.6.1.bin",
+            "sha256": "<64 hex digits>", "panel": "SmallTV Ultra",
+            "date": "2026-12-17", "note": "31 minutes, three networks"}.
+        number: its place in the list, from 1, for the error text.
+    """
+    where = f"{TESTED_FILE} record {number}"
+    if not isinstance(entry, dict):
+        raise ReleaseError(f"{where} is not an object")
+    unknown = set(entry) - set(TESTED_KEYS) - {"note"}
+    if unknown:
+        raise ReleaseError(f"{where}: unknown fields {sorted(unknown)}")
+    for key in TESTED_KEYS:
+        value = entry.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ReleaseError(f"{where}: '{key}' is missing or empty")
+    if not isinstance(entry.get("note", ""), str):
+        raise ReleaseError(f"{where}: 'note' is not text")
+    if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
+        raise ReleaseError(f"{where}: 'sha256' is not 64 hex digits")
+    try:
+        date.fromisoformat(entry["date"])
+    except ValueError:
+        raise ReleaseError(
+            f"{where}: 'date' is not a date such as 2026-12-17"
+        ) from None
+
+
+def read_tested(path):
+    """Read TESTED.json and return its list of test records.
+
+    The file is {"tested": [<record>, ...]}; check_tested_entry() describes
+    one record. A file of another shape stops the release.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    tested = data.get("tested") if isinstance(data, dict) else None
+    if not isinstance(tested, list):
+        raise ReleaseError(f"{path.name} has no list 'tested'")
+    for number, entry in enumerate(tested, 1):
+        check_tested_entry(entry, number)
+    return tested
+
+
+def check_tested(folder, version, sums):
+    """From 0.6.1 on: the files tested on a panel are the ones released.
+
+    Every record in TESTED.json must name a file of SHA256SUMS with the
+    same SHA-256, and there must be at least one record.
+    """
+    if version_tuple(version) < TESTED_FROM:
+        logger.info("release {} needs no record of a panel test", version)
+        return
+    path = folder / TESTED_FILE
+    if not path.is_file():
+        raise ReleaseError(
+            f"missing {path}: test the release on a panel, then record it"
+            " with tools/record_tested.py"
+        )
+    tested = read_tested(path)
+    if not tested:
+        raise ReleaseError(f"{path} names no tested file")
+    for entry in tested:
+        if sums.get(entry["file"]) != entry["sha256"]:
+            raise ReleaseError(
+                f"{entry['file']} tested on {entry['panel']} is not the file"
+                " in SHA256SUMS: the release would publish other bytes"
+            )
+        logger.info("tested on a panel: {} ({}, {})", entry["file"],
+                    entry["panel"], entry["date"])
+
+
 def check_list_builds(files, version, name, builds):
     """From 0.5.0 on: the list `name` has exactly `builds`, with their names.
     """
@@ -421,9 +511,7 @@ def main():
         help="an older release: latest.json may be for a newer version",
     )
     args = parser.parse_args()
-    version = (
-        args.version[1:] if args.version.startswith("v") else args.version
-    )
+    version = plain_version(args.version)
     root = Path(args.root)
     folder = root / version
     try:
@@ -436,6 +524,7 @@ def main():
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
         check_inventory(folder, version, sums)
+        check_tested(folder, version, sums)
         check_lists(root, version, args.historical)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
