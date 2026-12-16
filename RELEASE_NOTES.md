@@ -37,6 +37,11 @@
   pick the place again to fix one. Saving "Custom location" without a
   picked place now says how to find it, instead of asking for latitude and
   longitude.
+- **Status shows the last valid alert answer.** `/api/status` has two new
+  fields: `miniAlertGoodChecks` (alert checks with a valid answer since the
+  start) and `miniAlertGoodAgeSec` (seconds since the last one). Before,
+  the status showed only how many checks started and how late, not whether
+  any of them got a usable answer. See [docs/LOAD_TIMING.md](docs/LOAD_TIMING.md).
 - **Choice of the second search language.** An English or Ukrainian
   browser in Poland still searched in English, so Polish names were not
   found. Place (web page) has a new "Second search language": pick, for
