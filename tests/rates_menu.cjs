@@ -30,7 +30,9 @@ async function openPanel(browser,width,state) {
 }
 async function check(browser,width,lang,name,chip) {
  const state={mode:'mini',brightness:60,chip,rotation:0,apPassSet:true,
-  clock:{lang,miniScreens:123,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5}};
+  clock:{lang,miniScreens:123,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5,
+   // A build with SvitloBot always sends this object (without the key).
+   miniSvitlobot:{mode:0,keySet:false,offSec:120,host:''}}};
  const {page,writes,errors,el}=await openPanel(browser,width,state);
  assert.equal(await el('navRates').innerText(),name);
  assert.equal(await page.locator('nav button[data-t=ratesSettings]').count(),1);
@@ -232,6 +234,31 @@ async function legacyBackup(browser) {
  console.log('PASS legacy PLN-only PrivatBank backup');
  await page.close();
 }
+// A build without the power schedule (nopower) sends no "miniSvitlobot"
+// object: the SvitloBot tab and screen are hidden, and saving neither sends
+// SvitloBot settings nor keeps the SvitloBot screen (bit 256) from an old
+// backup.
+async function noSvitlobot(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|2|256,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
+ assert(await el('navSvitlobot').isHidden());
+ assert(await el('svitlobotSettings').isHidden());
+ await page.locator('nav [data-t="screenSettings"]').click();
+ assert(await el('scrSvitlobotBox').isHidden());
+ const shown=await page.locator('#screenOrder li:visible')
+  .evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
+ assert(!shown.includes(8));
+ await el('saveSettings').click();
+ await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniSvitlobot,undefined);
+ assert.equal(writes[0].clock.miniScreens&256,0);
+ assert.equal(writes[0].clock.miniScreens&3,3);
+ assert.deepEqual(errors,[]);
+ console.log('PASS nopower build without SvitloBot');
+ await page.close();
+}
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -245,5 +272,6 @@ async function legacyBackup(browser) {
   await check(browser,1280,'uk','Курси','esp32c2');
   await check(browser,320,'en','Rates','esp32');
   await legacyBackup(browser);
+  await noSvitlobot(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
