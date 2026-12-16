@@ -52,9 +52,16 @@ panel makes its own.
 `usp-<model word>` and `usp-<model word>-` with 6 hex digits are the form of
 the automatic name. The web page refuses to save such a name as a custom one
 ("Hostname reserved for the automatic name; leave it empty"); leave the field
-empty instead. 0.6.0 accepted these names as ordinary ones, so a name of this
+empty instead. Network names do not depend on letter case, so the same
+name in capitals or mixed case (`USP-Ultra-D85812`, `Usp-Pro`) is refused
+too. 0.6.0 accepted these names as ordinary ones, so a name of this
 form that is already saved, or that comes in a backup, was typed by the owner:
 it is kept as it is, and the page lets you save it again unchanged.
+
+Letter case counts only in one place: a saved `USP-Mini` (any case other
+than lower case `usp-mini`) was typed by hand in 0.6.0 and kept as a custom
+name; it stays a custom name after the update, and the web page shows it in
+the field instead of an empty field.
 
 Any other valid name was typed by hand and is kept as it is; such names must
 be unique by the owner's choice. Invalid saved names (spaces, dots, letters

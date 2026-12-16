@@ -4,7 +4,9 @@
 .github/workflows/release.yml must ask GitHub for signed records
 (attestations) of every file named in SHA256SUMS, with a pinned version
 of actions/attest, after all checks and before the tag and the release
-are made (docs/BUILD.md, "Checking a release file"). Plain text checks:
+are made (docs/BUILD.md, "Checking a release file"). The release must
+stay a draft until its downloaded files are compared with SHA256SUMS.
+Plain text checks:
 no YAML reader is needed. Run from any folder:
 
     python3 tests/test_release_workflow.py
@@ -56,6 +58,24 @@ class ReleaseSigningTests(unittest.TestCase):
         self.assertLess(guard, self.position("Sign the release files"))
         self.assertLess(self.position("Check where the tag goes"),
                         self.position("Sign the release files"))
+
+    def test_published_only_after_the_files_are_compared(self):
+        # The release is a draft until its downloaded files match
+        # SHA256SUMS (light part of audit A05).
+        create = self.position("Create the release")
+        check = self.position("Check the uploaded files")
+        publish = self.position("Publish the release")
+        self.assertLess(create, check)
+        self.assertLess(check, publish)
+        self.assertIn("--draft \\\n", self.text[create:check])
+        self.assertIn('gh release download "v$version"',
+                      self.text[check:publish])
+        self.assertIn("tools/check_published_release.py",
+                      self.text[check:publish])
+        self.assertIn('files+=("$dir/TESTED.json")',
+                      self.text[create:check])
+        self.assertIn("--draft=false", self.text[publish:])
+        self.assertEqual(self.text.count("--draft=false"), 1)
 
     def test_folder_set_before_signing(self):
         folder = re.search(r"RELEASE_DIR=", self.text).start()

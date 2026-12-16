@@ -7,7 +7,8 @@
   name after the update: bookmarks and router entries by the old name stop
   matching, a reservation by MAC keeps working. A name typed by hand stays,
   even one of the new form saved before; a new name of the form
-  `usp-<model>-…` can no longer be saved by hand (leave the field empty).
+  `usp-<model>-…` can no longer be saved by hand (leave the field empty),
+  in any letter case: `USP-Ultra-…` is the same network name.
   The 6 characters are not unique across MAC vendor prefixes. See [docs/UNIQUE_HOSTNAME.md](docs/UNIQUE_HOSTNAME.md).
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
