@@ -19,6 +19,7 @@ namespace smalltv {
 // must live until writeStatusHead() returns.
 struct StatusData {
   const char *fw = "", *version = "", *variant = "", *repo = "";
+  const char* build = "";       // source commit (BuildId.h)
   const char *mode = "", *ssid = "", *ip = "", *hostname = "";
   const char* wifiFail = "";    // left out when empty
   const char* reset = "";
@@ -93,6 +94,7 @@ template <class Out> void writeStatusHead(Out& out, const StatusData& d) {
   using statusout::member;
   member(out, PSTR("{\"fw\":"), d.fw);
   member(out, PSTR(",\"version\":"), d.version);
+  member(out, PSTR(",\"build\":"), d.build);
   member(out, PSTR(",\"variant\":"), d.variant);
   member(out, PSTR(",\"repo\":"), d.repo);
   member(out, PSTR(",\"mode\":"), d.mode);

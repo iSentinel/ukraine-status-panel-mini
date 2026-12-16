@@ -39,6 +39,7 @@
 #include "Net.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
+#include "BuildId.h"
 #include "Clock.h"
 #include "SettingsTransaction.h"
 
@@ -403,6 +404,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
                          const String& clock, char* sun, size_t sunSize) {
   d.fw = FW_NAME;
   d.version = FW_VERSION_FULL;
+  d.build = buildCommit();   // the exact source commit of this image
 #if defined(ARDUINO_ARCH_ESP32)
   d.variant = uspmini::imageIdentityVariant();  // embedded app identity
 #else
