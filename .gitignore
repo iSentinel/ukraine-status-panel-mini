@@ -1,6 +1,12 @@
 # Build output of PlatformIO and of tools/build_release_set.py
 .pio/
 dist/
+# Logs the CI jobs write into the project folder during a build. Ignored
+# so that tools/build_commit.py does not call a CI build "-dirty".
+/build.log
+/base.log
+/compare.txt
+/installer.log
 # Python caches
 __pycache__/
 *.pyc

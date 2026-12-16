@@ -42,6 +42,7 @@ import service_soak as day
 
 MAX_REPLY = 32768  # largest status reply accepted, bytes
 REPLY_SECONDS = 8  # longest time one status reply may take
+STATUS_TIMEOUT = (4, 4)  # seconds to connect and to wait for the answer
 HOST_RE = r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?"
 
 
@@ -76,24 +77,46 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_status(client, host):
-    """Read /api/status once, bounded in size and time, without retries."""
+def read_limited(reply, started, seconds, max_bytes):
+    """Read the whole body of `reply`, bounded in size and time.
+
+    Raises ValueError when the body is larger than `max_bytes` bytes or
+    more than `seconds` passed since `started` (a time.monotonic() value).
+    This is a checked budget, not a hard deadline: the time is checked
+    when the headers have come and after every piece of the body, and the
+    network library can wait and read several times between two checks.
+    A request that runs past the budget fails, but only at the next check.
+    """
+    def in_time():
+        return time.monotonic() - started <= seconds
+
+    require(in_time(), "reply exceeds time budget")
+    raw = bytearray()
+    for chunk in reply.iter_content(4096):
+        raw.extend(chunk)
+        require(len(raw) <= max_bytes, "reply exceeds size budget")
+        require(in_time(), "reply exceeds time budget")
+    return bytes(raw)
+
+
+def read_status(client, host, timeout=STATUS_TIMEOUT, total_seconds=None):
+    """Read /api/status once, bounded in size and time, without retries.
+
+    `timeout` is (seconds to connect, seconds to wait for the answer).
+    Without `total_seconds` the body may take REPLY_SECONDS once the
+    headers have come; with it, the whole request may take that long.
+    """
+    asked = time.monotonic()
     with client.get(
         f"http://{host}/api/status",
-        timeout=(4, 4),
+        timeout=timeout,
         allow_redirects=False,
         stream=True,
     ) as reply:
         require(reply.status_code == 200, "status request failed")
-        raw = bytearray()
-        started = time.monotonic()
-        for chunk in reply.iter_content(4096):
-            raw.extend(chunk)
-            require(
-                len(raw) <= MAX_REPLY
-                and time.monotonic() - started <= REPLY_SECONDS,
-                "status reply exceeds budget",
-            )
+        if total_seconds is None:
+            asked, total_seconds = time.monotonic(), REPLY_SECONDS
+        raw = read_limited(reply, asked, total_seconds, MAX_REPLY)
     return json.loads(raw)
 
 
