@@ -5,9 +5,10 @@ one more screen. Host tests and the build cannot show how that behaves on
 a real panel. This page lists the checks to run on a panel, step by step,
 so that anyone can repeat them and get comparable numbers.
 
-**State of these checks: NOT RUN on any device.** Fill in the table at the
-end after a run. A check that was not run stays "NOT RUN"; it is never
-replaced by a guess or by a number from another build.
+**State of these checks: partly run on one SmallTV-Ultra, NOT RUN on
+SDC2.** See the table at the end. A check that was not run stays
+"NOT RUN"; it is never replaced by a guess or by a number from another
+build.
 
 Running them means installing a test build on a panel. That needs the
 owner's permission for that panel; this page does not give it.
@@ -233,10 +234,57 @@ more than 1 KB.
 
 | Check | SmallTV-Ultra (ESP8266) | SDC2 (ESP32) |
 |---|---|---|
-| Build variant, file SHA-256, reported version | NOT RUN | NOT RUN |
-| 1. Baseline against second place | NOT RUN | NOT RUN |
+| Build variant, file SHA-256, reported version | `usp_mini_release` built from commit 6b832f0, 898784 bytes, SHA-256 `c8987709addd4b4cb943b2011409457d6737a6a62a36d8eab77950d946ee5f80`, reports 0.6.0 / esp8266 | NOT RUN |
+| 1. Baseline against second place | PASS, with one difference (see below) | NOT RUN |
 | 2. Slow and failing forecast server | NOT RUN | NOT RUN |
-| 3. An alert comes first | NOT RUN | NOT RUN |
-| 4. Switching on and off 50 times | NOT RUN | NOT RUN |
+| 3. An alert comes first | NOT RUN (no real alert during the runs) | NOT RUN |
+| 4. Switching on and off 50 times | PASS | NOT RUN |
 | 5. A long run (24 hours) | NOT RUN | NOT RUN |
-| 6. Settings | NOT RUN | NOT RUN |
+| 6. Settings | Steps 1-2 PASS; steps 3-5 NOT RUN | NOT RUN |
+
+### SmallTV-Ultra run of 2026-12-16
+
+These numbers belong to the image named in the table only. Later commits
+of the branch (merges of the base branch) were not on the panel.
+
+The image was installed through the panel's update page at 14:29 Kyiv
+time; the panel was back in the network about 30 seconds later.
+
+**Check 1.** Two runs of `tools/panel_stress.py --minutes 31 --pause 2
+--burst 3 --qualify`. Difference from the steps above: the baseline ran
+on the firmware the panel had before (0.6.0 without this change, up for
+16 minutes), not on this image with the second place empty, and the
+second run started right after a restart. Second place: Warsaw.
+
+| Value | Baseline | With second place |
+|---|---|---|
+| `qualification.passed` | true | true |
+| Latest alert check, ms (limit 22000) | 1577 | 1060 |
+| Restarts, safe mode | 0, no | 0, no |
+| `lowHeap`, bytes | 6688 | 7728 |
+| `lowBlk`, bytes | 7192 | 6456 |
+| `heap`, `maxblk` at the end, bytes | 31760, 26376 | 31712, 27864 |
+| Lowest `maxblk` seen, bytes | 17760 | 18504 |
+| Failed panel requests | 2 status, 1 notify | 1 status |
+| Rounds with an alert source error | 11 | 3 |
+| Weather errors | 0 | 0 |
+
+Second place during the run (8 reads, 4.5 minutes apart): "not checked"
+24 seconds after the restart, then fresh with no error at every read;
+`miniWeather2Status` 200, `miniWeather2ElapsedMs` 1707-1729;
+`miniWeather2Requests` 0, 1, 1, 1, 2, 2, 2, 3, which is one request per
+15 minutes. The main weather stayed fresh; `miniAlertChecks` went from 1
+to 201.
+
+**Check 4.** Screens 891 and 1915, 50 cycles, every write accepted and
+read back. Before: uptime 2198 s, `heap` 31872, `maxblk` 21392. Two
+minutes after: uptime 2865 s (no restart), `heap` 31904, `maxblk` 31536,
+`lowBlk` 6456; second place fresh, `miniWeather2Error` empty. The error
+field was not read during the switches, so a passing "no memory" in
+between is not ruled out.
+
+**Check 6.** Step 1: after the update the screens stayed 891, the order
+became `[0,1,10,3,5,6,7,4,8,9]`, the second place was empty and its
+screen off. Step 2: Warsaw and screens 1915 were still there after a
+restart. Steps 3-4 (export and import) and step 5 (power off and on)
+were not run.
