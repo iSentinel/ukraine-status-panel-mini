@@ -230,15 +230,29 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
    ```
    python tools/record_tested.py <version> dist/usp-mini-<version>-shelly.bin \
-       --panel "SmallTV Ultra (ESP8266, Shelly)" --note "what was tested"
+       --panel "SmallTV Ultra (ESP8266, Shelly)" --result PASS \
+       --note "what was tested"
    ```
 
    The script finds the file in `firmware/<version>/SHA256SUMS` by its
-   SHA-256 and adds a record to `firmware/<version>/TESTED.json` (file,
-   SHA-256, panel, date, note). A file that was rebuilt after the test has
-   other bytes and is refused. From 0.6.1 on, the host tests and the
-   release job refuse a release without this record, or with a record
-   whose SHA-256 is not the one of the released file.
+   SHA-256 and adds a record to `firmware/<version>/TESTED.json`: file,
+   build (from the file name), SHA-256, panel, date, `PASS` or `FAIL`, and
+   the note. Only panel images can be recorded, not a loader or a factory
+   file. A file rebuilt after the test has other bytes and is refused.
+
+   From 0.6.1 on, the host tests and the release job refuse the release
+   when `TESTED.json` is missing, when a record's SHA-256 is not the one
+   of the released file, when a record is `FAIL`, or when a board of
+   `REQUIRED_BOARDS` in `tools/check_release_dir.py` (the ESP8266 SmallTV
+   Ultra and the SDC2) has no `PASS` record. A board that cannot be tested
+   this time needs the reason, written by hand into `TESTED.json`; it is
+   then shown as not tested, never as passed:
+
+   ```
+   "not_tested": [{"board": "sdc2", "reason": "the test panel is offline"}]
+   ```
+
+   The release job logs every build without a passed test.
 5. Commit and push. Then either push the tag
    (`git tag v<version> && git push origin v<version>`), or open the
    **Actions** tab on GitHub, pick **Release**, press **Run workflow** and
@@ -246,7 +260,7 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 The `Release` workflow (`.github/workflows/release.yml`) checks the sums,
 the images and the test record again and makes the GitHub release with
-these files and the text, first as a draft. It then downloads the files of
+these files, `TESTED.json` and the text, first as a draft. It then downloads the files of
 the draft and compares them with `SHA256SUMS`
 (`tools/check_published_release.py`); only when every file matches is the
 draft published. It does not rebuild the firmware, so the release holds

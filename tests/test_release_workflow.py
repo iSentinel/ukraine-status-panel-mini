@@ -72,6 +72,8 @@ class ReleaseSigningTests(unittest.TestCase):
                       self.text[check:publish])
         self.assertIn("tools/check_published_release.py",
                       self.text[check:publish])
+        self.assertIn('files+=("$dir/TESTED.json")',
+                      self.text[create:check])
         self.assertIn("--draft=false", self.text[publish:])
         self.assertEqual(self.text.count("--draft=false"), 1)
 

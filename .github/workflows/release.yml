@@ -135,11 +135,15 @@ jobs:
           # --verify-tag: only on the tag made and checked above.
           # --draft: nobody sees the release until its files are checked
           # in the next step.
+          # TESTED.json (from 0.6.1 on) goes with the files, so everyone
+          # sees which of them were tested on a panel.
+          files=("$dir"/*.bin "$dir/SHA256SUMS")
+          if [ -f "$dir/TESTED.json" ]; then files+=("$dir/TESTED.json"); fi
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --draft \
             --title "Ukraine Status Panel Mini $version" \
             --notes-file "$dir/RELEASE.md" \
-            "$dir"/*.bin "$dir/SHA256SUMS"
+            "${files[@]}"
 
       - name: Check the uploaded files
         env:

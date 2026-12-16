@@ -9,7 +9,16 @@ Run this after the test, with the very file that was put on the panel
   firmware/<version>/SHA256SUMS, so a rebuilt file that only has the same
   name is refused: its bytes differ from the tested ones;
 * adds a record to firmware/<version>/TESTED.json: the file name, its
-  SHA-256, the panel, the date of the test and an optional note.
+  build (taken from the name, such as "sdc2-nopower"), its SHA-256, the
+  panel, the date, the result (PASS or FAIL) and an optional note.
+
+Only panel images can be recorded, not a loader or a factory file. A FAIL
+record stops the release of these bytes. Each board of REQUIRED_BOARDS in
+tools/check_release_dir.py (today the ESP8266 SmallTV Ultra and the SDC2)
+needs a PASS record of one of its builds, or a stated reason, written by
+hand into TESTED.json:
+
+    "not_tested": [{"board": "sdc2", "reason": "the test panel is offline"}]
 
 From 0.6.1 on the release job (tools/check_release_dir.py) refuses a
 release without this record, or with a record whose SHA-256 is not the
@@ -20,7 +29,7 @@ bytes. See docs/BUILD.md, "Publishing a release".
 
 Usage:
     python3 tools/record_tested.py 0.6.1 dist/usp-mini-0.6.1-shelly.bin \\
-        --panel "SmallTV Ultra (ESP8266, Shelly)" \\
+        --panel "SmallTV Ultra (ESP8266, Shelly)" --result PASS \\
         --note "31 minutes each on normal, slow and bad network"
     python3 tools/record_tested.py --help
 
@@ -37,6 +46,7 @@ from loguru import logger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_release_dir import (  # noqa: E402
+    TEST_RESULTS,
     TESTED_FILE,
     ReleaseError,
     check_tested_entry,
@@ -44,6 +54,7 @@ from check_release_dir import (  # noqa: E402
     read_sums,
     read_tested,
     sha256_of,
+    tested_build,
 )
 
 
@@ -69,6 +80,10 @@ def parse_args():
         "--date",
         default=date.today().isoformat(),
         help="day of the test, such as 2026-12-17 (default: today)",
+    )
+    parser.add_argument(
+        "--result", required=True, choices=TEST_RESULTS,
+        help="PASS when the panel worked as it should, FAIL otherwise",
     )
     parser.add_argument("--note", help="short result of the test (optional)")
     parser.add_argument(
@@ -97,31 +112,42 @@ def released_name(sums, digest):
     )
 
 
-def make_record(args, sums):
+def make_record(args, sums, version):
     """Build the test record for the tested file, checked like the release.
 
     Returns:
         dict: the new record for TESTED.json.
     """
     digest = sha256_of(args.file)
+    name = released_name(sums, digest)
     entry = {
-        "file": released_name(sums, digest),
+        "file": name,
+        "build": tested_build(name, version),
         "sha256": digest,
         "panel": args.panel,
         "date": args.date,
+        "result": args.result,
     }
     if args.note:
         entry["note"] = args.note
     # The same check as the release job, so a bad value stops here already
-    check_tested_entry(entry, 1)
+    check_tested_entry(entry, 1, version)
     return entry
 
 
-def add_record(path, entry):
-    """Add `entry` to TESTED.json at `path`; create the file if needed."""
-    tested = read_tested(path) if path.is_file() else []
+def add_record(path, entry, version):
+    """Add `entry` to TESTED.json at `path`; create the file if needed.
+
+    The boards listed in "not_tested" stay as they are.
+    """
+    tested, not_tested = [], []
+    if path.is_file():
+        tested, not_tested = read_tested(path, version)
     tested.append(entry)
-    text = json.dumps({"tested": tested}, indent=2, ensure_ascii=False)
+    data = {"tested": tested}
+    if not_tested:
+        data["not_tested"] = not_tested
+    text = json.dumps(data, indent=2, ensure_ascii=False)
     path.write_text(text + "\n", encoding="utf-8")
 
 
@@ -132,14 +158,14 @@ def main():
     folder = args.root / version
     try:
         sums = read_sums(folder / "SHA256SUMS")
-        entry = make_record(args, sums)
-        add_record(folder / TESTED_FILE, entry)
+        entry = make_record(args, sums, version)
+        add_record(folder / TESTED_FILE, entry, version)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)
         sys.exit(1)
     logger.success(
-        "recorded in {}: {} tested on {} ({})",
-        folder / TESTED_FILE, entry["file"], entry["panel"], entry["date"],
+        "recorded in {}: {} on {} ({}): {}", folder / TESTED_FILE,
+        entry["file"], entry["panel"], entry["date"], entry["result"],
     )
 
 
