@@ -35,7 +35,9 @@ QUALIFY_GAP_SECONDS between rounds, and the alert check count
 (miniAlertChecks) must grow, so that alert checks really ran, and every
 answer must send the alert error as text ("" when none). Failed and slow requests to
 the panel are counted and shown, but do not fail the run by themselves:
-while the panel downloads data it answers late.
+while the panel downloads data it answers late. Each request waits up to
+TIMEOUT for its answer, longer than the panel can be busy with one of its
+own requests (PANEL_BUSY_SECONDS).
 
 The summary also shows, under "slowest", the longest time of the panel's
 own requests to the data sources (alerts, weather, power schedule, bank
@@ -73,7 +75,16 @@ from panel_soak import HOST_RE, read_status, require
 # Screens asked in turn. A screen that is switched off is simply not shown.
 SCREENS = ("time", "weather", "power", "voltage", "currency", "crypto",
            "svitlobot", "fuel")
-TIMEOUT = (4, 8)   # seconds to connect and to wait for an answer
+# The longest the panel can be busy with one request of its own and serve
+# no web request: 10 s for the connection and the TLS handshake plus 6 s
+# for the answer (kHandshakeMs and kHttpMs in src/MiniClient.cpp). The
+# panel does one thing at a time, so a request that arrives then waits.
+PANEL_BUSY_SECONDS = 16
+# Seconds to connect and to wait for an answer. The wait covers one busy
+# time of the panel plus 4 s for the answer itself, so a request that
+# arrives during a long alert check is counted as slow, not as lost.
+# A browser waits much longer than this.
+TIMEOUT = (4, PANEL_BUSY_SECONDS + 4)
 NOTICE_EVERY = 10  # a message every 10th round
 ALERT_EVERY = 7    # the test alert every 7th round
 # Numbers copied from the status into the log (no names, no addresses).
@@ -103,13 +114,15 @@ ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
 EVIDENCE = {"alert_times_complete": ALERT_TIMES,
             "alert_checks_complete": (ALERT_CHECKS,)}
 # The answers of one burst all come within the request timeout (TIMEOUT,
-# 12 s), so a larger difference of their uptimes means the panel restarted
+# 24 s), so a larger difference of their uptimes means the panel restarted
 # during the burst.
-BURST_UPTIME_SPREAD = 15
+BURST_UPTIME_SPREAD = sum(TIMEOUT) + 3
 # A qualification run (--qualify): at least 30 minutes, a status answer in
-# every round and no more than 30 s between two rounds.
+# every round and no more than QUALIFY_GAP_SECONDS between two rounds. A
+# round may wait for up to two busy times of the panel (an alert check and
+# then another source) on top of its own requests and the pause.
 QUALIFY_SECONDS = 1800
-QUALIFY_GAP_SECONDS = 30
+QUALIFY_GAP_SECONDS = 2 * PANEL_BUSY_SECONDS + 8
 
 
 def timed(action):
@@ -150,15 +163,16 @@ def screen_request(number):
 def status_burst(client, host, burst):
     """Ask the status `burst` times at once.
 
-    Returns (how many failed, milliseconds of the slowest, the answers
-    that came back; an empty list when all failed).
+    Returns (the reasons of the failed requests, milliseconds of the
+    slowest, the answers that came back; an empty list when all failed).
     """
     with ThreadPoolExecutor(max_workers=burst) as pool:
         results = list(pool.map(
-            lambda _: timed(lambda: read_status(client, host)), range(burst)))
+            lambda _: timed(lambda: read_status(client, host, TIMEOUT)),
+            range(burst)))
     answers = [result for ok, _, result in results if ok]
-    failed = burst - len(answers)
-    return failed, max(ms for _, ms, _ in results), answers
+    reasons = [result for ok, _, result in results if not ok]
+    return reasons, max(ms for _, ms, _ in results), answers
 
 
 def merged_evidence(answers):
@@ -237,8 +251,11 @@ def one_round(client, host, number, burst):
         if not ok:
             row["failed"].append(name)
             row["why"][name] = result
-    failed, row["ms"]["status"], answers = status_burst(client, host, burst)
-    row["failed"] += ["status"] * failed
+    reasons, row["ms"]["status"], answers = status_burst(client, host, burst)
+    row["failed"] += ["status"] * len(reasons)
+    if reasons:
+        # Why each failed status request failed, for example "ReadTimeout".
+        row["why"]["status"] = reasons
     row["status"] = health(answers) if answers else None
     return row
 
@@ -359,13 +376,17 @@ def request_times(rows):
 def failure_reasons(rows):
     """How often each failure was seen, such as {"config: HTTP 503": 5}.
 
-    Rows of older logs have no reasons and add nothing.
+    Rows of older logs have no reasons and add nothing. The status has a
+    list of reasons, one for each failed request of its burst.
     """
     counts = {}
     for row in rows:
-        for kind, reason in row.get("why", {}).items():
-            key = f"{kind}: {reason}"
-            counts[key] = counts.get(key, 0) + 1
+        for kind, reasons in row.get("why", {}).items():
+            if isinstance(reasons, str):
+                reasons = [reasons]
+            for reason in reasons:
+                key = f"{kind}: {reason}"
+                counts[key] = counts.get(key, 0) + 1
     return counts
 
 

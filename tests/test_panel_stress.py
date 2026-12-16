@@ -3,12 +3,15 @@
 import contextlib
 import io
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
 import panel_stress  # noqa: E402
 
 panel_stress.logger.remove()   # the checks need no log lines
@@ -79,9 +82,52 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(report["failure_reasons"],
                          {"config: HTTP 503": 2, "page: ConnectionError": 1})
 
+    def test_status_reasons_of_a_burst_are_counted(self):
+        rows = [row(0, 10), row(1, 13, failed=["status", "status"])]
+        rows[1]["why"] = {"status": ["ReadTimeout", "ConnectTimeout"]}
+        report = panel_stress.summarize(rows)
+        self.assertEqual(report["failure_reasons"],
+                         {"status: ReadTimeout": 1,
+                          "status: ConnectTimeout": 1})
+
     def test_alert_error_at_the_end_fails(self):
         report = panel_stress.summarize([row(0, 10), row(1, 13, alert_ok=False)])
         self.assertFalse(report["passed"])
+
+
+class BusyPanelTests(unittest.TestCase):
+    """The panel serves no web request while it waits for a source."""
+
+    def test_busy_time_matches_the_firmware(self):
+        # kHandshakeMs + kHttpMs in src/MiniClient.cpp: if the firmware
+        # waits longer, the stress test must wait longer too.
+        source = (ROOT / "src" / "MiniClient.cpp").read_text(encoding="utf-8")
+        limits = [int(re.search(rf"{name} = (\d+);", source).group(1))
+                  for name in ("kHandshakeMs", "kHttpMs")]
+        self.assertEqual(panel_stress.PANEL_BUSY_SECONDS * 1000, sum(limits))
+
+    def test_status_waits_longer_than_a_busy_panel(self):
+        # Round 234 of the 800 ms run: all status requests gave up after
+        # 4 s while an alert check held the panel for 14.5 s.
+        _, wait = panel_stress.TIMEOUT
+        self.assertGreater(wait, panel_stress.PANEL_BUSY_SECONDS)
+        self.assertGreater(panel_stress.BURST_UPTIME_SPREAD,
+                           sum(panel_stress.TIMEOUT))
+
+    def test_burst_uses_the_long_wait_and_keeps_reasons(self):
+        import requests
+
+        def read(client, host, timeout):
+            self.assertEqual(timeout, panel_stress.TIMEOUT)
+            if host == "slow":
+                raise requests.ReadTimeout()
+            return {"uptime": 5}
+
+        with patch("panel_stress.read_status", side_effect=read):
+            reasons, _, answers = panel_stress.status_burst(None, "slow", 2)
+            self.assertEqual((reasons, answers), (["ReadTimeout"] * 2, []))
+            reasons, _, answers = panel_stress.status_burst(None, "ok", 2)
+            self.assertEqual((reasons, len(answers)), ([], 2))
 
 
 class RoundTests(unittest.TestCase):
@@ -196,10 +242,12 @@ class RoundTests(unittest.TestCase):
 
     def test_long_gap_is_no_qualification(self):
         rows = self.qualify_rows()
+        extra = panel_stress.QUALIFY_GAP_SECONDS + 1
         for one in rows[300:]:
-            one["mono"] += 31
+            one["mono"] += extra
         report = self.qualify(rows)
-        self.assertEqual(report["qualification"]["largest_gap_seconds"], 34)
+        self.assertEqual(report["qualification"]["largest_gap_seconds"],
+                         extra + 3)
         self.assertFalse(report["passed"])
 
     def test_wall_clock_jump_does_not_count(self):

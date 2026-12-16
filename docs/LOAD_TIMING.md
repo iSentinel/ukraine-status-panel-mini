@@ -95,6 +95,14 @@ connected; restart the panel before each run so the value starts at 0.
   with `"passed": true` there counts as a timing qualification; a shorter
   or broken run is at most a test of the tool. Logs made before `mono`
   was kept cannot qualify.
+* While the panel waits for one of its own requests (up to 16 s: 10 s
+  for the connection and the TLS handshake, 6 s for the answer) it
+  serves no web page. A request to the panel that arrives then waits.
+  The test therefore waits up to 20 s for each answer
+  (`PANEL_BUSY_SECONDS` and `TIMEOUT` in `tools/panel_stress.py`), so
+  such a request counts as slow, not as lost. A browser waits much
+  longer. The reason of every failed request, the status included, is
+  kept in the log under `why`.
 * `miniAlertChecks` counts alert checks that **started**, not answers that
   worked. Whether the alert source answered is shown by `alert_ok` and
   `alert_source_errors`.

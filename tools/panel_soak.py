@@ -42,6 +42,7 @@ import service_soak as day
 
 MAX_REPLY = 32768  # largest status reply accepted, bytes
 REPLY_SECONDS = 8  # longest time one status reply may take
+STATUS_TIMEOUT = (4, 4)  # seconds to connect and to wait for the answer
 HOST_RE = r"[a-zA-Z0-9.-]+(?::[0-9]{1,5})?"
 
 
@@ -76,11 +77,14 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_status(client, host):
-    """Read /api/status once, bounded in size and time, without retries."""
+def read_status(client, host, timeout=STATUS_TIMEOUT):
+    """Read /api/status once, bounded in size and time, without retries.
+
+    `timeout` is (seconds to connect, seconds to wait for the answer).
+    """
     with client.get(
         f"http://{host}/api/status",
-        timeout=(4, 4),
+        timeout=timeout,
         allow_redirects=False,
         stream=True,
     ) as reply:
