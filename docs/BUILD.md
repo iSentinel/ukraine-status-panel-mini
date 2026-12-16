@@ -99,6 +99,25 @@ pio run -e usp_mini_release
 ```
 
 The local image is `.pio/build/usp_mini_release/firmware.bin`.
+#### Build commit
+
+The build prints `Build commit: …`, the git commit the source came from
+(`python3 tools/build_commit.py` gives the same answer):
+
+- the full commit id: the files were exactly that commit;
+- ending in `-dirty`: tracked files were edited, or there were new files
+  that git does not ignore;
+- ending in `-unchecked`: git could not tell whether files were edited;
+- `unknown`: no git, or the project folder is not the top of its own git
+  repository.
+
+The panel reports it in `/api/status` as `build` (next to `version`) and
+shows the version with the first 12 characters of the commit on the Wi-Fi
+setup screen. This names the source, not the file: two builds of one
+commit with other tools can differ. To be sure which image a panel runs,
+for example when checking an update or a rollback, also record the
+variant (`variant` in `/api/status`) and the SHA-256 of the `.bin` you
+uploaded, and compare them with the release list (`SHA256SUMS`).
 The client below accepts only catalogued files. This example checks a known
 Ultra release against a panel and exits without uploading. Replace PANEL_IP
 with the panel address.

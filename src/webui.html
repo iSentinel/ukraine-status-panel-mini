@@ -169,6 +169,9 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <button type="button" class="btn sec" onclick="miniFind(false)">Search places</button>
     <button type="button" class="btn sec" onclick="miniFind(true)">Look up ID</button>
     <select id="miniMatches" hidden onchange="miniPick()"></select>
+    <label for="searchLang">Second search language</label>
+    <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
+    <small class="hint">Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.</small>
     <small id="miniFindStatus" role="status"></small>
     <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone and, in Ukraine, the alert region and power operator from this place / Також виставити часовий пояс, регіон тривог і оператора світла / Также выставить часовой пояс, регион тревог и оператора света</label></div>
     <small id="cityApplyStatus" role="status"></small>
@@ -573,12 +576,29 @@ function screenName(name){
  return name.normalize('NFD').replace(/([A-Za-z])[\u0300-\u036f]+/g,'$1').normalize('NFC')
   .replace(/[łŁđĐøØßæÆœŒ]/g,function(c){return PLAIN_LETTERS[c]});
 }
+// "Second search language": "" means the browser's own language. The
+// choice is kept in memory for this page and, when the browser allows it,
+// in this browser (localStorage), like the page theme. A value that is not
+// one of the languages offered in the list counts as "".
+function offeredSearchLang(v){
+ return Array.from($('searchLang').options).some(function(o){return o.value===v})?v:'';
+}
+let searchLangPicked=(function(){
+ let v='';try{v=localStorage.getItem('uspSearchLang')||''}catch(e){}
+ return offeredSearchLang(v);
+})();
+function searchLangChoice(){return searchLangPicked}
+function setSearchLang(choice){
+ searchLangPicked=offeredSearchLang(choice);
+ try{localStorage.setItem('uspSearchLang',searchLangPicked)}catch(e){}
+}
 // Languages for a place search: the page's language and, when it is
-// another one, the browser's own language ("pl" in a Polish browser).
+// another one, the "Second search language" (by default the browser's own,
+// "pl" in a Polish browser). Still at most two requests per search.
 // Open-Meteo matches a name only in the language of the request:
 // "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
 function searchLangs(pageLang){
- const own=String(navigator.language||'').slice(0,2).toLowerCase();
+ const own=(searchLangChoice()||String(navigator.language||'').slice(0,2)).toLowerCase();
  return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
 }
 // Places found by name in each of `langs` (at most 5 each), every place
@@ -1999,6 +2019,10 @@ var I18N=[
  ['This time zone has no simple rule; pick a zone from the list.','Для цього поясу немає простого правила; виберіть пояс зі списку.','Для этого пояса нет простого правила; выберите пояс из списка.'],
  ['Time zone','Часовий пояс','Часовой пояс'],
  // Weather tab
+ ['Second search language','Друга мова пошуку','Второй язык поиска'],['Browser language','Мова браузера','Язык браузера'],
+ ['Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.',
+  'Пошук місця йде мовою сторінки і цією мовою, наприклад Polski у Польщі. Зберігається лише в цьому браузері.',
+  'Поиск места идёт на языке страницы и на этом языке, например Polski в Польше. Хранится только в этом браузере.'],
  ['Find a place by name, postal code or GeoNames ID','Знайти місце за назвою, поштовим індексом або GeoNames ID','Найти место по названию, почтовому индексу или GeoNames ID'],
  ['Search places','Шукати місце','Искать место'],['Look up ID','Знайти за ID','Найти по ID'],
  ['Select a place','Виберіть місце','Выберите место'],
@@ -2271,5 +2295,6 @@ new MutationObserver(function(list){list.forEach(function(m){
   attributes:true,attributeFilter:['placeholder']});
 try{applyLang(localStorage.getItem('uspLang')||'en')}catch(e){applyLang('en')}
 sv('theme',pageTheme());
+sv('searchLang',searchLangChoice());
 </script>
 </body></html>
