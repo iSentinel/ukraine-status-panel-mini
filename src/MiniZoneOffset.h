@@ -8,7 +8,9 @@
 // of UTC and kept here; in between the time is plain arithmetic.
 //
 // Why a quarter hour is enough: the panel takes only rules whose offsets
-// and change times are whole quarter hours (quarterHourRule() below). A
+// and change times are whole quarter hours (quarterHourRule() below), and
+// whose offsets are those of real zones, UTC-12 to UTC+14 (so tmOffset()
+// never sees dates more than one day apart). A
 // change then always falls on a whole UTC quarter hour, also in zones such
 // as Adelaide (+9:30) or Kathmandu (+5:45). Every zone in use today has
 // such a rule.
@@ -76,18 +78,32 @@ inline bool ruleName(RuleReader& r) {
 
 /**
  * A time or offset: [+|-]hh[:mm[:ss]], up to `hours` hours. It must be a
- * whole quarter hour: minutes 0, 15, 30 or 45 and no seconds.
+ * whole quarter hour: minutes 0, 15, 30 or 45 and no seconds. `minutes`
+ * gets its value in minutes, with its sign.
  */
-inline bool ruleQuarterTime(RuleReader& r, int hours) {
+inline bool ruleQuarterTime(RuleReader& r, int hours, int& minutes) {
+  const bool minus = *r.at == '-';
   if (*r.at == '+' || *r.at == '-') ++r.at;
-  if (r.number(hours) < 0) return false;
-  if (*r.at != ':') return true;
-  ++r.at;
-  const int minutes = r.number(59);
-  if (minutes < 0 || minutes % 15) return false;
-  if (*r.at != ':') return true;
-  ++r.at;
-  return r.number(59) == 0;
+  const int h = r.number(hours);
+  if (h < 0) return false;
+  int m = 0;
+  if (*r.at == ':') {
+    ++r.at;
+    m = r.number(59);
+    if (m < 0 || m % 15) return false;
+    if (*r.at == ':' && (++r.at, r.number(59) != 0)) return false;
+  }
+  minutes = (minus ? -1 : 1) * (h * 60 + m);
+  return true;
+}
+
+// Offsets of the zones in use: from UTC-12 to UTC+14. POSIX writes them
+// west-positive, so the rule's value goes from -14 h to +12 h. Staying in
+// this range keeps every local date within one day of the UTC date.
+constexpr int kRuleOffsetMin = -14 * 60;
+constexpr int kRuleOffsetMax = 12 * 60;
+inline bool ruleOffsetInUse(int minutes) {
+  return minutes >= kRuleOffsetMin && minutes <= kRuleOffsetMax;
 }
 
 /** A day of change: Jn (1..365), n (0..365) or Mm.w.d, then [/time]. */
@@ -108,26 +124,38 @@ inline bool ruleChange(RuleReader& r) {
   if (!ok) return false;
   if (*r.at != '/') return true;
   ++r.at;
-  return ruleQuarterTime(r, 167);
+  int minutes = 0;
+  return ruleQuarterTime(r, 167, minutes);
+}
+
+/**
+ * Summer time part of a rule, after its name: an optional offset (one hour
+ * east of the usual time when none is given) and the optional days of
+ * change ",start[/time],end[/time]".
+ */
+inline bool ruleSummer(RuleReader& r, int usual) {
+  int summer = usual - 60;
+  if (*r.at && *r.at != ',' && !ruleQuarterTime(r, 24, summer)) return false;
+  if (!ruleOffsetInUse(summer)) return false;
+  if (!*r.at) return true;   // summer time on the library's usual days
+  if (*r.at++ != ',' || !ruleChange(r) || *r.at++ != ',' || !ruleChange(r)) return false;
+  return !*r.at;
 }
 
 /**
  * True when `rule` is a POSIX time zone rule whose offsets and change
- * times are all whole quarter hours. Only such rules are saved for the
- * second clock and the world clocks, so the remembered offsets
- * (ZoneOffsets) are always right. An empty rule means "clock off" and is
- * accepted.
+ * times are all whole quarter hours and whose offsets are those of real
+ * zones (UTC-12 to UTC+14). Only such rules are saved for the second
+ * clock and the world clocks, so the remembered offsets (ZoneOffsets) are
+ * always right. An empty rule means "clock off" and is accepted.
  */
 inline bool quarterHourRule(const char* rule) {
   if (!*rule) return true;
   RuleReader r{rule};
-  if (!ruleName(r) || !ruleQuarterTime(r, 24)) return false;
+  int usual = 0;
+  if (!ruleName(r) || !ruleQuarterTime(r, 24, usual) || !ruleOffsetInUse(usual)) return false;
   if (!*r.at) return true;   // no summer time
-  if (!ruleName(r)) return false;
-  if (*r.at && *r.at != ',' && !ruleQuarterTime(r, 24)) return false;
-  if (!*r.at) return true;   // summer time on the library's usual days
-  if (*r.at++ != ',' || !ruleChange(r) || *r.at++ != ',' || !ruleChange(r)) return false;
-  return !*r.at;
+  return ruleName(r) && ruleSummer(r, usual);
 }
 
 /**

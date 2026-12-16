@@ -29,7 +29,11 @@
   quarter hour zones: no extra requests. The screen goes right after the
   clock screen in the rotation; old settings and saved screen orders are
   kept. A zone whose summer time rules change later needs to be picked
-  again on the web page.
+  again on the web page. The second clock and the world clocks now take
+  only time zone rules in whole quarter hours with offsets of real zones
+  (UTC-12 to UTC+14), as the web page has always made them. A second clock
+  saved by hand with another rule is switched off after the update, and a
+  settings file with such a rule is refused on import: pick the city again.
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
   Now the screen shows only the chosen currencies that the source gives.

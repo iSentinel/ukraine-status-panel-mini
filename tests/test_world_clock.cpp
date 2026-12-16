@@ -102,6 +102,19 @@ void dayMarks() {
   at = night + offsetOf(kNewYork, night);
   gmtime_r(&at, &there);
   assert(dayShift(home, there) == -1);
+  // UTC+14 and UTC-12 on New Year's Eve: two days apart.
+  const time_t late = utcAt(2026, 12, 31, 11, 30, 0);
+  at = late + offsetOf("<+14>-14", late);   // 1 January 2027, 01:30
+  gmtime_r(&at, &there);
+  at = late + offsetOf("<-12>12", late);    // 30 December 2026, 23:30
+  gmtime_r(&at, &home);
+  assert(there.tm_year == 127 && home.tm_mday == 30);
+  assert(dayShift(home, there) == 2 && dayShift(there, home) == -2);
+  // Across the end of a leap year: 31.12.2028 and 1.1.2029.
+  tm a{}, b{};
+  a.tm_year = 128; a.tm_yday = 365;
+  b.tm_year = 129; b.tm_yday = 0;
+  assert(dayShift(a, b) == 1);
 }
 
 // Each zone is worked out once per quarter hour; up to five zones are kept,
@@ -161,8 +174,9 @@ void ruleChecks() {
                            kKathmandu, kAuckland, "<-03>3", "<+0330>-3:30",
                            "EST5EDT", "<-01>1<+00>,M3.5.0/0,M10.5.0/1",
                            "<-02>2<-01>,M3.5.0/-1,M10.5.0/0", "AAA3BBB,J60/2:30,300/2",
-                           "CST6CDT,M3.2.0/2:00:00,M11.1.0/2:00:00"}) {
-    if (!quarterHourRule(good)) printf("refused: %s\n", good);
+                           "CST6CDT,M3.2.0/2:00:00,M11.1.0/2:00:00", "<+14>-14", "<-12>12",
+                           "<-11>11<-10>,M3.2.0,M11.1.0"}) {
+    if (!quarterHourRule(good)) fprintf(stderr, "refused: %s\n", good);
     assert(quarterHourRule(good));
   }
   for (const char* bad : {"EST", "ES5", "5", "EST5:20", "EST5:30:10", "<+0545>-5:44",
@@ -170,8 +184,10 @@ void ruleChecks() {
                           "EST5EDT,M3.6.0,M11.1.0", "EST5EDT,M3.2.7,M11.1.0",
                           "EST5EDT,M3.2.0", "EST5EDT,M3.2.0,M11.1.0,", "EST5 EDT",
                           "EST25", "<+05", "<+5>-5", "EST5EDT,J0,J300",
-                          "EST5EDT,M3.2.0/168,M11.1.0", "EST5x"}) {
-    if (quarterHourRule(bad)) printf("taken: %s\n", bad);
+                          "EST5EDT,M3.2.0/168,M11.1.0", "EST5x",
+                          "<+1445>-14:45", "<-13>13", "AAA24:45", "<+14>-14<+15>",
+                          "<+14>-14<+15>,M3.2.0,M11.1.0", "<-12>12<-11>13"}) {
+    if (quarterHourRule(bad)) fprintf(stderr, "taken: %s\n", bad);
     assert(!quarterHourRule(bad));
   }
 }
@@ -229,6 +245,12 @@ void jsonLists() {
   assert(worldClockCount(clocks) == 2 && strcmp(clocks[1].label, "КАТМАНДУ") == 0);
   assert(strcmp(clocks[0].tz, "Europe/Warsaw") == 0);
   assert(read("[]") && worldClockCount(clocks) == 0 && !clocks[0].label[0]);
+  // The second clock uses the same check: an older saved rule that is not
+  // in whole quarter hours is refused (on start-up the clock is then off).
+  JsonDocument doc;
+  assert(!deserializeJson(doc, R"({"tz":"X","tzPosix":"AAA-2:10","label":"X"})"));
+  const ZoneClock sizes{};
+  assert(!validZone(sizes.tz, sizes.posix, sizes.label, doc.as<JsonObjectConst>()));
 }
 
 // Tiles: inside the screen, above the alert footer, never on top of each

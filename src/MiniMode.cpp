@@ -684,7 +684,7 @@ void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,
 }
 // Second clock under the date: a small city name and its time, such as
 // "ПЕКІН 21:47 +1". "+1" or "-1" means that city already has the next (or
-// still has the previous) day. Drawn on a full repaint and then once a minute.
+// still has the previous) day; "+2" or "-2" two days. Drawn on a full repaint and then once a minute.
 void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kTimeSecondClearY,240-2*kScreenEdge,kTimeSecondClearHeight,bg);
@@ -692,9 +692,11 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   fitText(kSmoothSmall,clock.clock2Label,name,100);
   tm there{};
   if(valid&&clockNowIn(clock.clock2Posix,there)) {
-    const int day=dayShift(home,there);
+    const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
+    char mark[8]="";
+    if(day)snprintf(mark,sizeof(mark)," %+d",day);
     snprintf(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
-             unsigned(there.tm_min)%60,day>0?" +1":day<0?" -1":"");
+             unsigned(there.tm_min)%60,mark);
   }
   const int gap=name[0]?8:0;
   int x=(240-smoothWidth(kSmoothSmall,name)-gap-smoothWidth(kSmoothMid,time))/2;
@@ -2055,7 +2057,8 @@ void drawWorldFrame(Language lang,const ClockSettings& clock,uint16_t bg) {
 // that city has another date. "--:--" (grey) while the time is unknown.
 void worldTime(const char* time,int day,bool known,const uspmini::WorldTile& at) {
   using namespace uspmini;
-  const char* mark=day>0?"+1":day<0?"-1":"";
+  char mark[8]="";
+  if(day)snprintf(mark,sizeof(mark),"%+d",day);
   const int gap=mark[0]?4:0;
   const int width=smoothWidth(kSmoothMid,time)+gap+smoothWidth(kSmoothSmall,mark);
   const int top=at.y+kWorldTimeTop;

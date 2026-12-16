@@ -11,7 +11,8 @@
 //     17:42          12:42 -1
 //
 // "+1" or "-1" after a time means that the city already has the next day
-// (or still has the previous one) compared with the panel's own date.
+// (or still has the previous one) compared with the panel's own date; zones
+// as far apart as UTC+14 and UTC-12 can show "+2" or "-2".
 //
 // The panel has one clock, set by NTP. The time of each city is worked
 // out from it with the city's POSIX time zone rule (MiniZoneOffset.h):
@@ -46,14 +47,19 @@ inline int worldClockCount(const ZoneClock (&clocks)[kWorldClocks]) {
   return count;
 }
 
+/** Number of the day of `t` counted from a fixed day (for differences). */
+inline long dayNumber(const tm& t) {
+  const long y = t.tm_year + 1900L - 1;   // whole years before this one
+  return y * 365 + y / 4 - y / 100 + y / 400 + t.tm_yday;
+}
+
 /**
- * Which way another city's date differs from ours: +1 (it already has the
- * next day), -1 (it still has the previous day) or 0 (the same day).
+ * How many days another city's date is ahead of ours: 1 (it already has
+ * the next day), -1 (it still has the previous day), 0 (the same day).
+ * Zones as far apart as UTC+14 and UTC-12 can be two days apart: 2 or -2.
  */
 inline int dayShift(const tm& home, const tm& there) {
-  if (there.tm_year != home.tm_year) return there.tm_year > home.tm_year ? 1 : -1;
-  if (there.tm_yday != home.tm_yday) return there.tm_yday > home.tm_yday ? 1 : -1;
-  return 0;
+  return int(dayNumber(there) - dayNumber(home));
 }
 
 // ---- Screen layout (240 x 240) ----------------------------------------------
