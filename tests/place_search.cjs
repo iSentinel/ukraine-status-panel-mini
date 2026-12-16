@@ -179,7 +179,7 @@ async function main() {
     t = await openPage(browser, 'uk-UA');
     await t.page.locator('nav button[data-t=weatherSettings]').click();
     assert.equal(await t.page.locator('#weatherCity').count(), 0);
-    assert.match(await t.page.innerText('#miniPresetNote'), /КИЇВ/);
+    assert.match(await t.page.innerText('#miniPresetNote'), /Київ/);
     await t.page.click('#saveSettings');
     await t.page.waitForFunction(() => !window.settingsSaving);
     assert.equal(t.writes.at(-1).clock.weatherCity, 0);
@@ -227,9 +227,9 @@ async function main() {
     // page language and follows a language switch; a save keeps it.
     t = await openPage(browser, 'uk-UA', {}, null, undefined, {weatherCity: 11});
     await t.page.locator('nav button[data-t=weatherSettings]').click();
-    assert.match(await t.page.innerText('#miniPresetNote'), /ЛЬВІВ/);
+    assert.match(await t.page.innerText('#miniPresetNote'), /Львів/);
     // The language is picked on the System tab.
-    for (const [lang, name] of [['ru', /ЛЬВОВ/], ['en', /LVIV/]]) {
+    for (const [lang, name] of [['ru', /Львов/], ['en', /Lviv/]]) {
       await t.page.locator('nav button[data-t=update]').click();
       await t.page.selectOption('#lang', lang);
       await t.page.locator('nav button[data-t=weatherSettings]').click();
