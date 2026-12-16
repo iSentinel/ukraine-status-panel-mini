@@ -244,9 +244,10 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    when `TESTED.json` is missing, when a record's SHA-256 is not the one
    of the released file, when a record is `FAIL`, or when a board of
    `REQUIRED_BOARDS` in `tools/check_release_dir.py` (the ESP8266 SmallTV
-   Ultra and the SDC2) has no `PASS` record. A board that cannot be tested
-   this time needs the reason, written by hand into `TESTED.json`; it is
-   then shown as not tested, never as passed:
+   Ultra and the SDC2) has no `PASS` record. The Ultra test is always
+   needed. When the SDC2 cannot be tested this time, write the reason by
+   hand into `TESTED.json` (once); the SDC2 is then shown as not tested,
+   never as passed:
 
    ```
    "not_tested": [{"board": "sdc2", "reason": "the test panel is offline"}]

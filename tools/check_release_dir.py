@@ -128,6 +128,10 @@ TEST_RESULTS = ("PASS", "FAIL")
 # HELD_BOARDS): each needs a passed test of one of its builds, or a stated
 # reason in "not_tested" of TESTED.json. "esp8266" is the SmallTV Ultra.
 REQUIRED_BOARDS = ("esp8266", "sdc2")
+# Of these, only the SDC2 may be left out with a reason; the Ultra test
+# is always needed, so a release has at least one passed test (owner
+# decision of 16.12.2026).
+EXCEPTION_BOARDS = ("sdc2",)
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -375,9 +379,9 @@ def check_not_tested_entry(entry, number):
     """
     where = f"{TESTED_FILE} not_tested {number}"
     check_text_fields(entry, ("board", "reason"), where)
-    if entry["board"] not in REQUIRED_BOARDS:
+    if entry["board"] not in EXCEPTION_BOARDS:
         raise ReleaseError(
-            f"{where}: 'board' is not one of {', '.join(REQUIRED_BOARDS)}"
+            f"{where}: only {', '.join(EXCEPTION_BOARDS)} may be left out"
         )
 
 
@@ -400,6 +404,9 @@ def read_tested(path, version):
         check_tested_entry(entry, number, version)
     for number, entry in enumerate(not_tested, 1):
         check_not_tested_entry(entry, number)
+    boards = [entry["board"] for entry in not_tested]
+    if len(boards) != len(set(boards)):
+        raise ReleaseError(f"{path.name} leaves out one board twice")
     return tested, not_tested
 
 

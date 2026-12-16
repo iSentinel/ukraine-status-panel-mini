@@ -135,6 +135,20 @@ class RecordTestedTests(unittest.TestCase):
                                                   "reason": " "}]))
         self.assertTrue(self.refused())
 
+    def test_ultra_cannot_be_left_out(self):
+        # No hardware test at all: both boards waived, no record
+        self.write({"tested": [], "not_tested": [
+            SKIP_SDC2, {"board": "esp8266", "reason": "busy"}]})
+        self.assertTrue(self.refused())
+        self.write({"tested": [], "not_tested": [SKIP_SDC2]})
+        self.assertTrue(self.refused())
+
+    def test_board_left_out_twice_is_refused(self):
+        self.assertEqual(record(self.root, self.folder / ULTRA), 0)
+        other = {"board": "sdc2", "reason": "another reason"}
+        self.write(dict(self.data(), not_tested=[SKIP_SDC2, other]))
+        self.assertTrue(self.refused())
+
     def test_failed_test_is_refused(self):
         self.record_both()
         self.assertEqual(

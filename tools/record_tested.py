@@ -15,8 +15,8 @@ Run this after the test, with the very file that was put on the panel
 Only panel images can be recorded, not a loader or a factory file. A FAIL
 record stops the release of these bytes. Each board of REQUIRED_BOARDS in
 tools/check_release_dir.py (today the ESP8266 SmallTV Ultra and the SDC2)
-needs a PASS record of one of its builds, or a stated reason, written by
-hand into TESTED.json:
+needs a PASS record of one of its builds. Only the SDC2 may instead have
+a stated reason (EXCEPTION_BOARDS), written by hand into TESTED.json:
 
     "not_tested": [{"board": "sdc2", "reason": "the test panel is offline"}]
 
