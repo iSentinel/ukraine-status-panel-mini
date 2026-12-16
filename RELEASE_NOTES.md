@@ -31,6 +31,13 @@
   start) and `miniAlertGoodAgeSec` (seconds since the last one). Before,
   the status showed only how many checks started and how late, not whether
   any of them got a usable answer. See [docs/LOAD_TIMING.md](docs/LOAD_TIMING.md).
+- **Choice of the second search language.** An English or Ukrainian
+  browser in Poland still searched in English, so Polish names were not
+  found. Place (web page) has a new "Second search language": pick, for
+  example, Polski, and every place search on the page (main place, second
+  clock) looks in the page language and in Polish. "Browser language"
+  keeps the old behaviour. A search still makes at most two requests. The
+  choice is kept in this browser only; the panel stores nothing for it.
 
 # Ukraine Status Panel Mini 0.6.0
 
