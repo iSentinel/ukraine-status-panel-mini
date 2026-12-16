@@ -54,7 +54,7 @@ async function save(page) {
  // 1. Settings of an older firmware: no second place, a 9-entry order.
  let writes=[];
  let page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3,miniScreenOrder:[0,1,3,5,6,7,4,8,9]},writes);
- await page.locator('nav [data-t="placeSettings"]').click();
+ await page.locator('nav [data-t="weatherSettings"]').click();
  assert.equal(await page.locator('#weather2Label').inputValue(),'');
  assert(!await page.locator('#scrWeather2').isChecked());
  await save(page);
@@ -70,6 +70,15 @@ async function save(page) {
  assert.deepEqual(writes[1].clock.weather2Location,{id:3093133,label:'Lodz',lat:51.77058,lon:19.47395});
  assert.equal(writes[1].clock.miniScreens&1024,1024);
  assert.equal(writes[1].clock.weatherCity,0);   // the main place is not touched
+ // Combined display uses the same saved bits, and suppresses the separate row.
+ await page.locator('#miniWeatherLayout').selectOption('1');
+ assert(await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
+ assert.equal(await page.evaluate(()=>collect().clock.miniWeatherLayout),1);
+ assert.equal(await page.evaluate(()=>collect().clock.miniScreens&1026),1026);
+ await page.locator('#miniWeatherLayout').selectOption('2');
+ assert.equal(await page.evaluate(()=>collect().clock.miniWeatherLayout),2);
+ await page.locator('#miniWeatherLayout').selectOption('0');
+ assert(!await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
  // 3. Coordinates typed by hand lose the GeoNames ID; wrong ones are refused.
  await page.locator('#weather2Lat').fill('52.23');
  await save(page);
@@ -84,7 +93,7 @@ async function save(page) {
  // result of a newer one, whether it ends with places or with an error.
  writes=[];
  page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3},writes);
- await page.locator('nav [data-t="placeSettings"]').click();
+ await page.locator('nav [data-t="weatherSettings"]').click();
  const options=()=>page.locator('#weather2Matches option').allInnerTexts();
  for(const older of ['slow','slowfail']){
   await page.locator('#weather2Query').fill(older);
@@ -118,7 +127,7 @@ async function save(page) {
  assert.equal(await page.locator('#weather2Label').inputValue(),'Warsaw');
  assert.equal(await page.locator('#weather2Lon').inputValue(),'21.01178');
  assert(await page.locator('#scrWeather2').isChecked());
- await page.locator('nav [data-t="placeSettings"]').click();
+ await page.locator('nav [data-t="weatherSettings"]').click();
  await page.locator('#weather2Card button',{hasText:'Прибрати друге місце'}).click();
  await save(page);
  assert.equal(writes[0].clock.weather2Location,null);

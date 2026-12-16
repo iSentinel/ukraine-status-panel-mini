@@ -101,7 +101,7 @@ async function openPage(browser, locale, broken = {}, init = null, initArg, cloc
 
 // Types `query`, searches and returns the labels of the found places.
 async function search(page, query) {
-  await page.locator('nav button[data-t=placeSettings]').click();
+  await page.locator('nav button[data-t=weatherSettings]').click();
   await page.fill('#miniQuery', query);
   await page.click('button[onclick="miniFind(false)"]');
   // The search is over when the status line no longer says "Searching…".
@@ -138,7 +138,7 @@ async function main() {
     // nothing is saved and the message points to the search.
     t = await openPage(browser, 'pl-PL', {}, null, undefined,
       {weatherLocation: {id: 3093132, label: 'Lodz', lat: 52.2, lon: 17.6}});
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     for (const id of ['#miniPlaceLabel', '#miniLat', '#miniLon']) await t.page.fill(id, '');
     await t.page.click('#saveSettings');
     assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
@@ -149,7 +149,7 @@ async function main() {
     // on the page any more): the page names it, an unrelated save keeps
     // it, and a found place replaces it.
     t = await openPage(browser, 'uk-UA');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     assert.equal(await t.page.locator('#weatherCity').count(), 0);
     assert.match(await t.page.innerText('#miniPresetNote'), /КИЇВ/);
     await t.page.click('#saveSettings');
@@ -184,7 +184,7 @@ async function main() {
     // name, or a name and latitude) is refused: nothing is sent and the
     // old city is not saved in its place.
     t = await openPage(browser, 'uk-UA');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     for (const [label, lat] of [['Dacha', ''], ['Dacha', '50.1']]) {
       await t.page.fill('#miniPlaceLabel', label);
       await t.page.fill('#miniLat', lat);
@@ -198,13 +198,13 @@ async function main() {
     // 9. Another old list city (Lviv, number 11): the note names it in the
     // page language and follows a language switch; a save keeps it.
     t = await openPage(browser, 'uk-UA', {}, null, undefined, {weatherCity: 11});
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     assert.match(await t.page.innerText('#miniPresetNote'), /ЛЬВІВ/);
     // The language is picked on the System tab.
     for (const [lang, name] of [['ru', /ЛЬВОВ/], ['en', /LVIV/]]) {
       await t.page.locator('nav button[data-t=update]').click();
       await t.page.selectOption('#lang', lang);
-      await t.page.locator('nav button[data-t=placeSettings]').click();
+      await t.page.locator('nav button[data-t=weatherSettings]').click();
       assert.match(await t.page.innerText('#miniPresetNote'), name);
     }
     await t.page.click('#saveSettings');
@@ -252,7 +252,7 @@ async function main() {
     await t.page.reload();
     await t.page.waitForFunction(() => window.configReady);
     assert.equal(await t.page.inputValue('#searchLang'), 'pl');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     // "Browser language" brings back the old behaviour.
     await t.page.selectOption('#searchLang', '');
     t.langs.length = 0;
@@ -281,7 +281,7 @@ async function main() {
     t = await openPage(browser, 'en-US', {}, () => {
       Object.defineProperty(window, 'localStorage', {get() {throw Error('blocked');}});
     });
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     await t.page.selectOption('#searchLang', 'pl');
     assert((await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
     assert.deepEqual(t.langs, ['uk', 'pl']);

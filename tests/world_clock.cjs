@@ -1,5 +1,5 @@
 // Offline Chromium test of the world clock settings on the web page
-// (Screens -> World clock) and of the second clock, which shares its code.
+// (Clock -> World clock) and of the second clock, which shares its code.
 // Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/world_clock.cjs
 // The place search is answered by this test, so no network is needed.
@@ -37,7 +37,7 @@ async function openPage(browser,clock,writes,asked) {
  page.setDefaultTimeout(4000);
  await page.goto('http://mock.test/');
  await page.waitForFunction(()=>window.configReady);
- await page.locator('nav [data-t="screenSettings"]').click();
+ await page.locator('nav [data-t="clockSettings"]').click();
  return page;
 }
 // Press the main Save button and wait until the save is over.
@@ -79,10 +79,12 @@ async function findLodz(page,p) {
   {tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'LODZ'}]);
  assert.equal(writes[1].clock.miniScreens&2048,2048);
  // 3. "Show now" asks the panel for the world clock screen.
+ await page.locator('nav [data-t="screenSettings"]').click();
  await page.locator('#screenOrder li[data-page="11"] .peek').click();
  await page.waitForFunction(()=>document.getElementById('toast').textContent!=='');
  assert.deepEqual(asked,['page=world']);
  // 4. The second clock still works with the same search.
+ await page.locator('nav [data-t="clockSettings"]').click();
  await findLodz(page,'clock2');
  assert.equal(await page.locator('#clock2Label').inputValue(),'LODZ');
  await save(page);

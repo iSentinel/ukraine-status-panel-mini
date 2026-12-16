@@ -773,6 +773,8 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
   if(!clock["weatherLocation"].isUnbound()&&
      !ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
+  if(!validNumber(clock["miniWeatherLayout"],[](int mode){return mode>=0&&mode<=2;}))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather layout"})"));
   if(!clock["weather2Location"].isUnbound()&&
      !ClockSettings::validWeather2Location(clock["weather2Location"]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second weather location"})"));

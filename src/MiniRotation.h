@@ -26,6 +26,14 @@ constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVolt
                              kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
                              kWeather2PageMask|kWorldPageMask;
 // Screens switched on in a new panel (as before the currency screen).
+// Combined weather only applies when both locations are enabled and valid.
+constexpr bool combinedWeather(uint16_t mask,uint8_t layout) {
+  return layout!=0 && layout<=2 &&
+      (mask&(kWeatherPageMask|kWeather2PageMask))==(kWeatherPageMask|kWeather2PageMask);
+}
+constexpr uint16_t weatherRotationMask(uint16_t mask,uint8_t layout) {
+  return combinedWeather(mask,layout)?uint16_t(mask&~kWeather2PageMask):mask;
+}
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating

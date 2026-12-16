@@ -1,0 +1,38 @@
+# Weather, clock and rates settings
+
+The Weather tab owns both locations, their enable switches, display layout,
+forecast length and weather detail choices. City search and manual coordinates
+work for both locations. Existing built-in city numbers and custom locations
+are preserved. Clock owns the time zone, clock format, second clock, world
+clocks and clock colours. Rates owns currency, crypto and fuel settings; its
+two scoped save buttons update only their corresponding group. Screens keeps
+the rotation order, preview actions, timing and global background.
+
+## Weather layout
+
+The optional clock.miniWeatherLayout setting defaults to 0:
+- 0: separate weather screens, unchanged behaviour.
+- 1: two compact current-weather blocks on one screen.
+- 2: primary city with compact details, sunrise/sunset, optional air quality
+  and high/low forecast; secondary city with name, icon and temperature.
+
+Combined layouts apply only when both configured weather screens are enabled.
+The saved screen bits and order are kept; the separate second-weather rotation
+entry is suppressed at runtime. With one city disabled/unconfigured, the
+remaining enabled city uses its normal screen. No additional forecast jobs,
+buffers, provider or polling cadence are introduced. Alert footer and frame
+remain shared. Each city independently shows unavailable/stale data.
+
+## Validation and release gates
+
+- Compile all variants and retain at least 8192 bytes free in the app slot.
+- Test old settings, invalid layout, manual coordinates, enable/disable and
+  all three layout selections, save/import/reboot; verify the rotation IDs
+  and unaffected non-weather pages.
+- Check the three layouts on 240x240 Ultra and SDC2, including long city
+  names, negative temperatures, unavailable/stale values, active alert footer
+  and frame, forecast lengths and all languages.
+- Measure continuation stack and heap on ESP8266 (issue #57), network freshness,
+  and second-location request interval (PR #55). No device PASS claimed yet.
+- Existing dev1 files/manifests remain immutable. A subsequent test version
+  must be built from the actual integrated source with a distinct suffix.

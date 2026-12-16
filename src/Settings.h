@@ -56,6 +56,7 @@ struct ClockSettings {
   uint32_t weather2Id;
   char weather2Name[65];
   static bool validWeather2Location(JsonVariantConst location);
+  uint8_t miniWeatherLayout; // 0 separate, 1 compact pair, 2 main + summary
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
   uspmini::ScreenOrder miniScreenOrder;  // eleven packed slot IDs, including disabled screens
