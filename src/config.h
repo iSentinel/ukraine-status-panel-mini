@@ -15,8 +15,8 @@
 #define FW_VERSION_SUFFIX ""
 #endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
-// but without the schedule: no schedule requests, no Power screen, and the
-// web page hides the Power settings.
+// but without the schedule or SvitloBot: no schedule/report/ping requests,
+// no Power or SvitloBot screen, and the web page hides both settings.
 #ifndef USP_MINI_POWER
 #define USP_MINI_POWER 1
 #endif

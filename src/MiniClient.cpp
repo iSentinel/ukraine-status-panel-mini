@@ -88,6 +88,7 @@ constexpr size_t kShellyBodyMax=2048;
 // and body each wait up to kShellyTimeoutMs), with some spare time.
 constexpr uint32_t kShellyWorstMs=5000;
 #endif  // USP_MINI_SHELLY
+#if USP_MINI_POWER
 // SvitloBot (plain HTTP, MiniSvitlobot.h). The answer is not read: only its
 // HTTP code counts (200: the service took the request).
 constexpr uint16_t kSvitlobotTimeoutMs=2000;
@@ -113,6 +114,7 @@ constexpr char kSvitlobotModel[]="NM-TV-154";
 #else
 constexpr char kSvitlobotModel[]="SmallTV-Ultra";
 #endif
+#endif  // USP_MINI_POWER
 /**
  * Saved TLS session of one server, used to skip the full handshake next time.
  *
@@ -678,6 +680,7 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
 }
 #endif  // USP_MINI_SHELLY
 
+#if USP_MINI_POWER
 /**
  * Send one SvitloBot request over plain HTTP (no encryption: it costs no TLS
  * memory, the same way the ESPHome SvitloBot firmware works on the ESP8266).
@@ -709,6 +712,7 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
   return false;
 }
 
+#endif  // USP_MINI_POWER
 /** Give a request the short time limits of a power schedule request. */
 void useShortDeadline(FetchRequest& rq) {
   rq.handshakeMs=kPowerHandshakeMs;
@@ -922,7 +926,9 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
 #if USP_MINI_POWER
   if(!compareHost_)meterHistory_.clear();
 #endif
+#if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
+#endif
   shellyFails_=0;shellyDelay_=0;shellyAt_=millis();
   shellyError_=host[0]?"not checked":"disabled";
   ++shellyRevision_;
@@ -962,6 +968,7 @@ void MiniClient::serviceShelly() {
   // not show "no answer" on the screen.
   if(ok||shellyFails_==1)shellyDelay_=kShellyPollMs;
   else shellyDelay_=shellyFails_>=3?kShellyIdleMs:kShellyRetryMs;
+#if USP_MINI_POWER
   if(svitloMode_!=SvitlobotMode::Shelly)return;
   // SvitloBot watches the mains through the Shelly: a reading of the chosen
   // phase below kMainsMinVolts counts as "no mains", like no answer.
@@ -969,6 +976,7 @@ void MiniClient::serviceShelly() {
   // Keep asking at the normal pace until "no power" is decided (it must not
   // wait 5 minutes), then once a minute until the power is back.
   shellyDelay_=mains_.state(shellyAt_,svitloOffMs_)==Mains::Off?kShellyRetryMs:kShellyPollMs;
+#endif
 }
 #endif  // USP_MINI_SHELLY
 const PowerSnapshot* MiniClient::power() const {
@@ -1432,6 +1440,7 @@ bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {
   return elapsed<alertDelay_ && alertDelay_-elapsed>=worstMs;
 }
 
+#if USP_MINI_POWER
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;
   if(!USP_MINI_SHELLY&&m==SvitlobotMode::Shelly)m=SvitlobotMode::Off;
@@ -1508,6 +1517,7 @@ void MiniClient::serviceHostWatch(uint32_t now) {
   if(hostStartError_)++statusRevision_;
 }
 
+#endif  // USP_MINI_POWER
 /**
  * The plain HTTP requests: a Shelly reading, then a SvitloBot request.
  * At most one of them runs per call.
@@ -1528,6 +1538,7 @@ bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
     return true;
   }
 #endif  // USP_MINI_SHELLY
+#if USP_MINI_POWER
   // SvitloBot: a ping a minute or one "no power", only when it surely ends
   // before the next alert check.
   const SvitlobotSend svitlo=svitlo_.due(svitlobotMains(),now);
@@ -1535,9 +1546,11 @@ bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
     serviceSvitlobot(svitlo);
     return true;
   }
+#endif
   return false;
 }
 
+#if USP_MINI_POWER
 // One SvitloBot request: a ping or "no power".
 void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   char url[160];
@@ -1552,6 +1565,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   networkTried_=true;
 }
 
+#endif  // USP_MINI_POWER
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
   targets_=0;
@@ -1829,8 +1843,10 @@ void MiniClient::service() {
   expireRates(now);
   expireCrypto(now);
   expireAir(now);
+#if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
+#endif
   if (!netConnected()) return;
   if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   // Without the right time only the requests in plain HTTP run (Shelly and

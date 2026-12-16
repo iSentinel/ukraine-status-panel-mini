@@ -174,6 +174,7 @@ class MiniClient {
    *  nullptr: none within kNearestMaxKm, no place set, or no recent list. */
   const NearestTarget* nearestTarget() const;
 #endif
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
   /**
    * Report the power to SvitloBot (MiniSvitlobot.h).
    * @param mode   SvitlobotMode number; Shelly mode needs a build with Shelly
@@ -187,6 +188,7 @@ class MiniClient {
   Mains svitlobotMains() const;
   /** Since when the mains is in that state (minutes, and whether exact). */
   const MainsSince& mainsSince() const { return mainsSince_; }
+#endif  // USP_MINI_POWER
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   const PowerHistory& meterHistory() const { return meterHistory_; }
   void compareHost(bool selected) {
@@ -194,6 +196,7 @@ class MiniClient {
   }
 #endif
   uint32_t statusRevision() const { return statusRevision_; }
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
   SvitlobotMode svitlobotMode() const { return svitloMode_; }
   bool hostStartError() const { return hostStartError_; }
   bool hostChecked() const { return hostChecked_; }
@@ -203,6 +206,7 @@ class MiniClient {
   SvitlobotSend svitlobotLast() const { return svitlo_.last(); }
   int svitlobotStatus() const { return svitloStatus_; }
   const char* svitlobotError() const { return svitloError_; }
+#endif  // USP_MINI_POWER
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }
   /** Look for test versions too (the setting "Get test versions"): the
@@ -258,8 +262,10 @@ class MiniClient {
   void serviceShelly();
 #endif
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
   void serviceSvitlobot(SvitlobotSend what);
   void serviceHostWatch(uint32_t now);
+#endif  // USP_MINI_POWER
   bool serviceLan(uint32_t now,bool alertGate);
   void servicePower(uint32_t now);
   const char* powerBlockReason();
@@ -394,8 +400,9 @@ class MiniClient {
   PowerHistory meterHistory_;
   bool compareHost_=false;
 #endif
-  bool hostReply_=false, hostChecked_=false, hostStartError_=false;
   uint32_t statusRevision_=0;
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  bool hostReply_=false, hostChecked_=false, hostStartError_=false;
   MainsWatch mains_;                      // mains seen by the Shelly or the ping (SvitloBot)
   MainsSince mainsSince_;                 // since when the mains is on or off
   char svitloHost_[16] = "";              // device to ping (Host mode)
@@ -411,6 +418,7 @@ class MiniClient {
   SvitlobotSender svitlo_;
   int svitloStatus_ = 0;                  // HTTP code of the last request
   const char* svitloError_ = "disabled";
+#endif  // USP_MINI_POWER
 };
 extern MiniClient miniClient;
 const char* alertName(Alert state);

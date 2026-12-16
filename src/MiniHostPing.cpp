@@ -1,3 +1,5 @@
+#include "config.h"
+#if USP_MINI_POWER
 // Ping of one home device in the background (see MiniHostPing.h).
 #include "MiniHostPing.h"
 #include <Arduino.h>
@@ -120,3 +122,5 @@ PingResult hostPingTake() {
 }
 }  // namespace uspmini
 #endif
+
+#endif  // USP_MINI_POWER
