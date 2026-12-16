@@ -1290,6 +1290,7 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
 #endif
 
 // ---------------------------------------------------------------------------
+#if USP_MINI_POWER
 // SvitloBot page: is the power on, and for how long. Layout:
 //   y 30..103   card 1: "СВІТЛО Є" / "СВІТЛА НЕМАЄ" in large letters and
 //               below it the length ("3 ГОД 12 ХВ") or why nothing is known
@@ -1395,6 +1396,7 @@ void drawSvitlobot(Language lang,uint16_t bg){
   svitlobotReport(lang);
 }
 
+#endif  // USP_MINI_POWER
 // The note "this is a plan, not a measurement" in the bottom line.
 void powerPlanNote(Language lang,uint16_t bg){
   powerLabel(lang,MINI_LABEL_LITERAL("ПЛАН, НЕ ФАКТ"),MINI_LABEL_LITERAL("ПЛАН, НЕ ФАКТ"),
@@ -2100,17 +2102,21 @@ void MiniMode::service(const Settings& settings) {
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.
+#if USP_MINI_POWER
   const bool svitloShelly=settings.clock.miniSvitlobotMode==uint8_t(uspmini::SvitlobotMode::Shelly)&&
       uspmini::validSvitlobotKey(settings.clock.miniSvitlobotKey);
-#if USP_MINI_POWER
   miniClient.compareHost(settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::CompareHost));
+#else
+  const bool svitloShelly=false;
 #endif
   const bool compare=(screens&uspmini::kPowerPageMask)&&
       settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::Compare);
   miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
+#if USP_MINI_POWER
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
                           settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
+#endif
   render(settings,lang);
   miniClient.service();
   render(settings,lang);
@@ -2378,7 +2384,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
+#if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
+#endif
   else drawWeather(v.lang,c,v.weather,v.bg);
   drawAlertParts(v);
   // Last: the page titles start at y=2, inside the edge band.
@@ -2563,6 +2571,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(repaint)drawFull(v);
   if(v.page==Page::Time)drawTimeParts(v,repaint);
   else if(v.page==Page::Power)drawPowerParts(v,repaint);
+#if USP_MINI_POWER
   else if(v.page==Page::Svitlobot){
     // Also when the mains state or its length in minutes changed.
     const uint32_t mains=svitlobotKey();
@@ -2572,6 +2581,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
       drawSvitlobot(v.lang,v.bg);
     lastMainsKey_=mains;
   }
+#endif
   // The weather page has no clock (owner's choice): its top row shows
   // sunrise and sunset instead.
   else if(v.page!=Page::Weather&&(repaint||v.second!=lastSecond_))

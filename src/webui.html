@@ -119,7 +119,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
  <button data-t="powerSettings" id="navPower">Power</button>
- <button data-t="svitlobotSettings">SvitloBot</button>
+ <button data-t="svitlobotSettings" id="navSvitlobot" hidden>SvitloBot</button>
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -202,7 +202,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <li data-page="6"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
      <li data-page="7" id="orderAlert" hidden><button type="button" class="orderLink" onclick="$('navAlerts').click()">Active alert / Активна тривога / Активная тревога</button></li>
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
-     <li data-page="8"><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
+     <li data-page="8" id="scrSvitlobotBox" hidden><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
      <li data-page="9" id="scrFuelBox"><label><input id="scrFuel" type="checkbox">Fuel prices / Ціни на пальне / Цены на топливо</label></li>
     </ol>
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
@@ -420,7 +420,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="muted" id="miniShellyStatus"></div>
   </div>
  </section>
- <section id="svitlobotSettings" class="tab">
+ <section id="svitlobotSettings" class="tab" hidden>
   <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
    <small class="hint">Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".</small>
    <label for="miniSvitlobotMode">Power report / Звіт про світло / Отчёт о свете</label>
@@ -1066,6 +1066,7 @@ function loadConfig(){
  configRead=j('/api/config',{cache:'no-store',signal:ac.signal}).then(function(c){
  if(!c||c.mode!=='mini'||!c.clock||typeof c.brightness!=='number')throw Error('Invalid Mini configuration');
  C=c;
+ svitlobotFeature(c.clock.miniSvitlobot!==undefined);
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
@@ -1170,7 +1171,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1196,6 +1197,12 @@ function powerLocation(){
 // status for it: then its settings and its screen choice are hidden (but kept).
 function featureShown(ids,built){
  ids.forEach(function(id){var e=$(id);if(e)e.hidden=!built})}
+function hasSvitlobot(){return !!(C&&C.clock&&C.clock.miniSvitlobot!==undefined)}
+function svitlobotFeature(built){
+ featureShown(['navSvitlobot','scrSvitlobotBox','svitlobotSettings'],built);
+ if(!built&&$('svitlobotSettings').classList.contains('active'))openTab('status');
+ refreshOrder();
+}
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
@@ -1405,7 +1412,7 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
  if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
-try{powerLocation();shellySettings();svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
+try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
  try{miniLocation()}catch(e){toast(e.message,true);return}
  }var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass'),changes;
