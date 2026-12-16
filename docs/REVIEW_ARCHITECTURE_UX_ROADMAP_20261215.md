@@ -112,6 +112,10 @@ F01–F04 are highest product value for a panel on UPS. MiniClient.cpp:937–966
 
 See [Personal dashboard and currency selection](PERSONAL_DASHBOARD_PROPOSAL.md) for CUR-01/02 and SCN-01–05. CUR-01 is a targeted bugfix candidate for 0.6.1: source-aware currency selection and no unsupported PLN placeholder with PrivatBank card rates. SCN-01–05 is an opt-in 0.6.2 preset: home clock/temperature/date, detailed home weather, Kyiv clock/weather/alert frame, four configurable world clocks, selected currencies. Home weather and Kyiv alert scope are independent; share a weather cache when locations match, otherwise admit a bounded second current-only weather fetch only after resource proof. Existing screen rotation and other pages remain available. No additional NTP clients. Explicitly preserve alert priority and user choice of monitored region.
 
+### Extended modular development backlog
+
+See [modular product evolution](MODULAR_PRODUCT_EVOLUTION.md) for OPT-01–07 and F11–F24, capability tiers, event-aware rotation, Studio, simulator, shared history, UPS/HA/server/CI dashboards, BLE/media and energy saving. The extension reuses F01–F10 and the existing MQTT, personal dashboard and Hardware Lab specifications; it does not waive any reliability or hardware gate. Proposed 0.6.3 and 1.0.0 milestones supplement the existing 0.6.1/0.6.2/0.7.x plan, subject to qualification.
+
 ## 4. Display design proposal (240 × 240)
 
 The existing screens already have partial redraw and configurable rotation. The redesign is a consistent visual system, not an extra full-screen graphics stack. Use existing fonts and primitives; no framebuffer on ESP8266. Proposed coordinate budget: top context y=0–27, primary information y=28–198, persistent alert/source footer y=199–239 (exact values to be validated against real fonts and existing alert behavior). Keep actual alert/unknown/test states highest priority. Never encode a state with color alone.
