@@ -2,7 +2,7 @@
 
 > **Status: idea, not planned.** Kept for reference after the owner review of the 2026-12-15 audit. Nothing here is a commitment or confirmed support. Work starts only as a separate, agreed task. See the [proposals index](README.md).
 
-Companion to [architecture and UX audit](../REVIEW_ARCHITECTURE_UX_ROADMAP_20261215.md), F09. Proposed milestone: 0.6.2 (minimal integration), 0.7.x (optional extended widgets). This document specifies a proposed design, not an implemented or tested firmware feature.
+Companion to [architecture and UX audit](../REVIEW_ARCHITECTURE_UX_ROADMAP_20261215.md), F09. The version labels in this document (0.6.2, 0.7.x) are historical, from the original review, and are not binding; the agreed order is in [ROADMAP.md](../../ROADMAP.md). This document specifies a proposed design, not an implemented or tested firmware feature.
 
 ## 1. Goals and non-goals
 
@@ -258,7 +258,7 @@ HA publisher credential can write allowed screen topics and read panel state/dis
 
 ## 9. Implementation stages / acceptance gates
 
-| ID | Milestone | Deliverable |
+| ID | Milestone (historical label, not binding) | Deliverable |
 |---|---|---|
 | MQTT-01 | 0.6.2 feasibility | Prototype bounded client, offline/default-off behavior, broker failure/reconnect, resource baseline per board |
 | MQTT-02 | 0.6.2 | Validated settings, UI section, feature flag, connection diagnostics |

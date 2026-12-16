@@ -2,6 +2,8 @@
 
 Date: 2026-12-15. Reviewer: isentinel-reviewer.
 
+> The order of work agreed with the owner is in [ROADMAP.md](../ROADMAP.md), section "Audit of 15.12.2026: agreed order". Section 6 below is the original proposal from the review. The companion documents are kept as ideas in [proposals](proposals/README.md).
+
 ## Scope and evidence
 
 Baseline: [main e54284cf](https://github.com/iSentinel/ukraine-status-panel-mini/tree/e54284cf7f7d0ad1ce3da50150fa3af0c118f30e0fddab7aa641580a159ba378), following merge of #29; stable manifest 0.6.0. Open changes inspected: [#31](https://github.com/iSentinel/ukraine-status-panel-mini/pull/31) f6daff53, [#32](https://github.com/iSentinel/ukraine-status-panel-mini/pull/32) 38e4dba2, [#33](https://github.com/iSentinel/ukraine-status-panel-mini/pull/33) 1f2859b4. These are distinct from main until merged.

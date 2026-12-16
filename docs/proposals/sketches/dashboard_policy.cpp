@@ -18,6 +18,8 @@ constexpr uint8_t supported(Source source, bool esp8266) {
 constexpr uint8_t effective(Source source, bool esp8266, uint8_t selected) {
     return selected & supported(source, esp8266);
 }
+// Historical: strict rule from the original review. PR #38 keeps the stored
+// choice and only hides unsupported currencies, so this rule is superseded.
 constexpr bool validSelection(Source source, bool esp8266, uint8_t selected) {
     return selected != 0 && selected == effective(source, esp8266, selected);
 }

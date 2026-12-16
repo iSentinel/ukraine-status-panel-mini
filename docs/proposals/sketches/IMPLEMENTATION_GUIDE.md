@@ -10,13 +10,15 @@ These are reference examples for the specifications in [personal dashboard](../P
 
 ```sh
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic \
-    docs/examples/dashboard_policy.cpp -o /tmp/usp-dashboard-policy
+    docs/proposals/sketches/dashboard_policy.cpp -o /tmp/usp-dashboard-policy
 /tmp/usp-dashboard-policy
 ```
 
 Local reference compilation with GCC 14.2.0 and assertion execution: PASS. Firmware integration, PlatformIO, hardware and HA broker tests: NOT RUN. The Lease example deliberately rejects future timestamps (zero clock skew tolerance) and requires the caller to validate the entire packet, own the trusted-time lifecycle and call expire regularly. Clear the cache on topic/source change; invalidate on clock trust loss/adjustment. Keep high-water timestamps within the same source identity; an authorized source reset may need explicit reinitialization. It is not an MQTT transport/parser.
 
 ## 2. CUR-01 — smallest currency fix first
+
+> **Historical.** CUR-01 is implemented in PR #38 with a different rule: the stored currency choice is kept as the user set it, even when the current source does not give a currency; such a currency is only greyed out and hidden on screen. The strict rule below (`selected == effective`, the selection must contain only supported currencies) is superseded. Follow #38, not this section.
 
 In MiniCurrency.h add a compile-time capability function next to existing CurrencySource and mask constants. The standalone example uses its own Source enum; production uses the existing enum.
 

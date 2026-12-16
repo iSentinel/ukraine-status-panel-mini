@@ -2,7 +2,7 @@
 
 > **Status: idea, not planned.** Kept for reference after the owner review of the 2026-12-15 audit. Nothing here is a commitment or confirmed support. Work starts only as a separate, agreed task. See the [proposals index](README.md).
 
-Status: **PLANNED — ordered, awaiting delivery and exact hardware identification.** Owner reports the device is in transit; seller may deliver another revision. This is not a supported or hardware-qualified target yet. Existing SmallTV Pro 8 MiB support remains unchanged.
+Device status: **ordered by the owner, awaiting delivery and exact hardware identification.** This is a fact about the purchase, not a commitment to support the board. Owner reports the device is in transit; seller may deliver another revision. This is not a supported or hardware-qualified target yet. Existing SmallTV Pro 8 MiB support remains unchanged.
 
 ## HW-PRO-N16-01 — evidence and identification
 
@@ -11,6 +11,8 @@ Owner-supplied seller/customer photographs show SmallTV Pro, GeekMagic branding,
 Reference current code: src/board_pro.h, platformio.ini env:usp_mini_pro, partitions/usp_pro_8mb_ota.csv, INSTALL_ESP32_EN.md. Known Pro pins are hypotheses for N16: SCLK 18, MOSI 23, DC 2, RESET 4, BL 25 inverted, touch 32; verify before driving unknown pins.
 
 ## HW-PRO-N16-02 — intake and recovery
+
+Intake starts as soon as the board arrives. The steps below, including the read-only chip check and the two stock backups, are qualification steps done during intake; they are not conditions for starting it. Only experimental flashing waits for two matching backups and a checked recovery route.
 
 - Photograph actual front, rear, PCB sides, module marking, display flex, connector and factory version. Record purchase listing and board revision privately. If delivered device differs, classify it separately; do not mark N16 qualified.
 - Inspect stock UI, screen, short/long touch, brightness, Wi-Fi reconnect, update route and power behavior. Keep independent official alert channels.
@@ -40,6 +42,8 @@ A larger flash capacity would allow more program/filesystem space but not automa
 Milestone: hardware intake when delivered; initial port after evidence; optional advanced features after baseline qualification. No fixed version or date promised. Documentation only — no firmware code, release manifest, build or OTA changes.
 
 ## HW-PRO-N16-05 — supplied photo evidence inventory
+
+The images themselves are **not** in the repository. The table below only describes them and records their expected size and SHA-256, so that they can be checked when they are added. Until then, the descriptions are second-hand notes, not attached evidence.
 
 The following images were supplied by the owner from purchase listings/customer reviews. They are reference photos, not photos of a received or tested lab unit. Do not interpret them as evidence of a measured 16 MiB flash chip. Preserve the original WebP bytes and attribution to the source material; the source images are not project-authored.
 

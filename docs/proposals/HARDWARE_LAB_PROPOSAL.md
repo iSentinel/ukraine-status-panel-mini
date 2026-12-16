@@ -2,7 +2,7 @@
 
 > **Status: idea, not planned.** Kept for reference after the owner review of the 2026-12-15 audit. Nothing here is a commitment or confirmed support. Work starts only as a separate, agreed task. See the [proposals index](README.md).
 
-Status: PLANNED, requested by owner. Separate development stream; no firmware or browser implementation shipped by this document. Initial target is incoming SmallTV Pro GM32-N16 / V05-23; see [hardware qualification](HARDWARE_PRO_N16_QUALIFICATION.md). Reuse across existing ESP8266, ESP32-C2 and classic ESP32 models; TC14 and other unknown boards stay identification-only until their pins/layout are verified.
+Original status at review time, replaced by the banner above: requested by the owner as a separate development stream; no firmware or browser implementation shipped by this document. Initial target is incoming SmallTV Pro GM32-N16 / V05-23; see [hardware qualification](HARDWARE_PRO_N16_QUALIFICATION.md). Reuse across existing ESP8266, ESP32-C2 and classic ESP32 models; TC14 and other unknown boards stay identification-only until their pins/layout are verified.
 
 ## Current baseline
 
