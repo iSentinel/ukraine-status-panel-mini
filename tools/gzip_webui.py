@@ -68,7 +68,8 @@ SCRIPT = re.compile(rb"(<script>)(.*?)(</script>)", re.DOTALL)
 COMMENT_LINE = re.compile(rb"^[ \t]*//[^\n]*\n", re.MULTILINE)
 
 # Script text that could make a line starting with "//" part of a string
-# instead of a comment: a template string (`...`, which may span lines) or
+# instead of a comment (a "*/" on such a line is checked as well, see
+# script_without_comments()): a template string (`...`, which may span lines) or
 # a line that ends with "\" (a string continued on the next line). The
 # pages do not use either; if one appears, the build stops with a message
 # instead of silently changing the text.
@@ -121,6 +122,14 @@ def script_without_comments(src: str, script: bytes) -> bytes:
     """
     for number, line in enumerate(script.split(b"\n"), 1):
         if COMMENT_LINE.match(line + b"\n"):
+            # Inside a /* ... */ block such a line may hold the block's
+            # end ("// x */ code();"): removing it would turn the code
+            # after it into a comment. Such a line stops the build.
+            if b"*/" in line:
+                raise ValueError(
+                    f"{src}: script line {number} looks like a comment but "
+                    f"holds the end of a /* ... */ block"
+                )
             continue  # a comment line is removed anyway
         if TEMPLATE.search(line) or CONTINUED.search(line):
             raise ValueError(
