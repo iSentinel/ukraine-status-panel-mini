@@ -1,6 +1,8 @@
 #pragma once
 #include "MiniNetworkIdentity.h"
 #include "MiniApPolicy.h"
+#include <memory>
+#include <new>
 #include <utility>
 namespace uspmini {
 // All String fields in the selected Mini Settings ABI, including unused
@@ -37,14 +39,18 @@ template<class S> bool assignApCredential(S& s,const char* p,size_t n){
 }
 // A failed rollback copy must not mutate live settings. Move restoration
 // transfers existing buffers rather than attempting a second allocation.
+// The copy is kept in the heap, not on the stack: the settings take more
+// than a kilobyte, and the save that runs while the copy is kept (JSON text,
+// file writes) needs most of the 4 KB stack of the ESP8266 sketch. With no
+// memory for the copy nothing is changed and the result is false.
 template<class S,class Apply,class Save,class Observe>
 bool checkedSettingsTransaction(S& s,Apply apply,Save save,Observe observe){
-  S previous=s;
-  if(!sameSettingsStrings(s,previous))return false;
+  std::unique_ptr<S> previous(new (std::nothrow) S(s));
+  if(!previous||!sameSettingsStrings(s,*previous))return false;
   if(apply(s)&&settingsUsable(s)&&save(s)){
-    observe(previous,s);return true;
+    observe(*previous,s);return true;
   }
-  s=std::move(previous);
+  s=std::move(*previous);
   return false;
 }
 }
