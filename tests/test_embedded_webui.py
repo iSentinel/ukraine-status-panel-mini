@@ -36,6 +36,37 @@ class EmbeddedWebUiTests(unittest.TestCase):
             finally:
                 generator.ROOT = original
 
+    def test_comment_lines_left_out(self):
+        """Comment-only script lines are not stored; code lines stay whole."""
+        original = generator.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                generator.ROOT = Path(tmp)
+                page = generator.ROOT / "src/page.html"
+                page.parent.mkdir()
+                page.write_bytes(
+                    b"<script>\n"
+                    b"  // Explains the next line.\n"
+                    b"var url='https://example.org/'; // kept: after code\n"
+                    b"//another comment\n"
+                    b"</script>\n"
+                )
+                self.assertEqual(
+                    generator.source("page.html"),
+                    b"<script>\n"
+                    b"var url='https://example.org/'; // kept: after code\n"
+                    b"</script>\n",
+                )
+            finally:
+                generator.ROOT = original
+
+    def test_no_template_strings(self):
+        """A line inside a `...` string could start with "//" and be lost."""
+        for name in ("webui.html", "loader/loader.html"):
+            for line in (ROOT / "src" / name).read_text(encoding="utf-8").splitlines():
+                code = line.split("//", 1)[0] if line.lstrip().startswith("//") else line
+                self.assertNotIn("`", code, f"{name}: {line.strip()[:60]}")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
