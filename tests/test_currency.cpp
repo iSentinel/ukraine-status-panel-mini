@@ -6,7 +6,8 @@
 // The answers below are shortened copies of real answers of the three
 // sources (12.12.2026). Checks that each source gives the right rates,
 // that monobank's PLN is a cross rate, that broken or doubled items throw
-// the whole answer away, and the text and age helpers.
+// the whole answer away, the text and age helpers, and which chosen
+// currencies each source can show.
 #include <cstdio>
 #include "MiniCurrency.h"
 
@@ -120,8 +121,57 @@ static int helpers() {
   return failed;
 }
 
+// Which chosen currencies each source can show (review CUR-01).
+static int shownRows() {
+  int failed = 0;
+  failed += check("PrivatBank gives USD and EUR, no PLN",
+                  currencySupported(CurrencySource::Privat, false) == 3 &&
+                      currencySupported(CurrencySource::Privat, true) == 3);
+  failed += check("NBU gives all three on every chip",
+                  currencySupported(CurrencySource::Nbu, false) == kCurrencyAll &&
+                      currencySupported(CurrencySource::Nbu, true) == kCurrencyAll);
+  failed += check("monobank: all on ESP32, none on ESP8266",
+                  currencySupported(CurrencySource::Mono, false) == kCurrencyAll &&
+                      currencySupported(CurrencySource::Mono, true) == 0);
+  failed += check("PrivatBank with USD+EUR+PLN shows USD+EUR",
+                  currencyShown(CurrencySource::Privat, 7, false) == 3);
+  failed += check("PrivatBank with only PLN shows nothing",
+                  currencyShown(CurrencySource::Privat, 4, false) == 0);
+  failed += check("PrivatBank with EUR+PLN shows EUR only",
+                  currencyShown(CurrencySource::Privat, 6, true) == 2);
+  failed += check("NBU with only PLN shows PLN",
+                  currencyShown(CurrencySource::Nbu, 4, true) == 4);
+  failed += check("monobank on ESP8266 shows nothing",
+                  currencyShown(CurrencySource::Mono, 7, true) == 0);
+  failed += check("a chosen currency is never added",
+                  currencyShown(CurrencySource::Nbu, 1, false) == 1 &&
+                      currencyShown(CurrencySource::Mono, 2, false) == 2);
+  return failed;
+}
+
+// Which currency choices the panel takes from the web page (review CUR-01).
+static int saving() {
+  int failed = 0;
+  const auto privat = CurrencySource::Privat;
+  failed += check("save: only PLN with PrivatBank refused",
+                  !currencySaveAllowed(false, true, privat, 4, false));
+  failed += check("restore: old backup with only PLN and PrivatBank taken",
+                  currencySaveAllowed(true, true, privat, 4, false));
+  failed += check("save: only PLN with PrivatBank, screen off, taken",
+                  currencySaveAllowed(false, false, privat, 4, true));
+  failed += check("save: USD+EUR+PLN with PrivatBank kept as chosen",
+                  currencySaveAllowed(false, true, privat, 7, false) &&
+                      currencyShown(privat, 7, false) == 3);
+  failed += check("save: only PLN with NBU taken",
+                  currencySaveAllowed(false, true, CurrencySource::Nbu, 4, true));
+  failed += check("save: monobank on ESP8266 refused, restore taken",
+                  !currencySaveAllowed(false, true, CurrencySource::Mono, 7, true) &&
+                      currencySaveAllowed(true, true, CurrencySource::Mono, 7, true));
+  return failed;
+}
+
 int main() {
-  const int failed = goodAnswers() + badAnswers() + helpers();
+  const int failed = goodAnswers() + badAnswers() + helpers() + shownRows() + saving();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }

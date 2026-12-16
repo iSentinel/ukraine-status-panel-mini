@@ -19,6 +19,14 @@
   minutes without a fresh answer the screen says that the weather is old.
   It is off until a place is chosen; old settings and saved screen orders
   are kept, and the new screen goes right after the weather screen.
+- **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
+  PLN, so with that source the currency screen showed `PLN` with no rate.
+  Now the screen shows only the chosen currencies that the source gives.
+  In the web page the PLN box is greyed out while PrivatBank is chosen;
+  its tick is kept and saved, so PLN shows again with another source. A
+  choice of only PLN with PrivatBank is not saved. A saved copy of settings with such a choice
+  still loads; the screen then says that the source has none of the chosen
+  currencies. Monobank on the ESP8266 is treated the same way.
 - **Place search finds local names abroad.** Open-Meteo finds a name only
   in the language of the search, so "Warszawa" typed on a Ukrainian page
   found a park in Ohio instead of Warsaw. The page now also searches in the
