@@ -20,7 +20,7 @@ async function openPanel(browser,width,state) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(path==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',
-   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled'}});
+   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);

@@ -131,12 +131,14 @@ struct ClockSettings {
   char clock2Label[37];   // city name shown on the screen, UTF-8, e.g. "ПЕКІН"
   bool validClock2(JsonObjectConst o) const;     // what clock2FromJson() takes
   bool clock2FromJson(JsonObjectConst o);
+#if USP_MINI_WORLD_CLOCK
   // World clock screen (shown when bit 2048 of miniScreens is on). JSON:
   // "worldClocks", a list of up to four objects like "clock2" ({"tz",
   // "tzPosix", "label"}). Clocks not in the list are off.
   uspmini::ZoneClock worldClocks[uspmini::kWorldClocks];
   bool validWorldClocks(JsonVariantConst v) const;  // what worldClocksFromJson() takes
   bool worldClocksFromJson(JsonVariantConst v);
+#endif
   // Brightness that follows sunrise and sunset (see SunTimes.h)
   bool     sunEnabled;
   uint8_t  sunLow;        // 0..100 %, brightness at night (0 = off)

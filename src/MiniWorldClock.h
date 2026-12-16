@@ -24,6 +24,13 @@
 #include <stdint.h>
 #include <time.h>
 
+// A build with -D USP_MINI_WORLD_CLOCK=0 has no world clock screen and no
+// "worldClocks" setting (an imported list is ignored); the web page hides
+// it. Used where the flash slot has no room left for it.
+#ifndef USP_MINI_WORLD_CLOCK
+#define USP_MINI_WORLD_CLOCK 1
+#endif
+
 namespace uspmini {
 
 /**

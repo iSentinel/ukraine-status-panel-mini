@@ -43,7 +43,11 @@ void clockBegin(const Settings& s) {
   // Reserve the room for zone switches of the second clock and the world
   // clocks now, while memory is still in one piece, instead of later
   // between the HTTPS buffers.
-  if (s.clock.clock2Posix[0] || uspmini::worldClockCount(s.clock.worldClocks)) tzRoom();
+  bool other = s.clock.clock2Posix[0] != 0;
+#if USP_MINI_WORLD_CLOCK
+  other = other || uspmini::worldClockCount(s.clock.worldClocks) > 0;
+#endif
+  if (other) tzRoom();
 }
 
 static time_t  s_sunAt = (time_t)-1;   // second of the cached sun level (see clockSunSteps)

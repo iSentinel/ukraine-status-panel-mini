@@ -207,7 +207,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <small class="hint">Use the arrows to change the order, then save. Disabled screens are skipped. / Змініть порядок стрілками й збережіть. Вимкнені екрани пропускаються. / Измените порядок стрелками и сохраните. Выключенные экраны пропускаются.</small>
     <ol id="screenOrder">
      <li data-page="0"><label><input id="scrTime" type="checkbox" checked>Clock / Годинник / Часы</label></li>
-     <li data-page="11"><label><input id="scrWorld" type="checkbox">World clock / Світовий час / Мировое время</label></li>
+     <li data-page="11" id="scrWorldBox"><label><input id="scrWorld" type="checkbox">World clock / Світовий час / Мировое время</label></li>
      <li data-page="1"><label><input id="scrWeather" type="checkbox" checked>Weather / Погода / Погода</label></li>
      <li data-page="10"><label><input id="scrWeather2" type="checkbox">Weather, second place / Погода, друге місце / Погода, второе место</label></li>
      <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
@@ -1661,7 +1661,7 @@ function showStatus(s){
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
- featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined);
+ featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);

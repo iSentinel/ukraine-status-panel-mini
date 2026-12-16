@@ -87,7 +87,9 @@ static void defaultSources(ClockSettings& c) {
   c.miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
   c.miniSvitlobotHost[0]=0;
   c.clock2Tz[0]=c.clock2Posix[0]=c.clock2Label[0]=0;
+#if USP_MINI_WORLD_CLOCK
   for(auto& w:c.worldClocks)w.tz[0]=w.posix[0]=w.label[0]=0;   // no world clocks
+#endif
   c.miniDistrictKey[0]=c.miniDistrictName[0]=0;
 }
 // A new panel: alerts for Kyiv on the priority screen and the usual look.
@@ -228,6 +230,7 @@ static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecr
   second["tz"]=c.clock2Tz;
   second["tzPosix"]=c.clock2Posix;
   second["label"]=c.clock2Label;
+#if USP_MINI_WORLD_CLOCK
   auto world=o["worldClocks"].to<JsonArray>();   // only the clocks in use
   for(const auto& w:c.worldClocks) {
     if(!w.posix[0])continue;
@@ -236,6 +239,7 @@ static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecr
     one["tzPosix"]=w.posix;
     one["label"]=w.label;
   }
+#endif
 }
 // Night schedule, curfew hours, coordinates and the sun schedule.
 static void lightToJson(const ClockSettings& c, JsonObject o) {
@@ -307,6 +311,7 @@ bool ClockSettings::clock2FromJson(JsonObjectConst o) {
   return true;
 }
 
+#if USP_MINI_WORLD_CLOCK
 // The "worldClocks" list (see MiniZoneClockJson.h): checked as a whole,
 // a bad list changes nothing.
 bool ClockSettings::validWorldClocks(JsonVariantConst v) const {
@@ -315,6 +320,7 @@ bool ClockSettings::validWorldClocks(JsonVariantConst v) const {
 bool ClockSettings::worldClocksFromJson(JsonVariantConst v) {
   return uspmini::readWorldClockList(v, worldClocks);
 }
+#endif
 
 // Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
 // Both empty = the whole region. Checked as a whole: a bad object changes
@@ -458,7 +464,9 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
   readRange(o["miniRotateSec"], miniRotateSec, 5, 300);
   if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+#if USP_MINI_WORLD_CLOCK
   if(!o["worldClocks"].isUnbound())worldClocksFromJson(o["worldClocks"]);
+#endif
 }
 
 // Alert display and the alert region and district.

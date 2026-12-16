@@ -601,6 +601,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
                           PSTR(",\"miniCurrencyHandshakeMs\":")};
   statusDiag(out, currency, c.currencyDiag());
+#if USP_MINI_WORLD_CLOCK
+  member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings
+#endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
   // a good answer; the time the file was made and how many chains it has.
@@ -780,8 +783,10 @@ static bool validMiniObjects(JsonObjectConst clock) {
   const ClockSettings& stored=S->clock;
   if(!clock["clock2"].isUnbound()&&!stored.validClock2(clock["clock2"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second clock"})"));
+#if USP_MINI_WORLD_CLOCK
   if(!clock["worldClocks"].isUnbound()&&!stored.validWorldClocks(clock["worldClocks"]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid world clocks"})"));
+#endif
   if(!clock["miniDistrict"].isUnbound()&&
      !stored.validDistrict(clock["miniDistrict"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));

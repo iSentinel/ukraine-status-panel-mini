@@ -31,7 +31,7 @@ async function openPage(browser,clock,writes,asked) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(url.pathname==='/api/screen'){asked.push(req.postData());return route.fulfill({json:{ok:true}});}
-  if(url.pathname==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1'}});
+  if(url.pathname==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1',miniWorldClock:true}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);

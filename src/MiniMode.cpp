@@ -2020,6 +2020,7 @@ uint32_t fuelDrawKey(const ClockSettings&) { return 0; }
 void fuelTitle(Language,uint16_t) {}
 void drawFuel(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_FUEL
+#if USP_MINI_WORLD_CLOCK
 // ---- World clock screen (MiniWorldClock.h) ----------------------------------
 void worldTitle(Language lang,uint16_t bg) {
   char title[32];
@@ -2083,6 +2084,11 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
     worldTime(time,known?dayShift(home,there):0,known,worldTile(index++,count));
   }
 }
+#else
+// Built without the world clock screen: it is never in the rotation.
+void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
+void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
+#endif  // USP_MINI_WORLD_CLOCK
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says, the region and, when one is known,
 // the nearest target (the last rows of the card, which ends at y 188).
@@ -2158,7 +2164,11 @@ uint16_t activeScreens(const ClockSettings& clock) {
   const bool weatherSet=uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
+#if USP_MINI_WORLD_CLOCK
   if(!uspmini::worldClockCount(clock.worldClocks))mask&=~uspmini::kWorldPageMask;
+#else
+  mask&=~uspmini::kWorldPageMask;
+#endif
   if(!clock.weather2Name[0])mask&=~uspmini::kWeather2PageMask;
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;

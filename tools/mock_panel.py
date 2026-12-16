@@ -110,6 +110,7 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "variant": "esp8266",
         "mode": "sta",
         "connected": True,
+        "miniWorldClock": True,
         "ip": "192.168.1.57",
         "ssid": "HomeWiFi",
         "rssi": -58,
