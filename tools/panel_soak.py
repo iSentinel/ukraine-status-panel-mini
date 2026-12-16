@@ -82,10 +82,10 @@ def read_limited(reply, started, seconds, max_bytes):
 
     Raises ValueError when the body is larger than `max_bytes` bytes or
     more than `seconds` passed since `started` (a time.monotonic() value).
-    The time is checked when the headers have come and after every piece
-    of the body. One wait of the network library is not cut short, so a
-    request that stalls can take longer by up to one read wait (the second
-    number of its timeout); it then fails all the same.
+    This is a checked budget, not a hard deadline: the time is checked
+    when the headers have come and after every piece of the body, and the
+    network library can wait and read several times between two checks.
+    A request that runs past the budget fails, but only at the next check.
     """
     def in_time():
         return time.monotonic() - started <= seconds

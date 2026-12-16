@@ -149,17 +149,29 @@ class BootWindowTests(unittest.TestCase):
         self.assertFalse(kept["restart_in_burst"])
         self.assertLessEqual(kept["boot"][0], kept["boot"][1])
 
+    @staticmethod
+    def sample(uptime, asked):
+        """The status sample of one answer asked at second `asked`."""
+        answer = {"uptime": uptime}
+        window = panel_stress.boot_window(answer, (asked, asked + 0.5))
+        return panel_stress.health([answer], [window])
+
     def test_restart_between_rounds_with_larger_uptime_is_seen(self):
         # Uptime 10 at second 20, then uptime 30 at second 60: the uptime
         # grew, but by 20 s in 40 s, so the panel started again.
-        one = panel_stress.health([{"uptime": 10}],
-                                  [panel_stress.boot_window(
-                                      {"uptime": 10}, (20.0, 20.5))])
-        two = panel_stress.health([{"uptime": 30}],
-                                  [panel_stress.boot_window(
-                                      {"uptime": 30}, (60.0, 60.5))])
-        self.assertTrue(panel_stress.restarted_between(one, two))
-        self.assertEqual(panel_stress.restarts_seen([one, two]), 1)
+        samples = [self.sample(10, 20.0), self.sample(30, 60.0)]
+        self.assertEqual(panel_stress.restarts_seen(samples), 1)
+
+    def test_windows_that_only_overlap_two_by_two_are_a_restart(self):
+        # Boot windows [8.5, 11], [10, 12.5], [11.5, 14]: each one
+        # meets the one before, but no boot time is shared by all three.
+        samples = [self.sample(10, 20.0), self.sample(10, 21.5),
+                   self.sample(10, 23.0)]
+        self.assertEqual(panel_stress.restarts_seen(samples), 1)
+
+    def test_one_boot_over_a_long_run_is_no_restart(self):
+        samples = [self.sample(100 + 3 * n, 3.0 * n) for n in range(600)]
+        self.assertEqual(panel_stress.restarts_seen(samples), 0)
 
     def test_old_logs_without_windows_still_count_uptime(self):
         rows = [row(0, 500), row(1, 3)]
@@ -327,7 +339,8 @@ class RoundTests(unittest.TestCase):
                                  miniAlertChecks=10 + checks_step * n,
                                  alert_times_complete=True,
                                  alert_checks_complete=True,
-                                 alert_error_reported=True)
+                                 alert_error_reported=True,
+                                 boot=[-100.6, -99.4], boot_complete=True)
             rows.append(one)
         return rows
 
@@ -354,6 +367,24 @@ class RoundTests(unittest.TestCase):
         report = self.qualify(rows)
         self.assertFalse(report["qualification"]["checks"]["status_every_round"])
         self.assertFalse(report["passed"])
+
+    def test_missing_boot_evidence_is_no_qualification(self):
+        # An answer without a valid uptime gives no boot time window: the
+        # run cannot show that the panel kept running.
+        for broken in ({"boot": None}, {"boot_complete": False},
+                       {"boot": [5.0, 1.0]}):
+            with self.subTest(broken=broken):
+                rows = self.qualify_rows()
+                rows[300]["status"].update(broken)
+                checks = self.qualify(rows)["qualification"]["checks"]
+                self.assertFalse(checks["boot_evidence_complete"])
+
+    def test_answer_without_uptime_leaves_burst_incomplete(self):
+        kept = panel_stress.health(
+            [{"uptime": 10}, {"heap": 1}],
+            [panel_stress.boot_window({"uptime": 10}, (20.0, 20.5)),
+             panel_stress.boot_window({"heap": 1}, (20.0, 20.5))])
+        self.assertFalse(kept["boot_complete"])
 
     def test_log_of_old_rules_is_no_qualification(self):
         # The 800 ms run was made with rules version 1: it must be run
@@ -503,8 +534,10 @@ class StatusShapeTests(unittest.TestCase):
         for n in range(rounds):
             one = row(n, 100 + 3 * n)
             one["mono"] = float(3 * n)
-            one["status"] = panel_stress.health(
-                [nopower_answer(100 + 3 * n, 10 + n)] * answers)
+            answer = nopower_answer(100 + 3 * n, 10 + n)
+            window = panel_stress.boot_window(answer, (3.0 * n, 3.0 * n + 1))
+            one["status"] = panel_stress.health([answer] * answers,
+                                                [window] * answers)
             rows.append(one)
         return rows
 

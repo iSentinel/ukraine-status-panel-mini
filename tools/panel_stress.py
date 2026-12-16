@@ -86,11 +86,12 @@ PANEL_BUSY_SECONDS = 16
 # request that arrives during a long alert check is counted as slow, not
 # as lost. A browser waits much longer than this.
 TIMEOUT = (4, PANEL_BUSY_SECONDS + 4)
-# Limit for one whole request, from asking to the last byte: one busy time
-# of the panel plus 8 s for the answer. It is checked when the headers
-# come and after every piece of the body (panel_soak.read_limited), so a
-# stalled request can run longer by up to one wait of TIMEOUT (44 s at
-# most) and then counts as failed with its real time.
+# Time budget for one whole request, from asking to the last byte: one
+# busy time of the panel plus 8 s for the answer. It is a checked budget,
+# not a hard deadline: the time is checked when the headers have come and
+# after every piece of the body (panel_soak.read_limited). The network
+# library can read several times between two checks, so a request can run
+# past the budget; it then counts as failed, with its real time.
 REQUEST_SECONDS = PANEL_BUSY_SECONDS + 8
 # Largest answer read (the settings page is about 23 KB).
 MAX_ANSWER = 65536
@@ -270,6 +271,9 @@ def health(answers, windows=()):
     row["boot"] = common_boot(windows)
     row["restart_in_burst"] = bool(row["boot"]) and \
         row["boot"][0] > row["boot"][1]
+    # Every answer of the burst gave a valid boot time window.
+    row["boot_complete"] = len(windows) == len(answers) > 0 and \
+        all(w is not None for w in windows)
     row["alert_ok"] = all(error in (None, "") for error in errors)
     row["alert_error_reported"] = all(type(e) is str for e in errors)
     row["weather_ok"] = all(not a.get("miniWeatherError") for a in answers)
@@ -443,23 +447,44 @@ def failure_reasons(rows):
     return counts
 
 
-def restarted_between(earlier, later):
-    """True when the panel restarted between two status samples: the
-    uptime went down, or their boot time windows share nothing."""
+def uptime_went_down(earlier, later):
+    """True when the uptime of `later` is below that of `earlier`."""
     up = (earlier.get("uptime"), later.get("uptime"))
-    if all(type(u) is int for u in up) and up[1] < up[0]:
-        return True
-    boots = (earlier.get("boot"), later.get("boot"))
-    if not all(isinstance(b, list) and len(b) == 2 for b in boots):
-        return False   # logs before criteria 2 have no boot windows
-    return boots[0][1] < boots[1][0] or boots[1][1] < boots[0][0]
+    return all(type(u) is int for u in up) and up[1] < up[0]
+
+
+def valid_boot(sample):
+    """The boot time window of a sample as (earliest, latest), or None
+    when it has none (logs before criteria 2) or an empty one."""
+    boot = sample.get("boot")
+    if not (isinstance(boot, list) and len(boot) == 2 and
+            all(type(b) in (int, float) and math.isfinite(b)
+                for b in boot)):
+        return None
+    return tuple(boot) if boot[0] <= boot[1] else None
 
 
 def restarts_seen(samples):
-    """How many restarts the status samples show: inside a burst
-    ("restart_in_burst") and between two samples (restarted_between)."""
+    """How many restarts the status samples show.
+
+    Counted are: a restart inside a burst ("restart_in_burst"), an uptime
+    that goes down, and a boot time window that shares nothing with the
+    part shared by all windows since the last restart. Comparing with all
+    of them, not only with the sample before, also finds windows that
+    overlap two by two but have no boot time in common.
+    """
     count = sum(s.get("restart_in_burst") is True for s in samples)
-    count += sum(restarted_between(a, b) for a, b in zip(samples, samples[1:]))
+    common = None   # the boot time shared since the last restart
+    for earlier, later in zip([{}] + samples, samples):
+        window = valid_boot(later)
+        apart = window and common and \
+            (window[1] < common[0] or common[1] < window[0])
+        if uptime_went_down(earlier, later) or apart:
+            count += 1
+            common = window
+        elif window:
+            common = window if common is None else \
+                (max(common[0], window[0]), min(common[1], window[1]))
     return count
 
 
@@ -524,6 +549,11 @@ def qualification(rows, report, healthy):
         "long_enough": bool(times) and times[-1] - times[0] >= QUALIFY_SECONDS,
         "status_every_round": report["rounds_without_status"] == 0,
         "no_long_gaps": gap is not None and gap <= QUALIFY_GAP_SECONDS,
+        # Every status sample proves the panel kept running: each answer
+        # gave a valid boot time window (restarts_seen uses them).
+        "boot_evidence_complete": bool(samples) and all(
+            s.get("boot_complete") is True and valid_boot(s)
+            for s in samples),
         # Every round was made with the current pass rules: an older log
         # keeps the verdict of its own rules and is no qualification now.
         "criteria_current": all(

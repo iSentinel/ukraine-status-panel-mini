@@ -103,10 +103,11 @@ connected; restart the panel before each run so the value starts at 0.
   `criteria_versions` in the summary) the test waits for that:
   * each single wait of the network library (connecting, the headers,
     the next piece of the body) may take up to 20 s (`TIMEOUT`);
-  * the whole request may take up to 24 s (`REQUEST_SECONDS`). This is
-    checked when the headers come and after every piece of the body, so
-    a stalled request can run up to one more single wait (44 s at most)
-    and then counts as failed, with its real time.
+  * the whole request has a time budget of 24 s (`REQUEST_SECONDS`).
+    It is a checked budget, not a hard deadline: the time is checked when
+    the headers come and after every piece of the body, and the network
+    library can wait several times between two checks. A request past the
+    budget counts as failed, with its real time.
 
   So such a request counts as slow, not as lost; `slow` under
   `requests` in the summary counts answers slower than 4 s. A browser
@@ -116,8 +117,10 @@ connected; restart the panel before each run so the value starts at 0.
   old verdict.
 * A restart is found by comparing the panel's uptime with the test's own
   clock: each answer tells a window of time in which the panel started
-  (`boot` in the log). When the windows of one burst, or of two rounds
-  in a row, share nothing, the panel restarted. Logs of version 1 have no
+  (`boot` in the log). When the windows of one burst share nothing, or a
+  window shares nothing with the time shared by all windows since the
+  last restart, the panel restarted. A qualification needs a valid window
+  from every answer (`boot_evidence_complete`). Logs of version 1 have no
   windows; there only an uptime that goes down counts.
 * `miniAlertChecks` counts alert checks that **started**, not answers that
   worked. Whether the alert source answered is shown by `alert_ok` and
