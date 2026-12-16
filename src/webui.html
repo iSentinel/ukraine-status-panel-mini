@@ -84,6 +84,12 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .orderLink{background:none;border:none;padding:0;text-align:left;color:var(--link);text-decoration:underline;text-underline-offset:3px}
 .orderLink:before{content:"";background:var(--bd);border-radius:50%;border:4px solid var(--card);box-sizing:border-box;outline:1px solid var(--mut)}
 .orderLink.selected:before{background:var(--acc2)}
+#weatherLayoutPics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.layoutPic{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border:2px solid var(--bd);border-radius:8px;background:none;color:var(--fg);font:12px/1.35 system-ui;text-align:left;cursor:pointer}
+.layoutPic svg{width:64px;height:64px}
+.layoutPic .sc{fill:#101840;stroke:var(--mut)}.layoutPic .ic{fill:#f5b800}.layoutPic .tx{fill:#fff}.layoutPic .ln{fill:#8a94b8}
+.layoutPic.selected{border-color:var(--acc2)}
+#weatherLayoutPics.off .layoutPic{opacity:.5}
 .health{border-left:4px solid var(--acc);padding:8px 12px;margin:0 0 12px;border-radius:6px;background:var(--in);color:var(--fg);font-weight:600}
 .health.bad{border-left-color:#d29922}
 .health:empty{display:none}
@@ -167,8 +173,8 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <ol id="screenOrder">
      <li data-page="0"><label><input id="scrTime" type="checkbox" checked>Clock / Годинник / Часы</label></li>
      <li data-page="11" id="scrWorldBox"><label><input id="scrWorld" type="checkbox">World clock / Світовий час / Мировое время</label></li>
-     <li data-page="1"><button type="button" class="orderLink" onclick="openTab('weatherSettings')">Weather / Погода / Погода</button></li>
-     <li data-page="10"><button type="button" class="orderLink" onclick="openTab('weatherSettings')">Weather, second place / Погода, друге місце / Погода, второе место</button></li>
+     <li data-page="1"><label><input id="rotWeather" type="checkbox" onchange="rotationWeather(this,'scrWeather')">Weather / Погода / Погода</label></li>
+     <li data-page="10"><label><input id="rotWeather2" type="checkbox" onchange="rotationWeather(this,'scrWeather2')">Weather, city 2 / Погода, місто 2 / Погода, город 2</label></li>
      <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
      <li data-page="5"><button id="openCurrency" type="button" class="orderLink" onclick="openRateScreen('scrCurrency')">Currency rates / Курси валют / Курсы валют</button></li>
      <li data-page="6"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
@@ -238,56 +244,75 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
   </div>
  </section>
 
- <!-- WEATHER -->
+ <!-- WEATHER: the place search, two cities set up the same way, how two
+      cities share the panel, and what the weather screen shows -->
  <section id="weatherSettings" class="tab" aria-labelledby="navWeather">
-  <div class="card"><h2>Main weather city / Основне місто / Основной город</h2>
+  <div class="card"><h2>Place search / Пошук місць / Поиск мест</h2>
+   <label for="searchLang">Second search language</label>
+   <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
+   <small class="hint">Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.</small>
+   <small class="hint">Place search uses Open-Meteo and GeoNames in your browser. You can also type the name and coordinates by hand, for setup without internet. / Пошук місць працює у вашому браузері через Open-Meteo і GeoNames. Назву й координати можна ввести вручну, для налаштування без інтернету. / Поиск мест работает в вашем браузере через Open-Meteo и GeoNames. Название и координаты можно ввести вручную, для настройки без интернета.</small>
+  </div>
+  <!-- CITY 1: also the place of the sun times and the time zone -->
+  <div class="card"><h2>City 1 (main) / Місто 1 (основне) / Город 1 (основной)</h2>
    <div id="miniWeatherCity">
-    <div class="chk"><input id="scrWeather" type="checkbox" checked onchange="refreshOrder()"><label for="scrWeather">Show weather / Показувати погоду / Показывать погоду</label></div>
+    <div class="chk"><input id="scrWeather" type="checkbox" checked onchange="refreshOrder()"><label for="scrWeather">Show its weather screen / Показувати його екран погоди / Показывать его экран погоды</label></div>
     <small id="miniPresetNote" role="status"></small>
     <label for="miniQuery">Find a place by name, postal code or GeoNames ID</label>
     <input id="miniQuery" type="text" maxlength="120" onkeydown="if(event.key==='Enter')miniFind(false)">
     <button type="button" class="btn sec" onclick="miniFind(false)">Search places</button>
     <button type="button" class="btn sec" onclick="miniFind(true)">Look up ID</button>
     <select id="miniMatches" hidden onchange="miniPick()"></select>
-    <label for="searchLang">Second search language</label>
-    <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
-    <small class="hint">Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.</small>
     <small id="miniFindStatus" role="status"></small>
-    <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone and, in Ukraine, the alert region and power operator from this place / Також виставити часовий пояс, регіон тривог і оператора світла / Также выставить часовой пояс, регион тревог и оператора света</label></div>
+    <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone from this place / Також виставити часовий пояс за цим місцем / Также выставить часовой пояс по этому месту</label></div>
+    <small class="hint">With this box ticked, a place outside Ukraine also switches off the alerts and the power schedule. / Якщо позначено, місце поза Україною також вимикає тривоги й графік світла. / Если отмечено, место вне Украины также выключает тревоги и график света.</small>
     <small id="cityApplyStatus" role="status"></small>
+    <button id="cityUkraine" type="button" class="btn sec" hidden onclick="cityApplyUkraine()">The place is in Ukraine: also set the alert region and power operator / Місце в Україні: також виставити регіон тривог і оператора світла / Место в Украине: также выставить регион тревог и оператора света</button>
     <div id="miniCustom">
      <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text" oninput="miniPresetShow()">
      <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0;miniPresetShow()"></div>
       <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0;miniPresetShow()"></div></div>
-     <small>Enter coordinates directly for offline setup. Save settings to apply.</small>
     </div>
-    <small class="hint">Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.</small>
+    <small class="hint">Sunrise, sunset and the brightness by the sun always use city 1, even with its weather screen off. Save settings to apply. / Схід, захід і яскравість за сонцем завжди беруться для міста 1, навіть якщо його екран погоди вимкнено. Збережіть налаштування, щоб застосувати. / Восход, закат и яркость по солнцу всегда берутся для города 1, даже если его экран погоды выключен. Сохраните настройки, чтобы применить.</small>
    </div>
   </div>
-  <!-- SECOND WEATHER PLACE: separate or combined -->
-  <div class="card" id="weather2Card"><h2>Second weather place / Друге місце погоди / Второе место погоды</h2>
-   <div class="chk"><input id="scrWeather2" type="checkbox" onchange="refreshOrder()"><label for="scrWeather2">Show second city / Показувати друге місто / Показывать второй город</label></div>
-   <small class="hint">One more weather place, for example Kyiv while you live in Warsaw. Only the weather is shown for it: the time zone, the sun and the alerts follow the main place above. / Ще одне місце погоди, наприклад Київ, якщо ви живете у Варшаві. Для нього показується лише погода: часовий пояс, сонце і тривоги беруться для основного місця вище. / Ещё одно место погоды, например Киев, если вы живёте в Варшаве. Для него показывается только погода: часовой пояс, солнце и тревоги берутся для основного места выше.</small>
-   <input id="weather2Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город" onkeydown="if(event.key==='Enter')weather2Find()">
-   <button type="button" class="btn sec" onclick="weather2Find()">Search places</button>
+  <!-- CITY 2: only its weather; set up the same way as city 1 -->
+  <div class="card" id="weather2Card"><h2>City 2 / Місто 2 / Город 2</h2>
+   <div class="chk"><input id="scrWeather2" type="checkbox" onchange="refreshOrder()"><label for="scrWeather2">Show its weather screen / Показувати його екран погоди / Показывать его экран погоды</label></div>
+   <small class="hint">For example Kyiv while you live in Warsaw. Only its weather is shown: the time, the sun and the alerts follow city 1. / Наприклад, Київ, якщо ви живете у Варшаві. Показується лише його погода: час, сонце і тривоги беруться для міста 1. / Например, Киев, если вы живёте в Варшаве. Показывается только его погода: время, солнце и тревоги берутся для города 1.</small>
+   <label for="weather2Query">Find a place by name, postal code or GeoNames ID</label>
+   <input id="weather2Query" type="text" maxlength="120" onkeydown="if(event.key==='Enter')weather2Find(false)">
+   <button type="button" class="btn sec" onclick="weather2Find(false)">Search places</button>
+   <button type="button" class="btn sec" onclick="weather2Find(true)">Look up ID</button>
    <select id="weather2Matches" hidden onchange="weather2Pick()"></select>
    <small id="weather2Status" role="status"></small>
    <label for="weather2Label">Place name</label><input id="weather2Label" maxlength="64" type="text" oninput="refreshOrder()">
    <div class="row"><div><label for="weather2Lat">Latitude</label><input id="weather2Lat" type="number" step="any" min="-90" max="90" oninput="weather2Id=0;refreshOrder()"></div>
     <div><label for="weather2Lon">Longitude</label><input id="weather2Lon" type="number" step="any" min="-180" max="180" oninput="weather2Id=0;refreshOrder()"></div></div>
-   <button type="button" class="btn sec" onclick="weather2Remove()">Remove the second place / Прибрати друге місце / Убрать второе место</button>
-   <small class="hint">Empty fields mean no second place. / Порожні поля означають, що другого місця немає. / Пустые поля означают, что второго места нет.</small>
+   <button type="button" class="btn sec" onclick="weather2Remove()">Remove city 2 / Прибрати місто 2 / Убрать город 2</button>
+   <small class="hint">Empty fields mean no city 2. / Порожні поля означають, що міста 2 немає. / Пустые поля означают, что города 2 нет.</small>
+  </div>
+  <!-- TWO CITIES ON THE PANEL: separate screens or one shared screen -->
+  <div class="card" id="weatherLayoutCard"><h2>Two cities on the panel / Два міста на панелі / Два города на панели</h2>
+   <label for="miniWeatherLayout">Layout / Вигляд / Вид</label>
+   <select id="miniWeatherLayout" onchange="refreshOrder()">
+    <option value="0">Separate screens / Окремі екрани / Отдельные экраны</option>
+    <option value="1">Two cities, compact / Два міста, компактно / Два города, компактно</option>
+    <option value="2">Main city + summary / Основне місто + коротко / Основной город + кратко</option>
+   </select>
+   <small id="weatherLayoutWhy" role="status"></small>
+   <div id="weatherLayoutPics">
+    <button type="button" class="layoutPic" data-layout="0" onclick="pickWeatherLayout(0)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="12" y="2" width="46" height="46" rx="3" class="sc"/><rect x="2" y="12" width="46" height="46" rx="3" class="sc"/><circle cx="14" cy="26" r="6" class="ic"/><rect x="24" y="22" width="18" height="7" class="tx"/><rect x="7" y="38" width="36" height="3" class="ln"/><rect x="7" y="44" width="36" height="3" class="ln"/><rect x="7" y="50" width="36" height="3" class="ln"/></svg>
+     <span>Each city on its own screen, with all lines below. / Кожне місто на окремому екрані, з усіма рядками нижче. / Каждый город на отдельном экране, со всеми строками ниже.</span></button>
+    <button type="button" class="layoutPic" data-layout="1" onclick="pickWeatherLayout(1)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="12" cy="13" r="5" class="ic"/><rect x="21" y="10" width="16" height="6" class="tx"/><rect x="6" y="21" width="48" height="3" class="ln"/><rect x="5" y="29" width="50" height="1" class="ln"/><circle cx="12" cy="40" r="5" class="ic"/><rect x="21" y="37" width="16" height="6" class="tx"/><rect x="6" y="48" width="48" height="3" class="ln"/></svg>
+     <span>One screen: both cities with picture, temperature and the lines below. No forecast, air or sunrise. / Один екран: обидва міста з малюнком, температурою і рядками нижче. Без прогнозу, повітря і сходу. / Один экран: оба города с рисунком, температурой и строками ниже. Без прогноза, воздуха и восхода.</span></button>
+    <button type="button" class="layoutPic" data-layout="2" onclick="pickWeatherLayout(2)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="13" cy="15" r="7" class="ic"/><rect x="24" y="11" width="20" height="8" class="tx"/><rect x="6" y="26" width="48" height="3" class="ln"/><rect x="6" y="32" width="48" height="3" class="ln"/><rect x="6" y="38" width="48" height="3" class="ln"/><rect x="5" y="45" width="50" height="1" class="ln"/><circle cx="11" cy="52" r="3" class="ic"/><rect x="18" y="50" width="12" height="4" class="tx"/></svg>
+     <span>One screen: city 1 with the lines, air, short forecast and sunrise; city 2 with picture and temperature only. / Один екран: місто 1 з рядками, повітрям, коротким прогнозом і сходом; місто 2 лише з малюнком і температурою. / Один экран: город 1 со строками, воздухом, кратким прогнозом и восходом; город 2 только с рисунком и температурой.</span></button>
+   </div>
+   <button type="button" class="btn sec" onclick="openTab('screenSettings')">Screen rotation / Ротація / Ротация</button>
   </div>
 
   <div class="card"><h2>Weather screen / Екран погоди / Экран погоды</h2>
-    <label for="miniWeatherLayout">Two-city layout / Вигляд двох міст / Вид двух городов</label>
-    <select id="miniWeatherLayout" onchange="refreshOrder()">
-     <option value="0">Separate screens / Окремі екрани / Отдельные экраны</option>
-     <option value="1">Two cities, compact / Два міста, компактно / Два города, компактно</option>
-     <option value="2">Main city + summary / Основне місто + коротко / Основной город + кратко</option>
-    </select>
-    <small class="hint">Combined layouts use the Weather screen when both cities are enabled. Compact mode shows current data; main + summary adds sunrise, air and a short forecast if enabled. / Спільний вигляд діє, коли обидва міста увімкнені. Компактний режим показує поточні дані; основний + коротко додає схід, повітря та короткий прогноз, якщо увімкнені. / Общие режимы действуют, когда оба города включены. Компактный режим показывает текущие данные; основной + кратко добавляет восход, воздух и краткий прогноз, если включены.</small>
-    <button type="button" class="btn sec" onclick="openTab('screenSettings')">Screen rotation / Ротація / Ротация</button>
     <label for="miniForecastDays">Weather forecast / Прогноз погоди / Прогноз погоды</label>
     <select id="miniForecastDays"><option value="0">Current weather only / Лише поточна / Только текущая</option><option value="2">2 days (including today) / 2 дні / 2 дня</option><option value="3">3 days (including today) / 3 дні / 3 дня</option></select>
     <label>Lines on the screen / Рядки на екрані / Строки на экране</label>
@@ -583,7 +608,7 @@ function gv(id){var e=$(id);return e?e.value:''}
 function gc(id){var e=$(id);return e?e.checked:false}
 // sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
 function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
-let miniPlaceId=0, miniSearchSequence=0, miniMatches=[];
+let miniPlaceId=0, miniMatches=[];
 // Cities of the panel's built-in list, by their number in the settings
 // ("weatherCity"), in English, Ukrainian and Russian. The page no longer
 // offers this list: a place is found by name. A panel that still uses one
@@ -620,14 +645,22 @@ let miniPresetCity=null;   // number of that city, or null: a found place
 function miniFieldsEmpty(){
  return !gv('miniPlaceLabel').trim()&&!gv('miniLat').trim()&&!gv('miniLon').trim();
 }
-// The line that names the built-in city the panel uses now, in the page
-// language. It is shown only while the place fields below are empty.
+// The line that says which place city 1 is while the place fields below
+// are empty, in the page language: the built-in city the panel uses now,
+// or that no place is chosen yet. The built-in city's name is also shown
+// greyed out in the empty "Place name" field, so the field does not look
+// as if nothing were set.
 function miniPresetShow(){
  const city=PRESET_CITIES[miniPresetCity], lang={en:0,uk:1,ru:2}[gv('lang')]||0;
- $('miniPresetNote').textContent=!city||!miniFieldsEmpty()?'':[
+ const empty=miniFieldsEmpty();
+ $('miniPlaceLabel').placeholder=city?city[lang]:'';
+ $('miniPresetNote').textContent=!empty?'':city?[
   'Now: '+city[0]+', from the built-in list. Find a place by name to change it.',
   'Зараз: '+city[1]+', з вбудованого списку. Щоб змінити, знайдіть місце за назвою.',
-  'Сейчас: '+city[2]+', из встроенного списка. Чтобы изменить, найдите место по названию.'][lang];
+  'Сейчас: '+city[2]+', из встроенного списка. Чтобы изменить, найдите место по названию.'][lang]:[
+  'No place is chosen yet. Find it by name below.',
+  'Місце ще не вибрано. Знайдіть його за назвою нижче.',
+  'Место ещё не выбрано. Найдите его по названию ниже.'][lang];
 }
 // The weather place to save: the built-in city while the place fields are
 // empty, otherwise the place in those fields. Throws an Error with a short
@@ -675,11 +708,12 @@ function weather2Location(){
  return placeFromFields('weather2Label','weather2Lat','weather2Lon',weather2Id);
 }
 const WEATHER2_SEARCH={query:'weather2Query',status:'weather2Status',list:'weather2Matches'};
-async function weather2Find(){
- const found=await placeSearchInto(WEATHER2_SEARCH,placeLabel);
+// Search for city 2, the same way as for city 1 (see miniFind()).
+async function weather2Find(byId){
+ const found=await placeSearchInto(WEATHER2_SEARCH,placeIdLabel,null,byId);
  if(found)weather2Places=found;   // null: a newer search or "Remove" took over
 }
-// "Remove the second place": empty fields, and a search still on its way
+// "Remove city 2": empty fields, and a search still on its way
 // may no longer fill them.
 function weather2Remove(){
  placeSearchCancel(WEATHER2_SEARCH);
@@ -693,7 +727,7 @@ function weather2Pick(){
  if(!p || gv('weather2Matches')==='')return;
  weather2Fill({id:p.id,label:screenName(p.name),lat:p.latitude,lon:p.longitude});
  sc('scrWeather2',true);refreshOrder();
- $('weather2Status').textContent='Second place: '+screenName(p.name)+'. Save settings to apply.';
+ $('weather2Status').textContent='City 2: '+screenName(p.name)+'. Save settings to apply.';
 }
 function miniPick(){
  const place=miniMatches[Number(gv('miniMatches'))];
@@ -771,21 +805,14 @@ async function geoSearch(query,byId,lang){
    Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
    (!byId || p.id===Number(query))).slice(0,5);
 }
+// The search fields of city 1; city 2 has the same kind (WEATHER2_SEARCH).
+const MINI_SEARCH={query:'miniQuery',status:'miniFindStatus',list:'miniMatches'};
+// A found place as the lists of both cities show it: name and GeoNames ID.
+function placeIdLabel(p){return placeLabel(p)+' (#'+p.id+')'}
+// Search for city 1. byId: the text typed is a GeoNames ID.
 async function miniFind(byId){
- const attempt=++miniSearchSequence, query=gv('miniQuery').trim();
- const msg=$('miniFindStatus'), list=$('miniMatches');
- miniMatches=[]; list.replaceChildren(); list.hidden=true;
- fieldClear('miniFindStatus');msg.textContent='Searching…';
- let rows;
- const lang=gv('lang')||'uk';
- try{rows=byId?await geoSearch(query,true,lang):await geoSearchAll(query,searchLangs(lang));}
- catch(e){if(attempt===miniSearchSequence)fieldNote('miniFindStatus',e.message);return}
- if(attempt!==miniSearchSequence)return;
- miniMatches=rows;
- if(!miniMatches.length){fieldNote('miniFindStatus','No matching place found.');return}
- list.add(new Option('Select a place',''));
- miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
- list.hidden=false; msg.textContent='Select a result, then save settings.';
+ const found=await placeSearchInto(MINI_SEARCH,placeIdLabel,null,byId);
+ if(found)miniMatches=found;   // null: a newer search took over
 }
 // ---- Alert district (NEPTUN) ---------------------------------------------
 // The districts of each region (region id as in the list above), written as
@@ -922,28 +949,43 @@ function abroadBack(){
  offAbroad=0;
  return on.join(' and ')+' switched back on';
 }
-// After a place is picked for the weather: also set the time zone and, for a
-// place in Ukraine, the alert region and power operator. The power group
-// depends on the street address, so it always stays a manual choice.
+// A place in Ukraine picked for city 1, until its alert region and power
+// operator are set with the button "The place is in Ukraine..." (or null).
+let cityUkrainePlace=null;
+// After a place is picked for city 1: with the box "Also set the time zone"
+// ticked, set the time zone; a place outside Ukraine also switches off the
+// alerts and the power schedule, a place in Ukraine switches them back on.
+// For a place in Ukraine the page only offers to set the alert region and
+// power operator (cityApplyUkraine()), so people elsewhere never see them.
 async function cityApply(place){
  const msg=$('cityApplyStatus'); msg.textContent='';
+ cityUkrainePlace=place.country_code==='UA'?place:null;
+ $('cityUkraine').hidden=!cityUkrainePlace;
  if(!gc('cityAll'))return;
  const done=[];
  const rule=place.timezone&&(zonePosix(place.timezone)||tzPosixFor(place.timezone));
  if(rule){tzSelect('tz',place.timezone,rule);done.push('time zone set: '+place.timezone);}
- if(place.country_code==='UA'){
-  let ua=place;
-  try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
-  const before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
-  if(region){sv('miniAlertRegion',region);if(region!==before)fillDistricts('');done.push('alert region set');}
-  else done.push('alert region NOT changed, choose it in Alerts');
-  let ops=null;
-  try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
-  done.push(powerApply(ops,!region||region===before));
-  const back=abroadBack(); if(back)done.push(back);
- } else if(place.country_code)done.push(abroadOff());
- if(!rule)done.unshift('time zone not found, pick it in Clock');
+ else done.push('time zone not found, pick it in Clock');
+ if(place.country_code==='UA'){const back=abroadBack(); if(back)done.push(back);}
+ else if(place.country_code)done.push(abroadOff());
  msg.textContent=done.join('; ')+'. Save settings to apply.';
+}
+// The button "The place is in Ukraine...": set the alert region and the
+// power operator from the place picked for city 1. The power group depends
+// on the street address, so it always stays a manual choice.
+async function cityApplyUkraine(){
+ const place=cityUkrainePlace;
+ if(!place)return;
+ cityUkrainePlace=null; $('cityUkraine').hidden=true;
+ let ua=place;
+ try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
+ const done=[], before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
+ if(region){sv('miniAlertRegion',region);if(region!==before)fillDistricts('');done.push('alert region set');}
+ else done.push('alert region NOT changed, choose it in Alerts');
+ let ops=null;
+ try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
+ done.push(powerApply(ops,!region||region===before));
+ $('cityApplyStatus').textContent=done.join('; ')+'. Save settings to apply.';
 }
 function sunToggled(){if(gc('sunEnabled'))sc('autoBrightness',false)}
 function autoToggled(){if(gc('autoBrightness'))sc('sunEnabled',false)}
@@ -1095,21 +1137,23 @@ var zoneClockPlaces={};
 // page's language and the browser's own, see geoSearchAll()) and offer
 // them in the list `ids.list`; messages go to `ids.status`. `describe`
 // gives the text of one found place, `keep` (optional) says which places
-// can be used. Returns the offered places ([] when none or on an error),
+// can be used. byId (optional): the text typed is a GeoNames ID, and the
+// one place with that ID is looked up. Returns the offered places ([] when none or on an error),
 // or null when a newer search of the same field or placeSearchCancel()
 // took over meanwhile: a late answer then changes nothing on the page.
 var placeSearchRuns={};   // number of the newest search, by search field
-async function placeSearchInto(ids,describe,keep){var msg=$(ids.status),list=$(ids.list),found;
+async function placeSearchInto(ids,describe,keep,byId){var msg=$(ids.status),list=$(ids.list),found;
+ var query=gv(ids.query).trim(),lang=gv('lang')||'uk';
  var run=placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
  function stale(){return run!==placeSearchRuns[ids.query]}
  list.replaceChildren();list.hidden=true;fieldClear(ids.status);msg.textContent='Searching…';
- try{found=(await geoSearchAll(gv(ids.query).trim(),searchLangs(gv('lang')||'uk'))).filter(keep||function(){return true});}
+ try{found=(byId?await geoSearch(query,true,lang):await geoSearchAll(query,searchLangs(lang))).filter(keep||function(){return true});}
  catch(e){if(stale())return null;fieldNote(ids.status,e.message);return []}
  if(stale())return null;
  if(!found.length){fieldNote(ids.status,'No matching place found.');return []}
  list.add(new Option('Select a place',''));
  found.forEach(function(p,i){list.add(new Option(describe(p),String(i)))});
- list.hidden=false;msg.textContent='';
+ list.hidden=false;msg.textContent='Select a result, then save settings.';
  return found;}
 // Forget a search that may still be on its way and empty its list.
 function placeSearchCancel(ids){
@@ -1194,21 +1238,58 @@ function showOnPanel(query){
   .then(function(){toast(T(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён'))})
   .catch(function(e){toast(e.message,true)});
 }
+// ---- Weather switches and the two-city layout -----------------------------
+// A weather check box in the rotation list: it switches the same screen as
+// the "Show its weather screen" box on the Weather tab (`switchId`).
+function rotationWeather(box,switchId){
+ sc(switchId,box.checked);
+ refreshOrder();
+}
+// True when city 2 has a name and both coordinates typed in.
+function weather2Filled(){
+ return ['weather2Label','weather2Lat','weather2Lon'].every(function(id){return !!gv(id).trim()});
+}
+// Why a shared two-city screen cannot be used now; '' when it can.
+function weatherLayoutBlocked(){
+ if(!weather2Filled())return 'Works once city 2 is found and saved. Until then city 1 has a screen of its own. / Діє, коли місто 2 знайдено й збережено. Доти місто 1 має окремий екран. / Действует, когда город 2 найден и сохранён. До тех пор у города 1 отдельный экран.';
+ if(!gc('scrWeather')||!gc('scrWeather2'))return 'Works when the weather screens of both cities are switched on. / Діє, коли екрани погоди обох міст увімкнено. / Действует, когда экраны погоды обоих городов включены.';
+ return '';
+}
+// Shows the chosen layout picture and the reason it is not used, keeps the
+// rotation boxes in step with the Weather tab, and returns true when the
+// panel shows both cities on one screen (city 2 has no row of its own then).
+function weatherLayoutShow(){
+ const layout=Number(gv('miniWeatherLayout'))||0, why=weatherLayoutBlocked();
+ sc('rotWeather',gc('scrWeather')); sc('rotWeather2',gc('scrWeather2'));
+ const pics=$('weatherLayoutPics');
+ if(!pics)return false;
+ pics.classList.toggle('off',!!why);
+ pics.querySelectorAll('.layoutPic').forEach(function(b){
+  const on=Number(b.dataset.layout)===layout;
+  b.classList.toggle('selected',on); b.setAttribute('aria-pressed',String(on));
+ });
+ $('weatherLayoutWhy').textContent=layout>0&&why?T(why):'';
+ return layout>0&&!why;
+}
+// A click on a layout picture picks that layout in the list above it.
+function pickWeatherLayout(layout){
+ sv('miniWeatherLayout',layout);
+ refreshOrder();
+}
 function refreshOrder(){
  var list=$('screenOrder');
  if(!list)return;
- const combined=Number(gv('miniWeatherLayout'))>0&&gc('scrWeather')&&gc('scrWeather2')&&!!gv('weather2Label').trim()&&!!gv('weather2Lat').trim()&&!!gv('weather2Lon').trim();
  const second=list.querySelector('[data-page="10"]');
- if(second)second.hidden=combined;
+ if(second)second.hidden=weatherLayoutShow();
  $('orderAlert').hidden=!gc('miniAlerts')||gc('miniAlertPriority')||!gc('miniAlertInRotation');
  var rows=Array.from(list.children).filter(row=>!row.hidden);
  rows.forEach(function(row,index){
   var name=T(row.firstElementChild.textContent.trim()),id=row.dataset.page;
-  if(['1','10','5','6','9'].includes(id)){
-   var active=gc({'1':'scrWeather','10':'scrWeather2','5':'scrCurrency','6':'scrCrypto','9':'scrFuel'}[id]);
+  if(['5','6','9'].includes(id)){
+   var active=gc({'5':'scrCurrency','6':'scrCrypto','9':'scrFuel'}[id]);
    row.firstElementChild.classList.toggle('selected',active);
    row.firstElementChild.setAttribute('aria-label',name+' · '+T(active?'Enabled / Увімкнено / Включено':'Disabled / Вимкнено / Выключено'));
-   row.firstElementChild.title=T(id==='1'||id==='10'?'Configure in Weather / Налаштувати у Погоді / Настроить в Погоде':'Configure in Rates / Налаштувати в розділі Курси / Настроить в разделе Курсы');
+   row.firstElementChild.title=T('Configure in Rates / Налаштувати в розділі Курси / Настроить в разделе Курсы');
   }
   [-1,1].forEach(function(step){
    var cls=step<0?'moveUp':'moveDown',btn=row.querySelector('.'+cls);
@@ -2381,7 +2462,7 @@ var I18N=[
 // Texts with a changing part: [pattern, Ukrainian, Russian]. Each $1 is the
 // changing part, which is translated too when the tables know it.
 var I18N_RX=[
- [/^Second place: (.+)$/,'Друге місце: $1','Второе место: $1'],
+ [/^City 2: (.+)$/,'Місто 2: $1','Город 2: $1'],
  [/^(.+)\. Save settings to apply\.$/,'$1. Збережіть налаштування, щоб застосувати.','$1. Сохраните настройки, чтобы применить.'],
  [/^Time zone (.+)$/,'Часовий пояс $1','Часовой пояс $1'],
  [/^time zone set: (.+)$/,'часовий пояс: $1','часовой пояс: $1'],

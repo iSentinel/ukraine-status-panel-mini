@@ -1,12 +1,34 @@
 # Weather, clock and rates settings
 
-The Weather tab owns both locations, their enable switches, display layout,
-forecast length and weather detail choices. City search and manual coordinates
-work for both locations. Existing built-in city numbers and custom locations
-are preserved. Clock owns the time zone, clock format, second clock, world
-clocks and clock colours. Rates owns currency, crypto and fuel settings; its
-two scoped save buttons update only their corresponding group. Screens keeps
-the rotation order, preview actions, timing and global background.
+The Weather tab has four parts, top to bottom:
+
+1. Place search: the second search language, shared by both cities.
+2. City 1 (main) and City 2: the same controls for both. A switch for the
+   city's weather screen, search by name, postal code or GeoNames ID
+   ("Look up ID"), and the name and coordinates, which can also be typed
+   by hand for setup without internet. City 1 is also the place of the
+   sunrise, sunset and brightness by the sun, even with its weather
+   screen off. A panel still on a city of the old built-in list shows its
+   name in the empty "Place name" field and in the line above the search.
+3. Two cities on the panel: the layout list with a picture of each layout.
+   When a shared screen cannot be used (city 2 empty or a screen switched
+   off), the page says why, and city 2 keeps its own row in the rotation.
+4. Weather screen: forecast length, lines and air quality.
+
+Picking city 1 sets the time zone when "Also set the time zone from this
+place" is ticked; a place outside Ukraine then also switches off the alerts
+and the power schedule. For a place in Ukraine a separate button offers to
+set the alert region and power operator, so people elsewhere do not see
+Ukrainian settings among the weather options.
+
+The rotation list on the Screens tab has check boxes for both weather
+screens; they are the same switches as on the Weather tab.
+
+Existing built-in city numbers and custom locations are preserved. Clock
+owns the time zone, clock format, second clock, world clocks and clock
+colours. Rates owns currency, crypto and fuel settings; its two scoped save
+buttons update only their corresponding group. Screens keeps the rotation
+order, preview actions, timing and global background.
 
 ## Weather layout
 

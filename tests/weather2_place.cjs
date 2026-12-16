@@ -22,6 +22,8 @@ async function openPage(browser,clock,writes) {
   if(url.hostname==='geocoding-api.open-meteo.com'){
    // "slow..." names are answered late, so that a newer search overtakes
    // them: "slow" with a place, "slowfail" with a server error.
+   // "Look up ID": the place with that GeoNames ID.
+   if(url.pathname.endsWith('/get'))return route.fulfill({json:LODZ});
    const name=url.searchParams.get('name');
    if(name.startsWith('slow'))await new Promise(done=>setTimeout(done,700));
    if(name==='slowfail')return route.fulfill({status:500,body:''});
@@ -78,6 +80,28 @@ async function save(page) {
  await page.locator('#miniWeatherLayout').selectOption('2');
  assert.equal(await page.evaluate(()=>collect().clock.miniWeatherLayout),2);
  await page.locator('#miniWeatherLayout').selectOption('0');
+ // The rotation list has a check box for city 2 that is the same switch
+ // as "Show its weather screen" on the Weather tab, both ways.
+ await page.locator('nav [data-t="screenSettings"]').click();
+ assert(await page.locator('#rotWeather2').isChecked());
+ await page.locator('#rotWeather2').uncheck();
+ await page.locator('nav [data-t="weatherSettings"]').click();
+ assert(!await page.locator('#scrWeather2').isChecked());
+ // A layout picture picks its layout; with city 2 off the page says why
+ // the shared screen is not used, and city 2 keeps its row.
+ await page.locator('.layoutPic[data-layout="2"]').click();
+ assert.equal(await page.locator('#miniWeatherLayout').inputValue(),'2');
+ assert.match(await page.locator('#weatherLayoutWhy').innerText(),/both cities/);
+ assert(!await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
+ await page.locator('#scrWeather2').check();
+ assert.equal(await page.locator('#weatherLayoutWhy').innerText(),'');
+ assert(await page.locator('#rotWeather2').isChecked());
+ await page.locator('.layoutPic[data-layout="0"]').click();
+ // City 2 can be looked up by its GeoNames ID, like city 1.
+ await page.locator('#weather2Query').fill('3093133');
+ await page.locator('#weather2Card button',{hasText:'Look up ID'}).click();
+ await page.locator('#weather2Matches').selectOption('0');
+ assert.equal(await page.locator('#weather2Label').inputValue(),'Lodz');
  assert(!await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
  // 3. Coordinates typed by hand lose the GeoNames ID; wrong ones are refused.
  await page.locator('#weather2Lat').fill('52.23');
@@ -112,7 +136,7 @@ async function save(page) {
  // 3b. "Remove" while a search is on its way: its late answer shows nothing.
  await page.locator('#weather2Query').fill('slow');
  await page.locator('#weather2Query').press('Enter');
- await page.locator('#weather2Card button',{hasText:'Remove the second place'}).click();
+ await page.locator('#weather2Card button',{hasText:'Remove city 2'}).click();
  await page.waitForTimeout(1000);
  assert(!await page.locator('#weather2Matches').isVisible());
  assert.equal(await page.locator('#weather2Label').inputValue(),'');
@@ -128,7 +152,7 @@ async function save(page) {
  assert.equal(await page.locator('#weather2Lon').inputValue(),'21.01178');
  assert(await page.locator('#scrWeather2').isChecked());
  await page.locator('nav [data-t="weatherSettings"]').click();
- await page.locator('#weather2Card button',{hasText:'Прибрати друге місце'}).click();
+ await page.locator('#weather2Card button',{hasText:'Прибрати місто 2'}).click();
  await save(page);
  assert.equal(writes[0].clock.weather2Location,null);
  await browser.close();

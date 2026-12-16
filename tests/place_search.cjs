@@ -26,7 +26,10 @@
 //   8. a place typed by hand without all of name, latitude and longitude
 //      is refused, nothing is sent;
 //   9. another old list city (Lviv) is named in the page language, also
-//      after a language switch, and kept on save.
+//      after a language switch, and kept on save;
+//  10. a place in Ukraine only offers to set the alert region (a button),
+//      and sets it when that button is pressed; a place elsewhere hides
+//      the button and never touches the alert region.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -43,6 +46,8 @@ const OHIO = {id: 5175742, name: 'Warszawa Neighborhood Historic District',
   timezone: 'America/New_York'};
 const LODZ = {id: 3093132, name: 'Łódź', latitude: 52.2, longitude: 17.6,
   country_code: 'PL', admin1: 'Wielkopolskie', timezone: 'Europe/Warsaw'};
+const LVIV = {id: 702550, name: 'Львів', latitude: 49.83826, longitude: 24.02324,
+  country_code: 'UA', admin1: 'Львівська область', timezone: 'Europe/Kyiv'};
 const KYIV = {id: 703448, name: 'Київ', latitude: 50.45466, longitude: 30.5238,
   country_code: 'UA', admin1: 'Місто Київ', timezone: 'Europe/Kyiv'};
 
@@ -52,6 +57,7 @@ function geocoding(url) {
   if (name === 'Warszawa') return {results: lang === 'pl' ? [WARSAW, OHIO] : [OHIO]};
   if (name === 'Łódź') return {results: [LODZ]};
   if (name === 'Київ') return {results: [KYIV]};
+  if (name === 'Львів') return {results: [LVIV]};
   return {};
 }
 
@@ -285,6 +291,24 @@ async function main() {
     await t.page.selectOption('#searchLang', 'pl');
     assert((await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
     assert.deepEqual(t.langs, ['uk', 'pl']);
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 10. The alert region is only offered for a place in Ukraine.
+    t = await openPage(browser, 'uk-UA');
+    const region = () => t.page.inputValue('#miniAlertRegion');
+    const before = await region();
+    await search(t.page, 'Львів');
+    await t.page.selectOption('#miniMatches', '0');
+    assert(await t.page.isVisible('#cityUkraine'), 'no button for a place in Ukraine');
+    assert.equal(await region(), before, 'region changed before the button was pressed');
+    await t.page.click('#cityUkraine');
+    await t.page.waitForFunction(() => document.getElementById('miniAlertRegion').value === '27');
+    assert(!await t.page.isVisible('#cityUkraine'));
+    await search(t.page, 'Łódź');
+    await t.page.selectOption('#miniMatches', '0');
+    assert(!await t.page.isVisible('#cityUkraine'), 'button shown for a place outside Ukraine');
+    assert.equal(await region(), '27');
     assert.deepEqual(t.errors, []);
     await t.context.close();
   } finally {
