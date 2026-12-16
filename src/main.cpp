@@ -109,7 +109,7 @@ static void showSetupNetwork() {
   // The exact build on screen: after an update it tells which firmware is
   // really running, even when the panel cannot join the network.
   char build[48];
-  snprintf(build, sizeof(build), "%s %s", FW_VERSION_FULL, buildCommit());
+  uspmini::buildLabel(FW_VERSION_FULL, buildCommit(), build, sizeof(build));
   gfxApInfo(g_settings.apSsid.c_str(), g_settings.apPass.c_str(), netIP().c_str(),
             netFailReason(), build);
 }

@@ -60,32 +60,12 @@ if os.name == "nt":
 # Build identity: the git commit this firmware was built from.
 #
 # The panel shows it on the Wi-Fi setup screen and in /api/status ("build"),
-# so a running panel can tell exactly which source it runs, not only the
-# release number. Only src/BuildId.cpp gets the value, so a new commit
-# recompiles that one file and not the whole firmware.
-
-
-def _git(*args):
-    """Run git in the project folder; return its output, or None on error."""
-    try:
-        done = subprocess.run(["git", *args], cwd=PROJECT_DIR,
-                              capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return done.stdout.strip() if done.returncode == 0 else None
-
-
-def build_commit():
-    """Short commit id, "-dirty" added when tracked files have edits.
-
-    "unknown" when git or the .git folder is missing (a source archive).
-    """
-    commit = _git("rev-parse", "--short=12", "HEAD")
-    if not commit:
-        return "unknown"
-    # Edited tracked files mean the image is not exactly that commit.
-    edited = _git("status", "--porcelain", "--untracked-files=no")
-    return commit + "-dirty" if edited else commit
+# so a running panel can tell which source it runs, not only the release
+# number. The rules ("-dirty", "unknown" ...) are in tools/build_commit.py.
+# Only src/BuildId.cpp gets the value, so a new commit recompiles that one
+# file and not the whole firmware.
+sys.path.insert(0, os.path.join(PROJECT_DIR, "tools"))
+from build_commit import build_commit  # noqa: E402
 
 
 def _with_build_commit(node_env, node):
@@ -96,6 +76,6 @@ def _with_build_commit(node_env, node):
     return file_env.Object(node)
 
 
-BUILD_COMMIT = build_commit()
+BUILD_COMMIT = build_commit(PROJECT_DIR)
 print("Build commit: " + BUILD_COMMIT)
 env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
