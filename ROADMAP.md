@@ -17,7 +17,11 @@ is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
-Each board has three builds: full, `_noshelly` and `_nopower`. The ESP8266
+| SmallTV Pro GM32-N16 / V05-23 | ESP32 family (to verify) | `usp_mini_pro_n16*` (proposed, not built) | UART intake/recovery first | PLANNED; ordered, in transit; exact revision and flash capacity unverified |
+
+Planned hardware intake: [GM32-N16 qualification plan](docs/HARDWARE_PRO_N16_QUALIFICATION.md) (HW-PRO-N16-01–04). Verify the delivered module, physical flash, partition layout and pinout; capture two matching stock backups before experimental flashing. Keep the existing Pro build and release manifest unchanged until the new revision is qualified. If another board arrives, classify it independently. No new release target or image is available for N16 yet.
+
+Each existing build target has three builds: full, `_noshelly` and `_nopower`. The ESP8266
 install steps are in [INSTALL_EN.md](INSTALL_EN.md), the SDC2 steps in
 [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md), the C2, NM-TV-154 and Pro steps in
 [INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md). Devices without a test on
