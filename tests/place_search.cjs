@@ -21,7 +21,12 @@
 //      "Browser language"; a browser that blocks storage still uses the
 //      choice while the page is open;
 //   7. a panel still on a city of the old built-in list (Kyiv) keeps it
-//      on an unrelated save; a found or typed place replaces it.
+//      on an unrelated save; a found or typed place replaces it, and
+//      emptying that place later does not bring the old city back;
+//   8. a place typed by hand without all of name, latitude and longitude
+//      is refused, nothing is sent;
+//   9. another old list city (Lviv) is named in the page language, also
+//      after a language switch, and kept on save.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -76,7 +81,12 @@ async function openPage(browser, locale, broken = {}, init = null, initArg, cloc
     if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
     if (url.pathname === '/api/config') {
       if (req.method() === 'GET') return route.fulfill({json: state});
-      writes.push(req.postDataJSON());
+      const sent = req.postDataJSON();
+      writes.push(sent);
+      // Keep the weather place as the panel does: one of the two forms.
+      const {weatherCity, weatherLocation} = sent.clock || {};
+      if (weatherLocation) {delete state.clock.weatherCity; state.clock.weatherLocation = weatherLocation;}
+      else if (weatherCity !== undefined) {delete state.clock.weatherLocation; state.clock.weatherCity = weatherCity;}
       return route.fulfill({json: {ok: true, reboot: false}});
     }
     if (url.pathname === '/api/status') return route.fulfill({json: {fw: 'USP Mini', mode: 'sta',
@@ -160,6 +170,47 @@ async function main() {
     await t.page.click('#saveSettings');
     await t.page.waitForFunction(() => !window.settingsSaving);
     assert.deepEqual(t.writes.at(-1).clock.weatherLocation, {id: 0, label: 'Dacha', lat: 50.1, lon: 30.2});
+    // Fields emptied after that save: the old Kyiv does not come back,
+    // the page asks to find a place and sends nothing.
+    let count = t.writes.length;
+    for (const id of ['#miniPlaceLabel', '#miniLat', '#miniLon']) await t.page.fill(id, '');
+    await t.page.click('#saveSettings');
+    assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
+    assert.equal(t.writes.length, count);
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 8. An incomplete place typed by hand over an old list city (only a
+    // name, or a name and latitude) is refused: nothing is sent and the
+    // old city is not saved in its place.
+    t = await openPage(browser, 'uk-UA');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    for (const [label, lat] of [['Dacha', ''], ['Dacha', '50.1']]) {
+      await t.page.fill('#miniPlaceLabel', label);
+      await t.page.fill('#miniLat', lat);
+      await t.page.click('#saveSettings');
+      assert.match(await t.page.locator('#toast').innerText(), /./);
+      assert.deepEqual(t.writes, [], label + ' ' + lat);
+    }
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 9. Another old list city (Lviv, number 11): the note names it in the
+    // page language and follows a language switch; a save keeps it.
+    t = await openPage(browser, 'uk-UA', {}, null, undefined, {weatherCity: 11});
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    assert.match(await t.page.innerText('#miniPresetNote'), /ЛЬВІВ/);
+    // The language is picked on the System tab.
+    for (const [lang, name] of [['ru', /ЛЬВОВ/], ['en', /LVIV/]]) {
+      await t.page.locator('nav button[data-t=update]').click();
+      await t.page.selectOption('#lang', lang);
+      await t.page.locator('nav button[data-t=placeSettings]').click();
+      assert.match(await t.page.innerText('#miniPresetNote'), name);
+    }
+    await t.page.click('#saveSettings');
+    await t.page.waitForFunction(() => !window.settingsSaving);
+    assert.equal(t.writes.at(-1).clock.weatherCity, 11);
+    assert.equal(t.writes.at(-1).clock.weatherLocation, undefined);
     assert.deepEqual(t.errors, []);
     await t.context.close();
 
