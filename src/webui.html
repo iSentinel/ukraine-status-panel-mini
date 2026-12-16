@@ -251,7 +251,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <label for="searchLang">Second search language</label>
    <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
    <small class="hint">Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.</small>
-   <small class="hint">Place search uses Open-Meteo and GeoNames in your browser. You can also type the name and coordinates by hand, for setup without internet. / Пошук місць працює у вашому браузері через Open-Meteo і GeoNames. Назву й координати можна ввести вручну, для налаштування без інтернету. / Поиск мест работает в вашем браузере через Open-Meteo и GeoNames. Название и координаты можно ввести вручную, для настройки без интернета.</small>
+   <small class="hint">Search uses Open-Meteo in your browser. Without internet, type the name and coordinates. / Пошук іде через Open-Meteo у браузері. Без інтернету введіть назву й координати. / Поиск идёт через Open-Meteo в браузере. Без интернета введите название и координаты.</small>
   </div>
   <!-- CITY 1: also the place of the sun times and the time zone -->
   <div class="card"><h2>City 1 (main) / Місто 1 (основне) / Город 1 (основной)</h2>
@@ -265,13 +265,12 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <select id="miniMatches" hidden onchange="miniPick()"></select>
     <small id="miniFindStatus" role="status"></small>
     <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone from this place / Також виставити часовий пояс за цим місцем / Также выставить часовой пояс по этому месту</label></div>
-    <small class="hint">With this box ticked, a place outside Ukraine also switches off the alerts and the power schedule. / Якщо позначено, місце поза Україною також вимикає тривоги й графік світла. / Если отмечено, место вне Украины также выключает тревоги и график света.</small>
     <small id="cityApplyStatus" role="status"></small>
-    <button id="cityUkraine" type="button" class="btn sec" hidden onclick="cityApplyUkraine()">The place is in Ukraine: also set the alert region and power operator / Місце в Україні: також виставити регіон тривог і оператора світла / Место в Украине: также выставить регион тревог и оператора света</button>
+    <button id="cityRegion" type="button" class="btn sec" hidden onclick="cityRegionApply()"></button>
     <div id="miniCustom">
-     <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text" oninput="miniPresetShow()">
-     <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0;miniPresetShow()"></div>
-      <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0;miniPresetShow()"></div></div>
+     <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text" oninput="cityForget();miniPresetShow()">
+     <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0;cityForget();miniPresetShow()"></div>
+      <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0;cityForget();miniPresetShow()"></div></div>
     </div>
     <small class="hint">Sunrise, sunset and the brightness by the sun always use city 1, even with its weather screen off. Save settings to apply. / Схід, захід і яскравість за сонцем завжди беруться для міста 1, навіть якщо його екран погоди вимкнено. Збережіть налаштування, щоб застосувати. / Восход, закат и яркость по солнцу всегда берутся для города 1, даже если его экран погоды выключен. Сохраните настройки, чтобы применить.</small>
    </div>
@@ -303,11 +302,11 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <small id="weatherLayoutWhy" role="status"></small>
    <div id="weatherLayoutPics">
     <button type="button" class="layoutPic" data-layout="0" onclick="pickWeatherLayout(0)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="12" y="2" width="46" height="46" rx="3" class="sc"/><rect x="2" y="12" width="46" height="46" rx="3" class="sc"/><circle cx="14" cy="26" r="6" class="ic"/><rect x="24" y="22" width="18" height="7" class="tx"/><rect x="7" y="38" width="36" height="3" class="ln"/><rect x="7" y="44" width="36" height="3" class="ln"/><rect x="7" y="50" width="36" height="3" class="ln"/></svg>
-     <span>Each city on its own screen, with all lines below. / Кожне місто на окремому екрані, з усіма рядками нижче. / Каждый город на отдельном экране, со всеми строками ниже.</span></button>
+     <span>Each city on its own screen. / Кожне місто на своєму екрані. / Каждый город на своём экране.</span></button>
     <button type="button" class="layoutPic" data-layout="1" onclick="pickWeatherLayout(1)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="12" cy="13" r="5" class="ic"/><rect x="21" y="10" width="16" height="6" class="tx"/><rect x="6" y="21" width="48" height="3" class="ln"/><rect x="5" y="29" width="50" height="1" class="ln"/><circle cx="12" cy="40" r="5" class="ic"/><rect x="21" y="37" width="16" height="6" class="tx"/><rect x="6" y="48" width="48" height="3" class="ln"/></svg>
-     <span>One screen: both cities with picture, temperature and the lines below. No forecast, air or sunrise. / Один екран: обидва міста з малюнком, температурою і рядками нижче. Без прогнозу, повітря і сходу. / Один экран: оба города с рисунком, температурой и строками ниже. Без прогноза, воздуха и восхода.</span></button>
+     <span>One screen, both cities alike. No forecast, air or sunrise. / Один екран, обидва міста однаково. Без прогнозу, повітря і сходу. / Один экран, оба города одинаково. Без прогноза, воздуха и восхода.</span></button>
     <button type="button" class="layoutPic" data-layout="2" onclick="pickWeatherLayout(2)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="13" cy="15" r="7" class="ic"/><rect x="24" y="11" width="20" height="8" class="tx"/><rect x="6" y="26" width="48" height="3" class="ln"/><rect x="6" y="32" width="48" height="3" class="ln"/><rect x="6" y="38" width="48" height="3" class="ln"/><rect x="5" y="45" width="50" height="1" class="ln"/><circle cx="11" cy="52" r="3" class="ic"/><rect x="18" y="50" width="12" height="4" class="tx"/></svg>
-     <span>One screen: city 1 with the lines, air, short forecast and sunrise; city 2 with picture and temperature only. / Один екран: місто 1 з рядками, повітрям, коротким прогнозом і сходом; місто 2 лише з малюнком і температурою. / Один экран: город 1 со строками, воздухом, кратким прогнозом и восходом; город 2 только с рисунком и температурой.</span></button>
+     <span>One screen: city 1 in full, city 2 only picture and temperature. / Один екран: місто 1 повністю, місто 2 лише малюнок і температура. / Один экран: город 1 полностью, город 2 только рисунок и температура.</span></button>
    </div>
    <button type="button" class="btn sec" onclick="openTab('screenSettings')">Screen rotation / Ротація / Ротация</button>
   </div>
@@ -670,6 +669,7 @@ function miniWeather(){
  return {weatherLocation:miniLocation()};
 }
 function miniFillPlace(place){
+ cityForget();   // a new place: forget what was offered for the old one
  miniPlaceId=place.id;
  sv('miniPlaceLabel',place.label); sv('miniLat',place.lat); sv('miniLon',place.lon);
 }
@@ -949,43 +949,60 @@ function abroadBack(){
  offAbroad=0;
  return on.join(' and ')+' switched back on';
 }
-// A place in Ukraine picked for city 1, until its alert region and power
-// operator are set with the button "The place is in Ukraine..." (or null).
-let cityUkrainePlace=null;
-// After a place is picked for city 1: with the box "Also set the time zone"
-// ticked, set the time zone; a place outside Ukraine also switches off the
-// alerts and the power schedule, a place in Ukraine switches them back on.
-// For a place in Ukraine the page only offers to set the alert region and
-// power operator (cityApplyUkraine()), so people elsewhere never see them.
-async function cityApply(place){
- const msg=$('cityApplyStatus'); msg.textContent='';
- cityUkrainePlace=place.country_code==='UA'?place:null;
- $('cityUkraine').hidden=!cityUkrainePlace;
- if(!gc('cityAll'))return;
- const done=[];
- const rule=place.timezone&&(zonePosix(place.timezone)||tzPosixFor(place.timezone));
- if(rule){tzSelect('tz',place.timezone,rule);done.push('time zone set: '+place.timezone);}
- else done.push('time zone not found, pick it in Clock');
- if(place.country_code==='UA'){const back=abroadBack(); if(back)done.push(back);}
- else if(place.country_code)done.push(abroadOff());
- msg.textContent=done.join('; ')+'. Save settings to apply.';
+// The place picked for city 1 that the button "cityRegion" acts on (or
+// null), and a number that grows each time that place stops being current:
+// a new pick, a hand edit of the place fields, or settings read again.
+// An answer that comes back after such a change is thrown away.
+let cityPlace=null, cityRun=0;
+const CITY_REGION_TEXT={
+ ua:'The place is in Ukraine: set the alert region and power operator / Місце в Україні: виставити регіон тривог і оператора світла / Место в Украине: выставить регион тревог и оператора света',
+ abroad:'The place is outside Ukraine: switch off the alerts and the power schedule / Місце поза Україною: вимкнути тривоги й графік світла / Место вне Украины: выключить тревоги и график света'};
+// Forget the picked place: hide its button, ignore answers still on the way.
+function cityForget(){
+ cityRun++; cityPlace=null;
+ const b=$('cityRegion'); if(b)b.hidden=true;
 }
-// The button "The place is in Ukraine...": set the alert region and the
-// power operator from the place picked for city 1. The power group depends
-// on the street address, so it always stays a manual choice.
-async function cityApplyUkraine(){
- const place=cityUkrainePlace;
+// After a place is picked for city 1: set the time zone when the box "Also
+// set the time zone" is ticked. Nothing else changes by itself. Alerts and
+// the power schedule are only offered with the button "cityRegion": for a
+// place in Ukraine to set the alert region and power operator, for a place
+// elsewhere to switch the alerts and power schedule off.
+function cityApply(place){
+ const msg=$('cityApplyStatus'), button=$('cityRegion');
+ msg.textContent='';
+ const kind=place.country_code==='UA'?'ua':
+  place.country_code&&(gc('miniAlerts')||gc('scrPower'))?'abroad':'';
+ cityPlace=kind?place:null;
+ button.textContent=kind?CITY_REGION_TEXT[kind]:''; button.hidden=!kind;
+ if(!gc('cityAll'))return;
+ const rule=place.timezone&&(zonePosix(place.timezone)||tzPosixFor(place.timezone));
+ if(rule)tzSelect('tz',place.timezone,rule);
+ msg.textContent=(rule?'time zone set: '+place.timezone:'time zone not found, pick it in Clock')+'. Save settings to apply.';
+}
+// The button "cityRegion", pressed by the user for the picked place.
+async function cityRegionApply(){
+ const place=cityPlace, run=cityRun;
  if(!place)return;
- cityUkrainePlace=null; $('cityUkraine').hidden=true;
- let ua=place;
+ $('cityRegion').hidden=true;
+ const done=place.country_code==='UA'?await cityUkraine(place,run):[abroadOff()];
+ if(done&&run===cityRun)$('cityApplyStatus').textContent=done.join('; ')+'. Save settings to apply.';
+}
+// The alert region and power operator for a place in Ukraine. Both answers
+// are fetched first; nothing changes (null is returned) when the place
+// stopped being current meanwhile (see cityRun). The power group depends on
+// the street address, so it always stays a manual choice.
+async function cityUkraine(place,run){
+ let ua=place, ops=null;
  try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
+ if(run!==cityRun)return null;
+ try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
+ if(run!==cityRun)return null;
  const done=[], before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
  if(region){sv('miniAlertRegion',region);if(region!==before)fillDistricts('');done.push('alert region set');}
  else done.push('alert region NOT changed, choose it in Alerts');
- let ops=null;
- try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
  done.push(powerApply(ops,!region||region===before));
- $('cityApplyStatus').textContent=done.join('; ')+'. Save settings to apply.';
+ const back=abroadBack(); if(back)done.push(back);
+ return done;
 }
 function sunToggled(){if(gc('sunEnabled'))sc('autoBrightness',false)}
 function autoToggled(){if(gc('autoBrightness'))sc('sunEnabled',false)}
@@ -995,7 +1012,7 @@ function autoToggled(){if(gc('autoBrightness'))sc('sunEnabled',false)}
 // older firmware), so it is left out until then instead of showing "-1%".
 function sunNowText(c,s){
  if(!c||!c.sunEnabled)return null;
- if(!s.sun)return (c.lat||c.lon)?'Waiting for the clock (NTP)...':'Set the device location on the Place tab.';
+ if(!s.sun)return (c.lat||c.lon)?'Waiting for the clock (NTP)...':'Set city 1 on the Weather tab.';
  var t='Today: '+s.sun+'. Fades start at sunrise and at sunset.';
  if(s.bl>=0)t+=' Brightness now: '+Math.round(s.bl*100/255)+'%.';
  return t}
@@ -1245,9 +1262,9 @@ function rotationWeather(box,switchId){
  sc(switchId,box.checked);
  refreshOrder();
 }
-// True when city 2 has a name and both coordinates typed in.
+// True when city 2 is a place the page can save (see weather2Location()).
 function weather2Filled(){
- return ['weather2Label','weather2Lat','weather2Lon'].every(function(id){return !!gv(id).trim()});
+ try{return !!weather2Location()}catch(e){return false}
 }
 // Why a shared two-city screen cannot be used now; '' when it can.
 function weatherLayoutBlocked(){
@@ -2280,7 +2297,7 @@ var I18N=[
   'Під час світанку екран плавно світлішає від найменшої до звичайної яскравості (повзунок вище), а під час сутінків темнішає назад. Схід і захід сонця рахує сам пристрій. Замінює автояскравість.',
   'Во время рассвета экран плавно светлеет от наименьшей до обычной яркости (ползунок выше), а в сумерки темнеет обратно. Восход и закат считает само устройство. Заменяет автояркость.'],
  ['Waiting for the clock (NTP)...','Очікування часу (NTP)...','Ожидание времени (NTP)...'],
- ['Set the device location on the Place tab.','Вкажіть місце пристрою на вкладці «Місце».','Укажите место устройства на вкладке «Место».'],
+ ['Set city 1 on the Weather tab.','Вкажіть місто 1 на вкладці «Погода».','Укажите город 1 на вкладке «Погода».'],
  // Place, Screens and System tabs
  ['Timezone','Часовий пояс','Часовой пояс'],['Display language','Мова','Язык'],
  ['Page theme','Тема сторінки','Тема страницы'],['As on this device','Як на пристрої','Как на устройстве'],
@@ -2306,10 +2323,6 @@ var I18N=[
  ['Search places','Шукати місце','Искать место'],['Look up ID','Знайти за ID','Найти по ID'],
  ['Select a place','Виберіть місце','Выберите место'],
  ['Place name','Назва місця','Название места'],['Latitude','Широта','Широта'],['Longitude','Довгота','Долгота'],
- ['Enter coordinates directly for offline setup. Save settings to apply.','Введіть координати вручну, якщо немає інтернету. Збережіть налаштування, щоб застосувати.','Введите координаты вручную, если нет интернета. Сохраните настройки, чтобы применить.'],
- ['Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.',
-  'Пошук місця працює у вашому браузері через Open-Meteo і GeoNames. Погода, схід і захід сонця беруться для цього місця. Якщо пункт вище позначено, вибране місце також задає часовий пояс, а в Україні ще й регіон тривог та оператора світла.',
-  'Поиск места работает в вашем браузере через Open-Meteo и GeoNames. Погода, восход и закат берутся для этого места. Если пункт выше отмечен, выбранное место также задаёт часовой пояс, а в Украине ещё и регион тревог и оператора света.'],
  [MINI_PICK_PLACE,'Спочатку знайдіть місце: введіть назву в поле пошуку, натисніть «Шукати місце» й виберіть його зі списку.','Сначала найдите место: введите название в поле поиска, нажмите «Искать место» и выберите его из списка.'],
  ['Enter valid latitude and longitude.','Введіть правильні широту й довготу.','Введите правильные широту и долготу.'],
  ['Use a place name of up to 64 UTF-8 bytes without control characters.','Назва місця: до 64 байтів UTF-8, без службових символів.','Название места: до 64 байт UTF-8, без служебных символов.'],

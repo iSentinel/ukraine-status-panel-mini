@@ -15,11 +15,13 @@ The Weather tab has four parts, top to bottom:
    off), the page says why, and city 2 keeps its own row in the rotation.
 4. Weather screen: forecast length, lines and air quality.
 
-Picking city 1 sets the time zone when "Also set the time zone from this
-place" is ticked; a place outside Ukraine then also switches off the alerts
-and the power schedule. For a place in Ukraine a separate button offers to
-set the alert region and power operator, so people elsewhere do not see
-Ukrainian settings among the weather options.
+Picking city 1 sets only the time zone, and only when "Also set the time
+zone from this place" is ticked. Alerts and the power schedule never change
+by themselves: a button offers it. For a place in Ukraine it sets the alert
+region and power operator; for a place elsewhere (with alerts or the power
+screen on) it switches them off. The button forgets its place when another
+place is picked, the place fields are edited or the settings are read again,
+so a slow answer for an old place changes nothing.
 
 The rotation list on the Screens tab has check boxes for both weather
 screens; they are the same switches as on the Weather tab.
