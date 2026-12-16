@@ -58,13 +58,22 @@ the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
 `-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
 
+The world clock screen can be left out of any build with the flag
+`-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
+`worldClocks` setting is not kept (an imported list is ignored), and the
+web page hides its settings. The experimental touch build
+`usp_mini_nmtv_nopower_touch` uses it, together with
+`-D USP_MINI_FUEL=0` and `-D USP_MINI_POWER=0`: its 1.5 MB program slot
+has no room left for the world clock, fuel or outage schedule screens.
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.
   The time zone can be changed here too.
 - **Screens**: **Screen rotation** (which screens to show and how many
   seconds each one stays), time and date format, an optional **second
-  clock** (another city's time under the date) and the weather forecast.
+  clock** (another city's time under the date), the **world clock** (up
+  to four cities on a screen of their own) and the weather forecast.
 - **Brightness**: brightness, auto-brightness, night mode and the
   sunrise/sunset schedule.
 - **Alerts**, **Power**: alert region, power operator and group. Leave the

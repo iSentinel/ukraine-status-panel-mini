@@ -12,6 +12,8 @@
 #include "MiniShelly.h"
 #include "MiniSvitlobot.h"
 #include "AtomicJson.h"
+#include "MiniJsonText.h"
+#include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
 #if defined(ARDUINO_ARCH_ESP32)
@@ -22,6 +24,11 @@
 #include <string.h>
 #include <ctype.h>
 #include <stdlib.h>
+
+// Text checks of the settings JSON (MiniJsonText.h).
+using uspmini::copyText;
+using uspmini::fitsChecked;
+using uspmini::validUtf8Text;
 
 static const char* CONFIG_PATH = "/config.json";
 
@@ -82,6 +89,9 @@ static void defaultSources(ClockSettings& c) {
   c.miniSvitlobotHost[0]=0;
 #endif  // USP_MINI_POWER
   c.clock2Tz[0]=c.clock2Posix[0]=c.clock2Label[0]=0;
+#if USP_MINI_WORLD_CLOCK
+  for(auto& w:c.worldClocks)w.tz[0]=w.posix[0]=w.label[0]=0;   // no world clocks
+#endif
   c.miniDistrictKey[0]=c.miniDistrictName[0]=0;
 }
 // A new panel: alerts for Kyiv on the priority screen and the usual look.
@@ -224,6 +234,16 @@ static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecr
   second["tz"]=c.clock2Tz;
   second["tzPosix"]=c.clock2Posix;
   second["label"]=c.clock2Label;
+#if USP_MINI_WORLD_CLOCK
+  auto world=o["worldClocks"].to<JsonArray>();   // only the clocks in use
+  for(const auto& w:c.worldClocks) {
+    if(!w.posix[0])continue;
+    auto one=world.add<JsonObject>();
+    one["tz"]=w.tz;
+    one["tzPosix"]=w.posix;
+    one["label"]=w.label;
+  }
+#endif
 }
 // Night schedule, curfew hours, coordinates and the sun schedule.
 static void lightToJson(const ClockSettings& c, JsonObject o) {
@@ -255,42 +275,6 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   o["miniBetaUpdates"] = miniBetaUpdates;   // update check: test versions too
 }
 
-// True when `text` (of `size` bytes) is well-formed UTF-8 without control
-// characters. Used for names that are shown on the screen.
-static bool validUtf8Text(const char* text, size_t size) {
-  if (!text || strlen(text) != size) return false;
-  const auto* data = reinterpret_cast<const uint8_t*>(text);
-  for (size_t i = 0; i < size;) {
-    const uint8_t a = data[i++];
-    if (a < 0x20 || a == 0x7f) return false;
-    if (a < 0x80) continue;
-    if (a < 0xc2 || a > 0xf4) return false;
-    const size_t n = a < 0xe0 ? 1 : a < 0xf0 ? 2 : 3;
-    if (size - i < n) return false;
-    const uint8_t b = data[i];
-    if ((a == 0xe0 && b < 0xa0) || (a == 0xed && b >= 0xa0) ||
-        (a == 0xf0 && b < 0x90) || (a == 0xf4 && b >= 0x90)) return false;
-    for (size_t k = 0; k < n; ++k)
-      if ((data[i++] & 0xc0) != 0x80) return false;
-  }
-  return true;
-}
-
-// True when the JSON string `v` fits in `N` bytes (with its end mark) and
-// passes `ok`. Nothing is copied, so no extra stack space is needed.
-template <size_t N, class Check>
-static bool fitsChecked(const char (&)[N], JsonVariantConst v, Check ok) {
-  const auto text = v.as<JsonString>();
-  return text.c_str() && text.size() < N && ok(text.c_str(), text.size());
-}
-
-// Copy a JSON string that fitsChecked() has accepted.
-template <size_t N>
-static void copyText(char (&out)[N], JsonVariantConst v) {
-  const auto text = v.as<JsonString>();
-  memcpy(out, text.c_str(), text.size() + 1);
-}
-
 // A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
 // a colour. Anything else (or no value) keeps `out` as it is.
 static void colorFromJson(JsonVariantConst v, uint32_t& out) {
@@ -319,31 +303,28 @@ bool ClockSettings::currencyFromJson(JsonVariantConst v) {
   return true;
 }
 
-// Printable ASCII only: POSIX time zone rules and IANA names.
-static bool printableAscii(const char* text, size_t size) {
-  if (strlen(text) != size) return false;
-  for (size_t i = 0; i < size; i++)
-    if (text[i] < 0x21 || text[i] > 0x7e) return false;
+// Read the "clock2" object (see uspmini::validZone()). An empty "tzPosix"
+// turns the second clock off. A bad object is ignored as a whole, so the
+// screen never shows half of an old and half of a new city.
+bool ClockSettings::validClock2(JsonObjectConst o) const {
+  return uspmini::validZone(clock2Tz, clock2Posix, clock2Label, o);
+}
+bool ClockSettings::clock2FromJson(JsonObjectConst o) {
+  if (!validClock2(o)) return false;
+  uspmini::copyZone(clock2Tz, clock2Posix, clock2Label, o);
   return true;
 }
 
-// Read the "clock2" object: {"tz": IANA name, "tzPosix": rule, "label": name}.
-// All three must be present (empty strings are fine). An empty "tzPosix"
-// turns the second clock off. A bad object is ignored as
-// a whole, so the screen never shows half of an old and half of a new city.
-bool ClockSettings::validClock2(JsonObjectConst o) const {
-  return !o.isNull() && fitsChecked(clock2Tz, o["tz"], printableAscii) &&
-         fitsChecked(clock2Posix, o["tzPosix"], printableAscii) &&
-         fitsChecked(clock2Label, o["label"], validUtf8Text);
+#if USP_MINI_WORLD_CLOCK
+// The "worldClocks" list (see MiniZoneClockJson.h): checked as a whole,
+// a bad list changes nothing.
+bool ClockSettings::validWorldClocks(JsonVariantConst v) const {
+  return uspmini::validWorldClockList(v);
 }
-bool ClockSettings::clock2FromJson(JsonObjectConst o) {
-  // Check all three first, so a bad object changes nothing.
-  if (!validClock2(o)) return false;
-  copyText(clock2Tz, o["tz"]);
-  copyText(clock2Posix, o["tzPosix"]);
-  copyText(clock2Label, o["label"]);
-  return true;
+bool ClockSettings::worldClocksFromJson(JsonVariantConst v) {
+  return uspmini::readWorldClockList(v, worldClocks);
 }
+#endif
 
 // Read the "miniDistrict" object: {"key": NEPTUN key, "name": screen name}.
 // Both empty = the whole region. Checked as a whole: a bad object changes
@@ -489,6 +470,9 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);
   readRange(o["miniRotateSec"], miniRotateSec, 5, 300);
   if(!o["clock2"].isUnbound())clock2FromJson(o["clock2"].as<JsonObjectConst>());
+#if USP_MINI_WORLD_CLOCK
+  if(!o["worldClocks"].isUnbound())worldClocksFromJson(o["worldClocks"]);
+#endif
 }
 
 // Alert display and the alert region and district.

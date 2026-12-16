@@ -2,6 +2,8 @@
 #include "Platform.h"
 #include "config.h"
 #include "SunTimes.h"
+#include "MiniZoneOffset.h"
+#include "MiniWorldClock.h"
 
 static char* tzRoom();   // see below: room for second-clock zone switches
 static String            s_armedTz;          // last tzPosix armed (clockReapply re-arms only on change)
@@ -38,14 +40,22 @@ void clockBegin(const Settings& s) {
   platformTimeBegin(tz, NTP_SERVER1, NTP_SERVER2);
   s_armedTz = s.clock.tzPosix;
   s_ntpStarted = true;
-  // Reserve the room for second-clock zone switches now, while memory is
-  // still in one piece, instead of later between the HTTPS buffers.
-  if (s.clock.clock2Posix[0]) tzRoom();
+  // Reserve the room for zone switches of the second clock and the world
+  // clocks now, while memory is still in one piece, instead of later
+  // between the HTTPS buffers.
+  bool other = s.clock.clock2Posix[0] != 0;
+#if USP_MINI_WORLD_CLOCK
+  other = other || uspmini::worldClockCount(s.clock.worldClocks) > 0;
+#endif
+  if (other) tzRoom();
 }
 
 static time_t  s_sunAt = (time_t)-1;   // second of the cached sun level (see clockSunSteps)
+// Remembered offsets of the second clock and the world clocks (see clockNowIn).
+static uspmini::ZoneOffsets s_zoneOffsets;
 void clockReapply(const Settings& s) {
   s_sunAt = (time_t)-1;
+  s_zoneOffsets.forget();   // the zone rules may have changed
   // Starting the lwIP SNTP client is a permanent heap allocation, so it is
   // started once and restarted only when the timezone changes.
   if (!s_ntpStarted || s.clock.tzPosix != s_armedTz) clockBegin(s);
@@ -114,33 +124,21 @@ static bool zoneOffset(const char* posix, time_t now, long& offset) {
   gmtime_r(&now, &utc);
   strlcpy(tz, home, kTzRoom);
   tzset();
-  // Difference of the two clock readings; the day difference is -1, 0 or +1.
-  int days = there.tm_yday - utc.tm_yday;
-  if (there.tm_year != utc.tm_year) days = there.tm_year > utc.tm_year ? 1 : -1;
-  offset = days * 86400L + (there.tm_hour - utc.tm_hour) * 3600L +
-           (there.tm_min - utc.tm_min) * 60L + (there.tm_sec - utc.tm_sec);
+  offset = uspmini::tmOffset(there, utc);
   return true;
 }
 
 // Local time in another time zone, given as a POSIX TZ rule ("CST-8").
-// Each zone switch makes tzset() copy the rule again, so the zone's offset
-// is worked out once per quarter hour of UTC and kept; in between it is plain
-// arithmetic. Summer time starts and ends on a whole local hour, which in
-// zones such as Adelaide (+9:30) or Kathmandu (+5:45) is not a whole UTC
-// hour, but is always a whole UTC quarter hour.
+// Each zone switch makes tzset() copy the rule again, so each zone's offset
+// is worked out once per quarter hour of UTC and kept (MiniZoneOffset.h);
+// in between it is plain arithmetic. `posix` must be a rule kept in the
+// settings: its place there tells the zones apart.
 bool clockNowIn(const char* posix, struct tm& out) {
-  static char cachedRule[49] = "";
-  static time_t cachedQuarter = -1;   // UTC quarter hour of the cached offset
-  static long cachedOffset = 0;
   if (!posix || !posix[0] || !platformTimeValid()) return false;
   const time_t now = time(nullptr);
-  if (now / 900 != cachedQuarter || strcmp(posix, cachedRule)) {
-    if (strlen(posix) >= sizeof(cachedRule) || !zoneOffset(posix, now, cachedOffset))
-      return false;
-    strlcpy(cachedRule, posix, sizeof(cachedRule));
-    cachedQuarter = now / 900;
-  }
-  const time_t shifted = now + cachedOffset;
+  long offset = 0;
+  if (!s_zoneOffsets.get(posix, now, offset, zoneOffset)) return false;
+  const time_t shifted = now + offset;
   gmtime_r(&shifted, &out);
   return true;
 }

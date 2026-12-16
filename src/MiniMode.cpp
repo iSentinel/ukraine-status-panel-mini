@@ -682,15 +682,9 @@ void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,
   dateLine(lang,now,valid,at.dateTop,clock.miniDateFormat,
            clockInk(clock,uspmini::ClockRole::Date,bg),bg);
 }
-// Which way the second city's date differs from ours: +1, -1 or 0.
-int dayShift(const tm& home,const tm& there) {
-  if(there.tm_year!=home.tm_year)return there.tm_year>home.tm_year?1:-1;
-  if(there.tm_yday!=home.tm_yday)return there.tm_yday>home.tm_yday?1:-1;
-  return 0;
-}
 // Second clock under the date: a small city name and its time, such as
 // "ПЕКІН 21:47 +1". "+1" or "-1" means that city already has the next (or
-// still has the previous) day. Drawn on a full repaint and then once a minute.
+// still has the previous) day; "+2" or "-2" two days. Drawn on a full repaint and then once a minute.
 void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kTimeSecondClearY,240-2*kScreenEdge,kTimeSecondClearHeight,bg);
@@ -698,9 +692,11 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   fitText(kSmoothSmall,clock.clock2Label,name,100);
   tm there{};
   if(valid&&clockNowIn(clock.clock2Posix,there)) {
-    const int day=dayShift(home,there);
+    const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
+    char mark[8]="";
+    if(day)snprintf(mark,sizeof(mark)," %+d",day);
     snprintf(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
-             unsigned(there.tm_min)%60,day>0?" +1":day<0?" -1":"");
+             unsigned(there.tm_min)%60,mark);
   }
   const int gap=name[0]?8:0;
   int x=(240-smoothWidth(kSmoothSmall,name)-gap-smoothWidth(kSmoothMid,time))/2;
@@ -2026,6 +2022,75 @@ uint32_t fuelDrawKey(const ClockSettings&) { return 0; }
 void fuelTitle(Language,uint16_t) {}
 void drawFuel(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_FUEL
+#if USP_MINI_WORLD_CLOCK
+// ---- World clock screen (MiniWorldClock.h) ----------------------------------
+void worldTitle(Language lang,uint16_t bg) {
+  char title[32];
+  uspmini::copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Світовий час"),
+      MINI_LABEL_LITERAL("Мировое время"),MINI_LABEL_LITERAL("World clock")));
+  screenTitle(title,ink(),bg);
+}
+// City name at the top of a tile: in the 17 px font when it fits, else in
+// the 13 px font, cut when even that is too long.
+void worldLabel(const char* label,const uspmini::WorldTile& at) {
+  using namespace uspmini;
+  constexpr int kRoom=kWorldTileW-8;
+  const bool big=smoothWidth(kSmoothText,label)<=kRoom;
+  const SmoothFont& font=big?kSmoothText:kSmoothSmall;
+  char shown[sizeof(ZoneClock::label)];
+  fitText(font,label,shown,kRoom);
+  const int x=at.x+(kWorldTileW-smoothWidth(font,shown))/2;
+  smoothText(font,shown,x,at.y+kWorldLabelTop+(big?0:2),accent(),tile());
+}
+// Fixed parts, drawn once per full repaint: the title, one tile per clock
+// in use and the city names.
+void drawWorldFrame(Language lang,const ClockSettings& clock,uint16_t bg) {
+  using namespace uspmini;
+  worldTitle(lang,bg);
+  const int count=worldClockCount(clock.worldClocks);
+  int index=0;
+  for(const ZoneClock& w:clock.worldClocks) {
+    if(!w.posix[0])continue;
+    const WorldTile at=worldTile(index++,count);
+    gfxDev()->fillRoundRect(at.x,at.y,kWorldTileW,kWorldTileH,6,tile());
+    worldLabel(w.label,at);
+  }
+}
+// One time in its tile, such as "12:42" and a small "-1" after it when
+// that city has another date. "--:--" (grey) while the time is unknown.
+void worldTime(const char* time,int day,bool known,const uspmini::WorldTile& at) {
+  using namespace uspmini;
+  char mark[8]="";
+  if(day)snprintf(mark,sizeof(mark),"%+d",day);
+  const int gap=mark[0]?4:0;
+  const int width=smoothWidth(kSmoothMid,time)+gap+smoothWidth(kSmoothSmall,mark);
+  const int top=at.y+kWorldTimeTop;
+  gfxDev()->fillRect(at.x+2,top,kWorldTileW-4,kWorldTimeH,tile());
+  int x=at.x+(kWorldTileW-width)/2;
+  x=smoothText(kSmoothMid,time,x,top,known?ink():muted(),tile())+gap;
+  if(mark[0])smoothText(kSmoothSmall,mark,x,top+8,muted(),tile());
+}
+// The times of all clocks in use, worked out from the panel's one clock.
+// Drawn with the frame and then once a minute.
+void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
+  using namespace uspmini;
+  const int count=worldClockCount(clock.worldClocks);
+  int index=0;
+  for(const ZoneClock& w:clock.worldClocks) {
+    if(!w.posix[0])continue;
+    tm there{};
+    char time[6]="--:--";
+    const bool known=valid&&clockNowIn(w.posix,there);
+    if(known)snprintf(time,sizeof(time),"%02u:%02u",unsigned(there.tm_hour)%24,
+                      unsigned(there.tm_min)%60);
+    worldTime(time,known?dayShift(home,there):0,known,worldTile(index++,count));
+  }
+}
+#else
+// Built without the world clock screen: it is never in the rotation.
+void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
+void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
+#endif  // USP_MINI_WORLD_CLOCK
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says, the region and, when one is known,
 // the nearest target (the last rows of the card, which ends at y 188).
@@ -2101,6 +2166,11 @@ uint16_t activeScreens(const ClockSettings& clock) {
   const bool weatherSet=uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
+#if USP_MINI_WORLD_CLOCK
+  if(!uspmini::worldClockCount(clock.worldClocks))mask&=~uspmini::kWorldPageMask;
+#else
+  mask&=~uspmini::kWorldPageMask;
+#endif
   if(!clock.weather2Name[0])mask&=~uspmini::kWeather2PageMask;
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
@@ -2416,6 +2486,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
+  else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
@@ -2627,6 +2698,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawCrypto(v.lang,v.clock->miniCoinList,v.second,v.bg);
   if(v.page==Page::Fuel&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawFuel(v.lang,*v.clock,v.bg);
+  if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))
+    drawWorldTimes(*v.clock,v.now,v.valid);
   drawCommonParts(v,repaint);
   remember(v);
 }

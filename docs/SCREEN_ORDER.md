@@ -5,7 +5,7 @@ settings. Reset order restores the default sequence in the form. Save
 to apply it. The reset does not change which screens are enabled or how
 many seconds each stays on screen.
 
-The default sequence is Clock, Weather, Weather of the second place,
+The default sequence is Clock, World clock, Weather, Weather of the second place,
 Power, Currency, Crypto,
 the optional active alert, Shelly voltage, SvitloBot status and Fuel
 prices.
@@ -23,18 +23,21 @@ the clock is used.
 ## Persistence
 
 The optional clock.miniScreenOrder array is a permutation of
-[0, 1, 10, 3, 5, 6, 7, 4, 8, 9]. IDs are bit positions, including 7 for
-the temporary alert slot, 9 for the fuel screen and 10 for the weather
-screen of the second place. ID 2 remains retired.
+[0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9]. IDs are bit positions, including 7
+for the temporary alert slot, 9 for the fuel screen, 10 for the weather
+screen of the second place and 11 for the world clock screen. ID 2
+remains retired.
 The order is independent of clock.miniScreens. Older settings start in
 the new default order. An array of eight entries, saved before the fuel
 screen existed, is accepted: the fuel screen goes to the end. An array
 of eight or nine entries, saved before the second weather screen existed,
 is accepted too: that screen goes right after the weather screen. An
-older array may only lack these newest screens.
+array of eight, nine or ten entries, saved before the world clock screen
+existed, is accepted as well: that screen goes right after the clock
+screen. An older array may only lack these newest screens.
 A partial edit without the field preserves the current order.
 Malformed orders are rejected on Web save and import. Each slot takes
-four bits in memory (ten slots: a 64-bit number). Changing the order restarts at the first enabled
+four bits in memory (eleven slots: a 64-bit number). Changing the order restarts at the first enabled
 screen. The touch actions Next and First use this same sequence.
 
 ## Verification

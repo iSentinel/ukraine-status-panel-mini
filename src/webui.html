@@ -31,6 +31,7 @@ main{padding:16px;max-width:680px;margin:0 auto}
 #fuelChains{flex-wrap:wrap;margin-top:10px}
 #fuelChains label{flex:1 0 30%;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0}
 #fuelChains input{width:16px;height:16px;margin:0}
+.zoneTitle{font-size:14px;margin:16px 0 4px}
 #ratesSettings .rateChoices label{margin:12px 0 0}
 #ratesSettings .rateChoices input{width:16px;height:16px}
 #ratesSettings .hint{display:block;line-height:1.45}
@@ -209,6 +210,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <small class="hint">Use the arrows to change the order, then save. Disabled screens are skipped. / Змініть порядок стрілками й збережіть. Вимкнені екрани пропускаються. / Измените порядок стрелками и сохраните. Выключенные экраны пропускаются.</small>
     <ol id="screenOrder">
      <li data-page="0"><label><input id="scrTime" type="checkbox" checked>Clock / Годинник / Часы</label></li>
+     <li data-page="11" id="scrWorldBox"><label><input id="scrWorld" type="checkbox">World clock / Світовий час / Мировое время</label></li>
      <li data-page="1"><label><input id="scrWeather" type="checkbox" checked>Weather / Погода / Погода</label></li>
      <li data-page="10"><label><input id="scrWeather2" type="checkbox">Weather, second place / Погода, друге місце / Погода, второе место</label></li>
      <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
@@ -237,15 +239,30 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <label for="miniDateFormat">Date format / Формат дати / Формат даты</label>
     <select id="miniDateFormat"><option value="0">DD.MM</option><option value="1">DD.MM.YY</option><option value="2">DD.MM.YYYY</option></select>
     <label for="clock2Tz">Second clock / Другий годинник / Вторые часы</label>
-    <select id="clock2Tz" onchange="clock2Picked()"></select>
-    <input id="clock2Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город" onkeydown="if(event.key==='Enter')clock2Find()">
-    <button type="button" class="btn sec" onclick="clock2Find()">Search / Пошук / Поиск</button>
-    <select id="clock2Matches" hidden onchange="clock2Pick()"></select>
+    <select id="clock2Tz" class="zoneTz" onchange="zoneClockPicked('clock2')"></select>
+    <input id="clock2Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город" onkeydown="if(event.key==='Enter')zoneClockFind('clock2')">
+    <button type="button" class="btn sec" onclick="zoneClockFind('clock2')">Search / Пошук / Поиск</button>
+    <select id="clock2Matches" hidden onchange="zoneClockPick('clock2')"></select>
     <small id="clock2Status" role="status"></small>
     <label for="clock2Label">Second clock name on screen / Назва на екрані / Название на экране</label>
     <input id="clock2Label" type="text" maxlength="12" placeholder="ПЕКІН">
     <div class="muted">Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
    </div>
+  </div>
+  <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
+    <small class="hint">Up to four cities on a screen of their own. Switch on "World clock" in Screen rotation. A small +1 or -1 after a time: that city already has another date. / До чотирьох міст на окремому екрані. Увімкніть «Світовий час» у ротації екранів. Мале +1 чи -1 після часу: у цьому місті вже інша дата. / До четырёх городов на отдельном экране. Включите «Мировое время» в ротации экранов. Маленькое +1 или -1 после времени: в этом городе уже другая дата.</small>
+    <div id="worldClocks"></div>
+    <template id="zoneClockRow">
+     <h3 class="zoneTitle"></h3>
+     <label data-for="Tz">Time zone / Часовий пояс / Часовой пояс</label>
+     <select data-id="Tz" class="zoneTz"></select>
+     <input data-id="Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город">
+     <button type="button" class="btn sec" data-id="Find">Search / Пошук / Поиск</button>
+     <select data-id="Matches" hidden></select>
+     <small data-id="Status" role="status"></small>
+     <label data-for="Label">Name on screen / Назва на екрані / Название на экране</label>
+     <input data-id="Label" type="text" maxlength="12">
+    </template>
   </div>
   <div class="card"><h2>Clock colours / Кольори годинника / Цвета часов</h2>
     <label for="clockPreset">Ready set / Готовий набір / Готовый набор</label>
@@ -938,7 +955,8 @@ var TZMAP={
 function fillTz(){var s=$('tz');if(!s)return;var keys=Object.keys(TZMAP).filter(function(k){return k!==''});
  keys.sort();var opts=keys.map(function(k){return '<option value="'+k+'">'+k+'</option>'}).join('');
  s.innerHTML='<option value="">UTC</option>'+opts;
- var s2=$('clock2Tz');if(s2)s2.innerHTML='<option value="">Off / Вимкнено / Выключено</option>'+opts;}
+ document.querySelectorAll('select.zoneTz').forEach(function(e){
+  e.innerHTML='<option value="">Off / Вимкнено / Выключено</option>'+opts});}
 // ---- City time zone -> clock rule ------------------------------------------
 // The panel's clock needs a POSIX TZ rule ("EET-2EEST,M3.5.0/3,M10.5.0/4"),
 // while place search returns a zone name ("Europe/Kyiv"). The browser knows
@@ -994,16 +1012,24 @@ function tzSelect(id,zone,posix){var e=$(id);if(!e)return;
  if(zone&&!(zone in TZMAP)&&posix)EXTRA_TZ[zone]=posix;
  if(zone&&!Array.from(e.options).some(function(o){return o.value===zone}))e.add(new Option(zone,zone));
  e.value=zone||'';}
-// Second clock: suggest a screen name from the city part of the zone name
+// ---- Clocks of other cities ---------------------------------------------------
+// The second clock of the clock screen (fields "clock2...") and the four
+// world clocks ("world0..." to "world3...") have the same fields: the zone
+// list <p>Tz, the search field <p>Query, the found places <p>Matches, the
+// message <p>Status and the screen name <p>Label. `p` is the first part
+// of their ids ("clock2", "world0", ...).
+// Suggest a screen name from the city part of the zone name
 // ("Asia/Shanghai" -> "SHANGHAI") when the name field is still empty.
-function clock2Picked(){var z=gv('clock2Tz'),l=$('clock2Label');if(!l||l.value.trim()||!z)return;
+function zoneClockPicked(p){var z=gv(p+'Tz'),l=$(p+'Label');if(!l||l.value.trim()||!z)return;
  l.value=z.split('/').pop().replace(/_/g,' ').toUpperCase().slice(0,12);}
-// The "clock2" object sent to the panel. No zone selected = second clock off.
-function clock2Settings(){var z=gv('clock2Tz'),p=zonePosix(z);
- if(!z||!p)return {tz:'',tzPosix:'',label:''};
- return {tz:z,tzPosix:p,label:gv('clock2Label').trim().slice(0,12)};}
-// Second clock found by city search: only its time is used.
-var clock2Places=[];
+// The object sent to the panel for one clock. No zone selected = clock off.
+function zoneClockSettings(p){var z=gv(p+'Tz'),r=zonePosix(z);
+ if(!z||!r)return {tz:'',tzPosix:'',label:''};
+ return {tz:z,tzPosix:r,label:gv(p+'Label').trim().slice(0,12)};}
+// Show one clock as the panel keeps it ({tz, tzPosix, label}, or nothing).
+function zoneClockLoad(p,c){c=c||{};tzSelect(p+'Tz',c.tz||'',c.tzPosix);sv(p+'Label',c.label||'')}
+// Places found by city search for each clock: only their time zones are used.
+var zoneClockPlaces={};
 // Search places by the name typed into the field `ids.query` (in the
 // page's language and the browser's own, see geoSearchAll()) and offer
 // them in the list `ids.list`; messages go to `ids.status`. `describe`
@@ -1028,17 +1054,40 @@ async function placeSearchInto(ids,describe,keep){var msg=$(ids.status),list=$(i
 function placeSearchCancel(ids){
  placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
  $(ids.list).replaceChildren();$(ids.list).hidden=true;fieldClear(ids.status);}
-async function clock2Find(){
- var found=await placeSearchInto({query:'clock2Query',status:'clock2Status',list:'clock2Matches'},
-  function(p){return placeLabel(p)+' ('+p.timezone+')'},function(p){return typeof p.timezone==='string'});
- if(found)clock2Places=found;}
-function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
- if(!p||gv('clock2Matches')==='')return;
- var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);
- if(!rule){fieldNote('clock2Status','This time zone has no simple rule; pick a zone from the list.');return}
- tzSelect('clock2Tz',p.timezone,rule);
- sv('clock2Label',p.name.toUpperCase().slice(0,12));
- fieldClear('clock2Status');$('clock2Status').textContent='Time zone '+p.timezone+'. Save settings to apply.';}
+async function zoneClockFind(p){
+ var found=await placeSearchInto({query:p+'Query',status:p+'Status',list:p+'Matches'},
+  function(x){return placeLabel(x)+' ('+x.timezone+')'},function(x){return typeof x.timezone==='string'});
+ if(found)zoneClockPlaces[p]=found;}
+function zoneClockPick(p){var x=(zoneClockPlaces[p]||[])[Number(gv(p+'Matches'))];
+ if(!x||gv(p+'Matches')==='')return;
+ var rule=zonePosix(x.timezone)||tzPosixFor(x.timezone);
+ if(!rule){fieldNote(p+'Status','This time zone has no simple rule; pick a zone from the list.');return}
+ tzSelect(p+'Tz',x.timezone,rule);
+ sv(p+'Label',screenName(x.name).toUpperCase().slice(0,12));
+ if(p.indexOf('world')===0)sc('scrWorld',true);   // a world clock is useless with its screen off
+ fieldClear(p+'Status');$(p+'Status').textContent='Time zone '+x.timezone+'. Save settings to apply.';}
+// World clocks: the fields of the four clocks are made from the template
+// "zoneClockRow" when the page opens.
+var WORLD_CLOCKS=4;
+function worldPrefix(i){return 'world'+i}
+function buildWorldClocks(){var box=$('worldClocks'),tpl=$('zoneClockRow');if(!box||!tpl)return;
+ for(var i=0;i<WORLD_CLOCKS;i++){var p=worldPrefix(i),row=tpl.content.cloneNode(true);
+  row.querySelector('.zoneTitle').textContent='Clock N / Годинник N / Часы N'.replace(/N/g,i+1);
+  row.querySelectorAll('[data-id]').forEach(function(e){e.id=p+e.dataset.id});
+  row.querySelectorAll('[data-for]').forEach(function(e){e.htmlFor=p+e.dataset.for});
+  wireZoneClock(row,p);box.appendChild(row);}}
+// The buttons and lists of one world clock call the shared functions above.
+function wireZoneClock(row,p){
+ row.querySelector('#'+p+'Tz').onchange=function(){zoneClockPicked(p)};
+ row.querySelector('#'+p+'Query').onkeydown=function(e){if(e.key==='Enter')zoneClockFind(p)};
+ row.querySelector('#'+p+'Find').onclick=function(){zoneClockFind(p)};
+ row.querySelector('#'+p+'Matches').onchange=function(){zoneClockPick(p)};}
+// The "worldClocks" list sent to the panel: the clocks with a zone, in order.
+function worldClocksSettings(){var out=[];
+ for(var i=0;i<WORLD_CLOCKS;i++){var c=zoneClockSettings(worldPrefix(i));if(c.tzPosix)out.push(c)}
+ return out}
+function worldClocksLoad(list){list=Array.isArray(list)?list:[];
+ for(var i=0;i<WORLD_CLOCKS;i++)zoneClockLoad(worldPrefix(i),list[i])}
 
 // The AP password is never read back into the form, so a blank field cannot be
 // told apart from "the user cleared it". Blank therefore keeps the stored one,
@@ -1053,7 +1102,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,1,10,3,5,6,7,4,8,9];
+var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1077,7 +1126,7 @@ function moveScreen(row,step){
  if(next)next.focus();
 }
 // Screen names of /api/screen by their number in the order list.
-var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2'};
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world'};
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
 function showOnPanel(query){
  j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
@@ -1170,7 +1219,7 @@ function loadConfig(){
  var mono=document.querySelector('#miniCurrencySource option[value="1"]'); if(mono)mono.disabled=c.chip==='esp8266';
  // clock slice
  fillTz(); var ck=c.clock||{};
- tzSelect('tz',ck.tz||'',ck.tzPosix); var c2=ck.clock2||{}; tzSelect('clock2Tz',c2.tz||'',c2.tzPosix); sv('clock2Label',c2.label||''); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
+ tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
  sv('nightStart',ck.nightStart||'22:00'); sv('nightEnd',ck.nightEnd||'07:00'); sc('miniCurfewOn',ck.miniCurfewOn===true); sv('miniCurfewStart',ck.miniCurfewStart||'00:00'); sv('miniCurfewEnd',ck.miniCurfewEnd||'05:00');
  sv('nightLevel',ck.nightLevel!=null?ck.nightLevel:0); $('nlVal')&&($('nlVal').textContent=(ck.nightLevel!=null?ck.nightLevel:0));
  {
@@ -1179,7 +1228,7 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
   weather2Fill(ck.weather2Location);
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1246,7 +1295,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.weather2Location=weather2Location(); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.weather2Location=weather2Location(); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1496,7 +1545,7 @@ try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256|512|1024))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;
@@ -1641,7 +1690,7 @@ function showStatus(s){
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
- featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined);
+ featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
@@ -2007,6 +2056,7 @@ function installOnline(){
 }
 //@include web/sha256.js
 
+buildWorldClocks();
 loadConfig().then(loadStatus,loadStatus);   // the status polls on, whatever the config did
 
 // ---------------------------------------------------------------------------

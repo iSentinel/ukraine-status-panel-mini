@@ -20,7 +20,7 @@ async function openPanel(browser,width,state) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(path==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',
-   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled'}});
+   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);
@@ -127,10 +127,10 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="screenSettings"]').click();
  const order=()=>page.evaluate(()=>screenOrder());
  const shown=()=>page.locator('#screenOrder li:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
- const defaults=[0,1,10,3,5,6,7,4,8,9];
+ const defaults=[0,11,1,10,3,5,6,7,4,8,9];
  const step=(id,way)=>page.locator('#screenOrder li[data-page="'+id+'"] .move'+way);
  assert.deepEqual(await order(),defaults);
- assert.deepEqual(await shown(),[0,1,10,3,5,6,4,8,9]);
+ assert.deepEqual(await shown(),[0,11,1,10,3,5,6,4,8,9]);
  assert(await step(0,'Up').isDisabled() && await step(9,'Down').isDisabled());
  assert.equal(await el('miniRotation').evaluate(e=>e.scrollWidth<=e.clientWidth),true);
  await el('scrVoltage').check();
@@ -141,18 +141,18 @@ async function check(browser,width,lang,name,chip) {
   refreshOrder();
   document.querySelector('[data-page="10"] .moveDown').click();
  });
- assert.deepEqual(await order(),[0,1,5,3,10,6,7,4,8,9]);
+ assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9]);
  await page.evaluate(()=>{
   featureShown(['scrPowerBox','scrVoltageBox'],true);
   setScreenOrder([0,0,10,3,5,6,7,4,8,9]);
  });
  assert.deepEqual(await order(),defaults);
  await step(4,'Up').click();
- assert.deepEqual(await order(),[0,1,10,3,5,4,7,6,8,9]);
+ assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9]);
  await el('resetScreenOrder').click();
  assert.deepEqual(await order(),defaults);
  await step(0,'Down').click();
- const custom=[1,0,10,3,5,6,7,4,8,9];
+ const custom=[11,0,1,10,3,5,6,7,4,8,9];
  assert.deepEqual(await order(),custom);
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').uncheck();
@@ -162,7 +162,7 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').check();
  await page.locator('nav [data-t="screenSettings"]').click();
- assert.deepEqual(await shown(),[1,0,10,3,5,6,4,8,9]);
+ assert.deepEqual(await shown(),[11,0,1,10,3,5,6,4,8,9]);
  await el('scrSvitlobot').check();
  await el('navPower').click();
  await el('miniPowerLayout').selectOption('4');
