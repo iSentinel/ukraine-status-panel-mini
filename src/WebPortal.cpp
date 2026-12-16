@@ -560,6 +560,7 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count ? shelly.volts[S->clock.miniShellyType == 0 ? S->clock.miniShellyPhase % 3 : 0] : 0.0f);
   member(out, PSTR(",\"miniShellyError\":"), c.shellyError());
 #endif
+#if USP_MINI_POWER
   // SvitloBot reports: what the panel believes about the mains, the last
   // request ("ping", "ping off" or ""), its HTTP code and the last error.
   member(out, PSTR(",\"miniSvitlobot\":"), c.svitlobotEnabled() ? uspmini::mainsName(c.svitlobotMains()) : "off");
@@ -569,6 +570,7 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(c.svitlobotLast()));
   member(out, PSTR(",\"miniSvitlobotHttp\":"), c.svitlobotStatus());
   member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
+#endif  // USP_MINI_POWER
 }
 
 // Crypto prices, bank rates and fuel prices: last error ("" after a good
@@ -769,9 +771,11 @@ static bool validMiniObjects(JsonObjectConst clock) {
   if(!clock["miniShelly"].isUnbound()&&
      !ClockSettings::validShelly(clock["miniShelly"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));
+#if USP_MINI_POWER
   if(!clock["miniSvitlobot"].isUnbound()&&
      !ClockSettings::validSvitlobot(clock["miniSvitlobot"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid SvitloBot settings"})"));
+#endif  // USP_MINI_POWER
   return true;
 }
 
