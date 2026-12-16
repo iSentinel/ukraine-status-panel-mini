@@ -312,6 +312,8 @@ class MiniClient {
   bool weather2NoMemory_=false;               // the last try to take its memory failed
   uint32_t weather2NoMemoryAt_=0;             // millis() of that try
   uint32_t weather2Requests_=0;               // requests for it started since the start
+  bool weather2Asked_=false;                  // a request for it was made since the start
+  uint32_t weather2AskedAt_=0;                // millis() when the last one ended
   bool weatherSeen_ = false;
   float latitude_=91, longitude_=181;
   uint32_t locationId_=0;

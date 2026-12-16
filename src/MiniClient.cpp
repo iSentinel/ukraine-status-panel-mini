@@ -1795,6 +1795,9 @@ bool MiniClient::weather2Fresh() const {
 bool MiniClient::weather2Due(uint32_t now) const {
   const SecondWeather* w=weather2_.get();
   if(!w||(w->tried&&uint32_t(now-w->at)<w->delay))return false;
+  // The state of the place is new after its screen was switched on again,
+  // so the time of the last request is also kept outside of it.
+  if(!pauseOver(weather2Asked_,now,weather2AskedAt_,kWeather2GapMs))return false;
   return lowPriorityReady();
 }
 /** One weather request for the second place. */
@@ -1811,6 +1814,8 @@ USP_STEP void MiniClient::serviceWeather2() {
     ++revision_;
   }
   w.at=networkDone_;
+  weather2Asked_=true;
+  weather2AskedAt_=networkDone_;
   w.delay=retryDelay(status,false,!w.error[0]);
 }
 

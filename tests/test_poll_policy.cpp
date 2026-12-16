@@ -62,8 +62,25 @@ static void testAllocRetry() {
         !allocRetryDue(true, 100, 0xFFFFFF00UL) && allocRetryDue(true, 60000, 0xFFFFFF00UL));
 }
 
+// Found on a panel: switching the screen of the second place off and on
+// 50 times started 49 forecast requests, one per switch.
+static void testWeather2Gap() {
+  check("the first request for the second place is not held back",
+        pauseOver(false, 5, 0, kWeather2GapMs));
+  check("switching the screen on again 12 s after a request starts no new one",
+        !pauseOver(true, 13000, 1000, kWeather2GapMs));
+  check("no new request just before a minute is over",
+        !pauseOver(true, 60999, 1000, kWeather2GapMs));
+  check("a minute after the last request the next one may start",
+        pauseOver(true, 61000, 1000, kWeather2GapMs));
+  check("the gap survives the millis() counter wrapping around",
+        !pauseOver(true, 100, 0xFFFFFF00UL, kWeather2GapMs) &&
+        pauseOver(true, 60000, 0xFFFFFF00UL, kWeather2GapMs));
+}
+
 int main() {
   testAllocRetry();
+  testWeather2Gap();
   testUsualPauses();
   testMemorySkips();
   testAlertLate();
