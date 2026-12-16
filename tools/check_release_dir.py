@@ -34,7 +34,13 @@ firmware/<version>/. It stops the release when:
   that is, only on panels with "Get test versions" ticked;
 * a list is larger than 2048 bytes: a panel does not read more, and the
   panels of 0.5.x read latest.json with the same limit. This is why the
-  newer boards have lists of their own.
+  newer boards have lists of their own;
+* from 0.6.1 on, TESTED.json (the record of the test on a real panel,
+  written by tools/record_tested.py) is missing or malformed; a record
+  names a file that is not a panel image, or has another SHA-256 than in
+  SHA256SUMS (the release would publish other bytes than the tested ones);
+  a record is a failed test; or a board of REQUIRED_BOARDS has neither a
+  passed test nor a stated reason in "not_tested".
 
 Usage:
     python3 tools/check_release_dir.py 0.5.0
@@ -49,6 +55,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 from loguru import logger
@@ -110,6 +117,21 @@ HELD_BOARDS = {
 # A panel reads at most this many bytes of a list (kBodyMax in
 # src/MiniClient.cpp; the released 0.5.x panels have the same limit).
 LIST_LIMIT = 2048
+# From this version on a release folder must hold TESTED.json, the record
+# of the files tested on a real panel (written by tools/record_tested.py).
+TESTED_FROM = (0, 6, 1)
+TESTED_FILE = "TESTED.json"
+# Fields of one test record; "note" may be left out.
+TESTED_KEYS = ("file", "build", "sha256", "panel", "date", "result")
+TEST_RESULTS = ("PASS", "FAIL")
+# Boards whose release list gets the new version (the others are held, see
+# HELD_BOARDS): each needs a passed test of one of its builds, or a stated
+# reason in "not_tested" of TESTED.json. "esp8266" is the SmallTV Ultra.
+REQUIRED_BOARDS = ("esp8266", "sdc2")
+# Of these, only the SDC2 may be left out with a reason; the Ultra test
+# is always needed, so a release has at least one passed test (owner
+# decision of 16.12.2026).
+EXCEPTION_BOARDS = ("sdc2",)
 LOADER_LIMIT = 464 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
@@ -149,6 +171,11 @@ def read_sums(path):
     if not sums:
         raise ReleaseError("SHA256SUMS is empty")
     return sums
+
+
+def plain_version(text):
+    """Return the version without a leading "v": "v0.6.1" gives "0.6.1"."""
+    return text[1:] if text.startswith("v") else text
 
 
 def version_tuple(version):
@@ -287,6 +314,158 @@ def check_files(folder, version, sums):
         logger.info("ok: {}", name)
 
 
+def tested_build(name, version):
+    """Return the build of the panel image `name`, such as "sdc2-nopower".
+
+    Only panel images count as tested files: a loader or a factory file is
+    refused, because a test of it says nothing about the panel firmware.
+    """
+    names = {}
+    for build, suffix in builds_for(version).items():
+        # "esp8266-full" (0.4.2) shares its file with "esp8266": keep the
+        # first, current build name
+        names.setdefault(f"usp-mini-{version}{suffix}.bin", build)
+    if name not in names:
+        raise ReleaseError(f"{name} is not a panel image of {version}")
+    return names[name]
+
+
+def check_text_fields(entry, keys, where):
+    """Every field of `keys` in `entry` must be text that is not empty."""
+    if not isinstance(entry, dict):
+        raise ReleaseError(f"{where} is not an object")
+    unknown = set(entry) - set(keys) - {"note"}
+    if unknown:
+        raise ReleaseError(f"{where}: unknown fields {sorted(unknown)}")
+    for key in keys:
+        value = entry.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise ReleaseError(f"{where}: '{key}' is missing or empty")
+    if not isinstance(entry.get("note", ""), str):
+        raise ReleaseError(f"{where}: 'note' is not text")
+
+
+def check_tested_entry(entry, number, version):
+    """Check the fields of one test record in TESTED.json.
+
+    Args:
+        entry: one parsed record, such as {"file": "usp-mini-0.6.1-shelly.bin",
+            "build": "esp8266", "sha256": "<64 hex digits>",
+            "panel": "SmallTV Ultra", "date": "2026-12-17",
+            "result": "PASS", "note": "31 minutes, three networks"}.
+        number: its place in the list, from 1, for the error text.
+        version: the release, to find the build of the file.
+    """
+    where = f"{TESTED_FILE} record {number}"
+    check_text_fields(entry, TESTED_KEYS, where)
+    if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
+        raise ReleaseError(f"{where}: 'sha256' is not 64 hex digits")
+    if entry["result"] not in TEST_RESULTS:
+        raise ReleaseError(f"{where}: 'result' is not PASS or FAIL")
+    if entry["build"] != tested_build(entry["file"], version):
+        raise ReleaseError(f"{where}: 'build' does not match the file name")
+    try:
+        date.fromisoformat(entry["date"])
+    except ValueError:
+        raise ReleaseError(
+            f"{where}: 'date' is not a date such as 2026-12-17"
+        ) from None
+
+
+def check_not_tested_entry(entry, number):
+    """One board left without a test needs its name and the reason.
+
+    Example: {"board": "sdc2", "reason": "the test panel is offline"}.
+    """
+    where = f"{TESTED_FILE} not_tested {number}"
+    check_text_fields(entry, ("board", "reason"), where)
+    if entry["board"] not in EXCEPTION_BOARDS:
+        raise ReleaseError(
+            f"{where}: only {', '.join(EXCEPTION_BOARDS)} may be left out"
+        )
+
+
+def read_tested(path, version):
+    """Read TESTED.json; return its test records and its untested boards.
+
+    The file is {"tested": [<record>, ...], "not_tested": [<board>, ...]};
+    "not_tested" may be left out. check_tested_entry() and
+    check_not_tested_entry() describe one entry of each list.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or set(data) - {"tested", "not_tested"}:
+        raise ReleaseError(f"{path.name} has other keys than the two lists")
+    tested = data.get("tested")
+    not_tested = data.get("not_tested", [])
+    if not isinstance(tested, list) or not isinstance(not_tested, list):
+        raise ReleaseError(f"{path.name}: 'tested' or 'not_tested' is "
+                           "not a list")
+    for number, entry in enumerate(tested, 1):
+        check_tested_entry(entry, number, version)
+    for number, entry in enumerate(not_tested, 1):
+        check_not_tested_entry(entry, number)
+    boards = [entry["board"] for entry in not_tested]
+    if len(boards) != len(set(boards)):
+        raise ReleaseError(f"{path.name} leaves out one board twice")
+    return tested, not_tested
+
+
+def check_coverage(tested, not_tested, version):
+    """Each board of REQUIRED_BOARDS: a passed test or a stated reason.
+
+    A board can not have both. Every build without a passed test is named
+    in the log, so the untested part of the release is visible.
+    """
+    passed = {entry["build"] for entry in tested if entry["result"] == "PASS"}
+    passed_boards = {build.split("-")[0] for build in passed}
+    skipped = {entry["board"]: entry["reason"] for entry in not_tested}
+    for board in REQUIRED_BOARDS:
+        if board in passed_boards and board in skipped:
+            raise ReleaseError(f"{board} is both tested and not tested")
+        if board not in passed_boards and board not in skipped:
+            raise ReleaseError(
+                f"no passed test of a {board} build: test one, or write "
+                f"the reason in 'not_tested' of {TESTED_FILE}"
+            )
+        if board in skipped:
+            logger.warning("{} NOT tested on hardware: {}",
+                           board, skipped[board])
+    untested = sorted(set(builds_for(version)) - passed - {"esp8266-full"})
+    logger.info("builds without a passed panel test: {}",
+                ", ".join(untested) or "none")
+
+
+def check_tested(folder, version, sums):
+    """From 0.6.1 on: the files tested on a panel are the ones released.
+
+    Every record in TESTED.json must name a panel image of SHA256SUMS with
+    the same SHA-256; no record may be a failed test; check_coverage()
+    must pass.
+    """
+    if version_tuple(version) < TESTED_FROM:
+        logger.info("release {} needs no record of a panel test", version)
+        return
+    path = folder / TESTED_FILE
+    if not path.is_file():
+        raise ReleaseError(
+            f"missing {path}: test the release on a panel, then record it"
+            " with tools/record_tested.py"
+        )
+    tested, not_tested = read_tested(path, version)
+    for entry in tested:
+        if sums.get(entry["file"]) != entry["sha256"]:
+            raise ReleaseError(
+                f"{entry['file']} tested on {entry['panel']} is not the file"
+                " in SHA256SUMS: the release would publish other bytes"
+            )
+        if entry["result"] != "PASS":
+            raise ReleaseError(f"{entry['file']} failed its test on "
+                               f"{entry['panel']} ({entry['date']})")
+        logger.info("tested on a panel: {} ({}, {}, {})", entry["file"],
+                    entry["panel"], entry["date"], entry["result"])
+    check_coverage(tested, not_tested, version)
+
+
 def check_list_builds(files, version, name, builds):
     """From 0.5.0 on: the list `name` has exactly `builds`, with their names.
     """
@@ -421,9 +600,7 @@ def main():
         help="an older release: latest.json may be for a newer version",
     )
     args = parser.parse_args()
-    version = (
-        args.version[1:] if args.version.startswith("v") else args.version
-    )
+    version = plain_version(args.version)
     root = Path(args.root)
     folder = root / version
     try:
@@ -436,6 +613,7 @@ def main():
         sums = read_sums(folder / "SHA256SUMS")
         check_files(folder, version, sums)
         check_inventory(folder, version, sums)
+        check_tested(folder, version, sums)
         check_lists(root, version, args.historical)
     except (ReleaseError, OSError, ValueError) as problem:
         logger.error("{}", problem)

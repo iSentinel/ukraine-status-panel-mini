@@ -25,6 +25,16 @@ inline bool validHostname(const char* s) {
   for(size_t i=0;i<n;++i)if(!hostAlnum(s[i])&&s[i]!='-')return false;
   return true;
 }
+// Lower case of a Latin letter; other characters stay as they are.
+inline char hostLower(char c) {
+  return (c>='A'&&c<='Z')?static_cast<char>(c-'A'+'a'):c;
+}
+// True when `s` starts with `word`, ignoring the case of letters. `word` is
+// written in lower case. Stops at the end of `s`, so a shorter `s` is safe.
+inline bool startsNoCase(const char* s,const char* word) {
+  for(;*word;++s,++word)if(hostLower(*s)!=*word)return false;
+  return true;
+}
 // True when `s` is `prefix` followed by exactly `digits` hex characters.
 inline bool prefixHex(const char* s,const char* prefix,size_t digits) {
   const size_t p=strlen(prefix);
@@ -36,11 +46,13 @@ inline bool prefixHex(const char* s,const char* prefix,size_t digits) {
 // automatic name. Such a name is reserved: it cannot be newly saved as a
 // custom name (see acceptedHostname), so a saved name of this form is always
 // one the owner typed before 0.6.1 and is kept.
+// Network names do not depend on letter case (USP-Ultra.local is the same
+// name as usp-ultra.local), so any mix of upper and lower case is reserved.
 inline bool reservedHostname(const char* s) {
-  if(!s||strncmp(s,"usp-",4)!=0)return false;
+  if(!s||!startsNoCase(s,"usp-"))return false;
   for(const char* model:kHostModels){
     const size_t m=strlen(model);
-    if(strncmp(s+4,model,m)!=0)continue;
+    if(!startsNoCase(s+4,model))continue;
     if(s[4+m]==0)return true;  // fallback name without the MAC part
     if(s[4+m]=='-'&&prefixHex(s+5+m,"",kMacTailDigits))return true;
   }
@@ -49,6 +61,8 @@ inline bool reservedHostname(const char* s) {
 // Saved names that mean "use the automatic name": empty and the automatic
 // names of 0.6.0 and earlier (usp-mini, usp-mini-<12 hex>). A copied backup
 // with such a name therefore gets the new unit's own name.
+// Letter case matters here on purpose, as in 0.6.0: a saved USP-Mini was a
+// name the owner typed, and it is kept after the update.
 inline bool automaticHostname(const char* s) {
   if(!s||!*s||strcmp(s,"usp-mini")==0)return true;
   return prefixHex(s,"usp-mini-",12);
