@@ -143,6 +143,33 @@ jobs:
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
 
+      # The build commit (tools/build_commit.py) must be the exact commit of
+      # this run, not "-dirty" or "unknown", and must be inside the image.
+      # The loader does not build src/BuildId.cpp, so it must not have it.
+      - name: Check the build commit inside the image
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          commit=$(sed -n 's/^Build commit: //p' build.log | tail -1)
+          if [ "$commit" != "$GITHUB_SHA" ]; then
+            echo "::error::Build commit is '$commit', expected $GITHUB_SHA"
+            exit 1
+          fi
+          image=".pio/build/$VARIANT/firmware.bin"
+          if [ "$VARIANT" = usp_mini_loader ]; then
+            if grep -qaF "$commit" "$image"; then
+              echo "::error::The loader image contains the build commit"
+              exit 1
+            fi
+            echo "Loader: build commit not in the image, as expected"
+          else
+            if ! grep -qaF "$commit" "$image"; then
+              echo "::error::Build commit $commit not found in $image"
+              exit 1
+            fi
+            echo "Build commit $commit found in $image"
+          fi
+
       # Pull requests only: the same variant is built from the commit the
       # change goes into, and the difference is shown
       # (tools/compare_build_size.py). Only a variant that the base commit

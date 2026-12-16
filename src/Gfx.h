@@ -53,12 +53,16 @@ uint8_t gfxFitSize(const char* s, int maxW, uint8_t maxSize);
 
 // ---- Shared boot / status / diagnostic screens ----------------------------
 void gfxBoot(const char* line1, const char* line2);
-// `why` (optional): the last failed join, shown under the title.
-void gfxApInfo(const char* ssid, const char* pass, const char* ip, const char* why = nullptr);
+// `why` (optional): the last failed join, shown in red. `build` (optional):
+// the firmware version and commit, shown small at the bottom.
+void gfxApInfo(const char* ssid, const char* pass, const char* ip,
+               const char* why = nullptr, const char* build = nullptr);
 void gfxStaInfo(const char* ssid, const char* ip, const char* host);
 // A QR code screen: `title` on top, the network name, the code (a row table
-// from MiniSetup.h), a small `caption` and the address `url` at the bottom.
+// from MiniSetup.h), a small `caption` (in `captionColor`) and the address
+// `url` at the bottom.
 void gfxQrScreen(const char* title, const char* ssid, const uint32_t* rows,
-                 const char* caption, const char* url);
+                 const char* caption, const char* url,
+                 uint16_t captionColor = C_GRAY);
 void gfxMessage(const char* title, const char* msg, uint16_t titleColor);
 void gfxCrash(const char* epc, const char* addr, const char* ip);  // safe-mode diag
