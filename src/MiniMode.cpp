@@ -1782,6 +1782,19 @@ void currencyRow(Language lang,int index,const uspmini::CurrencyRow& row,int top
       rateCentered("","-",top,muted(),bg);
   }
 }
+// Shown in place of the rows when the source gives none of the chosen
+// currencies (only PLN with PrivatBank, or monobank on the ESP8266).
+// The user then picks another source or currency in the web page.
+void currencyNotGiven(Language lang,uint16_t bg) {
+  using namespace uspmini;
+  char line[40];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Джерело не дає"),
+      MINI_LABEL_LITERAL("Источник не дает"),MINI_LABEL_LITERAL("This source has no")));
+  smoothCentered(kSmoothSmall,line,kRateRowTop+kRateRowStep/2,muted(),bg);
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("вибраних валют"),
+      MINI_LABEL_LITERAL("выбранных валют"),MINI_LABEL_LITERAL("chosen currency")));
+  smoothCentered(kSmoothSmall,line,kRateRowTop+kRateRowStep*3/2,muted(),bg);
+}
 // Bottom line: when the rates came ("оновлено 16:15"; the National Bank:
 // the day of the rate; fuel: "ціни на" and the day of the prices), that
 // they are old (yellow), or that there are none.
@@ -1817,9 +1830,14 @@ void drawCurrency(Language lang,const ClockSettings& clock,int secondOfDay,uint1
   const bool fresh=rates&&miniClient.currencyAge()==RatesAge::Fresh;
   currencyHeads(lang,CurrencySource(clock.miniCurrencySource)==CurrencySource::Nbu,bg);
   gfxDev()->fillRect(kScreenEdge,kRateRowTop,240-2*kScreenEdge,3*kRateRowStep,bg);
+  // Only the chosen currencies that the source gives (review CUR-01):
+  // PrivatBank has no PLN, so a chosen PLN gets no empty row there.
+  const uint8_t shown=currencyShown(CurrencySource(clock.miniCurrencySource),
+                                    clock.miniCurrencyList,kCurrencyOnEsp8266);
+  if(!shown)currencyNotGiven(lang,bg);
   int top=kRateRowTop;
   for(int i=0;i<kCurrencyCount;i++) {
-    if(!(clock.miniCurrencyList&(1u<<i)))continue;
+    if(!(shown&(1u<<i)))continue;
     currencyRow(lang,i,rates?rates->rows[i]:CurrencyRow{},top,fresh,bg);
     top+=kRateRowStep;
   }

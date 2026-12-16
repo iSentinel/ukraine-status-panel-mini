@@ -717,14 +717,32 @@ static bool validMiniLooks(JsonObjectConst clock) {
   return true;
 }
 
+// Checks a currency choice sent by the web page (review CUR-01, rules in
+// uspmini::currencySaveAllowed). A request without one, such as a save of
+// other settings, is not checked, so a panel restored with only PLN and
+// PrivatBank can still save everything else. Values missing from the
+// request are the saved ones.
+static bool currencyGiven(JsonObjectConst clock,bool restoring) {
+  const ClockSettings& stored=S->clock;
+  const auto currency=clock["miniCurrency"];
+  if(currency.isUnbound())return true;
+  const int screens=clock["miniScreens"]|int(stored.miniScreens);
+  const auto source=uspmini::CurrencySource(currency["source"]|int(stored.miniCurrencySource));
+  const uint8_t list=uint8_t(currency["list"]|int(stored.miniCurrencyList));
+  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list,
+                                      uspmini::kCurrencyOnEsp8266);
+}
+
 // Where the data comes from: outage group, currency (source 0..2 and a
 // list of 1..7, MiniCurrency.h), fuel chains (one to four, MiniFuel.h),
 // alert region and weather place.
-static bool validMiniSources(JsonObjectConst clock) {
+static bool validMiniSources(JsonObjectConst clock,bool restoring) {
   if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
   if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
+  if(!currencyGiven(clock,restoring))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"The source has none of the chosen currencies"})"));
   if(!validNumber(clock["miniFuel"],[](int list){return uspmini::validFuelList(list);}))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid fuel chains"})"));
   if(!validNumber(clock["miniAlertRegion"],validRegionNumber))
@@ -760,7 +778,8 @@ static bool validMiniObjects(JsonObjectConst clock) {
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
-  return validMiniLooks(clock)&&validMiniSources(clock)&&validMiniObjects(clock);
+  return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
+         validMiniObjects(clock);
 }
 
 // Largest settings text the panel takes, in bytes. The page and a full

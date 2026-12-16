@@ -9,6 +9,14 @@
   even one of the new form saved before; a new name of the form
   `usp-<model>-…` can no longer be saved by hand (leave the field empty).
   The 6 characters are not unique across MAC vendor prefixes. See [docs/UNIQUE_HOSTNAME.md](docs/UNIQUE_HOSTNAME.md).
+- **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
+  PLN, so with that source the currency screen showed `PLN` with no rate.
+  Now the screen shows only the chosen currencies that the source gives.
+  In the web page the PLN box is greyed out while PrivatBank is chosen;
+  its tick is kept and saved, so PLN shows again with another source. A
+  choice of only PLN with PrivatBank is not saved. A saved copy of settings with such a choice
+  still loads; the screen then says that the source has none of the chosen
+  currencies. Monobank on the ESP8266 is treated the same way.
 - **Place search finds local names abroad.** Open-Meteo finds a name only
   in the language of the search, so "Warszawa" typed on a Ukrainian page
   found a park in Ohio instead of Warsaw. The page now also searches in the
