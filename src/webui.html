@@ -545,9 +545,12 @@ function miniFillPlace(place){
  miniPlaceId=place.id;
  sv('miniPlaceLabel',place.label); sv('miniLat',place.lat); sv('miniLon',place.lon);
 }
+const MINI_PICK_PLACE='Find the place first: type its name in the search box, press "Search places" and pick it from the list.';
 function miniLocation(){
  const rawLat=gv('miniLat').trim(), rawLon=gv('miniLon').trim();
  const lat=Number(rawLat), lon=Number(rawLon);
+ // No coordinates yet: the place was not picked from the search results.
+ if(!rawLat && !rawLon)throw Error(MINI_PICK_PLACE);
  if(!rawLat || !rawLon || !Number.isFinite(lat) || !Number.isFinite(lon) ||
     Math.abs(lat)>90 || Math.abs(lon)>180) throw Error('Enter valid latitude and longitude.');
  const label=gv('miniPlaceLabel').trim() || (lat+', '+lon);
@@ -559,8 +562,40 @@ function miniPick(){
  const place=miniMatches[Number(gv('miniMatches'))];
  if(!place || gv('miniMatches')==='')return;
  sv('weatherCity',255); miniPresetChanged();
- miniFillPlace({id:place.id,label:place.name,lat:place.latitude,lon:place.longitude});
+ miniFillPlace({id:place.id,label:screenName(place.name),lat:place.latitude,lon:place.longitude});
  cityApply(place);
+}
+// The place name with letters that the panel's screen can draw. Its fonts
+// have Latin letters without marks and Cyrillic letters, so "Łódź" becomes
+// "Lodz". Marks on Cyrillic letters (й, ї) stay: the fonts have them.
+const PLAIN_LETTERS={'ł':'l','Ł':'L','đ':'d','Đ':'D','ø':'o','Ø':'O','ß':'ss','æ':'ae','Æ':'AE','œ':'oe','Œ':'OE'};
+function screenName(name){
+ return name.normalize('NFD').replace(/([A-Za-z])[\u0300-\u036f]+/g,'$1').normalize('NFC')
+  .replace(/[łŁđĐøØßæÆœŒ]/g,function(c){return PLAIN_LETTERS[c]});
+}
+// Languages for a place search: the page's language and, when it is
+// another one, the browser's own language ("pl" in a Polish browser).
+// Open-Meteo matches a name only in the language of the request:
+// "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
+function searchLangs(pageLang){
+ const own=String(navigator.language||'').slice(0,2).toLowerCase();
+ return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
+}
+// Places found by name in each of `langs` (at most 5 each), every place
+// once, in the order found. A failed search in one language is skipped;
+// only when all of them fail is the error passed on.
+async function geoSearchAll(query,langs){
+ const seen=new Set(), out=[];
+ let failure=null, answered=false;
+ for(const lang of langs){
+  try{
+   const rows=await geoSearch(query,false,lang);
+   answered=true;
+   rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
+  }catch(e){failure=e;}
+ }
+ if(!answered)throw failure;
+ return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
 // byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
@@ -572,7 +607,8 @@ async function geoSearch(query,byId,lang){
  url.searchParams.set('language',lang);
  if(!byId)url.searchParams.set('count','5');
  let d;
- try{const res=await fetch(url);if(!res.ok)throw Error();d=await res.json();}
+ // At most 5 seconds, so a stalled answer cannot hold the search forever.
+ try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
  catch(e){throw Error('Search unavailable. Use a preset or enter coordinates.')}
  const rows=byId?[d]:d.results||[];
  return rows.filter(p=>p && typeof p.name==='string' && p.name.trim() &&
@@ -587,7 +623,8 @@ async function miniFind(byId){
  miniMatches=[]; list.replaceChildren(); list.hidden=true;
  fieldClear('miniFindStatus');msg.textContent='Searching…';
  let rows;
- try{rows=await geoSearch(query,byId,gv('lang')||'uk');}
+ const lang=gv('lang')||'uk';
+ try{rows=byId?await geoSearch(query,true,lang):await geoSearchAll(query,searchLangs(lang));}
  catch(e){if(attempt===miniSearchSequence)fieldNote('miniFindStatus',e.message);return}
  if(attempt!==miniSearchSequence)return;
  miniMatches=rows;
@@ -1970,6 +2007,7 @@ var I18N=[
  ['Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.',
   'Пошук місця працює у вашому браузері через Open-Meteo і GeoNames. Погода, схід і захід сонця беруться для цього місця. Якщо пункт вище позначено, вибране місце також задає часовий пояс, а в Україні ще й регіон тривог та оператора світла.',
   'Поиск места работает в вашем браузере через Open-Meteo и GeoNames. Погода, восход и закат берутся для этого места. Если пункт выше отмечен, выбранное место также задаёт часовой пояс, а в Украине ещё и регион тревог и оператора света.'],
+ [MINI_PICK_PLACE,'Спочатку знайдіть місце: введіть назву в поле пошуку, натисніть «Шукати місце» й виберіть його зі списку.','Сначала найдите место: введите название в поле поиска, нажмите «Искать место» и выберите его из списка.'],
  ['Enter valid latitude and longitude.','Введіть правильні широту й довготу.','Введите правильные широту и долготу.'],
  ['Use a place name of up to 64 UTF-8 bytes without control characters.','Назва місця: до 64 байтів UTF-8, без службових символів.','Название места: до 64 байт UTF-8, без служебных символов.'],
  ['Enter a place name, postal code or valid GeoNames ID.','Введіть назву місця, поштовий індекс або правильний GeoNames ID.','Введите название места, почтовый индекс или правильный GeoNames ID.'],

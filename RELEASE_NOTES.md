@@ -17,6 +17,15 @@
   choice of only PLN with PrivatBank is not saved. A saved copy of settings with such a choice
   still loads; the screen then says that the source has none of the chosen
   currencies. Monobank on the ESP8266 is treated the same way.
+- **Place search finds local names abroad.** Open-Meteo finds a name only
+  in the language of the search, so "Warszawa" typed on a Ukrainian page
+  found a park in Ohio instead of Warsaw. The page now also searches in the
+  browser's own language (Polish in a Polish browser). A picked name keeps
+  only letters the screen can draw: "Łódź" is saved as "Lodz" (before, the
+  marked letters were shown as gaps). Names saved earlier stay as they are:
+  pick the place again to fix one. Saving "Custom location" without a
+  picked place now says how to find it, instead of asking for latitude and
+  longitude.
 
 # Ukraine Status Panel Mini 0.6.0
 
