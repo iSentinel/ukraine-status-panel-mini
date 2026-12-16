@@ -40,15 +40,24 @@ async function check(browser,width,lang,name,chip) {
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  if(process.env.SCREEN_DIR)await page.screenshot({path:process.env.SCREEN_DIR+'/rates-'+lang+'.png',fullPage:true});
  // PrivatBank has no PLN (review CUR-01): its box is greyed but keeps its
- // tick, only given currencies are saved, and only PLN is not saved at all.
+ // tick, which is saved and survives a reload; only PLN is not saved at all.
  assert(await el('curPLN').isDisabled() && !await el('curUSD').isDisabled());
  await el('miniCurrencySource').selectOption('2');
  assert(!await el('curPLN').isDisabled());
  await el('curPLN').check();
- assert.equal(await page.evaluate(()=>currencySettings().list),7);
  await el('miniCurrencySource').selectOption('0');
  assert(await el('curPLN').isDisabled() && await el('curPLN').isChecked());
- assert.equal(await page.evaluate(()=>currencySettings().list),3);
+ await el('saveRates').click();
+ await page.waitForFunction(()=>!document.getElementById('saveRates').disabled);
+ assert.deepEqual(state.clock.miniCurrency,{source:0,list:7,crypto:7});
+ await page.reload();
+ await page.waitForFunction(()=>window.configReady);
+ await el('navRates').click();
+ assert(await el('curPLN').isDisabled() && await el('curPLN').isChecked());
+ await el('miniCurrencySource').selectOption('2');
+ assert(!await el('curPLN').isDisabled() && await el('curPLN').isChecked());
+ writes.length=0;
+ await el('miniCurrencySource').selectOption('0');
  await el('curUSD').uncheck();
  await el('curEUR').uncheck();
  await el('saveRates').click();

@@ -1234,18 +1234,16 @@ function currencyGiven(){
  var sel=$('miniCurrencySource'),opt=sel.options[sel.selectedIndex];
  return opt&&opt.disabled?0:Number(sel.value)===0?3:7}
 // Greys out the currencies the chosen source does not give. A tick stays
-// as it was, so it counts again when another source is chosen.
+// as it was and is saved, so it counts again when another source is chosen.
 function currencyBoxes(){
  var given=currencyGiven();
  [['curUSD',1],['curEUR',2],['curPLN',4]].forEach(function(c){$(c[0]).disabled=!(given&c[1])})}
 $('miniCurrencySource').addEventListener('change',currencyBoxes);
-// The "miniCurrency" object: source and the chosen currencies. Only the
-// ones the source gives are saved, so the panel shows no empty row. When
-// it gives none (the currency screen is off then, checkRates makes sure),
-// the ticks are kept as they are; USD when nothing is ticked.
+// The "miniCurrency" object: source and all ticked currencies, also those
+// the source does not give: the panel shows only the given ones, and the
+// others come back with another source. USD when nothing is ticked.
 function currencySettings(){
- var list=chosenCurrencies();
- return {source:Number(gv('miniCurrencySource'))||0,list:(list&currencyGiven())||list||1,crypto:selectedCoins()||7}}
+ return {source:Number(gv('miniCurrencySource'))||0,list:chosenCurrencies()||1,crypto:selectedCoins()||7}}
 // Parts of the clock screen that can have their own colour: JSON name,
 // label and the usual colour (the colour picker starts from it).
 var clockRoles=[['digits','Hours and minutes / Години й хвилини / Часы и минуты','#efeeef'],

@@ -12,9 +12,9 @@
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
   Now the screen shows only the chosen currencies that the source gives.
-  In the web page the PLN box is greyed out while PrivatBank is chosen
-  (its tick comes back with another source), and a choice of only PLN with
-  PrivatBank is not saved. A saved copy of settings with such a choice
+  In the web page the PLN box is greyed out while PrivatBank is chosen;
+  its tick is kept and saved, so PLN shows again with another source. A
+  choice of only PLN with PrivatBank is not saved. A saved copy of settings with such a choice
   still loads; the screen then says that the source has none of the chosen
   currencies. Monobank on the ESP8266 is treated the same way.
 
