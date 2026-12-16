@@ -73,6 +73,29 @@ source with daily average prices (AZS24 open data, CC BY 4.0) would be
 a separate file beside `fuel.json`, never mixed into it, because an
 average over stations is not the price of a chain.
 
+## Audit of 15.12.2026: agreed order
+
+The [architecture and reliability audit](docs/REVIEW_ARCHITECTURE_UX_ROADMAP_20261215.md)
+lists findings A01–A16 and features F01–F10. Order agreed with the owner:
+
+1. 0.6.1, reliability: finish the update reminder (A12), the flash room
+   checks (A15) and the currency screen fix (CUR-01); make CI test the
+   exact commit (A06); show the age of the last successful alert answer
+   (A02); record the checksum of the tested file and check that the
+   published file is the same (light part of A05). Test that exact file
+   on Ultra and SDC2 before the release.
+2. 0.6.2, measurements and ease of use: A03, A04, A08 (advice to set a
+   password on first start), A09, A10, A16, the rest of A13 and A15;
+   planned against observed power (F01), daily power statistics (F02),
+   Shelly and SvitloBot diagnostics (F03), a diagnostics screen (F05).
+3. Later, not planned yet: the ideas in [docs/proposals](docs/proposals/README.md)
+   (MQTT and Home Assistant, Hardware Lab, SmallTV Pro GM32-N16, modular
+   features F11–F24). Splitting large source files (A14) only in small
+   steps together with other work.
+
+Version numbers are a plan, not a promise. Each step needs its own
+pull request, resource check and test on hardware.
+
 ## Rules that stay
 
 - The panel reads its data itself; no extra server is needed.
