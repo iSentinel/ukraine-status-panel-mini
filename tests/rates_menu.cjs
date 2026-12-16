@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
-async function check(browser,width,lang,name,chip) {
+// Opens the page against a mock panel that keeps `state` and records every
+// settings write.
+async function openPanel(browser,width,state) {
  const page=await browser.newPage({viewport:{width,height:880}});
  const errors=[],writes=[];
  page.on('pageerror',e=>errors.push(e.message));
- const state={mode:'mini',brightness:60,chip,rotation:0,apPassSet:true,
-  clock:{lang,miniScreens:123,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5}};
  await page.route('**/*',async route=>{
   const req=route.request(), path=new URL(req.url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
@@ -26,7 +26,12 @@ async function check(browser,width,lang,name,chip) {
  page.setDefaultTimeout(4000);
  await page.goto('http://mock.test/');
  await page.waitForFunction(()=>window.configReady);
- const el=id=>page.locator('#'+id);
+ return {page,writes,errors,el:id=>page.locator('#'+id)};
+}
+async function check(browser,width,lang,name,chip) {
+ const state={mode:'mini',brightness:60,chip,rotation:0,apPassSet:true,
+  clock:{lang,miniScreens:123,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,width,state);
  assert.equal(await el('navRates').innerText(),name);
  assert.equal(await page.locator('nav button[data-t=ratesSettings]').count(),1);
  await el('navRates').click();
@@ -200,6 +205,33 @@ async function check(browser,width,lang,name,chip) {
  console.log('PASS',lang,width,chip,name);
  await page.close();
 }
+// A panel restored from an old backup with only PLN and PrivatBank and the
+// currency screen on (review CUR-01): other settings still save, the Rates
+// tab is refused until a currency the source gives is ticked.
+async function legacyBackup(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:123,miniCurrency:{source:0,list:4,crypto:7},miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
+ await el('navRates').click();
+ assert(await el('curPLN').isChecked() && await el('curPLN').isDisabled());
+ assert(!await el('curUSD').isChecked() && !await el('curEUR').isChecked());
+ await el('saveRates').click();
+ assert.equal(writes.length,0);
+ assert(await el('toast').isVisible());
+ await page.locator('nav [data-t="screenSettings"]').click();
+ await el('saveSettings').click();
+ await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniCurrency,undefined);
+ await el('navRates').click();
+ await el('curUSD').check();
+ await el('saveRates').click();
+ await page.waitForFunction(()=>!document.getElementById('saveRates').disabled);
+ assert.deepEqual(state.clock.miniCurrency,{source:0,list:5,crypto:7});
+ assert.deepEqual(errors,[]);
+ console.log('PASS legacy PLN-only PrivatBank backup');
+ await page.close();
+}
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -212,5 +244,6 @@ async function check(browser,width,lang,name,chip) {
   await check(browser,390,'ru','Курсы','esp8266');
   await check(browser,1280,'uk','Курси','esp32c2');
   await check(browser,320,'en','Rates','esp32');
+  await legacyBackup(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

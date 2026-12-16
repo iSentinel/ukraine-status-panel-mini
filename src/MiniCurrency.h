@@ -107,6 +107,15 @@ constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
 constexpr uint8_t currencyShown(CurrencySource source, uint8_t list, bool esp8266) {
   return uint8_t(list & currencySupported(source, esp8266));
 }
+// Whether the panel takes a currency choice sent by the web page. A normal
+// save may not leave the currency screen on (`screenOn`) with none of the
+// chosen currencies given by the source. A restored backup is always taken
+// (`restoring`), so an old one with only PLN and PrivatBank still loads;
+// the screen then says that the source has none of them.
+constexpr bool currencySaveAllowed(bool restoring, bool screenOn, CurrencySource source,
+                                   uint8_t list, bool esp8266) {
+  return restoring || !screenOn || currencyShown(source, list, esp8266) != 0;
+}
 
 // A rate written as text ("45.45455") in 1/10000 of a hryvnia, rounded.
 // Returns false for anything that is not a plain positive decimal number.

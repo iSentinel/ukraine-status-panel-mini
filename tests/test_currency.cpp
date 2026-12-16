@@ -149,8 +149,29 @@ static int shownRows() {
   return failed;
 }
 
+// Which currency choices the panel takes from the web page (review CUR-01).
+static int saving() {
+  int failed = 0;
+  const auto privat = CurrencySource::Privat;
+  failed += check("save: only PLN with PrivatBank refused",
+                  !currencySaveAllowed(false, true, privat, 4, false));
+  failed += check("restore: old backup with only PLN and PrivatBank taken",
+                  currencySaveAllowed(true, true, privat, 4, false));
+  failed += check("save: only PLN with PrivatBank, screen off, taken",
+                  currencySaveAllowed(false, false, privat, 4, true));
+  failed += check("save: USD+EUR+PLN with PrivatBank kept as chosen",
+                  currencySaveAllowed(false, true, privat, 7, false) &&
+                      currencyShown(privat, 7, false) == 3);
+  failed += check("save: only PLN with NBU taken",
+                  currencySaveAllowed(false, true, CurrencySource::Nbu, 4, true));
+  failed += check("save: monobank on ESP8266 refused, restore taken",
+                  !currencySaveAllowed(false, true, CurrencySource::Mono, 7, true) &&
+                      currencySaveAllowed(true, true, CurrencySource::Mono, 7, true));
+  return failed;
+}
+
 int main() {
-  const int failed = goodAnswers() + badAnswers() + helpers() + shownRows();
+  const int failed = goodAnswers() + badAnswers() + helpers() + shownRows() + saving();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }

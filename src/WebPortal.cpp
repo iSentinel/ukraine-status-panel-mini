@@ -717,20 +717,20 @@ static bool validMiniLooks(JsonObjectConst clock) {
   return true;
 }
 
-// A normal save of the currency choice may not leave the currency screen
-// on with only currencies its source does not give (review CUR-01), for
-// example only PLN with PrivatBank: the screen would have no rates at all.
-// Values missing from the request are the saved ones. A restored copy of
-// the settings keeps such a choice; the screen then says so.
-static bool currencyGiven(JsonObjectConst clock) {
+// Checks a currency choice sent by the web page (review CUR-01, rules in
+// uspmini::currencySaveAllowed). A request without one, such as a save of
+// other settings, is not checked, so a panel restored with only PLN and
+// PrivatBank can still save everything else. Values missing from the
+// request are the saved ones.
+static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
   const auto currency=clock["miniCurrency"];
   if(currency.isUnbound())return true;
   const int screens=clock["miniScreens"]|int(stored.miniScreens);
-  if(!(screens&uspmini::kCurrencyPageMask))return true;
   const auto source=uspmini::CurrencySource(currency["source"]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency["list"]|int(stored.miniCurrencyList));
-  return uspmini::currencyShown(source,list,uspmini::kCurrencyOnEsp8266)!=0;
+  return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list,
+                                      uspmini::kCurrencyOnEsp8266);
 }
 
 // Where the data comes from: outage group, currency (source 0..2 and a
@@ -741,7 +741,7 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
   if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
-  if(!restoring&&!currencyGiven(clock))
+  if(!currencyGiven(clock,restoring))
     return rejectSettings(PSTR(R"({"ok":false,"error":"The source has none of the chosen currencies"})"));
   if(!validNumber(clock["miniFuel"],[](int list){return uspmini::validFuelList(list);}))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid fuel chains"})"));
