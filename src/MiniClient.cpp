@@ -793,6 +793,7 @@ void MiniClient::resetAlerts(const char* reason) {
   alertSession.clear();
   alertDiag_=FetchDiag{};
   alertError_=reason;
+  alertSuccess_.forget();   // an answer about the old place no longer counts
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
@@ -1638,10 +1639,13 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 }
 #endif  // USP_MINI_TARGETS
 
-/** Book-keeping after any alert request: buffer size, timing, next check. */
+/** Book-keeping after any alert request: buffer size, timing, next check,
+ *  and the time of the last valid answer (no error left: the answer was
+ *  read and understood). */
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
   alertAt_=networkDone_=millis();
+  alertSuccess_.finish(alertAt_,alertError_);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
 }
@@ -1753,6 +1757,7 @@ void MiniClient::service() {
   expireRates(now);
   expireCrypto(now);
   expireAir(now);
+  alertSuccess_.tick(now);   // a very old answer stays very old
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
