@@ -7,7 +7,8 @@
 // that list
 // has a file for the panel's own build (FW_VARIANT: the same set of
 // features) and its version is newer than the running one, the panel shows
-// the new version on the clock screen and in its web page. Nothing is
+// the new version on the clock screen and in its web page, and from time
+// to time on the whole screen (MiniUpdateReminder.h). Nothing is
 // downloaded or installed by the panel: the owner installs the update with
 // the button in the web page.
 //
