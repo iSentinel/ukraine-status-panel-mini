@@ -12,6 +12,7 @@
 #include "CrashRecord.h"   // CrashSnapshot: the record of the last crash, written as it is
 
 #include "MiniTlsAdmission.h"
+#include "MiniAlertSuccess.h"
 
 namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
@@ -181,6 +182,17 @@ template <class Out> void writeStatusTls(Out& out, uint32_t free, uint32_t block
 template <class Out> void writeStatusLows(Out& out, uint32_t heap, uint32_t blk) {
   if (heap != UINT32_MAX) statusout::member(out, PSTR(",\"lowHeap\":"), heap);
   if (blk != UINT32_MAX) statusout::member(out, PSTR(",\"lowBlk\":"), blk);
+}
+
+// Valid alert answers (MiniAlertSuccess.h, review A02): their count always;
+// the seconds since the last one only while alerts are on (`enabled`) and a
+// valid answer is known for the current alert place. No answer is never
+// shown as an age of 0.
+template <class Out>
+void writeAlertSuccess(Out& out, bool enabled, const uspmini::AlertSuccess& s, uint32_t now) {
+  statusout::member(out, PSTR(",\"miniAlertGoodChecks\":"), s.count);
+  if (enabled && s.known)
+    statusout::member(out, PSTR(",\"miniAlertGoodAgeSec\":"), s.ageSec(now));
 }
 
 // Closes the object and sends the last piece.

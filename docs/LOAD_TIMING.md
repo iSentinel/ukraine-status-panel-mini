@@ -13,7 +13,7 @@ What the panel reports in `/api/status` (from 0.6.1 on):
 | `miniAlertLateNowMs` | how late the next alert check is right now, in ms (0 while it is not due yet): shows a check that is still waiting |
 | `miniAlertChecks` | how many alert checks started since the panel started: it grows while alerts are checked |
 | `miniAlertGoodChecks` | how many alert checks got a valid answer (read and understood) since the panel started |
-| `miniAlertGoodAgeSec` | seconds since the last valid alert answer. Left out while alerts are off or no valid answer came yet for the current alert place; a failed, broken or skipped check never makes it smaller |
+| `miniAlertGoodAgeSec` | seconds since the last valid alert answer. Left out while alerts are off or no valid answer came yet for the current alert place; a failed, broken or skipped check never makes it smaller. It stops at 2147483 (about 24.8 days) and stays there until a valid answer comes |
 | `miniAlertElapsedMs`, `miniWeatherElapsedMs`, `miniPowerElapsedMs`, `miniCryptoMs`, `miniCurrencyMs` | how long the last request to that source took, in ms |
 | `...HandshakeMs` | how much of it was the connection and the TLS handshake |
 

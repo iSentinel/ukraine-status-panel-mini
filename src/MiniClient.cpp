@@ -1743,6 +1743,7 @@ void MiniClient::service() {
   expireRates(now);
   expireCrypto(now);
   expireAir(now);
+  alertSuccess_.tick(now);   // a very old answer stays very old
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
   if (!netConnected()) return;

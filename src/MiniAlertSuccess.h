@@ -16,15 +16,22 @@
 
 namespace uspmini {
 
+// The shown age stops at 2^31 ms (about 24.8 days), long before the
+// millis() counter wraps around (about 49.7 days): a long outage must never
+// look like a fresh answer.
+constexpr uint32_t kAlertAgeCapMs = 0x80000000UL;
+
 struct AlertSuccess {
   uint32_t at = 0;      // millis() when the last valid answer came
   uint32_t count = 0;   // valid answers since boot; stops at the largest value
   bool known = false;   // false: no valid answer for the current alert place
+  bool capped = false;  // the age reached kAlertAgeCapMs and stays there
 
   // A valid answer came at `now` (millis()).
   void note(uint32_t now) {
     at = now;
     known = true;
+    capped = false;
     if (count != UINT32_MAX) ++count;
   }
   // After any alert request: `error` is what the request left ("" when the
@@ -36,10 +43,22 @@ struct AlertSuccess {
   }
   // The alert place changed or alerts were switched on again: an answer
   // about the old place says nothing about the new one. The count stays.
-  void forget() { known = false; }
-  // Seconds since the last valid answer. Only meaningful while `known`;
-  // the millis() counter may wrap around, so it is right for about 49 days.
-  uint32_t ageSec(uint32_t now) const { return (now - at) / 1000; }
+  void forget() {
+    known = false;
+    capped = false;
+  }
+  // Called regularly (each pass of the service loop): fixes the age at its
+  // largest value once it gets there, so the counter wrapping around later
+  // cannot make it small again.
+  void tick(uint32_t now) {
+    if (known && now - at >= kAlertAgeCapMs) capped = true;
+  }
+  // Seconds since the last valid answer, at most kAlertAgeCapMs / 1000.
+  // Only meaningful while `known`.
+  uint32_t ageSec(uint32_t now) const {
+    const uint32_t ms = now - at;
+    return capped || ms >= kAlertAgeCapMs ? kAlertAgeCapMs / 1000 : ms / 1000;
+  }
 };
 
 }  // namespace uspmini

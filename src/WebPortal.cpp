@@ -513,13 +513,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertLateNowMs\":"), c.alertLateNowMs());
   // Alert checks started since boot: grows while alerts are checked.
   member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
-  // Valid alert answers since boot, and seconds since the last one (review
-  // A02). The age is left out while alerts are off or no valid answer came
-  // for the current alert place: no answer is never shown as a fresh one.
-  const uspmini::AlertSuccess& good = c.alertSuccess();
-  member(out, PSTR(",\"miniAlertGoodChecks\":"), good.count);
-  if (c.alertsEnabled() && good.known)
-    member(out, PSTR(",\"miniAlertGoodAgeSec\":"), good.ageSec(millis()));
+  // Valid alert answers since boot, and seconds since the last one.
+  smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
 }
 
 // Weather place, freshness and the last weather request.
