@@ -43,7 +43,7 @@ Milestone: hardware intake when delivered; initial port after evidence; optional
 
 ## HW-PRO-N16-05 — supplied photo evidence inventory
 
-The owner supplied three photos from the seller's listing (2026-12-16). They are reference photos of the product as sold, not photos of a received or tested lab unit. Do not read them as proof of a measured 16 MiB flash chip. The source images are not project-authored.
+The owner supplied three photos from the seller's listing (2026-12-16). They are reference photos of the product as sold, not photos of a received or tested lab unit. Do not read them as proof of a measured 16 MiB flash chip. The source images are not project-authored; source: the seller listing linked below. The owner confirmed permission to keep them in this repository (2026-12-16).
 
 Source listing for Pro: https://www.aliexpress.com/item/1005010250156249.html . Related TC14 reference listing: https://www.aliexpress.com/item/1005012095184366.html (a separate device, not a Pro revision).
 
