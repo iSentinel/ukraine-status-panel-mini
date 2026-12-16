@@ -6,6 +6,7 @@
 #include "MiniClockDisplay.h"
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
+#include "MiniUpdateReminder.h"
 #include <memory>
 
 /**
@@ -55,6 +56,8 @@ class MiniMode {
   void drawCommonParts(const View&,bool repaint);
   void remember(const View&);
   bool drawNotice(const View&);
+  bool startNotice(const char* text,uint8_t seconds);
+  void remindUpdate(const View&);
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
@@ -105,6 +108,8 @@ class MiniMode {
   std::unique_ptr<char[]> notice_;   // message from /api/notify; empty = none
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
+  bool noticeUpdate_=false;     // the message shown is the update reminder
+  uspmini::UpdateReminder updateReminder_;   // when to show "new version" again
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
