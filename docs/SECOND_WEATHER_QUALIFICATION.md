@@ -56,6 +56,8 @@ All come from `http://PANEL/api/status`:
 | `miniAlertChecks` | alert checks started since the start |
 | `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs` | the second place: fresh or not, the last error, HTTP code and request time |
 | `miniWeather2Requests` | requests for the second place started since the panel started |
+| `miniAlertGoodChecks`, `miniAlertGoodAgeSec` | alert checks with a valid answer since the start, and the age of the last one in seconds; a missing age means "not known" |
+| `uptime` | seconds since the panel started; a smaller value than before means a restart |
 | `miniWeatherFresh`, `miniWeatherError` | the main place, to see that it is not disturbed |
 
 ## Check 1. Baseline against the second place switched on
@@ -201,9 +203,55 @@ just before is already counted), and larger in step 3;
    The run counts only when it prints "switch 50 done".
 3. Wait 2 minutes, read `heap`, `maxblk`, `lowBlk` again.
 
-Pass: no restart; `maxblk` at the end is not smaller than at the start by
-more than 512 bytes; `miniWeather2Error` is never `no memory`; the second
-place is fresh again a few minutes after the last switch.
+Pass (memory): no restart; `maxblk` at the end is not smaller than at the
+start by more than 512 bytes; `miniWeather2Error` is never `no memory`;
+the second place is fresh again a few minutes after the last switch.
+
+### Check 4b. No more than one request a minute
+
+Since one panel start, two requests for the second place must be at
+least 60 seconds apart, also when its screen is switched off and on or
+the place is changed. The 60 seconds are only the shortest gap: an
+alert, a request with a higher priority or low memory can make the wait
+longer. The time of the last request is not kept across a restart.
+
+1. While `switch.sh` runs, write one line of the status every 2 seconds
+   in a second terminal:
+
+   ```
+   while sleep 2; do
+     curl -sS --connect-timeout 5 --max-time 15 "http://$PANEL/api/status" |
+       python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({k:d.get(k) for k in ('uptime','miniWeather2Requests','miniWeather2Error','miniAlertGoodChecks','miniAlertGoodAgeSec','miniAlertLateMaxMs')}))"
+   done >> rate.jsonl
+   ```
+
+2. Run the same again while changing the place instead of the screen:
+   save two different second places in turn, 10 times, 5 seconds apart
+   (card "Second weather place" on the Place tab, or `weather2Location`
+   in `/api/config`).
+3. Run both once more with the forecast server blocked (the script of
+   check 2), so that every request for the second place fails.
+4. Check every `rate.jsonl`:
+
+   ```
+   python3 - rate.jsonl <<'PY'
+   """Print the shortest time between two requests for the second place."""
+   import json, sys
+   rows = [json.loads(line) for line in open(sys.argv[1])]
+   rows = [r for r in rows if r["miniWeather2Requests"] is not None]
+   # The status was read every 2 seconds, so a step is seen up to 2 s late.
+   steps = [b["uptime"] for a, b in zip(rows, rows[1:])
+            if b["miniWeather2Requests"] > a["miniWeather2Requests"]]
+   restart = any(b["uptime"] < a["uptime"] for a, b in zip(rows, rows[1:]))
+   gaps = [y - x for x, y in zip(steps, steps[1:])]
+   print("restart:", restart, "requests:", len(steps), "shortest gap, s:", min(gaps, default=None))
+   PY
+   ```
+
+Pass (rate): no restart; no counter step larger than 1; the shortest gap
+is 58 seconds or more (60 seconds less the 2 seconds between reads);
+`miniAlertGoodChecks` keeps growing and `miniAlertGoodAgeSec`, where
+present, stays below 60.
 
 ## Check 5. A long run
 
@@ -234,11 +282,11 @@ more than 1 KB.
 
 | Check | SmallTV-Ultra (ESP8266) | SDC2 (ESP32) |
 |---|---|---|
-| Build variant, file SHA-256, reported version | `usp_mini_release` built from commit 6b832f0, 898784 bytes, SHA-256 `c8987709addd4b4cb943b2011409457d6737a6a62a36d8eab77950d946ee5f80`, reports 0.6.0 / esp8266 | NOT RUN |
-| 1. Baseline against second place | NOT RUN as written. A comparison with the earlier firmware was observed instead (see below) | NOT RUN |
+| Build variant, file SHA-256, reported version | Two runs, see below: `usp_mini_release` built from 6b832f0, and `usp_mini_release` of `main` beba093 | NOT RUN |
+| 1. Baseline against second place | PASS on beba093 (second run below) | NOT RUN |
 | 2. Slow and failing forecast server | NOT RUN | NOT RUN |
 | 3. An alert comes first | NOT RUN (no real alert during the runs) | NOT RUN |
-| 4. Switching on and off 50 times | PARTIAL: 50 writes and readbacks, no restart; "no memory" was not read during the switches | NOT RUN |
+| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate): NOT RUN; beba093 is from before the one-minute rule | NOT RUN |
 | 5. A long run (24 hours) | NOT RUN | NOT RUN |
 | 6. Settings | Steps 1-2 PASS; steps 3-5 NOT RUN | NOT RUN |
 
@@ -294,5 +342,57 @@ screen off. Step 2: Warsaw and screens 1915 were still there after a
 restart. Steps 3-4 (export and import) and step 5 (power off and on)
 were not run.
 
-Still to do: run all six checks on the exact image of the release that
-carries this change.
+### SmallTV-Ultra run of 2026-12-16 on `main` beba093
+
+Nothing was installed for this run. The panel reported version 0.6.0,
+variant esp8266 and build `beba093`; it does not report the SHA-256 of
+its image, so the file was not checked from the panel. Tools: `main`
+beba093. 19:35 to 20:54 Kyiv time. Second place: Warsaw.
+
+**Check 1: PASS.** The same image, second place off and then on. Each
+run: settings saved, restart, `tools/panel_stress.py --minutes 31
+--pause 2 --burst 3 --qualify` started at 58-59 s of uptime.
+
+| Value | Second place off | Second place on |
+|---|---|---|
+| `qualification.passed` | true | true |
+| Rounds | 704 | 725 |
+| Restarts, safe mode | 0, no | 0, no |
+| `miniAlertLateMaxMs`, ms (limit 22000) | 3361 | 3268 |
+| `miniAlertChecks`, `miniAlertGoodChecks` at the end | 187, 176 | 187, 177 |
+| `miniAlertGoodAgeSec` | 0-9 | 0-9 |
+| Rounds with an alert source error | 21 | 18 |
+| `lowHeap`, bytes | 5944 | 6936 |
+| `lowBlk`, bytes | 5704 | 5720 |
+| Lowest `heap`, lowest `maxblk` seen, bytes | 28440, 10952 | 28912, 11520 |
+| `heap`, `maxblk` at the end, bytes | 32312, 30760 | 31832, 16672 |
+| Failed status requests | 6 | 0 |
+
+The main weather was fresh at every read in both runs. With the second
+place on (8 reads, 4 minutes apart): fresh and no error every time,
+`miniWeather2Status` 200, `miniWeather2ElapsedMs` 1701-1718,
+`miniWeather2Requests` 1, 1, 1, 1, 2, 2, 2, 2. With it off the
+`miniWeather2*` fields are absent. With it on, `maxblk` read 16672 from
+the 4th minute on; with it off it moved between 20592 and 31208.
+
+Every request of the web page failed in both runs with "reply exceeds
+size budget": the page is larger than the limit in the tool. This is a
+limit of the tool, not an answer of the panel, and the pass mark does
+not depend on it.
+
+**Check 4: memory part PASS.** 50 cycles, 100 writes accepted and read back, the
+status read after every write. `miniWeather2Error` was "disabled" 50
+times and "not checked" 50 times, never "no memory". Before: uptime
+2005 s, `heap` 31832, `maxblk` 16672. Two minutes after: uptime 2674 s
+(no restart), `heap` 32216, `maxblk` 16672, `lowBlk` 5720, second place
+fresh.
+
+Finding of this check: on this image every switch back on started a new
+forecast request at once (`miniWeather2Requests` went from 3 to 52, one
+request in about 12 seconds). The change after this image keeps the time
+of the last request outside the state of the place, so a request for the
+second place starts at most once a minute since one panel start. That
+change, and check 4b that measures it, are NOT RUN on a panel.
+
+Still to do on the exact image of the release: checks 2, 3 and 5, steps
+3-5 of check 6, check 4b, and checks 1 and 4 again.

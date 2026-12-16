@@ -11,6 +11,21 @@ inline uint32_t retryDelay(int status, bool alert, bool ok) {
 // asked for again at most once in kAllocRetryMs, not on every pass of the
 // main loop.
 constexpr uint32_t kAllocRetryMs = 60000UL;
+// The second weather place is asked for at most once in kWeather2GapMs,
+// also when its screen was switched off and on again or the place was
+// changed in between (each of these starts with an empty state).
+constexpr uint32_t kWeather2GapMs = 60000UL;
+/**
+ * True when a pause after an earlier event is over.
+ *
+ * @param happened the event happened at all; without it there is no pause.
+ * @param now      millis().
+ * @param at       millis() of that event.
+ * @param pause    the length of the pause in milliseconds.
+ */
+inline bool pauseOver(bool happened, uint32_t now, uint32_t at, uint32_t pause) {
+  return !happened || uint32_t(now - at) >= pause;
+}
 /**
  * True when memory may be asked for (again).
  *
@@ -19,7 +34,7 @@ constexpr uint32_t kAllocRetryMs = 60000UL;
  * @param at     millis() of that failed try.
  */
 inline bool allocRetryDue(bool failed, uint32_t now, uint32_t at) {
-  return !failed || uint32_t(now - at) >= kAllocRetryMs;
+  return pauseOver(failed, now, at, kAllocRetryMs);
 }
 // An alert check that could not start because free memory was short for a
 // moment (for example while the web page was being sent) is tried again
