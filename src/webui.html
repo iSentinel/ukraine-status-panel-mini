@@ -163,8 +163,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <section id="placeSettings" class="tab">
   <div class="card"><h2>Place</h2>
    <div id="miniWeatherCity">
-    <label for="weatherCity">Weather city / Місто погоди / Город погоды</label>
-    <select id="weatherCity" onchange="miniPresetChanged()"><option value="255" data-en="Custom location" data-uk="Інше місце" data-ru="Другое место">Інше місце</option><option value="0" data-en="KYIV" data-uk="КИЇВ" data-ru="КИЕВ">КИЇВ</option><option value="1" data-en="VINNYTSIA" data-uk="ВІННИЦЯ" data-ru="ВИННИЦА">ВІННИЦЯ</option><option value="2" data-en="LUTSK" data-uk="ЛУЦЬК" data-ru="ЛУЦК">ЛУЦЬК</option><option value="3" data-en="DNIPRO" data-uk="ДНІПРО" data-ru="ДНЕПР">ДНІПРО</option><option value="4" data-en="DONETSK" data-uk="ДОНЕЦЬК" data-ru="ДОНЕЦК">ДОНЕЦЬК</option><option value="5" data-en="ZHYTOMYR" data-uk="ЖИТОМИР" data-ru="ЖИТОМИР">ЖИТОМИР</option><option value="6" data-en="UZHHOROD" data-uk="УЖГОРОД" data-ru="УЖГОРОД">УЖГОРОД</option><option value="7" data-en="ZAPORIZHZHIA" data-uk="ЗАПОРІЖЖЯ" data-ru="ЗАПОРОЖЬЕ">ЗАПОРІЖЖЯ</option><option value="8" data-en="IVANO-FRANKIVSK" data-uk="ІВАНО-ФРАНКІВСЬК" data-ru="ИВАНО-ФРАНКОВСК">ІВАНО-ФРАНКІВСЬК</option><option value="9" data-en="KROPYVNYTSKYI" data-uk="КРОПИВНИЦЬКИЙ" data-ru="КРОПИВНИЦКИЙ">КРОПИВНИЦЬКИЙ</option><option value="10" data-en="LUHANSK" data-uk="ЛУГАНСЬК" data-ru="ЛУГАНСК">ЛУГАНСЬК</option><option value="11" data-en="LVIV" data-uk="ЛЬВІВ" data-ru="ЛЬВОВ">ЛЬВІВ</option><option value="12" data-en="MYKOLAIV" data-uk="МИКОЛАЇВ" data-ru="НИКОЛАЕВ">МИКОЛАЇВ</option><option value="13" data-en="ODESA" data-uk="ОДЕСА" data-ru="ОДЕССА">ОДЕСА</option><option value="14" data-en="POLTAVA" data-uk="ПОЛТАВА" data-ru="ПОЛТАВА">ПОЛТАВА</option><option value="15" data-en="RIVNE" data-uk="РІВНЕ" data-ru="РОВНО">РІВНЕ</option><option value="16" data-en="SUMY" data-uk="СУМИ" data-ru="СУМЫ">СУМИ</option><option value="17" data-en="TERNOPIL" data-uk="ТЕРНОПІЛЬ" data-ru="ТЕРНОПОЛЬ">ТЕРНОПІЛЬ</option><option value="18" data-en="KHARKIV" data-uk="ХАРКІВ" data-ru="ХАРЬКОВ">ХАРКІВ</option><option value="19" data-en="KHERSON" data-uk="ХЕРСОН" data-ru="ХЕРСОН">ХЕРСОН</option><option value="20" data-en="KHMELNYTSKYI" data-uk="ХМЕЛЬНИЦЬКИЙ" data-ru="ХМЕЛЬНИЦКИЙ">ХМЕЛЬНИЦЬКИЙ</option><option value="21" data-en="CHERKASY" data-uk="ЧЕРКАСИ" data-ru="ЧЕРКАССЫ">ЧЕРКАСИ</option><option value="22" data-en="CHERNIVTSI" data-uk="ЧЕРНІВЦІ" data-ru="ЧЕРНОВЦЫ">ЧЕРНІВЦІ</option><option value="23" data-en="CHERNIHIV" data-uk="ЧЕРНІГІВ" data-ru="ЧЕРНИГОВ">ЧЕРНІГІВ</option><option value="24" data-en="SIMFEROPOL" data-uk="СІМФЕРОПОЛЬ" data-ru="СИМФЕРОПОЛЬ">СІМФЕРОПОЛЬ</option><option value="25" data-en="SEVASTOPOL" data-uk="СЕВАСТОПОЛЬ" data-ru="СЕВАСТОПОЛЬ">СЕВАСТОПОЛЬ</option></select>
+    <small id="miniPresetNote" role="status"></small>
     <label for="miniQuery">Find a place by name, postal code or GeoNames ID</label>
     <input id="miniQuery" type="text" maxlength="120" onkeydown="if(event.key==='Enter')miniFind(false)">
     <button type="button" class="btn sec" onclick="miniFind(false)">Search places</button>
@@ -176,10 +175,10 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <small id="miniFindStatus" role="status"></small>
     <div class="chk"><input id="cityAll" type="checkbox" checked><label for="cityAll">Also set the time zone and, in Ukraine, the alert region and power operator from this place / Також виставити часовий пояс, регіон тривог і оператора світла / Также выставить часовой пояс, регион тревог и оператора света</label></div>
     <small id="cityApplyStatus" role="status"></small>
-    <div id="miniCustom" hidden>
-     <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text">
-     <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0"></div>
-      <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0"></div></div>
+    <div id="miniCustom">
+     <label for="miniPlaceLabel">Place name</label><input id="miniPlaceLabel" maxlength="64" type="text" oninput="miniPresetShow()">
+     <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0;miniPresetShow()"></div>
+      <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0;miniPresetShow()"></div></div>
      <small>Enter coordinates directly for offline setup. Save settings to apply.</small>
     </div>
     <small class="hint">Place search uses Open-Meteo and GeoNames in your browser. Weather and sunrise/sunset use this location. With the box above ticked, a picked place also sets the time zone and, in Ukraine, the alert region and power operator.</small>
@@ -481,7 +480,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <section id="update" class="tab">
   <div class="card"><h2>Language / Мова / Язык</h2>
    <label for="lang">Display language</label>
-   <select id="lang" onchange="weatherCityLabels();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
+   <select id="lang" onchange="miniPresetShow();applyLang(this.value)"><option value="uk">Українська</option><option value="ru">Русский</option><option value="en">English</option></select>
    <small class="hint">Language of the panel screens and of this page. The page switches right away; the panel after saving.</small>
    <label for="theme">Page theme</label>
    <select id="theme" onchange="setTheme(this.value)"><option value="auto">As on this device</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select>
@@ -572,8 +571,57 @@ function gc(id){var e=$(id);return e?e.checked:false}
 // sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
 function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
 let miniPlaceId=0, miniSearchSequence=0, miniMatches=[];
-function miniPresetChanged(){
- $('miniCustom').hidden=gv('weatherCity')!=='255';
+// Cities of the panel's built-in list, by their number in the settings
+// ("weatherCity"), in English, Ukrainian and Russian. The page no longer
+// offers this list: a place is found by name. A panel that still uses one
+// of these cities keeps it until another place is picked or typed.
+const PRESET_CITIES=[
+ ['KYIV','КИЇВ','КИЕВ'],
+ ['VINNYTSIA','ВІННИЦЯ','ВИННИЦА'],
+ ['LUTSK','ЛУЦЬК','ЛУЦК'],
+ ['DNIPRO','ДНІПРО','ДНЕПР'],
+ ['DONETSK','ДОНЕЦЬК','ДОНЕЦК'],
+ ['ZHYTOMYR','ЖИТОМИР','ЖИТОМИР'],
+ ['UZHHOROD','УЖГОРОД','УЖГОРОД'],
+ ['ZAPORIZHZHIA','ЗАПОРІЖЖЯ','ЗАПОРОЖЬЕ'],
+ ['IVANO-FRANKIVSK','ІВАНО-ФРАНКІВСЬК','ИВАНО-ФРАНКОВСК'],
+ ['KROPYVNYTSKYI','КРОПИВНИЦЬКИЙ','КРОПИВНИЦКИЙ'],
+ ['LUHANSK','ЛУГАНСЬК','ЛУГАНСК'],
+ ['LVIV','ЛЬВІВ','ЛЬВОВ'],
+ ['MYKOLAIV','МИКОЛАЇВ','НИКОЛАЕВ'],
+ ['ODESA','ОДЕСА','ОДЕССА'],
+ ['POLTAVA','ПОЛТАВА','ПОЛТАВА'],
+ ['RIVNE','РІВНЕ','РОВНО'],
+ ['SUMY','СУМИ','СУМЫ'],
+ ['TERNOPIL','ТЕРНОПІЛЬ','ТЕРНОПОЛЬ'],
+ ['KHARKIV','ХАРКІВ','ХАРЬКОВ'],
+ ['KHERSON','ХЕРСОН','ХЕРСОН'],
+ ['KHMELNYTSKYI','ХМЕЛЬНИЦЬКИЙ','ХМЕЛЬНИЦКИЙ'],
+ ['CHERKASY','ЧЕРКАСИ','ЧЕРКАССЫ'],
+ ['CHERNIVTSI','ЧЕРНІВЦІ','ЧЕРНОВЦЫ'],
+ ['CHERNIHIV','ЧЕРНІГІВ','ЧЕРНИГОВ'],
+ ['SIMFEROPOL','СІМФЕРОПОЛЬ','СИМФЕРОПОЛЬ'],
+ ['SEVASTOPOL','СЕВАСТОПОЛЬ','СЕВАСТОПОЛЬ']];
+let miniPresetCity=null;   // number of that city, or null: a found place
+// True while the place name, latitude and longitude are all empty.
+function miniFieldsEmpty(){
+ return !gv('miniPlaceLabel').trim()&&!gv('miniLat').trim()&&!gv('miniLon').trim();
+}
+// The line that names the built-in city the panel uses now, in the page
+// language. It is shown only while the place fields below are empty.
+function miniPresetShow(){
+ const city=PRESET_CITIES[miniPresetCity], lang={en:0,uk:1,ru:2}[gv('lang')]||0;
+ $('miniPresetNote').textContent=!city||!miniFieldsEmpty()?'':[
+  'Now: '+city[0]+', from the built-in list. Find a place by name to change it.',
+  'Зараз: '+city[1]+', з вбудованого списку. Щоб змінити, знайдіть місце за назвою.',
+  'Сейчас: '+city[2]+', из встроенного списка. Чтобы изменить, найдите место по названию.'][lang];
+}
+// The weather place to save: the built-in city while the place fields are
+// empty, otherwise the place in those fields. Throws an Error with a short
+// message for a wrong or missing place.
+function miniWeather(){
+ if(miniFieldsEmpty()&&PRESET_CITIES[miniPresetCity])return {weatherCity:miniPresetCity};
+ return {weatherLocation:miniLocation()};
 }
 function miniFillPlace(place){
  miniPlaceId=place.id;
@@ -636,8 +684,8 @@ function weather2Pick(){
 function miniPick(){
  const place=miniMatches[Number(gv('miniMatches'))];
  if(!place || gv('miniMatches')==='')return;
- sv('weatherCity',255); miniPresetChanged();
  miniFillPlace({id:place.id,label:screenName(place.name),lat:place.latitude,lon:place.longitude});
+ miniPresetShow();
  cityApply(place);
 }
 // The place name with letters that the panel's screen can draw. Its fonts
@@ -701,7 +749,7 @@ async function geoSearch(query,byId,lang){
  let d;
  // At most 5 seconds, so a stalled answer cannot hold the search forever.
  try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
- catch(e){throw Error('Search unavailable. Use a preset or enter coordinates.')}
+ catch(e){throw Error('Search unavailable. Enter the place name and coordinates below.')}
  const rows=byId?[d]:d.results||[];
  return rows.filter(p=>p && typeof p.name==='string' && p.name.trim() &&
    Number.isInteger(p.id) && p.id>0 && p.id<=4294967295 &&
@@ -724,16 +772,6 @@ async function miniFind(byId){
  list.add(new Option('Select a place',''));
  miniMatches.forEach((p,i)=>list.add(new Option(placeLabel(p)+' (#'+p.id+')',String(i))));
  list.hidden=false; msg.textContent='Select a result, then save settings.';
- miniUseCustom();
-}
-// A search that found places means the user wants another place, so a city
-// from the list (Kyiv, say) gives way to "Custom location". Its fields are
-// emptied: a place left there from before is not saved by mistake, and
-// saving without a pick asks to pick one from the results.
-function miniUseCustom(){
- if(gv('weatherCity')==='255')return;
- sv('weatherCity',255); miniPresetChanged();
- miniFillPlace({id:0,label:'',lat:'',lon:''});
 }
 // ---- Alert district (NEPTUN) ---------------------------------------------
 // The districts of each region (region id as in the list above), written as
@@ -893,7 +931,6 @@ async function cityApply(place){
  if(!rule)done.unshift('time zone not found, pick it in Clock');
  msg.textContent=done.join('; ')+'. Save settings to apply.';
 }
-function weatherCityLabels(){var e=$('weatherCity');if(!e)return;var lang=gv('lang');Array.from(e.options).forEach(function(o){o.textContent=o.getAttribute('data-'+lang)||o.getAttribute('data-uk');});}
 function sunToggled(){if(gc('sunEnabled'))sc('autoBrightness',false)}
 function autoToggled(){if(gc('autoBrightness'))sc('sunEnabled',false)}
 // The line under the schedule, from the settings (c) and the status reply (s).
@@ -1234,10 +1271,10 @@ function loadConfig(){
  sv('nightLevel',ck.nightLevel!=null?ck.nightLevel:0); $('nlVal')&&($('nlVal').textContent=(ck.nightLevel!=null?ck.nightLevel:0));
  {
   const place=ck.weatherLocation;
-  sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
-  miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
+  miniPresetCity=place?null:(ck.weatherCity==null?0:ck.weatherCity);
+  miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location);
- } weatherCityLabels();
+ }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
@@ -1304,8 +1341,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.weather2Location=weather2Location(); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1546,9 +1582,8 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
  if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
-try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch(e){toast(e.message,true);return;}if(gv('weatherCity')==='255'){
- try{miniLocation()}catch(e){toast(e.message,true);return}
- }var bad=authProblem();if(bad){toast(bad,true);return}
+try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
+ var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
  settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
@@ -2180,7 +2215,7 @@ var I18N=[
  ['Enter valid latitude and longitude.','Введіть правильні широту й довготу.','Введите правильные широту и долготу.'],
  ['Use a place name of up to 64 UTF-8 bytes without control characters.','Назва місця: до 64 байтів UTF-8, без службових символів.','Название места: до 64 байт UTF-8, без служебных символов.'],
  ['Enter a place name, postal code or valid GeoNames ID.','Введіть назву місця, поштовий індекс або правильний GeoNames ID.','Введите название места, почтовый индекс или правильный GeoNames ID.'],
- ['Search unavailable. Use a preset or enter coordinates.','Пошук недоступний. Виберіть місто зі списку або введіть координати.','Поиск недоступен. Выберите город из списка или введите координаты.'],
+ ['Search unavailable. Enter the place name and coordinates below.','Пошук недоступний. Введіть назву місця й координати нижче.','Поиск недоступен. Введите название места и координаты ниже.'],
  ['Searching…','Пошук…','Поиск…'],['No matching place found.','Нічого не знайдено.','Ничего не найдено.'],
  ['Select a result, then save settings.','Виберіть результат і збережіть налаштування.','Выберите результат и сохраните настройки.'],
  ['alert region set','регіон тривог вибрано','регион тревог выбран'],
@@ -2399,7 +2434,7 @@ function T(s){
 
 // Places whose text must stay as it is: city and region names (the page
 // reads them back), language names, code samples and scripts.
-var I18N_SKIP='#weatherCity,#miniAlertRegion,#miniDistrict,#lang,datalist,code,script,style';
+var I18N_SKIP='#miniPresetNote,#miniAlertRegion,#miniDistrict,#lang,datalist,code,script,style';
 
 // Translates one text node, or one element's placeholder. The English text
 // is kept, so switching back to English or to another language works.
