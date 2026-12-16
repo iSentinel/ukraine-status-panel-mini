@@ -1,4 +1,5 @@
 #pragma once
+#include <math.h>
 #include <stdint.h>
 #include "MiniAlertState.h"
 #include "MiniTouch.h"
@@ -26,6 +27,12 @@ constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVolt
                              kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
                              kWeather2PageMask|kWorldPageMask;
 // Screens switched on in a new panel (as before the currency screen).
+// A temperature as the screens show it, in whole degrees. Values from
+// -0.4 to 0 become 0, so the screen never says "-0".
+inline float shownDegrees(float t) {
+  const float whole=roundf(t);
+  return whole==0?0.0f:whole;
+}
 // Combined weather only applies when both locations are enabled and valid.
 constexpr bool combinedWeather(uint16_t mask,uint8_t layout) {
   return layout!=0 && layout<=2 &&
