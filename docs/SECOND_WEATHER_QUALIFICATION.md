@@ -106,13 +106,22 @@ difference of `lowHeap` and `lowBlk` between the two runs.
    # only what this run really added, also after Ctrl+C or an error.
    set -eu
    CHAIN="USPW2_$$"                       # $$: number of this run
+   CREATED=no
    LINKED=no
+   # Each step is undone only if this run made it; one failed step does
+   # not stop the others.
    cleanup() {
-     [ "$LINKED" = yes ] && sudo iptables -D FORWARD -s "$PANEL" -j "$CHAIN"
-     sudo iptables -F "$CHAIN" 2>/dev/null && sudo iptables -X "$CHAIN"
+     if [ "$LINKED" = yes ]; then sudo iptables -D FORWARD -s "$PANEL" -j "$CHAIN" || true; fi
+     if [ "$CREATED" = yes ]; then
+       sudo iptables -F "$CHAIN" || true
+       sudo iptables -X "$CHAIN" || true
+     fi
    }
    trap cleanup EXIT
+   # Fails, and changes nothing, when a chain of this name is left from
+   # an earlier run: remove that one by hand first.
    sudo iptables -N "$CHAIN"
+   CREATED=yes
    for a in $(dig +short A api.open-meteo.com | grep -E '^[0-9.]+$'); do
      sudo iptables -A "$CHAIN" -d "$a" -j DROP
    done
@@ -167,14 +176,18 @@ just before is already counted), and larger in step 3;
 
    ```
    #!/bin/bash
-   # Stops at the first write the panel does not accept: an HTTP error or
-   # an answer other than {"ok":true,...}. A refused write would otherwise
-   # look like a passed test.
+   # Stops at the first write the panel does not accept or keep: an HTTP
+   # error, no answer within 15 seconds, an answer other than
+   # {"ok":true,...} or another value read back. A refused write would
+   # otherwise look like a passed test.
    set -euo pipefail
    put() {
-     curl -sS --fail -X POST "http://$PANEL/api/config" \
+     curl -sS --fail --connect-timeout 5 --max-time 15 -X POST "http://$PANEL/api/config" \
           -H 'Content-Type: application/json' -d "{\"clock\":{\"miniScreens\":$1}}" |
        python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') is True else 1)"
+     # Read the setting back: the panel must really keep the new screens.
+     curl -sS --fail --connect-timeout 5 --max-time 15 "http://$PANEL/api/config" |
+       python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin)['clock']['miniScreens']==$1 else 1)"
    }
    for i in $(seq 50); do
      put 3;    sleep 5
