@@ -6,7 +6,7 @@
 // - a refused change or a failed save puts the old settings back;
 // - the copy for the rollback is made in the heap, not on the stack
 //   (the ESP8266 has 4 KB of stack for the sketch), and with no memory for
-//   it nothing is changed at all.
+//   it, or for one of its texts, nothing is changed at all.
 #include <cassert>
 #include <cstddef>
 #include <cstdio>
@@ -15,21 +15,36 @@
 
 #include "MiniSettingsIntegrity.h"
 
+// A text like Arduino String: its copy can lose the text when there is no
+// memory for it. `failCopies` makes every copy come out empty.
+struct FakeText {
+  std::string value;
+  static bool failCopies;
+  FakeText(const char* text = "") : value(text) {}
+  FakeText(const FakeText& other) : value(failCopies ? "" : other.value) {}
+  FakeText(FakeText&&) = default;
+  FakeText& operator=(const FakeText&) = default;
+  FakeText& operator=(FakeText&&) = default;
+  size_t length() const { return value.size(); }
+  const char* c_str() const { return value.c_str(); }
+};
+bool FakeText::failCopies = false;
+
 // A small stand-in for Settings: the same field names the checks read.
 struct FakeWifi {
-  std::string ssid, pass;
+  FakeText ssid, pass;
 };
 struct FakeClock {
-  std::string tz, tzPosix, lang;
+  FakeText tz, tzPosix, lang;
 };
 struct FakeAuth {
-  std::string user, pass;
+  FakeText user, pass;
 };
 struct FakeSettings {
-  FakeWifi wifi[4];
+  FakeWifi wifi[4] = {{"Home", "secret-1"}};
   unsigned wifiCount = 1;
-  std::string hostname = "usp-ultra-a1b2c3";
-  std::string apSsid = "USP", apPass = "12345678";
+  FakeText hostname = "usp-ultra-a1b2c3";
+  FakeText apSsid = "USP", apPass = "12345678";
   bool apBlocked = false;
   bool integrityFailed = false;
   FakeClock clock;
@@ -84,6 +99,46 @@ static void failedSaveRollsBack() {
   assert(s.brightness == 50);
 }
 
+// A failed save also puts back texts and arrays, not only numbers.
+static void failedSaveRestoresTextsAndArrays() {
+  FakeSettings s;
+  s.bulk[0] = 'a';
+  const bool ok = checkedSettingsTransaction(
+      s,
+      [](FakeSettings& v) {
+        v.hostname = "usp-other";
+        v.wifi[0].pass = "changed-2";
+        v.clock.tz = "Europe/Warsaw";
+        v.bulk[0] = 'b';
+        return true;
+      },
+      [](const FakeSettings&) { return false; },
+      [](const FakeSettings&, const FakeSettings&) {});
+  assert(!ok);
+  assert(s.hostname.value == "usp-ultra-a1b2c3");
+  assert(s.wifi[0].pass.value == "secret-1");
+  assert(s.clock.tz.value.empty());
+  assert(s.bulk[0] == 'a');
+}
+
+// A text that could not be copied (no memory for it) stops the change
+// before anything runs: no apply, no save, no observer, nothing changed.
+static void lostTextCopyChangesNothing() {
+  FakeSettings s;
+  bool applied = false, saved = false, observed = false;
+  FakeText::failCopies = true;
+  const bool ok = checkedSettingsTransaction(
+      s,
+      [&](FakeSettings& v) { applied = true; v.brightness = 80; return true; },
+      [&](const FakeSettings&) { saved = true; return true; },
+      [&](const FakeSettings&, const FakeSettings&) { observed = true; });
+  FakeText::failCopies = false;
+  assert(!ok && !applied && !saved && !observed);
+  assert(s.brightness == 50);
+  assert(s.hostname.value == "usp-ultra-a1b2c3");
+  assert(s.wifi[0].pass.value == "secret-1");
+}
+
 // A change that makes the settings unusable is not saved.
 static void unusableChangeIsRefused() {
   FakeSettings s;
@@ -115,6 +170,8 @@ static void noMemoryChangesNothing() {
 int main() {
   goodChangeIsKept();
   failedSaveRollsBack();
+  failedSaveRestoresTextsAndArrays();
+  lostTextCopyChangesNothing();
   unusableChangeIsRefused();
   noMemoryChangesNothing();
   std::puts("test_settings_transaction: all passed");
