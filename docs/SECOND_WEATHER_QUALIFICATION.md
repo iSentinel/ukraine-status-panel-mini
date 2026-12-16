@@ -56,6 +56,8 @@ All come from `http://PANEL/api/status`:
 | `miniAlertChecks` | alert checks started since the start |
 | `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs` | the second place: fresh or not, the last error, HTTP code and request time |
 | `miniWeather2Requests` | requests for the second place started since the panel started |
+| `miniAlertGoodChecks`, `miniAlertGoodAgeSec` | alert checks with a valid answer since the start, and the age of the last one in seconds; a missing age means "not known" |
+| `uptime` | seconds since the panel started; a smaller value than before means a restart |
 | `miniWeatherFresh`, `miniWeatherError` | the main place, to see that it is not disturbed |
 
 ## Check 1. Baseline against the second place switched on
@@ -201,9 +203,55 @@ just before is already counted), and larger in step 3;
    The run counts only when it prints "switch 50 done".
 3. Wait 2 minutes, read `heap`, `maxblk`, `lowBlk` again.
 
-Pass: no restart; `maxblk` at the end is not smaller than at the start by
-more than 512 bytes; `miniWeather2Error` is never `no memory`; the second
-place is fresh again a few minutes after the last switch.
+Pass (memory): no restart; `maxblk` at the end is not smaller than at the
+start by more than 512 bytes; `miniWeather2Error` is never `no memory`;
+the second place is fresh again a few minutes after the last switch.
+
+### Check 4b. No more than one request a minute
+
+Since one panel start, two requests for the second place must be at
+least 60 seconds apart, also when its screen is switched off and on or
+the place is changed. The 60 seconds are only the shortest gap: an
+alert, a request with a higher priority or low memory can make the wait
+longer. The time of the last request is not kept across a restart.
+
+1. While `switch.sh` runs, write one line of the status every 2 seconds
+   in a second terminal:
+
+   ```
+   while sleep 2; do
+     curl -sS --connect-timeout 5 --max-time 15 "http://$PANEL/api/status" |
+       python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({k:d.get(k) for k in ('uptime','miniWeather2Requests','miniWeather2Error','miniAlertGoodChecks','miniAlertGoodAgeSec','miniAlertLateMaxMs')}))"
+   done >> rate.jsonl
+   ```
+
+2. Run the same again while changing the place instead of the screen:
+   save two different second places in turn, 10 times, 5 seconds apart
+   (card "Second weather place" on the Place tab, or `weather2Location`
+   in `/api/config`).
+3. Run both once more with the forecast server blocked (the script of
+   check 2), so that every request for the second place fails.
+4. Check every `rate.jsonl`:
+
+   ```
+   python3 - rate.jsonl <<'PY'
+   """Print the shortest time between two requests for the second place."""
+   import json, sys
+   rows = [json.loads(line) for line in open(sys.argv[1])]
+   rows = [r for r in rows if r["miniWeather2Requests"] is not None]
+   # The status was read every 2 seconds, so a step is seen up to 2 s late.
+   steps = [b["uptime"] for a, b in zip(rows, rows[1:])
+            if b["miniWeather2Requests"] > a["miniWeather2Requests"]]
+   restart = any(b["uptime"] < a["uptime"] for a, b in zip(rows, rows[1:]))
+   gaps = [y - x for x, y in zip(steps, steps[1:])]
+   print("restart:", restart, "requests:", len(steps), "shortest gap, s:", min(gaps, default=None))
+   PY
+   ```
+
+Pass (rate): no restart; no counter step larger than 1; the shortest gap
+is 58 seconds or more (60 seconds less the 2 seconds between reads);
+`miniAlertGoodChecks` keeps growing and `miniAlertGoodAgeSec`, where
+present, stays below 60.
 
 ## Check 5. A long run
 
@@ -238,7 +286,7 @@ more than 1 KB.
 | 1. Baseline against second place | PASS on beba093 (second run below) | NOT RUN |
 | 2. Slow and failing forecast server | NOT RUN | NOT RUN |
 | 3. An alert comes first | NOT RUN (no real alert during the runs) | NOT RUN |
-| 4. Switching on and off 50 times | PASS on beba093 (second run below), with one finding that is fixed after that image | NOT RUN |
+| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate): NOT RUN; beba093 is from before the one-minute rule | NOT RUN |
 | 5. A long run (24 hours) | NOT RUN | NOT RUN |
 | 6. Settings | Steps 1-2 PASS; steps 3-5 NOT RUN | NOT RUN |
 
@@ -332,7 +380,7 @@ size budget": the page is larger than the limit in the tool. This is a
 limit of the tool, not an answer of the panel, and the pass mark does
 not depend on it.
 
-**Check 4: PASS.** 50 cycles, 100 writes accepted and read back, the
+**Check 4: memory part PASS.** 50 cycles, 100 writes accepted and read back, the
 status read after every write. `miniWeather2Error` was "disabled" 50
 times and "not checked" 50 times, never "no memory". Before: uptime
 2005 s, `heap` 31832, `maxblk` 16672. Two minutes after: uptime 2674 s
@@ -343,8 +391,8 @@ Finding of this check: on this image every switch back on started a new
 forecast request at once (`miniWeather2Requests` went from 3 to 52, one
 request in about 12 seconds). The change after this image keeps the time
 of the last request outside the state of the place, so a request for the
-second place starts at most once a minute. That change is NOT RUN on a
-panel.
+second place starts at most once a minute since one panel start. That
+change, and check 4b that measures it, are NOT RUN on a panel.
 
 Still to do on the exact image of the release: checks 2, 3 and 5, steps
-3-5 of check 6, and checks 1 and 4 again.
+3-5 of check 6, check 4b, and checks 1 and 4 again.
