@@ -1,0 +1,85 @@
+// Offline Chromium test of the second weather place on the web page.
+// Point WEBUI_HTML at src/webui.html:
+//   WEBUI_HTML=src/webui.html node tests/weather2_place.cjs
+// The place search is answered by this test, so no network is needed.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright-core');
+const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
+const KYIV = {id:703448,name:'Kyiv',latitude:50.45466,longitude:30.5238,country:'Ukraine',timezone:'Europe/Kyiv'};
+
+// Open the page with the settings `clock`; `writes` collects what it saves.
+async function openPage(browser,clock,writes) {
+ const page=await browser.newPage({viewport:{width:900,height:880}});
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,clock};
+ page.on('pageerror',e=>{throw e});
+ await page.route('**/*',async route=>{
+  const req=route.request(), url=new URL(req.url());
+  if(url.hostname==='geocoding-api.open-meteo.com')return route.fulfill({json:{results:[KYIV]}});
+  if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  if(url.pathname==='/api/config'){
+   if(req.method()==='GET')return route.fulfill({json:state});
+   const patch=req.postDataJSON();
+   writes.push(patch);
+   Object.assign(state.clock,patch.clock);
+   return route.fulfill({json:{ok:true,reboot:false}});
+  }
+  if(url.pathname==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1'}});
+  return route.abort();
+ });
+ page.setDefaultTimeout(4000);
+ await page.goto('http://mock.test/');
+ await page.waitForFunction(()=>window.configReady);
+ return page;
+}
+// Press the main Save button and wait until the save is over.
+async function save(page) {
+ await page.locator('#saveSettings').click();
+ await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
+}
+
+(async()=>{
+ const browser=await chromium.launch();
+ // 1. Settings of an older firmware: no second place, a 9-entry order.
+ let writes=[];
+ let page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3,miniScreenOrder:[0,1,3,5,6,7,4,8,9]},writes);
+ await page.locator('nav [data-t="placeSettings"]').click();
+ assert.equal(await page.locator('#weather2Label').inputValue(),'');
+ assert(!await page.locator('#scrWeather2').isChecked());
+ await save(page);
+ assert.equal(writes[0].clock.weather2Location,null);
+ assert.equal(writes[0].clock.miniScreens&1024,0);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,1,10,3,5,6,7,4,8,9]);
+ // 2. Find a place: it fills the fields and switches its screen on.
+ await page.locator('#weather2Query').fill('Kyiv');
+ await page.locator('#weather2Query').press('Enter');
+ await page.locator('#weather2Matches').selectOption('0');
+ assert.equal(await page.locator('#weather2Label').inputValue(),'Kyiv');
+ await save(page);
+ assert.deepEqual(writes[1].clock.weather2Location,{id:703448,label:'Kyiv',lat:50.45466,lon:30.5238});
+ assert.equal(writes[1].clock.miniScreens&1024,1024);
+ assert.equal(writes[1].clock.weatherCity,0);   // the main place is not touched
+ // 3. Coordinates typed by hand lose the GeoNames ID; wrong ones are refused.
+ await page.locator('#weather2Lat').fill('52.23');
+ await save(page);
+ assert.equal(writes[2].clock.weather2Location.id,0);
+ assert.equal(writes[2].clock.weather2Location.lat,52.23);
+ await page.locator('#weather2Lat').fill('');
+ await page.locator('#saveSettings').click();
+ await page.locator('#toast').waitFor({state:'visible'});
+ assert.equal(writes.length,3);
+ await page.close();
+ // 4. A saved place is shown again, and "Remove" sends null.
+ writes=[];
+ page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:1027,
+  weather2Location:{id:756135,label:'Warsaw',lat:52.22977,lon:21.01178}},writes);
+ assert.equal(await page.locator('#weather2Label').inputValue(),'Warsaw');
+ assert.equal(await page.locator('#weather2Lon').inputValue(),'21.01178');
+ assert(await page.locator('#scrWeather2').isChecked());
+ await page.locator('nav [data-t="placeSettings"]').click();
+ await page.locator('#weather2Card button',{hasText:'Прибрати друге місце'}).click();
+ await save(page);
+ assert.equal(writes[0].clock.weather2Location,null);
+ await browser.close();
+ console.log('PASS: second weather place: old settings, search, typed coordinates, wrong value, remove');
+})().catch(e=>{console.error(e);process.exit(1)});

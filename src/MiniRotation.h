@@ -4,8 +4,10 @@
 #include "MiniTouch.h"
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
-// "miniScreens" setting (bit 2 belonged to a retired screen).
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9, Alert=255 };
+// "miniScreens" setting (bit 2 belonged to a retired screen). Weather2 is
+// the weather of the second place (ClockSettings::weather2Name).
+enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
+                            Weather2=10, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -17,22 +19,31 @@ constexpr uint16_t kCryptoPageMask=64;    // crypto prices in USD
 constexpr uint16_t kAlertPageMask=128;
 constexpr uint16_t kSvitlobotPageMask=256;
 constexpr uint16_t kFuelPageMask=512;     // fuel prices (MiniFuel.h, off by default)
+constexpr uint16_t kWeather2PageMask=1024;  // weather of the second place (off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
-                             kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask;
+                             kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
+                             kWeather2PageMask;
 // Screens switched on in a new panel (as before the currency screen).
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
-// Four bits per slot, least significant first: clock, weather, power,
-// currency, crypto, optional rotating alert, Shelly, SvitloBot, fuel.
-// Nine slots need 36 bits, so the order is a 64-bit number.
+// Four bits per slot, least significant first: clock, weather, second
+// weather, power, currency, crypto, optional rotating alert, Shelly,
+// SvitloBot, fuel. Ten slots need 40 bits, so the order is a 64-bit number.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0x984765310ull;
-constexpr uint8_t kOrderSize=9;
-constexpr uint8_t kNewestScreenId=9;   // the screen that older saved orders lack
+constexpr ScreenOrder kDefaultScreenOrder=0x9847653A10ull;
+constexpr uint8_t kOrderSize=10;
+// The newest screen. Older saved orders lack the newest one or two
+// screens: the fuel screen (9) and the second weather screen (10).
+constexpr uint8_t kNewestScreenId=10;
 constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
 constexpr Page orderedPage(ScreenOrder order,unsigned pos) {
   return screenId(order,pos)==7?Page::Alert:Page(screenId(order,pos));
+}
+
+/** True for both weather screens: they share one look and have no clock. */
+constexpr bool weatherPage(Page page) {
+  return page==Page::Weather||page==Page::Weather2;
 }
 
 /**
@@ -82,6 +93,7 @@ inline const char* pageName(Page page) {
     case Page::Crypto:return "crypto";
     case Page::Svitlobot:return "svitlobot";
     case Page::Fuel:return "fuel";
+    case Page::Weather2:return "weather2";
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -94,7 +106,8 @@ inline const char* pageName(Page page) {
  */
 inline bool pageByName(const char* name,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
-                                  Page::Currency,Page::Crypto,Page::Svitlobot,Page::Fuel};
+                                  Page::Currency,Page::Crypto,Page::Svitlobot,Page::Fuel,
+                                  Page::Weather2};
   for(const Page page:kPages) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}

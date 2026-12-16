@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include "MiniAlertState.h"
 #include "MiniData.h"
 #include "MiniAir.h"
@@ -27,6 +28,23 @@ struct FetchDiag {
   uint16_t rx = 0;
   uint32_t elapsedMs = 0;
   uint32_t handshakeMs = 0;
+};
+/**
+ * The second weather place and its last forecast (MiniClient::setWeather2).
+ * Kept in memory only while the screen of the second place is shown.
+ */
+struct SecondWeather {
+  Weather data;                    // the last good forecast
+  float lat=0, lon=0;
+  uint32_t id=0;                   // GeoNames ID of the place (0: typed by hand)
+  bool tried=false;                // asked at least once
+  bool seen=false;                 // `data` holds a good forecast
+  mutable bool expired=false;      // `data` is too old to show
+  uint32_t at=0, good=0;           // millis() of the last request and the last good one
+  uint32_t delay=0;                // wait before the next request, ms
+  uint16_t rx=4096;                // grows when a TLS record does not fit
+  FetchDiag diag;                  // details of the last request
+  const char* error="not checked"; // "" after a good answer, else a short reason
 };
 class MiniClient {
  public:
@@ -86,6 +104,19 @@ class MiniClient {
 #endif
   const FetchDiag& weatherDiag() const { return weatherDiag_; }
   bool weatherSeen() const { return weatherSeen_; }
+  /**
+   * Set the second weather place. It is asked only in a free network
+   * window, after the alerts and the main weather, never during an alert.
+   *
+   * @param enabled false: no second place, nothing is downloaded or kept.
+   * @param lat,lon coordinates of the place.
+   * @param id      its GeoNames ID (0 when typed by hand).
+   */
+  void setWeather2(bool enabled,float lat,float lon,uint32_t id);
+  /** State of the second weather place, or nullptr when it is off. */
+  const SecondWeather* weather2() const { return weather2_.get(); }
+  /** True while the second place has a forecast young enough to show. */
+  bool weather2Fresh() const;
   /** Ask for the air quality of the weather place while `enabled`
    *  (MiniAir.h). It is asked only while the weather is downloaded too. */
   void setAir(bool enabled);
@@ -232,7 +263,11 @@ class MiniClient {
   void finishAlert(int status,bool tooLarge);
   void serviceRegionalAlert();
   void serviceKyivAlert();
+  struct ForecastJob;
+  bool fetchForecast(const ForecastJob& job,int& status);
   void serviceWeather();
+  bool weather2Due(uint32_t now) const;
+  void serviceWeather2();
   void serviceLowPriority(uint32_t now);
   bool updateDue(uint32_t now) const;
   void serviceUpdate();
@@ -256,6 +291,7 @@ class MiniClient {
   char alertDistrict_[kDistrictKeySize]={};       // see setAlertDistrict()
   char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;
+  std::unique_ptr<SecondWeather> weather2_;   // nullptr: no second place
   bool weatherSeen_ = false;
   float latitude_=91, longitude_=181;
   uint32_t locationId_=0;

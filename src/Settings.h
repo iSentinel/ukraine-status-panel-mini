@@ -46,9 +46,18 @@ struct ClockSettings {
   uint32_t weatherId;
   char weatherName[65];
   static bool validWeatherLocation(JsonObjectConst location);
+  // Second weather place, shown on its own weather screen (Page::Weather2).
+  // An empty name means that no second place is set. JSON:
+  // "weather2Location", the same object as "weatherLocation" ({id, label,
+  // lat, lon}), or null to remove the place. Only the weather uses it: the
+  // sun, the time zone and the alerts follow the main place.
+  float    weather2Lat, weather2Lon;
+  uint32_t weather2Id;
+  char weather2Name[65];
+  static bool validWeather2Location(JsonVariantConst location);
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // nine packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // ten packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -138,6 +147,7 @@ struct ClockSettings {
   void alertFromJson(JsonObjectConst o);
   void powerFromJson(JsonObjectConst o);
   void weatherFromJson(JsonObjectConst o);
+  void weather2FromJson(JsonVariantConst location);
 };
 
 // ---- Web UI password slice (device-wide) -----------------------------------

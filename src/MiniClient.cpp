@@ -871,6 +871,8 @@ bool MiniClient::weatherFresh() const {
 void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days) {
   if(!validForecastDays(days))return;
   if (latitude_!=lat || longitude_!=lon || locationId_!=id || forecastDays_!=days) {
+    // Another number of forecast days: the second place is asked again.
+    if(forecastDays_!=days&&weather2_)weather2_->tried=false;
     forecastDays_=days;
     latitude_=lat;
     longitude_=lon;
@@ -1671,45 +1673,114 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   finishAlert(status,tooLarge);
 }
 
-/** One weather request (Open-Meteo). */
-USP_STEP void MiniClient::serviceWeather() {
+/** What one forecast request asks for and where its result goes. */
+struct MiniClient::ForecastJob {
+  float lat, lon;
+  Weather& out;               // filled only by a good answer
+  FetchDiag& diag;
+  const char*& error;         // "" after a good answer
+  uint16_t& rx;
+  TlsGateReceipt* receipt;    // memory check details, or nullptr
+  bool shortDeadline;         // a low priority request: give up sooner
+};
+
+/**
+ * One forecast request (Open-Meteo) for one place. Both weather places
+ * use it, one after the other: never two connections at once.
+ *
+ * @param status gets the HTTP code (negative for a transport error).
+ * @return true when `job.out` got a good forecast.
+ */
+USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   const char* trust=kWeatherRoots;
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(weatherTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
+#endif
+  JsonDocument doc;
+  bool tooLarge=false,ok=false;
+  std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
+  FetchRequest rq{url.get(),trust,job.rx,weatherSession};
+  rq.admission=job.receipt;
+  if(job.shortDeadline)useShortDeadline(rq);
+  if (!url || !weatherUrl(job.lat,job.lon,url.get(),320,forecastDays_)) {
+    job.diag=FetchDiag{};
+    job.error="weather URL";
+  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
+    ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
+    if(!ok)job.error="invalid weather";
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  // fetch() already clears the session on every transport failure.
+  weatherTrust_.finish(status,job.diag.tls);
+#endif
+  job.rx=nextRx(job.rx,tooLarge);
+  networkDone_=millis();
+  networkTried_=true;
+  return ok;
+}
+
+/** One weather request for the main place. */
+USP_STEP void MiniClient::serviceWeather() {
   TlsGateReceipt* receipt=nullptr;
 #if defined(ARDUINO_ARCH_ESP8266)
   weatherAdmission_=WeatherAdmission{};
   weatherAdmission_.profile=weatherTrust_.profile();
   receipt=&weatherAdmission_;
-  if(weatherAdmission_.profile==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
-  JsonDocument doc;
-  bool tooLarge=false;
   int status=0;
-  std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
-  FetchRequest rq{url.get(),trust,weatherRx_,weatherSession};
-  rq.admission=receipt;
-  if (!url || !weatherUrl(latitude_,longitude_,url.get(),320,forecastDays_)) {
-    weatherDiag_=FetchDiag{};
-    weatherError_="weather URL";
-  } else if (fetch(rq,doc,FetchReport{weatherDiag_,weatherError_,status,tooLarge})) {
-    if (parseWeather(doc.as<JsonVariantConst>(),weather_,forecastDays_)) {
-      weatherSeen_=true;
-      weatherExpired_=false;
-      weatherGood_=millis();
-      ++revision_;
-    } else weatherError_="invalid weather";
+  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt,false};
+  if (fetchForecast(job,status)) {
+    weatherSeen_=true;
+    weatherExpired_=false;
+    weatherGood_=millis();
+    ++revision_;
   }
-#if defined(ARDUINO_ARCH_ESP8266)
-  // fetch() already clears the session on every transport failure.
-  weatherTrust_.finish(status,weatherDiag_.tls);
-#endif
-  weatherRx_=nextRx(weatherRx_,tooLarge);
-  weatherAt_=networkDone_=millis();
-  networkTried_=true;
+  weatherAt_=networkDone_;
   weatherDelay_=retryDelay(status,false,!weatherError_[0]);
 }
 
+// ---- Second weather place ---------------------------------------------------
+void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
+  const SecondWeather* old=weather2_.get();
+  if(enabled&&old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
+  SecondWeather* next=enabled?new(std::nothrow) SecondWeather:nullptr;
+  if(!next&&!old)return;   // off already, or no memory now: tried again later
+  if(next){next->lat=lat;next->lon=lon;next->id=id;}
+  weather2_.reset(next);
+  ++revision_;   // the screen of the second place is drawn again
+}
+bool MiniClient::weather2Fresh() const {
+  const SecondWeather* w=weather2_.get();
+  if(!w)return false;
+  if(w->seen&&uint32_t(millis()-w->good)>=kWeatherFreshMs)w->expired=true;
+  return w->seen&&!w->expired;
+}
+// True when the second place should be asked now: it is set, the wait
+// after its last request is over and a low priority request may run.
+bool MiniClient::weather2Due(uint32_t now) const {
+  const SecondWeather* w=weather2_.get();
+  if(!w||(w->tried&&uint32_t(now-w->at)<w->delay))return false;
+  return lowPriorityReady();
+}
+/** One weather request for the second place. */
+USP_STEP void MiniClient::serviceWeather2() {
+  SecondWeather& w=*weather2_;
+  int status=0;
+  w.tried=true;
+  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+  if (fetchForecast(job,status)) {
+    w.seen=true;
+    w.expired=false;
+    w.good=millis();
+    ++revision_;
+  }
+  w.at=networkDone_;
+  w.delay=retryDelay(status,false,!w.error[0]);
+}
+
 /**
- * The low-priority requests: the schedule, then the firmware list, bank
+ * The low-priority requests: the schedule, then the weather of the
+ * second place, the firmware list, bank
  * rates, crypto prices, the air quality and fuel prices, each only in a free window
  * between alert and weather checks.
  */
@@ -1723,6 +1794,7 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // expires inside servicePower, even when the other feeds are also due.
   servicePower(now);
   if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
+  if(weather2Due(now)){serviceWeather2();return;}
   if(updateDue(now)){serviceUpdate();return;}
   if(currencyDue(now)){serviceCurrency();return;}
   if(cryptoDue(now)){serviceCrypto();return;}

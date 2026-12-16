@@ -149,6 +149,16 @@ int cityNamed(const char* name) {
   }
   return -1;
 }
+// Name of a place for the screen: the city number `index` of the built-in
+// list (-1: none) in the screen's language, or else `name`. A `name` that
+// is the name of a built-in city is shown in the screen's language too.
+template <size_t N>
+void shownName(Language lang,int index,const char* name,char (&out)[N]) {
+  if(index<0)index=cityNamed(name);
+  if(index<0) {strlcpy(out,name,N);return;}
+  const auto c=uspmini::city(index);
+  strlcpy(out,pick(lang,c.uk,c.ru,c.en),N);
+}
 // Name of the main place (the weather place): a city of the built-in list
 // in the screen's language, the name picked in the web page, or "".
 // A place picked in the web page keeps its name in the language of the
@@ -156,10 +166,7 @@ int cityNamed(const char* name) {
 // in the screen's language is shown instead ("КИЇВ" for Ukrainian).
 template <size_t N>
 void placeName(Language lang,const ClockSettings& clock,char (&out)[N]) {
-  const int index=uspmini::validCity(clock.weatherCity)?clock.weatherCity:cityNamed(clock.weatherName);
-  if(index<0) {strlcpy(out,clock.weatherName,N);return;}
-  const auto c=uspmini::city(index);
-  strlcpy(out,pick(lang,c.uk,c.ru,c.en),N);
+  shownName(lang,uspmini::validCity(clock.weatherCity)?clock.weatherCity:-1,clock.weatherName,out);
 }
 uint16_t dotColor(uspmini::Dot dot) {
   using uspmini::Dot;
@@ -562,8 +569,10 @@ void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int p
   if(minuteChanged)textAt(hm,p.x,p.y,p.mainSize,ink(),bg);
   if(format!=0)textAt(ss,p.x+30*p.mainSize,baseline-8*p.tailSize,p.tailSize,ink(),bg);
 }
-void unavailable(Language lang,int y) {
-  if(miniClient.weatherSeen())
+// Shown instead of the weather: "stale" when the place had a forecast
+// before (`seen`), "no data" when it never had one.
+void unavailable(Language lang,int y,bool seen) {
+  if(seen)
     labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА ЗАСТАРІЛА"),MINI_LABEL_LITERAL("ПОГОДА УСТАРЕЛА"),MINI_LABEL_LITERAL("WEATHER STALE"),y,2,C_YELLOW);
   else labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("WEATHER: NO DATA"),y,2,muted());
 }
@@ -871,13 +880,13 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y)
   labelFlash(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),
       MINI_LABEL_LITERAL("ICY ROADS"),y,2,gfxTint(0xFE40));
 }
-// Place name at the top left of the weather screen (coordinates when the
-// place has no name), leaving room for the status dots on the right.
-void weatherTitle(Language lang,const ClockSettings& place,uint16_t bg) {
+// Place name at the top left of a weather screen (the coordinates `lat`,
+// `lon` when the place has no name), leaving room for the status dots on
+// the right. `name` may be changed.
+void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  char name[sizeof(place.weatherName)],shown[sizeof(name)];
-  placeName(lang,place,name);
-  if(!name[0])snprintf(name,sizeof(name),"%.3f, %.3f",place.lat,place.lon);
+  char shown[sizeof(name)];
+  if(!name[0])snprintf(name,sizeof(name),"%.3f, %.3f",lat,lon);
   fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
 }
@@ -916,15 +925,14 @@ void drawSunTimes(const ClockSettings& place,uint16_t bg) {
     x+=kIcon+kText+kGap;
   }
 }
-void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
-  weatherTitle(lang,place,bg);
-  drawSunTimes(place,bg);
-  if(!fresh){unavailable(lang,97);return;}
-  const auto& w=miniClient.weather();
-  const auto* air=miniClient.air();
+// The weather itself, under the title: picture, temperature, the chosen
+// `lines` (ClockSettings::miniWeatherLines), the air quality line when
+// `air` is given, and the forecast. Both weather screens draw it.
+void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air* air,
+                     uint8_t lines,uint16_t bg) {
   const bool forecast=w.forecastDays!=0;
   WeatherTexts texts;
-  weatherTexts(lang,w,place.miniWeatherLines,texts);
+  weatherTexts(lang,w,lines,texts);
   const int count=weatherLineCount(texts,air!=nullptr);
   const WeatherRows rows=weatherRows(forecast,count);
   weatherIcon(20,rows.top,w.code,bg);
@@ -932,11 +940,31 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   char line[24];
   snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),w.temp);
   miniUaText(line,76,rows.top,forecast?4:5,ink());
-  weatherHeadline(lang,w,place.miniWeatherLines&uspmini::kWeatherIce,rows.headline);
+  weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline);
   const uint16_t color=s_alarmScreen?ink():muted();
   if(!forecast){weatherDetailsLarge(lang,texts,air,rows,count,color);return;}
   weatherDetailsSmall(lang,texts,air,rows,color);
   drawForecast(w);
+}
+// Weather screen of the main place.
+void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
+  char name[sizeof(place.weatherName)];
+  placeName(lang,place,name);
+  weatherTitle(name,place.lat,place.lon,bg);
+  drawSunTimes(place,bg);
+  if(!fresh){unavailable(lang,97,miniClient.weatherSeen());return;}
+  drawWeatherBody(lang,miniClient.weather(),miniClient.air(),place.miniWeatherLines,bg);
+}
+// Weather screen of the second place: the same look and the same chosen
+// lines. It has no sunrise and sunset (the panel's clock runs in the time
+// zone of the main place) and no air quality line.
+void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
+  char name[sizeof(place.weather2Name)];
+  shownName(lang,-1,place.weather2Name,name);
+  weatherTitle(name,place.weather2Lat,place.weather2Lon,bg);
+  const uspmini::SecondWeather* second=miniClient.weather2();
+  if(!second||!fresh){unavailable(lang,97,second&&second->seen);return;}
+  drawWeatherBody(lang,second->data,nullptr,place.miniWeatherLines,bg);
 }
 // ---------------------------------------------------------------------------
 // Power page, 240 x 240. The area from y=200 down belongs to the shared
@@ -2043,7 +2071,8 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
 
 /**
  * Screens to rotate through: the ones switched on in the web page that are
- * also set up. Weather needs a city or a custom place, the power page needs
+ * also set up. Weather needs a city or a custom place, the second weather
+ * screen needs the second place, the power page needs
  * an operator and a group; a screen without them would only say "no data".
  */
 uint16_t activeScreens(const ClockSettings& clock) {
@@ -2051,6 +2080,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
   const bool weatherSet=uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
+  if(!clock.weather2Name[0])mask&=~uspmini::kWeather2PageMask;
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
@@ -2071,6 +2101,8 @@ void MiniMode::service(const Settings& settings) {
   // Data is downloaded only for screens that are shown.
   const uint16_t screens=activeScreens(settings.clock);
   miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
+  miniClient.setWeather2(screens&uspmini::kWeather2PageMask,settings.clock.weather2Lat,
+                         settings.clock.weather2Lon,settings.clock.weather2Id);
   miniClient.setAir(settings.clock.miniAirOn);
   miniClient.setBetaUpdates(settings.clock.miniBetaUpdates);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
@@ -2114,7 +2146,7 @@ struct MiniMode::View {
   uspmini::RegionalDisplay regional=uspmini::RegionalDisplay::Unknown;
   uint16_t region=0;
   bool alarm=false;
-  bool weather=false;                  // weather is fresh
+  bool weather=false;                  // weather of the shown weather screen is fresh
   uint32_t revision=0,powerRevision=0;
   uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
   const uspmini::PowerSnapshot* power=nullptr;
@@ -2236,14 +2268,14 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
   readPage(v);
-  v.weather=miniClient.weatherFresh();
+  v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.revision=miniClient.revision();
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
   v.currencyRevision=v.page==Page::Crypto?miniClient.cryptoRevision():
       v.page==Page::Fuel?fuelDrawKey(settings.clock):miniClient.currencyRevision();
-  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,v.weather);
+  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
@@ -2342,7 +2374,7 @@ bool MiniMode::needsRepaint(const View& v) const {
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
-  if(v.valid!=(lastSecond_>=0)||(v.page!=Page::Weather&&v.date!=lastDate_))return true;
+  if(v.valid!=(lastSecond_>=0)||(!uspmini::weatherPage(v.page)&&v.date!=lastDate_))return true;
   if(v.page==Page::Crypto&&c.miniCoinList!=lastCoinList_)return true;
   if(v.page==Page::Currency&&(c.miniCurrencySource!=lastCurrencySource_||
                                c.miniCurrencyList!=lastCurrencyList_))return true;
@@ -2350,7 +2382,7 @@ bool MiniMode::needsRepaint(const View& v) const {
                             c.miniPowerLayout!=lastPowerLayout_||
                             v.powerLook.cellH!=lastPowerCellH_))
     return true;
-  return v.page==Page::Weather&&(c.weatherCity!=lastCity_||v.weather!=lastWeather_||
+  return uspmini::weatherPage(v.page)&&(c.weatherCity!=lastCity_||v.weather!=lastWeather_||
                                  c.miniWeatherLines!=lastWeatherLines_||
                                  v.revision!=lastRevision_);
 }
@@ -2367,6 +2399,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
+  else if(v.page==Page::Weather2)drawWeather2(v.lang,c,v.weather,v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   drawAlertParts(v);
   // Last: the page titles start at y=2, inside the edge band.
@@ -2528,9 +2561,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
       drawSvitlobot(v.lang,v.bg);
     lastMainsKey_=mains;
   }
-  // The weather page has no clock (owner's choice): its top row shows
-  // sunrise and sunset instead.
-  else if(v.page!=Page::Weather&&(repaint||v.second!=lastSecond_))
+  // The weather pages have no clock (owner's choice): the top row of the
+  // main one shows sunrise and sunset instead.
+  else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
