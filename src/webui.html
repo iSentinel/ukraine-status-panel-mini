@@ -222,7 +222,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    </div>
   </div>
   <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
-    <small class="hint">Up to four cities on their own screen ("World clock" in rotation). +1 / -1: another date there. / До чотирьох міст на окремому екрані («Світовий час» у ротації). +1 / -1: там інша дата. / До четырёх городов на отдельном экране («Мировое время» в ротации). +1 / -1: там другая дата.</small>
+    <small class="hint">Up to four cities. +1 / -1: another date there. / До чотирьох міст. +1 / -1: там інша дата. / До четырёх городов. +1 / -1: там другая дата.</small>
     <div id="worldClocks"></div>
     <template id="zoneClockRow">
      <h3 class="zoneTitle"></h3>
@@ -240,7 +240,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <label for="clockPreset">Ready set / Готовий набір / Готовый набор</label>
     <select id="clockPreset" onchange="clockPresetPicked()"><option value="">Choose... / Обрати... / Выбрать...</option><option value="standard">Standard / Стандарт / Стандарт</option><option value="black">Pure black / Чорний / Чёрный</option><option value="amber">Amber / Бурштин / Янтарь</option><option value="ice">Ice blue / Крига / Лёд</option><option value="terminal">Terminal / Термінал / Терминал</option><option value="red">Night red / Нічний червоний / Ночной красный</option></select>
     <div id="clockColors"></div>
-    <small class="hint">A set fills the colours; change any, then save. Clock screen only; alerts keep their colours, a colour unreadable on the background is skipped. / Набір заповнює кольори; змініть будь-який і збережіть. Лише екран годинника; тривоги свої кольори не змінюють, нечитабельний колір не застосовується. / Набор заполняет цвета; измените любой и сохраните. Только экран часов; тревоги свои цвета не меняют, нечитаемый цвет не применяется.</small>
+    <small class="hint">A set fills the colours; change any, then save. Clock screen only. / Набір заповнює кольори; змініть будь-який і збережіть. Лише екран годинника. / Набор заполняет цвета; измените любой и сохраните. Только экран часов.</small>
   </div>
  </section>
 
@@ -319,9 +319,9 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <div class="chk"><input id="wlWind" type="checkbox" data-weather-bit="4" checked><label for="wlWind">Wind / Вітер / Ветер</label></div>
      <div class="chk"><input id="wlIce" type="checkbox" data-weather-bit="8" checked><label for="wlIce">Ice warning / Попередження про ожеледицю / Предупреждение о гололедице</label></div>
     </div>
-    <small class="hint">Temperature and picture are always shown. A line switched off is only hidden. / Температуру й малюнок видно завжди. Вимкнений рядок лише приховано. / Температура и рисунок видны всегда. Выключенная строка только скрыта.</small>
+    <small class="hint">Temperature and picture are always shown. / Температуру й малюнок видно завжди. / Температура и рисунок видны всегда.</small>
     <div class="chk"><input id="miniAirOn" type="checkbox"><label for="miniAirOn">Show the air quality / Показувати якість повітря / Показывать качество воздуха</label></div>
-    <small class="hint">A line like "AIR: GOOD", from Open-Meteo hourly. A forecast model for about 11 km, not a sensor near you. / Рядок на зразок «ПОВІТРЯ: ДОБРЕ», з Open-Meteo щогодини. Модель прогнозу на ділянку близько 11 км, не датчик поруч. / Строка вида «ВОЗДУХ: ХОРОШИЙ», из Open-Meteo раз в час. Модель прогноза на участок около 11 км, не датчик рядом.</small>
+    <small class="hint">A line like "AIR: GOOD": a forecast for about 11 km, not a sensor. / Рядок «ПОВІТРЯ: ДОБРЕ»: прогноз на ділянку близько 11 км, не датчик. / Строка «ВОЗДУХ: ХОРОШИЙ»: прогноз на участок около 11 км, не датчик.</small>
   </div>
  </section>
 
@@ -384,7 +384,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
     </div>
-    <small class="hint">Average prices from the chains' own sites, collected every 4 h; one station can differ. / Середні ціни з сайтів мереж, збираються кожні 4 год; на окремій АЗС може відрізнятися. / Средние цены с сайтов сетей, собираются каждые 4 ч; на отдельной АЗС может отличаться.</small>
+    <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
   </div>
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
