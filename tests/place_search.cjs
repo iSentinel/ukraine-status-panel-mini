@@ -51,11 +51,12 @@ function geocoding(url) {
 // Opens the page in a browser set to `locale` and returns it with the list
 // of saved settings and of the languages the page searched in. `broken`
 // maps a search language to "fail" (no answer) or "stall" (never answers).
-// `init` (optional) is a script run in the page before its own scripts.
-async function openPage(browser, locale, broken = {}, init = null) {
+// `init` (optional) is a script run in the page before its own scripts,
+// with `initArg` as its argument.
+async function openPage(browser, locale, broken = {}, init = null, initArg) {
   const context = await browser.newContext({locale});
   const page = await context.newPage();
-  if (init) await page.addInitScript(init);
+  if (init) await page.addInitScript(init, initArg);
   const errors = [], writes = [], langs = [];
   page.on('pageerror', e => errors.push(e.message));
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
@@ -182,13 +183,16 @@ async function main() {
     assert.deepEqual(t.errors, []);
     await t.context.close();
 
-    // A wrong stored value is treated as "Browser language".
-    t = await openPage(browser, 'en-US', {},
-      () => localStorage.setItem('uspSearchLang', 'pl&x=1'));
-    assert.equal(await t.page.inputValue('#searchLang'), '');
-    await search(t.page, 'Warszawa');
-    assert.deepEqual(t.langs, ['uk', 'en']);
-    await t.context.close();
+    // A wrong stored value, or a language not offered in the list, is
+    // treated as "Browser language".
+    for (const stored of ['pl&x=1', 'zz']) {
+      t = await openPage(browser, 'en-US', {},
+        value => localStorage.setItem('uspSearchLang', value), stored);
+      assert.equal(await t.page.inputValue('#searchLang'), '', stored);
+      await search(t.page, 'Warszawa');
+      assert.deepEqual(t.langs, ['uk', 'en'], stored);
+      await t.context.close();
+    }
 
     // Storage blocked by the browser: the choice still works on this page.
     t = await openPage(browser, 'en-US', {}, () => {

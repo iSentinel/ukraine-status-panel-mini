@@ -578,15 +578,18 @@ function screenName(name){
 }
 // "Second search language": "" means the browser's own language. The
 // choice is kept in memory for this page and, when the browser allows it,
-// in this browser (localStorage), like the page theme. A stored value that
-// is not two Latin letters counts as "".
+// in this browser (localStorage), like the page theme. A value that is not
+// one of the languages offered in the list counts as "".
+function offeredSearchLang(v){
+ return Array.from($('searchLang').options).some(function(o){return o.value===v})?v:'';
+}
 let searchLangPicked=(function(){
  let v='';try{v=localStorage.getItem('uspSearchLang')||''}catch(e){}
- return /^[a-z]{2}$/.test(v)?v:'';
+ return offeredSearchLang(v);
 })();
 function searchLangChoice(){return searchLangPicked}
 function setSearchLang(choice){
- searchLangPicked=/^[a-z]{2}$/.test(choice)?choice:'';
+ searchLangPicked=offeredSearchLang(choice);
  try{localStorage.setItem('uspSearchLang',searchLangPicked)}catch(e){}
 }
 // Languages for a place search: the page's language and, when it is
