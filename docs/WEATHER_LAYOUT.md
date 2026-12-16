@@ -26,6 +26,12 @@ so a slow answer for an old place changes nothing.
 The rotation list on the Screens tab has check boxes for both weather
 screens; they are the same switches as on the Weather tab.
 
+Place names are shown with only the first letter of each word capital:
+the built-in city list is stored that way ("Київ"), and the Clock tab shows
+a clock name saved all in capitals or all in small letters as "Нью-Йорк"
+and stores it so on the next save. This also changes a name typed that way
+on purpose. A name that mixes capital and small letters is kept as typed.
+
 Existing built-in city numbers and custom locations are preserved. Clock
 owns the time zone, clock format, second clock, world clocks and clock
 colours. Rates owns currency, crypto and fuel settings; its two scoped save

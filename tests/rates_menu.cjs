@@ -267,6 +267,11 @@ async function fuelSaveOnly(browser) {
   clock:{lang:'en',miniScreens:1|2|32,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5,
    miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9]}};
  const {page,writes,errors,el}=await openPanel(browser,390,state);
+ // Unsaved order edit: the weather row is moved up, above the world clock.
+ await page.locator('nav [data-t="screenSettings"]').click();
+ await page.locator('#screenOrder li[data-page="1"] .moveUp').click();
+ const moved=await page.evaluate(()=>screenOrder());
+ assert.notDeepEqual(moved,state.clock.miniScreenOrder);
  await el('navRates').click();
  await el('curEUR').uncheck();          // unsaved currency edit
  await el('scrCrypto').check();         // unsaved screen edit (crypto, bit 64)
@@ -282,6 +287,7 @@ async function fuelSaveOnly(browser) {
  assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9]);
  // The unsaved edits are still on the page.
  assert(!await el('curEUR').isChecked() && await el('scrCrypto').isChecked());
+ assert.deepEqual(await page.evaluate(()=>screenOrder()),moved);
  assert.deepEqual(errors,[]);
  console.log('PASS fuel save sends only fuel');
  await page.close();
