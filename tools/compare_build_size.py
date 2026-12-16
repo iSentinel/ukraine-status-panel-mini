@@ -32,8 +32,7 @@ from loguru import logger
 RAM_WARNING_BYTES = 256
 
 # "RAM:   [==        ]  16.4% (used 53811 bytes from 327680 bytes)"
-SIZE_LINE = re.compile(r"^(RAM|Flash):.*\(used (\d+) bytes from \d+ bytes\)",
-                       re.MULTILINE)
+USED = re.compile(r"\(used (\d+) bytes from \d+ bytes\)")
 
 
 class SizeMissing(ValueError):
@@ -43,14 +42,19 @@ class SizeMissing(ValueError):
 def used_bytes(log_text, kind):
     """Return the bytes used of `kind` ("RAM" or "Flash") in a build output.
 
-    The last line of that kind counts. Raises SizeMissing when there is
-    none, so a missing line can never be read as zero.
+    The last line that starts with "RAM:" or "Flash:" counts (ESP32 builds
+    print the boot loader's line first). Raises SizeMissing when there is
+    no such line or the last one is broken: an earlier valid line never
+    stands in for it, and a missing number is never read as zero.
     """
-    values = [int(m.group(2)) for m in SIZE_LINE.finditer(log_text)
-              if m.group(1) == kind]
-    if not values:
+    lines = [line for line in log_text.splitlines()
+             if line.startswith(kind + ":")]
+    if not lines:
         raise SizeMissing(f"no {kind} size line")
-    return values[-1]
+    match = USED.search(lines[-1])
+    if not match:
+        raise SizeMissing(f"broken {kind} size line: {lines[-1]!r}")
+    return int(match.group(1))
 
 
 def compare(new_text, base_text):

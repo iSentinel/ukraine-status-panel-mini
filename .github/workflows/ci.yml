@@ -154,16 +154,19 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           VARIANT: ${{ matrix.variant }}
+        # The base is built in a folder of its own, so the tested commit
+        # (and its compare_build_size.py) stays checked out here.
         run: |
-          if ! git checkout --quiet --detach "$BASE_SHA"; then
+          base_dir="$RUNNER_TEMP/base"
+          if ! git worktree add --quiet --detach "$base_dir" "$BASE_SHA"; then
             echo "::error::Base commit $BASE_SHA is not available"
             exit 1
           fi
-          if ! grep -qxF "[env:$VARIANT]" platformio.ini; then
+          if ! grep -qxF "[env:$VARIANT]" "$base_dir/platformio.ini"; then
             echo "NOT COMPARED: new variant, the base commit $BASE_SHA has no $VARIANT" | tee compare.txt
             exit 0
           fi
-          if ! pio run -e "$VARIANT" > base.log; then
+          if ! (cd "$base_dir" && pio run -e "$VARIANT") > base.log; then
             echo "::error::The base commit $BASE_SHA does not build $VARIANT"
             exit 1
           fi

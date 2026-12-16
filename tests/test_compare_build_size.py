@@ -35,6 +35,13 @@ class CompareTests(unittest.TestCase):
             with self.assertRaises(cbs.SizeMissing):
                 cbs.used_bytes(text, "RAM")
 
+    def test_broken_last_line_is_not_hidden(self):
+        # A valid boot loader line must not stand in for a broken program line
+        text = ("Flash: [=         ]   1.2% (used 20000 bytes from 32768 bytes)\n"
+                "Flash: [==========]  97.4% (used ??? bytes)\n")
+        with self.assertRaises(cbs.SizeMissing):
+            cbs.used_bytes(text, "Flash")
+
     def run_main(self, new, base):
         """Run the program on two outputs; return (exit code, printed text)."""
         with tempfile.TemporaryDirectory() as folder:
