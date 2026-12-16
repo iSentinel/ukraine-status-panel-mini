@@ -36,6 +36,76 @@ class EmbeddedWebUiTests(unittest.TestCase):
             finally:
                 generator.ROOT = original
 
+    def make_page(self, page: bytes, shared: bytes = b"") -> bytes:
+        """Served text of a made-up page src/page.html with a shared
+        file src/web/shared.js, built in a temporary folder."""
+        original = generator.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                generator.ROOT = Path(tmp)
+                (generator.ROOT / "src/web").mkdir(parents=True)
+                (generator.ROOT / "src/page.html").write_bytes(page)
+                (generator.ROOT / "src/web/shared.js").write_bytes(shared)
+                return generator.source("page.html")
+            finally:
+                generator.ROOT = original
+
+    def test_comment_lines_left_out(self):
+        """Comment-only script lines go, also in an included file; code
+        with a comment after it, HTML text and other scripts stay."""
+        served = self.make_page(
+            b"<p>\n// HTML text, not a script\n</p>\n"
+            b"<script>\n"
+            b"  // Explains the next line.\n"
+            b"var url='https://example.org/'; // kept: after code\n"
+            b"//@include web/shared.js\n"
+            b"</script>\n"
+            b"<script type=\"application/json\">\n// kept\n</script>\n",
+            shared=b"// shared comment\nvar shared=1;\n",
+        )
+        self.assertEqual(
+            served,
+            b"<p>\n// HTML text, not a script\n</p>\n"
+            b"<script>\n"
+            b"var url='https://example.org/'; // kept: after code\n"
+            b"var shared=1;\n"
+            b"</script>\n"
+            b"<script type=\"application/json\">\n// kept\n</script>\n",
+        )
+
+    def test_unsupported_script_text(self):
+        """A template string, a continued string line or the end of a
+        /* ... */ block on a comment-looking line stops the build, also
+        when it comes from an included file."""
+        cases = [
+            (b"<script>\nvar a=`x\n// y`;\n</script>\n", b""),
+            (b"<script>\nvar a='x\\\n// y';\n</script>\n", b""),
+            (b"<script>\n//@include web/shared.js\n</script>\n", b"var a=`x`;\n"),
+            (b"<script>\n/* block\n// x */ code();\n</script>\n", b""),
+        ]
+        for page, shared in cases:
+            with self.subTest(page=page, shared=shared):
+                with self.assertRaises(ValueError):
+                    self.make_page(page, shared)
+
+    def test_deterministic_output(self):
+        """Two runs write the same headers, with ETags of the served text."""
+        original = generator.ROOT
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                generator.ROOT = Path(tmp)
+                shutil.copytree(ROOT / "src", generator.ROOT / "src")
+                header = generator.ROOT / "src/webui.h"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    generator.main()
+                    first = header.read_bytes()
+                    generator.main()
+                    self.assertEqual(header.read_bytes(), first)
+                    self.assertEqual(generator.check(), 0)
+                served = generator.source("webui.html")
+                self.assertIn(generator.etag_line("WEBUI_HTML_GZ", served).encode(), first)
+            finally:
+                generator.ROOT = original
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
