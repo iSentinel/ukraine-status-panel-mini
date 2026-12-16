@@ -128,6 +128,15 @@ static void texts() {
   uspmini::updateReminderText(Language::En, "0.6.2", 0xC0A80132u, out, sizeof(out));
   check("English text", !std::strcmp(out, "New version 0.6.2. Update it at 192.168.1.50"));
   check("width of the first Ukrainian line", cardWidth("Нова версія 0.6.2.") == 176);
+  // A word wider than the card: kept alone on its line (as /api/notify
+  // messages always were drawn), the next word starts the next line, and
+  // the text is reported as not fitting.
+  const char* wide = "0123456789012345678901234567890123456789 next";
+  const char* rest = uspmini::noticeLine(wide, line, cardWidth);
+  check("a word wider than the card stays alone on its line",
+        !std::strcmp(line, "0123456789012345678901234567890123456789") && !std::strcmp(rest, "next"));
+  check("... and is wider than the card", cardWidth(line) > uspmini::kNoticeLineWidth);
+  check("a text with a word wider than the card does not fit", !uspmini::noticeFits(wide, line, cardWidth));
   check("a text too long for 4 lines does not fit",
         !uspmini::noticeFits("a b c d e f g h i j k l m n o p q r s t u v w x y z 0 1 2 3 4 5 6 7 8 9 "
                              "aaaa bbbb cccc dddd eeee ffff", line, cardWidth));

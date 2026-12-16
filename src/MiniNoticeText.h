@@ -12,8 +12,11 @@ constexpr int kNoticeLines = 4;         // lines the card has room for
 
 /**
  * Copy the next line of `text` into `out`: as many whole words as fit in
- * kNoticeLineWidth points. A single word wider than that gives an empty
- * line (the message is cut there).
+ * kNoticeLineWidth points. A first word wider than a line is still taken,
+ * alone on its line, so the message goes on after it; the screen then
+ * shows only the part of that word that fits (noticeFits() is false for
+ * such a text). The line is empty only when the first word does not fit
+ * in `out`.
  *
  * @param text  the rest of the message (UTF-8, words split by spaces).
  * @param out   the line.
