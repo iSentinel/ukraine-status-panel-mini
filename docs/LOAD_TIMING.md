@@ -98,11 +98,27 @@ connected; restart the panel before each run so the value starts at 0.
 * While the panel waits for one of its own requests (up to 16 s: 10 s
   for the connection and the TLS handshake, 6 s for the answer) it
   serves no web page. A request to the panel that arrives then waits.
-  The test therefore waits up to 20 s for each answer
-  (`PANEL_BUSY_SECONDS` and `TIMEOUT` in `tools/panel_stress.py`), so
-  such a request counts as slow, not as lost. A browser waits much
-  longer. The reason of every failed request, the status included, is
-  kept in the log under `why`.
+  From pass rules version 2 (`CRITERIA_VERSION` in
+  `tools/panel_stress.py`, written to every log row and to
+  `criteria_versions` in the summary) the test waits for that:
+  * each single wait of the network library (connecting, the headers,
+    the next piece of the body) may take up to 20 s (`TIMEOUT`);
+  * the whole request may take up to 24 s (`REQUEST_SECONDS`). This is
+    checked when the headers come and after every piece of the body, so
+    a stalled request can run up to one more single wait (44 s at most)
+    and then counts as failed, with its real time.
+
+  So such a request counts as slow, not as lost; `slow` under
+  `requests` in the summary counts answers slower than 4 s. A browser
+  waits much longer. The reason of every failed request, the status
+  included, is kept in the log under `why`. A run qualifies only after
+  it was made with the current pass rules; a log of version 1 keeps its
+  old verdict.
+* A restart is found by comparing the panel's uptime with the test's own
+  clock: each answer tells a window of time in which the panel started
+  (`boot` in the log). When the windows of one burst, or of two rounds
+  in a row, share nothing, the panel restarted. Logs of version 1 have no
+  windows; there only an uptime that goes down counts.
 * `miniAlertChecks` counts alert checks that **started**, not answers that
   worked. Whether the alert source answered is shown by `alert_ok` and
   `alert_source_errors`.
@@ -114,8 +130,6 @@ connected; restart the panel before each run so the value starts at 0.
   `alert_checks_complete` (the same for `miniAlertChecks`, needed only by
   `--qualify`). The other times, such as those of the power schedule, are
   only shown: a build without the power schedule never sends them.
-* A restart is also counted when the uptimes of one burst differ by more
-  than 15 s: the panel restarted during that burst.
 
 A run on a real panel is the only evidence for this check. Host tests show
 only that the tool counts correctly.

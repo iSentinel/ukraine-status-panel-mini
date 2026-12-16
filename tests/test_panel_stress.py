@@ -5,7 +5,10 @@ import io
 import json
 import re
 import sys
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -25,7 +28,7 @@ def row(number, uptime, failed=(), heap=30000, alert_ok=True, safe=False):
         "safe": safe, "alert_ok": alert_ok, "weather_ok": True}
     return {"n": number, "t": 1000 + 3 * number, "failed": list(failed),
             "ms": {"page": 400, "config": 90, "screen": 30, "status": 60 + number},
-            "status": status}
+            "status": status, "criteria": panel_stress.CRITERIA_VERSION}
 
 
 def run(argv):
@@ -48,7 +51,8 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(report["restarts"], 0)
         self.assertEqual(report["lowest"]["heap"], 28000)
         self.assertEqual(report["requests"]["status"],
-                         {"requests": 3, "failed": 0, "median_ms": 61, "max_ms": 62})
+                         {"requests": 3, "failed": 0, "slow": 0,
+                          "median_ms": 61, "max_ms": 62})
 
     def test_restart_fails(self):
         report = panel_stress.summarize([row(0, 500), row(1, 503), row(2, 4)])
@@ -111,23 +115,134 @@ class BusyPanelTests(unittest.TestCase):
         # 4 s while an alert check held the panel for 14.5 s.
         _, wait = panel_stress.TIMEOUT
         self.assertGreater(wait, panel_stress.PANEL_BUSY_SECONDS)
-        self.assertGreater(panel_stress.BURST_UPTIME_SPREAD,
-                           sum(panel_stress.TIMEOUT))
+        self.assertGreater(panel_stress.REQUEST_SECONDS, wait)
 
     def test_burst_uses_the_long_wait_and_keeps_reasons(self):
         import requests
 
-        def read(client, host, timeout):
+        def read(client, host, timeout, total_seconds):
             self.assertEqual(timeout, panel_stress.TIMEOUT)
+            self.assertEqual(total_seconds, panel_stress.REQUEST_SECONDS)
             if host == "slow":
                 raise requests.ReadTimeout()
             return {"uptime": 5}
 
         with patch("panel_stress.read_status", side_effect=read):
-            reasons, _, answers = panel_stress.status_burst(None, "slow", 2)
-            self.assertEqual((reasons, answers), (["ReadTimeout"] * 2, []))
-            reasons, _, answers = panel_stress.status_burst(None, "ok", 2)
-            self.assertEqual((reasons, len(answers)), ([], 2))
+            reasons, _, answers, windows = panel_stress.status_burst(
+                None, "slow", 2, 0)
+            self.assertEqual((reasons, answers, windows),
+                             (["ReadTimeout"] * 2, [], []))
+            reasons, _, answers, windows = panel_stress.status_burst(
+                None, "ok", 2, 0)
+            self.assertEqual((reasons, len(answers), len(windows)), ([], 2, 2))
+
+
+class BootWindowTests(unittest.TestCase):
+    """Restarts are found by comparing uptime with the run's own clock."""
+
+    def test_slow_answers_of_one_boot_share_a_window(self):
+        # Both answers waited for a busy panel, one 20 s longer.
+        first = panel_stress.boot_window({"uptime": 100}, (50.0, 51.0))
+        late = panel_stress.boot_window({"uptime": 120}, (50.0, 71.0))
+        kept = panel_stress.health([{"uptime": 100}, {"uptime": 120}],
+                                   [first, late])
+        self.assertFalse(kept["restart_in_burst"])
+        self.assertLessEqual(kept["boot"][0], kept["boot"][1])
+
+    def test_restart_between_rounds_with_larger_uptime_is_seen(self):
+        # Uptime 10 at second 20, then uptime 30 at second 60: the uptime
+        # grew, but by 20 s in 40 s, so the panel started again.
+        one = panel_stress.health([{"uptime": 10}],
+                                  [panel_stress.boot_window(
+                                      {"uptime": 10}, (20.0, 20.5))])
+        two = panel_stress.health([{"uptime": 30}],
+                                  [panel_stress.boot_window(
+                                      {"uptime": 30}, (60.0, 60.5))])
+        self.assertTrue(panel_stress.restarted_between(one, two))
+        self.assertEqual(panel_stress.restarts_seen([one, two]), 1)
+
+    def test_old_logs_without_windows_still_count_uptime(self):
+        rows = [row(0, 500), row(1, 3)]
+        for one in rows:
+            del one["criteria"]
+        report = panel_stress.summarize(rows)
+        self.assertEqual(report["restarts"], 1)
+        self.assertEqual(report["criteria_versions"], [1])
+
+
+class SlowServerTests(unittest.TestCase):
+    """Real HTTP answers that are late or trickle in (a local server)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), SlowHandler)
+        cls.thread = threading.Thread(target=cls.server.serve_forever,
+                                      daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def ask(self, path, timeout=(1, 2), total=1.0):
+        import requests
+
+        with requests.Session() as client, \
+                patch.object(panel_stress, "TIMEOUT", timeout), \
+                patch.object(panel_stress, "REQUEST_SECONDS", total):
+            return panel_stress.timed(lambda: panel_stress.fetch(
+                client, "GET", self.base + path))
+
+    def test_late_headers_within_the_limit_are_slow_not_lost(self):
+        ok, ms, size = self.ask("/late-headers")
+        self.assertTrue(ok)
+        self.assertEqual(size, 2)
+        self.assertGreaterEqual(ms, 500)
+
+    def test_late_headers_past_the_total_limit_fail(self):
+        ok, _, why = self.ask("/late-headers", total=0.3)
+        self.assertEqual((ok, why), (False, "reply exceeds time budget"))
+
+    def test_trickling_body_past_the_total_limit_fails(self):
+        # Every piece comes well within the single wait (2 s), but the
+        # whole answer takes about 1.6 s: longer than the 1 s limit.
+        ok, ms, why = self.ask("/trickle")
+        self.assertEqual((ok, why), (False, "reply exceeds time budget"))
+        self.assertLess(ms, 1500)
+
+    def test_single_wait_longer_than_timeout_fails(self):
+        ok, _, why = self.ask("/late-headers", timeout=(1, 0.2), total=5)
+        self.assertEqual((ok, why), (False, "ReadTimeout"))
+
+
+class SlowHandler(BaseHTTPRequestHandler):
+    """Answers late (/late-headers) or in slow pieces (/trickle)."""
+
+    def do_GET(self):
+        try:
+            self.answer()
+        except (BrokenPipeError, ConnectionResetError):
+            pass   # the test stopped reading, as it should
+
+    def answer(self):
+        """Send the answer of self.path, late or in pieces."""
+        if self.path == "/late-headers":
+            time.sleep(0.5)
+        self.send_response(200)
+        self.send_header("Content-Length",
+                         "8" if self.path == "/trickle" else "2")
+        self.end_headers()
+        pieces = 8 if self.path == "/trickle" else 1
+        for _ in range(pieces):
+            self.wfile.write(b"x" * (1 if pieces > 1 else 2))
+            self.wfile.flush()
+            if pieces > 1:
+                time.sleep(0.2)
+
+    def log_message(self, *args):
+        """Keep the test output clean."""
 
 
 class RoundTests(unittest.TestCase):
@@ -238,6 +353,16 @@ class RoundTests(unittest.TestCase):
         rows[300]["status"] = None
         report = self.qualify(rows)
         self.assertFalse(report["qualification"]["checks"]["status_every_round"])
+        self.assertFalse(report["passed"])
+
+    def test_log_of_old_rules_is_no_qualification(self):
+        # The 800 ms run was made with rules version 1: it must be run
+        # again, not reviewed again with the new waits.
+        rows = self.qualify_rows()
+        for one in rows:
+            del one["criteria"]
+        report = self.qualify(rows)
+        self.assertFalse(report["qualification"]["checks"]["criteria_current"])
         self.assertFalse(report["passed"])
 
     def test_long_gap_is_no_qualification(self):
@@ -422,7 +547,9 @@ class StatusShapeTests(unittest.TestCase):
     def test_restart_inside_the_first_burst_is_seen(self):
         rows = self.nopower_rows()
         rows[0]["status"] = panel_stress.health(
-            [nopower_answer(900), nopower_answer(2)])
+            [nopower_answer(900), nopower_answer(2)],
+            [panel_stress.boot_window(nopower_answer(900), (1.0, 2.0)),
+             panel_stress.boot_window(nopower_answer(2), (1.0, 3.0))])
         report = panel_stress.summarize(rows)
         self.assertEqual(report["restarts"], 1)
         self.assertFalse(report["passed"])

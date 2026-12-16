@@ -70,7 +70,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from panel_soak import HOST_RE, read_status, require
+from panel_soak import HOST_RE, read_limited, read_status, require
 
 # Screens asked in turn. A screen that is switched off is simply not shown.
 SCREENS = ("time", "weather", "power", "voltage", "currency", "crypto",
@@ -80,11 +80,26 @@ SCREENS = ("time", "weather", "power", "voltage", "currency", "crypto",
 # for the answer (kHandshakeMs and kHttpMs in src/MiniClient.cpp). The
 # panel does one thing at a time, so a request that arrives then waits.
 PANEL_BUSY_SECONDS = 16
-# Seconds to connect and to wait for an answer. The wait covers one busy
-# time of the panel plus 4 s for the answer itself, so a request that
-# arrives during a long alert check is counted as slow, not as lost.
-# A browser waits much longer than this.
+# Seconds to connect and to wait for the next piece of an answer. This is
+# a limit for each single wait, not for the whole request (see
+# REQUEST_SECONDS). It covers one busy time of the panel plus 4 s, so a
+# request that arrives during a long alert check is counted as slow, not
+# as lost. A browser waits much longer than this.
 TIMEOUT = (4, PANEL_BUSY_SECONDS + 4)
+# Limit for one whole request, from asking to the last byte: one busy time
+# of the panel plus 8 s for the answer. It is checked when the headers
+# come and after every piece of the body (panel_soak.read_limited), so a
+# stalled request can run longer by up to one wait of TIMEOUT (44 s at
+# most) and then counts as failed with its real time.
+REQUEST_SECONDS = PANEL_BUSY_SECONDS + 8
+# Largest answer read (the settings page is about 23 KB).
+MAX_ANSWER = 65536
+# An answer slower than this counts as slow in the summary: 4 s was the
+# old status wait, so slow answers stay visible next to the failed ones.
+SLOW_REQUEST_MS = 4000
+# Version of the pass rules, written to every log row and the summary.
+# 2: waits of TIMEOUT and REQUEST_SECONDS, restarts found by boot time.
+CRITERIA_VERSION = 2
 NOTICE_EVERY = 10  # a message every 10th round
 ALERT_EVERY = 7    # the test alert every 7th round
 # Numbers copied from the status into the log (no names, no addresses).
@@ -113,16 +128,13 @@ ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
 # (USP_MINI_POWER 0) never sends the power times, and that is fine.
 EVIDENCE = {"alert_times_complete": ALERT_TIMES,
             "alert_checks_complete": (ALERT_CHECKS,)}
-# The answers of one burst all come within the request timeout (TIMEOUT,
-# 24 s), so a larger difference of their uptimes means the panel restarted
-# during the burst.
-BURST_UPTIME_SPREAD = sum(TIMEOUT) + 3
+# Spare seconds on each side of a boot time window (boot_window): the two
+# clocks and the rounding of the times in the log.
+BOOT_SLACK_SECONDS = 0.5
 # A qualification run (--qualify): at least 30 minutes, a status answer in
-# every round and no more than QUALIFY_GAP_SECONDS between two rounds. A
-# round may wait for up to two busy times of the panel (an alert check and
-# then another source) on top of its own requests and the pause.
+# every round and no more than 30 s between two rounds.
 QUALIFY_SECONDS = 1800
-QUALIFY_GAP_SECONDS = 2 * PANEL_BUSY_SECONDS + 8
+QUALIFY_GAP_SECONDS = 30
 
 
 def timed(action):
@@ -146,11 +158,13 @@ def timed(action):
 
 
 def fetch(client, method, url, data=None):
-    """One request; the answer is read to its end and must be HTTP 200."""
-    reply = client.request(method, url, data=data, timeout=TIMEOUT,
-                           allow_redirects=False)
-    require(reply.status_code == 200, f"HTTP {reply.status_code}")
-    return len(reply.content)
+    """One request; the answer must be HTTP 200 and is read to its end
+    within REQUEST_SECONDS and MAX_ANSWER bytes. Returns its size."""
+    asked = time.monotonic()
+    with client.request(method, url, data=data, timeout=TIMEOUT,
+                        allow_redirects=False, stream=True) as reply:
+        require(reply.status_code == 200, f"HTTP {reply.status_code}")
+        return len(read_limited(reply, asked, REQUEST_SECONDS, MAX_ANSWER))
 
 
 def screen_request(number):
@@ -160,19 +174,57 @@ def screen_request(number):
     return {"page": SCREENS[number % len(SCREENS)]}
 
 
-def status_burst(client, host, burst):
+def status_burst(client, host, burst, start):
     """Ask the status `burst` times at once.
 
+    `start` is the time.monotonic() value of the start of the run.
     Returns (the reasons of the failed requests, milliseconds of the
-    slowest, the answers that came back; an empty list when all failed).
+    slowest, the answers that came back, the boot time window of each
+    answer; the lists are empty when all failed).
     """
+    def ask(_):
+        asked = time.monotonic() - start
+        ok, ms, result = timed(lambda: read_status(
+            client, host, TIMEOUT, REQUEST_SECONDS))
+        return ok, ms, result, (asked, time.monotonic() - start)
+
     with ThreadPoolExecutor(max_workers=burst) as pool:
-        results = list(pool.map(
-            lambda _: timed(lambda: read_status(client, host, TIMEOUT)),
-            range(burst)))
-    answers = [result for ok, _, result in results if ok]
-    reasons = [result for ok, _, result in results if not ok]
-    return reasons, max(ms for _, ms, _ in results), answers
+        results = list(pool.map(ask, range(burst)))
+    answers = [result for ok, _, result, _ in results if ok]
+    windows = [boot_window(result, when)
+               for ok, _, result, when in results if ok]
+    reasons = [result for ok, _, result, _ in results if not ok]
+    return reasons, max(r[1] for r in results), answers, windows
+
+
+def boot_window(answer, when):
+    """When the panel started, in seconds of the run, by one answer.
+
+    The panel reads its uptime (whole seconds) between the moment it was
+    asked and the moment the answer ended, `when` = (asked, ended). So it
+    started between asked - uptime - 1 and ended - uptime. Returns that
+    window as (earliest, latest), widened by BOOT_SLACK_SECONDS, or None
+    when the answer has no valid uptime.
+    """
+    uptime = answer.get("uptime")
+    if type(uptime) is not int or uptime < 0:
+        return None
+    asked, ended = when
+    return (asked - uptime - 1 - BOOT_SLACK_SECONDS,
+            ended - uptime + BOOT_SLACK_SECONDS)
+
+
+def common_boot(windows):
+    """The part shared by all boot time windows, as [earliest, latest].
+
+    Returns None when no window is known, and an empty window (earliest
+    after latest) when they share nothing: the panel restarted.
+    """
+    known = [w for w in windows if w is not None]
+    if not known:
+        return None
+    return [round(max(w[0] for w in known), 3),
+            round(min(w[1] for w in known), 3)]
 
 
 def merged_evidence(answers):
@@ -193,38 +245,31 @@ def merged_evidence(answers):
     return merged
 
 
-def restarted_in_burst(answers):
-    """True when the uptimes of one burst differ by more than
-    BURST_UPTIME_SPREAD seconds: the panel restarted during the burst.
-
-    Such a restart is not seen between two rounds when it happens in the
-    first burst, because all later uptimes are then larger.
-    """
-    uptimes = [a.get("uptime") for a in answers
-               if type(a.get("uptime")) is int]
-    return bool(uptimes) and max(uptimes) - min(uptimes) > BURST_UPTIME_SPREAD
-
-
 def smallest_number(answers, name):
     """The smallest whole number `name` of the answers, or None."""
     values = [a.get(name) for a in answers if type(a.get(name)) is int]
     return min(values) if values else None
 
 
-def health(answers):
+def health(answers, windows=()):
     """The part of the status answers of one burst kept in the log.
 
     The answers are joined the careful way: the smallest free memory and
     uptime (a restarted panel answers with a small uptime), safe mode or a
     source error when any answer shows it, and the evidence numbers of
-    merged_evidence(). An alert error that is not text counts as an error;
-    "alert_error_reported" tells whether every answer sent it as text
-    ("" means no error). No names or addresses are kept.
+    merged_evidence(). `windows` are the boot time windows of the answers
+    (boot_window); "boot" keeps the part they share, and when they share
+    nothing the panel restarted during the burst. An alert error that is
+    not text counts as an error; "alert_error_reported" tells whether
+    every answer sent it as text ("" means no error). No names or
+    addresses are kept.
     """
     errors = [a.get("miniAlertError") for a in answers]
     row = {name: smallest_number(answers, name) for name in NUMBERS}
     row["safe"] = any(a.get("miniSafeMode") is True for a in answers)
-    row["restart_in_burst"] = restarted_in_burst(answers)
+    row["boot"] = common_boot(windows)
+    row["restart_in_burst"] = bool(row["boot"]) and \
+        row["boot"][0] > row["boot"][1]
     row["alert_ok"] = all(error in (None, "") for error in errors)
     row["alert_error_reported"] = all(type(e) is str for e in errors)
     row["weather_ok"] = all(not a.get("miniWeatherError") for a in answers)
@@ -232,8 +277,11 @@ def health(answers):
     return row
 
 
-def one_round(client, host, number, burst):
-    """Do the requests of one round; returns its log row."""
+def one_round(client, host, number, burst, start):
+    """Do the requests of one round; returns its log row.
+
+    `start` is the time.monotonic() value of the start of the run.
+    """
     base = f"http://{host}"
     steps = [
         ("page", lambda: fetch(client, "GET", base + "/")),
@@ -245,18 +293,20 @@ def one_round(client, host, number, burst):
         steps.append(("notify", lambda: fetch(
             client, "POST", base + "/api/notify",
             {"text": "Stress test", "sec": 3})))
-    row = {"n": number, "ms": {}, "failed": [], "why": {}}
+    row = {"n": number, "ms": {}, "failed": [], "why": {},
+           "criteria": CRITERIA_VERSION}
     for name, action in steps:
         ok, row["ms"][name], result = timed(action)
         if not ok:
             row["failed"].append(name)
             row["why"][name] = result
-    reasons, row["ms"]["status"], answers = status_burst(client, host, burst)
+    reasons, row["ms"]["status"], answers, windows = status_burst(
+        client, host, burst, start)
     row["failed"] += ["status"] * len(reasons)
     if reasons:
         # Why each failed status request failed, for example "ReadTimeout".
         row["why"]["status"] = reasons
-    row["status"] = health(answers) if answers else None
+    row["status"] = health(answers, windows) if answers else None
     return row
 
 
@@ -278,7 +328,7 @@ def run(host, output, minutes, pause, burst):
         client.headers["Connection"] = "close"
         number = 0
         while time.monotonic() < end:
-            row = one_round(client, host, number, burst)
+            row = one_round(client, host, number, burst, start)
             row["t"] = int(time.time())
             # Seconds since the start by a clock that never jumps; a
             # qualification measures the run by this (--qualify).
@@ -359,7 +409,9 @@ def alert_verdict(late_ms, known, strict):
 
 
 def request_times(rows):
-    """Per kind of request: how many, how many failed, median and slowest."""
+    """Per kind of request: how many, how many failed, how many were slow
+    (longer than SLOW_REQUEST_MS), median and slowest. For the status a
+    round counts once, by the slowest answer of its burst."""
     report = {}
     for kind in ("page", "config", "screen", "notify", "status"):
         times = [row["ms"][kind] for row in rows if kind in row["ms"]]
@@ -367,6 +419,7 @@ def request_times(rows):
             report[kind] = {
                 "requests": len(times),
                 "failed": sum(row["failed"].count(kind) for row in rows),
+                "slow": sum(ms > SLOW_REQUEST_MS for ms in times),
                 "median_ms": int(statistics.median(times)),
                 "max_ms": max(times),
             }
@@ -388,6 +441,26 @@ def failure_reasons(rows):
                 key = f"{kind}: {reason}"
                 counts[key] = counts.get(key, 0) + 1
     return counts
+
+
+def restarted_between(earlier, later):
+    """True when the panel restarted between two status samples: the
+    uptime went down, or their boot time windows share nothing."""
+    up = (earlier.get("uptime"), later.get("uptime"))
+    if all(type(u) is int for u in up) and up[1] < up[0]:
+        return True
+    boots = (earlier.get("boot"), later.get("boot"))
+    if not all(isinstance(b, list) and len(b) == 2 for b in boots):
+        return False   # logs before criteria 2 have no boot windows
+    return boots[0][1] < boots[1][0] or boots[1][1] < boots[0][0]
+
+
+def restarts_seen(samples):
+    """How many restarts the status samples show: inside a burst
+    ("restart_in_burst") and between two samples (restarted_between)."""
+    count = sum(s.get("restart_in_burst") is True for s in samples)
+    count += sum(restarted_between(a, b) for a, b in zip(samples, samples[1:]))
+    return count
 
 
 def run_clock(rows):
@@ -451,6 +524,10 @@ def qualification(rows, report, healthy):
         "long_enough": bool(times) and times[-1] - times[0] >= QUALIFY_SECONDS,
         "status_every_round": report["rounds_without_status"] == 0,
         "no_long_gaps": gap is not None and gap <= QUALIFY_GAP_SECONDS,
+        # Every round was made with the current pass rules: an older log
+        # keeps the verdict of its own rules and is no qualification now.
+        "criteria_current": all(
+            row.get("criteria") == CRITERIA_VERSION for row in rows),
         "alert_checks_started": alert_checks_grew(samples),
         "alert_error_reported": all(
             s.get("alert_error_reported") is True for s in samples),
@@ -471,11 +548,10 @@ def summarize(rows, strict=False, qualify=False):
     """
     strict = strict or qualify
     samples = [row["status"] for row in rows if row["status"]]
-    uptimes = [s["uptime"] for s in samples if isinstance(s.get("uptime"), int)]
-    restarts = sum(later < earlier for earlier, later in zip(uptimes, uptimes[1:]))
-    restarts += sum(s.get("restart_in_burst") is True for s in samples)
+    restarts = restarts_seen(samples)
     last = rows[-1]["status"]
     report = {
+        "criteria_versions": sorted({row.get("criteria", 1) for row in rows}),
         "rounds": len(rows),
         "seconds": rows[-1]["t"] - rows[0]["t"],
         "requests": request_times(rows),
