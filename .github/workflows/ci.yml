@@ -42,11 +42,36 @@ jobs:
     steps:
       # This repository uses SHA-256 commit ids, which actions/checkout
       # cannot fetch, so the code is fetched with plain git instead.
-      - name: Get the code
+      # Every job tests the exact commit of this run (GITHUB_SHA), not
+      # whatever the branch points at when the job starts (review A06): a
+      # push during the run would otherwise let jobs test different code.
+      # If that commit is gone from the branch, the job fails; the run of
+      # the newer commit tests it instead. The other jobs reuse this step.
+      - &get-code
+        name: Get the exact commit of this run
         run: |
           git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
           git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+          if ! git checkout --quiet --detach "$GITHUB_SHA" ||
+             [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::Commit $GITHUB_SHA is no longer on $GITHUB_REF: a newer push replaced it"
+            exit 1
+          fi
+          echo "Testing commit $GITHUB_SHA ($GITHUB_REF)"
+
+      # The commits behind this run, for the record: on a pull request
+      # GITHUB_SHA is GitHub's trial merge of the branch head into the base.
+      - name: Write the tested commits to the summary
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          {
+            echo "Tested commit: $GITHUB_SHA ($GITHUB_REF)"
+            if [ -n "$HEAD_SHA" ]; then
+              echo "Pull request head: $HEAD_SHA, base: $BASE_SHA"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the host tests
         run: |
@@ -71,11 +96,7 @@ jobs:
     outputs:
       list: ${{ steps.read.outputs.list }}
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       - name: Read the variants from platformio.ini
         id: read
@@ -92,11 +113,7 @@ jobs:
       matrix:
         variant: ${{ fromJSON(needs.variants.outputs.list) }}
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       # The compilers and libraries are large; keep them between runs
       - name: Keep the build tools between runs
@@ -127,14 +144,18 @@ jobs:
         run: |
           # The last line counts: ESP32 builds print the boot loader first
           used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' | tail -1; }
-          git checkout --quiet "${{ github.event.pull_request.base.sha }}"
+          base="${{ github.event.pull_request.base.sha }}"
+          if ! git checkout --quiet --detach "$base"; then
+            echo "NOT COMPARED: base commit $base is not available" | tee compare.txt
+            exit 0
+          fi
           if ! pio run -e "${{ matrix.variant }}" > base.log; then
-            echo "The base branch does not build this variant: nothing to compare" > compare.txt
+            echo "NOT COMPARED: the base commit $base does not build this variant" | tee compare.txt
             exit 0
           fi
           ram=$(( $(used RAM build.log) - $(used RAM base.log) ))
           flash=$(( $(used Flash build.log) - $(used Flash base.log) ))
-          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" | tee compare.txt
+          echo "Against the base commit $base: RAM ${ram} bytes, flash ${flash} bytes" | tee compare.txt
           if [ "$ram" -gt 256 ]; then
             echo "::warning title=${{ matrix.variant }}::RAM use grew by ${ram} bytes"
           fi
@@ -156,11 +177,7 @@ jobs:
   sdc2-installer:
     runs-on: ubuntu-latest
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       - name: Keep the build tools between runs
         uses: actions/cache@v6
