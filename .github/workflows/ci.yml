@@ -42,11 +42,44 @@ jobs:
     steps:
       # This repository uses SHA-256 commit ids, which actions/checkout
       # cannot fetch, so the code is fetched with plain git instead.
-      - name: Get the code
+      # Every job tests the exact commit of this run (GITHUB_SHA), not
+      # whatever the branch points at when the job starts (review A06): a
+      # push during the run would otherwise let jobs test different code.
+      # When the branch has moved on and the commit is no longer in it, the
+      # commit is asked for by its id; if the server no longer has it, the
+      # job fails (the run of the newer commit tests that one). The other
+      # jobs reuse this step. tests/test_ci_checkout.py runs it on a local
+      # repository whose branch moves between two jobs.
+      - &get-code
+        name: Get the exact commit of this run
+        env:
+          REPO_URL: https://github.com/${{ github.repository }}.git
         run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
+          git clone --quiet --no-checkout "$REPO_URL" .
           git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+          if ! git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null; then
+            git fetch --quiet origin "$GITHUB_SHA" || true
+          fi
+          if ! git checkout --quiet --detach "$GITHUB_SHA" ||
+             [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::error::Commit $GITHUB_SHA is no longer available: a newer push replaced it"
+            exit 1
+          fi
+          echo "Testing commit $GITHUB_SHA ($GITHUB_REF)"
+
+      # The commits behind this run, for the record: on a pull request
+      # GITHUB_SHA is GitHub's trial merge of the branch head into the base.
+      - name: Write the tested commits to the summary
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          {
+            echo "Tested commit: $GITHUB_SHA ($GITHUB_REF)"
+            if [ -n "$HEAD_SHA" ]; then
+              echo "Pull request head: $HEAD_SHA, base: $BASE_SHA"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the host tests
         run: |
@@ -71,11 +104,7 @@ jobs:
     outputs:
       list: ${{ steps.read.outputs.list }}
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       - name: Read the variants from platformio.ini
         id: read
@@ -92,11 +121,7 @@ jobs:
       matrix:
         variant: ${{ fromJSON(needs.variants.outputs.list) }}
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       # The compilers and libraries are large; keep them between runs
       - name: Keep the build tools between runs
@@ -118,31 +143,41 @@ jobs:
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
 
-      # Pull requests only: the same variant is built from the branch the
-      # change goes into, and the difference is shown. Memory is tight on
-      # the ESP8266, so a growth of more than 256 bytes of RAM gets a
-      # warning. It is a warning, not a failure: a new feature may need it.
-      - name: Compare the memory use with the base branch
+      # Pull requests only: the same variant is built from the commit the
+      # change goes into, and the difference is shown
+      # (tools/compare_build_size.py). Only a variant that the base commit
+      # does not have yet is left uncompared, and says so. A base commit
+      # that is missing or does not build, or a size line that is missing,
+      # fails the job: CI is never green without the comparison.
+      - name: Compare the memory use with the base commit
         if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VARIANT: ${{ matrix.variant }}
+        # The base is built in a folder of its own, so the tested commit
+        # (and its compare_build_size.py) stays checked out here.
         run: |
-          # The last line counts: ESP32 builds print the boot loader first
-          used() { grep -E "^$1:" "$2" | grep -oP 'used \K[0-9]+' | tail -1; }
-          git checkout --quiet "${{ github.event.pull_request.base.sha }}"
-          if ! pio run -e "${{ matrix.variant }}" > base.log; then
-            echo "The base branch does not build this variant: nothing to compare" > compare.txt
+          base_dir="$RUNNER_TEMP/base"
+          if ! git worktree add --quiet --detach "$base_dir" "$BASE_SHA"; then
+            echo "::error::Base commit $BASE_SHA is not available"
+            exit 1
+          fi
+          if ! grep -qxF "[env:$VARIANT]" "$base_dir/platformio.ini"; then
+            echo "NOT COMPARED: new variant, the base commit $BASE_SHA has no $VARIANT" | tee compare.txt
             exit 0
           fi
-          ram=$(( $(used RAM build.log) - $(used RAM base.log) ))
-          flash=$(( $(used Flash build.log) - $(used Flash base.log) ))
-          echo "Against the base branch: RAM ${ram} bytes, flash ${flash} bytes" | tee compare.txt
-          if [ "$ram" -gt 256 ]; then
-            echo "::warning title=${{ matrix.variant }}::RAM use grew by ${ram} bytes"
+          if ! (cd "$base_dir" && pio run -e "$VARIANT") > base.log; then
+            echo "::error::The base commit $BASE_SHA does not build $VARIANT"
+            exit 1
           fi
+          python3 tools/compare_build_size.py --variant "$VARIANT" --base-commit "$BASE_SHA" \
+            --new build.log --base base.log | tee compare.txt
 
       - name: Write the memory use to the summary
         run: |
           {
             echo "### ${{ matrix.variant }}"
+            echo "Tested commit: $GITHUB_SHA"
             echo '```'
             grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
             grep -v '^::' size.txt 2>/dev/null || true
@@ -156,11 +191,7 @@ jobs:
   sdc2-installer:
     runs-on: ubuntu-latest
     steps:
-      - name: Get the code
-        run: |
-          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" .
-          git fetch --quiet origin "$GITHUB_REF"
-          git checkout --quiet FETCH_HEAD
+      - *get-code
 
       - name: Keep the build tools between runs
         uses: actions/cache@v6
