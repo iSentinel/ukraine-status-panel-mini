@@ -650,6 +650,7 @@ function miniFieldsEmpty(){
 function miniPresetShow(){
  const city=PRESET_CITIES[miniPresetCity], lang={en:0,uk:1,ru:2}[gv('lang')]||0;
  const empty=miniFieldsEmpty();
+ refreshOrder();   // the two-city layout depends on city 1 too
  $('miniPlaceLabel').placeholder=city?city[lang]:'';
  $('miniPresetNote').textContent=!empty?'':city?[
   'Now: '+city[0]+', from the built-in list. Find a place by name to change it.',
@@ -1264,8 +1265,10 @@ function rotationWeather(box,switchId){
 function weather2Filled(){
  try{return !!weather2Location()}catch(e){return false}
 }
-// Why a shared two-city screen cannot be used now; '' when it can.
+// Why a shared two-city screen cannot be used now; '' when it can. Both
+// cities must be places the page can save (miniWeather(), weather2Location()).
 function weatherLayoutBlocked(){
+ try{miniWeather()}catch(e){return 'Needs city 1. / Потрібне місто 1. / Нужен город 1.'}
  if(!weather2Filled())return 'Needs city 2. / Потрібне місто 2. / Нужен город 2.';
  if(!gc('scrWeather')||!gc('scrWeather2'))return 'Needs both weather screens on. / Потрібні обидва екрани погоди. / Нужны оба экрана погоды.';
  return '';
@@ -1700,6 +1703,9 @@ try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch
  var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
+ // What is saved is fixed now: a region lookup still on its way must not
+ // change the form afterwards (it would look saved but is not).
+ cityForget();
  settingsSaving=true;$('saveSettings').disabled=true;$('saveRates').disabled=true;
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;

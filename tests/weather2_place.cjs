@@ -95,6 +95,14 @@ async function save(page) {
  assert(!await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
  await page.locator('#scrWeather2').check();
  assert.equal(await page.locator('#weatherLayoutWhy').innerText(),'');
+ // City 1 counts too: a hand edit that leaves it without a longitude
+ // stops the shared screen at once, and fixing it brings it back.
+ const lon=await page.locator('#miniLon').inputValue();
+ await page.locator('#miniLat').fill('50');
+ await page.locator('#miniLon').fill('');
+ assert.match(await page.locator('#weatherLayoutWhy').innerText(),/city 1/);
+ await page.locator('#miniLon').fill(lon||'30');
+ assert.equal(await page.locator('#weatherLayoutWhy').innerText(),'');
  assert(await page.locator('#rotWeather2').isChecked());
  await page.locator('.layoutPic[data-layout="0"]').click();
  // City 2 can be looked up by its GeoNames ID, like city 1.

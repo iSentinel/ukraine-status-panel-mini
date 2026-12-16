@@ -30,9 +30,10 @@
 //  10. a place in Ukraine only offers to set the alert region (a button),
 //      and sets it when that button is pressed; a place elsewhere never
 //      touches the alert region;
-//  11. a slow answer for the button of an old place changes nothing once
-//      another place is picked, the place fields are edited by hand, or
-//      the settings were saved and read again;
+//  11. a slow answer for the button of an old place (the place lookup or
+//      the power operator list) changes nothing once another place is
+//      picked, the place fields are edited by hand, or a save started:
+//      also with a slow save and when reading the settings back fails;
 //  12. picking a place outside Ukraine never switches the alerts off by
 //      itself, with the time zone box ticked or not; only its own button
 //      does.
@@ -46,6 +47,10 @@ const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8')
 // Milliseconds the made-up Open-Meteo waits before it answers an ID lookup
 // ("get"); the checks of a slow answer set it.
 let getDelay = 0;
+// Other slow or failing answers for check 11: milliseconds before the power
+// operator list answers (it then fails) and before a save is answered, and
+// whether reading the settings back after a save fails.
+const slow = {operators: 0, save: 0, rereadFails: false};
 
 // Places as Open-Meteo sends them (shortened to the fields the page reads).
 const WARSAW = {id: 756135, name: 'Warszawa', latitude: 52.22977, longitude: 21.01178,
@@ -94,11 +99,18 @@ async function openPage(browser, locale, broken = {}, init = null, initArg, cloc
       if (url.pathname.endsWith('/get')) await new Promise(done => setTimeout(done, getDelay));
       return route.fulfill({json: geocoding(url), headers: {'access-control-allow-origin': '*'}});
     }
+    if (url.hostname === 'svitlopulse.andrewboyko.name') {
+      await new Promise(done => setTimeout(done, slow.operators));
+      return route.abort();
+    }
+    if (url.pathname === '/api/config' && req.method() === 'GET' && writes.length && slow.rereadFails)
+      return route.abort();
     if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
     if (url.pathname === '/api/config') {
       if (req.method() === 'GET') return route.fulfill({json: state});
       const sent = req.postDataJSON();
       writes.push(sent);
+      await new Promise(done => setTimeout(done, slow.save));
       // Keep the weather place as the panel does: one of the two forms.
       const {weatherCity, weatherLocation} = sent.clock || {};
       if (weatherLocation) {delete state.clock.weatherCity; state.clock.weatherLocation = weatherLocation;}
@@ -323,31 +335,40 @@ async function main() {
     await t.context.close();
 
     // 11. A slow answer for an old place changes nothing.
-    getDelay = 700;
     const pickLviv = async () => {
       await search(t.page, 'Львів');
       await t.page.selectOption('#miniMatches', '0');
       await t.page.click('#cityRegion');
     };
+    const anotherPlace = () => search(t.page, 'Łódź').then(() => t.page.selectOption('#miniMatches', '0'));
+    const save = () => t.page.click('#saveSettings');
+    // [what, change made while the answer is on its way, slow answers]
     const changes = [
-      ['another place', () => search(t.page, 'Łódź').then(() => t.page.selectOption('#miniMatches', '0'))],
-      ['hand edit', () => t.page.fill('#miniLat', '49.9')],
-      ['save', async () => {
-        await t.page.click('#saveSettings');
-        await t.page.waitForFunction(() => !window.settingsSaving);
-        await t.page.evaluate(() => loadConfig());
-      }]];
-    for (const [what, change] of changes) {
+      ['another place', anotherPlace, {get: 700}],
+      ['hand edit', () => t.page.fill('#miniLat', '49.9'), {get: 700}],
+      ['save', save, {get: 700}],
+      ['slow save', save, {get: 300, save: 1500}],
+      ['failed reread', save, {get: 700, rereadFails: true}],
+      ['slow operator list', anotherPlace, {operators: 1200}]];
+    for (const [what, change, delays] of changes) {
+      getDelay = delays.get || 0;
+      Object.assign(slow, {operators: delays.operators || 0, save: delays.save || 0,
+        rereadFails: !!delays.rereadFails});
       t = await openPage(browser, 'uk-UA');
       const first = await t.page.inputValue('#miniAlertRegion');
       await pickLviv();
       await change();
-      await t.page.waitForTimeout(1000);   // the slow answer has arrived by now
+      // Checked twice: while a slow save is still on its way (the form must
+      // not show a change that is not being saved), and at the end.
+      await t.page.waitForTimeout(800);
+      assert.equal(await t.page.inputValue('#miniAlertRegion'), first, what + ', during the save');
+      await t.page.waitForTimeout(1500);   // every slow answer has arrived by now
       assert.equal(await t.page.inputValue('#miniAlertRegion'), first, what);
       assert.deepEqual(t.errors, [], what);
       await t.context.close();
     }
     getDelay = 0;
+    Object.assign(slow, {operators: 0, save: 0, rereadFails: false});
 
     // 12. A place abroad: the alerts stay on until its button is pressed.
     for (const tick of [true, false]) {
