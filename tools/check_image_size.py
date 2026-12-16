@@ -8,10 +8,11 @@ rule as tools/verify_esp32_app.py uses for release files), and with less
 than 32 KB free the next feature may no longer fit, so a warning is given
 early.
 
---min-free sets another limit than 8 KB. The CI uses 4 KB for the
-experimental touch builds (names ending in "_touch"): they are built only
-to check that the code compiles and are never published, so they need no
-room for a later update.
+--min-free sets another limit than 8 KB: a whole number from 1 to 32768.
+The CI uses 4 KB for the two experimental touch builds
+(usp_mini_pro_noshelly_touch and usp_mini_nmtv_noshelly_touch): they are
+built only to check that the code compiles and are never published, so
+they need no room for a later update.
 
 The size of the slot is taken from the build output of PlatformIO, the
 last line that looks like
@@ -67,6 +68,22 @@ def verdict(image_bytes, slot_bytes, min_free=MIN_FREE_BYTES):
     return "warn" if free < WARN_FREE_BYTES else "ok"
 
 
+def reserve_bytes(raw):
+    """The --min-free value: a whole number from 1 to WARN_FREE_BYTES.
+
+    Anything else (a negative number, 0, more than the warning limit, not
+    a number) stops the script with a usage error.
+    """
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if not 1 <= value <= WARN_FREE_BYTES:
+        raise argparse.ArgumentTypeError(
+            f"must be a whole number from 1 to {WARN_FREE_BYTES}, not {raw!r}")
+    return value
+
+
 def parse_args():
     """Read the command line."""
     parser = argparse.ArgumentParser(
@@ -77,7 +94,7 @@ def parse_args():
     parser.add_argument("--log", required=True, help="build output of 'pio run'")
     parser.add_argument("--image", required=True, help="the built firmware.bin")
     parser.add_argument(
-        "--min-free", type=int, default=MIN_FREE_BYTES,
+        "--min-free", type=reserve_bytes, default=MIN_FREE_BYTES,
         help="bytes that must stay free (default: %(default)s)")
     return parser.parse_args()
 

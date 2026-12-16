@@ -53,6 +53,13 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(self.run_tool(1572864 - 8000, extra=("--min-free", "4096")), 0)
         self.assertEqual(self.run_tool(1572864 - 4000, extra=("--min-free", "4096")), 1)
 
+    def test_bad_reserve(self):
+        """A --min-free out of 1..32768 or not a number is a usage error (2)."""
+        for bad in ("-1", "0", "32769", "lots"):
+            self.assertEqual(self.run_tool(1553056, extra=("--min-free", bad)), 2, bad)
+        self.assertEqual(self.run_tool(1553056, extra=("--min-free", "32768")), 1)
+        self.assertEqual(self.run_tool(1553056, extra=("--min-free", "1")), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

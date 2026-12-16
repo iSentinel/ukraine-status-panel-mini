@@ -112,13 +112,16 @@ jobs:
 
       # The program must leave at least 8 KB of its flash slot free (the
       # build fails otherwise); below 32 KB free a warning is shown. The
-      # experimental touch builds ("_touch") are only compiled, never
-      # published, so for them 4 KB is enough.
+      # two experimental touch builds named here are only compiled, never
+      # published, so for them 4 KB is enough. A new build gets 8 KB
+      # unless it is added to this list.
       - name: Check the room left in the flash slot
         run: |
           pip install --quiet loguru
           min_free=8192
-          case "${{ matrix.variant }}" in *_touch) min_free=4096 ;; esac
+          case "${{ matrix.variant }}" in
+            usp_mini_pro_noshelly_touch|usp_mini_nmtv_noshelly_touch) min_free=4096 ;;
+          esac
           python3 tools/check_image_size.py --log build.log --min-free "$min_free" \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
 
