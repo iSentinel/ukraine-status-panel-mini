@@ -54,3 +54,28 @@ def _spawn(sh, escape, cmd, args, spawnenv):
 # the double-quote-only tokenizer above would mis-parse.
 if os.name == "nt":
     env["SPAWN"] = _spawn
+
+
+# ---------------------------------------------------------------------------
+# Build identity: the git commit this firmware was built from.
+#
+# The panel shows it on the Wi-Fi setup screen and in /api/status ("build"),
+# so a running panel can tell which source it runs, not only the release
+# number. The rules ("-dirty", "unknown" ...) are in tools/build_commit.py.
+# Only src/BuildId.cpp gets the value, so a new commit recompiles that one
+# file and not the whole firmware.
+sys.path.insert(0, os.path.join(PROJECT_DIR, "tools"))
+from build_commit import build_commit  # noqa: E402
+
+
+def _with_build_commit(node_env, node):
+    """Compile BuildId.cpp with FW_BUILD_COMMIT set (a build middleware)."""
+    file_env = node_env.Clone()
+    file_env.Append(CPPDEFINES=[
+        ("FW_BUILD_COMMIT", file_env.StringifyMacro(BUILD_COMMIT))])
+    return file_env.Object(node)
+
+
+BUILD_COMMIT = build_commit(PROJECT_DIR)
+print("Build commit: " + BUILD_COMMIT)
+env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")

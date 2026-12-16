@@ -3,6 +3,7 @@
 #include "SunTimes.h"
 #include "BacklightPlan.h"
 #include "MiniSetup.h"
+#include "MiniSetupReason.h"
 #include "MiniDisplayInit.h"
 #include <new>
 #include <Arduino_GFX_Library.h>
@@ -224,7 +225,7 @@ void gfxBoot(const char* line1, const char* line2) {
 }
 
 void gfxQrScreen(const char* title,const char* ssid,const uint32_t* rows,
-                 const char* caption,const char* url) {
+                 const char* caption,const char* url,uint16_t captionColor) {
   using namespace uspmini;
   constexpr int x=(240-kSetupQrPixels)/2,y=43;
   if (!gfx) return;
@@ -244,15 +245,26 @@ void gfxQrScreen(const char* title,const char* ssid,const uint32_t* rows,
                     (col-first)*kSetupQrScale,kSetupQrScale,C_BLACK);
     }
   }
-  gfxDrawCentered(caption,196,1,C_GRAY);
+  gfxDrawCentered(caption,196,1,captionColor);
   gfxDrawCentered(url,216,gfxFitSize(url,232,2),C_GREEN);
 }
-void gfxApInfo(const char* ssid, const char* pass, const char* ip, const char* why) {
+// The setup hotspot screen. With the default open hotspot it is the QR form:
+// the line under the code shows the last join failure in red (or "Scan to
+// join Wi-Fi" when there is none) and the build line sits just below it.
+// Otherwise the name and password are written out, and the build line goes
+// to the bottom edge.
+void gfxApInfo(const char* ssid, const char* pass, const char* ip,
+               const char* why, const char* build) {
   if (!gfx) return;
   gfx->fillScreen(C_BLACK);
   if(uspmini::setupQrMatches(ssid,pass)){
     char url[24];snprintf(url,sizeof(url),"http://%s",ip?ip:"-");
-    gfxQrScreen("WI-FI SETUP",ssid,uspmini::kSetupQrRows,"Scan to join Wi-Fi",url);
+    // Only the reason and its code when the whole text is too wide.
+    const char* reason=uspmini::setupReasonLine(why);
+    const bool failed=reason[0]!=0;
+    gfxQrScreen("WI-FI SETUP",ssid,uspmini::kSetupQrRows,
+                failed?reason:"Scan to join Wi-Fi",url,failed?C_RED:C_GRAY);
+    if (build && build[0]) gfxDrawCentered(build, 206, 1, C_GRAY);
     return;
   }
   gfxDrawCentered("SETUP MODE", 18, 3, C_YELLOW);
@@ -268,6 +280,7 @@ void gfxApInfo(const char* ssid, const char* pass, const char* ip, const char* w
   gfxDrawCentered("Then open:", 182, 2, C_GRAY);
   String url = String("http://") + ip;
   gfxDrawCentered(url.c_str(), 206, gfxFitSize(url.c_str(), 232, 2), C_GREEN);
+  if (build && build[0]) gfxDrawCentered(build, 230, 1, C_GRAY);
 }
 
 void gfxStaInfo(const char* ssid, const char* ip, const char* host) {
