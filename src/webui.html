@@ -217,8 +217,8 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <select id="clock2Matches" hidden onchange="zoneClockPick('clock2')"></select>
     <small id="clock2Status" role="status"></small>
     <label for="clock2Label">Second clock name on screen / Назва на екрані / Название на экране</label>
-    <input id="clock2Label" type="text" maxlength="12" placeholder="ПЕКІН">
-    <div class="muted">Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
+    <input id="clock2Label" type="text" maxlength="12" placeholder="Пекін">
+    <div class="muted">Shown under the date, e.g. "Пекін 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
    </div>
   </div>
   <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
@@ -1137,16 +1137,24 @@ function tzSelect(id,zone,posix){var e=$(id);if(!e)return;
 // list <p>Tz, the search field <p>Query, the found places <p>Matches, the
 // message <p>Status and the screen name <p>Label. `p` is the first part
 // of their ids ("clock2", "world0", ...).
+// A place name with only the first letter of each word capital ("НЬЮ-ЙОРК"
+// and "лондон" become "Нью-Йорк" and "Лондон"). A name that already mixes
+// capital and small letters is kept as it is ("Ростов-на-Дону").
+function cityCase(name){
+ name=String(name||'');
+ if(name!==name.toUpperCase()&&name!==name.toLowerCase())return name;
+ return name.toLowerCase().replace(/(^|[\s-])(\S)/g,function(m,gap,c){return gap+c.toUpperCase()});
+}
 // Suggest a screen name from the city part of the zone name
-// ("Asia/Shanghai" -> "SHANGHAI") when the name field is still empty.
+// ("Asia/Shanghai" -> "Shanghai") when the name field is still empty.
 function zoneClockPicked(p){var z=gv(p+'Tz'),l=$(p+'Label');if(!l||l.value.trim()||!z)return;
- l.value=z.split('/').pop().replace(/_/g,' ').toUpperCase().slice(0,12);}
+ l.value=z.split('/').pop().replace(/_/g,' ').slice(0,12);}
 // The object sent to the panel for one clock. No zone selected = clock off.
 function zoneClockSettings(p){var z=gv(p+'Tz'),r=zonePosix(z);
  if(!z||!r)return {tz:'',tzPosix:'',label:''};
  return {tz:z,tzPosix:r,label:gv(p+'Label').trim().slice(0,12)};}
 // Show one clock as the panel keeps it ({tz, tzPosix, label}, or nothing).
-function zoneClockLoad(p,c){c=c||{};tzSelect(p+'Tz',c.tz||'',c.tzPosix);sv(p+'Label',c.label||'')}
+function zoneClockLoad(p,c){c=c||{};tzSelect(p+'Tz',c.tz||'',c.tzPosix);sv(p+'Label',cityCase(c.label))}
 // Places found by city search for each clock: only their time zones are used.
 var zoneClockPlaces={};
 // Search places by the name typed into the field `ids.query` (in the
@@ -1184,7 +1192,7 @@ function zoneClockPick(p){var x=(zoneClockPlaces[p]||[])[Number(gv(p+'Matches'))
  var rule=zonePosix(x.timezone)||tzPosixFor(x.timezone);
  if(!rule){fieldNote(p+'Status','This time zone has no simple rule; pick a zone from the list.');return}
  tzSelect(p+'Tz',x.timezone,rule);
- sv(p+'Label',screenName(x.name).toUpperCase().slice(0,12));
+ sv(p+'Label',cityCase(screenName(x.name)).slice(0,12));
  if(p.indexOf('world')===0)sc('scrWorld',true);   // a world clock is useless with its screen off
  fieldClear(p+'Status');$(p+'Status').textContent='Time zone '+x.timezone+'. Save settings to apply.';}
 // World clocks: the fields of the four clocks are made from the template
@@ -2313,9 +2321,9 @@ var I18N=[
   'Мова екранів панелі та цієї сторінки. Сторінка перемикається одразу, панель — після збереження.',
   'Язык экранов панели и этой страницы. Страница переключается сразу, панель — после сохранения.'],
  ['HH:MM:ss (compact seconds)','ГГ:ХХ:сс (дрібні секунди)','ЧЧ:ММ:сс (мелкие секунды)'],
- ['Shown under the date, e.g. "ПЕКІН 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.',
-  'Показується під датою, напр. «ПЕКІН 19:32 +1». +1 / -1: у тому місті вже інша дата. Лише латинські й кириличні літери.',
-  'Показывается под датой, напр. «ПЕКІН 19:32 +1». +1 / -1: в том городе уже другая дата. Только латинские и кириллические буквы.'],
+ ['Shown under the date, e.g. "Пекін 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.',
+  'Показується під датою, напр. «Пекін 19:32 +1». +1 / -1: у тому місті вже інша дата. Лише латинські й кириличні літери.',
+  'Показывается под датой, напр. «Пекін 19:32 +1». +1 / -1: в том городе уже другая дата. Только латинские и кириллические буквы.'],
  ['This time zone has no simple rule; pick a zone from the list.','Для цього поясу немає простого правила; виберіть пояс зі списку.','Для этого пояса нет простого правила; выберите пояс из списка.'],
  ['Time zone','Часовий пояс','Часовой пояс'],
  // Weather tab

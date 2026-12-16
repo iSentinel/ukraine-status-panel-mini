@@ -68,15 +68,15 @@ async function findLodz(page,p) {
  // 2. A zone from the list names the clock after its city; a found city
  //    gives its zone and its name, and switches the screen on.
  await page.locator('#world0Tz').selectOption('America/New_York');
- assert.equal(await page.locator('#world0Label').inputValue(),'NEW YORK');
+ assert.equal(await page.locator('#world0Label').inputValue(),'New York');
  await findLodz(page,'world2');
  assert.equal(await page.locator('#world2Tz').inputValue(),'Europe/Warsaw');
- assert.equal(await page.locator('#world2Label').inputValue(),'LODZ');
+ assert.equal(await page.locator('#world2Label').inputValue(),'Lodz');
  assert(await page.locator('#scrWorld').isChecked());
  await save(page);
  assert.deepEqual(writes[1].clock.worldClocks,[
-  {tz:'America/New_York',tzPosix:NEW_YORK_RULE,label:'NEW YORK'},
-  {tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'LODZ'}]);
+  {tz:'America/New_York',tzPosix:NEW_YORK_RULE,label:'New York'},
+  {tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'Lodz'}]);
  assert.equal(writes[1].clock.miniScreens&2048,2048);
  // 3. "Show now" asks the panel for the world clock screen.
  await page.locator('nav [data-t="screenSettings"]').click();
@@ -86,9 +86,9 @@ async function findLodz(page,p) {
  // 4. The second clock still works with the same search.
  await page.locator('nav [data-t="clockSettings"]').click();
  await findLodz(page,'clock2');
- assert.equal(await page.locator('#clock2Label').inputValue(),'LODZ');
+ assert.equal(await page.locator('#clock2Label').inputValue(),'Lodz');
  await save(page);
- assert.deepEqual(writes[2].clock.clock2,{tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'LODZ'});
+ assert.deepEqual(writes[2].clock.clock2,{tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'Lodz'});
  await page.close();
  // 5. Saved clocks are shown again (in Ukrainian), and a clock set to
  //    "Off" is left out of the list.
@@ -98,11 +98,14 @@ async function findLodz(page,p) {
   {tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'ВАРШАВА'}]},writes,asked);
  assert.equal(await page.locator('#worldClockCard h2').textContent(),'Світовий час');
  assert.equal(await page.locator('#worldClocks .zoneTitle').first().textContent(),'Годинник 1');
- assert.equal(await page.locator('#world1Label').inputValue(),'ВАРШАВА');
+ // Names saved in capitals by an older page are shown with only the first
+ // letter of each word capital, and are saved that way.
+ assert.equal(await page.locator('#world0Label').inputValue(),'Нью-Йорк');
+ assert.equal(await page.locator('#world1Label').inputValue(),'Варшава');
  assert(await page.locator('#scrWorld').isChecked());
  await page.locator('#world0Tz').selectOption('');
  await save(page);
- assert.deepEqual(writes[0].clock.worldClocks,[{tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'ВАРШАВА'}]);
+ assert.deepEqual(writes[0].clock.worldClocks,[{tz:'Europe/Warsaw',tzPosix:WARSAW_RULE,label:'Варшава'}]);
  await browser.close();
  console.log('PASS: world clocks: old settings, zone list, search, show now, second clock, reload, off');
 })().catch(e=>{console.error(e);process.exit(1)});
