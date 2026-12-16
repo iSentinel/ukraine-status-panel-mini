@@ -41,8 +41,12 @@ regional alert this build also names the kinds of targets in the region
 
 For alerts only, without the power outage schedule, use
 `pio run -e usp_mini_release_nopower`: the build without Shelly, minus the
-Power screen and its requests (variant `esp8266-nopower`). The web page
-hides the Power settings.
+Power screen and its requests, SvitloBot reporting and host monitoring
+(variant `esp8266-nopower`). All five `nopower` builds omit the SvitloBot
+runtime, settings fields, status and screen. The shared web page hides both
+features. Older configs/imports with SvitloBot fields are accepted but those
+fields and screen bit 256 are ignored; export/save on a nopower build does not
+retain the SvitloBot key. Keep a private full backup before changing variants.
 
 The nearest target can be left out of any build with the flag
 `-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
@@ -168,7 +172,7 @@ file:
 |---|---|
 | `usp-mini-<version>.bin` | main build: alerts with target kinds, weather, power schedule (no Shelly) |
 | `usp-mini-<version>-shelly.bin` | everything, with the Shelly voltage screen (most memory) |
-| `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule |
+| `usp-mini-<version>-nopower.bin` | alerts and weather, without the power schedule or SvitloBot |
 | `usp-mini-loader-<version>.bin` | our loader for the first install from the factory firmware ([src/loader](../src/loader/README.md)) |
 | `smalltv-mod-loader-v3.17.0.bin` | the older loader, kept as a spare (with `--loader`) |
 | `usp-mini-<version>-<board>[-shelly\|-nopower].bin` | the same three builds for each ESP32 board: `sdc2`, `c2`, `nmtv`, `pro` |

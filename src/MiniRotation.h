@@ -64,6 +64,9 @@ constexpr uint16_t pageBit(Page page) {
  */
 inline uint16_t visibleScreens(uint16_t mask) {
   mask&=kPageMask;
+#if defined(USP_MINI_POWER) && !USP_MINI_POWER
+  mask&=~kSvitlobotPageMask;
+#endif
   return mask?mask:kTimePageMask;
 }
 
@@ -95,7 +98,9 @@ inline const char* pageName(Page page) {
     case Page::Voltage:return "voltage";
     case Page::Currency:return "currency";
     case Page::Crypto:return "crypto";
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
     case Page::Svitlobot:return "svitlobot";
+#endif
     case Page::Fuel:return "fuel";
     case Page::Weather2:return "weather2";
     case Page::World:return "world";
@@ -111,8 +116,11 @@ inline const char* pageName(Page page) {
  */
 inline bool pageByName(const char* name,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
-                                  Page::Currency,Page::Crypto,Page::Svitlobot,Page::Fuel,
-                                  Page::Weather2,Page::World};
+                                  Page::Currency,Page::Crypto,
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+                                  Page::Svitlobot,
+#endif
+                                  Page::Fuel,Page::Weather2,Page::World};
   for(const Page page:kPages) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}

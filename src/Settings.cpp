@@ -82,10 +82,12 @@ static void defaultSources(ClockSettings& c) {
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
   c.miniShellyHost[0]=0;
   c.miniShellyType=c.miniShellyPhase=0;
+#if USP_MINI_POWER
   c.miniSvitlobotMode=uint8_t(uspmini::SvitlobotMode::Off);
   c.miniSvitlobotKey[0]=0;
   c.miniSvitlobotOffSec=uspmini::kSvitlobotOffDefaultSec;
   c.miniSvitlobotHost[0]=0;
+#endif  // USP_MINI_POWER
   c.clock2Tz[0]=c.clock2Posix[0]=c.clock2Label[0]=0;
 #if USP_MINI_WORLD_CLOCK
   for(auto& w:c.worldClocks)w.tz[0]=w.posix[0]=w.label[0]=0;   // no world clocks
@@ -220,12 +222,14 @@ static void devicesToJson(const ClockSettings& c, JsonObject o, bool includeSecr
   shelly["host"]=c.miniShellyHost;
   shelly["type"]=c.miniShellyType;
   shelly["phase"]=c.miniShellyPhase;
+#if USP_MINI_POWER
   auto svitlo=o["miniSvitlobot"].to<JsonObject>();
   svitlo["mode"]=c.miniSvitlobotMode;
   svitlo["keySet"]=c.miniSvitlobotKey[0]!=0;
   if(includeSecrets)svitlo["key"]=c.miniSvitlobotKey;
   svitlo["offSec"]=c.miniSvitlobotOffSec;
   svitlo["host"]=c.miniSvitlobotHost;
+#endif  // USP_MINI_POWER
   auto second=o["clock2"].to<JsonObject>();
   second["tz"]=c.clock2Tz;
   second["tzPosix"]=c.clock2Posix;
@@ -354,6 +358,7 @@ bool ClockSettings::shellyFromJson(JsonObjectConst o) {
   return true;
 }
 
+#if USP_MINI_POWER
 // SvitloBot: {"mode": 0..3, "offSec": 60..300, "key": "...", "host": IPv4
 // address or ""}. A missing "host" keeps the stored one. Checked as a
 // whole, so a bad object changes nothing. A missing or empty "key" keeps the
@@ -380,6 +385,7 @@ bool ClockSettings::svitlobotFromJson(JsonObjectConst o) {
   return true;
 }
 
+#endif  // USP_MINI_POWER
 bool ClockSettings::validWeatherLocation(JsonObjectConst loc) {
   auto label = loc["label"].as<JsonString>();
   if (!label || !label.size() || label.size() >= sizeof(weatherName) ||
@@ -504,7 +510,9 @@ void ClockSettings::powerFromJson(JsonObjectConst o) {
     }
   }
   if(!o["miniShelly"].isUnbound())shellyFromJson(o["miniShelly"].as<JsonObjectConst>());
+#if USP_MINI_POWER
   if(!o["miniSvitlobot"].isUnbound())svitlobotFromJson(o["miniSvitlobot"].as<JsonObjectConst>());
+#endif
 }
 
 // Weather place (a preset city or a searched place) and sun brightness.

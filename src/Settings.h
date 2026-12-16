@@ -116,6 +116,7 @@ struct ClockSettings {
   uint8_t miniShellyPhase;   // 0..2 = A..C (Pro 3EM only)
   static bool validShelly(JsonObjectConst o);    // what shellyFromJson() takes
   bool shellyFromJson(JsonObjectConst o);
+#if USP_MINI_POWER
   // SvitloBot power reports (MiniSvitlobot.h). The key is a secret: like the
   // passwords it reaches the config file and the settings export, never the
   // web API (that only says whether a key is stored).
@@ -125,6 +126,7 @@ struct ClockSettings {
   char miniSvitlobotHost[16];     // IPv4 address of the device to ping (Host mode)
   static bool validSvitlobot(JsonObjectConst o); // what svitlobotFromJson() takes
   bool svitlobotFromJson(JsonObjectConst o);
+#endif  // USP_MINI_POWER
   // Second clock on the clock screen. An empty clock2Posix turns it off.
   char clock2Tz[41];      // IANA name, e.g. "Asia/Shanghai" (only for the web page)
   char clock2Posix[49];   // POSIX TZ rule used to compute the time, e.g. "CST-8"
