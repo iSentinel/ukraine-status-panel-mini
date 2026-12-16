@@ -8,6 +8,8 @@ const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
 // A name with marked letters: the screen fonts cannot draw them, so the
 // page must save it in plain letters ("Łódź" as "Lodz").
+// The place an overtaken (stale) search answers with: it must never be shown.
+const OLD = {id:2950159,name:'Berlin',latitude:52.52437,longitude:13.41053,country:'Germany',timezone:'Europe/Berlin'};
 const LODZ = {id:3093133,name:'Łódź',latitude:51.77058,longitude:19.47395,country:'Poland',timezone:'Europe/Warsaw'};
 
 // Open the page with the settings `clock`; `writes` collects what it saves.
@@ -17,7 +19,14 @@ async function openPage(browser,clock,writes) {
  page.on('pageerror',e=>{throw e});
  await page.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
-  if(url.hostname==='geocoding-api.open-meteo.com')return route.fulfill({json:{results:[LODZ]}});
+  if(url.hostname==='geocoding-api.open-meteo.com'){
+   // "slow..." names are answered late, so that a newer search overtakes
+   // them: "slow" with a place, "slowfail" with a server error.
+   const name=url.searchParams.get('name');
+   if(name.startsWith('slow'))await new Promise(done=>setTimeout(done,700));
+   if(name==='slowfail')return route.fulfill({status:500,body:''});
+   return route.fulfill({json:{results:[name==='slow'?OLD:LODZ]}});
+  }
   if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(url.pathname==='/api/config'){
    if(req.method()==='GET')return route.fulfill({json:state});
@@ -71,6 +80,37 @@ async function save(page) {
  await page.locator('#toast').waitFor({state:'visible'});
  assert.equal(writes.length,3);
  await page.close();
+ // 3a. Answers out of order: an older, slower search must not replace the
+ // result of a newer one, whether it ends with places or with an error.
+ writes=[];
+ page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3},writes);
+ await page.locator('nav [data-t="placeSettings"]').click();
+ const options=()=>page.locator('#weather2Matches option').allInnerTexts();
+ for(const older of ['slow','slowfail']){
+  await page.locator('#weather2Query').fill(older);
+  await page.locator('#weather2Query').press('Enter');
+  await page.locator('#weather2Query').fill('Lodz');
+  await page.locator('#weather2Query').press('Enter');
+  await page.locator('#weather2Matches').waitFor({state:'visible'});
+  await page.waitForTimeout(1000);   // the older answer has arrived by now
+  const shown=await options();
+  assert.equal(shown.length,2,older);
+  assert(shown[1].includes('Łódź') && !shown.join().includes('Berlin'),older);
+  assert(!await page.locator('#weather2Status.err').count(),older);
+  await page.locator('#weather2Matches').selectOption('0');
+  assert.equal(await page.locator('#weather2Label').inputValue(),'Lodz',older);
+ }
+ // 3b. "Remove" while a search is on its way: its late answer shows nothing.
+ await page.locator('#weather2Query').fill('slow');
+ await page.locator('#weather2Query').press('Enter');
+ await page.locator('#weather2Card button',{hasText:'Remove the second place'}).click();
+ await page.waitForTimeout(1000);
+ assert(!await page.locator('#weather2Matches').isVisible());
+ assert.equal(await page.locator('#weather2Label').inputValue(),'');
+ assert.equal(await page.locator('#weather2Status').innerText(),'');
+ await save(page);
+ assert.equal(writes[0].clock.weather2Location,null);
+ await page.close();
  // 4. A saved place is shown again, and "Remove" sends null.
  writes=[];
  page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:1027,
@@ -83,5 +123,5 @@ async function save(page) {
  await save(page);
  assert.equal(writes[0].clock.weather2Location,null);
  await browser.close();
- console.log('PASS: second weather place: old settings, search, typed coordinates, wrong value, remove');
+ console.log('PASS: second weather place: old settings, search, typed coordinates, wrong value, answers out of order, remove');
 })().catch(e=>{console.error(e);process.exit(1)});

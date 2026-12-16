@@ -1784,6 +1784,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   SecondWeather& w=*weather2_;
   int status=0;
   w.tried=true;
+  ++weather2Requests_;
   const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
   if (fetchForecast(job,status)) {
     w.seen=true;

@@ -195,7 +195,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <label for="weather2Label">Place name</label><input id="weather2Label" maxlength="64" type="text">
    <div class="row"><div><label for="weather2Lat">Latitude</label><input id="weather2Lat" type="number" step="any" min="-90" max="90" oninput="weather2Id=0"></div>
     <div><label for="weather2Lon">Longitude</label><input id="weather2Lon" type="number" step="any" min="-180" max="180" oninput="weather2Id=0"></div></div>
-   <button type="button" class="btn sec" onclick="weather2Fill(null)">Remove the second place / Прибрати друге місце / Убрать второе место</button>
+   <button type="button" class="btn sec" onclick="weather2Remove()">Remove the second place / Прибрати друге місце / Убрать второе место</button>
    <small class="hint">Empty fields mean no second place. Its screen is switched on in the screen list (Screens tab). / Порожні поля означають, що другого місця немає. Його екран вмикається у списку екранів (вкладка «Екрани»). / Пустые поля означают, что второго места нет. Его экран включается в списке экранов (вкладка «Экраны»).</small>
   </div>
  </section>
@@ -593,8 +593,17 @@ function weather2Location(){
  if(!gv('weather2Label').trim() && !gv('weather2Lat').trim() && !gv('weather2Lon').trim())return null;
  return placeFromFields('weather2Label','weather2Lat','weather2Lon',weather2Id);
 }
+const WEATHER2_SEARCH={query:'weather2Query',status:'weather2Status',list:'weather2Matches'};
 async function weather2Find(){
- weather2Places=await placeSearchInto({query:'weather2Query',status:'weather2Status',list:'weather2Matches'},placeLabel);
+ const found=await placeSearchInto(WEATHER2_SEARCH,placeLabel);
+ if(found)weather2Places=found;   // null: a newer search or "Remove" took over
+}
+// "Remove the second place": empty fields, and a search still on its way
+// may no longer fill them.
+function weather2Remove(){
+ placeSearchCancel(WEATHER2_SEARCH);
+ weather2Places=[];
+ weather2Fill(null);
 }
 // A picked place fills the fields and switches its screen on.
 function weather2Pick(){
@@ -979,19 +988,30 @@ var clock2Places=[];
 // page's language and the browser's own, see geoSearchAll()) and offer
 // them in the list `ids.list`; messages go to `ids.status`. `describe`
 // gives the text of one found place, `keep` (optional) says which places
-// can be used. Returns the offered places ([] when none or on an error).
+// can be used. Returns the offered places ([] when none or on an error),
+// or null when a newer search of the same field or placeSearchCancel()
+// took over meanwhile: a late answer then changes nothing on the page.
+var placeSearchRuns={};   // number of the newest search, by search field
 async function placeSearchInto(ids,describe,keep){var msg=$(ids.status),list=$(ids.list),found;
+ var run=placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
+ function stale(){return run!==placeSearchRuns[ids.query]}
  list.replaceChildren();list.hidden=true;fieldClear(ids.status);msg.textContent='Searching…';
  try{found=(await geoSearchAll(gv(ids.query).trim(),searchLangs(gv('lang')||'uk'))).filter(keep||function(){return true});}
- catch(e){fieldNote(ids.status,e.message);return []}
+ catch(e){if(stale())return null;fieldNote(ids.status,e.message);return []}
+ if(stale())return null;
  if(!found.length){fieldNote(ids.status,'No matching place found.');return []}
  list.add(new Option('Select a place',''));
  found.forEach(function(p,i){list.add(new Option(describe(p),String(i)))});
  list.hidden=false;msg.textContent='';
  return found;}
+// Forget a search that may still be on its way and empty its list.
+function placeSearchCancel(ids){
+ placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
+ $(ids.list).replaceChildren();$(ids.list).hidden=true;fieldClear(ids.status);}
 async function clock2Find(){
- clock2Places=await placeSearchInto({query:'clock2Query',status:'clock2Status',list:'clock2Matches'},
-  function(p){return placeLabel(p)+' ('+p.timezone+')'},function(p){return typeof p.timezone==='string'});}
+ var found=await placeSearchInto({query:'clock2Query',status:'clock2Status',list:'clock2Matches'},
+  function(p){return placeLabel(p)+' ('+p.timezone+')'},function(p){return typeof p.timezone==='string'});
+ if(found)clock2Places=found;}
 function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
  if(!p||gv('clock2Matches')==='')return;
  var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);

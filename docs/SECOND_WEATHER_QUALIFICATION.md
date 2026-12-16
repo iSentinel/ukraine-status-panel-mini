@@ -54,6 +54,7 @@ All come from `http://PANEL/api/status`:
 | `miniAlertLateMaxMs` | the most an alert check started late since the start, in ms |
 | `miniAlertChecks` | alert checks started since the start |
 | `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs` | the second place: fresh or not, the last error, HTTP code and request time |
+| `miniWeather2Requests` | requests for the second place started since the panel started |
 | `miniWeatherFresh`, `miniWeatherError` | the main place, to see that it is not disturbed |
 
 ## Check 1. Baseline against the second place switched on
@@ -91,33 +92,63 @@ difference of `lowHeap` and `lowBlk` between the two runs.
 
 2. Bad network (`docs/LOAD_TIMING.md`, step 4: 800 ms delay, 3 % loss),
    restart the panel, run again with `--output second-bad.jsonl`.
-3. No answer at all from the forecast server. On the computer the traffic
-   goes through, drop what the panel sends to it (the address changes, so
-   look it up first), restart the panel and watch 20 minutes:
+3. No answer at all from the forecast server. On the computer the
+   traffic goes through, drop only what this panel (`PANEL`) sends to the
+   addresses of the forecast server. The main weather uses the same
+   server, so it gets no answer either. Save this as `block.sh` and run it
+   with `PANEL=192.0.2.10 bash block.sh`:
 
    ```
-   sudo iptables -I FORWARD -d "$(dig +short api.open-meteo.com | head -1)" -j DROP
-   python3 tools/panel_stress.py --host PANEL --output second-blocked.jsonl \
+   #!/bin/bash
+   # Blocks the forecast server for one panel for 20 minutes, then removes
+   # exactly the rules it added, also when it is stopped with Ctrl+C.
+   set -eu
+   ADDRESSES=$(dig +short A api.open-meteo.com | grep -E '^[0-9.]+$')
+   echo "$ADDRESSES" > blocked-addresses.txt   # kept for the record and the cleanup
+   cleanup() {
+     for a in $(cat blocked-addresses.txt); do
+       sudo iptables -D FORWARD -s "$PANEL" -d "$a" -j DROP || true
+     done
+   }
+   trap cleanup EXIT
+   for a in $ADDRESSES; do sudo iptables -I FORWARD -s "$PANEL" -d "$a" -j DROP; done
+   python3 tools/panel_stress.py --host "$PANEL" --output second-blocked.jsonl \
        --minutes 20 --pause 2 --burst 3
-   sudo iptables -D FORWARD -d "$(dig +short api.open-meteo.com | head -1)" -j DROP
+   sudo iptables -L FORWARD -v -n | grep "$PANEL"   # packet counts of the rules
    ```
 
+   The last line must show packet counts above 0 for the rules: only then
+   was traffic really blocked. If they are 0 (the panel used another
+   address of the server), the run does not count: restart the panel and
+   run the script again. After the script, `sudo iptables -S FORWARD` must
+   show no rule with the panel's address.
 4. Put the network back (`sudo tc qdisc del dev wlan0 root`).
 
 Pass: no restart and no safe mode in any run; `alert_checks_on_time` is
 true in every run and `miniAlertChecks` keeps growing while the forecast
-server is blocked; while it is blocked `miniWeather2Error` is not empty,
+server is blocked; `miniWeather2Requests` grows too (the panel keeps
+trying, once a minute at most); while it is blocked `miniWeather2Error` is not empty,
 `miniWeather2Fresh` is false and the screen of the second place says "no
 data" or "stale", not an old temperature; a few minutes after the block
 is removed `miniWeather2Fresh` is true again.
 
 ## Check 3. An alert comes first
 
-During an alert of the chosen region (a real one, or wait for one: the
-test alert of the web page does not count, it is only drawn) watch the
-status for 15 minutes. Pass: `miniWeather2ElapsedMs` and
-`miniWeather2Status` do not change during the alert (the second place is
-not asked), and `miniAlertLateMaxMs` does not grow because of it.
+`miniWeather2Requests` counts the requests for the second place that
+started since the panel started. The time and the HTTP code of the last
+request cannot show this: two requests in a row can have the same ones.
+
+1. Before an alert of the chosen region (a real one: the test alert of
+   the web page is only drawn and does not count) read
+   `miniWeather2Requests` twice, 20 minutes apart: it grows.
+2. When the alert begins (`miniAlert` says so), read the counter. Read it
+   again every 5 minutes while the alert lasts, at least 20 minutes.
+3. After the all-clear wait 20 minutes and read it once more.
+
+Pass: the counter is the same in every read of step 2 (the first read is
+made after the panel itself reports the alert, so a request that started
+just before is already counted), and larger in step 3;
+`miniAlertChecks` grows through all steps.
 
 ## Check 4. Switching the screen on and off many times
 

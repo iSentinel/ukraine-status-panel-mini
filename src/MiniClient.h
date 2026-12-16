@@ -116,6 +116,9 @@ class MiniClient {
   /** State of the second weather place, or nullptr when it is off or the
    *  panel had no memory for it (see weather2NoMemory()). */
   const SecondWeather* weather2() const { return weather2_.get(); }
+  /** How many requests for the second place started since the panel
+   *  started. It does not grow while none is sent (during an alert). */
+  uint32_t weather2Requests() const { return weather2Requests_; }
   /** True while memory for the second place could not be taken. */
   bool weather2NoMemory() const { return weather2NoMemory_; }
   /** True while the second place has a forecast young enough to show. */
@@ -297,6 +300,7 @@ class MiniClient {
   std::unique_ptr<SecondWeather> weather2_;   // nullptr: no second place
   bool weather2NoMemory_=false;               // the last try to take its memory failed
   uint32_t weather2NoMemoryAt_=0;             // millis() of that try
+  uint32_t weather2Requests_=0;               // requests for it started since the start
   bool weatherSeen_ = false;
   float latitude_=91, longitude_=181;
   uint32_t locationId_=0;

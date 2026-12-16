@@ -534,7 +534,8 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   // The second weather place, only when one is set: its name, whether its
   // forecast is fresh, the reason of the last failure ("" after a good
   // answer, "disabled" while its screen is off, "no memory" while the
-  // panel has no memory for it), the last HTTP code and request time.
+  // panel has no memory for it), the last HTTP code and request time, and
+  // how many requests for it started since the panel started.
   if (S->clock.weather2Name[0]) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
@@ -542,6 +543,7 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     member(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
+    member(out, PSTR(",\"miniWeather2Requests\":"), c.weather2Requests());
   }
   // Air quality line (MiniAir.h): "disabled" when off, "" after a good
   // answer, the details of the last request and the hour its answer was
