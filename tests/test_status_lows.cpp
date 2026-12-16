@@ -28,6 +28,8 @@ static void check(uint32_t heap,uint32_t block) {
   smalltv::PieceWriter<17> out(sink);
   smalltv::StatusData status;
   status.hostname="usp-mini-ec64c9d85812";
+  status.version="0.6.0";
+  status.build="fbf153a1c2d3";
   smalltv::writeStatusHead(out,status);
   smalltv::writeStatusLows(out,heap,block);
   uspmini::TlsAdmission a;
@@ -56,6 +58,9 @@ static void check(uint32_t heap,uint32_t block) {
   assert(gate["roots"].as<uint16_t>()==2);
   assert(strcmp(gate["profile"].as<const char*>(),"ye1-x2")==0);
   assert(strcmp(doc["hostname"].as<const char*>(),"usp-mini-ec64c9d85812")==0);
+  // The exact build next to the release number (issue #42).
+  assert(strcmp(doc["version"].as<const char*>(),"0.6.0")==0);
+  assert(strcmp(doc["build"].as<const char*>(),"fbf153a1c2d3")==0);
   if(heap==UINT32_MAX)assert(sink.body.find("\"lowHeap\"")==std::string::npos);
   else assert(doc["lowHeap"].is<uint32_t>() && doc["lowHeap"].as<uint32_t>()==heap);
   if(block==UINT32_MAX)assert(sink.body.find("\"lowBlk\"")==std::string::npos);

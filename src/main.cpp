@@ -10,6 +10,7 @@
 #include "Platform.h"
 #include "config.h"
 #include "BuildInfo.h"
+#include "BuildId.h"
 #include "Settings.h"
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
@@ -105,7 +106,12 @@ static void showSetupNetwork() {
     gfxMessage("AP OFF","WiFi / service",C_RED);
     return;
   }
-  gfxApInfo(g_settings.apSsid.c_str(), g_settings.apPass.c_str(), netIP().c_str(), netFailReason());
+  // The exact build on screen: after an update it tells which firmware is
+  // really running, even when the panel cannot join the network.
+  char build[48];
+  snprintf(build, sizeof(build), "%s %s", FW_VERSION_FULL, buildCommit());
+  gfxApInfo(g_settings.apSsid.c_str(), g_settings.apPass.c_str(), netIP().c_str(),
+            netFailReason(), build);
 }
 
 // Rescue mode. When the panel restarts kRescueBoots times in a row, each

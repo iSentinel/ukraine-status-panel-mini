@@ -99,6 +99,11 @@ pio run -e usp_mini_release
 ```
 
 The local image is `.pio/build/usp_mini_release/firmware.bin`.
+The build prints `Build commit: …`, the git commit it was made from
+(`-dirty` when there were uncommitted edits, `unknown` without git). The
+panel shows the version and this commit on the Wi-Fi setup screen and
+reports the commit in `/api/status` as `build`, so you can check which
+image a panel really runs.
 The client below accepts only catalogued files. This example checks a known
 Ultra release against a panel and exits without uploading. Replace PANEL_IP
 with the panel address.
