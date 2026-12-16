@@ -582,14 +582,19 @@ function searchLangs(pageLang){
  return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
 }
 // Places found by name in each of `langs` (at most 5 each), every place
-// once, in the order found. Only a failed first search is an error.
+// once, in the order found. A failed search in one language is skipped;
+// only when all of them fail is the error passed on.
 async function geoSearchAll(query,langs){
  const seen=new Set(), out=[];
+ let failure=null, answered=false;
  for(const lang of langs){
-  let rows=[];
-  try{rows=await geoSearch(query,false,lang);}catch(e){if(lang===langs[0])throw e;}
-  rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
+  try{
+   const rows=await geoSearch(query,false,lang);
+   answered=true;
+   rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
+  }catch(e){failure=e;}
  }
+ if(!answered)throw failure;
  return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
@@ -602,7 +607,8 @@ async function geoSearch(query,byId,lang){
  url.searchParams.set('language',lang);
  if(!byId)url.searchParams.set('count','5');
  let d;
- try{const res=await fetch(url);if(!res.ok)throw Error();d=await res.json();}
+ // At most 5 seconds, so a stalled answer cannot hold the search forever.
+ try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
  catch(e){throw Error('Search unavailable. Use a preset or enter coordinates.')}
  const rows=byId?[d]:d.results||[];
  return rows.filter(p=>p && typeof p.name==='string' && p.name.trim() &&

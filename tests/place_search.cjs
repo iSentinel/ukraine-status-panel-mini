@@ -11,7 +11,9 @@
 //      ("Łódź" is saved as "Lodz", Cyrillic letters stay as they are);
 //   3. the picked place is what the page saves;
 //   4. "Custom location" saved without a picked place explains how to find
-//      the place, instead of only asking for latitude and longitude.
+//      the place, instead of only asking for latitude and longitude;
+//   5. a search in one language that fails or stalls does not hide the
+//      places found in the other one; only when both fail is it an error.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -41,8 +43,9 @@ function geocoding(url) {
 }
 
 // Opens the page in a browser set to `locale` and returns it with the list
-// of saved settings and of the languages the page searched in.
-async function openPage(browser, locale) {
+// of saved settings and of the languages the page searched in. `broken`
+// maps a search language to "fail" (no answer) or "stall" (never answers).
+async function openPage(browser, locale, broken = {}) {
   const context = await browser.newContext({locale});
   const page = await context.newPage();
   const errors = [], writes = [], langs = [];
@@ -52,7 +55,10 @@ async function openPage(browser, locale) {
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.hostname === 'geocoding-api.open-meteo.com') {
-      langs.push(url.searchParams.get('language'));
+      const lang = url.searchParams.get('language');
+      langs.push(lang);
+      if (broken[lang] === 'fail') return route.abort();
+      if (broken[lang] === 'stall') return;   // the page must give up by itself
       return route.fulfill({json: geocoding(url), headers: {'access-control-allow-origin': '*'}});
     }
     if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
@@ -76,8 +82,11 @@ async function search(page, query) {
   await page.locator('nav button[data-t=placeSettings]').click();
   await page.fill('#miniQuery', query);
   await page.click('button[onclick="miniFind(false)"]');
-  await page.waitForFunction(() => !document.getElementById('miniMatches').hidden ||
-    /No matching|unavailable/.test(document.getElementById('miniFindStatus').textContent));
+  // The search is over when the status line no longer says "Searching…".
+  await page.waitForFunction(() => {
+    const text = document.getElementById('miniFindStatus').textContent;
+    return text !== '' && !text.endsWith('…');
+  });
   return page.locator('#miniMatches option').allInnerTexts();
 }
 
@@ -111,6 +120,21 @@ async function main() {
     await t.page.click('#saveSettings');
     assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
     assert.deepEqual(t.writes, []);
+    await t.context.close();
+
+    // 5. One language fails or stalls: the other one's places are listed.
+    for (const broken of [{uk: 'fail'}, {pl: 'fail'}, {uk: 'stall'}]) {
+      t = await openPage(browser, 'pl-PL', broken);
+      t.page.setDefaultTimeout(8000);
+      const rows = await search(t.page, 'Warszawa');
+      const want = broken.pl ? '#5175742' : '#756135';
+      assert(rows.some(label => label.includes(want)), JSON.stringify(broken) + ': ' + rows);
+      await t.context.close();
+    }
+    // Both fail: the page says the search is unavailable.
+    t = await openPage(browser, 'pl-PL', {uk: 'fail', pl: 'fail'});
+    assert.deepEqual(await search(t.page, 'Warszawa'), []);
+    assert.match(await t.page.locator('#miniFindStatus').innerText(), /недоступ/);
     await t.context.close();
 
     // A browser in one of the page's languages searches only once, and a
