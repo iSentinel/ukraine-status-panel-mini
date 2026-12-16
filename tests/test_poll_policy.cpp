@@ -53,7 +53,17 @@ static void testAlertLate() {
         alertLateMs(4000, 0xFFFFF000UL, 3000) == 5096);
 }
 
+static void testAllocRetry() {
+  check("the first try for memory is made at once", allocRetryDue(false, 5, 0));
+  check("after a failed try nothing is asked for a minute",
+        !allocRetryDue(true, 1000, 1000) && !allocRetryDue(true, 60999, 1000));
+  check("a minute later memory is asked for again", allocRetryDue(true, 61000, 1000));
+  check("the millis() counter wrapping around does not matter",
+        !allocRetryDue(true, 100, 0xFFFFFF00UL) && allocRetryDue(true, 60000, 0xFFFFFF00UL));
+}
+
 int main() {
+  testAllocRetry();
   testUsualPauses();
   testMemorySkips();
   testAlertLate();

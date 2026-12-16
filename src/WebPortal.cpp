@@ -535,6 +535,20 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
                       PSTR(",\"miniWeatherRx\":"), PSTR(",\"miniWeatherElapsedMs\":"),
                       PSTR(",\"miniWeatherHandshakeMs\":")};
   statusDiag(out, keys, c.weatherDiag());
+  // The second weather place, only when one is set: its name, whether its
+  // forecast is fresh, the reason of the last failure ("" after a good
+  // answer, "disabled" while its screen is off, "no memory" while the
+  // panel has no memory for it), the last HTTP code and request time, and
+  // how many requests for it started since the panel started.
+  if (S->clock.weather2Name[0]) {
+    const uspmini::SecondWeather* second = c.weather2();
+    member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
+    member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
+    member(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
+    member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
+    member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
+    member(out, PSTR(",\"miniWeather2Requests\":"), c.weather2Requests());
+  }
   // Air quality line (MiniAir.h): "disabled" when off, "" after a good
   // answer, the details of the last request and the hour its answer was
   // about. The values are sent only while the screen shows them.
@@ -756,6 +770,9 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
   if(!clock["weatherLocation"].isUnbound()&&
      !ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
+  if(!clock["weather2Location"].isUnbound()&&
+     !ClockSettings::validWeather2Location(clock["weather2Location"]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second weather location"})"));
   return true;
 }
 
@@ -875,7 +892,7 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|weather|power|voltage|currency|crypto|svitlobot
+//   page=time|weather|weather2|power|voltage|currency|crypto|svitlobot
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

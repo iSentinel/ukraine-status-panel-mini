@@ -30,6 +30,7 @@ Returns JSON. Useful fields:
 | `miniAirTime` | the hour the last air quality answer was about, as the service wrote it (`2026-12-15T13:00`, UTC), also when its values were refused; empty before the first answer |
 | `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
 | `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
+| `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 ## Show a screen now
@@ -38,7 +39,7 @@ Returns JSON. Useful fields:
 curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
-`page` is one of `time`, `weather`, `power`, `voltage`, `currency`,
+`page` is one of `time`, `weather`, `weather2`, `power`, `voltage`, `currency`,
 `crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 

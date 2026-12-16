@@ -5,28 +5,50 @@
 namespace uspmini {
 // The wire IDs are mask bit numbers. Seven is the transient alert slot.
 // Persist all slots so hidden and disabled screens retain their positions.
-// A list saved before the fuel screen existed has eight entries: it is
-// accepted, and the fuel screen goes to the end.
+//
+// Lists saved by older firmware are accepted too:
+//   - 8 entries (before the fuel screen): the fuel screen goes to the end
+//     and the second weather screen right after the weather screen;
+//   - 9 entries (before the second weather screen): the second weather
+//     screen goes right after the weather screen.
+
+/** Put `id` into `ids` (holding `count` entries) right after `after`. */
+inline void insertAfter(uint8_t* ids,unsigned& count,uint8_t after,uint8_t id) {
+  unsigned pos=0;
+  while(pos<count&&ids[pos]!=after)++pos;
+  pos=pos<count?pos+1:count;   // `after` missing: put it at the end
+  for(unsigned i=count;i>pos;--i)ids[i]=ids[i-1];
+  ids[pos]=id;
+  ++count;
+}
+
+/**
+ * Read a saved screen order (a JSON list of screen IDs).
+ *
+ * @return true and the packed order in `result`; false (and `result`
+ *         unchanged) when the list is not a valid order.
+ */
 inline bool readScreenOrder(JsonVariantConst value,ScreenOrder& result) {
   const JsonArrayConst slots=value.as<JsonArrayConst>();
-  const bool older=slots.size()==kOrderSize-1u;
-  if(slots.size()!=kOrderSize&&!older)return false;
+  if(slots.size()<kOrderSize-2u||slots.size()>kOrderSize)return false;
+  // An older list may only lack the newest screens, nothing else.
+  const uint8_t newest=uint8_t(kNewestScreenId-(kOrderSize-slots.size()));
+  uint8_t ids[kOrderSize];
+  unsigned count=0;
   uint16_t seen=0;
-  ScreenOrder packed=0;
-  unsigned shift=0;
   for(JsonVariantConst item:slots){
     if(!item.is<uint8_t>())return false;
     const uint8_t id=item.as<uint8_t>();
-    if(id>kNewestScreenId||id==2||(seen&(1u<<id)))return false;
+    if(id>newest||id==2||(seen&(1u<<id)))return false;
     seen|=uint16_t(1u<<id);
-    packed|=ScreenOrder(id)<<shift;
-    shift+=4;
+    ids[count++]=id;
   }
-  if(older&&!(seen&(1u<<kNewestScreenId))){
-    seen|=uint16_t(1u<<kNewestScreenId);
-    packed|=ScreenOrder(kNewestScreenId)<<shift;
-  }
+  if(newest<9)ids[count++]=9;                       // fuel: at the end
+  if(newest<10)insertAfter(ids,count,1,10);         // second weather: after weather
+  for(uint8_t id=newest+1;id<=kNewestScreenId;++id)seen|=uint16_t(1u<<id);
   if(seen!=(kPageMask|kAlertPageMask))return false;
+  ScreenOrder packed=0;
+  for(unsigned i=0;i<count;++i)packed|=ScreenOrder(ids[i])<<(4*i);
   result=packed;
   return true;
 }

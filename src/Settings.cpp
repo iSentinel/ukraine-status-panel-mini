@@ -67,6 +67,9 @@ static void defaultSources(ClockSettings& c) {
   c.weatherCity   = 0;
   c.weatherId = 0;
   c.weatherName[0] = 0;
+  c.weather2Lat = c.weather2Lon = 0;
+  c.weather2Id = 0;
+  c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
@@ -149,6 +152,15 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
     place["label"] = c.weatherName;
     place["lat"] = c.lat;
     place["lon"] = c.lon;
+  }
+  if (c.weather2Name[0]) {
+    auto place = o["weather2Location"].to<JsonObject>();
+    place["id"] = c.weather2Id;
+    place["label"] = c.weather2Name;
+    place["lat"] = c.weather2Lat;
+    place["lon"] = c.weather2Lon;
+  } else {
+    o["weather2Location"] = nullptr;
   }
   o["miniScreens"]  = c.miniScreens;
   uspmini::writeScreenOrder(o["miniScreenOrder"].to<JsonArray>(),c.miniScreenOrder);
@@ -403,6 +415,12 @@ bool ClockSettings::validWeatherLocation(JsonObjectConst loc) {
   return validUtf8Text(label.c_str(), label.size());
 }
 
+// The second weather place: null (no place) or the same object as the
+// main place. A missing key is checked by the caller (it keeps the place).
+bool ClockSettings::validWeather2Location(JsonVariantConst loc) {
+  return loc.isNull() || validWeatherLocation(loc.as<JsonObjectConst>());
+}
+
 // Small readers for ClockSettings::fromJson(): a value of the wrong type or
 // out of range keeps the old setting.
 static void readBool(JsonVariantConst v, bool& out) {
@@ -540,12 +558,31 @@ void ClockSettings::weatherFromJson(JsonObjectConst o) {
   readClamped(o["sunOverlap"], sunOverlap, 0, 2);
 }
 
+// Second weather place: null removes it, a valid place replaces it, and
+// anything else keeps the old one. Settings saved by older firmware have
+// no such key, so they keep the default: no second place.
+void ClockSettings::weather2FromJson(JsonVariantConst loc) {
+  if (loc.isNull()) {
+    weather2Name[0] = 0;
+    weather2Id = 0;
+    weather2Lat = weather2Lon = 0;
+    return;
+  }
+  if (!validWeatherLocation(loc.as<JsonObjectConst>())) return;
+  auto label = loc["label"].as<JsonString>();
+  memcpy(weather2Name, label.c_str(), label.size()+1);
+  weather2Id = loc["id"];
+  weather2Lat = loc["lat"];
+  weather2Lon = loc["lon"];
+}
+
 bool ClockSettings::fromJson(JsonObjectConst o) {
   if (!textFromJson(o)) return false;
   screensFromJson(o);
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);
+  if (!o["weather2Location"].isUnbound()) weather2FromJson(o["weather2Location"]);
   readBool(o["miniBetaUpdates"], miniBetaUpdates);
   return true;
 }

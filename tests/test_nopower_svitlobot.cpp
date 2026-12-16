@@ -11,6 +11,8 @@ int main() {
   Page page = Page::Time;
   assert(!pageByName("svitlobot", page));
   assert(pageByName("weather", page) && page == Page::Weather);
-  assert(screenId(kDefaultScreenOrder, 7) == 8);
+  // The second weather place (10) sits right after the weather (1), so the
+  // SvitloBot id is one slot later in the default order.
+  assert(screenId(kDefaultScreenOrder, 8) == 8);
   std::puts("PASS: nopower excludes SvitloBot from active screens and API names");
 }

@@ -10,6 +10,16 @@
   `usp-<model>-…` can no longer be saved by hand (leave the field empty),
   in any letter case: `USP-Ultra-…` is the same network name.
   The 6 characters are not unique across MAC vendor prefixes. See [docs/UNIQUE_HOSTNAME.md](docs/UNIQUE_HOSTNAME.md).
+- **Second weather place.** The web page (Place) takes one more place, for
+  example Kyiv while you live in Warsaw. It gets a weather screen of its
+  own, "Weather, second place" in the screen list, with the same lines and
+  forecast as the main one. Only the weather is shown for it: the time
+  zone, sunrise and sunset, the alerts and the air quality follow the main
+  place. The panel asks for it once in 15 minutes, in a free moment after
+  the alerts and the main weather, and not during an alert: after 45
+  minutes without a fresh answer the screen says that the weather is old.
+  It is off until a place is chosen; old settings and saved screen orders
+  are kept, and the new screen goes right after the weather screen.
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
   Now the screen shows only the chosen currencies that the source gives.

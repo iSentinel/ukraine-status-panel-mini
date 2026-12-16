@@ -53,7 +53,7 @@ DEFAULT_CONFIG = {
         "lang": "uk",
         "weatherCity": 0,
         "miniScreens": 27,
-        "miniScreenOrder": [0, 1, 3, 5, 6, 7, 4, 8, 9],
+        "miniScreenOrder": [0, 1, 10, 3, 5, 6, 7, 4, 8, 9],
         "miniRotateSec": 15,
         "miniAlertPriority": True,
         "miniAlertInRotation": False,

@@ -188,6 +188,19 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <select id="tz"></select>
    <div class="muted" id="clockNow" style="margin:8px 0">Clock: -</div>
   </div>
+  <!-- SECOND WEATHER PLACE: only its weather is shown, on a screen of its own -->
+  <div class="card" id="weather2Card"><h2>Second weather place / Друге місце погоди / Второе место погоды</h2>
+   <small class="hint">One more place with a weather screen of its own, for example Kyiv while you live in Warsaw. Only the weather is shown for it: the time zone, the sun and the alerts follow the main place above. / Ще одне місце з власним екраном погоди, наприклад Київ, якщо ви живете у Варшаві. Для нього показується лише погода: часовий пояс, сонце і тривоги беруться для основного місця вище. / Ещё одно место со своим экраном погоды, например Киев, если вы живёте в Варшаве. Для него показывается только погода: часовой пояс, солнце и тревоги берутся для основного места выше.</small>
+   <input id="weather2Query" type="text" maxlength="120" placeholder="Find a city / Знайти місто / Найти город" onkeydown="if(event.key==='Enter')weather2Find()">
+   <button type="button" class="btn sec" onclick="weather2Find()">Search places</button>
+   <select id="weather2Matches" hidden onchange="weather2Pick()"></select>
+   <small id="weather2Status" role="status"></small>
+   <label for="weather2Label">Place name</label><input id="weather2Label" maxlength="64" type="text">
+   <div class="row"><div><label for="weather2Lat">Latitude</label><input id="weather2Lat" type="number" step="any" min="-90" max="90" oninput="weather2Id=0"></div>
+    <div><label for="weather2Lon">Longitude</label><input id="weather2Lon" type="number" step="any" min="-180" max="180" oninput="weather2Id=0"></div></div>
+   <button type="button" class="btn sec" onclick="weather2Remove()">Remove the second place / Прибрати друге місце / Убрать второе место</button>
+   <small class="hint">Empty fields mean no second place. Its screen is switched on in the screen list (Screens tab). / Порожні поля означають, що другого місця немає. Його екран вмикається у списку екранів (вкладка «Екрани»). / Пустые поля означают, что второго места нет. Его экран включается в списке экранов (вкладка «Экраны»).</small>
+  </div>
  </section>
 
  <!-- SCREENS: what the panel shows and how -->
@@ -197,6 +210,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <ol id="screenOrder">
      <li data-page="0"><label><input id="scrTime" type="checkbox" checked>Clock / Годинник / Часы</label></li>
      <li data-page="1"><label><input id="scrWeather" type="checkbox" checked>Weather / Погода / Погода</label></li>
+     <li data-page="10"><label><input id="scrWeather2" type="checkbox">Weather, second place / Погода, друге місце / Погода, второе место</label></li>
      <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
      <li data-page="5"><button id="openCurrency" type="button" class="orderLink" onclick="openRateScreen('scrCurrency')">Currency rates / Курси валют / Курсы валют</button></li>
      <li data-page="6"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
@@ -549,17 +563,58 @@ function miniFillPlace(place){
  sv('miniPlaceLabel',place.label); sv('miniLat',place.lat); sv('miniLon',place.lon);
 }
 const MINI_PICK_PLACE='Find the place first: type its name in the search box, press "Search places" and pick it from the list.';
-function miniLocation(){
- const rawLat=gv('miniLat').trim(), rawLon=gv('miniLon').trim();
+// The place typed into the fields with these ids, checked, as the panel
+// takes it ({id, label, lat, lon}). `id` is its GeoNames ID (0 when typed
+// by hand). Throws an Error with a short message for a wrong value.
+function placeFromFields(labelId,latId,lonId,id){
+ const rawLat=gv(latId).trim(), rawLon=gv(lonId).trim();
  const lat=Number(rawLat), lon=Number(rawLon);
  // No coordinates yet: the place was not picked from the search results.
  if(!rawLat && !rawLon)throw Error(MINI_PICK_PLACE);
  if(!rawLat || !rawLon || !Number.isFinite(lat) || !Number.isFinite(lon) ||
     Math.abs(lat)>90 || Math.abs(lon)>180) throw Error('Enter valid latitude and longitude.');
- const label=gv('miniPlaceLabel').trim() || (lat+', '+lon);
+ const label=gv(labelId).trim() || (lat+', '+lon);
  if(new TextEncoder().encode(label).length>64 || /[\x00-\x1f\x7f]/.test(label))
    throw Error('Use a place name of up to 64 UTF-8 bytes without control characters.');
- return {id:miniPlaceId,label:label,lat:lat,lon:lon};
+ return {id:id,label:label,lat:lat,lon:lon};
+}
+function miniLocation(){
+ return placeFromFields('miniPlaceLabel','miniLat','miniLon',miniPlaceId);
+}
+// ---- Second weather place ---------------------------------------------------
+// It has a weather screen of its own (number 10 in the screen list).
+let weather2Id=0, weather2Places=[];
+// Put a place into the fields; null empties them (no second place).
+function weather2Fill(place){
+ place=place||{id:0,label:'',lat:'',lon:''};
+ weather2Id=place.id;
+ sv('weather2Label',place.label); sv('weather2Lat',place.lat); sv('weather2Lon',place.lon);
+}
+// The "weather2Location" value sent to the panel: null when every field is
+// empty (no second place). Throws an Error for a wrong value.
+function weather2Location(){
+ if(!gv('weather2Label').trim() && !gv('weather2Lat').trim() && !gv('weather2Lon').trim())return null;
+ return placeFromFields('weather2Label','weather2Lat','weather2Lon',weather2Id);
+}
+const WEATHER2_SEARCH={query:'weather2Query',status:'weather2Status',list:'weather2Matches'};
+async function weather2Find(){
+ const found=await placeSearchInto(WEATHER2_SEARCH,placeLabel);
+ if(found)weather2Places=found;   // null: a newer search or "Remove" took over
+}
+// "Remove the second place": empty fields, and a search still on its way
+// may no longer fill them.
+function weather2Remove(){
+ placeSearchCancel(WEATHER2_SEARCH);
+ weather2Places=[];
+ weather2Fill(null);
+}
+// A picked place fills the fields and switches its screen on.
+function weather2Pick(){
+ const p=weather2Places[Number(gv('weather2Matches'))];
+ if(!p || gv('weather2Matches')==='')return;
+ weather2Fill({id:p.id,label:screenName(p.name),lat:p.latitude,lon:p.longitude});
+ sc('scrWeather2',true);
+ $('weather2Status').textContent='Second place: '+screenName(p.name)+'. Save settings to apply.';
 }
 function miniPick(){
  const place=miniMatches[Number(gv('miniMatches'))];
@@ -949,15 +1004,34 @@ function clock2Settings(){var z=gv('clock2Tz'),p=zonePosix(z);
  return {tz:z,tzPosix:p,label:gv('clock2Label').trim().slice(0,12)};}
 // Second clock found by city search: only its time is used.
 var clock2Places=[];
-async function clock2Find(){var msg=$('clock2Status'),list=$('clock2Matches');
- list.replaceChildren();list.hidden=true;fieldClear('clock2Status');msg.textContent='Searching…';
- try{clock2Places=(await geoSearch(gv('clock2Query').trim(),false,gv('lang')||'uk'))
-   .filter(function(p){return typeof p.timezone==='string'});}
- catch(e){fieldNote('clock2Status',e.message);return}
- if(!clock2Places.length){fieldNote('clock2Status','No matching place found.');return}
+// Search places by the name typed into the field `ids.query` (in the
+// page's language and the browser's own, see geoSearchAll()) and offer
+// them in the list `ids.list`; messages go to `ids.status`. `describe`
+// gives the text of one found place, `keep` (optional) says which places
+// can be used. Returns the offered places ([] when none or on an error),
+// or null when a newer search of the same field or placeSearchCancel()
+// took over meanwhile: a late answer then changes nothing on the page.
+var placeSearchRuns={};   // number of the newest search, by search field
+async function placeSearchInto(ids,describe,keep){var msg=$(ids.status),list=$(ids.list),found;
+ var run=placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
+ function stale(){return run!==placeSearchRuns[ids.query]}
+ list.replaceChildren();list.hidden=true;fieldClear(ids.status);msg.textContent='Searching…';
+ try{found=(await geoSearchAll(gv(ids.query).trim(),searchLangs(gv('lang')||'uk'))).filter(keep||function(){return true});}
+ catch(e){if(stale())return null;fieldNote(ids.status,e.message);return []}
+ if(stale())return null;
+ if(!found.length){fieldNote(ids.status,'No matching place found.');return []}
  list.add(new Option('Select a place',''));
- clock2Places.forEach(function(p,i){list.add(new Option(placeLabel(p)+' ('+p.timezone+')',String(i)))});
- list.hidden=false;msg.textContent='';}
+ found.forEach(function(p,i){list.add(new Option(describe(p),String(i)))});
+ list.hidden=false;msg.textContent='';
+ return found;}
+// Forget a search that may still be on its way and empty its list.
+function placeSearchCancel(ids){
+ placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
+ $(ids.list).replaceChildren();$(ids.list).hidden=true;fieldClear(ids.status);}
+async function clock2Find(){
+ var found=await placeSearchInto({query:'clock2Query',status:'clock2Status',list:'clock2Matches'},
+  function(p){return placeLabel(p)+' ('+p.timezone+')'},function(p){return typeof p.timezone==='string'});
+ if(found)clock2Places=found;}
 function clock2Pick(){var p=clock2Places[Number(gv('clock2Matches'))];
  if(!p||gv('clock2Matches')==='')return;
  var rule=zonePosix(p.timezone)||tzPosixFor(p.timezone);
@@ -979,7 +1053,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,1,3,5,6,7,4,8,9];
+var defaultOrder=[0,1,10,3,5,6,7,4,8,9];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1003,7 +1077,7 @@ function moveScreen(row,step){
  if(next)next.focus();
 }
 // Screen names of /api/screen by their number in the order list.
-var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel'};
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2'};
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
 function showOnPanel(query){
  j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
@@ -1103,8 +1177,9 @@ function loadConfig(){
   const place=ck.weatherLocation;
   sv('weatherCity',place?255:(ck.weatherCity==null?0:ck.weatherCity));
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetChanged();
+  weather2Fill(ck.weather2Location);
  } weatherCityLabels();
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1171,7 +1246,7 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {if(gv('weatherCity')==='255')o.clock.weatherLocation=miniLocation();
-  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  else o.clock.weatherCity=Number(gv('weatherCity')); o.clock.weather2Location=weather2Location(); o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=clock2Settings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1421,7 +1496,7 @@ try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256|512))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512|1024))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;
@@ -1591,6 +1666,7 @@ function showStatus(s){
     kv('Threat type',s.miniAlertType||'-')+
     (s.miniNearestKm==null?'':kv('Nearest target',nearestText(s)))+
     kv('Weather city',s.miniWeatherCity||'-')+
+    (s.miniWeather2City?kv('Second weather place',s.miniWeather2City+(s.miniWeather2Error?' ('+s.miniWeather2Error+')':'')):'')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
     (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
@@ -2164,7 +2240,7 @@ var I18N=[
  ['Current screen','Поточний екран','Текущий экран'],['Alert observed seconds','Секунд від виявлення тривоги','Секунд с обнаружения тревоги'],
  ['Alert display','Показ тривоги','Показ тревоги'],['Rotation + color/icon','Ротація + колір/значок','Ротация + цвет/значок'],
  ['Priority screen','Пріоритетний екран','Приоритетный экран'],['Threat type','Тип загрози','Тип угрозы'],
- ['Weather city','Місто погоди','Город погоды'],['Forecast','Прогноз','Прогноз'],['Current only','Лише поточна','Только текущая'],
+ ['Weather city','Місто погоди','Город погоды'],['Second weather place','Друге місце погоди','Второе место погоды'],['Forecast','Прогноз','Прогноз'],['Current only','Лише поточна','Только текущая'],
  ['Alerts today','Тривог сьогодні','Тревог сегодня'],
  ['Stack now','Стек зараз','Стек сейчас'],['Power report','Графік світла','График света'],
  ['reported schedule (not live power state)','отримано графік (не стан світла наживо)','получен график (не текущее состояние света)'],
@@ -2192,6 +2268,7 @@ var I18N=[
 // Texts with a changing part: [pattern, Ukrainian, Russian]. Each $1 is the
 // changing part, which is translated too when the tables know it.
 var I18N_RX=[
+ [/^Second place: (.+)$/,'Друге місце: $1','Второе место: $1'],
  [/^(.+)\. Save settings to apply\.$/,'$1. Збережіть налаштування, щоб застосувати.','$1. Сохраните настройки, чтобы применить.'],
  [/^Time zone (.+)$/,'Часовий пояс $1','Часовой пояс $1'],
  [/^time zone set: (.+)$/,'часовий пояс: $1','часовой пояс: $1'],
