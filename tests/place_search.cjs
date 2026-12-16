@@ -16,7 +16,10 @@
 //      places found in the other one; only when both fail is it an error;
 //   6. an English browser in Poland finds Warsaw once Polish is picked as
 //      the "Second search language", still with two requests, and the
-//      choice is still there after the page is opened again.
+//      choice is still there after the page is opened again; picking the
+//      page language makes one request; a wrong stored value counts as
+//      "Browser language"; a browser that blocks storage still uses the
+//      choice while the page is open.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -48,9 +51,11 @@ function geocoding(url) {
 // Opens the page in a browser set to `locale` and returns it with the list
 // of saved settings and of the languages the page searched in. `broken`
 // maps a search language to "fail" (no answer) or "stall" (never answers).
-async function openPage(browser, locale, broken = {}) {
+// `init` (optional) is a script run in the page before its own scripts.
+async function openPage(browser, locale, broken = {}, init = null) {
   const context = await browser.newContext({locale});
   const page = await context.newPage();
+  if (init) await page.addInitScript(init);
   const errors = [], writes = [], langs = [];
   page.on('pageerror', e => errors.push(e.message));
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
@@ -169,6 +174,30 @@ async function main() {
     t.langs.length = 0;
     await search(t.page, 'Warszawa');
     assert.deepEqual(t.langs, ['uk', 'en']);
+    // The page language picked as the second one: a single request.
+    await t.page.selectOption('#searchLang', 'uk');
+    t.langs.length = 0;
+    await search(t.page, 'Warszawa');
+    assert.deepEqual(t.langs, ['uk']);
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // A wrong stored value is treated as "Browser language".
+    t = await openPage(browser, 'en-US', {},
+      () => localStorage.setItem('uspSearchLang', 'pl&x=1'));
+    assert.equal(await t.page.inputValue('#searchLang'), '');
+    await search(t.page, 'Warszawa');
+    assert.deepEqual(t.langs, ['uk', 'en']);
+    await t.context.close();
+
+    // Storage blocked by the browser: the choice still works on this page.
+    t = await openPage(browser, 'en-US', {}, () => {
+      Object.defineProperty(window, 'localStorage', {get() {throw Error('blocked');}});
+    });
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.selectOption('#searchLang', 'pl');
+    assert((await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
+    assert.deepEqual(t.langs, ['uk', 'pl']);
     assert.deepEqual(t.errors, []);
     await t.context.close();
   } finally {

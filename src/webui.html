@@ -577,9 +577,18 @@ function screenName(name){
   .replace(/[łŁđĐøØßæÆœŒ]/g,function(c){return PLAIN_LETTERS[c]});
 }
 // "Second search language": "" means the browser's own language. The
-// choice is kept in this browser only (localStorage), like the page theme.
-function searchLangChoice(){try{return localStorage.getItem('uspSearchLang')||''}catch(e){return ''}}
-function setSearchLang(choice){try{localStorage.setItem('uspSearchLang',choice)}catch(e){}}
+// choice is kept in memory for this page and, when the browser allows it,
+// in this browser (localStorage), like the page theme. A stored value that
+// is not two Latin letters counts as "".
+let searchLangPicked=(function(){
+ let v='';try{v=localStorage.getItem('uspSearchLang')||''}catch(e){}
+ return /^[a-z]{2}$/.test(v)?v:'';
+})();
+function searchLangChoice(){return searchLangPicked}
+function setSearchLang(choice){
+ searchLangPicked=/^[a-z]{2}$/.test(choice)?choice:'';
+ try{localStorage.setItem('uspSearchLang',searchLangPicked)}catch(e){}
+}
 // Languages for a place search: the page's language and, when it is
 // another one, the "Second search language" (by default the browser's own,
 // "pl" in a Polish browser). Still at most two requests per search.
