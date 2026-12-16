@@ -77,6 +77,10 @@ source with daily average prices (AZS24 open data, CC BY 4.0) would be
 a separate file beside `fuel.json`, never mixed into it, because an
 average over stations is not the price of a chain.
 
+## Hardware Lab — planned parallel development
+
+[Hardware Lab specification](docs/HARDWARE_LAB_PROPOSAL.md), LAB-01–06: separate browser-based USB/UART diagnostics, read-only chip and flash identification, double local backup and SHA-256 verification, offline partition inspection, independent diagnostic firmware with UART JSONL reports and board-specific display/touch tests, gated flashing and stock recovery. Start read-only work before the incoming GM32-N16 arrives; no public experimental image or write workflow until recovery and hardware qualification. Reuse the existing browser flasher infrastructure without changing stable release manifests or increasing production firmware size. Support other ESP8266/ESP32-C2/ESP32 boards incrementally, with unknown boards identification-only until verified.
+
 ## Rules that stay
 
 - The panel reads its data itself; no extra server is needed.
