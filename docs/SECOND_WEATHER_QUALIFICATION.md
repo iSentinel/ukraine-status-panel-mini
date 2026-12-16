@@ -100,28 +100,36 @@ difference of `lowHeap` and `lowBlk` between the two runs.
 
    ```
    #!/bin/bash
-   # Blocks the forecast server for one panel for 20 minutes, then removes
-   # exactly the rules it added, also when it is stopped with Ctrl+C.
+   # Blocks the forecast server for one panel for 20 minutes. All rules
+   # live in a chain of their own with a name no other run has, so nothing
+   # that was in the firewall before is touched, and the cleanup removes
+   # only what this run really added, also after Ctrl+C or an error.
    set -eu
-   ADDRESSES=$(dig +short A api.open-meteo.com | grep -E '^[0-9.]+$')
-   echo "$ADDRESSES" > blocked-addresses.txt   # kept for the record and the cleanup
+   CHAIN="USPW2_$$"                       # $$: number of this run
+   LINKED=no
    cleanup() {
-     for a in $(cat blocked-addresses.txt); do
-       sudo iptables -D FORWARD -s "$PANEL" -d "$a" -j DROP || true
-     done
+     [ "$LINKED" = yes ] && sudo iptables -D FORWARD -s "$PANEL" -j "$CHAIN"
+     sudo iptables -F "$CHAIN" 2>/dev/null && sudo iptables -X "$CHAIN"
    }
    trap cleanup EXIT
-   for a in $ADDRESSES; do sudo iptables -I FORWARD -s "$PANEL" -d "$a" -j DROP; done
+   sudo iptables -N "$CHAIN"
+   for a in $(dig +short A api.open-meteo.com | grep -E '^[0-9.]+$'); do
+     sudo iptables -A "$CHAIN" -d "$a" -j DROP
+   done
+   sudo iptables -I FORWARD -s "$PANEL" -j "$CHAIN"
+   LINKED=yes
    python3 tools/panel_stress.py --host "$PANEL" --output second-blocked.jsonl \
        --minutes 20 --pause 2 --burst 3
-   sudo iptables -L FORWARD -v -n | grep "$PANEL"   # packet counts of the rules
+   # The rules of this run with their packet counts: keep this output.
+   sudo iptables -L "$CHAIN" -v -n -x | tee "blocked-$CHAIN.txt"
    ```
 
-   The last line must show packet counts above 0 for the rules: only then
-   was traffic really blocked. If they are 0 (the panel used another
-   address of the server), the run does not count: restart the panel and
-   run the script again. After the script, `sudo iptables -S FORWARD` must
-   show no rule with the panel's address.
+   The saved list (`blocked-USPW2_….txt`) names the blocked addresses and
+   how many packets each rule dropped. At least one count must be above
+   0: only then was traffic really blocked. If all are 0 (the panel used
+   another address of the server), the run does not count: restart the
+   panel and run the script again. After the script,
+   `sudo iptables -S | grep USPW2_` must print nothing.
 4. Put the network back (`sudo tc qdisc del dev wlan0 root`).
 
 Pass: no restart and no safe mode in any run; `alert_checks_on_time` is
@@ -158,12 +166,25 @@ just before is already counted), and larger in step 3;
    numbers of your own screen set, with and without 1024:
 
    ```
+   #!/bin/bash
+   # Stops at the first write the panel does not accept: an HTTP error or
+   # an answer other than {"ok":true,...}. A refused write would otherwise
+   # look like a passed test.
+   set -euo pipefail
+   put() {
+     curl -sS --fail -X POST "http://$PANEL/api/config" \
+          -H 'Content-Type: application/json' -d "{\"clock\":{\"miniScreens\":$1}}" |
+       python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin).get('ok') is True else 1)"
+   }
    for i in $(seq 50); do
-     curl -s -X POST http://PANEL/api/config -H 'Content-Type: application/json' -d '{"clock":{"miniScreens":3}}' > /dev/null; sleep 5
-     curl -s -X POST http://PANEL/api/config -H 'Content-Type: application/json' -d '{"clock":{"miniScreens":1027}}' > /dev/null; sleep 5
+     put 3;    sleep 5
+     put 1027; sleep 5
+     echo "switch $i done"
    done
    ```
 
+   Save it as `switch.sh` and run it with `PANEL=192.0.2.10 bash switch.sh`.
+   The run counts only when it prints "switch 50 done".
 3. Wait 2 minutes, read `heap`, `maxblk`, `lowBlk` again.
 
 Pass: no restart; `maxblk` at the end is not smaller than at the start by
