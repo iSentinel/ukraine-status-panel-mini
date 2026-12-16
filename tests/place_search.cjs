@@ -13,7 +13,10 @@
 //   4. "Custom location" saved without a picked place explains how to find
 //      the place, instead of only asking for latitude and longitude;
 //   5. a search in one language that fails or stalls does not hide the
-//      places found in the other one; only when both fail is it an error.
+//      places found in the other one; only when both fail is it an error;
+//   6. an English browser in Poland finds Warsaw once Polish is picked as
+//      the "Second search language", still with two requests, and the
+//      choice is still there after the page is opened again.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -144,6 +147,28 @@ async function main() {
     assert.deepEqual(t.langs, ['uk']);
     await t.page.selectOption('#miniMatches', '0');
     assert.equal(await t.page.inputValue('#miniPlaceLabel'), 'Київ');
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 6. English browser, Ukrainian page: Warsaw is not found until Polish
+    // is picked as the second search language.
+    t = await openPage(browser, 'en-US');
+    assert(!(await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
+    assert.deepEqual(t.langs, ['uk', 'en']);
+    await t.page.selectOption('#searchLang', 'pl');
+    t.langs.length = 0;
+    assert((await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
+    assert.deepEqual(t.langs, ['uk', 'pl']);
+    // The choice stays in this browser: a reopened page keeps it.
+    await t.page.reload();
+    await t.page.waitForFunction(() => window.configReady);
+    assert.equal(await t.page.inputValue('#searchLang'), 'pl');
+    await t.page.locator('nav button[data-t=placeSettings]').click();
+    // "Browser language" brings back the old behaviour.
+    await t.page.selectOption('#searchLang', '');
+    t.langs.length = 0;
+    await search(t.page, 'Warszawa');
+    assert.deepEqual(t.langs, ['uk', 'en']);
     assert.deepEqual(t.errors, []);
     await t.context.close();
   } finally {
