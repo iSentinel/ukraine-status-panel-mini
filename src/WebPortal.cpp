@@ -515,6 +515,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertLateNowMs\":"), c.alertLateNowMs());
   // Alert checks started since boot: grows while alerts are checked.
   member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
+  // Valid alert answers since boot, and seconds since the last one.
+  smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
 }
 
 // Weather place, freshness and the last weather request.
