@@ -64,6 +64,12 @@
   clock) looks in the page language and in Polish. "Browser language"
   keeps the old behaviour. A search still makes at most two requests. The
   choice is kept in this browser only; the panel stores nothing for it.
+- **ESP8266: more stack room when settings are saved.** Saving settings
+  from the web page kept a full spare copy of the settings on the 4 KB
+  stack until the file was written (with the world clocks the lowest free
+  stack fell to 256 bytes). The spare copy is now kept in the heap only
+  for the time of the save. With no memory for it the save is refused
+  ("could not save settings") and nothing is changed.
 
 # Ukraine Status Panel Mini 0.6.0
 
