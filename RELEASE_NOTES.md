@@ -19,6 +19,15 @@
   minutes without a fresh answer the screen says that the weather is old.
   It is off until a place is chosen; old settings and saved screen orders
   are kept, and the new screen goes right after the weather screen.
+- **Place search finds local names abroad.** Open-Meteo finds a name only
+  in the language of the search, so "Warszawa" typed on a Ukrainian page
+  found a park in Ohio instead of Warsaw. The page now also searches in the
+  browser's own language (Polish in a Polish browser). A picked name keeps
+  only letters the screen can draw: "Łódź" is saved as "Lodz" (before, the
+  marked letters were shown as gaps). Names saved earlier stay as they are:
+  pick the place again to fix one. Saving "Custom location" without a
+  picked place now says how to find it, instead of asking for latitude and
+  longitude.
 
 # Ukraine Status Panel Mini 0.6.0
 

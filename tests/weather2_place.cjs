@@ -6,7 +6,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
-const KYIV = {id:703448,name:'Kyiv',latitude:50.45466,longitude:30.5238,country:'Ukraine',timezone:'Europe/Kyiv'};
+// A name with marked letters: the screen fonts cannot draw them, so the
+// page must save it in plain letters ("Łódź" as "Lodz").
+const LODZ = {id:3093133,name:'Łódź',latitude:51.77058,longitude:19.47395,country:'Poland',timezone:'Europe/Warsaw'};
 
 // Open the page with the settings `clock`; `writes` collects what it saves.
 async function openPage(browser,clock,writes) {
@@ -15,7 +17,7 @@ async function openPage(browser,clock,writes) {
  page.on('pageerror',e=>{throw e});
  await page.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
-  if(url.hostname==='geocoding-api.open-meteo.com')return route.fulfill({json:{results:[KYIV]}});
+  if(url.hostname==='geocoding-api.open-meteo.com')return route.fulfill({json:{results:[LODZ]}});
   if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(url.pathname==='/api/config'){
    if(req.method()==='GET')return route.fulfill({json:state});
@@ -51,12 +53,12 @@ async function save(page) {
  assert.equal(writes[0].clock.miniScreens&1024,0);
  assert.deepEqual(writes[0].clock.miniScreenOrder,[0,1,10,3,5,6,7,4,8,9]);
  // 2. Find a place: it fills the fields and switches its screen on.
- await page.locator('#weather2Query').fill('Kyiv');
+ await page.locator('#weather2Query').fill('Lodz');
  await page.locator('#weather2Query').press('Enter');
  await page.locator('#weather2Matches').selectOption('0');
- assert.equal(await page.locator('#weather2Label').inputValue(),'Kyiv');
+ assert.equal(await page.locator('#weather2Label').inputValue(),'Lodz');
  await save(page);
- assert.deepEqual(writes[1].clock.weather2Location,{id:703448,label:'Kyiv',lat:50.45466,lon:30.5238});
+ assert.deepEqual(writes[1].clock.weather2Location,{id:3093133,label:'Lodz',lat:51.77058,lon:19.47395});
  assert.equal(writes[1].clock.miniScreens&1024,1024);
  assert.equal(writes[1].clock.weatherCity,0);   // the main place is not touched
  // 3. Coordinates typed by hand lose the GeoNames ID; wrong ones are refused.
