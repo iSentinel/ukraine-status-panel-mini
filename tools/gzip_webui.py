@@ -17,7 +17,9 @@ page pulls it in with a line of its own:
     //@include web/sha256.js
 
 The whole line is replaced with the file (path relative to src/) before
-compression, so each page still ships as one self-contained file.
+compression, so each page still ships as one self-contained file. Lines
+of a <script> block that hold only a comment ("// ...") are left out of
+the stored page.
 
 Python 3 stdlib only. Output is deterministic (gzip header mtime=0), so
 re-running without changes leaves the headers untouched on the same machine.
@@ -55,6 +57,25 @@ FILES = [
 # A line that pulls in a shared file, for example "//@include web/sha256.js".
 INCLUDE = re.compile(rb"^[ \t]*//@include ([\w./-]+)[ \t]*$", re.MULTILINE)
 
+# A plain script block: "<script>" without attributes, up to "</script>".
+SCRIPT = re.compile(rb"(<script>)(.*?)(</script>)", re.DOTALL)
+
+# A line of a script block that holds only a comment, such as
+# "  // Fill the list". These lines explain the code to people and do
+# nothing in the browser, so they are left out of the page the panel stores
+# and sends: that saves about 8 KB of flash. A comment after code on the
+# same line stays, and nothing outside script blocks is touched.
+COMMENT_LINE = re.compile(rb"^[ \t]*//[^\n]*\n", re.MULTILINE)
+
+# Script text that could make a line starting with "//" part of a string
+# instead of a comment (a "*/" on such a line is checked as well, see
+# script_without_comments()): a template string (`...`, which may span lines) or
+# a line that ends with "\" (a string continued on the next line). The
+# pages do not use either; if one appears, the build stops with a message
+# instead of silently changing the text.
+TEMPLATE = re.compile(rb"`")
+CONTINUED = re.compile(rb"\\[ \t]*$")
+
 HEADER = """\
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/{src} (the source of truth).
@@ -77,13 +98,46 @@ def read_lf(path: pathlib.Path) -> bytes:
 
 
 def source(src: str) -> bytes:
-    """The page as it is served: its file with every include line filled in."""
+    """The page as it is served.
+
+    Its file with every include line filled in and every comment-only
+    script line left out (see COMMENT_LINE).
+    """
 
     def include(match):
         # The file's last line end is dropped: the include line keeps its own.
         return read_lf(ROOT / "src" / match.group(1).decode()).rstrip(b"\n")
 
-    return INCLUDE.sub(include, read_lf(ROOT / "src" / src))
+    page = INCLUDE.sub(include, read_lf(ROOT / "src" / src))
+    return SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
+
+
+def script_without_comments(src: str, script: bytes) -> bytes:
+    """One script block without its comment-only lines.
+
+    Raises ValueError when the block has text that could turn a line
+    starting with "//" into part of a string (see TEMPLATE, CONTINUED).
+    The check runs after the include lines are filled in, so shared
+    files are checked too.
+    """
+    for number, line in enumerate(script.split(b"\n"), 1):
+        if COMMENT_LINE.match(line + b"\n"):
+            # Inside a /* ... */ block such a line may hold the block's
+            # end ("// x */ code();"): removing it would turn the code
+            # after it into a comment. Such a line stops the build.
+            if b"*/" in line:
+                raise ValueError(
+                    f"{src}: script line {number} looks like a comment but "
+                    f"holds the end of a /* ... */ block"
+                )
+            continue  # a comment line is removed anyway
+        if TEMPLATE.search(line) or CONTINUED.search(line):
+            raise ValueError(
+                f"{src}: script line {number} has a template string or a "
+                f"line continuation, which the comment removal does not "
+                f"support: {line.strip()[:60].decode(errors='replace')}"
+            )
+    return COMMENT_LINE.sub(b"", script)
 
 
 def etag(raw: bytes) -> str:
