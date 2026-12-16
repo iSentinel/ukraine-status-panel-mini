@@ -91,7 +91,7 @@ async function save(page) {
  // the shared screen is not used, and city 2 keeps its row.
  await page.locator('.layoutPic[data-layout="2"]').click();
  assert.equal(await page.locator('#miniWeatherLayout').inputValue(),'2');
- assert.match(await page.locator('#weatherLayoutWhy').innerText(),/both cities/);
+ assert.match(await page.locator('#weatherLayoutWhy').innerText(),/both weather screens/);
  assert(!await page.locator('#screenOrder [data-page="10"]').evaluate(el=>el.hidden));
  await page.locator('#scrWeather2').check();
  assert.equal(await page.locator('#weatherLayoutWhy').innerText(),'');

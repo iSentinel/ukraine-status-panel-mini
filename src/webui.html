@@ -190,7 +190,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
   <div class="card"><h2>Background / Фон / Фон</h2>
     <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
      <input id="miniBackground" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
-    <small class="hint">The background of every screen. Texts, icons and cards keep their colours. A bright colour is darkened so the text stays readable. Only an alert that colours the whole screen (not "as a frame") and the alert screen use the alert colour instead. / Фон усіх екранів. Тексти, значки й картки свої кольори не змінюють. Яскравий колір затемнюється, щоб текст лишався читабельним. Лише тривога, що фарбує весь екран (не «рамкою»), і екран тривоги мають колір тривоги. / Фон всех экранов. Тексты, значки и карточки свои цвета не меняют. Яркий цвет затемняется, чтобы текст оставался читаемым. Только тревога, которая красит весь экран (не «рамкой»), и экран тревоги имеют цвет тревоги.</small>
+    <small class="hint">Background of all screens. A bright colour is darkened. A full-screen alert uses its own colour. / Фон усіх екранів. Яскравий колір затемнюється. Тривога на весь екран має свій колір. / Фон всех экранов. Яркий цвет затемняется. Тревога на весь экран имеет свой цвет.</small>
   </div>
  </section>
 
@@ -222,7 +222,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    </div>
   </div>
   <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
-    <small class="hint">Up to four cities on a screen of their own. Switch on "World clock" in Screen rotation. A small +1 or -1 after a time: that city already has another date. / До чотирьох міст на окремому екрані. Увімкніть «Світовий час» у ротації екранів. Мале +1 чи -1 після часу: у цьому місті вже інша дата. / До четырёх городов на отдельном экране. Включите «Мировое время» в ротации экранов. Маленькое +1 или -1 после времени: в этом городе уже другая дата.</small>
+    <small class="hint">Up to four cities on their own screen ("World clock" in rotation). +1 / -1: another date there. / До чотирьох міст на окремому екрані («Світовий час» у ротації). +1 / -1: там інша дата. / До четырёх городов на отдельном экране («Мировое время» в ротации). +1 / -1: там другая дата.</small>
     <div id="worldClocks"></div>
     <template id="zoneClockRow">
      <h3 class="zoneTitle"></h3>
@@ -240,7 +240,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <label for="clockPreset">Ready set / Готовий набір / Готовый набор</label>
     <select id="clockPreset" onchange="clockPresetPicked()"><option value="">Choose... / Обрати... / Выбрать...</option><option value="standard">Standard / Стандарт / Стандарт</option><option value="black">Pure black / Чорний / Чёрный</option><option value="amber">Amber / Бурштин / Янтарь</option><option value="ice">Ice blue / Крига / Лёд</option><option value="terminal">Terminal / Термінал / Терминал</option><option value="red">Night red / Нічний червоний / Ночной красный</option></select>
     <div id="clockColors"></div>
-    <small class="hint">A ready set fills the colours and the background in Screens; you can change any of them, then save. Only the clock screen uses them. Alerts, warnings and the alert line keep their colours. A colour too dark to read on the background is not used: the part keeps its usual colour. / Набір заповнює кольори й фон; будь-який можна змінити, потім зберегти. Діють лише на екрані годинника. Тривоги, попередження й рядок тривоги свої кольори не змінюють. Колір, який погано видно на фоні, не застосовується: частина лишається звичайного кольору. / Набор заполняет цвета и фон; любой можно поменять, затем сохранить. Действуют только на экране часов. Тревоги, предупреждения и строка тревоги свои цвета не меняют. Цвет, который плохо видно на фоне, не применяется: часть остаётся обычного цвета.</small>
+    <small class="hint">A set fills the colours; change any, then save. Clock screen only; alerts keep their colours, a colour unreadable on the background is skipped. / Набір заповнює кольори; змініть будь-який і збережіть. Лише екран годинника; тривоги свої кольори не змінюють, нечитабельний колір не застосовується. / Набор заполняет цвета; измените любой и сохраните. Только экран часов; тревоги свои цвета не меняют, нечитаемый цвет не применяется.</small>
   </div>
  </section>
 
@@ -250,8 +250,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
   <div class="card"><h2>Place search / Пошук місць / Поиск мест</h2>
    <label for="searchLang">Second search language</label>
    <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
-   <small class="hint">Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.</small>
-   <small class="hint">Search uses Open-Meteo in your browser. Without internet, type the name and coordinates. / Пошук іде через Open-Meteo у браузері. Без інтернету введіть назву й координати. / Поиск идёт через Open-Meteo в браузере. Без интернета введите название и координаты.</small>
+   <small class="hint">Also searched in, e.g. Polski in Poland. / Пошук також цією мовою, напр. Polski у Польщі. / Поиск также на этом языке, напр. Polski в Польше.</small>
   </div>
   <!-- CITY 1: also the place of the sun times and the time zone -->
   <div class="card"><h2>City 1 (main) / Місто 1 (основне) / Город 1 (основной)</h2>
@@ -272,13 +271,13 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <div class="row"><div><label for="miniLat">Latitude</label><input id="miniLat" type="number" step="any" min="-90" max="90" oninput="miniPlaceId=0;cityForget();miniPresetShow()"></div>
       <div><label for="miniLon">Longitude</label><input id="miniLon" type="number" step="any" min="-180" max="180" oninput="miniPlaceId=0;cityForget();miniPresetShow()"></div></div>
     </div>
-    <small class="hint">Sunrise, sunset and the brightness by the sun always use city 1, even with its weather screen off. Save settings to apply. / Схід, захід і яскравість за сонцем завжди беруться для міста 1, навіть якщо його екран погоди вимкнено. Збережіть налаштування, щоб застосувати. / Восход, закат и яркость по солнцу всегда берутся для города 1, даже если его экран погоды выключен. Сохраните настройки, чтобы применить.</small>
+    <small class="hint">Sunrise, sunset and sun brightness always use city 1. / Схід, захід і яскравість за сонцем завжди беруться для міста 1. / Восход, закат и яркость по солнцу всегда берутся для города 1.</small>
    </div>
   </div>
   <!-- CITY 2: only its weather; set up the same way as city 1 -->
   <div class="card" id="weather2Card"><h2>City 2 / Місто 2 / Город 2</h2>
    <div class="chk"><input id="scrWeather2" type="checkbox" onchange="refreshOrder()"><label for="scrWeather2">Show its weather screen / Показувати його екран погоди / Показывать его экран погоды</label></div>
-   <small class="hint">For example Kyiv while you live in Warsaw. Only its weather is shown: the time, the sun and the alerts follow city 1. / Наприклад, Київ, якщо ви живете у Варшаві. Показується лише його погода: час, сонце і тривоги беруться для міста 1. / Например, Киев, если вы живёте в Варшаве. Показывается только его погода: время, солнце и тревоги берутся для города 1.</small>
+   <small class="hint">Only its weather; time, sun and alerts follow city 1. / Лише погода; час, сонце й тривоги беруться для міста 1. / Только погода; время, солнце и тревоги берутся для города 1.</small>
    <label for="weather2Query">Find a place by name, postal code or GeoNames ID</label>
    <input id="weather2Query" type="text" maxlength="120" onkeydown="if(event.key==='Enter')weather2Find(false)">
    <button type="button" class="btn sec" onclick="weather2Find(false)">Search places</button>
@@ -289,7 +288,6 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="row"><div><label for="weather2Lat">Latitude</label><input id="weather2Lat" type="number" step="any" min="-90" max="90" oninput="weather2Id=0;refreshOrder()"></div>
     <div><label for="weather2Lon">Longitude</label><input id="weather2Lon" type="number" step="any" min="-180" max="180" oninput="weather2Id=0;refreshOrder()"></div></div>
    <button type="button" class="btn sec" onclick="weather2Remove()">Remove city 2 / Прибрати місто 2 / Убрать город 2</button>
-   <small class="hint">Empty fields mean no city 2. / Порожні поля означають, що міста 2 немає. / Пустые поля означают, что города 2 нет.</small>
   </div>
   <!-- TWO CITIES ON THE PANEL: separate screens or one shared screen -->
   <div class="card" id="weatherLayoutCard"><h2>Two cities on the panel / Два міста на панелі / Два города на панели</h2>
@@ -302,11 +300,11 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <small id="weatherLayoutWhy" role="status"></small>
    <div id="weatherLayoutPics">
     <button type="button" class="layoutPic" data-layout="0" onclick="pickWeatherLayout(0)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="12" y="2" width="46" height="46" rx="3" class="sc"/><rect x="2" y="12" width="46" height="46" rx="3" class="sc"/><circle cx="14" cy="26" r="6" class="ic"/><rect x="24" y="22" width="18" height="7" class="tx"/><rect x="7" y="38" width="36" height="3" class="ln"/><rect x="7" y="44" width="36" height="3" class="ln"/><rect x="7" y="50" width="36" height="3" class="ln"/></svg>
-     <span>Each city on its own screen. / Кожне місто на своєму екрані. / Каждый город на своём экране.</span></button>
+     <span>Own screen each. / Окремі екрани. / Отдельные экраны.</span></button>
     <button type="button" class="layoutPic" data-layout="1" onclick="pickWeatherLayout(1)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="12" cy="13" r="5" class="ic"/><rect x="21" y="10" width="16" height="6" class="tx"/><rect x="6" y="21" width="48" height="3" class="ln"/><rect x="5" y="29" width="50" height="1" class="ln"/><circle cx="12" cy="40" r="5" class="ic"/><rect x="21" y="37" width="16" height="6" class="tx"/><rect x="6" y="48" width="48" height="3" class="ln"/></svg>
-     <span>One screen, both cities alike. No forecast, air or sunrise. / Один екран, обидва міста однаково. Без прогнозу, повітря і сходу. / Один экран, оба города одинаково. Без прогноза, воздуха и восхода.</span></button>
+     <span>Both alike, no forecast or air. / Обидва однаково, без прогнозу й повітря. / Оба одинаково, без прогноза и воздуха.</span></button>
     <button type="button" class="layoutPic" data-layout="2" onclick="pickWeatherLayout(2)"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="2" y="2" width="56" height="56" rx="3" class="sc"/><circle cx="13" cy="15" r="7" class="ic"/><rect x="24" y="11" width="20" height="8" class="tx"/><rect x="6" y="26" width="48" height="3" class="ln"/><rect x="6" y="32" width="48" height="3" class="ln"/><rect x="6" y="38" width="48" height="3" class="ln"/><rect x="5" y="45" width="50" height="1" class="ln"/><circle cx="11" cy="52" r="3" class="ic"/><rect x="18" y="50" width="12" height="4" class="tx"/></svg>
-     <span>One screen: city 1 in full, city 2 only picture and temperature. / Один екран: місто 1 повністю, місто 2 лише малюнок і температура. / Один экран: город 1 полностью, город 2 только рисунок и температура.</span></button>
+     <span>City 1 in full, city 2 short. / Місто 1 повністю, місто 2 коротко. / Город 1 полностью, город 2 кратко.</span></button>
    </div>
    <button type="button" class="btn sec" onclick="openTab('screenSettings')">Screen rotation / Ротація / Ротация</button>
   </div>
@@ -321,9 +319,9 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <div class="chk"><input id="wlWind" type="checkbox" data-weather-bit="4" checked><label for="wlWind">Wind / Вітер / Ветер</label></div>
      <div class="chk"><input id="wlIce" type="checkbox" data-weather-bit="8" checked><label for="wlIce">Ice warning / Попередження про ожеледицю / Предупреждение о гололедице</label></div>
     </div>
-    <small class="hint">The temperature and the weather picture are always shown. These values come together with the temperature, so a line switched off is only hidden: the panel sends the same requests. / Температуру й малюнок погоди видно завжди. Ці значення надходять разом із температурою, тому вимкнений рядок лише приховано: панель надсилає ті самі запити. / Температура и рисунок погоды видны всегда. Эти значения приходят вместе с температурой, поэтому выключенная строка только скрыта: панель отправляет те же запросы.</small>
+    <small class="hint">Temperature and picture are always shown. A line switched off is only hidden. / Температуру й малюнок видно завжди. Вимкнений рядок лише приховано. / Температура и рисунок видны всегда. Выключенная строка только скрыта.</small>
     <div class="chk"><input id="miniAirOn" type="checkbox"><label for="miniAirOn">Show the air quality / Показувати якість повітря / Показывать качество воздуха</label></div>
-    <small class="hint">One more line on the weather screen, such as "AIR: GOOD". The panel asks Open-Meteo once an hour. The values come from a forecast model (one value for an area of about 11 km), not from a sensor near you, so the smoke of one local fire may not show. / Ще один рядок на екрані погоди, наприклад «ПОВІТРЯ: ДОБРЕ». Панель запитує Open-Meteo раз на годину. Значення дає модель прогнозу (одне значення на ділянку близько 11 км), а не датчик поруч із вами, тому дим однієї місцевої пожежі може бути не видно. / Ещё одна строка на экране погоды, например «ВОЗДУХ: ХОРОШИЙ». Панель спрашивает Open-Meteo раз в час. Значения даёт модель прогноза (одно значение на участок около 11 км), а не датчик рядом с вами, поэтому дым одного местного пожара может быть не виден.</small>
+    <small class="hint">A line like "AIR: GOOD", from Open-Meteo hourly. A forecast model for about 11 km, not a sensor near you. / Рядок на зразок «ПОВІТРЯ: ДОБРЕ», з Open-Meteo щогодини. Модель прогнозу на ділянку близько 11 км, не датчик поруч. / Строка вида «ВОЗДУХ: ХОРОШИЙ», из Open-Meteo раз в час. Модель прогноза на участок около 11 км, не датчик рядом.</small>
   </div>
  </section>
 
@@ -377,7 +375,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    </div>
   <div class="card" id="miniFuelCard"><h2>Fuel prices / Ціни на пальне / Цены на топливо</h2>
     <div class="chk"><input id="scrFuel" type="checkbox" onchange="refreshOrder()"><label for="scrFuel">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
-    <small class="hint">The "Fuel" screen shows the price of a litre of petrol A-95, diesel and gas at the chains you choose (up to four). Enable the screen here. / Екран «Пальне» показує ціну літра бензину А-95, дизеля та газу у вибраних мережах (не більше чотирьох). Увімкніть екран тут. / Экран «Топливо» показывает цену литра бензина А-95, дизеля и газа в выбранных сетях (не больше четырёх). Включите экран здесь.</small>
+    <small class="hint">Price of a litre of A-95, diesel and gas at up to four chains. / Ціна літра А-95, дизеля й газу, до чотирьох мереж. / Цена литра А-95, дизеля и газа, до четырёх сетей.</small>
     <div id="fuelChains" class="rateChoices">
      <label><input type="checkbox" id="fuelChain0" data-fuel-bit="1">WOG</label>
      <label><input type="checkbox" id="fuelChain1" data-fuel-bit="2">OKKO</label>
@@ -386,7 +384,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
     </div>
-    <small class="hint">These are the average prices that the chains publish on their own sites; the price at one filling station can differ. A job on GitHub collects them every four hours, and the panel reads the result about every three hours. / Це середні ціни, які мережі публікують на власних сайтах; ціна на окремій АЗС може відрізнятися. Завдання на GitHub збирає їх кожні чотири години, а панель читає результат приблизно раз на три години. / Это средние цены, которые сети публикуют на своих сайтах; цена на отдельной АЗС может отличаться. Задание на GitHub собирает их каждые четыре часа, а панель читает результат примерно раз в три часа.</small>
+    <small class="hint">Average prices from the chains' own sites, collected every 4 h; one station can differ. / Середні ціни з сайтів мереж, збираються кожні 4 год; на окремій АЗС може відрізнятися. / Средние цены с сайтов сетей, собираются каждые 4 ч; на отдельной АЗС может отличаться.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
   </div>
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
@@ -955,8 +953,8 @@ function abroadBack(){
 // An answer that comes back after such a change is thrown away.
 let cityPlace=null, cityRun=0;
 const CITY_REGION_TEXT={
- ua:'The place is in Ukraine: set the alert region and power operator / Місце в Україні: виставити регіон тривог і оператора світла / Место в Украине: выставить регион тревог и оператора света',
- abroad:'The place is outside Ukraine: switch off the alerts and the power schedule / Місце поза Україною: вимкнути тривоги й графік світла / Место вне Украины: выключить тревоги и график света'};
+ ua:'Set alert region and power operator / Виставити регіон тривог і оператора світла / Выставить регион тревог и оператора света',
+ abroad:'Abroad: switch off alerts and power schedule / За кордоном: вимкнути тривоги й графік світла / За границей: выключить тревоги и график света'};
 // Forget the picked place: hide its button, ignore answers still on the way.
 function cityForget(){
  cityRun++; cityPlace=null;
@@ -1268,8 +1266,8 @@ function weather2Filled(){
 }
 // Why a shared two-city screen cannot be used now; '' when it can.
 function weatherLayoutBlocked(){
- if(!weather2Filled())return 'Works once city 2 is found and saved. Until then city 1 has a screen of its own. / Діє, коли місто 2 знайдено й збережено. Доти місто 1 має окремий екран. / Действует, когда город 2 найден и сохранён. До тех пор у города 1 отдельный экран.';
- if(!gc('scrWeather')||!gc('scrWeather2'))return 'Works when the weather screens of both cities are switched on. / Діє, коли екрани погоди обох міст увімкнено. / Действует, когда экраны погоды обоих городов включены.';
+ if(!weather2Filled())return 'Needs city 2. / Потрібне місто 2. / Нужен город 2.';
+ if(!gc('scrWeather')||!gc('scrWeather2'))return 'Needs both weather screens on. / Потрібні обидва екрани погоди. / Нужны оба экрана погоды.';
  return '';
 }
 // Shows the chosen layout picture and the reason it is not used, keeps the
@@ -2316,9 +2314,6 @@ var I18N=[
  ['Time zone','Часовий пояс','Часовой пояс'],
  // Weather tab
  ['Second search language','Друга мова пошуку','Второй язык поиска'],['Browser language','Мова браузера','Язык браузера'],
- ['Place searches use the page language and this one, for example Polski in Poland. Kept in this browser only.',
-  'Пошук місця йде мовою сторінки і цією мовою, наприклад Polski у Польщі. Зберігається лише в цьому браузері.',
-  'Поиск места идёт на языке страницы и на этом языке, например Polski в Польше. Хранится только в этом браузере.'],
  ['Find a place by name, postal code or GeoNames ID','Знайти місце за назвою, поштовим індексом або GeoNames ID','Найти место по названию, почтовому индексу или GeoNames ID'],
  ['Search places','Шукати місце','Искать место'],['Look up ID','Знайти за ID','Найти по ID'],
  ['Select a place','Виберіть місце','Выберите место'],
