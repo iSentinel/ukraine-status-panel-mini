@@ -16,7 +16,6 @@ is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md
 | SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
-
 | SmallTV Pro GM32-N16 / V05-23 | ESP32 family (to verify) | `usp_mini_pro_n16*` (proposed, not built) | UART intake/recovery first | PLANNED; ordered, in transit; exact revision and flash capacity unverified |
 
 Planned hardware intake: [GM32-N16 qualification plan](docs/HARDWARE_PRO_N16_QUALIFICATION.md) (HW-PRO-N16-01–04). Verify the delivered module, physical flash, partition layout and pinout; capture two matching stock backups before experimental flashing. Keep the existing Pro build and release manifest unchanged until the new revision is qualified. If another board arrives, classify it independently. No new release target or image is available for N16 yet.
@@ -80,6 +79,10 @@ average over stations is not the price of a chain.
 ## Hardware Lab — planned parallel development
 
 [Hardware Lab specification](docs/HARDWARE_LAB_PROPOSAL.md), LAB-01–06: separate browser-based USB/UART diagnostics, read-only chip and flash identification, double local backup and SHA-256 verification, offline partition inspection, independent diagnostic firmware with UART JSONL reports and board-specific display/touch tests, gated flashing and stock recovery. Start read-only work before the incoming GM32-N16 arrives; no public experimental image or write workflow until recovery and hardware qualification. Reuse the existing browser flasher infrastructure without changing stable release manifests or increasing production firmware size. Support other ESP8266/ESP32-C2/ESP32 boards incrementally, with unknown boards identification-only until verified.
+
+## Modular product evolution — proposed milestones
+
+See [modular product evolution](docs/MODULAR_PRODUCT_EVOLUTION.md) for OPT-01–07 and F11–F24: measured resource reporting, source scheduling, scratch-buffer lifetime, reusable display primitives, compact Web UI/status, capability metadata and build-time feature composition. Extend the existing functional backlog with Studio widgets, event-aware rotation, history, UPS/HA/CI dashboards, notifications, simulator, fleet inventory, optional BLE/media, timers, recovery, energy statistics and energy saving. Reuse F01–F10, MQTT, SCN and LAB work rather than duplicate it. Proposed sequence: 0.6.1 stability/resource baseline; 0.6.2 core features and measured optimization; 0.6.3 candidate hardware qualification/TC14 investigation; 0.7.x optional modular features; 1.0.0 qualified profiles and stable delivery/recovery. Milestones depend on measured resource and hardware gates; no fixed release promise. Heavy features are Pro-first, native functionality remains autonomous and ESP8266 support is retained.
 
 ## Rules that stay
 
