@@ -17,7 +17,8 @@ page pulls it in with a line of its own:
     //@include web/sha256.js
 
 The whole line is replaced with the file (path relative to src/) before
-compression, so each page still ships as one self-contained file.
+compression, so each page still ships as one self-contained file. Lines
+that hold only a script comment ("// ...") are left out of the stored page.
 
 Python 3 stdlib only. Output is deterministic (gzip header mtime=0), so
 re-running without changes leaves the headers untouched on the same machine.
@@ -55,6 +56,13 @@ FILES = [
 # A line that pulls in a shared file, for example "//@include web/sha256.js".
 INCLUDE = re.compile(rb"^[ \t]*//@include ([\w./-]+)[ \t]*$", re.MULTILINE)
 
+# A line that holds only a script comment, such as "  // Fill the list".
+# These lines explain the code to people and do nothing in the browser, so
+# they are left out of the page the panel stores and sends: that saves about
+# 8 KB of flash. A comment after code on the same line stays. The pages have
+# no multi-line template strings (`...`), so such a line is always a comment.
+COMMENT_LINE = re.compile(rb"^[ \t]*//[^\n]*\n", re.MULTILINE)
+
 HEADER = """\
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/{src} (the source of truth).
@@ -77,13 +85,18 @@ def read_lf(path: pathlib.Path) -> bytes:
 
 
 def source(src: str) -> bytes:
-    """The page as it is served: its file with every include line filled in."""
+    """The page as it is served.
+
+    Its file with every include line filled in and every comment-only
+    script line left out (see COMMENT_LINE).
+    """
 
     def include(match):
         # The file's last line end is dropped: the include line keeps its own.
         return read_lf(ROOT / "src" / match.group(1).decode()).rstrip(b"\n")
 
-    return INCLUDE.sub(include, read_lf(ROOT / "src" / src))
+    page = INCLUDE.sub(include, read_lf(ROOT / "src" / src))
+    return COMMENT_LINE.sub(b"", page)
 
 
 def etag(raw: bytes) -> str:
