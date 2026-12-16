@@ -1,5 +1,6 @@
 #pragma once
 #include "MiniAlertState.h"
+#include "MiniAlertSuccess.h"
 #include "MiniData.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
@@ -81,6 +82,10 @@ class MiniClient {
   uint32_t alertLateNowMs() const;
   /** How many alert checks started since boot: shows that checks ran. */
   uint32_t alertChecks() const { return alertChecks_; }
+  /** The last valid alert answer: when it came and how many came since
+   *  boot (MiniAlertSuccess.h, review A02). */
+  const AlertSuccess& alertSuccess() const { return alertSuccess_; }
+  bool alertsEnabled() const { return alertsEnabled_; }
 #if defined(ARDUINO_ARCH_ESP8266)
   const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
 #endif
@@ -277,6 +282,7 @@ class MiniClient {
   uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
+  AlertSuccess alertSuccess_;      // the last valid alert answer
   uint32_t revision_ = 0;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

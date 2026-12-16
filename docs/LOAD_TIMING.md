@@ -12,6 +12,8 @@ What the panel reports in `/api/status` (from 0.6.1 on):
 | `miniAlertLateMaxMs` | the most an alert check started later than planned since the panel started, in ms |
 | `miniAlertLateNowMs` | how late the next alert check is right now, in ms (0 while it is not due yet): shows a check that is still waiting |
 | `miniAlertChecks` | how many alert checks started since the panel started: it grows while alerts are checked |
+| `miniAlertGoodChecks` | how many alert checks got a valid answer (read and understood) since the panel started |
+| `miniAlertGoodAgeSec` | seconds since the last valid alert answer. Left out while alerts are off or no valid answer came yet for the current alert place; a failed, broken or skipped check never makes it smaller |
 | `miniAlertElapsedMs`, `miniWeatherElapsedMs`, `miniPowerElapsedMs`, `miniCryptoMs`, `miniCurrencyMs` | how long the last request to that source took, in ms |
 | `...HandshakeMs` | how much of it was the connection and the TLS handshake |
 
@@ -97,7 +99,9 @@ connected; restart the panel before each run so the value starts at 0.
   was kept cannot qualify.
 * `miniAlertChecks` counts alert checks that **started**, not answers that
   worked. Whether the alert source answered is shown by `alert_ok` and
-  `alert_source_errors`.
+  `alert_source_errors`; from the next version on the panel also sends
+  `miniAlertGoodChecks` and `miniAlertGoodAgeSec` (see the table above).
+  `panel_stress.py` does not use them yet.
 * Each round asks the status several times at once (`--burst`). The log
   keeps, from all these answers, the largest valid timing numbers, the
   smallest free memory and uptime, safe mode or a source error when any
