@@ -975,7 +975,7 @@ void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen
 void compactPlaceName(const char* name,int y,uint16_t bg) {
   char fitted[sizeof(ClockSettings::weatherName)];
   fitText(kSmoothText,name,fitted,224);
-  smoothText(kSmoothText,fitted,8,y,ink(),bg);
+  uspmini::smoothText(kSmoothText,fitted,8,y,ink(),bg);
 }
 // Details fit one line each; do not create a large WeatherTexts on the stack.
 void compactWeatherDetails(const uspmini::Weather& w,uint8_t lines,int y) {
