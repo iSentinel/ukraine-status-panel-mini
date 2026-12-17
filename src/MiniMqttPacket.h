@@ -227,17 +227,4 @@ class MqttReader {
   uint8_t connAckCode_ = 0xFF;
 };
 
-/** Short English text for a CONNACK return code, for the status page. */
-inline const char* mqttConnAckText(uint8_t code) {
-  switch (code) {
-    case 0: return "";
-    case 1: return "broker refused: protocol version";
-    case 2: return "broker refused: client name";
-    case 3: return "broker unavailable";
-    case 4: return "broker refused: wrong user or password";
-    case 5: return "broker refused: not allowed";
-    default: return "broker refused";
-  }
-}
-
 }  // namespace uspmini

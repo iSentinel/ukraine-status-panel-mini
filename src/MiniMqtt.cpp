@@ -75,13 +75,14 @@ void MiniMqtt::service(const Settings& settings) {
   const MqttSettings& m = settings.mqtt;
   followSettings(settings);
   if (!m.enabled || !m.host[0]) {
-    if (conn_) close("", true);
+    close(true);
     link_ = MqttLink::Off;
-    error_ = m.enabled ? "no broker address" : "";
+    problem_ = m.enabled ? MqttProblem::NoHost : MqttProblem::None;
     return;
   }
   if (!netConnected()) {
-    if (conn_) close("Wi-Fi connection lost", false);
+    if (conn_) problem_ = MqttProblem::WifiLost;
+    close(false);
     link_ = MqttLink::Waiting;
     return;
   }
@@ -98,7 +99,8 @@ void MiniMqtt::service(const Settings& settings) {
 // opened at once.
 void MiniMqtt::followSettings(const Settings& settings) {
   if (settings.mqtt.revision == revision_) return;
-  close("", true);
+  close(true);
+  problem_ = MqttProblem::None;
   revision_ = settings.mqtt.revision;
   failures_ = 0;
   retryAt_ = millis();
@@ -107,7 +109,7 @@ void MiniMqtt::followSettings(const Settings& settings) {
 
 // Ends the connection. `polite`: first say "offline" and goodbye, if the
 // broker is online and there is time before the next alert check.
-void MiniMqtt::close(const char* why, bool polite) {
+void MiniMqtt::close(bool polite) {
   if (conn_) {
     if (polite && link_ == MqttLink::Online && miniClient.lanStepFits(kWriteWorstMs)) {
       publishLeaf("availability", "offline", true);
@@ -118,14 +120,14 @@ void MiniMqtt::close(const char* why, bool polite) {
     conn_ = nullptr;
   }
   pingOut_ = false;
-  if (why) error_ = why;
 }
 
 // Closes the connection after a problem and plans the next attempt:
 // soon at first, then less often (mqttRetryMs), or in 5 minutes when the
 // broker refused the user name or password.
-void MiniMqtt::fail(const char* why, uint32_t retryMs) {
-  close(why, false);
+void MiniMqtt::fail(MqttProblem why, uint32_t retryMs) {
+  close(false);
+  problem_ = why;
   if (failures_ < 255) ++failures_;
   if (!retryMs) retryMs = mqttRetryMs(failures_, platformRandom());
   retryAt_ = millis() + retryMs;
@@ -146,17 +148,17 @@ void MiniMqtt::makeNames(const Settings& settings) {
 void MiniMqtt::startConnect(const Settings& settings, uint32_t now) {
   if (link_ == MqttLink::Off) link_ = MqttLink::Waiting;
   if (int32_t(now - retryAt_) < 0) return;
-  if (ESP.getFreeHeap() < kConnectHeap) { fail("not enough memory", 0); return; }
+  if (ESP.getFreeHeap() < kConnectHeap) { fail(MqttProblem::NoMemory, 0); return; }
   if (!miniClient.lanStepFits(kConnectWorstMs)) return;
   conn_ = new (std::nothrow) Connection();
-  if (!conn_) { fail("not enough memory", 0); return; }
+  if (!conn_) { fail(MqttProblem::NoMemory, 0); return; }
   conn_->client.setTimeout(kIoTimeoutMs);
 #if defined(ARDUINO_ARCH_ESP32)
   const bool open = conn_->client.connect(settings.mqtt.host, settings.mqtt.port, kIoTimeoutMs);
 #else
   const bool open = conn_->client.connect(settings.mqtt.host, settings.mqtt.port);
 #endif
-  if (!open) { fail("broker not reachable", 0); return; }
+  if (!open) { fail(MqttProblem::Unreachable, 0); return; }
   conn_->client.setNoDelay(true);
   makeNames(settings);
   char will[kMqttTopicMax];
@@ -170,7 +172,7 @@ void MiniMqtt::startConnect(const Settings& settings, uint32_t now) {
   info.keepAliveSec = kKeepAliveSec;
   uint8_t packet[kConnectMax];
   const size_t size = mqttConnectPacket(info, packet, sizeof(packet));
-  if (!size || !sendPacket(packet, size)) { fail("could not send to broker", 0); return; }
+  if (!size || !sendPacket(packet, size)) { fail(MqttProblem::SendFailed, 0); return; }
   link_ = MqttLink::Connecting;
   stepAt_ = now;
 }
@@ -184,30 +186,30 @@ void MiniMqtt::readBroker(uint32_t now) {
     if (b < 0) break;
     const MqttIn got = conn_->reader.feed(uint8_t(b));
     if (got == MqttIn::Error || (got == MqttIn::ConnAck && link_ != MqttLink::Connecting)) {
-      fail("unexpected answer from broker", 0);
+      fail(MqttProblem::BadAnswer, 0);
       return;
     }
     if (got == MqttIn::PingResp) pingOut_ = false;
     if (got != MqttIn::ConnAck) continue;
     const uint8_t code = conn_->reader.connAckCode();
-    if (code) { fail(mqttConnAckText(code), code == 4 || code == 5 ? kRefusedRetryMs : 0); return; }
+    if (code) { fail(mqttRefusal(code), code == 4 || code == 5 ? kRefusedRetryMs : 0); return; }
     link_ = MqttLink::Online;
     failures_ = 0;
-    error_ = "";
+    problem_ = MqttProblem::None;
     ++connects_;
     availabilityDue_ = true;
     pendingDiscovery_ = 0;
     stateAt_ = now - kStateEveryMs;   // send the state right away
   }
-  if (!c.connected()) fail("connection lost", 0);
-  else if (link_ == MqttLink::Connecting && now - stepAt_ >= kConnAckWaitMs) fail("no answer from broker", 0);
-  else if (pingOut_ && now - stepAt_ >= kPingWaitMs) fail("broker stopped answering", 0);
+  if (!c.connected()) fail(MqttProblem::Lost, 0);
+  else if (link_ == MqttLink::Connecting && now - stepAt_ >= kConnAckWaitMs) fail(MqttProblem::NoAnswer, 0);
+  else if (pingOut_ && now - stepAt_ >= kPingWaitMs) fail(MqttProblem::Silent, 0);
 }
 
 // One message while online: "online", then the discovery messages one by
 // one, then the state once a minute and a ping when the line was quiet.
 void MiniMqtt::serviceOnline(const Settings& settings, uint32_t now) {
-  if (ESP.getFreeHeap() < kDropHeap) { fail("not enough memory", 0); return; }
+  if (ESP.getFreeHeap() < kDropHeap) { fail(MqttProblem::NoMemory, 0); return; }
   if (!miniClient.lanStepFits(kWriteWorstMs)) return;
   bool ok = true;
   if (availabilityDue_) {
@@ -225,7 +227,7 @@ void MiniMqtt::serviceOnline(const Settings& settings, uint32_t now) {
     pingOut_ = ok;
     stepAt_ = now;
   }
-  if (!ok) fail("could not send to broker", 0);
+  if (!ok) fail(MqttProblem::SendFailed, 0);
 }
 
 // Sends raw bytes; false when not all of them went out in time.
@@ -270,16 +272,15 @@ bool MiniMqtt::publishState() {
 // Discovery message number `index`: its config, or, with discovery off, an
 // empty retained message that removes a config announced earlier.
 bool MiniMqtt::publishDiscovery(const Settings& settings, uint8_t index) {
-  const MqttSensor& sensor = kMqttSensors[index];
   char topic[kMqttTopicMax];
-  if (!mqttDiscoveryTopic(id_, sensor, topic, sizeof(topic))) return false;
+  if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return false;
   if (!settings.mqtt.discovery) return publish(topic, "", 0, true);
   std::unique_ptr<char[]> json(new (std::nothrow) char[kMqttPayloadMax]);
   if (!json) return true;   // no memory now: skip this one, the rest still go out
   char url[24];
   snprintf(url, sizeof(url), "http://%s/", netIP().c_str());
   const MqttDevice device{id_, netHostname(), FW_VARIANT, FW_VERSION_FULL, url};
-  const size_t size = mqttDiscoveryJson(sensor, device, base_, json.get(), kMqttPayloadMax);
+  const size_t size = mqttDiscoveryJson(index, device, base_, json.get(), kMqttPayloadMax);
   return size && publish(topic, json.get(), size, true);
 }
 

@@ -44,8 +44,8 @@ class MiniMqtt {
   void service(const Settings& settings);
 
   MqttLink link() const { return link_; }
-  /** Last problem in plain English, "" while all is well. */
-  const char* error() const { return error_; }
+  /** Writes the last problem in plain English, "" while all is well. */
+  void errorText(char* out, size_t cap) const { mqttProblemText(problem_, out, cap); }
   uint16_t connects() const { return connects_; }   // accepted connections since start
   uint32_t sent() const { return sent_; }           // messages sent since start
   /** Seconds since the last message was sent, -1 before the first one. */
@@ -53,8 +53,8 @@ class MiniMqtt {
 
  private:
   void followSettings(const Settings& settings);
-  void close(const char* why, bool polite);
-  void fail(const char* why, uint32_t retryMs);
+  void close(bool polite);
+  void fail(MqttProblem why, uint32_t retryMs);
   void startConnect(const Settings& settings, uint32_t now);
   void readBroker(uint32_t now);
   void serviceOnline(const Settings& settings, uint32_t now);
@@ -68,7 +68,7 @@ class MiniMqtt {
   struct Connection;              // the TCP client; exists only while in use
   Connection* conn_ = nullptr;
   MqttLink link_ = MqttLink::Off;
-  const char* error_ = "";
+  MqttProblem problem_ = MqttProblem::None;
   uint16_t revision_ = 0xFFFF;    // settings revision the connection was made for
   uint8_t failures_ = 0;          // failed attempts in a row
   uint8_t pendingDiscovery_ = 0;  // next discovery message to send

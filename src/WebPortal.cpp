@@ -598,7 +598,10 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 #if USP_MINI_MQTT
   const auto& m = uspmini::miniMqtt;
   member(out, PSTR(",\"mqtt\":"), uspmini::mqttLinkName(m.link()));
-  member(out, PSTR(",\"mqttError\":"), m.error());
+  char problem[48];
+  m.errorText(problem, sizeof(problem));
+  const char* const problemText = problem;   // not the array: member() takes a const char* here
+  member(out, PSTR(",\"mqttError\":"), problemText);
   member(out, PSTR(",\"mqttConnects\":"), unsigned(m.connects()));
   member(out, PSTR(",\"mqttSent\":"), m.sent());
   member(out, PSTR(",\"mqttAgeSec\":"), m.lastSentAgeSec());

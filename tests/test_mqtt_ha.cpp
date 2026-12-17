@@ -74,7 +74,7 @@ int testNames() {
   failed += check("state topic", mqttTopic(base, "state", topic, sizeof(topic)) &&
                   !std::strcmp(topic, "usp-mini/ultra-d85812/state"));
   failed += check("topic that does not fit", !mqttTopic(base, "state", topic, 10));
-  failed += check("discovery topic", mqttDiscoveryTopic(id, kMqttSensors[2], topic, sizeof(topic)) &&
+  failed += check("discovery topic", mqttDiscoveryTopic(id, 2, topic, sizeof(topic)) &&
                   !std::strcmp(topic, "homeassistant/sensor/usp_ultra_ec64c9d85812/heap/config"));
   return failed;
 }
@@ -99,21 +99,34 @@ int testDiscovery() {
                      "0.6.10-dev10", "http://255.255.255.255/"};
   char json[kMqttPayloadMax];
   bool allFit = true;
-  for (const MqttSensor& s : kMqttSensors) {
-    const size_t n = mqttDiscoveryJson(s, d, base, json, sizeof(json));
-    allFit = allFit && n > 0 && n < kMqttPayloadMax && balanced(json);
+  for (size_t i = 0; i < kMqttSensorCount; ++i) {
+    const size_t n = mqttDiscoveryJson(i, d, base, json, sizeof(json));
+    allFit = allFit && n > 0 && n < kMqttPayloadMax && n == std::strlen(json) && balanced(json);
   }
   failed += check("every discovery message fits 512 bytes", allFit);
-  mqttDiscoveryJson(kMqttSensors[1], d, "usp-mini/x", json, sizeof(json));
+  mqttDiscoveryJson(1, d, "usp-mini/x", json, sizeof(json));
   failed += check("discovery: unique id", std::strstr(json, "\"uniq_id\":\"usp_ultra_ec64c9d85812_rssi\""));
   failed += check("discovery: unit and class", std::strstr(json, "\"unit_of_meas\":\"dBm\"") &&
                   std::strstr(json, "\"dev_cla\":\"signal_strength\""));
   failed += check("discovery: availability topic", std::strstr(json, "\"avty_t\":\"~/availability\""));
-  mqttDiscoveryJson(kMqttSensors[0], d, "usp-mini/x", json, sizeof(json));
+  failed += check("discovery: whole message", !std::strcmp(json, (std::string(
+      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_ec64c9d85812_rssi\",\"stat_t\":\"~/state\","
+      "\"val_tpl\":\"{{value_json.rssi}}\",\"avty_t\":\"~/availability\",\"name\":\"Wi-Fi signal\","
+      "\"unit_of_meas\":\"dBm\",\"dev_cla\":\"signal_strength\",\"stat_cla\":\"measurement\","
+      "\"ent_cat\":\"diagnostic\",\"dev\":{\"ids\":[\"usp_ultra_ec64c9d85812\"],\"name\":\"") +
+      host + "\",\"mf\":\"USP Mini\",\"mdl\":\"esp8266-noshelly-touch\",\"sw\":\"0.6.10-dev10\","
+      "\"cu\":\"http://255.255.255.255/\"}}").c_str()));
+  mqttDiscoveryJson(0, d, "usp-mini/x", json, sizeof(json));
   failed += check("discovery: alert has no unit", !std::strstr(json, "unit_of_meas") &&
                   !std::strstr(json, "ent_cat"));
   failed += check("discovery: too small buffer gives 0",
-                  mqttDiscoveryJson(kMqttSensors[0], d, base, json, 100) == 0);
+                  mqttDiscoveryJson(0, d, base, json, 100) == 0);
+  bool cut = true;   // every buffer one byte too small, and smaller, gives 0
+  const size_t full = mqttDiscoveryJson(1, d, base, json, sizeof(json));
+  for (size_t cap = 1; cap <= full; ++cap) cut = cut && mqttDiscoveryJson(1, d, base, json, cap) == 0;
+  failed += check("discovery: no cut message at any smaller size", cut && full > 0);
+  failed += check("discovery: unknown sensor number gives 0",
+                  mqttDiscoveryJson(kMqttSensorCount, d, base, json, sizeof(json)) == 0);
   return failed;
 }
 
@@ -136,12 +149,31 @@ int testState() {
   st.version = "0.6.10-dev10";
   failed += check("largest state message fits", mqttStateJson(st, json, sizeof(json)) > 0);
   bool keys = true;   // every announced sensor is in the state message
-  for (const MqttSensor& s : kMqttSensors) {
-    const std::string key = std::string("\"") + s.key + "\":";
+  for (const char* name : kMqttSensorKeys) {
+    const std::string key = std::string("\"") + name + "\":";
     keys = keys && std::strstr(json, key.c_str());
   }
   failed += check("state has every announced sensor", keys);
   failed += check("too small buffer gives 0", mqttStateJson(st, json, 20) == 0);
+  return failed;
+}
+
+int testProblems() {
+  int failed = 0;
+  char text[48];
+  mqttProblemText(MqttProblem::None, text, sizeof(text));
+  failed += check("no problem: empty text", text[0] == 0);
+  mqttProblemText(mqttRefusal(4), text, sizeof(text));
+  failed += check("refusal 4 names the password", std::strstr(text, "password") != nullptr);
+  failed += check("refusal 0 is no problem", mqttRefusal(0) == MqttProblem::None);
+  failed += check("unknown refusal code", mqttRefusal(9) == MqttProblem::Refused);
+  bool fit = true;   // every text fits the status buffer of 48 bytes
+  for (int i = 1; i <= int(MqttProblem::Silent); ++i) {
+    char big[96];
+    mqttProblemText(MqttProblem(i), big, sizeof(big));
+    fit = fit && big[0] && std::strlen(big) < sizeof(text);
+  }
+  failed += check("every problem has a text under 48 bytes", fit);
   return failed;
 }
 
@@ -157,7 +189,8 @@ int testRetry() {
 }  // namespace
 
 int main() {
-  int failed = testHosts() + testTopics() + testNames() + testDiscovery() + testState() + testRetry();
+  int failed = testHosts() + testTopics() + testNames() + testDiscovery() + testState() +
+               testProblems() + testRetry();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

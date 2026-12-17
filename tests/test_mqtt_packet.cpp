@@ -109,8 +109,6 @@ int testReader() {
   failed += check("CONNACK of wrong size is an error", feedAll(r, {0x20, 3, 0, 0, 0}) == MqttIn::Error);
   r.reset();
   failed += check("PINGRESP with a body is an error", feedAll(r, {0xD0, 1, 0}) == MqttIn::Error);
-  failed += check("refusal texts", mqttConnAckText(0)[0] == 0 &&
-                  std::strstr(mqttConnAckText(4), "password") != nullptr);
   return failed;
 }
 }  // namespace

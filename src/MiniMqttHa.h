@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF: format texts kept in flash
 
 namespace uspmini {
 
@@ -99,7 +100,7 @@ inline bool mqttValidPort(long port) { return port >= 1 && port <= 65535; }
  * Assistant device id.
  */
 inline void mqttPanelId(const uint8_t mac[6], const char* model, char (&out)[kMqttIdSize]) {
-  snprintf(out, sizeof(out), "usp_%.5s_%02x%02x%02x%02x%02x%02x", model,
+  USP_SNPRINTF(out, sizeof(out), "usp_%.5s_%02x%02x%02x%02x%02x%02x", model,
            mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
@@ -109,7 +110,7 @@ inline void mqttPanelId(const uint8_t mac[6], const char* model, char (&out)[kMq
  */
 inline void mqttDefaultBase(const uint8_t mac[6], const char* model,
                             char (&out)[kMqttTopicSize]) {
-  snprintf(out, sizeof(out), "usp-mini/%.5s-%02x%02x%02x", model, mac[3], mac[4], mac[5]);
+  USP_SNPRINTF(out, sizeof(out), "usp-mini/%.5s-%02x%02x%02x", model, mac[3], mac[4], mac[5]);
 }
 
 /**
@@ -118,30 +119,15 @@ inline void mqttDefaultBase(const uint8_t mac[6], const char* model,
  * @return false when the result does not fit (nothing usable in `out`).
  */
 inline bool mqttTopic(const char* base, const char* leaf, char* out, size_t cap) {
-  const int n = snprintf(out, cap, "%s/%s", base, leaf);
+  const int n = USP_SNPRINTF(out, cap, "%s/%s", base, leaf);
   return n > 0 && size_t(n) < cap;
 }
 
-/** One panel reading shown in Home Assistant as a sensor. */
-struct MqttSensor {
-  const char* key;          // JSON key in the state message and topic part
-  const char* name;         // name in Home Assistant (English)
-  const char* unit;         // "" = none
-  const char* deviceClass;  // Home Assistant device class, "" = none
-  bool measurement;         // numeric value Home Assistant may chart
-  bool diagnostic;          // shown under "Diagnostic" in Home Assistant
-};
-
-// The readings, in the order they are announced. Keep in step with
-// mqttStateJson().
-constexpr MqttSensor kMqttSensors[] = {
-    {"alert", "Air raid alert", "", "", false, false},
-    {"rssi", "Wi-Fi signal", "dBm", "signal_strength", true, true},
-    {"heap", "Free memory", "B", "data_size", true, true},
-    {"uptime", "Uptime", "s", "duration", true, true},
-    {"alert_late_ms", "Longest alert check delay", "ms", "duration", true, true},
-};
-constexpr size_t kMqttSensorCount = sizeof(kMqttSensors) / sizeof(kMqttSensors[0]);
+// The panel readings shown in Home Assistant as sensors: the JSON keys of
+// the state message, in the order they are announced. Keep in step with
+// mqttSensorFields() and mqttStateJson().
+constexpr const char* kMqttSensorKeys[] = {"alert", "rssi", "heap", "uptime", "alert_late_ms"};
+constexpr size_t kMqttSensorCount = sizeof(kMqttSensorKeys) / sizeof(kMqttSensorKeys[0]);
 
 /** Who the panel is, for the Home Assistant device card. */
 struct MqttDevice {
@@ -152,35 +138,65 @@ struct MqttDevice {
   const char* url;      // settings page, e.g. "http://192.168.1.50/"
 };
 
-/** Topic of one discovery config message. */
-inline bool mqttDiscoveryTopic(const char* id, const MqttSensor& sensor, char* out, size_t cap) {
-  const int n = snprintf(out, cap, "%s/sensor/%s/%s/config", kMqttDiscoveryPrefix, id, sensor.key);
+/** Topic of the discovery config message of sensor number `index`. */
+inline bool mqttDiscoveryTopic(const char* id, size_t index, char* out, size_t cap) {
+  if (index >= kMqttSensorCount) return false;
+  const int n = USP_SNPRINTF(out, cap, "%s/sensor/%s/%s/config", kMqttDiscoveryPrefix, id,
+                             kMqttSensorKeys[index]);
   return n > 0 && size_t(n) < cap;
 }
 
 /**
- * Writes the discovery config of one sensor (Home Assistant MQTT discovery,
- * short key names). Texts come from the firmware and the checked settings,
- * which contain no quotes or backslashes, so nothing needs escaping.
+ * Writes the part of a discovery config that differs per sensor: its name
+ * in Home Assistant (English), unit, device class and whether it is a
+ * diagnostic value. `end` is the JSON text that follows it.
+ *
+ * @return what snprintf returns (the length the text needs).
+ */
+inline int mqttSensorFields(size_t index, const char* end, char* out, size_t cap) {
+  // A measured diagnostic value with a unit and a device class.
+#define USP_MQTT_MEASURED(name, unit, kind)                                      \
+  USP_SNPRINTF(out, cap, "\"name\":\"" name "\",\"unit_of_meas\":\"" unit        \
+               "\",\"dev_cla\":\"" kind "\",\"stat_cla\":\"measurement\","       \
+               "\"ent_cat\":\"diagnostic\"%s", end)
+  switch (index) {
+    case 0: return USP_SNPRINTF(out, cap, "\"name\":\"Air raid alert\"%s", end);
+    case 1: return USP_MQTT_MEASURED("Wi-Fi signal", "dBm", "signal_strength");
+    case 2: return USP_MQTT_MEASURED("Free memory", "B", "data_size");
+    case 3: return USP_MQTT_MEASURED("Uptime", "s", "duration");
+    case 4: return USP_MQTT_MEASURED("Longest alert check delay", "ms", "duration");
+    default: return -1;
+  }
+#undef USP_MQTT_MEASURED
+}
+
+/**
+ * Writes the discovery config of sensor number `index` (Home Assistant
+ * MQTT discovery, short key names) in three parts: the topics, the sensor
+ * fields and the device. Texts come from the firmware and the checked
+ * settings, which contain no quotes or backslashes, so nothing needs
+ * escaping.
  *
  * @return the JSON length, or 0 when it does not fit into `cap` bytes.
  */
-inline size_t mqttDiscoveryJson(const MqttSensor& s, const MqttDevice& d, const char* base,
+inline size_t mqttDiscoveryJson(size_t index, const MqttDevice& d, const char* base,
                                 char* out, size_t cap) {
-  char extra[120];
-  snprintf(extra, sizeof(extra), "%s%s%s%s%s%s%s%s",
-           s.unit[0] ? ",\"unit_of_meas\":\"" : "", s.unit, s.unit[0] ? "\"" : "",
-           s.deviceClass[0] ? ",\"dev_cla\":\"" : "", s.deviceClass, s.deviceClass[0] ? "\"" : "",
-           s.measurement ? ",\"stat_cla\":\"measurement\"" : "",
-           s.diagnostic ? ",\"ent_cat\":\"diagnostic\"" : "");
-  const int n = snprintf(out, cap,
-      "{\"~\":\"%s\",\"name\":\"%s\",\"uniq_id\":\"%s_%s\","
-      "\"stat_t\":\"~/state\",\"val_tpl\":\"{{value_json.%s}}\",\"avty_t\":\"~/availability\"%s,"
+  if (index >= kMqttSensorCount) return 0;
+  const char* key = kMqttSensorKeys[index];
+  int n = USP_SNPRINTF(out, cap,
+      "{\"~\":\"%s\",\"uniq_id\":\"%s_%s\",\"stat_t\":\"~/state\","
+      "\"val_tpl\":\"{{value_json.%s}}\",\"avty_t\":\"~/availability\",",
+      base, d.id, key, key);
+  if (n <= 0 || size_t(n) >= cap) return 0;
+  size_t used = size_t(n);
+  n = mqttSensorFields(index, ",", out + used, cap - used);
+  if (n <= 0 || size_t(n) >= cap - used) return 0;
+  used += size_t(n);
+  n = USP_SNPRINTF(out + used, cap - used,
       "\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"USP Mini\",\"mdl\":\"%s\","
       "\"sw\":\"%s\",\"cu\":\"%s\"}}",
-      base, s.name, d.id, s.key, s.key, extra,
       d.id, d.name, d.model, d.version, d.url);
-  return n > 0 && size_t(n) < cap ? size_t(n) : 0;
+  return n > 0 && size_t(n) < cap - used ? used + size_t(n) : 0;
 }
 
 /** The panel readings sent in the state message. */
@@ -201,13 +217,68 @@ struct MqttState {
  * @return the JSON length, or 0 when it does not fit into `cap` bytes.
  */
 inline size_t mqttStateJson(const MqttState& s, char* out, size_t cap) {
-  const int n = snprintf(out, cap,
+  const int n = USP_SNPRINTF(out, cap,
       "{\"alert\":\"%s\",\"rssi\":%d,\"heap\":%lu,\"uptime\":%lu,"
       "\"alert_late_ms\":%lu,\"fw\":\"%s\"}",
       s.alert, s.rssi, static_cast<unsigned long>(s.heap),
       static_cast<unsigned long>(s.uptime), static_cast<unsigned long>(s.alertLateMs),
       s.version);
   return n > 0 && size_t(n) < cap ? size_t(n) : 0;
+}
+
+/**
+ * Why the report is not online. The first six follow the return codes of
+ * the broker's CONNECT answer (MQTT 3.1.1, table 3.1).
+ */
+enum class MqttProblem : uint8_t {
+  None,
+  RefusedVersion,   // 1
+  RefusedName,      // 2
+  Unavailable,      // 3
+  RefusedLogin,     // 4: wrong user name or password
+  RefusedAccess,    // 5
+  Refused,          // another refusal code
+  NoHost,
+  WifiLost,
+  NoMemory,
+  Unreachable,
+  SendFailed,
+  BadAnswer,
+  Lost,
+  NoAnswer,
+  Silent,
+};
+
+/** The problem for a CONNECT answer code (0 = accepted). */
+inline MqttProblem mqttRefusal(uint8_t code) {
+  return code <= 5 ? MqttProblem(code) : MqttProblem::Refused;
+}
+
+/**
+ * Writes the problem as a short English text for the status page, "" for
+ * None. The texts stay in flash on the panel.
+ */
+inline void mqttProblemText(MqttProblem problem, char* out, size_t cap) {
+#define USP_MQTT_SAY(text) USP_SNPRINTF(out, cap, text "%s", "")
+  switch (problem) {
+    case MqttProblem::None: USP_MQTT_SAY(""); break;
+    case MqttProblem::RefusedVersion: USP_MQTT_SAY("broker refused: protocol version"); break;
+    case MqttProblem::RefusedName: USP_MQTT_SAY("broker refused: client name"); break;
+    case MqttProblem::Unavailable: USP_MQTT_SAY("broker unavailable"); break;
+    case MqttProblem::RefusedLogin: USP_MQTT_SAY("broker refused: wrong user or password"); break;
+    case MqttProblem::RefusedAccess: USP_MQTT_SAY("broker refused: not allowed"); break;
+    case MqttProblem::Refused: USP_MQTT_SAY("broker refused"); break;
+    case MqttProblem::NoHost: USP_MQTT_SAY("no broker address"); break;
+    case MqttProblem::WifiLost: USP_MQTT_SAY("Wi-Fi connection lost"); break;
+    case MqttProblem::NoMemory: USP_MQTT_SAY("not enough memory"); break;
+    case MqttProblem::Unreachable: USP_MQTT_SAY("broker not reachable"); break;
+    case MqttProblem::SendFailed: USP_MQTT_SAY("could not send to broker"); break;
+    case MqttProblem::BadAnswer: USP_MQTT_SAY("unexpected answer from broker"); break;
+    case MqttProblem::Lost: USP_MQTT_SAY("connection lost"); break;
+    case MqttProblem::NoAnswer: USP_MQTT_SAY("no answer from broker"); break;
+    case MqttProblem::Silent: USP_MQTT_SAY("broker stopped answering"); break;
+  }
+#undef USP_MQTT_SAY
 }
 
 /**
