@@ -13,8 +13,11 @@
 //      quarter hour for a whole year from 15 January 2027.
 //   2. Each set of clocks in tests/world_zones.json, with the panel's own
 //      zone of that set, shows the right hours, minutes and "+1" / "-1"
-//      day marks every hour of that year. The sets include zones a day
-//      apart (UTC+14 and UTC-11), so "-2" must show up too.
+//      day marks every hour of that year. What must be shown is counted
+//      here from the real offsets with plain numbers, not with the panel's
+//      code. One set (the panel on UTC+14, a clock on UTC-11) must show
+//      "-2", the opposite set "+2". Zones that zone databases of different
+//      age disagree on ("divergent" in the file) are named, not checked.
 //   3. Every city name the page saves for these zones can be drawn by the
 //      screen fonts (no letter is missing) and fits its tile without being
 //      cut; the widest time with a "+2" mark fits as well.
@@ -34,6 +37,7 @@
 #include <fstream>
 #include <map>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -197,9 +201,18 @@ struct Shown {
   }
 };
 
-// What the clock of `there` shows next to the panel's date `home`.
-Shown shownAt(const tm& home, const tm& there) {
+// What the panel shows: its own code (dayShift) on its own readings.
+Shown panelShows(const tm& home, const tm& there) {
   return {there.tm_hour, there.tm_min, dayShift(home, there)};
+}
+
+// What a clock must show, counted here from the real offsets with plain
+// numbers only (no code of the panel): seconds since 1970 in each place,
+// split into whole days and the time of day.
+Shown mustShow(time_t now, long homeOffset, long thereOffset) {
+  const long there = long(now) + thereOffset, home = long(now) + homeOffset;
+  const int second = int(there % 86400);
+  return {second / 3600, second % 3600 / 60, int(there / 86400 - home / 86400)};
 }
 
 // The panel's own time, as it reads it: the C library set to its rule.
@@ -209,37 +222,86 @@ tm panelHomeTime(time_t now) {
   return home;
 }
 
+// Names of the clocks of one set; a set has one to four of them.
+std::vector<std::string> clocksOf(JsonObjectConst set) {
+  std::vector<std::string> clocks;
+  for (JsonVariantConst c : set["clocks"].as<JsonArrayConst>()) clocks.push_back(c.as<const char*>());
+  check("a set has one to four clocks", !clocks.empty() && clocks.size() <= size_t(kWorldClocks));
+  return clocks;
+}
+
 // 2. One set: the panel's zone and its clocks, every hour of the year,
 //    the way the panel works them out (all clocks share one memory of
-//    offsets, as on the panel). Counts the "-2" and "+2" marks seen.
-int checkSet(const Zones& z, JsonObjectConst set) {
+//    offsets, as on the panel). Returns the day marks seen (-2..2).
+std::set<int> checkSet(const Zones& z, JsonObjectConst set) {
   const std::string home = set["home"].as<const char*>();
   g_home = z.rules.at(home);
   useZone(g_home);
-  std::vector<std::string> clocks;
+  const std::vector<std::string> clocks = clocksOf(set);
   std::map<std::string, std::vector<long>> real;
-  for (JsonVariantConst c : set["clocks"].as<JsonArrayConst>()) clocks.push_back(c.as<const char*>());
   for (const std::string& zone : clocks) real[zone] = realOffsets(zone);
   const std::vector<long> realHome = realOffsets(home);
   ZoneOffsets kept;
-  int twoDays = 0;
+  std::set<int> marks;
   for (int q = 0; q < kQuarters; q += 4) {
     const time_t now = kStart + q * 900L;
-    const tm home = panelHomeTime(now);
-    const tm realHomeTime = shifted(now, realHome[q]);
+    const tm homeTime = panelHomeTime(now);
     for (const std::string& zone : clocks) {
       long offset = 0;
       kept.get(z.rules.at(zone).c_str(), now, offset, panelOffset);
-      const Shown panel = shownAt(home, shifted(now, offset));
-      const Shown truth = shownAt(realHomeTime, shifted(now, real[zone][q]));
-      if (panel != truth) {
-        check(set["home"].as<std::string>() + " -> " + zone + " at " + utcText(now), false);
-        return twoDays;
+      const Shown panel = panelShows(homeTime, shifted(now, offset));
+      if (panel != mustShow(now, realHome[q], real[zone][q])) {
+        check(home + " -> " + zone + " at " + utcText(now) + ": wrong time or day mark", false);
+        return marks;
       }
-      twoDays += panel.day == 2 || panel.day == -2;
+      marks.insert(panel.day);
     }
   }
-  return twoDays;
+  return marks;
+}
+
+// 2. Every set, and what the sets must cover together: one, two, three
+//    and four clocks, and the day marks "+2" and "-2" in the sets that
+//    name them ("mustShow"), each from its own pair of far apart zones.
+int checkSets(const Zones& z) {
+  std::set<size_t> sizes;
+  std::set<int> named;
+  int sets = 0;
+  for (JsonObjectConst set : z.fixture["sets"].as<JsonArrayConst>()) {
+    const std::set<int> marks = checkSet(z, set);
+    sizes.insert(set["clocks"].size());
+    ++sets;
+    if (set["mustShow"].isNull()) continue;
+    const int mark = set["mustShow"].as<int>();
+    named.insert(mark);
+    check(set["home"].as<std::string>() + ": the day mark " + std::to_string(mark) + " shows up",
+          marks.count(mark) == 1);
+  }
+  check("the sets have one, two, three and four clocks", sizes == std::set<size_t>{1, 2, 3, 4});
+  check("one set must show \"+2\" and another \"-2\"", named == std::set<int>{-2, 2});
+  return sets;
+}
+
+// Zones left out on purpose ("divergent" in world_zones.json) are not
+// among the checked zones or in a set, and each says why it is left out.
+void checkDivergent(const Zones& z) {
+  check("world_zones.json names the zones left out", z.fixture["divergent"].size() > 0);
+  for (JsonObjectConst entry : z.fixture["divergent"].as<JsonArrayConst>()) {
+    const std::string zone = entry["zone"] | "";
+    check(zone + ": a zone left out has a reference and what was seen",
+          !zone.empty() && entry["reference"].is<const char*>() && entry["seen"].is<const char*>());
+    check(zone + ": a zone left out is not checked as well", !z.rules.count(zone));
+  }
+}
+
+// The version of the computer's zone database, for the test's output
+// ("unknown" when the computer does not say).
+std::string zoneDatabaseVersion() {
+  std::ifstream file("/usr/share/zoneinfo/tzdata.zi");
+  std::string line;
+  std::getline(file, line);   // "# version 2026e"
+  const size_t at = line.find("version ");
+  return at == std::string::npos ? "unknown" : line.substr(at + 8);
 }
 
 // True when `font` has a picture for the character `cp`.
@@ -299,14 +361,11 @@ int main() {
     checkRule(zone, rule);
     checkLabel(zone, z.labels[zone]);
   }
-  int twoDays = 0, sets = 0;
-  for (JsonObjectConst set : z.fixture["sets"].as<JsonArrayConst>()) {
-    twoDays += checkSet(z, set);
-    ++sets;
-  }
-  check("some set shows a city two days apart (\"-2\")", twoDays > 0);
+  checkDivergent(z);
+  const int sets = checkSets(z);
   checkTimeWidth();
-  std::printf("%s: %u zones over a year, %d sets of clocks\n",
-              failed ? "SOME CHECKS FAILED" : "PASS", unsigned(z.rules.size()), sets);
+  std::printf("%s: %u zones over a year, %d sets of clocks, zone database %s\n",
+              failed ? "SOME CHECKS FAILED" : "PASS", unsigned(z.rules.size()), sets,
+              zoneDatabaseVersion().c_str());
   return failed ? 1 : 0;
 }

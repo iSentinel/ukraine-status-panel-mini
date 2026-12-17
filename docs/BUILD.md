@@ -262,6 +262,14 @@ To add a zone found with the city search, add it to `zones` in
 `tests/world_clock_sets.cjs`: a wrong rule is shown in its message). To
 add a set of clocks, add it to `sets`. Both tests pick up the changes.
 
+The page works out a rule from the browser's zone data, and the host test
+compares it with the computer's zone database. When a country changes its
+clocks, the two can disagree until both are updated. Such a zone is moved
+from `zones` to `divergent` in `tests/world_zones.json`, with the entry of
+the IANA tz database NEWS that explains it, and moved back once browsers
+and computers have caught up. CI writes the version of the zone database
+and of the browser to its log.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
