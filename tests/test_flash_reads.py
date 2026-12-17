@@ -15,8 +15,9 @@ pgm_read_dword(). They read whole words and pick the bytes out.
 
 What this test checks in every source file of src/
 --------------------------------------------------
-1. pgm_read_word() is not used: Arduino_GFX.h (the screen library) turns
-   it on ESP8266 into a plain 16-bit read (the PR 85 crash).
+1. pgm_read_word() is not used anywhere in the code, macros and host
+   parts included: Arduino_GFX.h (the screen library) turns it on ESP8266
+   into a plain 16-bit read (the PR 85 crash).
 2. No value is read from a flash table directly, for example
    ``table[i]``, ``row.field``, ``entry->field`` or ``memcmp(a, table, n)``
    (memcmp() and the other plain memory functions read byte by byte).
@@ -30,18 +31,37 @@ What this test checks in every source file of src/
      makes ``font.glyphs`` a flash table. A field name that two
      structures share (like ``data``) is not followed: the test cannot
      tell which structure a use belongs to.
-   Allowed: taking the address (``&table[i].id``), sizeof, and handing the
-   table to one of the safe flash functions above (but not as the length).
+   A flash variable is found by the word PROGMEM anywhere in its
+   declaration (``const uint8_t PROGMEM a[4]``, ``const T b[] PROGMEM``).
+   Allowed: taking the address (``&table[i].id``), sizeof, and an address
+   that is handed to a safe flash function: the table itself, a row of a
+   table with more [ ] (``kDays[i]`` of ``kDays[3][8]``) or a text field
+   (``n.name``). A single value is a read even there:
+   ``memcpy_P(dst, table[i].ptr, n)`` reads the pointer ptr from flash.
 3. The safe flash functions are not replaced by plain ones (for example
    ``#define memcpy_P memcpy``) in code built for the ESP8266. On the
    ESP8266 memcpy_P is a function, not a macro, so ``#ifndef memcpy_P`` is
    true there too and does not protect such a replacement.
 
 Code that the ESP8266 build never compiles (the host branch of
-``#ifdef ARDUINO ... #else``, ESP32-only parts) is not checked: there,
-flash memory is ordinary memory. The test reads only the source text; it
-cannot see what the compiler makes of it. Before checking the firmware it
-checks itself on small examples (see EXAMPLES at the end).
+``#ifdef ARDUINO ... #else``, ESP32-only parts) is not checked for rules 2
+and 3: there, flash memory is ordinary memory. Before checking the
+firmware the test checks itself on small examples (see EXAMPLES at the
+end): ones it must catch and ones it must leave alone.
+
+What this test cannot see
+-------------------------
+It is a check of the source text, not a proof that no flash read is
+unsafe. It knows no types, so it does not follow:
+- a cast to another type: ``(const uint16_t*)table``, then ``p[i]``;
+- a reference to a row: ``const Row& r = table[i]`` is reported as a read,
+  but a row reached through a structure field is not followed on;
+- a field name that two structures share (like ``data``);
+- macros other than pgm_read_word that hide a read (macro bodies are not
+  checked for rule 2);
+- reads inside libraries (Arduino_GFX, the ESP8266 core).
+How the real compiler binds memcpy_P and pgm_read_* is checked in CI on
+the ESP8266 build itself: tools/check_flash_bindings.py.
 
 Run: python3 tests/test_flash_reads.py (no device, no network).
 """
@@ -55,12 +75,13 @@ SUFFIXES = (".cpp", ".h", ".c", ".ino")
 # Rule 1: the macro that Arduino_GFX.h turns into a plain 16-bit read.
 BANNED_MACRO = re.compile(r"\bpgm_read_word(_near|_far)?\b")
 
-# Rule 2: the safe flash functions. The number is the position (from 0)
-# of the length argument, which is read as a plain value; None: no length.
+# Rule 2: the safe flash functions. They get the address of the data in
+# flash (``&table[i]``, ``table``, an array field like ``n.name``); a value
+# taken from the table on the way (``table[i].len``) is still a read.
 SAFE_CALLS = {
-    "memcpy_P": 2, "memcmp_P": 2, "strncpy_P": 2, "strncmp_P": 2,
-    "strnlen_P": 1, "strcpy_P": None, "strcmp_P": None, "strlen_P": None,
-    "pgm_read_byte": None, "pgm_read_dword": None, "sizeof": None,
+    "memcpy_P", "memcmp_P", "strncpy_P", "strncmp_P", "strnlen_P",
+    "strcpy_P", "strcmp_P", "strlen_P", "pgm_read_byte", "pgm_read_dword",
+    "sizeof",
 }
 
 # Plain memory functions: they read every byte themselves, so a flash
@@ -77,10 +98,10 @@ REPLACED = re.compile(
     r"#\s*define\s+(memcpy_P|memcmp_P|strcpy_P|strncpy_P|strcmp_P|"
     r"strncmp_P|strlen_P|strnlen_P|pgm_read_\w+)\b")
 
-# A table kept in flash: its name, one or more [...] and PROGMEM
-# (MINI_QR_FLASH in src/MiniSetup.h is another name for PROGMEM).
-TABLE = re.compile(
-    r"\b(\w+)\s*(?:\[[^\]]*\]\s*)+(?:PROGMEM|MINI_QR_FLASH)\b")
+# The word that puts a variable in flash (MINI_QR_FLASH in src/MiniSetup.h
+# is another name for PROGMEM). It may stand anywhere in the declaration:
+# ``static const uint8_t PROGMEM a[4]``, ``const T b[] PROGMEM``.
+FLASH_WORD = re.compile(r"\b(?:PROGMEM|MINI_QR_FLASH)\b")
 
 # Macros that the ESP8266 build has (ESP8266_MACROS), and macros that only
 # the other builds have (OTHER_MACROS). Used to skip code the ESP8266
@@ -291,11 +312,13 @@ class Name:
     "field" - a field of a structure that points into a table, used as
     ``x.name`` or ``x->name`` (the structure itself may be in memory).
     `scope` is (file, start, end), or None for all files. `skip` is the
-    position of the declaration itself, which is no read.
+    position of the declaration itself, which is no read. `dims` is how
+    many [ ] the table has (``char kDays[3][7][8]``: 3), None when unknown.
     """
 
-    def __init__(self, name, kind="table", scope=None, skip=-1):
+    def __init__(self, name, kind="table", scope=None, skip=-1, dims=None):
         self.name, self.kind, self.scope, self.skip = name, kind, scope, skip
+        self.dims = dims
 
     def key(self):
         """Return what makes two names the same, to find each one once."""
@@ -354,24 +377,51 @@ def declared_locally(text, match):
     return False
 
 
+def flash_variable(text, word):
+    """Return (name, position, dims) of the variable that the flash word
+    `word` (a match of FLASH_WORD) puts in flash, or None.
+
+    The declaration runs from the last ";", "{" or "}" before the word up
+    to its "=" or ";". A function (a "(" in it) is not a variable.
+    """
+    start = max(text.rfind(char, 0, word.start()) for char in ";{}") + 1
+    ends = [at for at in (text.find("=", word.end()),
+                          text.find(";", word.end())) if at >= 0]
+    end = min(ends) if ends else len(text)
+    declarator = re.sub(r"\balignas\s*\([^)]*\)", "", text[start:end])
+    if "(" in declarator:
+        return None
+    words = [found for found in re.finditer(
+        r"\w+", re.sub(r"\[[^\]]*\]", lambda m: blank(m.group(0)),
+                       declarator)) if not FLASH_WORD.match(found.group(0))]
+    if not words:
+        return None
+    last = words[-1]
+    return last.group(0), start + last.start(), declarator.count("[")
+
+
 def find_tables(code):
-    """Return a Name for every table that a source file keeps in flash.
+    """Return a Name for every variable that a source file keeps in flash.
 
     A table declared inside a function is known only in that function;
     one declared outside any function is known in all files.
     """
     names = []
     for path, text in code.items():
-        for match in TABLE.finditer(text):
-            around = function_around(text, match.start())
+        for word in FLASH_WORD.finditer(text):
+            found = flash_variable(text, word)
+            if not found:
+                continue
+            name, position, dims = found
+            around = function_around(text, position)
             scope = (path, around[1], around[2]) if around else None
-            names.append(Name(match.group(1), scope=scope,
-                              skip=match.start()))
+            names.append(Name(name, scope=scope, skip=position, dims=dims))
     return names
 
 
 def struct_fields(code):
-    """Return {structure name: its field names in order} for all files."""
+    """Return {structure name: [(field name, is an array), ...]} in the
+    order of the fields, for the structures of all files."""
     found = {}
     head = re.compile(r"\bstruct\s+(?:alignas\s*\([^)]*\)\s*)?(\w+)"
                       r"\s*(?::[^{;]*)?\{")
@@ -383,7 +433,8 @@ def struct_fields(code):
 
 
 def fields_of(body):
-    """Return the field names of a structure body, in order.
+    """Return (field name, is an array) for each field of a structure body,
+    in order.
 
     Understands ``uint8_t w, h;``, ``char path[20];``, default values and
     pointers to functions (``void (*handler)();``); functions are left out.
@@ -395,16 +446,29 @@ def fields_of(body):
     for part in body.split(";"):
         pointer = re.search(r"\(\s*\*\s*(\w+)\s*\)", part)
         if pointer:
-            names.append(pointer.group(1))
+            names.append((pointer.group(1), False))
             continue
-        part = re.sub(r"=[^,]*|\[[^\]]*\]", "", part)
+        part = re.sub(r"=[^,]*", "", part)
         if "(" in part:
             continue
-        words = [re.findall(r"\w+", piece) for piece in part.split(",")]
-        if words and words[0]:
-            names.append(words[0][-1])
-            names += [piece[0] for piece in words[1:] if piece]
+        pieces = part.split(",")
+        for index, piece in enumerate(pieces):
+            words = re.findall(r"\w+", re.sub(r"\[[^\]]*\]", "", piece))
+            if words:
+                names.append((words[-1] if index == 0 else words[0],
+                              "[" in piece))
     return names
+
+
+def array_fields(fields):
+    """Return the field names that are an array in every structure that
+    has them (``char name[64]``): such a field is an address, not a value.
+    """
+    arrays, values = set(), set()
+    for found in fields.values():
+        for name, is_array in found:
+            (arrays if is_array else values).add(name)
+    return arrays - values
 
 
 def initialised_field(text, pos, fields):
@@ -425,9 +489,10 @@ def initialised_field(text, pos, fields):
         typed = re.search(r"\b(\w+)\s+\w+\s*(?:\[[^\]]*\]\s*)*"
                           r"(?:PROGMEM\s*)?=\s*$", text[:outer])
         if typed:
-            names = fields.get(typed.group(1), [])
+            names = [name for name, _ in fields.get(typed.group(1), [])]
             field = names[index] if index < len(names) else None
-            owners = sum(field in others for others in fields.values())
+            owners = sum(field in [name for name, _ in others]
+                         for others in fields.values())
             return field if owners == 1 else None
         outer = opening(text, outer, "{")
     return None
@@ -548,23 +613,37 @@ def all_names(code):
 
 # ---- step 5: is a use of a table a read? --------------------------------
 
-def accessor_end(text, pos):
+def accessor_steps(text, pos):
     """Return where ``[...]``, ``.x``, ``->x`` and calls after `pos` end,
-    and whether there was at least one [ ], . or -> (a read of a value)."""
-    reads = False
+    and the steps: "[" for [ ], the field name for .x and ->x, "()" for a
+    call. Any step is a read of a value (unless the address is taken)."""
+    steps = []
     while True:
         rest = text[pos:]
         spaces = len(rest) - len(rest.lstrip())
         rest = rest.lstrip()
+        member = re.match(r"(?:\.(?!\.)|->)\s*(\w+)", rest)
         if rest[:1] == "[":
-            pos, reads = closing(text, pos + spaces), True
-        elif re.match(r"(\.(?!\.)|->)\s*\w+", rest):
-            pos += spaces + re.match(r"(\.|->)\s*\w+", rest).end()
-            reads = True
-        elif rest[:1] == "(" and reads:
             pos = closing(text, pos + spaces)
+            steps.append("[")
+        elif member:
+            pos += spaces + member.end()
+            steps.append(member.group(1))
+        elif rest[:1] == "(" and steps:
+            pos = closing(text, pos + spaces)
+            steps.append("()")
         else:
-            return pos, reads
+            return pos, steps
+
+
+def stays_address(steps, name, arrays):
+    """True when the steps end in an array, which the compiler turns into
+    its address: ``kDays[i]`` of ``char kDays[3][8]``, or ``n.name`` of
+    ``char name[64]``. False when they end in a single value (a number, a
+    pointer, a character), which is read from flash right there."""
+    if steps[-1] == "[":
+        return name.dims is not None and steps.count("[") < name.dims
+    return steps[-1] in arrays and steps[-2:-1] != ["()"]
 
 
 def address_taken(text, pos):
@@ -601,19 +680,12 @@ def argument_index(text, start, pos):
     return index
 
 
-def safe_context(text, pos):
-    """True when the value at `pos` goes to a safe flash function (and is
-    not its length) or to sizeof."""
+def in_sizeof(text, pos):
+    """True when the use at `pos` is inside sizeof (nothing is read)."""
     if re.search(r"\bsizeof\s*$", text[:pos]):
         return True
     start = opening(text, pos, "(")
-    if start < 0:
-        return False
-    name = word_before(text, start)
-    if name not in SAFE_CALLS:
-        return False
-    index = argument_index(text, start, pos)
-    return name == "sizeof" or index != SAFE_CALLS[name]
+    return start >= 0 and word_before(text, start) == "sizeof"
 
 
 def expression_start(text, match, name):
@@ -638,24 +710,29 @@ def plain_argument(text, start, end):
     return call >= 0 and word_before(text, call) in PLAIN_CALLS
 
 
-def is_read(text, match, name):
-    """True when the use `match` of `name` reads a value from flash."""
+def is_read(text, match, name, arrays):
+    """True when the use `match` of `name` reads a value from flash.
+
+    `arrays` are the field names that are arrays (see array_fields()).
+    """
     start = expression_start(text, match, name)
-    end, reads = accessor_end(text, match.end())
-    if address_taken(text, start):
+    end, steps = accessor_steps(text, match.end())
+    if address_taken(text, start) or in_sizeof(text, start):
         return False
-    if not (reads or dereferenced(text, start)):
-        return plain_argument(text, start, end)
-    return not safe_context(text, start)
+    if dereferenced(text, start):
+        return True
+    if steps and not stays_address(steps, name, arrays):
+        return True     # a value is loaded, even inside memcpy_P(...)
+    return plain_argument(text, start, end)
 
 
-def direct_reads(code, names):
+def direct_reads(code, names, arrays):
     """Return "file:line: ..." for every direct read of a flash table."""
     found = []
     for name in names:
         for path, match in name.places(code):
             text = code[path]
-            if not is_read(text, match, name):
+            if not is_read(text, match, name, arrays):
                 continue
             line = text.count("\n", 0, match.start()) + 1
             found.append(f"{path}:{line}: {name.name} is read straight "
@@ -685,10 +762,14 @@ def check(sources):
     """Check source files given as {name: text}; return the problems."""
     problems, code = [], {}
     for path, text in sorted(sources.items()):
-        code[path], defines = esp8266_code(strip_comments(text))
-        problems += banned_macros(path, code[path])
+        no_comments = strip_comments(text)
+        # Rule 1 reads all the code, #define lines and host parts too,
+        # so that no macro can hide pgm_read_word.
+        problems += banned_macros(path, no_comments)
+        code[path], defines = esp8266_code(no_comments)
         problems += replaced_functions(path, defines)
-    return problems + direct_reads(code, all_names(code))
+    arrays = array_fields(struct_fields(code))
+    return problems + direct_reads(code, all_names(code), arrays)
 
 
 # ---- the test checks itself first ---------------------------------------
@@ -720,6 +801,24 @@ EXAMPLES = [
      "\nuint8_t f(){return row(kRows,1);}", 1),
     ("a plain memory function", "static const uint8_t kHash[32] PROGMEM={};"
      "\nbool f(const uint8_t* s){return memcmp(s,kHash,32)==0;}", 1),
+    ("a pointer field handed to memcpy_P", "struct R{const uint8_t* ptr;};\n"
+     "static const R kRows[] PROGMEM={};\n"
+     "void f(uint8_t* o,int i){memcpy_P(o,kRows[i].ptr,4);}", 1),
+    ("PROGMEM before the name", "static const uint8_t PROGMEM kBytes[4]"
+     "={};\nuint8_t f(){return kBytes[1];}", 1),
+    ("PROGMEM on one structure", "struct F{int count;};\n"
+     "const F kFont PROGMEM={3};\nint f(){return kFont.count;}", 1),
+    ("a macro around pgm_read_word", "#define READ16(p) pgm_read_word(p)", 1),
+    ("pgm_read_word in host code", "#ifndef ARDUINO\nint x=pgm_read_word(0);"
+     "\n#endif", 1),
+    ("memory tables with the same field names", "struct R{uint16_t id;};\n"
+     "static R kRows[4];\nuint16_t f(){return kRows[1].id;}\n"
+     "uint16_t g(const R* rows){return rows[0].id;}", 0),
+    ("rows and text fields used as addresses", "struct R{char name[8];};\n"
+     "static const R kRows[] PROGMEM={};\n"
+     "static const char kDays[3][8] PROGMEM={};\n"
+     "const char* f(int i){return kDays[i];}\n"
+     "int g(const char* s){return strcmp_P(s,kRows[0].name);}", 0),
     ("memcpy_P replaced", "#ifndef memcpy_P\n#define memcpy_P memcpy\n"
      "#endif", 1),
     ("the safe ways", "struct R{char n[8];uint16_t id;};\n"
