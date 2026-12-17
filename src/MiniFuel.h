@@ -58,8 +58,11 @@ constexpr uint32_t kFuelKeepSec = 7UL * 86400;
 // A price outside 5..200 UAH is a mistake (the collector's own limits).
 constexpr uint16_t kFuelMinKopecks = 500, kFuelMaxKopecks = 20000;
 
-// Rows the panel knows: six chains and, last, the average of Ukraine.
-constexpr int kFuelChains = 7;
+// Rows of the "miniFuel" setting: six chains and, last, the average of
+// Ukraine. A build without the average knows only the six chains: its
+// tables have no room for the seventh row, but its setting keeps the bit.
+constexpr int kFuelSettingRows = 7;
+constexpr int kFuelChains = USP_MINI_FUEL_AVERAGE ? 7 : 6;   // rows this build knows
 constexpr int kFuelAverage = 6;   // the row of the average prices
 constexpr int kFuelKinds = 3;    // petrol A-95, diesel, gas
 constexpr int kFuelRows = 4;     // rows that fit on the screen
@@ -76,11 +79,14 @@ struct FuelChain {
 constexpr FuelChain kFuelChainList[kFuelChains] = {
     {"wog", "WOG"},       {"okko", "OKKO"},       {"klo", "KLO"},
     {"bvs", "BVS"},       {"marshal", "Marshal"}, {"autotrans", "Autotrans"},
-    {"ua", "UA"}};
+#if USP_MINI_FUEL_AVERAGE
+    {"ua", "UA"},
+#endif
+};
 // The fuels, in the order of the columns of the screen.
 constexpr const char* kFuelKeys[kFuelKinds] = {"a95", "dp", "lpg"};
 
-constexpr uint8_t kFuelAll = (1u << kFuelChains) - 1;
+constexpr uint8_t kFuelAll = (1u << kFuelSettingRows) - 1;   // every bit of the setting
 constexpr uint8_t kFuelDefault = 15;   // WOG, OKKO, KLO, BVS
 constexpr uint8_t kFuelAverageMask = 1u << kFuelAverage;
 constexpr uint8_t kFuelChainMask = kFuelAll & ~kFuelAverageMask;
@@ -109,7 +115,7 @@ constexpr FuelFile kFuelFiles[kFuelFileCount] = {{kFuelUrl, kFuelChainMask}};
 constexpr bool validFuelList(int value) {
   if (value <= 0 || value > kFuelAll) return false;
   int chosen = 0;
-  for (int i = 0; i < kFuelChains; i++) chosen += (value >> i) & 1;
+  for (int i = 0; i < kFuelSettingRows; i++) chosen += (value >> i) & 1;
   return chosen <= kFuelRows;
 }
 
@@ -186,11 +192,12 @@ inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out,
                       uint8_t mask = kFuelChainMask) {
   if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
   if (!root["t"].is<uint32_t>()) return false;
-  FuelPrices next = out;
+  // The rows of this file are filled anew: no row keeps old prices. With
+  // a single file every row is its own, so the rows start empty.
+  FuelPrices next = kFuelFileCount > 1 ? out : FuelPrices{};
+  if (kFuelFileCount > 1) forgetFuelRows(next, mask);
   next.at = root["t"].as<uint32_t>();
   if (!next.at || int64_t(next.at) > now + 86400) return false;
-  // The rows of this file are filled anew: no row keeps old prices.
-  forgetFuelRows(next, mask);
   const auto chains = root["n"].as<JsonObjectConst>();
   int found = 0;
   for (int chain = 0; chain < kFuelChains; chain++) {

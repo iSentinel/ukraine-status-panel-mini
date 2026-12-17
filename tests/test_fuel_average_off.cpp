@@ -35,6 +35,18 @@ int main() {
   check("only the average chosen: the default chains are shown",
         shownFuelList(64) == kFuelDefault);
   check("a choice of chains is shown as it is", shownFuelList(32 | 16) == (32 | 16));
+  // The tables hold only the six chains, as before the average existed.
+  check("the tables have no room for the average row",
+        kFuelChains == 6 && sizeof(FuelPrices().chainAt) == 6 * sizeof(uint32_t));
+  JsonDocument doc;
+  deserializeJson(doc, "{\"v\":1,\"t\":1797262000,\"n\":{\"okko\":"
+                       "{\"t\":1797262000,\"a95\":6199},\"ua\":"
+                       "{\"t\":1797262000,\"a95\":8165}}}");
+  FuelPrices fuel;
+  fuel.price[0][0] = 5000;   // an old price of WOG, not in the new file
+  check("the file of the chains is read, the average is skipped",
+        parseFuel(doc.as<JsonVariantConst>(), 1797262000, fuel) &&
+            fuel.price[1][0] == 6199 && fuel.price[0][0] == 0);
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }
