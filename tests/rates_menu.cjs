@@ -275,6 +275,17 @@ async function fuelAverageNotBuilt(browser) {
  await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
  assert.equal(writes.length,1);
  assert.equal(writes[0].clock.miniFuel,64|1|2);
+ // The kept row counts as one of the four, even with its box gone from
+ // the page (a page made without it).
+ await page.evaluate(()=>document.getElementById('fuelAverageBox').remove());
+ await el('fuelChain2').check();
+ await el('fuelChain3').click();        // a fifth row is not taken
+ assert(!await el('fuelChain3').isChecked());
+ assert.equal(await page.evaluate(()=>fuelList()),64|1|2|4);
+ // Only the kept row: the page sends it as it is, the panel shows its
+ // default chains (tests/test_fuel_average_off.cpp).
+ for(const id of ['fuelChain0','fuelChain1','fuelChain2'])await el(id).uncheck();
+ assert.equal(await page.evaluate(()=>fuelList()),64);
  assert.deepEqual(errors,[]);
  console.log('PASS fuel average row hidden when not built');
  await page.close();

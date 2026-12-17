@@ -1949,14 +1949,20 @@ function weatherLinesLoad(lines){
  if(!Number.isInteger(lines))lines=15;
  weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
+// A row this firmware does not show (its box is hidden or left out of the
+// page) keeps the bit it had in the saved settings, whatever the page holds.
+var fuelSaved=15;
 function fuelList(){
- return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}
+ var shown=fuelInputs().filter(function(el){return !el.closest('[hidden]')}),mask=0;
+ var bits=shown.reduce(function(b,el){mask|=Number(el.dataset.fuelBit);return b|(el.checked?Number(el.dataset.fuelBit):0)},0);
+ return (bits|(fuelSaved&~mask))||15}
 function fuelLoad(list){
- list=Number(list)||15;
+ list=fuelSaved=Number(list)||15;
  fuelInputs().forEach(function(el){el.checked=!!(list&Number(el.dataset.fuelBit))})}
-// The screen has four rows: a fifth chain is not taken.
+// The screen has four rows: a fifth chain is not taken. A kept row the
+// page does not show counts too, as the panel counts it.
 fuelInputs().forEach(function(el){el.addEventListener('change',function(){
- if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
+ if(fuelList().toString(2).split('1').length-1<=4)return;
  el.checked=false;
  toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
 
