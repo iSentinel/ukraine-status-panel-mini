@@ -86,6 +86,7 @@ class MiniMode {
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
+  int16_t lastClockWeather_=INT16_MIN;   // temperature in the clock screen's date line (MiniClockWeather.h)
   uint8_t lastWeatherLayout_=255;
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;

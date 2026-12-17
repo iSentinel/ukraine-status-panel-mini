@@ -30,20 +30,35 @@
 namespace uspmini {
 
 // Short week day names, Sunday first (as in tm_wday): Ukrainian, Russian,
-// English. Kept in flash memory, read with strncpy_P() on the panel.
+// English (two letters each: with three English letters the longest line,
+// "Mon 28.12.2026 · -28°C", is wider than the screen's 228 points).
+// Kept in flash memory, read with strncpy_P() on the panel.
 static const char kShortWeekdays[3][7][8] PROGMEM = {
     {"Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},
     {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},
-    {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"}};
+    {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"}};
+
+// "No temperature to show": the date line stays as before.
+constexpr int16_t kNoClockWeather = INT16_MIN;
+
+// What the date line shows of the weather, as one number: the temperature
+// in whole °C (rounded as on the weather screen), or kNoClockWeather
+// without a fresh forecast or with a value that is not a number. The line
+// is drawn again only when this number changes, so other updates (air
+// quality, the second place, the same temperature again) do not touch it.
+inline int16_t clockWeatherKey(bool fresh, float degrees) {
+  // The forecast reader keeps -90..70 °C; anything else is not shown.
+  if (!fresh || !(degrees >= -90.0f && degrees <= 70.0f)) return kNoClockWeather;
+  return int16_t(shownDegrees(degrees));
+}
 
 // Date line with the temperature: `day` is the short week day, `date` the
-// date as set in the web page, `degrees` the temperature in °C. The
-// temperature is rounded to whole degrees, with its sign, as on the
-// weather screen ("+5°C", "-3°C", "+0°C").
+// date as set in the web page, `degrees` whole °C from clockWeatherKey().
+// The sign is always shown, as on the weather screen: "+5°C", "-3°C", "+0°C".
 template <size_t N>
-void dateWithWeather(char (&out)[N], const char* day, const char* date, float degrees) {
+void dateWithWeather(char (&out)[N], const char* day, const char* date, int degrees) {
   // "\xC2\xB7" is the middle dot "·", "\xC2\xB0" the degree sign "°".
-  snprintf(out, N, "%s %s \xC2\xB7 %+.0f\xC2\xB0" "C", day, date, shownDegrees(degrees));
+  snprintf(out, N, "%s %s \xC2\xB7 %+d\xC2\xB0" "C", day, date, degrees);
 }
 
 }  // namespace uspmini
