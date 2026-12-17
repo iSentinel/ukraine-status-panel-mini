@@ -2,7 +2,7 @@
 
 Date: 2026-12-15. Reviewer: isentinel-reviewer.
 
-> The order of work agreed with the owner is in [ROADMAP.md](../ROADMAP.md), section "Audit of 15.12.2026: agreed order". Section 6 below is the original proposal from the review. The companion documents are kept as ideas in [proposals](proposals/README.md).
+> The order of work agreed with the owner is in [ROADMAP.md](../ROADMAP.md), sections "0.6.1", "0.6.2" and "Postponed work, in order of priority". Section 6 below is the original proposal from the review. The companion documents are kept as ideas in [proposals](proposals/README.md).
 
 ## Scope and evidence
 

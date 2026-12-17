@@ -179,8 +179,16 @@ def plain_version(text):
 
 
 def version_tuple(version):
-    """Return "0.5.0" as (0, 5, 0), for comparing versions."""
-    return tuple(int(part) for part in version.split("."))
+    """Return "0.5.0" as (0, 5, 0), for comparing versions.
+
+    A test version such as "0.6.1-dev1" is compared by its release part
+    only: it gives (0, 6, 1). tools/build_release_set.py builds test
+    versions too, and they must follow the rules of the release they lead
+    to (for example the held lists of 0.6.1). A release folder itself
+    still needs a plain version (VERSION).
+    """
+    release = version.split("-", 1)[0]
+    return tuple(int(part) for part in release.split("."))
 
 
 def release_lists():
