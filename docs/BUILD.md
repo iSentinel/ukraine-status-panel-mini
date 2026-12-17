@@ -111,7 +111,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 (seconds since the service last took a report, only after one) and
 `miniSvitlobotFails` (reports in a row it did not take). What the panel
 sees (the check of the source) and what it delivered (the reports) are kept
-apart, so a lost report is never taken for a power outage.
+apart, so a lost report is never taken for a power outage. The ages are
+counted from the panel's own millisecond counter, so they are right only
+below about 49.7 days.
 
 ## Build and update
 

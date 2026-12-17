@@ -260,6 +260,9 @@ constexpr uint32_t kAgeDaysFromSec = 48u * 3600u;
  * below two days ("30 H"), then days ("3 D"). Short enough for one line of
  * the diagnostics, also after the longest outage.
  *
+ * The callers count `sec` from millis() in 32 bits, so an age is right
+ * only below about 49.7 days; after that it starts again from zero.
+ *
  * @param sec   seconds that passed
  * @param words the units: seconds, minutes, hours and days, in that order
  */
