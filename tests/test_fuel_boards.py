@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Check which builds have the fuel screen (docs/BUILD.md, PR 73).
+
+The owner chose (17.12.2026) to build every NM-TV-154 variant without the
+fuel screen and so without the generator cost: with them its 1.5 MB slot
+kept less than 8 KB free. This test reads platformio.ini and checks that:
+
+1. every NM-TV variant, the touch one too, has -D USP_MINI_FUEL=0;
+2. no build for another board has it, so they keep the fuel screen;
+3. in the C++ sources everything that downloads the prices or reports
+   them in /api/status sits inside "#if USP_MINI_FUEL", so a build
+   without the screen neither asks for prices nor sends them.
+
+Run: python3 tests/test_fuel_boards.py (no device, no network).
+"""
+import sys
+from pathlib import Path
+
+from test_build_flags import flags, read_ini
+
+ROOT = Path(__file__).resolve().parents[1]
+FUEL_OFF = "-D USP_MINI_FUEL=0"
+# Names that only fuel code uses: the download and the status reply.
+FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
+
+
+def read_envs():
+    """Return {variant name: its final build flags as one text}, worked
+    out by the shared resolver of tests/test_build_flags.py."""
+    ini = read_ini()
+    return {s[4:]: "\n".join(flags(ini, s)) for s in ini.sections() if s.startswith("env:")}
+
+
+def check_boards(envs):
+    """Steps 1 and 2: the flag is on every NM-TV build and nowhere else."""
+    errors = []
+    for name, flags in envs.items():
+        nmtv = "-D USP_BOARD_NMTV" in flags
+        if nmtv and FUEL_OFF not in flags:
+            errors.append(f"{name}: NM-TV build with the fuel screen")
+        if not nmtv and FUEL_OFF in flags:
+            errors.append(f"{name}: another board lost the fuel screen")
+    if not any("-D USP_BOARD_NMTV" in f for f in envs.values()):
+        errors.append("no NM-TV build found in platformio.ini")
+    return errors
+
+
+def unguarded_lines(path):
+    """Step 3: lines with a fuel word outside "#if USP_MINI_FUEL"."""
+    errors, stack = [], []
+    for number, line in enumerate(path.read_text().splitlines(), 1):
+        text = line.strip()
+        if text.startswith("#if"):
+            stack.append("USP_MINI_FUEL" in text and "!" not in text)
+        elif text.startswith("#else") and stack:
+            stack[-1] = False   # the other side of the fuel block
+        elif text.startswith("#endif") and stack:
+            stack.pop()
+        elif any(w in text for w in FUEL_WORDS) and not any(stack):
+            errors.append(f"{path.name}:{number}: fuel code without the guard")
+    return errors
+
+
+def main():
+    """Run the three checks; print each problem; exit 1 on any."""
+    envs = read_envs()
+    errors = check_boards(envs)
+    for name in ("WebPortal.cpp", "MiniClient.cpp"):
+        errors += unguarded_lines(ROOT / "src" / name)
+    for error in errors:
+        print("FAILED:", error)
+    nmtv = sorted(n for n, f in envs.items() if "-D USP_BOARD_NMTV" in f)
+    print(f"NM-TV builds without fuel: {', '.join(nmtv)}")
+    print("FAILED" if errors else "all passed")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
