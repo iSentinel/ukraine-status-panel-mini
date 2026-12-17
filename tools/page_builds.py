@@ -4,7 +4,8 @@
 A variant that sets a marked feature flag to 0 in platformio.ini gets a
 settings page without that feature's parts (docs/WEB_PAGE_PARTS.md). This
 script reads the flags of every variant from platformio.ini the way
-PlatformIO does ("extends" and "${SECTION.build_flags}") and:
+PlatformIO does ("extends", "${SECTION.build_flags}" and the flags that
+"build_unflags" takes away) and:
 
 - lists the feature flags each variant turns off (--list);
 - after a build, checks that the image holds the right page (--check):
@@ -95,12 +96,30 @@ def defines(flags_text):
     return found
 
 
+def without_unflags(found, unflags):
+    """The macros `found` after "build_unflags" took `unflags` away.
+
+    As in PlatformIO: an unflag "NAME" takes away every NAME, whatever
+    its value; "NAME=VALUE" takes away only that exact macro.
+    """
+    names = {u for u in unflags if "=" not in u}
+    exact = {u for u in unflags if "=" in u}
+    return [d for d in found if d.partition("=")[0] not in names and d not in exact]
+
+
+def effective_defines(ini, variant):
+    """The macros the compiler gets for a variant: its build_flags minus
+    its build_unflags, both with "extends" and "${...}" filled in."""
+    unflags = section_value(ini, f"env:{variant}", "build_unflags")
+    return without_unflags(defines(build_flags(ini, variant)), defines(unflags))
+
+
 def variants_off(ini=None):
     """{variant: set of the marked flags it turns off} for every variant."""
     ini = ini or read_ini()
     marked = gzip_webui.page_flags(PAGE)
     return {
-        name[4:]: gzip_webui.flags_off(defines(build_flags(ini, name[4:])), marked)
+        name[4:]: gzip_webui.flags_off(effective_defines(ini, name[4:]), marked)
         for name in ini.sections()
         if name.startswith("env:")
     }

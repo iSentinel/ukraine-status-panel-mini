@@ -47,6 +47,21 @@ build_flags =
     -DUSP_MINI_B=0
 [env:noa_copy]
 extends = env:noa
+[nopower_unflags]
+build_unflags =
+    -D USP_MINI_A
+[env:a_back]
+extends = env:noa_touch
+build_unflags =
+    ${nopower_unflags.build_unflags}
+[env:a_back_child]
+extends = env:a_back
+build_flags =
+    ${env:a_back.build_flags}
+    -D USP_MINI_C=0
+[env:exact_unflag]
+extends = env:noa_touch
+build_unflags = -DUSP_MINI_B=1 -DUSP_MINI_A=0
 """
 
 # A made-up page with one part in each comment style.
@@ -166,7 +181,8 @@ class Variants(unittest.TestCase):
     """Flags of each variant (tools/page_builds.py)."""
 
     def test_made_up_ini(self):
-        """extends, ${env:...}, ${section...}, -D NAME and -DNAME, comments."""
+        """extends, ${env:...}, ${section...}, -D NAME and -DNAME, comments,
+        build_unflags."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "platformio.ini"
             path.write_text(INI, encoding="utf-8")
@@ -177,6 +193,17 @@ class Variants(unittest.TestCase):
         )
         self.assertEqual(page_builds.build_flags(ini, "noa_copy"),
                          page_builds.build_flags(ini, "noa"))
+        # build_unflags, also inherited and from another section: the
+        # flag of a full build (A=0 here, like MQTT=0 in PR 74) taken away
+        # again; "NAME=VALUE" takes away only that exact value.
+        effective = {
+            name: page_builds.effective_defines(ini, name)
+            for name in ("a_back", "a_back_child", "exact_unflag")
+        }
+        self.assertEqual(effective["a_back"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
+        self.assertEqual(effective["a_back_child"],
+                         ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
+        self.assertEqual(effective["exact_unflag"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
 
     def test_real_variants(self):
         """Every variant of platformio.ini is read; the sets to test hold
@@ -204,7 +231,10 @@ class Variants(unittest.TestCase):
             full = page_builds.header_blob(ROOT / "src/webui.h")
             image.write_bytes(full)
             self.assertEqual(len(page_builds.check_image("usp_mini_nmtv", image, build)), 1)
-            (build / "webui" / generator.CUT_HEADER).unlink()
+            # The same build folder built again as a full build (cut -> full):
+            # the build removes the old page file, and the check passes.
+            generator.build_page(["USP_MINI_TARGETS=1"], build / "webui")
+            self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
             self.assertEqual(page_builds.check_image("usp_mini_nmtv", image, build), [])
 
 
