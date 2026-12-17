@@ -8,6 +8,9 @@
 // spoils one thing at a time and expects the panel to refuse the answer
 // and to keep what it showed before.
 //
+// Raw text that is cut off or is no JSON is tried as well, through the
+// same JSON step the panel uses before these readers.
+//
 // The regional alert list (NEPTUN) has its own tests
 // (tests/test_regional_*.cpp); the wind and the ice warning are in
 // tests/test_weather_extra.cpp.
@@ -54,20 +57,42 @@ struct Spoil {
   void (*apply)(JsonDocument&);
 };
 
-// A weather the panel showed before the answer came: easy to recognise.
+// A weather the panel showed before the answer came: every field is set
+// and differs from the sample answers.
 Weather shownBefore() {
   Weather w;
   w.temp = 11;
+  w.feels = 9;
+  w.humidity = 40;
+  w.wind = 7;
   w.code = 45;
+  w.forecastDays = 2;
+  for (int i = 0; i < 3; i++) {
+    w.days[i].high = float(20 + i);
+    w.days[i].low = float(10 + i);
+    w.days[i].code = uint8_t(80 + i);
+    std::snprintf(w.days[i].date, sizeof w.days[i].date, "0%d.07", i + 1);
+  }
   return w;
 }
 
+// True when every field of two weathers is the same.
+bool sameWeather(const Weather& a, const Weather& b) {
+  bool same = a.temp == b.temp && a.feels == b.feels && a.humidity == b.humidity &&
+              a.wind == b.wind && a.code == b.code && a.forecastDays == b.forecastDays;
+  for (int i = 0; i < 3; i++) {
+    same = same && a.days[i].high == b.days[i].high && a.days[i].low == b.days[i].low &&
+           a.days[i].code == b.days[i].code && !strcmp(a.days[i].date, b.days[i].date);
+  }
+  return same;
+}
+
 // The answer `doc` must be refused for `days` forecast days, and the
-// weather shown before must stay as it was.
+// weather shown before must stay as it was, field by field.
 void weatherRefused(const char* what, const JsonDocument& doc, int days) {
   Weather w = shownBefore();
   expect(what, !parseWeather(doc.as<JsonVariantConst>(), w, days));
-  expect(what, w.temp == 11 && w.code == 45 && w.forecastDays == 0);
+  expect(what, sameWeather(w, shownBefore()));
 }
 
 // A whole answer with a forecast: every number reaches the screen data.
@@ -233,12 +258,17 @@ void weatherKinds() {
 }
 
 // The answer `doc` of the alert service must be refused, and the alert
-// state shown before (an alert with drones) must stay.
+// state shown before must stay. Both states are tried: a refused answer
+// neither clears an alert (with drones) nor raises one while it is quiet.
 void alertRefused(const char* what, const JsonDocument& doc) {
   bool active = true;
   uint8_t threats = Drone;
   expect(what, !parseAlert(doc.as<JsonVariantConst>(), active, threats));
   expect(what, active && threats == Drone);
+  active = false;
+  threats = 0;
+  expect(what, !parseAlert(doc.as<JsonVariantConst>(), active, threats));
+  expect(what, !active && threats == 0);
 }
 
 // Whole answers of the Kyiv alert service.
@@ -326,6 +356,55 @@ void alertCauses() {
              !strcmp(threatName(Ballistic), "ballistic") && !strcmp(threatName(0), "unspecified"));
 }
 
+// Give the raw text of an answer to the readers as the panel does
+// (fetch() in src/MiniClient.cpp): the text must first be whole JSON, then
+// the weather reader (for 0 and 3 days) and the alert reader get it.
+// True when any of them takes it.
+bool rawTaken(const char* text, size_t size) {
+  JsonDocument doc;
+  if (deserializeJson(doc, text, size)) return false;
+  Weather w;
+  bool active = false;
+  uint8_t threats = 0;
+  return parseWeather(doc.as<JsonVariantConst>(), w, 0) ||
+         parseWeather(doc.as<JsonVariantConst>(), w, 3) ||
+         parseAlert(doc.as<JsonVariantConst>(), active, threats);
+}
+
+// The whole text of tests/samples/<name>, without the line end.
+std::string sampleText(const char* name) {
+  std::ifstream file(std::string("tests/samples/") + name);
+  std::stringstream text;
+  text << file.rdbuf();
+  std::string out = text.str();
+  while (!out.empty() && (out.back() == '\n' || out.back() == '\r')) out.pop_back();
+  return out;
+}
+
+// An answer cut off anywhere, and text that is no JSON, is never taken.
+void brokenText() {
+  for (const char* name : {"open_meteo_forecast.json", "open_meteo_now.json",
+                           "kyiv_alert_quiet.json", "kyiv_alert_active.json"}) {
+    const std::string whole = sampleText(name);
+    expect(name, rawTaken(whole.data(), whole.size()));
+    size_t taken = 0;
+    for (size_t cut = 0; cut < whole.size(); cut++) taken += rawTaken(whole.data(), cut);
+    expect("an answer cut off at any place is refused", taken == 0);
+  }
+  const char* const texts[] = {
+      "", " ", "{", "}", "\"current\"", "<html><body>502 Bad Gateway</body></html>",
+      // The alert service gives XML when a client asks for it.
+      "<root><current><state>1</state><causes/><created_at>2026-12-17 04:13:57</created_at></current></root>",
+      "{\"current\":{\"state\":1,\"causes\":[\"drone\",],\"created_at\":\"x\"}}",
+      "{'current':{'state':1,'causes':[],'created_at':'x'}"};
+  for (const char* text : texts) expect(text, !rawTaken(text, strlen(text)));
+  // Kept as it is today, not as a promise: the JSON step stops after the
+  // first whole value, so text after a whole answer is not looked at.
+  const char* const tail =
+      "{\"current\":{\"state\":1,\"causes\":[],\"created_at\":\"2026-12-17 04:13:57\"}} extra";
+  expect("text after a whole answer is ignored", rawTaken(tail, strlen(tail)));
+}
+
 }  // namespace
 
 int main() {
@@ -337,6 +416,7 @@ int main() {
   alertAnswers();
   spoiledAlert();
   alertCauses();
+  brokenText();
   if (failed) {
     std::printf("%d check(s) failed\n", failed);
     return 1;
