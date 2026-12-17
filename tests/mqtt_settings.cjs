@@ -1,5 +1,7 @@
 // Offline Chromium test of the MQTT tab of the settings page.
 //
+// Needs: USP_MINI_MQTT
+//
 // Run: WEBUI_HTML=src/webui.html node tests/mqtt_settings.cjs
 //
 // The panel is made up by this test, so no panel, no broker and no network

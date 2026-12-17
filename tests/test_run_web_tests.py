@@ -84,6 +84,32 @@ class RunWebTests(unittest.TestCase):
             time.sleep(0.1)
         self.assertFalse(alive(child), "the program the test started runs on")
 
+    def test_skip_test_of_a_cut_feature(self):
+        """A test that needs a feature left out of the page is skipped,
+        the others still run and are counted."""
+        needs = self.script("needs.cjs", "// Needs: USP_MINI_A, USP_MINI_B\n"
+                            "process.exit(1);")
+        other = self.script("other.cjs", "process.exit(1);")
+        self.assertEqual(runner.needed_flags(needs), {"USP_MINI_A", "USP_MINI_B"})
+        self.assertEqual(runner.needed_flags(other), set())
+        mixed = runner.run_all([needs, other], self.page, 30, {"USP_MINI_B"})
+        self.assertEqual(mixed, runner.Counts(ran=1, failed=1, skipped=1))
+        full = runner.run_all([needs, other], self.page, 30, set())
+        self.assertEqual(full, runner.Counts(ran=2, failed=2, skipped=0))
+
+    def test_page_results(self):
+        """Every test skipped is an empty run and fails, like a failed
+        test; a page with a passed test and a skipped one passes."""
+        needs = self.script("needs.cjs", "// Needs: USP_MINI_A\nprocess.exit(0);")
+        good = self.script("good.cjs", "process.exit(0);")
+        with contextlib.redirect_stderr(io.StringIO()):
+            skipped = runner.run_all([needs], self.page, 30, {"USP_MINI_A"})
+            self.assertEqual(skipped, runner.Counts(ran=0, failed=0, skipped=1))
+            self.assertFalse(runner.page_ok(skipped, {"USP_MINI_A"}))
+            mixed = runner.run_all([needs, good], self.page, 30, {"USP_MINI_A"})
+            self.assertTrue(runner.page_ok(mixed, {"USP_MINI_A"}))
+            self.assertFalse(runner.page_ok(runner.Counts(2, 1, 0), set()))
+
     def test_empty_folder_and_bad_timeout(self):
         for args in (["--tests", str(self.folder)], ["--timeout", "0"]):
             with self.subTest(args=args), \
