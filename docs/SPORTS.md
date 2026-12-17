@@ -187,7 +187,12 @@ file names its address with `-D USP_SPORTS_URL=...` (see
 `src/MiniSports.h`). For a check on a device, `-D USP_SPORTS_POLL_MIN=...`
 sets another wait between downloads than 360 minutes (from 5 to 1440
 minutes); a published build never sets it, `tests/test_sports_boards.py`
-checks that no build in `platformio.ini` does. See also [BUILD.md](BUILD.md).
+checks that no build in `platformio.ini` does. `tools/build_release_set.py` also
+stops when `PLATFORMIO_BUILD_FLAGS` or `PLATFORMIO_BUILD_SRC_FLAGS` sets
+either of them, or when an image with the screen lacks the real calendar
+address (a test image left in `.pio/build`). Build a test image in its
+own folder (`PLATFORMIO_BUILD_DIR`) and record it apart from release
+files. See also [BUILD.md](BUILD.md).
 
 ## Screen order
 

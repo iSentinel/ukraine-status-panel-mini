@@ -46,6 +46,7 @@ Examples:
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -57,6 +58,7 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     LIST_LIMIT,
     NEW_BOARDS,
@@ -147,6 +149,47 @@ def firmware_version():
     return version
 
 
+# Settings for a device check of the Formula 1 screen only (docs/SPORTS.md):
+# a test calendar address and a shorter wait. A release image never has them.
+TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
+# The real calendar address (src/MiniSports.h), as it sits in the image of
+# every build that has the screen.
+SPORTS_URL_PART = b"sports-data/sports.json"
+# Extra flags PlatformIO takes from the environment for every build.
+FLAG_VARIABLES = ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FLAGS")
+
+
+def refuse_test_settings(environ):
+    """Stop when the environment adds a device-check flag to every build.
+
+    Args:
+        environ: the environment variables, for example os.environ.
+    """
+    for name in FLAG_VARIABLES:
+        found = [flag for flag in TEST_ONLY_FLAGS if flag in environ.get(name, "")]
+        if found:
+            sys.exit(f"{name} sets {', '.join(found)}: a device-check "
+                     "setting must not go into a release")
+
+
+def has_sports(env, ini):
+    """True when the PlatformIO environment builds the Formula 1 screen."""
+    if env == LOADER_ENV:
+        return False
+    return "USP_MINI_SPORTS=0" not in page_builds.effective_defines(ini, env)
+
+
+def check_sports_url(env, data, ini):
+    """Stop when an image with the Formula 1 screen lacks the real address.
+
+    An image built for a device check (another USP_SPORTS_URL) left in
+    .pio/build must not be taken into a release by --skip-build.
+    """
+    if has_sports(env, ini) and SPORTS_URL_PART not in data:
+        sys.exit(f"{env}: the image has no real calendar address "
+                 "(a device-check build?); build it again")
+
+
 def sha256_of(path):
     """Return the SHA-256 of a file as a hex string."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -187,8 +230,10 @@ def collect_image(env, name, out, check=verify):
     image = ROOT / ".pio" / "build" / env / "firmware.bin"
     if not image.is_file():
         sys.exit(f"image not found: {image}")
+    data = image.read_bytes()
+    check_sports_url(env, data, page_builds.read_ini())
     try:
-        report = check(image.read_bytes())
+        report = check(data)
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
@@ -328,6 +373,7 @@ def collect_set(envs, version, args):
 def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
+    refuse_test_settings(os.environ)
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)

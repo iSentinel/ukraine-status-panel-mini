@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Check that a device-check build of the Formula 1 screen cannot become
+a release file (tools/build_release_set.py, docs/SPORTS.md).
+
+A device check may build the firmware with a test calendar address
+(-D USP_SPORTS_URL=...) and a shorter wait (-D USP_SPORTS_POLL_MIN=...).
+The release script must stop:
+1. when PLATFORMIO_BUILD_FLAGS or PLATFORMIO_BUILD_SRC_FLAGS adds one of
+   them to every build;
+2. when an image of a build with the screen lacks the real address, as a
+   test image left in .pio/build would.
+Images of builds without the screen and of the loader are not asked for
+the address.
+
+Run: python3 tests/test_release_test_settings.py (no device, no network).
+"""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import build_release_set as release  # noqa: E402
+import page_builds  # noqa: E402
+
+REAL = b"...https://raw.githubusercontent.com/x/y/sports-data/sports.json..."
+TEST = b"...https://raw.githubusercontent.com/x/y/0123abcd/tests/device/f.json..."
+
+
+def stops(call, *args):
+    """True when call(*args) stops the script (sys.exit)."""
+    try:
+        call(*args)
+    except SystemExit:
+        return True
+    return False
+
+
+def main():
+    """Return 0 when every case passes."""
+    ini = page_builds.read_ini()
+    cases = {
+        "no extra flags": not stops(release.refuse_test_settings, {}),
+        "other extra flags": not stops(
+            release.refuse_test_settings, {"PLATFORMIO_BUILD_FLAGS": "-D X=1"}),
+        "test address in the environment": stops(
+            release.refuse_test_settings,
+            {"PLATFORMIO_BUILD_FLAGS": '-D USP_SPORTS_URL=\\"https://a/b\\"'}),
+        "short wait in the environment": stops(
+            release.refuse_test_settings,
+            {"PLATFORMIO_BUILD_SRC_FLAGS": "-D USP_SPORTS_POLL_MIN=10"}),
+        "release image with the real address": not stops(
+            release.check_sports_url, "usp_mini_release", REAL, ini),
+        "release image with a test address": stops(
+            release.check_sports_url, "usp_mini_release", TEST, ini),
+        "full C2 image (no screen)": not stops(
+            release.check_sports_url, "usp_mini_c2", TEST, ini),
+        "loader image": not stops(
+            release.check_sports_url, release.LOADER_ENV, TEST, ini),
+    }
+    for name, ok in cases.items():
+        print("PASS" if ok else "FAIL", name)
+    failed = [name for name, ok in cases.items() if not ok]
+    print("all passed" if not failed else f"{len(failed)} FAILED")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
