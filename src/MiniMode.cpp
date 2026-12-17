@@ -6,6 +6,7 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
+#include "MiniClockWeather.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
 #include "MiniPowerDisplayBoundary.h"
@@ -537,8 +538,11 @@ const char kWeekdays[3][7][24] PROGMEM={
   {"Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"},
   {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"}};
 // "Четвер, 10.12.2026" (date as set in the web page), or a warning while the
-// time is not known yet.
-void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,uint16_t color,uint16_t bg) {
+// time is not known yet. With the temperature of the main place
+// (`weather`, nullptr when there is none) the week day is short:
+// "Чт 10.12.2026 · -3°C" (MiniClockWeather.h).
+void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,
+              const uspmini::Weather* weather,uint16_t color,uint16_t bg) {
   char line[48];
   if(!valid) {
     uspmini::copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ЧАС НЕВІДОМИЙ"),
@@ -548,11 +552,14 @@ void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,uint16
   }
   char day[24],date[16];
   const int row=lang==Language::Uk?0:lang==Language::Ru?1:2;
-  strncpy_P(day,kWeekdays[row][unsigned(now.tm_wday)%7],sizeof(day));
+  const unsigned wday=unsigned(now.tm_wday)%7;
+  // The short name when the temperature follows, so the line still fits.
+  strncpy_P(day,weather?uspmini::kShortWeekdays[row][wday]:kWeekdays[row][wday],sizeof(day));
   day[sizeof(day)-1]=0;
   uspmini::formatDate(date,format,unsigned(now.tm_mday),
       unsigned(now.tm_mon+1),unsigned(now.tm_year+1900));
-  snprintf(line,sizeof(line),"%s, %s",day,date);
+  if(weather)uspmini::dateWithWeather(line,day,date,weather->temp);
+  else snprintf(line,sizeof(line),"%s, %s",day,date);
   fitCentered(line,y,color,bg);
 }
 void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int previous,uint8_t format) {
@@ -672,6 +679,19 @@ void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t color,uint
   fitText(kSmoothSmall,name,shown,at.large?228:200);
   smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),color,bg);
 }
+// Week day and date of the clock screen, with the temperature of the main
+// place while it has a fresh forecast (MiniClockWeather.h). The row is
+// cleared first, so a shorter line leaves nothing of the longer one.
+void drawClockDate(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg) {
+  const int top=timeLayout(clock).dateTop;
+  gfxDev()->fillRect(kScreenEdge,top,240-2*kScreenEdge,kSmoothText.lineHeight,bg);
+  const uspmini::Weather* weather=nullptr;
+#if USP_MINI_CLOCK_WEATHER
+  if(miniClient.weatherFresh())weather=&miniClient.weather();
+#endif
+  dateLine(lang,now,valid,top,clock.miniDateFormat,weather,
+           clockInk(clock,uspmini::ClockRole::Date,bg),bg);
+}
 // Static parts of the clock screen: main city name, line and date.
 void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg) {
   const uspmini::TimeLayout& at=timeLayout(clock);
@@ -679,8 +699,7 @@ void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,
   placeName(lang,clock,name);
   cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
   gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
-  dateLine(lang,now,valid,at.dateTop,clock.miniDateFormat,
-           clockInk(clock,uspmini::ClockRole::Date,bg),bg);
+  drawClockDate(lang,clock,now,valid,bg);
 }
 // Second clock under the date: a small city name and its time, such as
 // "ПЕКІН 21:47 +1". "+1" or "-1" means that city already has the next (or
@@ -2635,6 +2654,11 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   if(repaint||v.second!=lastSecond_)
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
+#if USP_MINI_CLOCK_WEATHER
+  // A new forecast, or one that became stale: only the date line changes.
+  if(!repaint&&(v.weather!=lastWeather_||v.revision!=lastRevision_))
+    drawClockDate(v.lang,c,v.now,v.valid,v.bg);
+#endif
 }
 
 // Parts of the power page that change: card, Kyiv clock, bands, tomorrow.

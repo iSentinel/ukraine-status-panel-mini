@@ -66,6 +66,11 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_FUEL=0` and `-D USP_MINI_POWER=0`: its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The temperature in the date line of the clock screen
+("Чт 17.12.2026 · -3°C", `src/MiniClockWeather.h`) can be left out of any
+build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
+shows only the week day and the date, as before 0.6.1.
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.
