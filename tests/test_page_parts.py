@@ -59,9 +59,12 @@ extends = env:a_back
 build_flags =
     ${env:a_back.build_flags}
     -D USP_MINI_C=0
+[env:src_flags]
+extends = env:noa_touch
+build_src_flags = -D USP_MINI_C=0
 [env:exact_unflag]
 extends = env:noa_touch
-build_unflags = -DUSP_MINI_B=1 -DUSP_MINI_A=0
+build_unflags = -DUSP_MINI_A=0
 [env:src_off]
 extends = env:full
 build_src_flags =
@@ -109,14 +112,15 @@ class CutParts(unittest.TestCase):
                 generator.without_parts("page", page, set())
 
     def test_flags_of_a_build(self):
-        """Only a flag set to 0 by the build is off; the last value counts."""
+        """Only a flag set to 0 by the build is off; a flag set twice to
+        the same value is fine, to two values it stops."""
         flags = {"USP_MINI_A", "USP_MINI_B", "USP_MINI_C", "USP_MINI_D"}
         defines = [
             ("USP_MINI_A", "0"),
             ["USP_MINI_B", 0],
             "USP_MINI_C=0",
-            ("USP_MINI_D", "0"),
             ("USP_MINI_D", "1"),
+            "USP_MINI_D=1",
             "USP_BOARD_C2",
         ]
         self.assertEqual(
@@ -124,10 +128,15 @@ class CutParts(unittest.TestCase):
             {"USP_MINI_A", "USP_MINI_B", "USP_MINI_C"},
         )
         self.assertEqual(generator.flags_off(["USP_MINI_A"], flags), set())
+        with self.assertRaises(ValueError):
+            generator.flags_off([("USP_MINI_A", "0"), ("USP_MINI_A", 1)], flags)
+        # A macro that is not a page flag may be set twice.
+        self.assertEqual(generator.flags_off(["X=1", "X=2"], flags), set())
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK"}
+    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK",
+             "USP_MINI_POWER_TOTALS"}
 
     def test_marked_flags(self):
         """The parts documented in docs/WEB_PAGE_PARTS.md are marked."""
@@ -202,17 +211,16 @@ class Variants(unittest.TestCase):
         )
         self.assertEqual(page_builds.build_flags(ini, "noa_copy"),
                          page_builds.build_flags(ini, "noa"))
-        # build_unflags, also inherited and from another section: the
-        # flag of a full build (A=0 here, like MQTT=0 in PR 74) taken away
-        # again; "NAME=VALUE" takes away only that exact value.
-        effective = {
-            name: page_builds.effective_defines(ini, name)
-            for name in ("a_back", "a_back_child", "exact_unflag")
-        }
-        self.assertEqual(effective["a_back"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
-        self.assertEqual(effective["a_back_child"],
-                         ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
-        self.assertEqual(effective["exact_unflag"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
+        # build_src_flags come after build_flags.
+        self.assertEqual(page_builds.effective_defines(ini, "src_flags"),
+                         ["USP_MINI_TARGETS=1", "USP_MINI_A=0", "USP_MINI_B=0",
+                          "USP_MINI_C=0"])
+        # Taking a macro away with build_unflags, with or without a value,
+        # own or inherited, did not work in real builds (CI of PR 71 and
+        # PR 74), so the script refuses it instead of guessing.
+        for variant in ("a_back", "a_back_child", "exact_unflag"):
+            with self.subTest(variant=variant), self.assertRaises(ValueError):
+                page_builds.effective_defines(ini, variant)
         # build_src_flags (PR 71): a flag of the panel sources counts, and
         # a variant that sets its own build_src_flags leaves it behind.
         self.assertEqual(page_builds.effective_defines(ini, "src_off"),
@@ -225,9 +233,9 @@ class Variants(unittest.TestCase):
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY"})
+        self.assertEqual(off["usp_mini_nmtv"],
+                         {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_POWER_TOTALS"})
+        self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())

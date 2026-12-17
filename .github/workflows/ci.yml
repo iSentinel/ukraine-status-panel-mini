@@ -8,6 +8,8 @@
 #      that does not fit into the panel's memory, or leaves less than 8 KB
 #      of its flash slot free, fails here (below 32 KB free: a warning). The RAM and
 #      flash use of each variant is written to the summary of the run.
+#      On the ESP8266 builds the compiler is also asked how memcpy_P and
+#      pgm_read_* are bound (tools/check_flash_bindings.py).
 #   2b. Web page tests: the browser tests of the settings page
 #      (tests/*.cjs) run in a headless Chromium, offline, with made-up
 #      answers from the panel (tools/run_web_tests.py).
@@ -185,6 +187,17 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
+      # ESP8266 only: the real compiler must bind memcpy_P, pgm_read_byte
+      # and pgm_read_dword to the core's safe versions in every source file,
+      # whatever the order of the #include lines, and the program must call
+      # memcpy_P (the crash of PR 85; tools/check_flash_bindings.py).
+      - name: Check how the flash read functions are bound
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        run: |
+          pio run -e "${{ matrix.variant }}" -t compiledb > compiledb.log
+          python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
+            --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
       # The settings page inside the image must be the one of this variant:
       # without the parts of the flags it turns off, or the full page

@@ -13,10 +13,9 @@
 #pragma once
 #include <stdint.h>
 
-// A build with -D USP_MINI_BODY_LIMIT=0 leaves the receive limits out: the
-// full SDC2 and C2 builds have no room for them in their program slot
-// (owner's choice of 17.12.2026). The pure functions below stay, they are
-// not linked then.
+// A build with -D USP_MINI_BODY_LIMIT=0 leaves the receive limits out (no
+// published build does that now; it is kept for a board that runs out of
+// room). The pure functions below stay, they are not linked then.
 #ifndef USP_MINI_BODY_LIMIT
 #define USP_MINI_BODY_LIMIT 1
 #endif

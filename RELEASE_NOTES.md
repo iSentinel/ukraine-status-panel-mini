@@ -1,23 +1,49 @@
 # Next version (not released yet)
 
-- **Receive limits of the web page** (plain request bodies only, not in
-  the full SDC2 and C2 builds; partial protection, the rest in issue #95).
+- **Receive limits of the web page** (plain request bodies only; partial
+  protection, the rest in issue #95).
   Every address of the web page and
   of the local API now takes a request body of at most a set size (8192
   bytes for the settings, 512 for a message, less for the buttons) and
   refuses a longer one with `413` before reading it. Before, the panel
   read the whole body into memory first, as long as the request said, and
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
-  refused with `501`. Multipart forms are not covered yet; the full SDC2
-  and C2 builds have no room left in their program slots for the limits.
+  refused with `501`. Multipart forms are not covered yet.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
+- **Today's totals on the "Plan vs actual" Power screen.** With the
+  layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
+  (SvitloBot)", the bottom line now takes turns every 8 seconds: the
+  reading now, then today's totals since midnight, for example
+  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00" and "OFF PLAN ~0:40  DATA 85%".
+  The "~" means an estimate: the panel keeps one reading per five
+  minutes, so the totals are counted in five-minute steps, and nothing
+  after the last reading is counted. A minute without a clear answer is
+  unknown, never off. "Off plan" counts only minutes with a known state
+  and a clear plan, not the whole day. With the IP layout "off" means the
+  router did not answer, an estimate rather than a measured voltage, and
+  the line says "IP ESTIMATE" in place of "DATA". No new requests,
+  nothing written to flash; the totals start again after a restart. On
+  the two days a year when the clocks change, the whole day is unknown. Not
+  on NM-TV-154, C2 and SDC2: their firmware has no room for it (build flag
+  `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
+  before.
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
   then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
-  Not in the full SDC2 and C2 builds: their program slots have no room
-  left for it.
+- **SDC2 and C2: no Shelly build any more.** Their program slots had no
+  room left for the new features together with Shelly, so Shelly is
+  dropped there: the release has no `-sdc2-shelly` and `-c2-shelly`
+  files, and the update lists no entry for them. **A panel with the former
+  Shelly build no longer finds updates by itself.** Move it to the main
+  build once by hand: on its web page check for updates online and pick
+  the main build in the "Build" list, or install `usp-mini-<version>-sdc2.bin`
+  (`-c2.bin`) from a file. After that it updates as usual. The main build
+  has no voltage screen, no Shelly requests and no SvitloBot report by
+  Shelly (choose another SvitloBot way on the web page). The Shelly
+  settings stay in the config file. The SmallTV-Ultra, NM-TV-154 and Pro
+  keep their Shelly build.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
   an hour, the hours and the fuel, at each chain the panel has prices for.

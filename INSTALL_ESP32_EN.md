@@ -150,6 +150,15 @@ After that the firmware updates from the panel's own page (System →
 firmware update) with a plain file without `factory`. The panel takes
 only files of its own model.
 
+**Panels with the Shelly build (`-c2-shelly`, SmallTV ESP32-C2).** From 0.6.1 on there is no C2
+build with Shelly: the program slot has no room left. Such a panel no
+longer finds updates by itself and does not say why. Move it once by hand:
+on its page press **Check for updates** (with **Get test versions** ticked while the C2 is untested, see below), pick the main build in the
+build list and press **Install this build**, or upload
+`usp-mini-<version>-c2.bin` as a file. The settings stay. The main build
+has no voltage screen and no SvitloBot report by Shelly (choose another
+SvitloBot way afterwards). Later updates come as usual.
+
 Until a board is tested on real hardware, **Check for updates** offers it
 only the release it already got (0.6.0 for these three boards). A new
 release reaches it only with **Get test versions** ticked (System →
