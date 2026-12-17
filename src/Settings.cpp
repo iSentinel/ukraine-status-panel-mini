@@ -632,6 +632,74 @@ bool AuthSettings::fromJson(JsonObjectConst o) {
 }
 
 // ===========================================================================
+// MQTT / Home Assistant slice
+// ===========================================================================
+void MqttSettings::setDefaults() {
+  enabled = false;
+  discovery = true;
+  port = uspmini::kMqttDefaultPort;
+  host[0] = user[0] = pass[0] = topic[0] = 0;
+}
+
+void MqttSettings::toJson(JsonObject o, bool includeSecrets) const {
+  o["enabled"] = enabled;
+  o["host"] = host;
+  o["port"] = port;
+  o["user"] = user;
+  o["passSet"] = pass[0] != 0;
+  if (includeSecrets) o["pass"] = pass;
+  o["topic"] = topic;
+  o["discovery"] = discovery;
+}
+
+// True when the text value `v` is left out, or is a text that passes `ok`.
+static bool mqttText(JsonVariantConst v, bool (*ok)(const char*)) {
+  return v.isUnbound() || (v.is<const char*>() && ok(v.as<const char*>()));
+}
+static bool mqttUser(const char* s) { return uspmini::mqttValidCredential(s, uspmini::kMqttUserSize); }
+static bool mqttPass(const char* s) { return uspmini::mqttValidCredential(s, uspmini::kMqttPassSize); }
+static bool mqttHostOrEmpty(const char* s) { return !s[0] || uspmini::mqttValidHost(s); }
+
+// The "mqtt" object is checked as a whole: one wrong value and nothing of
+// it is taken. Every key may be left out (it then keeps the stored value).
+bool MqttSettings::valid(JsonObjectConst o) {
+  if (o.isNull()) return false;
+  for (const char* k : {"enabled", "discovery", "removePass"})
+    if (!o[k].isUnbound() && !o[k].is<bool>()) return false;
+  if (!o["port"].isUnbound() &&
+      !(o["port"].is<long>() && uspmini::mqttValidPort(o["port"].as<long>()))) return false;
+  return mqttText(o["host"], mqttHostOrEmpty) && mqttText(o["user"], mqttUser) &&
+         mqttText(o["pass"], mqttPass) && mqttText(o["topic"], uspmini::mqttValidTopic);
+}
+
+// True when both hold the same MQTT settings.
+static bool sameMqtt(const MqttSettings& a, const MqttSettings& b) {
+  return a.enabled == b.enabled && a.discovery == b.discovery && a.port == b.port &&
+         !strcmp(a.host, b.host) && !strcmp(a.user, b.user) &&
+         !strcmp(a.pass, b.pass) && !strcmp(a.topic, b.topic);
+}
+
+// Takes a checked "mqtt" object. A missing or empty "pass" keeps the stored
+// password (the web page never receives it); "removePass": true deletes it.
+bool MqttSettings::fromJson(JsonObjectConst o) {
+  if (!valid(o)) return false;
+  const MqttSettings before = *this;
+  enabled = o["enabled"] | enabled;
+  discovery = o["discovery"] | discovery;
+  port = uint16_t(o["port"] | long(port));
+  if (o["host"].is<const char*>()) strlcpy(host, o["host"].as<const char*>(), sizeof(host));
+  if (o["user"].is<const char*>()) strlcpy(user, o["user"].as<const char*>(), sizeof(user));
+  if (o["topic"].is<const char*>()) strlcpy(topic, o["topic"].as<const char*>(), sizeof(topic));
+  const char* newPass = o["pass"] | "";
+  if (newPass[0]) strlcpy(pass, newPass, sizeof(pass));
+  else if (o["removePass"] | false) pass[0] = 0;
+  // The page sends all settings with every save: only a real change opens
+  // the broker connection again.
+  if (!sameMqtt(before, *this)) ++revision;
+  return true;
+}
+
+// ===========================================================================
 // Panel colour slice
 // ===========================================================================
 void DisplaySettings::setDefaults() {
@@ -687,6 +755,7 @@ void Settings::setDefaults() {
   if(!clock.setDefaults())integrityFailed=true;
   display.setDefaults();
   if(!auth.setDefaults())integrityFailed=true;
+  mqtt.setDefaults();
 }
 
 // ---------------------------------------------------------------------------
@@ -962,6 +1031,9 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   s.clock.toJson(root["clock"].to<JsonObject>(), includeSecrets);
   s.display.toJson(root["display"].to<JsonObject>());
   s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
+#if USP_MINI_MQTT
+  s.mqtt.toJson(root["mqtt"].to<JsonObject>(), includeSecrets);
+#endif
 }
 
 // Apply only the keys that are present (partial update friendly). Accepts both
@@ -1005,6 +1077,12 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
   if(!root["auth"].isUnbound()&&
      (!root["auth"].is<JsonObjectConst>()||!s.auth.fromJson(root["auth"].as<JsonObjectConst>())))
     s.integrityFailed=true;
+#if USP_MINI_MQTT
+  // A wrong "mqtt" object is refused by the web page check before this;
+  // in a stored file it is left out, so a broken MQTT setting never stops
+  // the panel from starting.
+  if (root["mqtt"].is<JsonObjectConst>()) s.mqtt.fromJson(root["mqtt"].as<JsonObjectConst>());
+#endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not
   // both. Whichever this save turned on wins; if both arrive on (or both were

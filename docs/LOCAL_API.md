@@ -31,6 +31,7 @@ Returns JSON. Useful fields:
 | `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
 | `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
+| `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet). A build without MQTT sends none of them |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 ## Show a screen now

@@ -20,6 +20,12 @@
 #ifndef USP_MINI_POWER
 #define USP_MINI_POWER 1
 #endif
+// 1: optional MQTT / Home Assistant report (MiniMqtt.h, off until the owner
+// turns it on). 0: a build without it: no MQTT code, no "mqtt" settings,
+// and the web page hides the MQTT tab.
+#ifndef USP_MINI_MQTT
+#define USP_MINI_MQTT 1
+#endif
 // Shown in the status, so a panel tells which image it runs. The update
 // check looks for exactly this name in latest.json, so a panel is never
 // offered a file built for the other board.

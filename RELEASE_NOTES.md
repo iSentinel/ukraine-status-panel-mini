@@ -1,5 +1,14 @@
 # Next version (not released yet)
 
+- **MQTT and Home Assistant (first step).** The panel can report its own
+  state to an MQTT broker in the home network: the alert state, Wi-Fi
+  signal, free memory and uptime, once a minute, plus "online"/"offline".
+  With "MQTT discovery" Home Assistant adds the panel as a device by
+  itself. Off by default; set it up on the new **MQTT** tab. The panel
+  only sends: it takes no commands and shows no Home Assistant data yet.
+  The connection is not encrypted, so use a broker in your home network.
+  Alert checks keep their priority. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **The network name shows the model.** The automatic name is now
   `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example
   `usp-ultra-a1b2c3` (model words: `ultra`, `sdc2`, `c2`, `nmtv`, `pro`).

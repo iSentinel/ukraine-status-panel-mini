@@ -1441,6 +1441,12 @@ bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {
   return elapsed<alertDelay_ && alertDelay_-elapsed>=worstMs;
 }
 
+// Without the right time no alert check runs (service()), so nothing has
+// to be kept free for one.
+bool MiniClient::lanStepFits(uint32_t worstMs) const {
+  return !clockSynced()||fitsBeforeAlert(millis(),worstMs);
+}
+
 #if USP_MINI_POWER
 void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const char* host) {
   SvitlobotMode m=validSvitlobotMode(mode)?SvitlobotMode(mode):SvitlobotMode::Off;

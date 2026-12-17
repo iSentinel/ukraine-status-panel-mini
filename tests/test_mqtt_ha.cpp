@@ -1,0 +1,163 @@
+// Tries the MQTT / Home Assistant names and messages (src/MiniMqttHa.h) on
+// a computer.
+//
+// Build and run from the repository folder:
+//   g++ -std=c++17 -Wall -Wextra -I src tests/test_mqtt_ha.cpp -o /tmp/test_mqtt_ha
+//   /tmp/test_mqtt_ha
+//
+// Checks which broker addresses, topics and passwords are taken, the panel
+// id and the automatic topic, the discovery and state messages (they must
+// fit the message size and stay valid JSON in shape), and the wait between
+// connection attempts. Every check prints PASS or FAIL; the program ends
+// with 1 when any check failed.
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include "MiniMqttHa.h"
+
+using namespace uspmini;
+
+namespace {
+int check(const char* name, bool ok) {
+  std::printf("%-52s %s\n", name, ok ? "PASS" : "FAIL");
+  return ok ? 0 : 1;
+}
+
+const uint8_t kMac[6] = {0xec, 0x64, 0xc9, 0xd8, 0x58, 0x12};
+
+int testHosts() {
+  int failed = 0;
+  failed += check("host: IPv4 address", mqttValidHost("192.168.1.10"));
+  failed += check("host: local name", mqttValidHost("homeassistant.local"));
+  failed += check("host: empty refused", !mqttValidHost(""));
+  failed += check("host: space refused", !mqttValidHost("my broker"));
+  failed += check("host: scheme refused", !mqttValidHost("mqtt://host"));
+  failed += check("host: leading dot refused", !mqttValidHost(".host"));
+  failed += check("host: double dot refused", !mqttValidHost("a..b"));
+  failed += check("host: 63 characters", mqttValidHost(std::string(63, 'a').c_str()));
+  failed += check("host: 64 characters refused", !mqttValidHost(std::string(64, 'a').c_str()));
+  failed += check("port: 1883 and 8883", mqttValidPort(1883) && mqttValidPort(8883));
+  failed += check("port: 0 and 65536 refused", !mqttValidPort(0) && !mqttValidPort(65536));
+  return failed;
+}
+
+int testTopics() {
+  int failed = 0;
+  failed += check("topic: empty means automatic", mqttValidTopic(""));
+  failed += check("topic: two parts", mqttValidTopic("usp-mini/kitchen_1"));
+  failed += check("topic: + refused", !mqttValidTopic("usp/+"));
+  failed += check("topic: # refused", !mqttValidTopic("usp/#"));
+  failed += check("topic: leading / refused", !mqttValidTopic("/usp"));
+  failed += check("topic: trailing / refused", !mqttValidTopic("usp/"));
+  failed += check("topic: empty part refused", !mqttValidTopic("usp//a"));
+  failed += check("topic: space refused", !mqttValidTopic("usp mini"));
+  failed += check("topic: 48 characters", mqttValidTopic(std::string(48, 'a').c_str()));
+  failed += check("topic: 49 characters refused", !mqttValidTopic(std::string(49, 'a').c_str()));
+  failed += check("user: empty allowed", mqttValidCredential("", kMqttUserSize));
+  failed += check("user: UTF-8 allowed", mqttValidCredential("панель", kMqttUserSize));
+  failed += check("password: control code refused", !mqttValidCredential("a\nb", kMqttPassSize));
+  failed += check("password: 64 bytes", mqttValidCredential(std::string(64, 'x').c_str(), kMqttPassSize));
+  failed += check("password: 65 bytes refused", !mqttValidCredential(std::string(65, 'x').c_str(), kMqttPassSize));
+  return failed;
+}
+
+int testNames() {
+  int failed = 0;
+  char id[kMqttIdSize];
+  mqttPanelId(kMac, "ultra", id);
+  failed += check("panel id from the MAC", !std::strcmp(id, "usp_ultra_ec64c9d85812"));
+  char base[kMqttTopicSize];
+  mqttDefaultBase(kMac, "ultra", base);
+  failed += check("automatic base topic", !std::strcmp(base, "usp-mini/ultra-d85812"));
+  failed += check("automatic base topic is a valid topic", mqttValidTopic(base));
+  char topic[kMqttTopicMax];
+  failed += check("state topic", mqttTopic(base, "state", topic, sizeof(topic)) &&
+                  !std::strcmp(topic, "usp-mini/ultra-d85812/state"));
+  failed += check("topic that does not fit", !mqttTopic(base, "state", topic, 10));
+  failed += check("discovery topic", mqttDiscoveryTopic(id, kMqttSensors[2], topic, sizeof(topic)) &&
+                  !std::strcmp(topic, "homeassistant/sensor/usp_ultra_ec64c9d85812/heap/config"));
+  return failed;
+}
+
+// Same count of { and }, and of [ and ]: a cut message would break this.
+bool balanced(const char* s) {
+  int braces = 0, brackets = 0;
+  for (; *s; ++s) {
+    braces += (*s == '{') - (*s == '}');
+    brackets += (*s == '[') - (*s == ']');
+  }
+  return braces == 0 && brackets == 0;
+}
+
+int testDiscovery() {
+  int failed = 0;
+  char base[kMqttTopicSize];
+  std::memset(base, 'a', sizeof(base) - 1);   // the longest base topic
+  base[sizeof(base) - 1] = 0;
+  const std::string host(31, 'h');            // the longest network name
+  const MqttDevice d{"usp_ultra_ec64c9d85812", host.c_str(), "esp8266-noshelly-touch",
+                     "0.6.10-dev10", "http://255.255.255.255/"};
+  char json[kMqttPayloadMax];
+  bool allFit = true;
+  for (const MqttSensor& s : kMqttSensors) {
+    const size_t n = mqttDiscoveryJson(s, d, base, json, sizeof(json));
+    allFit = allFit && n > 0 && n < kMqttPayloadMax && balanced(json);
+  }
+  failed += check("every discovery message fits 512 bytes", allFit);
+  mqttDiscoveryJson(kMqttSensors[1], d, "usp-mini/x", json, sizeof(json));
+  failed += check("discovery: unique id", std::strstr(json, "\"uniq_id\":\"usp_ultra_ec64c9d85812_rssi\""));
+  failed += check("discovery: unit and class", std::strstr(json, "\"unit_of_meas\":\"dBm\"") &&
+                  std::strstr(json, "\"dev_cla\":\"signal_strength\""));
+  failed += check("discovery: availability topic", std::strstr(json, "\"avty_t\":\"~/availability\""));
+  mqttDiscoveryJson(kMqttSensors[0], d, "usp-mini/x", json, sizeof(json));
+  failed += check("discovery: alert has no unit", !std::strstr(json, "unit_of_meas") &&
+                  !std::strstr(json, "ent_cat"));
+  failed += check("discovery: too small buffer gives 0",
+                  mqttDiscoveryJson(kMqttSensors[0], d, base, json, 100) == 0);
+  return failed;
+}
+
+int testState() {
+  int failed = 0;
+  MqttState st;
+  st.alert = "clear";
+  st.rssi = -52;
+  st.heap = 29000;
+  st.uptime = 86400;
+  st.alertLateMs = 120;
+  st.version = "0.6.1";
+  char json[192];
+  mqttStateJson(st, json, sizeof(json));
+  failed += check("state message", !std::strcmp(json,
+      "{\"alert\":\"clear\",\"rssi\":-52,\"heap\":29000,\"uptime\":86400,"
+      "\"alert_late_ms\":120,\"fw\":\"0.6.1\"}"));
+  st.alert = "stale-active";
+  st.heap = st.uptime = st.alertLateMs = 4294967295u;
+  st.version = "0.6.10-dev10";
+  failed += check("largest state message fits", mqttStateJson(st, json, sizeof(json)) > 0);
+  bool keys = true;   // every announced sensor is in the state message
+  for (const MqttSensor& s : kMqttSensors) {
+    const std::string key = std::string("\"") + s.key + "\":";
+    keys = keys && std::strstr(json, key.c_str());
+  }
+  failed += check("state has every announced sensor", keys);
+  failed += check("too small buffer gives 0", mqttStateJson(st, json, 20) == 0);
+  return failed;
+}
+
+int testRetry() {
+  int failed = 0;
+  failed += check("retry: first wait 5 s", mqttRetryMs(1, 0) == 5000);
+  failed += check("retry: then 10 s", mqttRetryMs(2, 0) == 10000);
+  failed += check("retry: at most 60 s", mqttRetryMs(20, 0) == 60000);
+  failed += check("retry: spread at most a quarter", mqttRetryMs(20, 0xFFFFFFFF) <= 75000);
+  failed += check("retry: 255 failures do not overflow", mqttRetryMs(255, 7) >= 60000);
+  return failed;
+}
+}  // namespace
+
+int main() {
+  int failed = testHosts() + testTopics() + testNames() + testDiscovery() + testState() + testRetry();
+  std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
+  return failed ? 1 : 0;
+}

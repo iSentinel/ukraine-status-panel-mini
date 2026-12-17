@@ -104,6 +104,12 @@ class MiniClient {
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   bool alertsEnabled() const { return alertsEnabled_; }
+  /**
+   * True when a home network step that takes at most `worstMs` (even when
+   * the other side hangs) ends before the next alert check. Used by the
+   * MQTT report (MiniMqtt.h), the same rule as for Shelly and SvitloBot.
+   */
+  bool lanStepFits(uint32_t worstMs) const;
 #if defined(ARDUINO_ARCH_ESP8266)
   const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
 #endif

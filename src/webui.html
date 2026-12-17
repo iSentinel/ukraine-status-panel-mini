@@ -127,6 +127,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
  <button data-t="powerSettings" id="navPower">Power</button>
  <button data-t="svitlobotSettings" id="navSvitlobot" hidden>SvitloBot</button>
+ <button data-t="mqttSettings" id="navMqtt" hidden>MQTT</button>
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -512,6 +513,29 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="muted" id="miniSvitlobotStatus"></div>
   </div>
  </section>
+ <section id="mqttSettings" class="tab" hidden>
+  <div class="card" id="mqttCard"><h2>MQTT / Home Assistant</h2>
+   <small class="hint">The panel reports its own state (alert, Wi-Fi signal, free memory, uptime) to an MQTT broker in your home network, for example the one of Home Assistant. It takes no commands over MQTT. / Панель надсилає свій стан (тривога, сигнал Wi-Fi, вільна пам'ять, час роботи) на MQTT-брокер у домашній мережі, наприклад брокер Home Assistant. Команд через MQTT вона не приймає. / Панель отправляет своё состояние (тревога, сигнал Wi-Fi, свободная память, время работы) на MQTT-брокер в домашней сети, например брокер Home Assistant. Команды через MQTT она не принимает.</small>
+   <div class="chk"><input id="mqttEnabled" type="checkbox" onchange="mqttShown()"><label for="mqttEnabled">Send the panel state to the broker / Надсилати стан панелі на брокер / Отправлять состояние панели на брокер</label></div>
+   <div id="mqttBox">
+    <label for="mqttHost">Broker address / Адреса брокера / Адрес брокера</label>
+    <input id="mqttHost" type="text" maxlength="63" autocomplete="off" placeholder="192.168.1.10">
+    <label for="mqttPort">Port / Порт / Порт</label>
+    <input id="mqttPort" type="number" min="1" max="65535" value="1883">
+    <label for="mqttUser">User name / Ім'я користувача / Имя пользователя</label>
+    <input id="mqttUser" type="text" maxlength="32" autocomplete="off">
+    <label for="mqttPass">Password / Пароль / Пароль</label>
+    <input id="mqttPass" type="password" maxlength="64" autocomplete="new-password">
+    <div class="chk" id="mqttRemovePassBox" hidden><input id="mqttRemovePass" type="checkbox"><label for="mqttRemovePass">Remove the stored password / Видалити збережений пароль / Удалить сохранённый пароль</label></div>
+    <label for="mqttTopic">Topic / Тема / Тема</label>
+    <input id="mqttTopic" type="text" maxlength="48" autocomplete="off">
+    <small class="hint">Leave empty for the automatic topic. Letters, digits, dashes and underscores, parts joined by a slash. / Залиште порожнім для автоматичної теми. Літери, цифри, дефіси й підкреслення, частини через скісну риску. / Оставьте пустым для автоматической темы. Буквы, цифры, дефисы и подчёркивания, части через косую черту.</small>
+    <div class="chk"><input id="mqttDiscovery" type="checkbox"><label for="mqttDiscovery">Add the panel to Home Assistant by itself (MQTT discovery) / Додати панель у Home Assistant автоматично (MQTT discovery) / Добавить панель в Home Assistant автоматически (MQTT discovery)</label></div>
+    <small class="hint">The connection is not encrypted: use only a broker in your home network, with a user of its own for the panel. / З'єднання не шифрується: використовуйте лише брокер у домашній мережі й окремого користувача для панелі. / Соединение не шифруется: используйте только брокер в домашней сети и отдельного пользователя для панели.</small>
+   </div>
+   <div class="muted" id="mqttStatus"></div>
+  </div>
+ </section>
  <section id="update" class="tab">
   <div class="card"><h2>Language / Мова / Язык</h2>
    <label for="lang">Display language</label>
@@ -548,7 +572,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords and the SvitloBot key are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки та ключа Світлобота в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы и ключа Світлобота в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -1361,6 +1385,7 @@ function loadConfig(){
  if(!c||c.mode!=='mini'||!c.clock||typeof c.brightness!=='number')throw Error('Invalid Mini configuration');
  C=c;
  svitlobotFeature(c.clock.miniSvitlobot!==undefined);
+ mqttFeature(c.mqtt!==undefined);mqttLoad(c.mqtt||{});
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
@@ -1449,6 +1474,7 @@ function collect(){
   display:{colorOrder:gv('colorOrder')||'auto', invert:gc('colorInvert'),
    rGain:parseInt(gv('rGain'))||100, gGain:parseInt(gv('gGain'))||100, bGain:parseInt(gv('bGain'))||100},
   wifi:collectWifi()};
+ if(hasMqtt())o.mqtt=mqttSettings();
  // Web UI password: same blank-keeps-stored rule as everywhere else. A saved
  // password is the lock, so there is no "enabled" to send; removing it is its
  // own request (authRemove). saveAll() checks the two fields match first.
@@ -1672,6 +1698,40 @@ function svitlobotSettings(){
  if(key)o.key=key;
  return o;
 }
+// MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
+// is then hidden.
+function hasMqtt(){return !!(C&&C.mqtt!==undefined)}
+function mqttFeature(built){
+ featureShown(['navMqtt','mqttSettings'],built);
+ if(!built&&$('mqttSettings').classList.contains('active'))openTab('status')}
+// The broker fields are shown only while the report is switched on.
+function mqttShown(){var box=$('mqttBox');if(box)box.hidden=!gc('mqttEnabled')}
+var mqttPassSet=false;
+// Fills the tab from the "mqtt" settings. The panel never sends the
+// password back, only whether one is stored.
+function mqttLoad(m){
+ sc('mqttEnabled',m.enabled);sv('mqttHost',m.host||'');sv('mqttPort',m.port||1883);sv('mqttUser',m.user||'');
+ sv('mqttTopic',m.topic||'');sc('mqttDiscovery',m.discovery!==false);sc('mqttRemovePass',false);
+ mqttPassSet=!!m.passSet;
+ var p=$('mqttPass');if(p){p.value='';p.placeholder=mqttPassSet?'(unchanged)':''}
+ var r=$('mqttRemovePassBox');if(r)r.hidden=!mqttPassSet;
+ mqttShown()}
+// The "mqtt" object sent to the panel. An empty password keeps the stored
+// one. Throws for values the panel would refuse.
+function mqttSettings(){
+ var on=gc('mqttEnabled'),host=gv('mqttHost').trim(),topic=gv('mqttTopic').trim(),port=Number(gv('mqttPort'));
+ var user=gv('mqttUser'),pass=gv('mqttPass'),msg='';
+ fieldClear('mqttStatus');
+ if(on&&!host)msg='Enter the broker address, such as 192.168.1.10 / Введіть адресу брокера, наприклад 192.168.1.10 / Введите адрес брокера, например 192.168.1.10';
+ else if(host&&!/^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/.test(host)||host.indexOf('..')>=0)msg='Invalid broker address / Невірна адреса брокера / Неверный адрес брокера';
+ else if(!(port>=1&&port<=65535&&port===Math.floor(port)))msg='Invalid port / Невірний порт / Неверный порт';
+ else if(topic&&!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(topic))msg='Invalid topic / Невірна тема / Неверная тема';
+ else if(new TextEncoder().encode(user).length>32||new TextEncoder().encode(pass).length>64)msg='User name or password too long / Задовге ім\'я або пароль / Слишком длинное имя или пароль';
+ if(msg){fieldError('mqttStatus',msg);throw Error(msg)}
+ var o={enabled:on,host:host,port:port,user:user,topic:topic,discovery:gc('mqttDiscovery')};
+ if(pass)o.pass=pass;else if(gc('mqttRemovePass'))o.removePass=true;
+ return o;
+}
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
@@ -1707,7 +1767,7 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
  if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
-try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
+try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings();if(hasMqtt())mqttSettings()}catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
  var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
@@ -1877,6 +1937,7 @@ function showStatus(s){
   kv('Network',s.ssid||'-')+kv('IP',s.ip||'-')+kv('mDNS','http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local')+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
   (s.wifiFail?kv('Last join failure',s.wifiFail):'')+
+  (s.mqtt&&s.mqtt!=='off'?kv('MQTT',s.mqtt+(s.mqttError?' / '+s.mqttError:'')+(s.mqttSent?' / sent '+s.mqttSent:'')):'')+
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
@@ -1964,7 +2025,7 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 // Downloads the settings as a file. The usual copy has no passwords; the
 // full one is sent only after the owner has read the warning.
 function exportCfg(secrets){
- if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password and the SvitloBot key as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки й ключ Світлобота відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы и ключ Світлобота открытым текстом. Скачать?')))return;
+ if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key and the MQTT password as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота й пароль MQTT відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота и пароль MQTT открытым текстом. Скачать?')))return;
  location.href='/api/export'+(secrets?'?secrets=1':'');
 }
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}
