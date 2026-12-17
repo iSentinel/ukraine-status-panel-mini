@@ -1392,6 +1392,9 @@ USP_STEP void MiniClient::serviceSports() {
     } else sportsError_="invalid sports data";
   }
   sportsStatus_=int16_t(status);
+#if USP_SPORTS_CUSTOM
+  ++sportsTries_;
+#endif
   sportsTried_=true;
   sportsAt_=networkDone_=millis();
   networkTried_=true;

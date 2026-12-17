@@ -170,6 +170,12 @@ class MiniClient {
   const char* sportsError() const { return sportsError_; }
   /** HTTP code of the last sports request (0: none yet). */
   int sportsStatus() const { return sportsStatus_; }
+#if USP_SPORTS_CUSTOM
+  /** Device-check builds only: requests made so far, and milliseconds
+   *  since the last one started (docs/SPORTS.md). */
+  uint32_t sportsTries() const { return sportsTries_; }
+  uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
+#endif
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -417,6 +423,9 @@ class MiniClient {
   uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
   uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
   const char* sportsError_ = "disabled";
+#if USP_SPORTS_CUSTOM
+  uint32_t sportsTries_ = 0;              // requests made (device check)
+#endif
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

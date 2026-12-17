@@ -654,6 +654,10 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   // A device-check build (its own calendar address or wait). The release
   // script looks for this exact text and refuses such an image.
   out.writeFlash(PSTR(",\"miniSportsCustom\":\"USP-SPORTS-CUSTOM-BUILD\""));
+  // Requests so far and seconds since the last one, to see the regular
+  // downloads of a device check.
+  member(out, PSTR(",\"miniSportsTries\":"), c.sportsTries());
+  member(out, PSTR(",\"miniSportsSinceSec\":"), c.sportsSinceMs() / 1000);
 #endif
   if (const uspmini::SportsSchedule* sports = c.sports()) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
