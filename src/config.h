@@ -25,14 +25,10 @@
 // and the web page hides the MQTT tab.
 // The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot: with the
 // outage schedule in the build there is no room for MQTT (about 10 KB), so
-// it is left out there and stays in their NoPower builds (owner decision
-// of 2026-12-17, measured in PR 74). A build flag still overrides this.
+// platformio.ini sets this flag to 0 for them and takes it back for their
+// NoPower builds (owner decision of 2026-12-17, measured in PR 74).
 #ifndef USP_MINI_MQTT
-#if USP_MINI_POWER && (defined(USP_BOARD_NMTV) || defined(USP_BOARD_C2) || defined(USP_BOARD_SDC2))
-#define USP_MINI_MQTT 0
-#else
 #define USP_MINI_MQTT 1
-#endif
 #endif
 // Shown in the status, so a panel tells which image it runs. The update
 // check looks for exactly this name in latest.json, so a panel is never

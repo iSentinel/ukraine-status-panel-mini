@@ -233,7 +233,6 @@ class MqttSession {
       return;
     }
     link_ = MqttLink::Online;
-    failures_ = 0;
     problem_ = MqttProblem::None;
     ++connects_;
     availabilityDue_ = true;
@@ -275,7 +274,12 @@ class MqttSession {
       if (got == MqttSent::Yes) ++pendingDiscovery_;
     } else if (in.now - stateAt_ >= kMqttStateEveryMs) {
       got = publishState(port);
-      if (got == MqttSent::Yes) stateAt_ = in.now;
+      if (got == MqttSent::Yes) {
+        stateAt_ = in.now;
+        // Only now the connection has proved useful: a broker that accepts
+        // but never gets a full report keeps the growing wait.
+        failures_ = 0;
+      }
     } else if (!pingOut_ && in.now - lastWriteAt_ >= kMqttPingEveryMs) {
       got = taken(port.send(kMqttPingPacket, sizeof(kMqttPingPacket)));
       pingOut_ = got == MqttSent::Yes;

@@ -118,7 +118,7 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 
 The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot. With the outage
 schedule in the build, MQTT (about 10 KB) does not leave the 8 KB reserve
-there, so it is left out (`src/config.h`). A build without MQTT shows no
+there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
 MQTT tab.
 
 ## Build without MQTT

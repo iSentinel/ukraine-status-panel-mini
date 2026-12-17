@@ -45,6 +45,7 @@ class FakePort final : public MqttPort {
   bool reachable = true;    // open() works
   bool takes = true;        // send() takes packets
   bool pongs = false;       // answers every ping at once
+  bool accepts = false;     // answers every CONNECT with "accepted" at once
   bool up = false;          // a connection is open
   bool stateFits = true;    // the state message can be built
   bool configFits = true;   // the discovery messages can be built
@@ -67,6 +68,7 @@ class FakePort final : public MqttPort {
     ++steps;
     sent.emplace_back(reinterpret_cast<const char*>(data), size);
     if (pongs && data[0] == kMqttPingReq) say({0xD0, 0});
+    if (accepts && data[0] == kMqttConnect) say({0x20, 2, 0, 0});
     return true;
   }
   size_t stateJson(char* out, size_t cap) override {
@@ -496,6 +498,21 @@ int testMessageDoesNotFit() {
                     !port.up && s.problem() == MqttProblem::SendFailed);
     run(s, port, healthy(0), 1240, 300000);
     failed += check("discovery does not fit: retries stay rare", port.opens <= 8);
+  }
+  {
+    // The broker accepts every time, but the report never gets through:
+    // being accepted alone must not bring the short first wait back.
+    MqttSession s;
+    FakePort port;
+    port.configFits = false;
+    port.accepts = true;
+    run(s, port, healthy(0), 1000, 300000);
+    failed += check("accepted but never a full report: still at most one attempt a minute",
+                    s.connects() >= 3 && port.opens <= 9);
+    port.configFits = true;
+    run(s, port, healthy(0), 301010, 80000);
+    failed += check("report gets through: online, problem cleared",
+                    s.link() == MqttLink::Online && s.problem() == MqttProblem::None);
   }
   {
     MqttSession s;
