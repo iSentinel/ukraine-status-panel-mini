@@ -1380,11 +1380,12 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   }
 }
 
-// Bottom line, second half of every 16 seconds: today's totals in two small
-// lines, for example "Є 9:10  НЕМАЄ 3:05  НЕВІДОМО 2:00" and
-// "ПОЗА ПЛАНОМ 0:40  ДАНІ 89%" (MiniPowerDayStats.h).
+// Bottom line, second half of every 16 seconds: today's estimated totals in
+// two small lines, for example "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00" and
+// "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%" (MiniPowerDayStats.h). `host`: the
+// "Plan and IP estimate" layout, where "off" is only an estimate.
 void compareToday(Language lang,const uspmini::PowerDay* plan,uint32_t date,int minute,
-                  uint16_t bg){
+                  uint16_t bg,bool host){
   using namespace uspmini;
   const int y=kPowerBottomLineY;
   gfxDev()->fillRect(7,y,226,16,bg);
@@ -1392,7 +1393,7 @@ void compareToday(Language lang,const uspmini::PowerDay* plan,uint32_t date,int 
   char line[64];
   formatDayTotals(line,sizeof(line),stats,lang);
   powerText(line,7,y,226,1,ink(),bg);
-  formatDayPlan(line,sizeof(line),stats,lang);
+  formatDayPlan(line,sizeof(line),stats,lang,host);
   powerText(line,7,y+8,226,1,stats.offPlan?powerGold():muted(),bg);
 }
 
@@ -2684,7 +2685,7 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
       if(update.minute||update.timeline||now/kPowerHalfDay==half)
         compareBand(v.lang,plan,date,now,half,chart,host);
     }
-    if(phase&&date)compareToday(v.lang,plan,date,now,chart);
+    if(phase&&date)compareToday(v.lang,plan,date,now,chart,host);
     else compareNow(v.lang,plan,now,*v.clock,chart);
     return;
   }

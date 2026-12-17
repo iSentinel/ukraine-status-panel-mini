@@ -14,10 +14,12 @@ namespace {
 const int64_t kMidnight = dayIndex({2026, 12, 13}) * 86400 - 2 * 3600;
 const uint32_t kDate = 20261213;
 
-// Records `sample` in every five-minute bin from minute `from` to `to`.
+// Records `sample` in every five-minute step from minute `from` to `to`,
+// at the last minute of each step, so each step is known to its end.
 void fill(PowerHistory& history, int from, int to, MeterSample sample) {
-  for (int m = from; m < to; m += PowerHistory::minutes)
-    history.record(kMidnight + int64_t(m) * 60, sample);
+  const int step = PowerHistory::minutes;
+  for (int m = from; m < to; m += step)
+    history.record(kMidnight + int64_t(m + step - 1) * 60, sample);
 }
 
 // Plan: no outage 00:00-06:00, outage 06:00-10:00, possible 10:00-12:00.
@@ -62,12 +64,39 @@ void mixedDay() {
   assert(later.off == 240 && later.unknown == 120);
 }
 
-// The current five-minute bin counts only up to the current minute.
-void partialBin() {
+// The step of the last reading counts only up to that reading: one reading
+// at 00:02 and no fresh check by 00:04 leaves 00:03 and 00:04 unknown.
+void noFreshCheck() {
   PowerHistory history;
   history.record(kMidnight + 2 * 60, MeterSample::On);  // 00:02
-  const auto s = powerDayStats(history, kDate, 2, nullptr);
+  auto s = powerDayStats(history, kDate, 2, nullptr);
   assert(s.total() == 3 && s.on == 3 && s.coverage() == 100);
+  s = powerDayStats(history, kDate, 4, nullptr);
+  assert(s.total() == 5 && s.on == 3 && s.unknown == 2 && s.coverage() == 60);
+  // Later steps without a reading stay unknown too.
+  s = powerDayStats(history, kDate, 29, nullptr);
+  assert(s.on == 3 && s.unknown == 27);
+}
+
+// A first reading late in the morning: everything before its step is unknown.
+void lateFirstSample() {
+  PowerHistory history;
+  history.record(kMidnight + 9 * 3600 + 7 * 60, MeterSample::Low);  // 09:07
+  const auto s = powerDayStats(history, kDate, 9 * 60 + 7, nullptr);
+  assert(s.unknown == 545 && s.off == 3 && s.on == 0);  // step 09:05-09:07
+}
+
+// Several readings in one step: the last one counts for the step.
+void conflictingReadings() {
+  PowerHistory history;
+  history.record(kMidnight + 60, MeterSample::On);       // 00:01
+  history.record(kMidnight + 3 * 60, MeterSample::Low);  // 00:03
+  history.record(kMidnight + 5 * 60, MeterSample::On);   // 00:05
+  const auto s = powerDayStats(history, kDate, 5, nullptr);
+  assert(s.off == 5 && s.on == 1 && s.unknown == 0);
+  history.record(kMidnight + 9 * 60, MeterSample::NoReply);  // 00:09
+  const auto t = powerDayStats(history, kDate, 9, nullptr);
+  assert(t.off == 5 && t.on == 0 && t.unknown == 5);
 }
 
 // Another day's history is never counted for today.
@@ -86,7 +115,7 @@ void fullDay() {
   assert(s.total() == 1440 && s.off == 1440 && s.coverage() == 100);
   char text[8];
   formatDayLength(text, sizeof(text), s.off);
-  assert(strcmp(text, "24:00") == 0);
+  assert(strcmp(text, "~24:00") == 0);
 }
 
 // On the day the clocks change, the history is not kept: all unknown.
@@ -96,6 +125,43 @@ void clockChangeDay() {
   history.record(start + 3600, MeterSample::On);
   const auto s = powerDayStats(history, 20261025, 120, nullptr);
   assert(s.on == 0 && s.unknown == 121);
+}
+
+// The IP layout: a failed check after the delay is recorded as "off" by
+// hostEstimate() and counted as off, but the line says "IP ESTIMATE";
+// a check without Wi-Fi is not counted at all.
+void ipAndShelly() {
+  MainsWatch host;
+  host.note(true, 0);  // the router answered, then stopped for 2 minutes
+  for (unsigned t = 15000; t <= 120000; t += 15000) host.note(false, t);
+  const auto lost = hostEstimate(false, host.state(120000, 120000), true);
+  const auto noWifi = hostEstimate(false, host.state(120000, 120000), false);
+  assert(lost == MeterSample::Low && noWifi == MeterSample::Empty);
+  PowerHistory history;
+  history.record(kMidnight, lost);
+  history.record(kMidnight + 5 * 60, noWifi);
+  const auto s = powerDayStats(history, kDate, 9, nullptr);
+  assert(s.off == 5 && s.unknown == 5);
+  // Shelly: a voltage above 400 V is not believed, so it is unknown.
+  history.clear();
+  history.record(kMidnight, measuredPower(true, 231));
+  history.record(kMidnight + 5 * 60, measuredPower(true, 401));
+  const auto v = powerDayStats(history, kDate, 9, nullptr);
+  assert(v.on == 5 && v.unknown == 5);
+  char line[64];
+  formatDayPlan(line, sizeof(line), s, Language::En, true);
+  assert(strcmp(line, "OFF PLAN -  IP ESTIMATE 50%") == 0);
+  formatDayPlan(line, sizeof(line), s, Language::En, false);
+  assert(strcmp(line, "OFF PLAN -  DATA 50%") == 0);
+}
+
+// "Off plan" counts only known minutes with a clear plan, not the whole day.
+void offPlanOnlyCompared() {
+  PowerHistory history;
+  fill(history, 360, 420, MeterSample::On);  // 06:00-07:00 on, plan says off
+  const auto plan = testPlan();
+  const auto s = powerDayStats(history, kDate, 719, &plan);
+  assert(s.offPlan == 60 && s.asPlanned == 0 && s.unknown == 660);
 }
 
 // The longest lines in every language fit the 37 glyphs of one screen row
@@ -109,8 +175,10 @@ void linesFit() {
     char line[64];
     formatDayTotals(line, sizeof(line), worst, lang);
     assert(glyphCount(line) <= 37 && placeGlyphsFit(line));
-    formatDayPlan(line, sizeof(line), worst, lang);
-    assert(glyphCount(line) <= 37 && placeGlyphsFit(line));
+    for (bool ip : {false, true}) {
+      formatDayPlan(line, sizeof(line), worst, lang, ip);
+      assert(glyphCount(line) <= 37 && placeGlyphsFit(line));
+    }
   }
 }
 
@@ -122,20 +190,24 @@ void lineText() {
   s.unknown = 120;
   char line[64];
   formatDayTotals(line, sizeof(line), s, Language::En);
-  assert(strcmp(line, "ON 9:10  OFF 3:05  UNKNOWN 2:00") == 0);
-  formatDayPlan(line, sizeof(line), s, Language::En);
+  assert(strcmp(line, "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00") == 0);
+  formatDayPlan(line, sizeof(line), s, Language::En, false);
   assert(strcmp(line, "OFF PLAN -  DATA 85%") == 0);
   s.asPlanned = 500;
   s.offPlan = 40;
-  formatDayPlan(line, sizeof(line), s, Language::Uk);
-  assert(strcmp(line, "ПОЗА ПЛАНОМ 0:40  ДАНІ 85%") == 0);
+  formatDayPlan(line, sizeof(line), s, Language::Uk, false);
+  assert(strcmp(line, "ПОЗА ПЛАНОМ ~0:40  ДАНІ 85%") == 0);
 }
 }  // namespace
 
 int main() {
   emptyHistory();
   mixedDay();
-  partialBin();
+  noFreshCheck();
+  lateFirstSample();
+  conflictingReadings();
+  ipAndShelly();
+  offPlanOnlyCompared();
   otherDay();
   fullDay();
   clockChangeDay();

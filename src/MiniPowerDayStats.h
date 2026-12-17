@@ -3,11 +3,21 @@
 // of the Power screen (audit F01 and F02).
 //
 // The totals come from the five-minute history that the panel already keeps
-// (MiniPowerHistory.h); nothing new is polled or written to flash. Rules:
+// (MiniPowerHistory.h); nothing new is polled or written to flash.
+// The history keeps only the last reading of each five-minute step, so the
+// totals are estimates in five-minute steps, not measured minutes; the
+// screen marks every length with "~". Rules:
 //   - a minute without a clear answer (no reply, no Wi-Fi, the panel was off
 //     or not yet started) is "unknown", never "off";
-//   - the plan is compared only over minutes with a known state and a clear
-//     plan ("off" or "no outage"); "possible outage" and gaps are skipped;
+//   - a step counts for its whole five minutes (several readings in one
+//     step: the last one wins), except the step of the last reading, which
+//     counts only up to that reading; minutes after it are "unknown";
+//   - with the "Plan and IP estimate" layout "off" means "the router did
+//     not answer for the set delay", an estimate, not a measured voltage;
+//     the screen then says "IP ESTIMATE" in place of "DATA";
+//   - "off plan" counts only minutes with a known state and a clear plan
+//     ("off" or "no outage"); "possible outage", plan gaps and unknown
+//     minutes are left out, so it is not a share of the whole day;
 //   - on the two days a year when the clocks change, the history is not
 //     kept, so the whole day is "unknown".
 // Plain code with no screen calls, tested on a computer
@@ -63,17 +73,23 @@ inline PowerDayStats powerDayStats(const PowerHistory& history, uint32_t date,
   PowerDayStats stats;
   if (minute < 0 || minute >= 1440) return stats;
   const int step = PowerHistory::minutes;
+  // Minute of the last reading today, or -1 when there is none.
+  const int last = history.date && history.date == date ? history.latest : -1;
   for (int bin = 0; bin <= minute / step; ++bin) {
     const int start = bin * step;
-    // The current bin has only run up to the current minute.
-    const int length = minute + 1 - start < step ? minute + 1 - start : step;
-    addPowerBin(stats, history.at(date, bin), plannedAt(plan, start), uint16_t(length));
+    // The current step has only run up to the current minute.
+    const int end = minute + 1 - start < step ? minute + 1 : start + step;
+    // Nothing is known after the last reading, even inside its own step.
+    const bool lastStep = last >= 0 && bin == last / step;
+    const int known = lastStep && last + 1 < end ? last + 1 : end;
+    addPowerBin(stats, history.at(date, bin), plannedAt(plan, start), uint16_t(known - start));
+    stats.unknown += uint16_t(end - known);
   }
   return stats;
 }
 
 /** Words of the totals lines, in flash on the panel. */
-enum class DayWord : uint8_t { On, Off, Unknown, OffPlan, Data };
+enum class DayWord : uint8_t { On, Off, Unknown, OffPlan, Data, IpEstimate };
 
 /** One word of the totals lines in `lang` (a flash string on the panel). */
 inline const char* dayWord(Language lang, DayWord word) {
@@ -91,6 +107,9 @@ inline const char* dayWord(Language lang, DayWord word) {
     case DayWord::OffPlan:
       return uk ? MINI_LABEL_LITERAL("ПОЗА ПЛАНОМ") : ru ? MINI_LABEL_LITERAL("ВНЕ ПЛАНА")
                                                         : MINI_LABEL_LITERAL("OFF PLAN");
+    case DayWord::IpEstimate:
+      return uk ? MINI_LABEL_LITERAL("ОЦІНКА IP") : ru ? MINI_LABEL_LITERAL("ОЦЕНКА IP")
+                                                      : MINI_LABEL_LITERAL("IP ESTIMATE");
     default:
       return uk ? MINI_LABEL_LITERAL("ДАНІ") : ru ? MINI_LABEL_LITERAL("ДАННЫЕ")
                                                  : MINI_LABEL_LITERAL("DATA");
@@ -103,12 +122,15 @@ void copyDayWord(char (&out)[N], Language lang, DayWord word) {
   copyFlashLabel(out, dayWord(lang, word));
 }
 
-/** Writes a length of time as "H:MM", for example "9:05" or "24:00". */
+/**
+ * Writes an estimated length of time as "~H:MM", for example "~9:05" or
+ * "~24:00". The "~" says it is counted in five-minute steps.
+ */
 inline void formatDayLength(char* out, size_t size, unsigned minutes) {
-  USP_SNPRINTF(out, size, "%u:%02u", minutes / 60, minutes % 60);
+  USP_SNPRINTF(out, size, "~%u:%02u", minutes / 60, minutes % 60);
 }
 
-/** First line, for example "Є 9:10  НЕМАЄ 3:05  НЕВІДОМО 2:00". */
+/** First line, for example "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00". */
 inline void formatDayTotals(char* out, size_t size, const PowerDayStats& stats,
                             Language lang) {
   char on[8], off[8], unknown[8], onWord[12], offWord[16], unknownWord[20];
@@ -118,21 +140,22 @@ inline void formatDayTotals(char* out, size_t size, const PowerDayStats& stats,
   copyDayWord(onWord, lang, DayWord::On);
   copyDayWord(offWord, lang, DayWord::Off);
   copyDayWord(unknownWord, lang, DayWord::Unknown);
-  USP_SNPRINTF(out, size, "%s %s  %s %s  %s %s", onWord, on, offWord, off,
+  USP_SNPRINTF(out, size, "%s %s %s %s %s %s", onWord, on, offWord, off,
                unknownWord, unknown);
 }
 
 /**
- * Second line, for example "ПОЗА ПЛАНОМ 0:40  ДАНІ 89%". A dash stands in
- * for the time off plan when no minute could be compared.
+ * Second line, for example "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%", or with
+ * `ipEstimate` (the "Plan and IP estimate" layout) "... ОЦІНКА IP 89%".
+ * A dash stands in for the time off plan when no minute could be compared.
  */
 inline void formatDayPlan(char* out, size_t size, const PowerDayStats& stats,
-                          Language lang) {
-  char offPlan[8], planWord[24], dataWord[16];
+                          Language lang, bool ipEstimate) {
+  char offPlan[8], planWord[24], dataWord[20];
   if (stats.compared()) formatDayLength(offPlan, sizeof(offPlan), stats.offPlan);
   else USP_SNPRINTF(offPlan, sizeof(offPlan), "%s", "-");
   copyDayWord(planWord, lang, DayWord::OffPlan);
-  copyDayWord(dataWord, lang, DayWord::Data);
+  copyDayWord(dataWord, lang, ipEstimate ? DayWord::IpEstimate : DayWord::Data);
   USP_SNPRINTF(out, size, "%s %s  %s %u%%", planWord, offPlan, dataWord,
                stats.coverage());
 }

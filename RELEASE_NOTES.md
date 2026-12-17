@@ -4,13 +4,16 @@
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
   reading now, then today's totals since midnight, for example
-  "ON 9:10  OFF 3:05  UNKNOWN 2:00" and "OFF PLAN 0:40  DATA 85%".
-  A minute without a clear answer is counted as unknown, never as off.
-  The plan is compared only over minutes with a known state and a clear
-  plan. The totals come from the five-minute history the panel already
-  keeps: no new requests, nothing written to flash, and they start again
-  after a restart. On the two days a year when the clocks change, the
-  whole day is unknown.
+  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00" and "OFF PLAN ~0:40  DATA 85%".
+  The "~" means an estimate: the panel keeps one reading per five
+  minutes, so the totals are counted in five-minute steps, and nothing
+  after the last reading is counted. A minute without a clear answer is
+  unknown, never off. "Off plan" counts only minutes with a known state
+  and a clear plan, not the whole day. With the IP layout "off" means the
+  router did not answer, an estimate rather than a measured voltage, and
+  the line says "IP ESTIMATE" in place of "DATA". No new requests,
+  nothing written to flash; the totals start again after a restart. On
+  the two days a year when the clocks change, the whole day is unknown.
 - **The network name shows the model.** The automatic name is now
   `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example
   `usp-ultra-a1b2c3` (model words: `ultra`, `sdc2`, `c2`, `nmtv`, `pro`).
