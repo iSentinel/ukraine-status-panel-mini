@@ -306,6 +306,9 @@ async function fuelSaveOnly(browser) {
   await check(browser,320,'en','Rates','esp32');
   await legacyBackup(browser);
   await noSvitlobot(browser);
-  await fuelSaveOnly(browser);
+  // A page made for a build without fuel prices has no fuel card
+  // (docs/WEB_PAGE_PARTS.md): nothing to save there.
+  if(html.includes('id="miniFuelCard"'))await fuelSaveOnly(browser);
+  else console.log('SKIP fuel save: this page has no fuel card');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

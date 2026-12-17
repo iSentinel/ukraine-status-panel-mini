@@ -1,0 +1,130 @@
+# Parts of the settings page for one feature
+
+The settings page (`src/webui.html`) is stored in the firmware, compressed.
+The settings of every feature take flash, also in a build that has the
+feature turned off with its flag. To leave them out, a part of the page
+that belongs to one feature is marked with the feature's flag. A build
+that sets this flag to 0 gets a page without that part.
+
+## What a build gets
+
+| Build | Page |
+| --- | --- |
+| Sets no marked flag to 0 (the full builds) | `src/webui.h`, the page with every part, as before |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini` | A page without those parts, made while the firmware is built |
+
+Only an explicit 0 in the build flags turns a part off. A flag the build
+does not set keeps its part, even when its default in the code is 0.
+
+While the firmware is built, `extra_script.py` reads the flags of the
+build. When a marked flag is 0, it writes the smaller page to
+`.pio/build/<variant>/webui/webui_cut.h` and compiles only
+`src/WebPortal.cpp` with `USP_WEBUI_CUT=1`, so that file serves this page.
+The build log then has a line such as `Settings page without USP_MINI_SHELLY`.
+The page is made again on every build, so an edit of the page, of a file
+it includes or of the flags is never missed; a build with nothing off
+removes an old `webui_cut.h`.
+
+Which page each variant gets: `python3 tools/page_builds.py --list`.
+
+## Marked parts
+
+| Flag | Part of the page |
+| --- | --- |
+| `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
+| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
+
+The rows of the screen order stay on every page: the page hides them when
+the panel does not report the feature, and the saved order keeps them.
+
+Bytes of compressed page saved (gzip, page of 17.12.2026, with the
+generator cost calculator):
+
+| Flags at 0 | Saved |
+| --- | --- |
+| `USP_MINI_SHELLY` | 549 B |
+| `USP_MINI_FUEL` | 2 369 B |
+| `USP_MINI_WORLD_CLOCK` | 459 B |
+| `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
+| all three | 3 415 B |
+
+To see the number for any set of flags without building the firmware:
+
+```
+python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
+```
+
+## How to mark a part for a new flag
+
+1. Put a line before the part and a line after it, in the comment style of
+   the place. Each marker is a line of its own:
+
+   ```
+   <!--@if USP_MINI_MQTT-->      in HTML
+   <!--@endif-->
+
+   //@if USP_MINI_MQTT           in a <script> block (also the I18N table)
+   //@endif
+
+   /*@if USP_MINI_MQTT*/         in the <style> block
+   /*@endif*/
+   ```
+
+   A part cannot be inside another part. A wrong marking stops
+   `python3 tools/gzip_webui.py` with the line number.
+
+2. Code that stays on every page must work when the part is missing:
+   - `$('id')` gives `null` for a removed element; `gv`, `gc`, `sv`, `sc`
+     and `featureShown` already accept that.
+   - A function that reads the settings of the part for "Save settings"
+     returns `undefined` when its first field is missing. The key is then
+     not sent (`JSON.stringify` leaves it out), and the panel keeps the
+     stored value. This matters for a later build that has the feature
+     again. Example: `shellySettings()`.
+   - A screen switch inside the part is read with `screenBit(id, bit)`,
+     which keeps the stored bit when the switch is missing.
+   - Mark only code that nothing outside the part calls, or guard the
+     call with the same flag.
+
+3. Run `python3 tools/gzip_webui.py` (writes `src/webui.h`, the full page).
+
+4. Add the flag to the table above and to `FLAGS` in
+   `tests/test_page_parts.py`. If the part has settings, add it to
+   `PARTS` in `tests/page_parts.cjs`: the test checks that the stored value
+   is sent back on the full page and not sent at all on the cut page.
+
+5. A browser test that checks the feature itself gets a line
+   `// Needs: USP_MINI_MQTT`; it is skipped on a page without that part.
+
+6. Run the browser tests on the page of every build (CI does the same):
+
+   ```
+   python3 tools/run_web_tests.py --each-build
+   ```
+
+   This runs them on the full page and on the page of every distinct set
+   of flags at 0 in `platformio.ini`. `--off FLAG` or `--off-all` test one
+   chosen page.
+
+## Checks
+
+- `tests/test_page_parts.py`: which lines stay and go, wrong markings,
+  reading the flags of a build and of each variant, a smaller header for
+  each flag, the page made again after an edit and an old one removed,
+  and the check of the page inside an image.
+- `tests/page_parts.cjs`: "Save settings" sends the stored values back,
+  or leaves out the keys of parts that are cut, and keeps the stored
+  screen switches, screen order, power layout and SvitloBot settings.
+- `tools/run_web_tests.py --each-build` (CI job "Web page tests"): every
+  browser test on the page of every build; a page where no test ran fails.
+- `tools/page_builds.py --check <variant>` (CI job "Build", every variant
+  but the loader): the image holds exactly the page of that variant.
+- CI job "Build", variant `usp_mini_release_noshelly`: the page is edited
+  and the same build folder is built again; `WebPortal.cpp` must be
+  compiled again and the new page must be inside the image. An edit of
+  an included file only, and a change of the flags in the same build
+  folder, are checked by `tests/test_page_parts.py` but not yet by a real
+  incremental build (follow-up).
+- The flash change of each variant is the one CI measures in its compare
+  step; the 8 KB free-flash gate is unchanged.

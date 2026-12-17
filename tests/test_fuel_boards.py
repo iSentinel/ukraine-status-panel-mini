@@ -13,38 +13,30 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
-import configparser
-import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
 FUEL_OFF = "-D USP_MINI_FUEL=0"
 # Names that only fuel code uses: the download and the status reply.
 FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
 
 def read_envs():
-    """Return {variant name: its build flags as one text}."""
-    ini = configparser.ConfigParser(interpolation=None, strict=False)
-    ini.read(ROOT / "platformio.ini")
-    # Every section by its full name: "env:usp_mini_nmtv", and also the
-    # shared flag sections of a board, such as "usp_mini_nmtv_flags".
-    raw = {s: ini[s] for s in ini.sections()}
-    flags = {}
+    """Return {variant name: its macros as "-D NAME=VALUE" text}.
 
-    def resolve(name):
-        # "${env:other.build_flags}" or "${other.build_flags}" is replaced
-        # by the flags of that section.
-        if name not in flags:
-            text = raw[name].get("build_flags", "")
-            if not text and "extends" in raw[name]:
-                text = resolve(raw[name]["extends"])
-            flags[name] = re.sub(r"\$\{([\w:]+)\.build_flags\}",
-                                 lambda m: resolve(m.group(1)), text)
-        return flags[name]
-
-    return {name[4:]: resolve(name) for name in raw if name.startswith("env:")}
+    The flags are read by tools/page_builds.py, the one reader of
+    platformio.ini ("extends", "${...}" and "build_unflags" as PlatformIO
+    does), so every check sees the same flags.
+    """
+    ini = page_builds.read_ini()
+    return {
+        name[4:]: " ".join("-D " + d for d in page_builds.effective_defines(ini, name[4:]))
+        for name in ini.sections()
+        if name.startswith("env:")
+    }
 
 
 def check_boards(envs):
