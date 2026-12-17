@@ -28,8 +28,8 @@ import page_builds  # noqa: E402
 BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Options every build of an ESP32 board must have, equal to its main build.
 KEPT = ("platform", "board", "framework", "board_build.partitions",
-        "build_src_flags", "build_src_filter", "lib_deps", "lib_ignore",
-        "extra_scripts", "custom_sdkconfig")
+        "build_src_filter", "lib_deps", "lib_ignore", "extra_scripts",
+        "custom_sdkconfig")
 # The builds without MQTT (docs/MQTT_HOME_ASSISTANT.md).
 NO_MQTT = {f"usp_mini_{board}{kind}" for board in ("sdc2", "c2", "nmtv")
            for kind in ("", "_noshelly")}
@@ -68,6 +68,11 @@ def check_board(ini, board):
     errors = []
     builds = builds_of(ini, board)
     main = "env:" + builds[0]
+    for build in builds:
+        # build_src_flags may differ between builds (a feature flag of the
+        # panel sources), but the sources are always found the same way.
+        if "-iquote src" not in (option(ini, "env:" + build, "build_src_flags") or ""):
+            errors.append(f"{build}: build_src_flags lost -iquote src")
     for name in KEPT:
         wanted = option(ini, main, name)
         if not wanted:

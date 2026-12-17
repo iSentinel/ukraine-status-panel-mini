@@ -170,6 +170,8 @@ class MiniClient {
   ShellyView shellyView() const;
   uint32_t shellyRevision() const { return shellyRevision_; }
   const char* shellyError() const { return shellyError_; }
+  /** Failed readings in a row (0 after a good one), for the diagnostics. */
+  uint8_t shellyFails() const { return shellyFails_; }
 #else
   // Built without Shelly support: nothing is asked and nothing is shown.
   void setShelly(bool,const char*,uint8_t,uint8_t) {}
@@ -217,6 +219,10 @@ class MiniClient {
   SvitlobotSend svitlobotLast() const { return svitlo_.last(); }
   int svitlobotStatus() const { return svitloStatus_; }
   const char* svitlobotError() const { return svitloError_; }
+  /** Reports taken by the service and the failed ones in a row. */
+  const SvitlobotSender& svitlobotSender() const { return svitlo_; }
+  /** The checks of the mains source (Shelly or ping), for their age. */
+  const MainsWatch& mainsWatch() const { return mains_; }
 #endif  // USP_MINI_POWER
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }

@@ -29,6 +29,15 @@
 #include <string.h>
 #include "MiniFlashText.h"   // USP_SNPRINTF()
 
+// The Shelly and SvitloBot diagnostics on the voltage and SvitloBot
+// screens and in /api/status (ROADMAP 0.6.2, F03). 0 builds them out: the
+// screens then look as in 0.6.1. NM-TV-154 builds have no room for them
+// (owner's choice of 2026-12-17, platformio.ini). The counters below stay
+// in every build: they take a few bytes and no screen space.
+#ifndef USP_MINI_HOME_DIAG
+#define USP_MINI_HOME_DIAG 1
+#endif
+
 namespace uspmini {
 
 /** How the panel reports to SvitloBot. The numbers are stored in the
@@ -162,6 +171,7 @@ class MainsWatch {
   void note(bool mains, uint32_t now) {
     if (seen_ && uint32_t(now - checkAt_) >= kMainsStaleMs) bad_ = 0;  // a pause
     checkAt_ = now;
+    checked_ = true;
     if (mains) {
       goodAt_ = now;
       bad_ = 0;
@@ -179,11 +189,18 @@ class MainsWatch {
     return Mains::On;   // a short pause of the Shelly is not an outage
   }
 
+  /** True after the first check, good or not (for the diagnostics). */
+  bool checked() const { return checked_; }
+
+  /** millis() of the last check, good or not; see checked(). */
+  uint32_t checkAt() const { return checkAt_; }
+
  private:
   uint32_t goodAt_ = 0;  // millis() of the last good check
   uint32_t checkAt_ = 0; // millis() of the last check, good or not
   uint8_t bad_ = 0;      // failed checks in a row
   bool seen_ = false;    // a good check happened
+  bool checked_ = false; // any check happened
 };
 
 /**
@@ -243,6 +260,33 @@ inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
     USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
 }
 
+/** From this age on, formatShortAge() counts in days, not hours. */
+constexpr uint32_t kAgeDaysFromSec = 48u * 3600u;
+
+/**
+ * Write how long ago something happened, in one unit only, rounded down:
+ * seconds below a minute ("12 S"), minutes below an hour ("5 MIN"), hours
+ * below two days ("30 H"), then days ("3 D"). Short enough for one line of
+ * the diagnostics, also after the longest outage.
+ *
+ * The callers count `sec` from millis() in 32 bits, so an age is right
+ * only below about 49.7 days; after that it starts again from zero.
+ *
+ * @param sec   seconds that passed
+ * @param words the units: seconds, minutes, hours and days, in that order
+ */
+inline void formatShortAge(char* out, size_t size, uint32_t sec,
+                           const char* const words[4]) {
+  if (sec < 60)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec), words[0]);
+  else if (sec < 3600)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec / 60), words[1]);
+  else if (sec < kAgeDaysFromSec)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec / 3600), words[2]);
+  else
+    USP_SNPRINTF(out, size, "%lu %s", (unsigned long)(sec / 86400), words[3]);
+}
+
 /** The request to send now. */
 enum class SvitlobotSend : uint8_t { None, Ping, PingOff };
 
@@ -274,6 +318,10 @@ class SvitlobotSender {
     prevAt_ = old.prevAt_;
     count_ = old.count_;
     slowDown_ = old.slowDown_;
+    // The diagnostics of the same channel stay too.
+    acceptedAt_ = old.acceptedAt_;
+    accepted_ = old.accepted_;
+    fails_ = old.fails_;
   }
 
   /** What to send at `now` for the mains state `mains`. */
@@ -303,6 +351,17 @@ class SvitlobotSender {
     // A ping starts a new "power on" time: the next outage needs its own
     // "no power" again.
     offDone_ = what == SvitlobotSend::PingOff && ok;
+    // Diagnostics: when the service last took a request, and how many
+    // requests in a row it did not take since then (not kept in builds
+    // without the diagnostics).
+    if (!USP_MINI_HOME_DIAG) return;
+    if (ok) {
+      acceptedAt_ = now;
+      accepted_ = true;
+      fails_ = 0;
+    } else if (fails_ < 255) {
+      ++fails_;
+    }
   }
 
   /** The last request sent (None before the first one). */
@@ -310,6 +369,15 @@ class SvitlobotSender {
 
   /** millis() of the last request. */
   uint32_t lastAt() const { return lastAt_; }
+
+  /** True once the service took a request (for the diagnostics). */
+  bool accepted() const { return accepted_; }
+
+  /** millis() of the last request the service took; see accepted(). */
+  uint32_t acceptedAt() const { return acceptedAt_; }
+
+  /** Requests in a row the service did not take (0 after a taken one). */
+  uint8_t fails() const { return fails_; }
 
  private:
   /** True when one more request keeps within the service's limits. */
@@ -326,7 +394,56 @@ class SvitlobotSender {
   SvitlobotSend last_ = SvitlobotSend::None;
   bool tried_ = false;
   bool offDone_ = false;   // the service took "no power" for this outage
+  uint32_t acceptedAt_ = 0;  // millis() of the last request taken
+  bool accepted_ = false;    // a request was taken
+  uint8_t fails_ = 0;        // requests in a row not taken
 };
+
+/** What the source line of the SvitloBot screen says. */
+enum class SourceLine : uint8_t {
+  Plain,       // only the source: no check is expected (panel, off) or all is well
+  NotChecked,  // a Shelly or ping device is set, but not checked yet
+  Late,        // the last check is kSourceLateSec or more ago
+};
+
+/** The source is checked every 15 s, or every minute during an outage, so
+ *  a check older than this means the checks are late. */
+constexpr uint32_t kSourceLateSec = 120;
+
+/**
+ * The source line for the mode `mode`, the checks in `watch` and `now`.
+ * The panel itself is never "checked": it simply works.
+ */
+inline SourceLine sourceLine(SvitlobotMode mode, const MainsWatch& watch,
+                             uint32_t now) {
+  if (mode != SvitlobotMode::Shelly && mode != SvitlobotMode::Host)
+    return SourceLine::Plain;
+  if (!watch.checked()) return SourceLine::NotChecked;
+  return uint32_t(now - watch.checkAt()) / 1000 >= kSourceLateSec
+             ? SourceLine::Late : SourceLine::Plain;
+}
+
+/** What the middle line of the SvitloBot screen says. */
+enum class ReportLine : uint8_t {
+  NeverSent,     // nothing sent and nothing taken yet
+  WaitingToSend, // nothing sent since the settings were saved, but the
+                 // same channel took a report before (its age is shown)
+  Sent,          // the last report was taken: how long ago it was sent
+  Accepted,      // the last report was not taken: when the last one was
+  NoneAccepted,  // reports were sent, the service took none of them
+};
+
+/**
+ * The middle line for the reports in `sender` and the HTTP code `http` of
+ * the last one. Saving the settings with the same key forgets the last
+ * request but keeps the last report taken (SvitlobotSender::reset()).
+ */
+inline ReportLine reportLine(const SvitlobotSender& sender, int http) {
+  if (sender.last() == SvitlobotSend::None)
+    return sender.accepted() ? ReportLine::WaitingToSend : ReportLine::NeverSent;
+  if (http == 200) return ReportLine::Sent;
+  return sender.accepted() ? ReportLine::Accepted : ReportLine::NoneAccepted;
+}
 
 /** Short English name of a mains state, for /api/status. */
 inline const char* mainsName(Mains mains) {
