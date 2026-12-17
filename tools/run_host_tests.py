@@ -48,7 +48,7 @@ def image_files(folder):
 
 # Tests that write /api/status parts (StatusJson.h) need the stand-ins for
 # the Arduino headers in tests/host_include.
-HOST_INCLUDE_TESTS = ("test_status_lows", "test_alert_success")
+HOST_INCLUDE_TESTS = ("test_status_lows", "test_alert_success", "test_power_day_stats")
 
 
 def run_cpp(source, out_dir, arduinojson, images):
