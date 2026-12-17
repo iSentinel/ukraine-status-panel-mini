@@ -238,14 +238,12 @@ class Variants(unittest.TestCase):
         # MQTT is off only next to the outage schedule: the NoPower builds
         # of the small boards do not set the flag.
         for board in ("sdc2", "c2", "nmtv"):
-            for kind in ("", "_noshelly"):
-                self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}{kind}"])
+            main = "" if board == "nmtv" else "_noshelly"
+            self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}{main}"])
             self.assertNotIn("USP_MINI_MQTT", off[f"usp_mini_{board}_nopower"])
         for name in off:
             if "_release" in name or "_pro" in name or name.endswith("_loader"):
                 self.assertNotIn("USP_MINI_MQTT", off[name], name)
-        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-                                              "USP_MINI_POWER_TOTALS"})
         self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_MQTT", "USP_MINI_SHELLY",
                                                        "USP_MINI_POWER_TOTALS"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})

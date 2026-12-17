@@ -123,7 +123,7 @@ constexpr size_t kMqttSensorCount = sizeof(kMqttSensorKeys) / sizeof(kMqttSensor
 /** Who the panel is, for the Home Assistant device card. */
 struct MqttDevice {
   const char* id;       // mqttPanelId()
-  const char* name;     // network name, e.g. "usp-ultra-d85812"
+  const char* hostname; // network name, e.g. "usp-ultra-d85812"
   const char* model;    // firmware variant, e.g. "esp8266-noshelly"
   const char* version;  // firmware version
   const char* url;      // settings page, e.g. "http://192.168.1.50/"
@@ -186,7 +186,7 @@ inline size_t mqttDiscoveryJson(size_t index, const MqttDevice& d, const char* b
   n = USP_SNPRINTF(out + used, cap - used,
       "\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"USP Mini\",\"mdl\":\"%s\","
       "\"sw\":\"%s\",\"cu\":\"%s\"}}",
-      d.id, d.name, d.model, d.version, d.url);
+      d.id, d.hostname, d.model, d.version, d.url);
   return n > 0 && size_t(n) < cap - used ? used + size_t(n) : 0;
 }
 

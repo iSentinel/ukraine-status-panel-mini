@@ -17,6 +17,9 @@ The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
     usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
+Since 0.6.1 the SDC2 and C2 have no -shelly file: these builds are no
+longer made (RETIRED_BUILDS in tools/check_release_dir.py).
+
 And one factory file for each of C2, NM-TV-154 and Pro: the main build
 together with the boot loader and the memory layout, for the first install
 over a cable (INSTALL_ESP32_EN.md):
@@ -60,9 +63,10 @@ sys.path.insert(0, str(ROOT / "tools"))
 from check_release_dir import (  # noqa: E402
     LIST_LIMIT,
     NEW_BOARDS,
+    RETIRED_BUILDS,
     board_builds,
     held_lists,
-    release_lists,
+    lists_for,
 )
 from verify_factory_layout import check_directory  # noqa: E402
 from verify_release_images import check_build  # noqa: E402
@@ -161,14 +165,16 @@ def build(env):
 
 
 def board_images(board):
-    """Return the three builds of one ESP32 board, in the form of IMAGES.
+    """Return the builds of one ESP32 board, in the form of IMAGES.
 
     The PlatformIO environment is "usp_mini_" and the build name with "_"
-    for "-", for example c2-nopower -> usp_mini_c2_nopower.
+    for "-", for example c2-nopower -> usp_mini_c2_nopower. Builds that are
+    no longer made (RETIRED_BUILDS) are left out.
     """
     return {
         "usp_mini_" + build.replace("-", "_"): (suffix, build)
         for build, suffix in board_builds(board).items()
+        if build not in RETIRED_BUILDS
     }
 
 
@@ -269,14 +275,14 @@ def write_lists(version, images, out):
 
     latest.json is for the ESP8266 and SDC2 builds; each newer board gets
     a list of its own, such as latest-c2.json (check_release_dir.py,
-    release_lists). A panel reads at most LIST_LIMIT bytes of a list.
+    lists_for). A panel reads at most LIST_LIMIT bytes of a list.
 
     Args:
         version: firmware version, for example "0.4.1".
         images: build name ("variant") -> copied image file.
         out: the release folder.
     """
-    for name, builds in release_lists().items():
+    for name, builds in lists_for(version).items():
         files = {}
         for variant in builds:
             # A former build name is offered the file that replaced it.
