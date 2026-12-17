@@ -608,6 +608,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #if USP_MINI_WORLD_CLOCK
   member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings
 #endif
+#if USP_MINI_WIDGETS
+  member(out, PSTR(",\"miniWidgets\":"), true);   // the page shows the screen
+#endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
   // a good answer; the time the file was made and how many chains it has.
@@ -901,7 +904,7 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot
+//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|fuel|widgets
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -942,6 +945,72 @@ static void handleNotify() {
   g_miniMode.showNotice(text.c_str(), requestSeconds());
   server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
 }
+
+#if USP_MINI_WIDGETS
+// Reason of a refused /api/widgets text, kept in flash (docs/LOCAL_API.md).
+static PGM_P widgetErrorText(uspmini::WidgetError error) {
+  using uspmini::WidgetError;
+  switch (error) {
+    case WidgetError::TooLarge: return PSTR("text longer than 512 bytes");
+    case WidgetError::Schema: return PSTR("schema: only 1 is known");
+    case WidgetError::Title: return PSTR("title: 1 to 32 bytes of text");
+    case WidgetError::Ttl: return PSTR("ttl: whole seconds, 10 to 3600");
+    case WidgetError::Items: return PSTR("items: a list of 1 to 4 values");
+    case WidgetError::Name: return PSTR("name: 1 to 24 bytes of text");
+    case WidgetError::Value: return PSTR("v: a number, 1 to 16 bytes of text, or null");
+    case WidgetError::Unit: return PSTR("u: up to 12 bytes of text");
+    case WidgetError::NoMemory: return PSTR("no memory, try again");
+    default: return PSTR("not a JSON object");
+  }
+}
+
+// POST /api/widgets: a JSON text with a title and up to four values for
+// the "Home server" screen (MiniWidget.h, docs/LOCAL_API.md). Answers 409
+// while that screen is switched off: the panel then keeps no memory for it.
+static void handleWidgetsPost() {
+  if (!requireAuth()) return;
+  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+    server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
+    return;
+  }
+  const String& body = server.arg("plain");
+  const auto error = g_miniMode.widgets().put(body.c_str(), body.length(), millis());
+  if (error == uspmini::WidgetError::None) {
+    server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+    return;
+  }
+  String answer = F("{\"ok\":false,\"error\":\"");
+  answer += FPSTR(widgetErrorText(error));
+  answer += F("\"}");
+  const int code = error == uspmini::WidgetError::TooLarge ? 413 :
+                   error == uspmini::WidgetError::NoMemory ? 503 : 400;
+  server.send(code, "application/json", answer);
+}
+
+// GET /api/widgets: the values the panel has, as it shows them, and
+// whether they are still fresh. {"fresh":false} before the first values.
+static void handleWidgetsGet() {
+  if (!requireAuth()) return;
+  const uint32_t now = millis();
+  const uspmini::WidgetStore& store = g_miniMode.widgets();
+  JsonDocument doc;
+  doc["fresh"] = store.fresh(now) != nullptr;
+  if (const uspmini::WidgetSnapshot* w = store.last()) {
+    doc["ageSec"] = store.ageSec(now);
+    doc["ttl"] = w->ttl;
+    doc["title"] = w->title;
+    JsonArray items = doc["items"].to<JsonArray>();
+    for (int i = 0; i < w->count; ++i) {
+      JsonObject item = items.add<JsonObject>();
+      item["name"] = w->items[i].name;
+      if (w->items[i].value[0]) item["v"] = w->items[i].value;
+      else item["v"] = nullptr;   // not known
+      item["u"] = w->items[i].unit;
+    }
+  }
+  sendJson(doc);
+}
+#endif  // USP_MINI_WIDGETS
 
 static void handleCrashClear() {
   if (!requireAuth()) return;
@@ -1238,6 +1307,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/crash/clear", HTTP_POST, handleCrashClear},
     {"/api/screen", HTTP_POST, handleScreen},
     {"/api/notify", HTTP_POST, handleNotify},
+#if USP_MINI_WIDGETS
+    {"/api/widgets", HTTP_POST, handleWidgetsPost},
+    {"/api/widgets", HTTP_GET, handleWidgetsGet},
+#endif
     {"/api/export", HTTP_GET, handleExport},
     {"/api/import", HTTP_POST, handleImport},
 };

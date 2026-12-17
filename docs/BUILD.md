@@ -58,6 +58,13 @@ the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
 `-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
 
+The home server screen (values sent to `/api/widgets`,
+`docs/LOCAL_API.md`) can be left out of any build with the flag
+`-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
+there, and the web page hides the screen. Panels without it keep its bit
+in the saved order, so the order stays the same after moving between
+builds.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the

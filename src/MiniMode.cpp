@@ -2197,6 +2197,51 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
 void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
+#if USP_MINI_WIDGETS
+// ---------------------------------------------------------------------------
+// Home server page, 240 x 240 (values sent to /api/widgets, MiniWidget.h):
+//   y   2..22   the title sent with the values (left) and status dots (right)
+//   y  32..48   small clock, as on the voltage page
+//   y  76..184  one row per value (up to four): name on the left, value and
+//               unit on the right ("Батарея        92 %")
+// ---------------------------------------------------------------------------
+constexpr int kWidgetRowTop=76,kWidgetRowStep=27;
+constexpr int kWidgetNameX=8,kWidgetRight=232;
+
+// One row. A value that is not known (null) is a grey dash, never zero.
+// A long name is cut where the value begins.
+void widgetRow(const uspmini::WidgetItem& item,int top,uint16_t bg) {
+  using namespace uspmini;
+  const bool known=item.value[0]!=0;
+  const int unitW=item.unit[0]?smoothWidth(kSmoothSmall,item.unit)+4:0;
+  const int valueRight=kWidgetRight-unitW;
+  const char* value=known?item.value:"-";
+  const int valueX=valueRight-smoothWidth(kSmoothText,value);
+  smoothText(kSmoothText,value,valueX,top,known?ink():muted(),bg);
+  if(item.unit[0])smoothText(kSmoothSmall,item.unit,valueRight+4,top+4,muted(),bg);
+  char name[sizeof(item.name)];
+  fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
+  smoothText(kSmoothSmall,name,kWidgetNameX,top+3,accent(),bg);
+}
+// Changes whenever new values come: the screen draws them again.
+uint32_t widgetsKey() { return g_miniMode.widgets().revision(); }
+// Title and rows; drawn with the whole screen and again whenever new
+// values come. The screen is in
+// the rotation only while the values are fresh (activeScreens()).
+void drawWidgets(uint16_t bg) {
+  using namespace uspmini;
+  const WidgetSnapshot* w=g_miniMode.widgets().fresh(millis());
+  gfxDev()->fillRect(0,0,kStatusDotX-kStatusDotR-3,26,bg);
+  gfxDev()->fillRect(kScreenEdge,kWidgetRowTop,240-2*kScreenEdge,kWidgetItems*kWidgetRowStep,bg);
+  if(!w)return;
+  screenTitle(w->title,ink(),bg);
+  for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,bg);
+}
+#else
+// Built without the home server screen: it is never in the rotation.
+uint32_t widgetsKey() { return 0; }
+void drawWidgets(uint16_t) {}
+#endif  // USP_MINI_WIDGETS
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says, the region and, when one is known,
 // the nearest target (the last rows of the card, which ends at y 188).
@@ -2281,6 +2326,10 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
+  // The home server screen only while its values are fresh.
+#if USP_MINI_WIDGETS
+  if(!g_miniMode.widgets().fresh(millis()))mask&=~uspmini::kWidgetsPageMask;
+#endif
   return uspmini::visibleScreens(mask);
 }
 } // namespace
@@ -2358,7 +2407,7 @@ struct MiniMode::View {
   uint16_t dots=0;
   uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
   uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // rates of the shown screen: currency, crypto or fuel
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
   int agoMinutes=-1;                   // minutes since the last alert ended
   int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
@@ -2489,7 +2538,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
   v.currencyRevision=v.page==Page::Crypto?miniClient.cryptoRevision():
-      v.page==Page::Fuel?fuelDrawKey(settings.clock):miniClient.currencyRevision();
+      v.page==Page::Fuel?fuelDrawKey(settings.clock):
+      v.page==Page::Widgets?widgetsKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -2597,6 +2647,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
+  else if(v.page==Page::Widgets)drawWidgets(v.bg);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
@@ -2812,6 +2863,10 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawFuel(v.lang,*v.clock,v.bg);
   if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))
     drawWorldTimes(*v.clock,v.now,v.valid);
+  if(v.page==Page::Widgets&&!repaint&&v.currencyRevision!=lastCurrencyRevision_) {
+    drawWidgets(v.bg);
+    if(v.frame)drawAlertFrame(v.frame);   // the title strip covers its top edge
+  }
   drawCommonParts(v,repaint);
   remember(v);
 }
