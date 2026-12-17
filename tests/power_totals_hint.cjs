@@ -1,12 +1,15 @@
 // Offline Chromium check of the "today's totals" hint on the Power settings.
 //
+// Needs: USP_MINI_POWER_TOTALS
+//
 // Run: WEBUI_HTML=src/webui.html node tests/power_totals_hint.cjs
 //
 // The hint says that the bottom line of the "Plan vs actual" layouts shows
 // today's totals. Only a build that has them (USP_MINI_POWER_TOTALS=1)
-// sends "miniPowerTotals" in /api/status. A build without them (NM-TV-154,
-// C2, SDC2)
-// must not show the hint, whichever layout is chosen.
+// sends "miniPowerTotals" in /api/status; without it the page must not show
+// the hint, whichever layout is chosen. The page made for a build without
+// the totals (NM-TV-154, C2, SDC2) has no hint at all: that page is
+// checked by tests/power_totals_cut.cjs.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -17,7 +20,7 @@ const cases = [
   [true, 3, true],    // Plan vs actual (Shelly)
   [true, 4, true],    // Plan and IP estimate (SvitloBot)
   [true, 0, false],   // two bands: no totals there
-  [false, 3, false],  // NM-TV-154, C2, SDC2: no totals in the firmware
+  [false, 3, false],  // the panel does not report the totals
   [false, 4, false],
 ];
 
