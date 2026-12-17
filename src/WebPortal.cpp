@@ -44,7 +44,7 @@
 #include "MiniMode.h"
 #include "TlsGate.h"
 #include "PortalBodyLimit.h"
-#if defined(ARDUINO_ARCH_ESP8266)
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
 #include "BodyReadWatch.h"
 #endif
 #include "Net.h"
@@ -74,7 +74,7 @@ class PortalServer : public WebServerClass {
   // Whether a multipart upload is being parsed, so that server.upload() points
   // at one. A request without an upload object must never reach upload code.
   bool uploadInProgress() const { return _currentUpload != nullptr; }
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
   // The Content-Length of the request in hand, as the core has read it:
   // the number of bytes it is about to read (receive limits, BodyGate).
   int requestContentLength() const { return _clientContentLength; }
@@ -1298,6 +1298,7 @@ static void handleRequest() {
   else handleNotFound();
 }
 
+#if USP_MINI_BODY_LIMIT
 // ---- receive limits ---------------------------------------------------------
 // A request whose body is longer than the limit of its address (maxBody in
 // kRoutes, 0 for an address that is not in the table) is refused before
@@ -1408,6 +1409,7 @@ static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
 }
 #endif
+#endif  // USP_MINI_BODY_LIMIT
 
 // ---------------------------------------------------------------------------
 void webPortalBegin(Settings& settings) {
@@ -1423,7 +1425,9 @@ void webPortalBegin(Settings& settings) {
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
   // All other requests go through kRoutes, after the check of their
   // receive limit (BodyGate or watchBody).
-#if defined(ARDUINO_ARCH_ESP32)
+#if !USP_MINI_BODY_LIMIT
+  server.onNotFound(handleRequest);    // a build without the limits
+#elif defined(ARDUINO_ARCH_ESP32)
   server.addHandler(new BodyGate());   // after /update: it takes the rest
 #else
   server.addHook(watchBody);
@@ -1457,7 +1461,7 @@ void webPortalLoop() {
   // CLIENT_MUST_STOP). The latch would stay open and let the next POST /update
   // through without a login. So it is closed before every call.
   handleVerifiedOtaVisit();
-#if defined(ARDUINO_ARCH_ESP8266)
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   // The watch of watchBody() never outlives its request (BodyReadWatch.h).
   bodyread::watch(nullptr, nullptr);
 #endif

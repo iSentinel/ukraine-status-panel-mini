@@ -6,7 +6,9 @@
   refuses a longer one with `413` before reading it. Before, the panel
   read the whole body into memory first, as long as the request said, and
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
-  refused with `501`. See [docs/LOCAL_API.md](docs/LOCAL_API.md).
+  refused with `501`. Multipart forms are not covered yet. Not in the
+  full SDC2 and C2 builds: their program slots have no room left for it.
+  See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short

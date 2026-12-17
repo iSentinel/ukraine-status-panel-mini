@@ -97,6 +97,14 @@ then the panel closes the connection):
 - `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
   does not read.
 
+The full SDC2 and C2 builds have no room for these limits and read
+requests as before; their builds without Shelly have them.
+
+Only plain bodies are limited. A multipart form (`multipart/form-data`)
+is still read by the parser of the web server itself; on the SDC2, C2,
+NM-TV and Pro boards that parser has limits of its own, on the Ultra
+(ESP8266) it has none yet.
+
 The firmware upload (`/update`) is not limited this way: the panel reads
 it in small pieces and checks the image itself.
 
