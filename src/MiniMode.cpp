@@ -1519,7 +1519,7 @@ void svitlobotSource(Language lang,uspmini::SvitlobotMode mode){
   const auto& watch=miniClient.mainsWatch();
   const auto kind=sourceLine(mode,watch,millis());
   char tail[16],line[32];
-  if(kind==SourceLine::Plain){
+  if(!USP_MINI_HOME_DIAG||kind==SourceLine::Plain){
     powerText(source,10,117,220,2,muted(),tile());
     return;
   }
@@ -1534,6 +1534,17 @@ void svitlobotSent(Language lang){
   using namespace uspmini;
   const auto& sender=miniClient.svitlobotSender();
   const int http=miniClient.svitlobotStatus();
+  if(!USP_MINI_HOME_DIAG){
+    // Built without the diagnostics (NM-TV): as in 0.6.1, the age of the
+    // last report and its answer only.
+    if(sender.last()==SvitlobotSend::None){
+      svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
+      return;
+    }
+    svitlobotAgeLine(lang,144,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"),sender.lastAt(),ink());
+    svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
+    return;
+  }
   switch(reportLine(sender,http)){
     case ReportLine::NeverSent:
       svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
@@ -2882,8 +2893,8 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
   // The age of the last reading grows between readings: every 10 seconds.
-  if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_||
-     v.second/10!=lastSecond_/10))
+  if(USP_MINI_HOME_DIAG&&v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||
+     v.shellyRevision!=lastShellyRevision_||v.second/10!=lastSecond_/10))
     voltageAge(v.lang,v.bg);
   if(v.page==Page::Currency&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawCurrency(v.lang,*v.clock,v.second,v.bg);

@@ -113,7 +113,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 sees (the check of the source) and what it delivered (the reports) are kept
 apart, so a lost report is never taken for a power outage. The ages are
 counted from the panel's own millisecond counter, so they are right only
-below about 49.7 days.
+below about 49.7 days. NM-TV-154 builds leave these diagnostics out
+(`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
+their screens look as in 0.6.1 and the status has none of these fields.
 
 ## Build and update
 
