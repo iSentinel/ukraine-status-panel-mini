@@ -13,19 +13,31 @@ the order of the #include lines, so this script asks the real compiler.
 
 What it checks
 --------------
-1. For every source file of src/ in the build: the compiler is run again
+1. The compile database is the one of an ESP8266 build (the compiler is
+   xtensa-lx106-elf) and holds every source file that reads flash tables
+   (REQUIRED_SOURCES, MiniMode.cpp with the clock weather picture first).
+2. For every source file of src/ in the build: the compiler is run again
    with the same options, only to list the macros it ends up with
-   (``-E -dM``). memcpy_P, memcmp_P, strcpy_P, strncpy_P, strcmp_P,
-   strncmp_P, strlen_P and strnlen_P must not be macros (on the ESP8266
-   they are functions of the core), and pgm_read_byte and pgm_read_dword
-   must be the core's (``pgm_read_byte_inlined``,
-   ``pgm_read_dword_unaligned`` or ``pgm_read_dword_aligned``).
-2. In the built program (firmware.elf): memcpy_P is a function of its own
-   and the program calls it, so the copies of flash tables really go
-   through it.
+   (``-E -dM``).
+   - memcpy_P, memcmp_P, strncpy_P, strncmp_P and strnlen_P must not be
+     macros: on the ESP8266 they are functions of the core.
+   - strcpy_P, strcmp_P and strlen_P may be macros only in the exact form
+     of the core 3.1.2 (newlib-xtensa sys/string.h), which hands them to
+     the safe functions above with the length SIZE_IRRELEVANT
+     (WRAPPERS). Any other form, a plain strcpy() for example, fails.
+   - pgm_read_byte and pgm_read_dword must be the core's
+     (``pgm_read_byte_inlined``, ``pgm_read_dword_unaligned`` or
+     ``pgm_read_dword_aligned``). A required source file must have them;
+     another file without the core's flash header at all is skipped.
+3. In the built program (firmware.elf): memcpy_P is a function of its own
+   and the program calls it.
 
-pgm_read_word is left out: Arduino_GFX.h does replace it, which is why
-tests/test_flash_reads.py forbids it in the firmware.
+Limits: the macro list is the state at the end of each source file, and
+the number of calls to memcpy_P is counted for the whole program. Neither
+proves that one given place (such as the clock weather picture) calls
+memcpy_P; tests/test_flash_reads.py checks every place in the source.
+pgm_read_word is left out here: Arduino_GFX.h does replace it, which is
+why tests/test_flash_reads.py forbids it in the firmware.
 
 Example (after a build; needs the tools of that build)::
 
@@ -52,8 +64,25 @@ from pathlib import Path
 from loguru import logger
 
 # Must stay functions of the core: no macro may replace them.
-FUNCTIONS = ("memcpy_P", "memcmp_P", "strcpy_P", "strncpy_P", "strcmp_P",
-             "strncmp_P", "strlen_P", "strnlen_P")
+FUNCTIONS = ("memcpy_P", "memcmp_P", "strncpy_P", "strncmp_P", "strnlen_P")
+
+# Macros of the core 3.1.2 (newlib-xtensa, sys/string.h) that hand a call
+# to one of FUNCTIONS. Only this exact text is accepted.
+WRAPPERS = {
+    "strcpy_P": "strncpy_P((dest), (src), SIZE_IRRELEVANT)",
+    "strcmp_P": "strncmp_P((str1), (str2P), SIZE_IRRELEVANT)",
+    "strlen_P": "strnlen_P((strP), SIZE_IRRELEVANT)",
+    "SIZE_IRRELEVANT": "0x7fffffff",
+}
+
+# Source files that read flash tables: each must be in the build and see
+# the core's flash macros.
+REQUIRED_SOURCES = ("MiniMode.cpp", "Gfx.cpp", "MiniClient.cpp",
+                    "MiniFont.cpp", "MiniSmoothText.cpp", "Settings.cpp",
+                    "WebPortal.cpp")
+
+# The compiler of an ESP8266 build.
+ESP8266_COMPILER = "xtensa-lx106-elf-"
 
 # Macros that must be the core's: what their text must contain.
 CORE_MACROS = {
@@ -75,17 +104,31 @@ def parse_macros(text):
     return macros
 
 
-def macro_problems(source, macros):
+def same_text(left, right):
+    """True when two macro texts differ only in spaces."""
+    return re.sub(r"\s+", "", left) == re.sub(r"\s+", "", right)
+
+
+def wrapper_problems(source, macros):
+    """Return the problems of the macros in WRAPPERS: when one is defined,
+    it must be the core's exact text."""
+    return [f"{source}: {name} is '{macros[name]}', not the core's "
+            f"'{text}'" for name, text in WRAPPERS.items()
+            if name in macros and not same_text(macros[name], text)]
+
+
+def macro_problems(source, macros, required=False):
     """Return the problems in the macros of one source file.
 
     `source` is the file name, for the messages. A file that does not see
     the core's flash header (no pgm_read_byte at all) is not checked for
-    the core macros: it cannot read flash with them.
+    the core macros, unless it is `required` (it reads flash tables).
     """
     problems = [f"{source}: {name} is a macro ({macros[name]}), "
                 "not the core's function" for name in FUNCTIONS
                 if name in macros]
-    if "pgm_read_byte" not in macros:
+    problems += wrapper_problems(source, macros)
+    if "pgm_read_byte" not in macros and not required:
         return problems
     for name, wanted in CORE_MACROS.items():
         text = macros.get(name, "")
@@ -130,6 +173,18 @@ def firmware_sources(entries, root):
     return found
 
 
+def database_problems(sources):
+    """Return the problems of the compile database itself: not an ESP8266
+    build, or a source file that reads flash tables is missing."""
+    names = {path.name for path, _ in sources}
+    problems = [f"{name} is not in the compile database"
+                for name in REQUIRED_SOURCES if name not in names]
+    problems += [f"{path.name} is not built by the ESP8266 compiler "
+                 f"({entry_arguments(entry)[0]})" for path, entry in sources
+                 if ESP8266_COMPILER not in entry_arguments(entry)[0]]
+    return problems
+
+
 def check_sources(sources):
     """Run -E -dM for every (path, entry) of `sources`; return problems."""
     problems = []
@@ -140,7 +195,8 @@ def check_sources(sources):
         if result.returncode != 0:
             raise RuntimeError(f"the compiler failed on {path}: "
                                f"{result.stderr.strip()[:500]}")
-        problems += macro_problems(path.name, parse_macros(result.stdout))
+        problems += macro_problems(path.name, parse_macros(result.stdout),
+                                   path.name in REQUIRED_SOURCES)
     return problems
 
 
@@ -199,6 +255,11 @@ def main():
         sources = firmware_sources(entries, args.compile_db.parent)
         if not sources:
             logger.error("no source file of src/ in the compile database")
+            return 1
+        problems = database_problems(sources)
+        if problems:
+            for problem in problems:
+                logger.error(problem)
             return 1
         problems = check_sources(sources)
         compiler = entry_arguments(sources[0][1])[0]

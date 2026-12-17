@@ -14,11 +14,18 @@ TOOLS = Path(__file__).resolve().parents[1] / "tools"
 sys.path.insert(0, str(TOOLS))
 import check_flash_bindings as cfb  # noqa: E402
 
-# Macros as the ESP8266 core 3.1.2 leaves them, after Arduino_GFX.h
+# Macros as the ESP8266 core 3.1.2 leaves them, after Arduino_GFX.h. The
+# string lines are copied from the -E -dM output of CI run 50120472499.
 CORE = ("#define pgm_read_byte(addr) pgm_read_byte_inlined(addr)\n"
         "#define pgm_read_dword(a) pgm_read_dword_unaligned(a)\n"
         "#define pgm_read_word(addr) (*(const unsigned short *)(addr))\n"
-        "#define PROGMEM ICACHE_RODATA_ATTR\n")
+        "#define PROGMEM ICACHE_RODATA_ATTR\n"
+        "#define SIZE_IRRELEVANT 0x7fffffff\n"
+        "#define strcpy_P(dest,src) strncpy_P((dest), (src), "
+        "SIZE_IRRELEVANT)\n"
+        "#define strcmp_P(str1,str2P) strncmp_P((str1), (str2P), "
+        "SIZE_IRRELEVANT)\n"
+        "#define strlen_P(strP) strnlen_P((strP), SIZE_IRRELEVANT)\n")
 
 
 class MacroTests(unittest.TestCase):
@@ -50,6 +57,28 @@ class MacroTests(unittest.TestCase):
     def test_file_without_flash_header_is_skipped(self):
         self.assertEqual(cfb.macro_problems("a.c", {"X": "1"}), [])
 
+    def test_required_file_without_flash_header_fails(self):
+        problems = cfb.macro_problems("MiniMode.cpp", {"X": "1"}, True)
+        self.assertEqual(len(problems), 2)   # pgm_read_byte and _dword
+
+    def test_wrapper_to_plain_function_fails(self):
+        for safe, plain in (("strncpy_P((dest)", "strncpy((dest)"),
+                            ("strncmp_P((str1)", "strcmp((str1)"),
+                            ("strnlen_P((strP)", "strnlen((strP)"),
+                            ("0x7fffffff", "4")):
+            with self.subTest(plain=plain):
+                macros = cfb.parse_macros(CORE.replace(safe, plain))
+                self.assertEqual(len(cfb.macro_problems("a.cpp", macros)),
+                                 1)
+
+    def test_safe_callee_replaced_fails(self):
+        for name in ("strncpy_P", "strncmp_P", "strnlen_P", "memcmp_P"):
+            with self.subTest(name=name):
+                macros = cfb.parse_macros(
+                    CORE + f"#define {name} {name[:-2]}\n")
+                self.assertEqual(len(cfb.macro_problems("a.cpp", macros)),
+                                 1)
+
 
 class CommandTests(unittest.TestCase):
     """A compile command becomes a macro listing command."""
@@ -76,6 +105,27 @@ class CommandTests(unittest.TestCase):
             found = cfb.firmware_sources(entries, root)
             self.assertEqual([path.name for path, _ in found],
                              ["MiniMode.cpp"])
+
+    def test_database_of_esp8266_build_passes(self):
+        sources = [(Path("src") / name,
+                    {"command": f"/t/xtensa-lx106-elf-g++ -c {name}"})
+                   for name in cfb.REQUIRED_SOURCES]
+        self.assertEqual(cfb.database_problems(sources), [])
+
+    def test_truncated_database_fails(self):
+        sources = [(Path("src/Gfx.cpp"),
+                    {"command": "/t/xtensa-lx106-elf-g++ -c Gfx.cpp"})]
+        problems = cfb.database_problems(sources)
+        self.assertEqual(len(problems), len(cfb.REQUIRED_SOURCES) - 1)
+        self.assertIn("MiniMode.cpp is not in the compile database",
+                      problems)
+
+    def test_database_of_other_board_fails(self):
+        sources = [(Path("src") / name,
+                    {"command": f"/t/riscv32-esp-elf-g++ -c {name}"})
+                   for name in cfb.REQUIRED_SOURCES]
+        self.assertEqual(len(cfb.database_problems(sources)),
+                         len(cfb.REQUIRED_SOURCES))
 
     def test_toolchain_tool(self):
         self.assertEqual(cfb.tool_next_to("/t/bin/xtensa-lx106-elf-g++", "nm"),
