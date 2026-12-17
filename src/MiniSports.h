@@ -43,7 +43,8 @@
 namespace uspmini {
 constexpr char kSportsUrl[] = USP_SPORTS_URL;
 constexpr uint32_t kSportsPollMs = uint32_t(USP_SPORTS_POLL_MIN) * 60UL * 1000;
-static_assert(USP_SPORTS_POLL_MIN >= 5, "ask the calendar at most every 5 minutes");
+static_assert(USP_SPORTS_POLL_MIN >= 5 && USP_SPORTS_POLL_MIN <= 1440,
+              "ask the calendar every 5 minutes to every day");
 // GitHub keeps a copy of the file for some minutes; that copy is good too.
 constexpr uint32_t kSportsMaxAgeSec = 600;
 // The calendar is shown as old after two days and hidden after two weeks
