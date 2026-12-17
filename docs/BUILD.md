@@ -282,6 +282,21 @@ the IANA tz database NEWS that explains it, and moved back once browsers
 and computers have caught up. CI writes the version of the zone database
 and of the browser to its log.
 
+### Tests of the settings
+
+`tests/test_settings.cpp` (host) builds the real settings code
+(`src/Settings.cpp`) on a computer. The chip and the file system are
+replaced by small stand-ins in `tests/host_settings`: the files are kept
+in memory, and a test can make a save fail (full disk, failed rename) or
+start with a blank, a damaged or an empty volume. It checks the default
+settings, that passwords and keys never reach the page, the takeover of
+settings files of older firmware, the refusal of wrong values, and that
+the file system is formatted only on a first install.
+
+A new setting gets its checks there: its default, a value that is taken,
+a wrong value that is refused, and a line in the full settings (`kFull`)
+so the round trip through the file covers it.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
