@@ -4,3 +4,4 @@
 #define PSTR(s) (s)
 #define strlen_P strlen
 #define memcpy_P memcpy
+#define snprintf_P snprintf
