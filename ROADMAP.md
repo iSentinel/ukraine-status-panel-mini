@@ -124,8 +124,9 @@ its own pull request, resource check and test on hardware. Details are in
    after the size report per build (0.6.2), so each step shows its cost.
    Splitting large source files (A14) goes only in small steps together
    with other work.
-6. **Sports and events** (pull request #59, not merged yet): lowest
-   priority, an idea only.
+6. **Sports and events** ([proposal](docs/proposals/SPORTS_EVENTS_PROPOSAL.md),
+   EVT-01–03, SPT-01–05): lowest priority, an idea only; starts only
+   after a separate owner decision and a stability and resource review.
 
 Version numbers are a plan, not a promise.
 
