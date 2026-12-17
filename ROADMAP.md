@@ -92,12 +92,14 @@ program grew); planned against observed power (F01), daily power
 statistics (F02), Shelly and SvitloBot diagnostics (F03), a diagnostics
 screen (F05). Each of them needs room on NM-TV-154 first.
 
-Other ideas, not started, also need room on NM-TV-154 first: cost of
-running a generator from the fuel price; a local `/api/widgets` for
-values from a home server; a second fuel source with daily average prices
-(AZS24 open data, CC BY 4.0) as a separate file beside `fuel.json`, never
-mixed into it, because an average over stations is not the price of a
-chain.
+Cost of running a generator from the fuel price (F08): a calculator on
+the web page, the panel only adds its fuel prices to the status reply.
+
+Other ideas, not started, also need room on NM-TV-154 first: a local
+`/api/widgets` for values from a home server; a second fuel source with
+daily average prices (AZS24 open data, CC BY 4.0) as a separate file
+beside `fuel.json`, never mixed into it, because an average over stations
+is not the price of a chain.
 
 ## Postponed work, in order of priority
 
