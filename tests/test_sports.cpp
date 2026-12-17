@@ -177,6 +177,8 @@ static void testCountdown() {
 }
 
 int main() {
+  // A build that sets nothing asks the file every six hours.
+  check("poll: every six hours by default", uspmini::kSportsPollMs == 6UL * 3600 * 1000);
   testGoodFiles();
   testBadFiles();
   testCollectorFile();

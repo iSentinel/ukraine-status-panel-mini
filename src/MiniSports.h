@@ -33,11 +33,17 @@
 #ifndef USP_SPORTS_URL
 #define USP_SPORTS_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json"
 #endif
+// How often the file is asked, in minutes. The calendar changes seldom:
+// every six hours. A device check may set a shorter time with
+// -D USP_SPORTS_POLL_MIN=... to see several regular downloads.
+#ifndef USP_SPORTS_POLL_MIN
+#define USP_SPORTS_POLL_MIN 360
+#endif
 
 namespace uspmini {
 constexpr char kSportsUrl[] = USP_SPORTS_URL;
-// The calendar changes seldom: ask every six hours.
-constexpr uint32_t kSportsPollMs = 6UL * 3600 * 1000;
+constexpr uint32_t kSportsPollMs = uint32_t(USP_SPORTS_POLL_MIN) * 60UL * 1000;
+static_assert(USP_SPORTS_POLL_MIN >= 5, "ask the calendar at most every 5 minutes");
 // GitHub keeps a copy of the file for some minutes; that copy is good too.
 constexpr uint32_t kSportsMaxAgeSec = 600;
 // The calendar is shown as old after two days and hidden after two weeks

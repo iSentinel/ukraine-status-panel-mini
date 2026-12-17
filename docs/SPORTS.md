@@ -184,7 +184,9 @@ built without it (owner's choice of 17.12.2026). Their `_noshelly` and
 A build with `-D USP_MINI_SPORTS=0` has no sports screen: it never asks
 for the file and the web page hides the row. A fork that collects its own
 file names its address with `-D USP_SPORTS_URL=...` (see
-`src/MiniSports.h`). See also [BUILD.md](BUILD.md).
+`src/MiniSports.h`). For a check on a device, `-D USP_SPORTS_POLL_MIN=...`
+asks the file more often than every 360 minutes (at least every 5
+minutes); a published build never sets it. See also [BUILD.md](BUILD.md).
 
 ## Screen order
 
