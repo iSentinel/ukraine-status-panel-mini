@@ -115,6 +115,17 @@ static int pictures() {
     drawn = drawn && points >= 30;
   }
   failed += check("picture: each has at least 30 points", drawn);
+  // clockIconRow() is what the panel draws from: it gives the table's rows
+  // and nothing outside the table.
+  bool rows = true;
+  for (int icon = 0; icon < int(Condition::Unknown); ++icon)
+    for (int row = 0; row < kClockIconSize; ++row)
+      rows = rows && clockIconRow(Condition(icon), row) == kClockIcons[icon][row];
+  failed += check("picture: rows are read as they are in the table", rows);
+  failed += check("picture: no row outside a picture",
+                  clockIconRow(Condition::Unknown, 0) == 0 &&
+                      clockIconRow(Condition::Rain, -1) == 0 &&
+                      clockIconRow(Condition::Rain, kClockIconSize) == 0);
   failed += check("room: no picture takes less room",
                   clockIconRoom(Condition::Unknown) < clockIconRoom(Condition::Rain));
   return failed;
