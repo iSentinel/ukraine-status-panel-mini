@@ -300,6 +300,16 @@ A new setting gets its checks there: its default, a value that is taken,
 a wrong value that is refused, and a line in the full settings (`kFull`)
 so the round trip through the file covers it.
 
+### Tests of the answers of the services
+
+`tests/test_service_answers.cpp` (host) gives whole answers of the weather
+service (Open-Meteo) and of the Kyiv alert service to the code that reads
+them, then spoils one thing at a time and expects the answer to be refused
+and the screen data to stay as it was. The answers are files in
+`tests/samples`; its `README.md` says which are real answers and which are
+written by hand in the documented shape. The regional alert list (NEPTUN)
+has its own tests, `tests/test_regional_*.cpp`.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
