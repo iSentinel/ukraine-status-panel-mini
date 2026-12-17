@@ -79,6 +79,13 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The small weather picture and the temperature in the date line of the
+clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
+build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
+shows only the week day and the date, as before 0.6.1. The full SDC2
+and C2 builds `usp_mini_sdc2` and `usp_mini_c2` use it: their program
+slots have no room left for this (their builds without Shelly keep it).
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.
@@ -287,6 +294,21 @@ from `zones` to `divergent` in `tests/world_zones.json`, with the entry of
 the IANA tz database NEWS that explains it, and moved back once browsers
 and computers have caught up. CI writes the version of the zone database
 and of the browser to its log.
+
+### Tests of the settings
+
+`tests/test_settings.cpp` (host) builds the real settings code
+(`src/Settings.cpp`) on a computer. The chip and the file system are
+replaced by small stand-ins in `tests/host_settings`: the files are kept
+in memory, and a test can make a save fail (full disk, failed rename) or
+start with a blank, a damaged or an empty volume. It checks the default
+settings, that passwords and keys never reach the page, the takeover of
+settings files of older firmware, the refusal of wrong values, and that
+the file system is formatted only on a first install.
+
+A new setting gets its checks there: its default, a value that is taken,
+a wrong value that is refused, and a line in the full settings (`kFull`)
+so the round trip through the file covers it.
 
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)

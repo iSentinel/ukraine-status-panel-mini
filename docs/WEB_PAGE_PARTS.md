@@ -38,6 +38,12 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
 
+`USP_MINI_SPORTS` (Formula 1, docs/SPORTS.md) has no marked part: its only
+piece of the page is its row in the screen order, which stays by the rule
+above. A build with `-D USP_MINI_SPORTS=0` therefore gets the same page as
+before; the row is hidden, and "Save settings" sends back the stored bit
+4096 and the stored place of screen 12 (`tests/page_parts.cjs`).
+
 Bytes of compressed page saved (gzip, page of 17.12.2026, with the
 generator cost calculator):
 
