@@ -144,7 +144,6 @@ What depends on the model:
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 📟 Diagnostics screen: version, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data (off by default) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁵ | — ⁵ | — ⁵ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
