@@ -215,6 +215,27 @@ All of them at once (the release job does the same before it publishes):
 python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firmware/<version>
 ```
 
+### Browser tests of the settings page
+
+The `tests/*.cjs` files open the real settings page (`src/webui.html`) in a
+headless Chromium browser, without a panel and without internet: the
+answers of the panel and of Open-Meteo are made up. They need Node.js 20
+or newer (CI uses 22). The Playwright version is fixed in
+`package-lock.json`. Once, in the project folder:
+
+```
+npm ci
+npx playwright-core install --with-deps --only-shell chromium
+```
+
+Then all of them at once (CI runs the same in the "Web page tests" job):
+
+```
+python3 tools/run_web_tests.py
+```
+
+One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
