@@ -62,6 +62,15 @@ build_flags =
 [env:exact_unflag]
 extends = env:noa_touch
 build_unflags = -DUSP_MINI_B=1 -DUSP_MINI_A=0
+[env:src_off]
+extends = env:full
+build_src_flags =
+    -iquote src
+    -D USP_MINI_C=0
+[env:src_back]
+extends = env:src_off
+build_src_flags =
+    -iquote src
 """
 
 # A made-up page with one part in each comment style.
@@ -118,7 +127,7 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_FUEL", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK"}
+    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK"}
 
     def test_marked_flags(self):
         """The parts documented in docs/WEB_PAGE_PARTS.md are marked."""
@@ -182,7 +191,7 @@ class Variants(unittest.TestCase):
 
     def test_made_up_ini(self):
         """extends, ${env:...}, ${section...}, -D NAME and -DNAME, comments,
-        build_unflags."""
+        build_unflags, build_src_flags."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "platformio.ini"
             path.write_text(INI, encoding="utf-8")
@@ -204,13 +213,21 @@ class Variants(unittest.TestCase):
         self.assertEqual(effective["a_back_child"],
                          ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
         self.assertEqual(effective["exact_unflag"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
+        # build_src_flags (PR 71): a flag of the panel sources counts, and
+        # a variant that sets its own build_src_flags leaves it behind.
+        self.assertEqual(page_builds.effective_defines(ini, "src_off"),
+                         ["USP_MINI_TARGETS=1", "USP_MINI_C=0"])
+        self.assertEqual(page_builds.effective_defines(ini, "src_back"),
+                         ["USP_MINI_TARGETS=1"])
 
     def test_real_variants(self):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL"})
+        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG"})
+        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG"})
+        self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())

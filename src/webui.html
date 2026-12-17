@@ -1881,6 +1881,9 @@ function healthProblems(s){
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
  if(s.miniSvitlobot&&s.miniSvitlobot!=='off'&&s.miniSvitlobotLast&&s.miniSvitlobotError)list.push('SvitloBot: the report was not accepted');
+//@if USP_MINI_HOME_DIAG
+ if(s.miniShelly==='stale')list.push('Shelly: no answer from the meter');
+//@endif
  return list;
 }
 // One line at the top of the status card: green when all is well, yellow
@@ -1936,7 +1939,10 @@ function showStatus(s){
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
     (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
-    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',s.miniSvitlobot+(s.miniSvitlobot==='waiting'||s.miniMainsMinutes==null?'':' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2))+(s.miniSvitlobotLast?' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp:'')+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:'')):'')+
+//@if USP_MINI_HOME_DIAG
+    (s.miniShelly&&s.miniShelly!=='off'?kv('Shelly',shellyText(s)):'')+
+//@endif
+    (s.miniSvitlobot&&s.miniSvitlobot!=='off'?kv('SvitloBot',svitlobotText(s)):'')+
     kv('Weather',s.miniWeatherFresh?'fresh':s.miniWeatherSeen?'stale':'unavailable')+
     kv('Weather fetch',s.miniWeatherError||'OK')+
     (s.miniAirError!=null&&s.miniAirError!=='disabled'?kv('Air quality',airText(s)):'')+
@@ -1949,6 +1955,39 @@ function showStatus(s){
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.
 var AIR_WORDS=['good','fair','moderate','poor','very poor','hazardous'];
+//@if USP_MINI_HOME_DIAG
+// How long ago, for the status list: "12 s", "5 min", "3 h", from two
+// days on "4 d" (one unit, rounded down, as on the panel's screens).
+// Empty when the panel did not send the age.
+function agoText(sec){
+ if(sec==null)return '';
+ return sec<60?sec+' s':sec<3600?Math.floor(sec/60)+' min':sec<172800?Math.floor(sec/3600)+' h':Math.floor(sec/86400)+' d';
+}
+// The Shelly meter for the status list: its state, the age of the last
+// good reading, the failed readings in a row and the last error.
+function shellyText(s){
+ var t=s.miniShelly+(s.miniShellyAgeSec!=null?'; last reading '+agoText(s.miniShellyAgeSec)+' ago':'');
+ if(s.miniShellyFails)t+='; failed in a row: '+s.miniShellyFails;
+ return t+(s.miniShellyError?'; '+s.miniShellyError:'');
+}
+//@endif
+// SvitloBot for the status list. What the panel sees (the mains state, its
+// length, the last check of the source) comes first, then what was sent
+// (the last request, its answer, the last report taken, the failures).
+function svitlobotText(s){
+ var t=s.miniSvitlobot;
+ if(s.miniSvitlobot!=='waiting'&&s.miniMainsMinutes!=null)t+=' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2);
+//@if USP_MINI_HOME_DIAG
+ if(s.miniMainsCheckAgeSec!=null)t+='; source checked '+agoText(s.miniMainsCheckAgeSec)+' ago';
+ else if(s.miniSvitlobot==='waiting')t+='; source not checked yet';   // the panel itself is never "waiting"
+//@endif
+ if(s.miniSvitlobotLast)t+=' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp;
+//@if USP_MINI_HOME_DIAG
+ if(s.miniSvitlobotAcceptedAgeSec!=null)t+='; accepted '+agoText(s.miniSvitlobotAcceptedAgeSec)+' ago';
+ if(s.miniSvitlobotFails)t+='; not accepted in a row: '+s.miniSvitlobotFails;
+//@endif
+ return t+(s.miniSvitlobotError?' / '+s.miniSvitlobotError:'');
+}
 function airText(s){
  if(s.miniAirIndex==null)return s.miniAirError||'no data yet';
  var t=AIR_WORDS[Math.min(5,Math.floor(s.miniAirIndex/20))]+'; index '+s.miniAirIndex;
