@@ -31,7 +31,9 @@ aliases. Do not publish any development or touch-test images there.
 
 ## Remaining gates
 
-Build the 15 standard variants from one pinned source, batch by chip to
+Build the 13 standard variants from one pinned source (the SDC2 and C2
+have no Shelly build since 0.6.1, see RETIRED_BUILDS in
+tools/check_release_dir.py), batch by chip to
 reuse the SDK, preserve exact environment and source receipts. Distinguish
 offline verification from hardware qualification. Confirm recovery, TLS,
 heap/stack, alert behavior, LCD and button operation on each physical board.

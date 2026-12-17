@@ -55,6 +55,13 @@ class BundleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             draft_receipts(document)
 
+    def test_retired_build(self):
+        """A review that still lists a retired build is refused."""
+        extra = dict(self.review["images"][0], variant="c2")
+        self.review["images"].append(extra)
+        with self.assertRaises(ValueError):
+            reconcile(self.report, self.review, self.version)
+
     def test_duplicate(self):
         self.review["images"][0] = self.review["images"][1]
         with self.assertRaises(ValueError):

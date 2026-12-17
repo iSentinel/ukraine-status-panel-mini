@@ -9,6 +9,7 @@ from pathlib import Path
 
 from loguru import logger
 
+from check_release_dir import RETIRED_BUILDS
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
 
@@ -23,11 +24,18 @@ MODES = (("noshelly", "_noshelly"), ("shelly", ""), ("nopower", "_nopower"))
 
 
 def matrix():
-    """Enumerate exactly the 15 standard variants, not touch test builds."""
+    """Enumerate the standard variants that are still built.
+
+    Every board has three variants (see MODES), except the builds that are
+    no longer made (RETIRED_BUILDS in tools/check_release_dir.py): the SDC2
+    and C2 Shelly builds. Touch test builds are never listed.
+    """
     result = {}
     for board, (base, slot) in BOARDS.items():
         for mode, suffix in MODES:
             variant = board + ("" if mode == "shelly" else "-" + mode)
+            if variant in RETIRED_BUILDS:
+                continue
             result[variant] = {
                 "board": board,
                 "mode": mode,
@@ -37,6 +45,14 @@ def matrix():
                 "install_authorized": False,
             }
     return result
+
+
+def factory_count():
+    """Count the factory images: one per variant of an ESP32 board.
+
+    The ESP8266 builds have no factory image.
+    """
+    return sum(row["board"] != "esp8266" for row in matrix().values())
 
 
 def read_artifact(folder, expected_source, variant, row):
