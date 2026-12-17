@@ -154,7 +154,7 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ On SD PRO and SmallTV (ESP32-C2) the `-shelly` file has no Shelly since 17.12.2026: the board has no room for it. That file is now the same as the main file (with these diagnostics) and keeps its name so that panels installed from it still get updates.
+⁵ Only in the main file, without Shelly (for SvitloBot by the panel itself or by ping): the `-shelly` file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

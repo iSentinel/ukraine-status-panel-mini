@@ -1,29 +1,23 @@
 # Next version (not released yet)
 
-- **SDC2 and C2: no Shelly in the `-shelly` file.** The program slot of
-  these boards has no room left for Shelly together with the newer
-  features. By the owner's rule (Shelly goes first when room is short) the
-  `-sdc2-shelly` and `-c2-shelly` files are now built without Shelly and
-  are the same as the main SDC2 and C2 files: they get the weather on the
-  clock screen, the SvitloBot diagnostics and the receive
-  limits of the web page. The voltage screen and SvitloBot by Shelly are
-  gone from them; the name stays so that panels on these files still get
-  updates.
-- **Receive limits of the web page** (plain request bodies only; partial
-  protection, the rest in issue #95).
+- **Receive limits of the web page** (plain request bodies only, not in
+  the full SDC2 and C2 builds; partial protection, the rest in issue #95).
   Every address of the web page and
   of the local API now takes a request body of at most a set size (8192
   bytes for the settings, 512 for a message, less for the buttons) and
   refuses a longer one with `413` before reading it. Before, the panel
   read the whole body into memory first, as long as the request said, and
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
-  refused with `501`. Multipart forms are not covered yet.
+  refused with `501`. Multipart forms are not covered yet; the full SDC2
+  and C2 builds have no room left in their program slots for the limits.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
   then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
+  Not in the full SDC2 and C2 builds: their program slots have no room
+  left for it.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
   an hour, the hours and the fuel, at each chain the panel has prices for.
