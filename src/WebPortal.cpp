@@ -25,7 +25,13 @@
 #endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#if USP_WEBUI_CUT
+// The page of a build that turns features off, made by extra_script.py in
+// the build folder (docs/WEB_PAGE_PARTS.md).
+#include "webui_cut.h"
+#else
 #include "webui.h"
+#endif
 #include "StatusJson.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"

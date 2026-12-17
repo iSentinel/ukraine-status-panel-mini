@@ -1,5 +1,6 @@
 // Offline Chromium test of the world clock settings with many different
 // sets of cities (Clock -> World clock), from tests/world_zones.json.
+// Needs: USP_MINI_WORLD_CLOCK
 //
 // tests/world_clock.cjs checks each part of the settings once. This test
 // checks the zones and sets of tests/world_zones.json, which

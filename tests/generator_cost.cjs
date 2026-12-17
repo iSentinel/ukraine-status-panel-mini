@@ -1,5 +1,6 @@
 // Offline Chromium test of the generator cost calculator on the "Rates" tab
 // (fuel prices card, docs/FUEL_PRICES.md). Point WEBUI_HTML at the page.
+// Needs: USP_MINI_FUEL
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');

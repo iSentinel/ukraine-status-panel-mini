@@ -5,20 +5,22 @@ The builds share their flags: a build can take the flags of another one
 (`extends`, `${env:...build_flags}`) or of a shared section
 (`${usp_mini_nmtv_flags.build_flags}`). A change there can make a build
 silently get back a feature it must leave out, or lose one it must keep.
-This test works out the final flags of every build, the way PlatformIO
-does for these forms (build_unflags of a build, also an inherited one,
-removes flags), and compares the feature flags with the table
+This test takes the final macros of every build from the shared resolver
+of tools/page_builds.py (the one the settings page uses: build_unflags of
+a build, also an inherited one, removes macros) and compares the feature flags with the table
 EXPECTED below. A new build or a new feature flag adds to that table.
 
 Run: python3 tests/test_build_flags.py
 """
-import configparser
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INI = ROOT / "platformio.ini"
+sys.path.insert(0, str(ROOT / "tools"))
+from page_builds import effective_defines, read_ini  # noqa: E402  (the shared resolver)
 
 # Feature flags ("-D USP_MINI_...=0") of every build. Board and other
 # flags are not listed here.
@@ -45,68 +47,20 @@ EXPECTED = {
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 
 
-def read_ini(text=None):
-    """platformio.ini (or `text`) without interpolation (PlatformIO does its own)."""
-    parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=None)
-    parser.optionxform = str
-    if text is None:
-        parser.read(INI, encoding="utf-8")
-    else:
-        parser.read_string(text)
-    return parser
+def defines_of(ini, env):
+    """Final macros of a build ("NAME" or "NAME=VALUE"), from the shared
+    resolver of tools/page_builds.py (build_flags minus build_unflags)."""
+    return effective_defines(ini, env)
 
 
-def option(parser, section, key):
-    """`key` of `section`, following `extends`; None when none has it."""
-    while section:
-        if parser.has_option(section, key):
-            return parser.get(section, key)
-        extends = parser.get(section, "extends", fallback="").strip()
-        section = extends or None
-    return None
+def features_off(macros):
+    """Names of the features a build leaves out: USP_MINI_<NAME>=0."""
+    return {m.group(1) for d in macros for m in [re.fullmatch(r"USP_MINI_(\w+)=0", d)] if m}
 
 
-def listed(parser, section, key):
-    """Lines of `key` (build_flags or build_unflags) of `section`: every
-    ${a.key} replaced by those lines of `a`, comments dropped."""
-    text = option(parser, section, key) or ""
-    lines = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith(";"):
-            continue
-        ref = re.fullmatch(r"\$\{([^}.]+(?::[^}.]+)?)\." + key + r"\}", line)
-        lines += listed(parser, ref.group(1), key) if ref else [line]
-    return lines
-
-
-def define_name(flag):
-    """"USP_MINI_A" for "-D USP_MINI_A=0" or "-D USP_MINI_A"; None if not -D."""
-    match = re.fullmatch(r"-D\s*(\w+)(=.*)?", flag)
-    return match.group(1) if match else None
-
-
-def removed_by(unflag, flag):
-    """True when `unflag` takes `flag` away: the same text, or "-D NAME"
-    without a value, which takes away NAME with any value."""
-    if unflag == flag:
-        return True
-    return "=" not in unflag and define_name(unflag) is not None and \
-        define_name(unflag) == define_name(flag)
-
-
-def flags(parser, section):
-    """Final flags of `section`: its build_flags without its build_unflags
-    (both followed through `extends`, as PlatformIO does)."""
-    removed = listed(parser, section, "build_unflags")
-    return [f for f in listed(parser, section, "build_flags")
-            if not any(removed_by(u, f) for u in removed)]
-
-
-def features_off(lines):
-    """Names of the features a build leaves out: -D USP_MINI_<NAME>=0."""
-    return {m.group(1) for line in lines
-            for m in [re.fullmatch(r"-D\s*USP_MINI_(\w+)=0", line)] if m}
+def names(macros):
+    """The macro names, without values."""
+    return [d.partition("=")[0] for d in macros]
 
 
 class BuildFlagTests(unittest.TestCase):
@@ -121,20 +75,20 @@ class BuildFlagTests(unittest.TestCase):
     def test_features_left_out(self):
         for env, expected in EXPECTED.items():
             with self.subTest(env=env):
-                self.assertEqual(features_off(flags(self.ini, "env:" + env)), expected)
+                self.assertEqual(features_off(defines_of(self.ini, env)), expected)
 
     def test_board_flags_are_kept(self):
         for env in EXPECTED:
             board = env.split("_")[2]
             if board in BOARDS:
                 with self.subTest(env=env):
-                    self.assertIn("-D USP_BOARD_" + BOARDS[board], flags(self.ini, "env:" + env))
+                    self.assertIn("USP_BOARD_" + BOARDS[board], defines_of(self.ini, env))
 
     def test_no_flag_twice(self):
         for env in EXPECTED:
-            names = [re.sub(r"=.*", "", f) for f in flags(self.ini, "env:" + env) if f.startswith("-D")]
+            found = names(defines_of(self.ini, env))
             with self.subTest(env=env):
-                self.assertEqual(len(names), len(set(names)))
+                self.assertEqual(len(found), len(set(found)))
 
 
 # A made-up file for the rules of the resolver itself.
@@ -163,6 +117,9 @@ build_unflags = -D USP_MINI_B
 extends = env:byname
 build_flags =
 	${env:full.build_flags}
+[env:exact_other]
+extends = env:full
+build_unflags = -D USP_MINI_B=1
 [env:twice]
 build_flags =
 	-D USP_MINI_A=0
@@ -171,27 +128,31 @@ build_flags =
 
 
 class ResolverTests(unittest.TestCase):
+    """The rules of the shared resolver, on the made-up file SAMPLE."""
+
     def setUp(self):
-        self.ini = read_ini(SAMPLE)
+        with tempfile.NamedTemporaryFile("w", suffix=".ini", delete=False) as f:
+            f.write(SAMPLE)
+        self.ini = read_ini(f.name)
+        Path(f.name).unlink()
 
     def test_shared_section_and_comments(self):
-        self.assertEqual(flags(self.ini, "env:full"),
-                         ["-D USP_BOARD_X", "-D USP_MINI_A=0", "-D USP_MINI_B=0"])
+        self.assertEqual(defines_of(self.ini, "full"), ["USP_BOARD_X", "USP_MINI_A=0", "USP_MINI_B=0"])
 
     def test_unflags_are_inherited(self):
-        self.assertEqual(features_off(flags(self.ini, "env:child")), {"A"})
-        self.assertEqual(features_off(flags(self.ini, "env:grandchild")), {"A", "C"})
+        self.assertEqual(features_off(defines_of(self.ini, "child")), {"A"})
+        self.assertEqual(features_off(defines_of(self.ini, "grandchild")), {"A", "C"})
 
     def test_unflag_by_name_takes_any_value(self):
         # As a NoPower build that switches MQTT back on with
         # "build_unflags = -D USP_MINI_MQTT" against "-D USP_MINI_MQTT=0".
-        self.assertEqual(features_off(flags(self.ini, "env:byname")), {"A"})
-        self.assertEqual(features_off(flags(self.ini, "env:byname_child")), {"A"})
-        self.assertFalse(removed_by("-D USP_MINI_B=1", "-D USP_MINI_B=0"))
+        self.assertEqual(features_off(defines_of(self.ini, "byname")), {"A"})
+        self.assertEqual(features_off(defines_of(self.ini, "byname_child")), {"A"})
+        self.assertEqual(features_off(defines_of(self.ini, "exact_other")), {"A", "B"})
 
     def test_contradictory_definitions_are_seen(self):
-        names = [re.sub(r"=.*", "", f) for f in flags(self.ini, "env:twice")]
-        self.assertNotEqual(len(names), len(set(names)))
+        found = names(defines_of(self.ini, "twice"))
+        self.assertNotEqual(len(found), len(set(found)))
 
 
 if __name__ == "__main__":

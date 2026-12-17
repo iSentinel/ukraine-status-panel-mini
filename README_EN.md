@@ -55,10 +55,10 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
-| 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
+| 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
-| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the full SDC2, C2 and NM-TV-154 builds (no room) |
+| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` builds of SDC2, C2 and NM-TV-154 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
@@ -124,19 +124,42 @@ Good to know:
 
 ## 📦 Which firmware
 
-| File | Alerts | Threat type in regions | Power schedule | Shelly |
-|---|:-:|:-:|:-:|:-:|
-| `usp-mini-<version>.bin` | ✅ | ✅ | ✅ | — |
-| `usp-mini-<version>-shelly.bin` | ✅ | ✅ | ✅ | ✅ |
-| `usp-mini-<version>-nopower.bin` | ✅ | ✅ | — | — |
+Each model has three published builds. The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
+
+| What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
+|---|:-:|:-:|:-:|
+| 🚨 Alerts, with the threat type and the nearest target in regions | ✅ | ✅ | ✅ |
+| 🌦️ Weather, 🕐 clock, 🌍 world clock, 💱 exchange rates, 🪙 crypto | ✅ | ✅ | ✅ |
+| ⚡ Power outage schedule | ✅ | ✅ | — |
+| 💡 SvitloBot: report by the panel itself or by ping of a device | ✅ | ✅ | — |
+| 💡 SvitloBot: report by Shelly | — | ✅ | — |
+| 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 
 For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
-There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule and world clock screens (and, like every NM-TV-154 build, without fuel prices) and is not published.
+What depends on the model:
+
+| | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
+|---|:-:|:-:|:-:|:-:|:-:|
+| 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
+| ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ ⁵ | ✅ ⁵ | ✅ ⁵ | ✅ |
+| 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
+| 👆 Touch button | — | — | — | — ³ | — ³ |
+
+¹ The monobank reply needs more memory than the ESP8266 has; PrivatBank and the National Bank work.
+
+² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
+
+³ The board has a touch button, but the published builds do not use it. There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule and world clock screens.
+
+⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
+
+⁵ Not in the `-shelly` build of this board: with it the 1.5 MB program slot keeps too little free room. The build without Shelly and the `-nopower` build have it.
+
+The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
-The panel has little memory, so the threat type in regions and the Shelly
-screen do not fit in one build.
 
 ## 🧰 Install
 

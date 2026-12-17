@@ -16,7 +16,8 @@ Run: python3 tests/test_fuel_boards.py (no device, no network).
 import sys
 from pathlib import Path
 
-from test_build_flags import flags, read_ini
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from page_builds import effective_defines, read_ini  # noqa: E402  (the shared resolver)
 
 ROOT = Path(__file__).resolve().parents[1]
 FUEL_OFF = "-D USP_MINI_FUEL=0"
@@ -25,10 +26,11 @@ FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
 
 def read_envs():
-    """Return {variant name: its final build flags as one text}, worked
-    out by the shared resolver of tests/test_build_flags.py."""
+    """Return {variant name: its final macros as "-D NAME=VALUE" lines},
+    from the shared resolver of tools/page_builds.py."""
     ini = read_ini()
-    return {s[4:]: "\n".join(flags(ini, s)) for s in ini.sections() if s.startswith("env:")}
+    return {s[4:]: "\n".join("-D " + d for d in effective_defines(ini, s[4:]))
+            for s in ini.sections() if s.startswith("env:")}
 
 
 def check_boards(envs):

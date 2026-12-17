@@ -1,5 +1,6 @@
 // Offline Chromium test of the world clock settings on the web page
 // (Clock -> World clock) and of the second clock, which shares its code.
+// Needs: USP_MINI_WORLD_CLOCK
 // Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/world_clock.cjs
 // The place search is answered by this test, so no network is needed.
