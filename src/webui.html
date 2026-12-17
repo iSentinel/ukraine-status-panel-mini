@@ -385,10 +385,10 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain3" data-fuel-bit="8">BVS</label>
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
-     <label><input type="checkbox" id="fuelChain6" data-fuel-bit="64">Average / Середня / Средняя</label>
+     <label id="fuelAverageBox"><input type="checkbox" id="fuelChain6" data-fuel-bit="64">Average / Середня / Средняя</label>
     </div>
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
-    <small class="hint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
+    <small class="hint" id="fuelAverageHint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
     <div id="genCalc">
      <h3>Cost of running a generator / Вартість роботи генератора / Стоимость работы генератора</h3>
@@ -1880,7 +1880,7 @@ function showStatus(s){
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
- featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); genPrices=s.miniFuelPrices||null; generatorShow(); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
+ featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow(); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);

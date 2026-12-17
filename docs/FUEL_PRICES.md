@@ -174,6 +174,10 @@ data, that is to the end of that day), then the file is left out and the
 panel keeps what it has, ageing by the same `t`. When no chain at all can be read, nothing is
 published, even with a fresh average.
 
+The full SDC2 and C2 builds (with Shelly) have no room for the row and
+do not offer it (docs/BUILD.md); every other build does, NM-TV-154 has no
+fuel screen at all.
+
 The panel downloads `fuel-average.json` only while the row "Average" is
 chosen, about every three hours, as a separate request after the file of
 the chains (each in its own free moment between the alert checks). The

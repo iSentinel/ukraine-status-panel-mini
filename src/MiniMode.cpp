@@ -2092,9 +2092,11 @@ void fuelRow(Language lang,int chain,const uint16_t* prices,int top,uint16_t col
   for(int kind=kFuelKinds-1;kind>=0;kind--)
     left=fuelPrice(prices?prices[kind]:0,kFuelRight[kind],top,color,bg);
   const bool average=chain==kFuelAverage;
-  char title[24];
+  char title[24]="";
+#if USP_MINI_FUEL_AVERAGE
   if(average)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Середня"),
       MINI_LABEL_LITERAL("Средняя"),MINI_LABEL_LITERAL("Average")));
+#endif
   char name[24];
   fitText(kSmoothSmall,average?title:kFuelChainList[chain].title,name,left-kFuelNameX-4);
   smoothText(kSmoothSmall,name,kFuelNameX,top+3,average?muted():accent(),bg);

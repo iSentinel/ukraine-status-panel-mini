@@ -61,6 +61,14 @@ it: with the fuel screen and the generator cost of the web page its
 1.5 MB program slot keeps less than the required 8 KB free (owner's
 choice of 17.12.2026).
 
+The row "Average" of the fuel screen (the average price of Ukraine, a
+second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
+the fuel screen stays, the second file is never asked, the setting cannot
+choose the row and the web page hides it. The full SDC2 and C2 builds
+(with Shelly) are made without it by default (`src/MiniFuel.h`): with it
+their 1.5 MB slot kept less than 8 KB free (owner's choice of
+17.12.2026). Their builds without Shelly have the row.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the

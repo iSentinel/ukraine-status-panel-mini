@@ -21,12 +21,27 @@
 // when the row "Average" is chosen, and shows it as one more row.
 //
 // A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
+// A build with -D USP_MINI_FUEL_AVERAGE=0 has the screen without the row
+// "Average": it never asks for the second file, and the setting cannot
+// choose that row (boards without room for it, docs/BUILD.md).
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniCurrency.h"   // RatesAge
 
 #ifndef USP_MINI_FUEL
 #define USP_MINI_FUEL 1
+#endif
+// The full SDC2 and C2 builds (with Shelly) have no room left in their
+// 1.5 MB slot for the row "Average" (owner's choice of 17.12.2026); their
+// builds without Shelly have it. MiniShelly.h switches Shelly on when the
+// build says nothing, so "not defined" counts as "with Shelly" here too.
+#ifndef USP_MINI_FUEL_AVERAGE
+#if (defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2)) && \
+    (!defined(USP_MINI_SHELLY) || USP_MINI_SHELLY)
+#define USP_MINI_FUEL_AVERAGE 0
+#else
+#define USP_MINI_FUEL_AVERAGE 1
+#endif
 #endif
 // Where the file is. A fork that collects its own file names its address
 // here or with -D USP_FUEL_URL=... in the build flags.
@@ -40,7 +55,6 @@
 
 namespace uspmini {
 constexpr char kFuelUrl[] = USP_FUEL_URL;
-constexpr char kFuelAverageUrl[] = USP_FUEL_AVERAGE_URL;
 constexpr uint32_t kFuelPollMs = 3UL * 3600 * 1000;   // ask every 3 hours
 // GitHub keeps a copy of the file for some minutes; the collector writes a
 // new one every four hours, so a copy up to 10 minutes old is still good.
@@ -77,6 +91,8 @@ constexpr uint8_t kFuelAll = (1u << kFuelChains) - 1;
 constexpr uint8_t kFuelDefault = 15;   // WOG, OKKO, KLO, BVS
 constexpr uint8_t kFuelAverageMask = 1u << kFuelAverage;
 constexpr uint8_t kFuelChainMask = kFuelAll & ~kFuelAverageMask;
+// The rows this build can show.
+constexpr uint8_t kFuelChoosable = USP_MINI_FUEL_AVERAGE ? kFuelAll : kFuelChainMask;
 
 // The files the panel downloads, and the rows each of them fills. A file
 // is asked only while at least one of its rows is chosen.
@@ -84,14 +100,20 @@ struct FuelFile {
   const char* url;
   uint8_t mask;   // rows of the file, as bits of the "miniFuel" setting
 };
+#if USP_MINI_FUEL_AVERAGE
+constexpr char kFuelAverageUrl[] = USP_FUEL_AVERAGE_URL;
 constexpr int kFuelFileCount = 2;
 constexpr FuelFile kFuelFiles[kFuelFileCount] = {
     {kFuelUrl, kFuelChainMask}, {kFuelAverageUrl, kFuelAverageMask}};
+#else
+constexpr int kFuelFileCount = 1;
+constexpr FuelFile kFuelFiles[kFuelFileCount] = {{kFuelUrl, kFuelChainMask}};
+#endif
 
 // True for a usable choice of chains: at least one, at most four (the
-// rows of the screen), and only chains of the list.
+// rows of the screen), and only rows this build can show.
 constexpr bool validFuelList(int value) {
-  if (value <= 0 || value > kFuelAll) return false;
+  if (value <= 0 || (value & ~kFuelChoosable)) return false;
   int chosen = 0;
   for (int i = 0; i < kFuelChains; i++) chosen += (value >> i) & 1;
   return chosen <= kFuelRows;

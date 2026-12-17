@@ -5,7 +5,7 @@ const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
 // Opens the page against a mock panel that keeps `state` and records every
 // settings write.
-async function openPanel(browser,width,state) {
+async function openPanel(browser,width,state,extraStatus={}) {
  const page=await browser.newPage({viewport:{width,height:880}});
  const errors=[],writes=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -20,7 +20,7 @@ async function openPanel(browser,width,state) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(path==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',
-   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true}});
+   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true,...extraStatus}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);
@@ -259,6 +259,19 @@ async function noSvitlobot(browser) {
  console.log('PASS nopower build without SvitloBot');
  await page.close();
 }
+// A build without room for the average row (full SDC2 and C2) sends no
+// "miniFuelAverage": the row and its source line are hidden.
+async function fuelAverageNotBuilt(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp32c2',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|512,miniFuel:1,miniRotateSec:5}};
+ const {page,errors,el}=await openPanel(browser,390,state);
+ await el('navRates').click();
+ assert(await el('fuelChain0').isVisible());
+ assert(!await el('fuelAverageBox').isVisible() && !await el('fuelAverageHint').isVisible());
+ assert.deepEqual(errors,[]);
+ console.log('PASS fuel average row hidden when not built');
+ await page.close();
+}
 // "Save fuel" saves only the fuel chains and the fuel screen bit: unsaved
 // edits of the currency list, of other screens and of the screen order on
 // the same page are not sent and stay on the page (review of #58).
@@ -297,8 +310,9 @@ async function fuelSaveOnly(browser) {
 async function fuelAverage(browser) {
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
   clock:{lang:'en',miniScreens:1|512,miniFuel:64|1,miniRotateSec:5}};
- const {page,writes,errors,el}=await openPanel(browser,390,state);
+ const {page,writes,errors,el}=await openPanel(browser,390,state,{miniFuelAverage:true});
  await el('navRates').click();
+ assert(await el('fuelAverageBox').isVisible() && await el('fuelAverageHint').isVisible());
  assert(await el('fuelChain6').isChecked() && await el('fuelChain0').isChecked());
  await el('fuelChain1').check();
  await el('fuelChain2').check();
@@ -328,5 +342,6 @@ async function fuelAverage(browser) {
   await noSvitlobot(browser);
   await fuelSaveOnly(browser);
   await fuelAverage(browser);
+  await fuelAverageNotBuilt(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
