@@ -1491,6 +1491,7 @@ const char* svitlobotAnswer(Language lang,int http){
   if(http<=0)return SV_TEXT("НЕМАЄ ЗВ'ЯЗКУ","НЕТ СВЯЗИ","UNREACHABLE");
   return SV_TEXT("ПОМИЛКА СЕРВІСУ","ОШИБКА СЕРВИСА","SERVICE ERROR");
 }
+#if USP_MINI_HOME_DIAG
 // "5 ХВ" style: whole minutes, hours from one hour on, days from two days on.
 void svitlobotAge(Language lang,uint32_t sec,char* out,size_t size){
   char words[4][8];
@@ -1519,7 +1520,7 @@ void svitlobotSource(Language lang,uspmini::SvitlobotMode mode){
   const auto& watch=miniClient.mainsWatch();
   const auto kind=sourceLine(mode,watch,millis());
   char tail[16],line[32];
-  if(!USP_MINI_HOME_DIAG||kind==SourceLine::Plain){
+  if(kind==SourceLine::Plain){
     powerText(source,10,117,220,2,muted(),tile());
     return;
   }
@@ -1534,17 +1535,6 @@ void svitlobotSent(Language lang){
   using namespace uspmini;
   const auto& sender=miniClient.svitlobotSender();
   const int http=miniClient.svitlobotStatus();
-  if(!USP_MINI_HOME_DIAG){
-    // Built without the diagnostics (NM-TV): as in 0.6.1, the age of the
-    // last report and its answer only.
-    if(sender.last()==SvitlobotSend::None){
-      svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
-      return;
-    }
-    svitlobotAgeLine(lang,144,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"),sender.lastAt(),ink());
-    svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
-    return;
-  }
   switch(reportLine(sender,http)){
     case ReportLine::NeverSent:
       svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
@@ -1573,6 +1563,31 @@ void svitlobotReport(Language lang){
   svitlobotSource(lang,mode);
   if(mode!=SvitlobotMode::Off)svitlobotSent(lang);
 }
+#else
+// Card 2 of a build without the diagnostics (NM-TV, no room in flash): as
+// in 0.6.1, the source, the age of the last report and its answer.
+void svitlobotReport(Language lang){
+  using namespace uspmini;
+  gfxDev()->fillRoundRect(8,109,224,87,8,tile());
+  const auto mode=miniClient.svitlobotMode();
+  const char* source=mode==SvitlobotMode::Host?"IP PING":
+      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"-";
+  powerText(source,10,117,220,2,muted(),tile());
+  if(mode==SvitlobotMode::Off)return;
+  if(miniClient.svitlobotLast()==SvitlobotSend::None){
+    svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
+    return;
+  }
+  char word[24],minute[8],line[48];
+  copyFlashLabel(word,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"));
+  copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
+  const unsigned age=uint32_t(millis()-miniClient.lastSendAt())/60000u;
+  snprintf_P(line,sizeof(line),PSTR("%s: %u %s"),word,age,minute);
+  powerText(line,10,144,220,2,ink(),tile());
+  const int http=miniClient.svitlobotStatus();
+  svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
+}
+#endif  // USP_MINI_HOME_DIAG
 #undef SV_TEXT
 // A number that changes when the first card has to be drawn again: the
 // mains state and its length in minutes.
@@ -1879,6 +1894,7 @@ void drawVoltage(Language lang,const ClockSettings& clock,uspmini::ShellyView vi
   gfxDev()->fillRect(kScreenEdge,kVoltagePhasesTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   if(three&&s.count==3)voltagePhases(s,phase,fresh,bg);
 }
+#if USP_MINI_HOME_DIAG
 /**
  * Diagnostics line of the voltage page: how long ago the last good reading
  * came ("12 с тому") and, after failures, how many failed in a row
@@ -1904,6 +1920,10 @@ void voltageAge(Language lang,uint16_t bg) {
   gfxDev()->fillRect(kScreenEdge,kVoltageAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   if(line[0])smoothCentered(kSmoothSmall,line,kVoltageAgeTop,fails?powerGold():muted(),bg);
 }
+#else
+// Built without the diagnostics (NM-TV): no age line.
+void voltageAge(Language,uint16_t) {}
+#endif  // USP_MINI_HOME_DIAG
 #else
 // Built without Shelly support: the voltage page is never in the rotation.
 void voltageTitle(Language,const ClockSettings&,uint16_t) {}

@@ -352,7 +352,9 @@ class SvitlobotSender {
     // "no power" again.
     offDone_ = what == SvitlobotSend::PingOff && ok;
     // Diagnostics: when the service last took a request, and how many
-    // requests in a row it did not take since then.
+    // requests in a row it did not take since then (not kept in builds
+    // without the diagnostics).
+    if (!USP_MINI_HOME_DIAG) return;
     if (ok) {
       acceptedAt_ = now;
       accepted_ = true;
