@@ -27,6 +27,12 @@
 #include "MiniFlashText.h"     // USP_SNPRINTF()
 #include "MiniPowerHistory.h"
 
+// 0 leaves the totals out of a build that has no room for them (NM-TV-154,
+// set in platformio.ini); the "Plan vs actual" screen then works as before.
+#ifndef USP_MINI_POWER_TOTALS
+#define USP_MINI_POWER_TOTALS 1
+#endif
+
 namespace uspmini {
 
 /** Minutes of today, from midnight up to and including the current one. */

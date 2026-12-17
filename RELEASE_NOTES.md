@@ -13,7 +13,10 @@
   router did not answer, an estimate rather than a measured voltage, and
   the line says "IP ESTIMATE" in place of "DATA". No new requests,
   nothing written to flash; the totals start again after a restart. On
-  the two days a year when the clocks change, the whole day is unknown.
+  the two days a year when the clocks change, the whole day is unknown. Not
+  on NM-TV-154: its firmware has no room for it (build flag
+  `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
+  before.
 - **The network name shows the model.** The automatic name is now
   `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example
   `usp-ultra-a1b2c3` (model words: `ultra`, `sdc2`, `c2`, `nmtv`, `pro`).

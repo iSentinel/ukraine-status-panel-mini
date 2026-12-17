@@ -66,6 +66,12 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_FUEL=0` and `-D USP_MINI_POWER=0`: its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+Today's power totals on the "Plan vs actual" Power screen
+(`src/MiniPowerDayStats.h`) can be left out of any build with the flag
+`-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
+reading now. The NM-TV-154 builds use it, because their program slot has
+no room for it.
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.

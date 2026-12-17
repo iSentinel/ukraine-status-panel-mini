@@ -1380,6 +1380,7 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   }
 }
 
+#if USP_MINI_POWER_TOTALS
 // Bottom line, second half of every 16 seconds: today's estimated totals in
 // two small lines, for example "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00" and
 // "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%" (MiniPowerDayStats.h). `host`: the
@@ -1396,6 +1397,7 @@ void compareToday(Language lang,const uspmini::PowerDay* plan,uint32_t date,int 
   formatDayPlan(line,sizeof(line),stats,lang,host);
   powerText(line,7,y+8,226,1,stats.offPlan?powerGold():muted(),bg);
 }
+#endif  // USP_MINI_POWER_TOTALS
 
 // Bottom line, first half of every 16 seconds: the reading now and whether
 // it agrees with the plan.
@@ -2673,7 +2675,8 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     const bool changed=host?miniClient.statusRevision()!=lastStatusRevision_:
         v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_;
     // The bottom line takes turns: 8 seconds now, 8 seconds today's totals.
-    const int8_t phase=v.second<0?0:int8_t((v.second/8)&1);
+    // Builds without the totals (USP_MINI_POWER_TOTALS=0) always show "now".
+    const int8_t phase=!USP_MINI_POWER_TOTALS||v.second<0?0:int8_t((v.second/8)&1);
     if(!update.timeline&&!update.minute&&!changed&&v.dots==lastDots_&&
        phase==lastComparePhase_)return;
     lastComparePhase_=phase;
@@ -2685,8 +2688,11 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
       if(update.minute||update.timeline||now/kPowerHalfDay==half)
         compareBand(v.lang,plan,date,now,half,chart,host);
     }
+#if USP_MINI_POWER_TOTALS
     if(phase&&date)compareToday(v.lang,plan,date,now,chart,host);
-    else compareNow(v.lang,plan,now,*v.clock,chart);
+    else
+#endif
+    compareNow(v.lang,plan,now,*v.clock,chart);
     return;
   }
 #endif
