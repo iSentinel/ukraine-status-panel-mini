@@ -58,7 +58,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
-| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` builds of SDC2, C2 and NM-TV-154 (no room) |
+| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` build of NM-TV-154 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
@@ -136,7 +136,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 | 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 
@@ -146,7 +146,7 @@ What depends on the model:
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁷ | ✅ |
-| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ ⁶ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁶ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -158,7 +158,7 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the `-shelly` file has no room for it, and in the others the home server screen took its place (owner's choice).
+⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the home server screen took its place, both do not fit (owner's choice).
 
 ⁶ Not in the `-shelly` build of this board: with it the 1.5 MB program slot keeps too little free room. The build without Shelly and the `-nopower` build have it.
 

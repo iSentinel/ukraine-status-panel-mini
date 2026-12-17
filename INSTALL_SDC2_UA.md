@@ -27,7 +27,7 @@ SDC2 ставити не можна, і навпаки.
 | Файл | Звідки | Що це |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | Встановлювач CAW Clock, крок 1. 626000 байт, SHA‑256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Ім'я файлу не змінюйте. |
-| `usp-mini-<версія>-sdc2-shelly.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Повна прошивка: тривоги, погода, графік відключень, екран напруги Shelly. |
+| `usp-mini-<версія>-sdc2-shelly.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | До 0.6.0: повна прошивка з екраном напруги Shelly. З 0.6.1 не випускається. |
 | `usp-mini-<версія>-sdc2.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Те саме без Shelly. |
 | `usp-mini-<версія>-sdc2-nopower.bin` | [наш випуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тривоги й погода, без графіка відключень. |
 
@@ -91,6 +91,16 @@ python tools/verify_sdc2_image.py usp-mini-<версія>-sdc2.bin
 
 Далі прошивка оновлюється зі сторінки самої панелі, як на кубику. Панель
 SDC2 бачить і пропонує лише файли для SDC2, а кубик на ESP8266 лише свої.
+
+**Панелі зі збіркою Shelly (`-sdc2-shelly`).** З 0.6.1 збірки SDC2 з Shelly немає:
+у програмному розділі бракує місця. Така панель більше не знаходить
+оновлення сама й не повідомляє чому. Переведіть її один раз вручну: на її
+сторінці натисніть **Перевірити оновлення**, виберіть основну збірку у
+списку збірок і натисніть кнопку встановлення цієї збірки, або завантажте
+файлом `usp-mini-<версія>-sdc2.bin`. Налаштування зберігаються. В основній
+збірці немає екрана напруги й звіту SvitloBot через Shelly (після
+переходу виберіть інший спосіб для SvitloBot). Далі оновлення йдуть як
+звичайно.
 
 Якщо нова прошивка падає одразу після запуску, панель після 3 падінь
 поспіль переходить у режим порятунку з точкою доступу і сторінкою
