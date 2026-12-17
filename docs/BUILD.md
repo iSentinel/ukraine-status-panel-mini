@@ -69,8 +69,10 @@ has no room left for the world clock, fuel or outage schedule screens.
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
-reading now. The NM-TV-154 builds use it, because their program slot has
-no room for it.
+reading now, the panel does not send `miniPowerTotals` in `/api/status`,
+and the web page hides the hint about the totals. The NM-TV-154 builds use
+it, because their program slot has no room for it
+(`tests/test_power_totals_flag.py` checks this).
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can

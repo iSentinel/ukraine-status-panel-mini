@@ -1501,10 +1501,12 @@ function svitlobotFeature(built){
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
+var powerTotals=false;  // the panel shows today's totals (status miniPowerTotals)
 function planFactShown(){
  $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
  $('planFactHint').hidden=$('planFactOption').hidden||gv('miniPowerLayout')!=='3';
- $('planTodayHint').hidden=$('planHostHint').hidden&&$('planFactHint').hidden;
+ // Builds without today's totals (NM-TV-154) do not send miniPowerTotals.
+ $('planTodayHint').hidden=!powerTotals||$('planHostHint').hidden&&$('planFactHint').hidden;
 }
 function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=gv('miniShellyType')==='0'?'':'none'}
 // The "miniShelly" object sent to the panel. Throws for an address the
@@ -1870,6 +1872,7 @@ function showStatus(s){
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
+ powerTotals=s.miniPowerTotals===true;
  planFactShown();
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=

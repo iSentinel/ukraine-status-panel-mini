@@ -82,6 +82,8 @@ For the ESP32 boards the same three builds have the board in the name: `-sdc2`, 
 
 There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule, fuel prices and world clock screens and is not published.
 
+All NM-TV-154 builds also leave out today's power totals on the "Plan vs actual" Power screen (there is no room for them); that screen works there as before.
+
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.0](firmware/0.6.0/) folder, with `SHA256SUMS`.
 You can switch between the three builds at any time; settings are kept.
 

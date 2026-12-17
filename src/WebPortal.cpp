@@ -32,6 +32,7 @@
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
 #include "MiniPowerLayout.h"
+#include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
 #include "MiniMode.h"
@@ -461,6 +462,9 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   if (!USP_MINI_POWER) return;
   const auto& c = uspmini::miniClient;
   member(out, PSTR(",\"miniPowerEnabled\":"), c.powerEnabled());
+  // Today's totals on the "Plan vs actual" screen: only a build that has
+  // them sends this field, so the web page shows their hint only there.
+  if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   member(out, PSTR(",\"miniPowerError\":"), c.powerError());
