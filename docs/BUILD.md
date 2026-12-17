@@ -113,6 +113,22 @@ load).
 `miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
 SvitloBot reports. The channel key is never sent to the web page.
 
+Shelly and SvitloBot diagnostics (also on the voltage and SvitloBot
+screens): `miniShellyAgeSec` (seconds since the last good Shelly reading,
+only after one) and `miniShellyFails` (failed readings in a row);
+`miniMainsCheckAgeSec` (seconds since the Shelly or the ping device was
+last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
+(seconds since the service last took a report, only after one) and
+`miniSvitlobotFails` (reports in a row it did not take). What the panel
+sees (the check of the source) and what it delivered (the reports) are kept
+apart, so a lost report is never taken for a power outage. The ages are
+counted from the panel's own millisecond counter, so they are right only
+below about 49.7 days. NM-TV-154 builds and the full C2 and SDC2
+builds leave these diagnostics out (`USP_MINI_HOME_DIAG=0` in
+`platformio.ini`, no room in the flash slot; the C2 and SDC2 builds without
+Shelly keep them): their screens look as in 0.6.1 and the status has none
+of these fields. `tests/test_home_diag_boards.py` checks the list.
+
 ## Build and update
 
 Needs [PlatformIO](https://platformio.org/).
