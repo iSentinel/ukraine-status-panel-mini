@@ -100,7 +100,7 @@ A local `/api/widgets` for values from a home server: started, see
 Room it takes, by the owner's choices of 17.12.2026: not in the full
 SDC2, C2 and NM-TV-154 builds; in the SDC2 and C2 builds without Shelly it
 replaces the Shelly and SvitloBot diagnostics (both do not fit under the
-8 KB floor). When the full C2 and SDC2 files lose Shelly (PR 93), these
+8 KB floor). When the full C2 and SDC2 builds are retired (PR 97), these
 choices are to be measured again.
 
 Other ideas, not started, also need room on NM-TV-154 first: a second
