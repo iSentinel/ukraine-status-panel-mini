@@ -61,6 +61,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from check_release_dir import (  # noqa: E402
+    BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
     RETIRED_BUILDS,
@@ -134,7 +135,8 @@ def firmware_version():
 
     It is FW_VERSION followed by FW_VERSION_SUFFIX, for example "0.6.0" or
     "0.6.0-dev14". File names and latest.json use the same text, so a
-    panel never sees a list version that differs from its own.
+    panel never sees a list version that differs from its own. The script
+    stops unless the version is "X.Y.Z" or "X.Y.Z-devN" (BUILD_VERSION).
     """
     text = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
     match = re.search(r'#define\s+FW_VERSION\s+"([^"]+)"', text)
@@ -142,6 +144,12 @@ def firmware_version():
         sys.exit("FW_VERSION not found in src/config.h")
     suffix = re.search(r'#define\s+FW_VERSION_SUFFIX\s+"([^"]*)"', text)
     version = match.group(1) + (suffix.group(1) if suffix else "")
+    if not BUILD_VERSION.fullmatch(version):
+        # Stop before anything is built or written (issue #68).
+        sys.exit(
+            f"src/config.h gives version {version!r}: expected X.Y.Z or "
+            "X.Y.Z-devN, such as 0.6.1 or 0.6.1-dev2"
+        )
     if suffix and suffix.group(1):
         # The release job takes only three plain numbers, such as 0.6.0.
         logger.warning(

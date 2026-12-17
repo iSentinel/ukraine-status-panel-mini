@@ -63,6 +63,11 @@ from loguru import logger
 VERSION = re.compile(
     r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})"
 )
+# A version a release tool can build: a release ("0.6.1") or a test
+# version of it ("0.6.1-dev2"). Only "-dev" and a number is accepted as
+# the test label, so a mistyped label ("-rc1", "-dev", "-dev2-x") stops
+# the tool before it writes anything (issue #68).
+BUILD_VERSION = re.compile(VERSION.pattern + r"(?:-dev[0-9]+)?")
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
 
 
@@ -193,9 +198,18 @@ def version_tuple(version):
     versions too, and they must follow the rules of the release they lead
     to (for example the held lists of 0.6.1). A release folder itself
     still needs a plain version (VERSION).
+
+    Raises:
+        ValueError: `version` is neither "X.Y.Z" nor "X.Y.Z-devN".
     """
-    release = version.split("-", 1)[0]
-    return tuple(int(part) for part in release.split("."))
+    match = BUILD_VERSION.fullmatch(version)
+    if not match:
+        raise ValueError(
+            f"not a release or test version (X.Y.Z or X.Y.Z-devN): "
+            f"{version!r}"
+        )
+    # The first three groups are the three numbers of the release part.
+    return tuple(int(part) for part in match.groups()[:3])
 
 
 def release_lists():

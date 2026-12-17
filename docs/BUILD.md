@@ -527,6 +527,8 @@ is newer than `dev3`.
 
 1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
    run `python tools/build_release_set.py`; test the images on a panel.
+   The script takes only `-dev` and a number as the suffix: with any
+   other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
    `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
