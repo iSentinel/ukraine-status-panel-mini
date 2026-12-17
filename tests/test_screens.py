@@ -142,25 +142,52 @@ def write_png(path, rgb):
     )
 
 
+def png_chunks(data):
+    """The (kind, data) parts of a PNG file, checked one by one.
+
+    Each part must fit in the file and have the right check sum, the
+    last one must be IEND, and nothing may follow it. Any damage gives a
+    ValueError, so a broken reference never passes.
+    """
+    if not data.startswith(PNG_SIGNATURE):
+        raise ValueError("not a PNG file")
+    chunks, pos = [], len(PNG_SIGNATURE)
+    while not chunks or chunks[-1][0] != b"IEND":
+        if pos + 12 > len(data):
+            raise ValueError("the file is cut short")
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        end = pos + 12 + length   # length, kind, data and check sum
+        if end > len(data):
+            raise ValueError("the file is cut short")
+        body = data[pos + 8:end - 4]
+        if data[end - 4:end] != struct.pack(">I", zlib.crc32(kind + body)):
+            raise ValueError(f"wrong check sum of the {kind!r} part")
+        chunks.append((kind, body))
+        pos = end
+    if pos != len(data):
+        raise ValueError("data after the end of the picture")
+    return chunks
+
+
 def read_png(path):
     """The RGB bytes of a PNG file that write_png() wrote.
 
     Only that kind of file is read; for any other (for example one saved
-    again by a picture editor) a ValueError says so.
+    again by a picture editor) or a damaged one a ValueError says so.
     """
-    data = path.read_bytes()
-    header, packed, pos = b"", b"", len(PNG_SIGNATURE)
-    while data.startswith(PNG_SIGNATURE) and pos + 8 <= len(data):
-        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        if kind == b"IHDR":
-            header = data[pos + 8:pos + 8 + length]
-        elif kind == b"IDAT":
-            packed += data[pos + 8:pos + 8 + length]
-        pos += 12 + length   # length, kind, data and check sum
+    chunks = png_chunks(path.read_bytes())
     stride = WIDTH * 3 + 1
-    rows = zlib.decompress(packed) if header == PNG_HEADER else b""
+    size = stride * HEIGHT   # the unpacked rows: 173,040 bytes
+    if chunks[0] != (b"IHDR", PNG_HEADER):
+        raise ValueError("not a 240 x 240 RGB picture written by this test")
+    unpack = zlib.decompressobj()
+    # One byte more than needed: a longer picture shows up as too long.
+    rows = unpack.decompress(
+        b"".join(body for kind, body in chunks if kind == b"IDAT"), size + 1
+    )
     # rows[0::stride] are the first bytes of the rows: 0 in our files.
-    if len(rows) != stride * HEIGHT or any(rows[0::stride]):
+    if (len(rows) != size or not unpack.eof or unpack.unused_data
+            or any(rows[0::stride])):
         raise ValueError(
             "not a picture written by this test; make it again with --update"
         )
@@ -199,7 +226,7 @@ def compare(name, folder):
         return False
     try:
         reference = read_png(reference_path)
-    except (ValueError, struct.error, zlib.error) as error:
+    except (ValueError, zlib.error) as error:
         logger.error("{}: cannot read {}: {}",
                      name, reference_path.name, error)
         return False
