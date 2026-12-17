@@ -1,13 +1,15 @@
 # Next version (not released yet)
 
-- **Receive limits of the web page.** Every address of the web page and
+- **Receive limits of the web page** (plain request bodies only, not in
+  the full SDC2 and C2 builds; partial protection, the rest in issue #95).
+  Every address of the web page and
   of the local API now takes a request body of at most a set size (8192
   bytes for the settings, 512 for a message, less for the buttons) and
   refuses a longer one with `413` before reading it. Before, the panel
   read the whole body into memory first, as long as the request said, and
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
-  refused with `501`. Multipart forms are not covered yet. Not in the
-  full SDC2 and C2 builds: their program slots have no room left for it.
+  refused with `501`. Multipart forms are not covered yet; the full SDC2
+  and C2 builds have no room left in their program slots for the limits.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture

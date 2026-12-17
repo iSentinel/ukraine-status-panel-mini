@@ -77,6 +77,11 @@ rest_command:
 
 ## Receive limits
 
+**Where they apply.** Only to plain request bodies (not multipart forms),
+and not in the full SDC2 and C2 builds, which have no room for them (their
+builds without Shelly have them). This is partial protection; the rest is
+tracked in issue #95.
+
 Every address takes a request body of at most a set size. A longer one is
 refused before the panel reads it, so that a large request cannot take
 the memory the panel needs for its alerts:
@@ -97,10 +102,12 @@ then the panel closes the connection):
 - `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
   does not read.
 
-The full SDC2 and C2 builds have no room for these limits and read
-requests as before; their builds without Shelly have them.
+After the refusal the panel spends at most 500 ms dropping what the
+client has already sent, then closes the connection. That is the time of
+the drop alone: sending the request and the headers before it takes as
+long as the client and the network need.
 
-Only plain bodies are limited. A multipart form (`multipart/form-data`)
+A multipart form (`multipart/form-data`)
 is still read by the parser of the web server itself; on the SDC2, C2,
 NM-TV and Pro boards that parser has limits of its own, on the Ultra
 (ESP8266) it has none yet.
