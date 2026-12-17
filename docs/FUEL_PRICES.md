@@ -36,6 +36,28 @@ are hidden. A chain the file does not have shows dashes.
 The prices are the average of each chain, as its own site shows them. The
 price at one filling station can differ.
 
+## Cost of running a generator
+
+The settings page (tab "Rates", card "Fuel prices") also counts what a
+generator costs to run. Type how many litres an hour it burns (its manual
+says it; at half load it is less), how many hours and which fuel. The page
+multiplies them by the price of a litre at every chain the panel has
+prices for, and rounds the cost to whole hryvnias, because the
+consumption is never more exact than that.
+
+- The prices are the panel's own (`miniFuelPrices` in
+  [docs/LOCAL_API.md](LOCAL_API.md)), so the fuel screen must be on for
+  the panel to have them. Without prices, consumption or hours the page
+  shows no cost, only what is missing.
+- A chain older than 36 hours is grey and marked as old; after a week it
+  is left out, as on the screen.
+- The three values stay in the browser that typed them (`localStorage`),
+  not on the panel and not in its backup.
+- The panel itself does nothing new: no extra requests, no screen, no
+  setting. It only adds the prices it already has to its status reply.
+- NM-TV-154 builds have neither the fuel screen nor this calculator: its
+  program slot has no room left for them (docs/BUILD.md).
+
 ## The chains
 
 | Name in the file | Chain | Page that is read |
