@@ -75,6 +75,37 @@ rest_command:
     payload: "text={{ text | urlencode }}&sec=15"
 ```
 
+## Receive limits
+
+Every address takes a request body of at most a set size. A longer one is
+refused before the panel reads it, so that a large request cannot take
+the memory the panel needs for its alerts:
+
+| Address | Largest body |
+|---|---|
+| `/api/config`, `/api/import` | 8192 bytes |
+| `/api/notify` | 512 bytes |
+| `/api/screen` | 128 bytes |
+| `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
+| any other address | no body |
+
+The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+then the panel closes the connection):
+
+- `413` the body is longer than the limit of the address;
+- `400` the Content-Length is below zero;
+- `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
+  does not read.
+
+The firmware upload (`/update`) is not limited this way: the panel reads
+it in small pieces and checks the image itself.
+
+To check the limits on your own panel (no web password set):
+
+```
+python3 tools/probe_body_limits.py --host PANEL
+```
+
 ## Try the web page without a panel
 
 ```

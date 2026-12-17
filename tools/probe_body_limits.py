@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Check the receive limits of the panel's web page on a real panel.
+
+Every address of the web page takes a body of at most a set size (the
+receive limits in docs/LOCAL_API.md). A longer request must be refused
+before the panel reads its body. This script sends such requests over a
+plain connection and checks the answers:
+
+    near the limit     limit - 1 and limit bytes are read (any answer but
+                       413), limit + 1 is refused with 413; for
+                       /api/notify (512) and /api/config (8192)
+    short body         Content-Length: 1000000 with 10 bytes sent: 413,
+                       at once, not after a long wait
+    below zero         Content-Length: -1: 400
+    in pieces          Transfer-Encoding: chunked: 501
+    unknown address    one byte to /no-such-page: 413
+    after all that     /api/status answers, and the free memory is back
+                       near where it was (a short answer can move it a
+                       little, so a small difference is allowed)
+
+The bodies are made so that nothing changes on the panel: the message
+has a line break and the settings are not JSON, so both are refused by
+the page itself (400) when they are read.
+
+Use it only on your own panel, in your home network, without a web
+password (the status needs no login then). Nothing is installed, no
+setting changes.
+
+Examples:
+    python3 tools/probe_body_limits.py --host 192.0.2.10
+    python3 tools/probe_body_limits.py --host usp-ultra-a1b2c3.local --heap-slack 2048
+    python3 tools/probe_body_limits.py --help
+
+Exit codes: 0 every check passed, 1 the panel could not be reached,
+2 a check failed.
+
+Needs: Python 3.8+ and loguru (pip install loguru).
+"""
+
+import argparse
+import json
+import socket
+import sys
+import time
+
+from loguru import logger
+
+TIMEOUT = 15            # seconds to wait for one answer
+QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
+NOTIFY_LIMIT = 512      # receive limits of src/WebPortal.cpp (kRoutes)
+CONFIG_LIMIT = 8192
+STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
+
+
+def request(panel, method, path, headers, body=b""):
+    """Send one request on a new connection; return (status, seconds).
+
+    `panel` is (address, port). `headers` is a list of "Name: value"
+    lines, sent as given, so that odd headers can be tested; `body` may be
+    shorter than the Content-Length says. Status 0 means the panel closed
+    the connection without an answer.
+    """
+    lines = [f"{method} {path} HTTP/1.1", f"Host: {panel[0]}", "Connection: close"]
+    head = "\r\n".join(lines + headers) + "\r\n\r\n"
+    payload = head.encode() + body
+    start = time.monotonic()
+    with socket.create_connection(panel, timeout=TIMEOUT) as conn:
+        try:
+            conn.sendall(payload)
+        except OSError:
+            pass                       # the panel may close before all is sent
+        answer = read_answer(conn)
+    return status_of(answer), time.monotonic() - start
+
+
+def read_answer(conn):
+    """Everything the panel sends until it closes the connection."""
+    data = b""
+    try:
+        while True:
+            part = conn.recv(4096)
+            if not part:
+                break
+            data += part
+    except OSError:
+        pass                           # a reset after the answer is fine
+    return data
+
+
+def status_of(answer):
+    """The status code from the first line of an answer, 0 when none."""
+    first = answer.split(b"\r\n", 1)[0].split()
+    return int(first[1]) if len(first) > 1 and first[1].isdigit() else 0
+
+
+def read_status(panel):
+    """The numbers of /api/status that show memory and alert timing."""
+    head = f"GET /api/status HTTP/1.1\r\nHost: {panel[0]}\r\nConnection: close\r\n\r\n"
+    with socket.create_connection(panel, timeout=TIMEOUT) as conn:
+        conn.sendall(head.encode())
+        answer = read_answer(conn)
+    if status_of(answer) != 200:
+        raise OSError(f"/api/status answered {status_of(answer)}")
+    body = answer.split(b"\r\n\r\n", 1)[1]
+    if b"\r\n" in body[:8]:            # chunked answer: join the pieces
+        body = unchunk(body)
+    data = json.loads(body)
+    return {name: data.get(name) for name in STATUS_NUMBERS}
+
+
+def unchunk(body):
+    """Joins an answer sent in pieces (Transfer-Encoding: chunked)."""
+    out = b""
+    while body:
+        size_text, _, rest = body.partition(b"\r\n")
+        size = int(size_text.split(b";")[0], 16)
+        if size == 0:
+            break
+        out += rest[:size]
+        body = rest[size + 2:]
+    return out
+
+
+def sized(path, length):
+    """A body of `length` bytes for `path` that the page refuses itself."""
+    start = b"text=%0A" if path == "/api/notify" else b"x"
+    return (start + b"a" * length)[:length]
+
+
+def edge_cases(panel, limit, path):
+    """The cases around the limit of one address: (name, sender, check).
+
+    A body within the limit passes with any answer but 413; the page itself
+    refuses it, or a panel short of memory closes the connection.
+    """
+    cases = []
+    for length in (limit - 1, limit, limit + 1):
+        body = sized(path, length)
+        headers = [f"Content-Length: {length}",
+                   "Content-Type: application/x-www-form-urlencoded"]
+        refused = length > limit
+        cases.append((f"{path} {length} bytes",
+                      (lambda b=body, h=headers: request(panel, "POST", path, h, b)),
+                      (lambda s, _t, r=refused: (s == 413) == r)))
+    return cases
+
+
+def odd_cases(panel):
+    """Short bodies, odd lengths, framing and an unknown address."""
+    plain = "Content-Type: text/plain"
+    return [
+        ("short body, Content-Length 1000000",
+         lambda: request(panel, "POST", "/api/notify",
+                         ["Content-Length: 1000000", plain], b"x" * 10),
+         lambda s, t: s == 413 and t < QUICK_SECONDS),
+        ("Content-Length -1",
+         lambda: request(panel, "POST", "/api/notify", ["Content-Length: -1", plain]),
+         lambda s, _t: s == 400),
+        ("Transfer-Encoding chunked",
+         lambda: request(panel, "POST", "/api/notify",
+                         ["Transfer-Encoding: chunked", plain], b"5\r\nhello\r\n0\r\n\r\n"),
+         lambda s, _t: s == 501),
+        ("unknown address, 1 byte",
+         lambda: request(panel, "POST", "/no-such-page", ["Content-Length: 1", plain], b"x"),
+         lambda s, _t: s == 413),
+    ]
+
+
+def run_checks(cases):
+    """Runs every case; returns the number of failed ones."""
+    failed = 0
+    for name, send, passed in cases:
+        try:
+            status, seconds = send()
+        except OSError as error:
+            status, seconds = 0, 0.0
+            logger.warning(f"{name}: {error}")
+        ok = passed(status, seconds)
+        failed += 0 if ok else 1
+        log = logger.info if ok else logger.error
+        log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s")
+        time.sleep(0.5)                # let the panel finish the request
+    return failed
+
+
+def memory_back(before, after, slack):
+    """True when the free memory after the checks is close to before."""
+    logger.info(f"before: {before}")
+    logger.info(f"after:  {after}")
+    if before["heap"] is None or after["heap"] is None:
+        logger.error("the status has no 'heap'")
+        return False
+    if after["heap"] + slack < before["heap"]:
+        logger.error(f"free memory fell by {before['heap'] - after['heap']} bytes")
+        return False
+    return True
+
+
+def parse_args():
+    """Reads the command line."""
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", required=True,
+                        help="the panel: its address or network name")
+    parser.add_argument("--port", type=int, default=80,
+                        help="the port of the web page (default 80)")
+    parser.add_argument("--heap-slack", type=int, default=1024,
+                        help="how many bytes less free memory after the checks is "
+                             "still fine (default 1024)")
+    return parser.parse_args()
+
+
+def main():
+    """Runs the checks on one panel."""
+    args = parse_args()
+    panel = (args.host, args.port)
+    try:
+        before = read_status(panel)
+    except (OSError, ValueError) as error:
+        logger.error(f"cannot read the status of {args.host}: {error}")
+        return 1
+    cases = edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
+        edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel)
+    failed = run_checks(cases)
+    time.sleep(2)
+    try:
+        after = read_status(panel)
+    except (OSError, ValueError) as error:
+        logger.error(f"the panel does not answer after the checks: {error}")
+        return 2
+    failed += 0 if memory_back(before, after, args.heap_slack) else 1
+    logger.info(f"{len(cases) + 1 - failed} of {len(cases) + 1} checks passed")
+    return 0 if failed == 0 else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

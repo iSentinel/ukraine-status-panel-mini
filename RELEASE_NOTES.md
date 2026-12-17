@@ -1,5 +1,12 @@
 # Next version (not released yet)
 
+- **Receive limits of the web page.** Every address of the web page and
+  of the local API now takes a request body of at most a set size (8192
+  bytes for the settings, 512 for a message, less for the buttons) and
+  refuses a longer one with `413` before reading it. Before, the panel
+  read the whole body into memory first, as long as the request said, and
+  only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
+  refused with `501`. See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
