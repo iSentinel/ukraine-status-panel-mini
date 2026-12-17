@@ -118,5 +118,11 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
   browser test on the page of every build; a page where no test ran fails.
 - `tools/page_builds.py --check <variant>` (CI job "Build", every variant
   but the loader): the image holds exactly the page of that variant.
+- CI job "Build", variant `usp_mini_release_noshelly`: the page is edited
+  and the same build folder is built again; `WebPortal.cpp` must be
+  compiled again and the new page must be inside the image. An edit of
+  an included file only, and a change of the flags in the same build
+  folder, are checked by `tests/test_page_parts.py` but not yet by a real
+  incremental build (follow-up).
 - The flash change of each variant is the one CI measures in its compare
   step; the 8 KB free-flash gate is unchanged.
