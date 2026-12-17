@@ -4,8 +4,9 @@
 The owner chose (17.12.2026) to leave the diagnostics out where the flash
 slot has no room for them: every NM-TV-154 build, and the full builds of
 C2 and SDC2 (their builds without Shelly keep them). A build leaves them
-out with -D USP_MINI_HOME_DIAG=0; a build that inherits that flag takes it
-back with "build_unflags". This test reads platformio.ini the way
+out with -D USP_MINI_HOME_DIAG=0, in "build_flags" or, where a build
+without Shelly must not inherit it, in "build_src_flags" (a build replaces
+those by setting its own). This test reads platformio.ini the way
 PlatformIO does for these two settings and checks the result per build.
 
 Run: python3 tests/test_home_diag_boards.py (no device, no network).
@@ -26,36 +27,31 @@ EXPECTED_OFF = {
 }
 
 
-def read_unflags():
-    """Return {build name: its build_unflags text}, inherited by "extends"."""
+def read_src_flags():
+    """Return {build name: its build_src_flags}, inherited by "extends"."""
     ini = configparser.ConfigParser(interpolation=None, strict=False)
     ini.read(ROOT / "platformio.ini")
     raw = {s[4:]: ini[s] for s in ini.sections() if s.startswith("env:")}
 
-    def unflags(name):
+    def src_flags(name):
         section = raw[name]
-        if "build_unflags" in section:
-            return section["build_unflags"]
+        if "build_src_flags" in section:
+            return section["build_src_flags"]
         if "extends" in section:
-            return unflags(section["extends"][4:])
+            return src_flags(section["extends"][4:])
         return ""
 
-    return {name: unflags(name) for name in raw}
-
-
-def diag_off(flags, unflags):
-    """True when a build ends up with the diagnostics turned off."""
-    return DIAG_OFF in flags and DIAG_OFF not in unflags
+    return {name: src_flags(name) for name in raw}
 
 
 def main():
     """Compare every build with EXPECTED_OFF; exit 1 on any difference."""
-    envs, unflags = read_envs(), read_unflags()
+    envs, src = read_envs(), read_src_flags()
     errors = []
     for name in sorted(envs):
         if name == "usp_mini_loader":
             continue   # the loader has no screens and no status
-        off = diag_off(envs[name], unflags[name])
+        off = DIAG_OFF in envs[name] or DIAG_OFF in src[name]
         if off != (name in EXPECTED_OFF):
             errors.append(f"{name}: diagnostics {'off' if off else 'on'}, "
                           f"expected {'off' if name in EXPECTED_OFF else 'on'}")

@@ -288,7 +288,7 @@ more than 1 KB.
 | 1. Baseline against second place | PASS on beba093 (second run below) | NOT RUN |
 | 2. Slow and failing forecast server | NOT RUN | NOT RUN |
 | 3. An alert comes first | NOT RUN (no real alert during the runs) | NOT RUN |
-| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate) on 3f2fa2e (third run below): screen switching PASS, place changes NOT PROVEN, failing forecast NOT RUN | NOT RUN |
+| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate) on 3f2fa2e (third and fourth run below): screen switching PASS, place changes PASS, failing forecast NOT RUN | NOT RUN |
 | 5. A long run (24 hours) | NOT RUN | NOT RUN |
 | 6. Settings | Steps 1-2 PASS; steps 3-5 NOT RUN | NOT RUN |
 
@@ -394,7 +394,8 @@ forecast request at once (`miniWeather2Requests` went from 3 to 52, one
 request in about 12 seconds). The change after this image keeps the time
 of the last request outside the state of the place, so a request for the
 second place starts at most once a minute since one panel start. That
-change, and check 4b that measures it, are NOT RUN on a panel.
+change, and check 4b that measures it, were not run on this image; they
+were run later on 3f2fa2e, see the sections below.
 
 ### SmallTV-Ultra run of 2026-12-17, check 4b on 3f2fa2e
 
@@ -428,8 +429,39 @@ change the panel asks only every 15 minutes, so 12 minutes cannot show
 3 requests. To repeat: watch for 35 minutes, or spread the place changes
 over the whole run.
 
+The place change run was repeated later the same day by the longer
+procedure; see the next section. The 12 minute result above stays as it
+was measured.
+
+### SmallTV-Ultra run of 2026-12-17, check 4b place changes repeated
+
+Nothing was installed. Same panel and build as above (0.6.1-dev2,
+`3f2fa2e`). Tools: `main` 2230b71. 12:13 to 12:48 Kyiv time, a 35 minute
+watch. Two second places were saved in turn 30 times, one a minute; all
+30 writes were accepted and read back. Another read-only program read
+the status of the panel during the run. Afterwards the settings were
+equal to the copy saved before the run.
+
+| Value | Place changed 30 times, one a minute |
+|---|---|
+| `verdict` | PASS |
+| `requests_seen` (`miniWeather2Requests` before, after) | 28 (10, 38) |
+| `shortest_gap_s`: at least, at most | 60.1, 68.7 |
+| Reads, usable reads | 1842, 1842 |
+| `longest_read_span_s`, `unread_at_ends_s` | 5.9, 0.0 |
+| Restarts (uptime before, after, s) | 0 (8733, 10835) |
+| `late_max_ms` (limit 22000) | 3695 |
+| `good_age_max_s` (limit 60), reads without it | 12, 0 |
+| `good_checks_grew`, `good_checks_went_down` | true, 0 |
+
+The raw log and the report of the tool are kept privately by the owner.
+SHA-256 of the raw log:
+`2e77dc29435e3338806b1eb2d15107de78323f6f36b8939e30545aef9ac4db7e`; of
+the report:
+`58331f468a3530b50c5f2593a88bb4ec8f0f846cbf2a279304b803d29c621279`.
+
 The run with a failing forecast server (step 3 of check 4b) is NOT RUN.
 
 Still to do on the exact image of the release: checks 2, 3 and 5, steps
-3-5 of check 6, check 4b (place changes and failing forecast; screen
-switching again), and checks 1 and 4 again.
+3-5 of check 6, check 4b (failing forecast; screen switching and place
+changes again), and checks 1 and 4 again.
