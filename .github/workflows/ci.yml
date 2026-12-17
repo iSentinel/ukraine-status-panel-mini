@@ -87,6 +87,9 @@ jobs:
       - name: Run the host tests
         run: |
           pip install --quiet loguru
+          # For the record: test_world_clock_sets.cpp compares the panel's
+          # time zone rules with this computer's zone database
+          head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
           # ArduinoJson 7.4.3 for the update check test, checked by its SHA-256
           mkdir -p /tmp/arduinojson
           curl -sSfL -o /tmp/arduinojson/ArduinoJson.h \
@@ -122,6 +125,11 @@ jobs:
           # Only the headless browser and the system libraries it needs
           npx playwright-core install --with-deps --only-shell chromium
           pip install --quiet loguru
+
+      # For the record: world_clock_sets.cjs works out time zone rules
+      # from this browser's zone data
+      - name: Write the browser version to the log
+        run: node -e "require('playwright-core').chromium.launch().then(async b => { console.log('Chromium', b.version()); await b.close(); })"
 
       - name: Run the web page tests
         run: python3 tools/run_web_tests.py
