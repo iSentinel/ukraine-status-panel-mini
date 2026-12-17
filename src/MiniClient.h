@@ -171,8 +171,10 @@ class MiniClient {
   /** HTTP code of the last sports request (0: none yet). */
   int sportsStatus() const { return sportsStatus_; }
 #if USP_SPORTS_CUSTOM
-  /** Device-check builds only: requests made so far, and milliseconds
-   *  since the last one started (docs/SPORTS.md). */
+  /** Device-check builds only (docs/SPORTS.md): calendar requests that
+   *  have ended so far, good or not (a request the memory check refused
+   *  counts too), and milliseconds since the last one ended. The second
+   *  means nothing while the first is 0. */
   uint32_t sportsTries() const { return sportsTries_; }
   uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
 #endif
