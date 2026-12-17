@@ -118,11 +118,17 @@ NM-TV and Pro boards that parser has limits of its own, on the Ultra
 The firmware upload (`/update`) is not limited this way: the panel reads
 it in small pieces and checks the image itself.
 
-To check the limits on your own panel (no web password set):
+To check the limits on your own panel:
 
 ```
 python3 tools/probe_body_limits.py --host PANEL
 ```
+
+With a web password add `--user NAME`: the password is read from the
+variable `USP_PANEL_PASSWORD` or asked for. `--settle SECONDS` waits the
+same time before the memory readings before and after the checks, and
+`--expect-build COMMIT` stops when the panel runs another image
+(`python3 tools/probe_body_limits.py --help`).
 
 ## Try the web page without a panel
 

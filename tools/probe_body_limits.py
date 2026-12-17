@@ -35,27 +35,44 @@ The bodies are made so that nothing changes on the panel: the message
 has a line break and the settings are not JSON, so both are refused by
 the page itself (400) when they are read.
 
-Use it only on your own panel, in your home network, without a web
-password (the status needs no login then). Nothing is installed, no
-setting changes.
+Use it only on your own panel, in your home network. Nothing is
+installed, no setting changes.
+
+A panel with a web password: give the login name with --user. The
+password is read from the environment variable USP_PANEL_PASSWORD, or
+asked for (it is never taken from the command line, where other users of
+the computer could see it). Every request then logs in, and one more
+check is made: the settings without a login are refused with 401.
+
+Matched phase: the readings before and after are both taken after the
+same wait (--settle seconds), so that a panel busy with its own fetches
+at the start does not make the two sets differ. The image (version,
+source commit and build of /api/status) is logged first; with
+--expect-build the run stops when the panel runs another commit.
 
 Examples:
     python3 tools/probe_body_limits.py --host 192.0.2.10
     python3 tools/probe_body_limits.py --host usp-ultra-a1b2c3.local --heap-slack 2048
+    USP_PANEL_PASSWORD=... python3 tools/probe_body_limits.py --host 192.0.2.10 \
+        --user admin --settle 60 --expect-build be96e66
     python3 tools/probe_body_limits.py --help
 
-Exit codes: 0 every check passed, 1 the panel could not be reached,
-2 a check failed.
+Exit codes: 0 every check passed, 1 the panel could not be reached (or
+runs another build than --expect-build), 2 a check failed.
 
 Needs: Python 3.8+ and loguru (pip install loguru).
 """
 
 import argparse
+import base64
+import getpass
 import json
+import os
 import socket
 import statistics
 import sys
 import time
+from typing import NamedTuple, Optional
 
 from loguru import logger
 
@@ -67,6 +84,9 @@ CONFIG_LIMIT = 8192
 SAMPLES = 5            # status readings before and after the checks
 REQUIRED = ("heap", "maxblk", "lowHeap", "contstk")
 STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
+# Fields of /api/status that name the image the panel runs.
+IMAGE_FIELDS = ("version", "build", "variant")
+PASSWORD_VARIABLE = "USP_PANEL_PASSWORD"
 # What the page itself answers to a body within the limit (nothing changes
 # on the panel): the message has a line break, the settings are not JSON.
 # A panel without the memory to parse 8 KB of settings says so with 503.
@@ -77,19 +97,35 @@ EXPECTED = {
 }
 
 
-def request(panel, method, path, headers, body=b""):
+class Panel(NamedTuple):
+    """Where the panel is, and the login header to send (None: none)."""
+    host: str
+    port: int = 80
+    login: Optional[str] = None
+
+
+def basic_login(user, password):
+    """The "Authorization" header line of a Basic login."""
+    token = base64.b64encode(f"{user}:{password}".encode()).decode()
+    return f"Authorization: Basic {token}"
+
+
+def request(panel, method, path, headers, body=b"", login=True):
     """Send one request on a new connection; return (status, text, seconds).
 
-    `panel` is (address, port). `headers` is a list of "Name: value"
-    lines, sent as given, so that odd headers can be tested; `body` may be
-    shorter than the Content-Length says. Status 0 means the panel closed
-    the connection without an answer; `text` is the whole answer.
+    `panel` is a Panel. `headers` is a list of "Name: value" lines, sent
+    as given, so that odd headers can be tested; `body` may be shorter
+    than the Content-Length says. The login of the panel is added unless
+    `login` is False. Status 0 means the panel closed the connection
+    without an answer; `text` is the whole answer.
     """
-    lines = [f"{method} {path} HTTP/1.1", f"Host: {panel[0]}", "Connection: close"]
+    lines = [f"{method} {path} HTTP/1.1", f"Host: {panel.host}", "Connection: close"]
+    if login and panel.login:
+        lines.append(panel.login)
     head = "\r\n".join(lines + headers) + "\r\n\r\n"
     payload = head.encode() + body
     start = time.monotonic()
-    with socket.create_connection(panel, timeout=TIMEOUT) as conn:
+    with socket.create_connection((panel.host, panel.port), timeout=TIMEOUT) as conn:
         try:
             conn.sendall(payload)
         except OSError:
@@ -119,21 +155,32 @@ def status_of(answer):
     return int(first[1]) if len(first) > 1 and first[1].isdigit() else 0
 
 
-def read_status(panel):
-    """The numbers of /api/status that show memory and alert timing."""
-    head = f"GET /api/status HTTP/1.1\r\nHost: {panel[0]}\r\nConnection: close\r\n\r\n"
-    with socket.create_connection(panel, timeout=TIMEOUT) as conn:
-        conn.sendall(head.encode())
-        answer = read_answer(conn)
-    if status_of(answer) != 200:
-        raise OSError(f"/api/status answered {status_of(answer)}")
-    body = answer.split(b"\r\n\r\n", 1)[1]
+def read_status(panel, fields=STATUS_NUMBERS):
+    """The `fields` of /api/status (memory and alert timing by default)."""
+    status, text, _ = request(panel, "GET", "/api/status", [])
+    if status != 200:
+        raise OSError(f"/api/status answered {status}")
+    body = text.encode().split(b"\r\n\r\n", 1)[1]
     if b"\r\n" in body[:8]:            # chunked answer: join the pieces
         body = unchunk(body)
     data = json.loads(body)
     if not isinstance(data, dict):
         raise ValueError("/api/status is not a JSON object")
-    return {name: data.get(name) for name in STATUS_NUMBERS}
+    return {name: data.get(name) for name in fields}
+
+
+def check_image(panel, expected):
+    """Log the image the panel runs; False when it is not `expected`.
+
+    `expected` is the start of a source commit, or None to accept any.
+    """
+    image = read_status(panel, IMAGE_FIELDS)
+    logger.info(f"panel image: {image}")
+    build = str(image.get("build") or "")
+    if expected and not build.startswith(expected):
+        logger.error(f"the panel runs build {build!r}, not {expected!r}")
+        return False
+    return True
 
 
 def read_samples(panel, count=SAMPLES):
@@ -233,11 +280,15 @@ def settings_answer(text):
 def valid_cases(panel):
     """Ordinary requests that must still reach their pages and work.
 
-    The only visible effect: the clock screen is shown for one turn.
+    The only visible effect: the clock screen is shown for one turn. With a
+    login, the settings without it must also be refused (401).
     """
     form = "Content-Type: application/x-www-form-urlencoded"
     body = b"page=time"
-    return [
+    locked = [("settings without a login",
+               lambda: request(panel, "GET", "/api/config", [], login=False),
+               lambda s, _x, _t: s == 401)] if panel.login else []
+    return locked + [
         ("read the settings",
          lambda: request(panel, "GET", "/api/config", []),
          lambda s, x, _t: s == 200 and settings_answer(x)),
@@ -315,14 +366,34 @@ def parse_args():
     parser.add_argument("--heap-slack", type=int, default=1024,
                         help="how many bytes less free memory after the checks is "
                              "still fine (default 1024)")
+    parser.add_argument("--user",
+                        help="login name of a panel with a web password; the "
+                             f"password comes from {PASSWORD_VARIABLE} or is asked for")
+    parser.add_argument("--settle", type=float, default=2.0,
+                        help="seconds to wait before the readings before and "
+                             "after the checks (default 2)")
+    parser.add_argument("--expect-build",
+                        help="start of the source commit the panel must run")
     return parser.parse_args()
+
+
+def make_panel(args):
+    """The Panel of the command line, with its login when --user is given."""
+    if not args.user:
+        return Panel(args.host, args.port)
+    password = os.environ.get(PASSWORD_VARIABLE) or getpass.getpass(
+        f"web password of {args.host}: ")
+    return Panel(args.host, args.port, basic_login(args.user, password))
 
 
 def main():
     """Runs the checks on one panel."""
     args = parse_args()
-    panel = (args.host, args.port)
+    panel = make_panel(args)
     try:
+        if not check_image(panel, args.expect_build):
+            return 1
+        time.sleep(args.settle)
         before = summary(read_samples(panel))
     except (OSError, ValueError) as error:
         logger.error(f"cannot read the status of {args.host}: {error}")
@@ -332,7 +403,7 @@ def main():
         edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel) + \
         valid_cases(panel)
     failed = run_checks(cases)
-    time.sleep(2)
+    time.sleep(args.settle)
     try:
         after = summary(read_samples(panel))
     except (OSError, ValueError) as error:

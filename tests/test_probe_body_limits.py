@@ -23,7 +23,10 @@ import probe_body_limits as probe  # noqa: E402
 probe.logger.remove()   # the checks need no log lines
 
 LIMITS = {"/api/screen": 128, "/api/notify": 512, "/api/config": 8192}
-STATUS = b'{"heap":30000,"maxblk":20000,"lowHeap":9000,"contstk":1200}'
+STATUS = (b'{"version":"0.6.1-dev3","build":"be96e66","variant":"esp8266",'
+          b'"heap":30000,"maxblk":20000,"lowHeap":9000,"contstk":1200}')
+# The login of the stand-in panel when it has a web password.
+LOGIN = probe.basic_login("admin", "secret")
 CONFIG = b'{"hostname":"usp-ultra-a1b2c3","wifi":[]}'
 
 
@@ -38,27 +41,38 @@ def read_head(conn):
     return data.split(b"\r\n\r\n", 1)[0].decode().split("\r\n")
 
 
-def verdict(lines, gate):
+def verdict(lines, gate, login=None):
     """The status code the stand-in panel answers with.
 
-    As on the panel: a GET has no body to check; a POST passes the
-    receive limit of its address first (when `gate`), then reaches its
-    page. /api/screen with page=time works; every other body is refused by
-    its page (400).
+    As on the panel: a POST passes the receive limit of its address first
+    (when `gate`), then the login (when the panel has one, 401 without
+    it), then reaches its page. A GET has no body to check.
+    /api/screen with page=time works; every other body is refused by its
+    page (400).
     """
     method, path = lines[0].split()[:2]
+    headers = dict(line.split(": ", 1) for line in lines[1:])
+    if method == "POST" and gate:
+        refused = body_verdict(headers, path)
+        if refused:
+            return refused
+    if login and f"Authorization: {headers.get('Authorization')}" != login:
+        return 401
     if method == "GET":
         return 200
-    headers = dict(line.split(": ", 1) for line in lines[1:])
-    if gate:
-        if "Transfer-Encoding" in headers:
-            return 501
-        length = int(headers.get("Content-Length", "0"))
-        if length < 0:
-            return 400
-        if length > LIMITS.get(path, 0):
-            return 413
     return 200 if path == "/api/screen" and headers.get("Content-Length") == "9" else 400
+
+
+def body_verdict(headers, path):
+    """The refusal of the receive limits for a POST, or 0 when it passes."""
+    if "Transfer-Encoding" in headers:
+        return 501
+    length = int(headers.get("Content-Length", "0"))
+    if length < 0:
+        return 400
+    if length > LIMITS.get(path, 0):
+        return 413
+    return 0
 
 
 ANSWERS = {"/api/notify": b'{"error":"text: 1 to 96 bytes, no line breaks"}',
@@ -66,7 +80,7 @@ ANSWERS = {"/api/notify": b'{"error":"text: 1 to 96 bytes, no line breaks"}',
            "/api/config": b'{"ok":false,"error":"bad json (InvalidInput)"}'}
 
 
-def serve(server, gate, status=STATUS):
+def serve(server, gate, status=STATUS, login=None):
     """Answers requests until the socket is closed."""
     while True:
         try:
@@ -75,7 +89,7 @@ def serve(server, gate, status=STATUS):
             return
         with conn:
             lines = read_head(conn)
-            code = verdict(lines, gate)
+            code = verdict(lines, gate, login)
             path = lines[0].split()[1]
             body = ANSWERS.get(path, b'{"ok":false}')
             if code == 200:
@@ -89,17 +103,23 @@ def serve(server, gate, status=STATUS):
 class ProbeTest(unittest.TestCase):
     """The probe against the stand-in panel, with and without the limits."""
 
-    def run_probe(self, gate, status=STATUS):
-        """Runs the probe; returns its exit code."""
+    def run_probe(self, gate, status=STATUS, login=None, extra=(), env=None):
+        """Runs the probe; returns its exit code.
+
+        `login` gives the stand-in panel a web password; `extra` adds
+        command line options; `env` sets environment variables.
+        """
         server = socket.socket()
         server.bind(("127.0.0.1", 0))
         server.listen(8)
-        thread = threading.Thread(target=serve, args=(server, gate, status),
+        thread = threading.Thread(target=serve, args=(server, gate, status, login),
                                   daemon=True)
         thread.start()
-        argv = ["probe", "--host", "127.0.0.1", "--port", str(server.getsockname()[1])]
+        argv = ["probe", "--host", "127.0.0.1",
+                "--port", str(server.getsockname()[1]), *extra]
         try:
-            with patch.object(sys, "argv", argv), patch.object(probe.time, "sleep"):
+            with patch.object(sys, "argv", argv), patch.object(probe.time, "sleep"), \
+                    patch.dict(probe.os.environ, env or {}):
                 return probe.main()
         finally:
             server.close()
@@ -109,6 +129,33 @@ class ProbeTest(unittest.TestCase):
 
     def test_panel_without_limits_fails(self):
         self.assertEqual(self.run_probe(gate=False), 2)
+
+    def test_panel_with_password(self):
+        """With --user the probe logs in everywhere and checks the 401."""
+        env = {probe.PASSWORD_VARIABLE: "secret"}
+        self.assertEqual(self.run_probe(gate=True, login=LOGIN,
+                                        extra=("--user", "admin"), env=env), 0)
+
+    def test_wrong_password_fails(self):
+        """A wrong password cannot read the status: exit 1."""
+        env = {probe.PASSWORD_VARIABLE: "wrong"}
+        self.assertEqual(self.run_probe(gate=True, login=LOGIN,
+                                        extra=("--user", "admin"), env=env), 1)
+
+    def test_password_panel_without_login_fails(self):
+        """Without --user a panel with a password stops the run (exit 1)."""
+        self.assertEqual(self.run_probe(gate=True, login=LOGIN), 1)
+
+    def test_expected_build(self):
+        """--expect-build passes the right commit and stops at another."""
+        self.assertEqual(self.run_probe(gate=True, extra=("--expect-build", "be96")), 0)
+        self.assertEqual(self.run_probe(gate=True, extra=("--expect-build", "abc1")), 1)
+
+    def test_limit_before_login(self):
+        """As on the panel, an oversize body is refused before the login."""
+        over = ["POST /api/screen HTTP/1.1", "Content-Length: 129"]
+        self.assertEqual(verdict(over, gate=True, login=LOGIN), 413)
+        self.assertEqual(verdict(["GET /api/config HTTP/1.1"], True, LOGIN), 401)
 
     def test_missing_memory_numbers_fail(self):
         """A status without the memory numbers stops the run (exit 1)."""
