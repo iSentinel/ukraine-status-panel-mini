@@ -17,10 +17,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #ifdef ARDUINO
 #include <Arduino.h>
 #else
 #define PROGMEM
+#ifndef memcpy_P
+#define memcpy_P memcpy
+#endif
 #endif
 #include "MiniRotation.h"       // shownDegrees()
 #include "MiniWeatherCodes.h"   // Condition
@@ -193,6 +197,18 @@ static const uint16_t kClockIcons[7][kClockIconSize] PROGMEM = {
     0b0000001111000000,
     0b0000000010000000,
     0b0000000100000000}};
+
+// One row of the picture `icon` (0..15 from the top), 0 for no picture or
+// a row outside it. The row is copied out of flash memory with
+// memcpy_P(): on ESP8266 a direct 16-bit read from flash stops the panel
+// (exception 3), and Arduino_GFX.h turns pgm_read_word() into exactly
+// such a read there.
+inline uint16_t clockIconRow(Condition icon, int row) {
+  if (icon >= Condition::Unknown || row < 0 || row >= kClockIconSize) return 0;
+  uint16_t bits;
+  memcpy_P(&bits, &kClockIcons[int(icon)][row], sizeof(bits));
+  return bits;
+}
 
 // Width of the picture with the spaces around it; without a picture only
 // a space between the date and the temperature.
