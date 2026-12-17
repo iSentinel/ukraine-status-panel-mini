@@ -21,4 +21,21 @@ class WeatherTrustPolicy {
  private:
   WeatherTrustProfile profile_=WeatherTrustProfile::X1;
 };
+
+// Certificates for a file asked every few hours from GitHub (the sports
+// calendar): X1 first; the full list only for the one request right after
+// a chain X1 could not check (TLS error 62), then X1 again. So a request
+// with the full list that the memory check refuses never keeps the full
+// list for good, and there is never more than one extra request per
+// regular one.
+class DataFileTrustPolicy {
+ public:
+  WeatherTrustProfile profile() const { return profile_; }
+  void finish(int http,int tls) {
+    if(profile_==WeatherTrustProfile::Full)profile_=WeatherTrustProfile::X1;
+    else if(http<0 && tls==kWeatherUntrustedChain)profile_=WeatherTrustProfile::Full;
+  }
+ private:
+  WeatherTrustProfile profile_=WeatherTrustProfile::X1;
+};
 } // namespace uspmini

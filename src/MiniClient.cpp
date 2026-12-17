@@ -755,13 +755,13 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  *                  ESP8266, its choice: only ISRG Root X1 (the root of
  *                  raw.githubusercontent.com today, about 1.8 KB less
  *                  memory during the request than the full list), and the
- *                  full list on the next request after a chain X1 cannot
- *                  check, as for the weather.
+ *                  full list for the one request after a chain X1
+ *                  cannot check (DataFileTrustPolicy).
  * @return true when the file came and is valid JSON.
  */
 __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
                                              JsonDocument& doc,const char*& error,int& status,
-                                             WeatherTrustPolicy* choice=nullptr) {
+                                             DataFileTrustPolicy* choice=nullptr) {
   SessionCache session;
   FetchDiag diag;
   bool tooLarge=false;

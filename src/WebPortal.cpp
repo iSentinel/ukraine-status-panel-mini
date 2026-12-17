@@ -663,6 +663,7 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniSportsTries\":"), c.sportsTries());
   if (c.sportsTries())
     member(out, PSTR(",\"miniSportsSinceSec\":"), c.sportsSinceMs() / 1000);
+  member(out, PSTR(",\"miniSportsTrust\":"), c.sportsTrust());
 #endif
   if (const uspmini::SportsSchedule* sports = c.sports()) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
