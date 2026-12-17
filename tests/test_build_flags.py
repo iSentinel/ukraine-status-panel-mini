@@ -6,7 +6,8 @@ The builds share their flags: a build can take the flags of another one
 (`${usp_mini_nmtv_flags.build_flags}`). A change there can make a build
 silently get back a feature it must leave out, or lose one it must keep.
 This test works out the final flags of every build, the way PlatformIO
-does for these two forms, and compares the feature flags with the table
+does for these forms (build_unflags of a build, also an inherited one,
+removes flags), and compares the feature flags with the table
 EXPECTED below. A new build or a new feature flag adds to that table.
 
 Run: python3 tests/test_build_flags.py
@@ -44,11 +45,14 @@ EXPECTED = {
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 
 
-def read_ini():
-    """platformio.ini without interpolation (PlatformIO does its own)."""
+def read_ini(text=None):
+    """platformio.ini (or `text`) without interpolation (PlatformIO does its own)."""
     parser = configparser.ConfigParser(interpolation=None, inline_comment_prefixes=None)
     parser.optionxform = str
-    parser.read(INI, encoding="utf-8")
+    if text is None:
+        parser.read(INI, encoding="utf-8")
+    else:
+        parser.read_string(text)
     return parser
 
 
@@ -62,17 +66,25 @@ def option(parser, section, key):
     return None
 
 
-def flags(parser, section):
-    """Final build_flags of `section`: every ${a.b} replaced, comments dropped."""
-    text = option(parser, section, "build_flags") or ""
+def listed(parser, section, key):
+    """Lines of `key` (build_flags or build_unflags) of `section`: every
+    ${a.key} replaced by those lines of `a`, comments dropped."""
+    text = option(parser, section, key) or ""
     lines = []
     for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith(";"):
             continue
-        ref = re.fullmatch(r"\$\{([^}.]+(?::[^}.]+)?)\.build_flags\}", line)
-        lines += flags(parser, ref.group(1)) if ref else [line]
+        ref = re.fullmatch(r"\$\{([^}.]+(?::[^}.]+)?)\." + key + r"\}", line)
+        lines += listed(parser, ref.group(1), key) if ref else [line]
     return lines
+
+
+def flags(parser, section):
+    """Final flags of `section`: its build_flags without its build_unflags
+    (both followed through `extends`, as PlatformIO does)."""
+    removed = set(listed(parser, section, "build_unflags"))
+    return [f for f in listed(parser, section, "build_flags") if f not in removed]
 
 
 def features_off(lines):
@@ -107,6 +119,49 @@ class BuildFlagTests(unittest.TestCase):
             names = [re.sub(r"=.*", "", f) for f in flags(self.ini, "env:" + env) if f.startswith("-D")]
             with self.subTest(env=env):
                 self.assertEqual(len(names), len(set(names)))
+
+
+# A made-up file for the rules of the resolver itself.
+SAMPLE = """
+[shared]
+build_flags =
+	-D USP_BOARD_X
+	; a comment
+	-D USP_MINI_A=0
+[env:full]
+build_flags =
+	${shared.build_flags}
+	-D USP_MINI_B=0
+[env:child]
+extends = env:full
+build_unflags = -D USP_MINI_B=0
+[env:grandchild]
+extends = env:child
+build_flags =
+	${env:full.build_flags}
+	-D USP_MINI_C=0
+[env:twice]
+build_flags =
+	-D USP_MINI_A=0
+	-D USP_MINI_A=1
+"""
+
+
+class ResolverTests(unittest.TestCase):
+    def setUp(self):
+        self.ini = read_ini(SAMPLE)
+
+    def test_shared_section_and_comments(self):
+        self.assertEqual(flags(self.ini, "env:full"),
+                         ["-D USP_BOARD_X", "-D USP_MINI_A=0", "-D USP_MINI_B=0"])
+
+    def test_unflags_are_inherited(self):
+        self.assertEqual(features_off(flags(self.ini, "env:child")), {"A"})
+        self.assertEqual(features_off(flags(self.ini, "env:grandchild")), {"A", "C"})
+
+    def test_contradictory_definitions_are_seen(self):
+        names = [re.sub(r"=.*", "", f) for f in flags(self.ini, "env:twice")]
+        self.assertNotEqual(len(names), len(set(names)))
 
 
 if __name__ == "__main__":
