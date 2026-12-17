@@ -336,6 +336,28 @@ and the screen data to stay as it was. The answers are files in
 written by hand in the documented shape. The regional alert list (NEPTUN)
 has its own tests, `tests/test_regional_*.cpp`.
 
+### Pictures of the screens
+
+`tests/test_screens.py` (host) draws the panel's screens with the real
+screen code (`src/MiniMode.cpp`, `src/Gfx.cpp` and the fonts) on a
+computer and compares each picture point by point with its reference in
+`tests/screens/`. The cases are in `tests/screen_cases.cpp`: the clock,
+weather, power, voltage, rates, fuel, world clock and alert screens in the
+three languages with different settings and places, and the start-up,
+Wi-Fi setup and fault screens. Each panel screen is drawn as on the panel,
+where a minute later only the changed parts are drawn again, and then
+drawn again whole: both pictures must be the same.
+
+```
+python3 tests/test_screens.py --arduinojson <ArduinoJson folder>
+```
+
+When a screen changes on purpose, run it with `--update`, look at the
+changed pictures in `tests/screens/` and commit them with the change. A
+new screen or setting that changes a screen gets its case and its picture
+in the same pull request. What the pictures show and what they do not:
+[tests/screens/README.md](../tests/screens/README.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
