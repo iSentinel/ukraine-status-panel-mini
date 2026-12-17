@@ -128,6 +128,12 @@ Such a build does not read these settings: a save that brings an `mqtt`
 object is refused (400). Only a restored backup may bring one, and it
 replaces the kept settings only when it holds the password (a backup
 "with secrets").
+The build without MQTT checks only the kind of the values (texts,
+yes/no, a port number, the length). The characters of the address, names
+and topic are checked by the build with MQTT when it loads the file; if
+they are wrong (a backup edited by hand), that build ignores the object
+and starts with MQTT switched off. If the panel has no memory to keep
+the object, the restore fails as a whole and nothing is changed.
 
 ## Build without MQTT
 

@@ -1059,7 +1059,13 @@ static void handleImport() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();return uspmini::settingsUsable(settings);
+          doc.clear();
+#if !USP_MINI_MQTT
+          // The MQTT settings of the backup could not be kept (no memory):
+          // nothing of the backup is saved.
+          if(settings.mqttKeepFailed)return false;
+#endif
+          return uspmini::settingsUsable(settings);
         },
         [](const Settings& settings) { return persistWebSettings(settings); },
         [](const Settings&,const Settings&){})) {

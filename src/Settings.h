@@ -231,6 +231,10 @@ struct Settings {
   // were, so they are there again after an update to a build with MQTT.
   // Empty when nothing is stored. Never sent to the web page.
   String          mqttKept;
+  // Set by settingsApplyJson() when an "mqtt" object that should have
+  // been kept could not be stored (no memory). A restore then fails as a
+  // whole instead of saying "done". Not saved.
+  bool            mqttKeepFailed = false;
 #endif
 
   void setDefaults();

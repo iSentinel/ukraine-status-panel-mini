@@ -983,13 +983,23 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 // their text for a later build that has MQTT (which checks every value
 // when it loads the file). This is the cheap check of what can be kept:
 // an object, not longer than a build with MQTT writes, whose texts are
-// texts. "removePass" is a command of the MQTT page, not a setting: an
-// object with it is not kept, or the later build would drop the password.
+// texts, whose switches are yes/no and whose port is a port. "removePass"
+// is a command of the MQTT page, not a setting: an object with it is not
+// kept, or the later build would drop the password.
+// This is not the full check of a build with MQTT: the characters of the
+// address, names and topic are checked only there. An object that passes
+// here and fails there is ignored by that build, which then starts with
+// MQTT switched off (docs/MQTT_HOME_ASSISTANT.md).
 bool settingsMqttKeepable(JsonVariantConst mqtt) {
   if (!mqtt.is<JsonObjectConst>() || !mqtt["removePass"].isUnbound()) return false;
   for (const char* key : {"host", "user", "pass", "topic"}) {
     if (!mqtt[key].isUnbound() && !mqtt[key].is<const char*>()) return false;
   }
+  for (const char* key : {"enabled", "discovery"}) {
+    if (!mqtt[key].isUnbound() && !mqtt[key].is<bool>()) return false;
+  }
+  if (!mqtt["port"].isUnbound() && (mqtt["port"] | 0) < 1) return false;
+  if ((mqtt["port"] | 1) > 65535) return false;
   return measureJson(mqtt) <= kMqttKeptMax;
 }
 
@@ -997,15 +1007,20 @@ bool settingsMqttKeepable(JsonVariantConst mqtt) {
 // kept already is replaced only by an object that brings its password
 // ("pass", also an empty one), as the settings file and a backup with
 // secrets do; a backup without secrets leaves it as it is. The old text
-// stays until the new one is complete, also when memory runs out.
+// stays until the new one is complete. When memory runs out, the old text
+// stays and mqttKeepFailed says so.
 static void settingsKeepMqtt(Settings& s, JsonVariantConst mqtt) {
+  s.mqttKeepFailed = false;
   if (!settingsMqttKeepable(mqtt)) return;
   if (s.mqttKept.length() && mqtt["pass"].isUnbound()) return;
   const size_t size = measureJson(mqtt);
   std::unique_ptr<char[]> text(new (std::nothrow) char[size + 1]);
+  s.mqttKeepFailed = true;
   if (!text || serializeJson(mqtt, text.get(), size + 1) != size) return;
   String next(text.get());
-  if (next.length() == size) s.mqttKept = std::move(next);
+  if (next.length() != size) return;
+  s.mqttKept = std::move(next);
+  s.mqttKeepFailed = false;
 }
 #endif
 

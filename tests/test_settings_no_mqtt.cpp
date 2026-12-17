@@ -24,9 +24,20 @@
 #define USP_MINI_MQTT 0
 
 #include <cstdio>
+#include <cstdlib>
+#include <new>
 #include <string>
 
 #include "Settings.cpp"
+
+// The settings code asks for the buffer of the kept MQTT text with
+// new (std::nothrow). This replacement lets the test take the memory away.
+static bool g_noMemory = false;
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+  return g_noMemory ? nullptr : std::malloc(size);
+}
+void operator delete[](void* block) noexcept { std::free(block); }
+void operator delete[](void* block, std::size_t) noexcept { std::free(block); }
 
 // The objects the Arduino core gives to the firmware.
 HostSerial Serial;
@@ -108,6 +119,28 @@ int main() {
          !has(text(s, true), "broker-secret"));
   expect("the page still gets nothing of it", !has(text(s, false), "mqtt") &&
          !has(text(s, false), "other-secret"));
+
+  // No memory for the new text: the old one stays, and the failure is
+  // told, so a restore is refused as a whole (WebPortal.cpp).
+  JsonDocument again;
+  deserializeJson(again, R"({"mqtt":{"host":"10.0.0.9","pass":"third-secret"}})");
+  g_noMemory = true;
+  settingsApplyJson(s, again.as<JsonObjectConst>());
+  g_noMemory = false;
+  expect("no memory: the kept settings stay and the failure is told",
+         s.mqttKeepFailed && has(text(s, true), "other-secret") &&
+         !has(text(s, true), "third-secret"));
+  settingsApplyJson(s, fromPage.as<JsonObjectConst>());
+  expect("a later save without mqtt clears the failure mark", !s.mqttKeepFailed);
+
+  // A text of this form that a build with MQTT would not take (a wrong
+  // address) is kept all the same: only that build checks the characters.
+  // It then ignores the object and starts with MQTT switched off.
+  JsonDocument odd;
+  deserializeJson(odd, R"({"mqtt":{"host":"not an address","pass":"odd-secret"}})");
+  Settings other = s;
+  settingsApplyJson(other, odd.as<JsonObjectConst>());
+  expect("values are not checked here, only their kind", has(text(other, true), "not an address"));
 
   // Too long to be MQTT settings: not kept.
   JsonDocument big;
