@@ -129,6 +129,21 @@ builds leave these diagnostics out (`USP_MINI_HOME_DIAG=0` in
 Shelly keep them): their screens look as in 0.6.1 and the status has none
 of these fields. `tests/test_home_diag_boards.py` checks the list.
 
+The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
+default) shows the panel's own state on one screen of the rotation: the
+firmware version, how long it has been running, the Wi-Fi signal, free
+memory now and the lowest since the start, and how long ago the alerts,
+the weather and the Shelly meter last answered well. A value is yellow when
+it needs a look (a weak signal below -80 dBm, no Wi-Fi, a source whose last
+request failed) and grey when the source is switched off. The screen uses
+only what the panel already knows: no requests of its own, no passwords,
+keys or addresses. The text rules are in `src/MiniDiagScreen.h`
+(`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
+the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
+it out, and the web page then hides its line but keeps the saved choice.
+A saved screen order of an older firmware gets the new screen at its end
+(`kAddedScreens` in `src/MiniScreenOrder.h`).
+
 ## Build and update
 
 Needs [PlatformIO](https://platformio.org/).
