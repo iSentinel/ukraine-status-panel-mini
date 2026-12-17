@@ -123,7 +123,7 @@ Good to know:
 
 ## 📦 Which firmware
 
-Each model has three builds. They differ only in the Shelly and power outage parts:
+Each model has three published builds. They differ only in the Shelly and power outage parts. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
 
 | What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
 |---|:-:|:-:|:-:|
@@ -150,7 +150,7 @@ What depends on the model:
 
 ³ The board has a touch button, but the published builds do not use it. There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule, fuel prices and world clock screens.
 
-The tables show the current code. A new feature that some builds leave out gets its row here when it is added.
+The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
 
