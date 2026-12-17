@@ -31,6 +31,8 @@ main{padding:16px;max-width:680px;margin:0 auto}
 #fuelChains{flex-wrap:wrap;margin-top:10px}
 #fuelChains label{flex:1 0 30%;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0}
 #fuelChains input{width:16px;height:16px;margin:0}
+#genCalc h3{font-size:14px;margin:18px 0 0}
+#genCost td,#genCost th{padding:4px 0;text-align:left}#genCost th{font-size:13px;font-weight:400;color:var(--mut)}#genCost td+td,#genCost th+th{text-align:right}#genCost .old{color:var(--mut)}
 .zoneTitle{font-size:14px;margin:16px 0 4px}
 #ratesSettings .rateChoices label{margin:12px 0 0}
 #ratesSettings .rateChoices input{width:16px;height:16px}
@@ -386,6 +388,17 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     </div>
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
+    <div id="genCalc">
+     <h3>Cost of running a generator / Вартість роботи генератора / Стоимость работы генератора</h3>
+     <div class="row">
+      <div><label for="genLph">Consumption, L/h / Витрата, л/год / Расход, л/ч</label><input id="genLph" type="number" min="0.1" max="20" step="0.1" placeholder="1.2"></div>
+      <div><label for="genHours">Hours / Годин / Часов</label><input id="genHours" type="number" min="0.5" max="24" step="0.5" value="1"></div>
+      <div><label for="genFuel">Fuel / Пальне / Топливо</label><select id="genFuel"><option value="a95">A-95 / А-95 / А-95</option><option value="dp">Diesel / Дизель / Дизель</option><option value="lpg">LPG / Газ / Газ</option></select></div>
+     </div>
+     <p class="muted" id="genNote"></p>
+     <table id="genCost"></table>
+     <small class="hint">Kept in this browser only. Consumption is in your generator's manual; at half load it is lower. / Зберігається лише в цьому браузері. Витрату вказано в інструкції генератора; на половині навантаження вона менша. / Хранится только в этом браузере. Расход указан в инструкции генератора; на половине нагрузки он меньше.</small>
+    </div>
   </div>
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
  </section>
@@ -1790,6 +1803,8 @@ function statusUnavailable(){
  $('hi').textContent='Panel unavailable';
  $('clockNow').hidden=true;
  $('sunNow').hidden=true;
+ // Prices of an earlier answer may be old by now: no cost until it answers.
+ genPrices=false; generatorShow();
 }
 function loadStatus(){
  clearTimeout(statusTimer);statusTimer=0;
@@ -1863,7 +1878,7 @@ function showStatus(s){
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}
  var fv=$('footVer'); if(fv)fv.textContent=' v'+s.version;
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
- featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
+ featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined); genPrices=s.miniFuelPrices||null; generatorShow(); featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
@@ -1941,6 +1956,59 @@ fuelInputs().forEach(function(el){el.addEventListener('change',function(){
  if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
  el.checked=false;
  toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
+
+// ---- Cost of running a generator (docs/FUEL_PRICES.md) ---------------------
+// The page multiplies the generator's consumption (litres per hour) by the
+// hours and by the price of a litre that the panel has for each chain
+// (miniFuelPrices of the status: whole kopecks, "old" after 36 hours). The
+// three values are kept only in this browser (localStorage), never on the
+// panel. The page does not guess: without a price or a consumption there is
+// no cost, and the cost is rounded to whole hryvnias, because the
+// consumption itself is never more exact than that.
+var GEN_CHAINS={wog:'WOG',okko:'OKKO',klo:'KLO',bvs:'BVS',marshal:'Marshal',autotrans:'Autotrans'};
+var GEN_FUEL_KEYS=['a95','dp','lpg'];   // the fuels of the panel's file
+var GEN_LIMITS={lph:[0.1,20],hours:[0.5,24]};
+// The prices of the last status reply; null when it had none, false while
+// the panel does not answer.
+var genPrices=null;
+// A price the panel can send: whole kopecks, 5 to 200 UAH (MiniFuel.h).
+function genPriceOk(v){return Number.isInteger(v)&&v>=500&&v<=20000}
+// True when `v` is a number inside the limits [low, high].
+function genInside(v,limits){return isFinite(v)&&v>=limits[0]&&v<=limits[1]}
+// One row per chain that has a price of `fuel`: its name, the price of a
+// litre in kopecks, whether it is old and the cost in whole hryvnias.
+// Empty when the prices, the consumption or the hours are missing; a price
+// that cannot be real (not whole kopecks, outside 5..200 UAH) is skipped.
+function generatorCosts(prices,fuel,lph,hours){
+ if(!prices||!genInside(lph,GEN_LIMITS.lph)||!genInside(hours,GEN_LIMITS.hours))return [];
+ return Object.keys(GEN_CHAINS).filter(function(k){return prices[k]&&genPriceOk(prices[k][fuel])})
+  .map(function(k){var p=prices[k];
+   return {chain:GEN_CHAINS[k],price:p[fuel],old:p.old===true,cost:Math.round(p[fuel]*lph*hours/100)}})}
+// Why there is no cost yet, or '' when there is one.
+function generatorNote(prices,rows,lph,hours){
+ if(prices===false)return 'The panel does not answer: no cost until it does. / Панель не відповідає: вартості не буде, доки не відповість. / Панель не отвечает: стоимости не будет, пока не ответит.';
+ if(!prices||!Object.keys(prices).length)return 'No fuel prices on the panel yet: turn on the fuel screen and save. / Цін на пальне на панелі ще немає: увімкніть екран пального й збережіть. / Цен на топливо на панели ещё нет: включите экран топлива и сохраните.';
+ if(!genInside(lph,GEN_LIMITS.lph))return 'Enter the consumption: 0.1 to 20 L/h. / Вкажіть витрату: від 0.1 до 20 л/год. / Укажите расход: от 0.1 до 20 л/ч.';
+ if(!genInside(hours,GEN_LIMITS.hours))return 'Enter the hours: 0.5 to 24. / Вкажіть години: від 0.5 до 24. / Укажите часы: от 0.5 до 24.';
+ if(!rows.length)return 'No chain has a price of this fuel. / Жодна мережа не має ціни цього пального. / Ни у одной сети нет цены этого топлива.';
+ return ''}
+// Draws the note and the table from the inputs and the last prices.
+function generatorShow(){
+ var lph=parseFloat(gv('genLph')),hours=parseFloat(gv('genHours'));
+ var rows=generatorCosts(genPrices,gv('genFuel'),lph,hours);
+ var note=generatorNote(genPrices,rows,lph,hours);
+ $('genNote').textContent=note;$('genNote').hidden=!note;
+ $('genCost').innerHTML=rows.length?'<tr><th>Chain / Мережа / Сеть</th><th>UAH/L / грн/л / грн/л</th><th>Cost, UAH / Вартість, грн / Стоимость, грн</th></tr>'+
+  rows.map(function(r){var old=r.old?' class="old"':'';
+   return '<tr'+old+'><td>'+r.chain+(r.old?' <span>(old) / (застаріла) / (устарела)</span>':'')+'</td><td>'+(r.price/100).toFixed(2)+'</td><td>≈ '+r.cost+'</td></tr>'}).join(''):''}
+// The inputs come back from this browser and are kept there on each change.
+function generatorLoad(){
+ var g={};try{g=JSON.parse(localStorage.getItem('uspGenerator')||'{}')||{}}catch(e){}
+ if(g.lph)sv('genLph',g.lph);if(g.hours)sv('genHours',g.hours);if(GEN_FUEL_KEYS.indexOf(g.fuel)>=0)sv('genFuel',g.fuel)}
+['genLph','genHours','genFuel'].forEach(function(id){$(id).addEventListener('input',function(){
+ try{localStorage.setItem('uspGenerator',JSON.stringify({lph:gv('genLph'),hours:gv('genHours'),fuel:gv('genFuel')}))}catch(e){}
+ generatorShow()})});
+generatorLoad();generatorShow();
 // The measured values come after the old ones; a key the device left out is not shown.
 function crashLine(x){
  var t=x.reason+(x.epc?', cause '+x.exccause+', epc '+x.epc+', addr '+x.addr:'')+', fw '+x.fw+(x.uptime!=null?', up '+fmtUp(x.uptime):'');

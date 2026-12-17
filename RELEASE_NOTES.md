@@ -1,5 +1,15 @@
 # Next version (not released yet)
 
+- **Cost of running a generator.** The web page (Rates, card "Fuel
+  prices") counts what a generator costs from its consumption in litres
+  an hour, the hours and the fuel, at each chain the panel has prices for.
+  Old prices are marked, and without prices no cost is shown. The values
+  stay in the browser; the panel only adds its fuel prices to its status
+  ([docs/FUEL_PRICES.md](docs/FUEL_PRICES.md)).
+- **NM-TV-154: no fuel screen.** Its program slot has no room left for
+  the fuel screen together with the generator cost, so NM-TV-154 builds
+  are made without both. A fuel screen chosen before is simply not shown;
+  the other boards keep it.
 - **The network name shows the model.** The automatic name is now
   `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example
   `usp-ultra-a1b2c3` (model words: `ultra`, `sdc2`, `c2`, `nmtv`, `pro`).
