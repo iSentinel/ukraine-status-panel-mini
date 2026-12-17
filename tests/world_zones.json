@@ -5,7 +5,7 @@
     "  zone: IANA name; posix: the rule the page works out for it on 15 January 2027;",
     "  name: the place name as Open-Meteo sends it; label: the name the page saves for the screen.",
     "sets: the panel's own zone (home, used only by the panel test), the page language and up to four world clocks, in order.",
-    "List only zones whose rules are the same in older and newer zone databases: the page (the browser's database) and the host test (the computer's database) must agree. America/Havana was left out for that reason.",
+    "List only zones whose rules are the same in older and newer zone databases: the page (the browser's database) and the host test (the computer's database) must agree. America/Havana and Europe/Chisinau were left out for that reason.",
     "The rules must keep their offsets and summer time changes in whole quarter hours: the panel takes no others."
   ],
   "fixedDate": "2027-01-15T12:00:00Z",
@@ -26,7 +26,6 @@
     {"zone": "Pacific/Marquesas", "posix": "<-0930>9:30", "name": "Taiohae", "label": "Taiohae"},
     {"zone": "Asia/Kabul", "posix": "<+0430>-4:30", "name": "Кабул", "label": "Кабул"},
     {"zone": "Africa/Cairo", "posix": "<+02>-2<+03>,M4.5.5/0,M10.5.5/0", "name": "Каїр", "label": "Каїр"},
-    {"zone": "Europe/Chisinau", "posix": "<+02>-2<+03>,M3.5.0/3,M10.5.0/4", "name": "Chișinău", "label": "Chisinau"},
     {"zone": "Asia/Beirut", "posix": "<+02>-2<+03>,M3.5.0/0,M10.5.0/0", "name": "Бейрут", "label": "Бейрут"}
   ],
   "sets": [
@@ -37,6 +36,6 @@
     {"home": "Europe/London", "lang": "uk", "clocks": ["Asia/Jerusalem", "Asia/Kathmandu", "America/Nuuk"]},
     {"home": "Australia/Adelaide", "lang": "ru", "clocks": ["Pacific/Marquesas", "Australia/Eucla"]},
     {"home": "America/Sao_Paulo", "lang": "en", "clocks": ["Atlantic/Azores", "Asia/Yangon", "Asia/Kabul", "Asia/Tehran"]},
-    {"home": "Europe/Warsaw", "lang": "uk", "clocks": ["Africa/Cairo", "Europe/Chisinau", "Asia/Beirut", "Europe/Kyiv"]}
+    {"home": "Europe/Warsaw", "lang": "uk", "clocks": ["Africa/Cairo", "Asia/Kabul", "Asia/Beirut", "Europe/Kyiv"]}
   ]
 }
