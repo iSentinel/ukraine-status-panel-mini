@@ -47,6 +47,25 @@ int main() {
   check("the file of the chains is read, the average is skipped",
         parseFuel(doc.as<JsonVariantConst>(), 1797262000, fuel) &&
             fuel.price[1][0] == 6199 && fuel.price[0][0] == 0);
+  // The panel's sequence in a build with one file (MiniClient::setFuel
+  // and serviceFuel): the screen is switched off and on again, so the
+  // time of the prices is 0 and MiniClient::fuel() gives nothing (the
+  // only way the screen and /api/status reach the prices), while the old
+  // rows stay in memory. A failed file changes nothing; the next good
+  // file starts from empty rows, so an old price of a chain missing from
+  // it never comes back.
+  FuelPrices kept;
+  kept.price[0][0] = 5000;   // WOG from the file before the switch
+  kept.chainAt[0] = 1797200000;
+  kept.at = 0;               // set by MiniClient::fuelNewest() on the switch
+  JsonDocument bad;
+  deserializeJson(bad, "{\"v\":2,\"t\":1797262000,\"n\":{}}");
+  check("a failed file after the switch leaves the time at 0",
+        !parseFuel(bad.as<JsonVariantConst>(), 1797262000, kept) && kept.at == 0);
+  check("a good file without WOG does not bring back its old price",
+        parseFuel(doc.as<JsonVariantConst>(), 1797262000, kept) &&
+            kept.at == 1797262000 && kept.price[0][0] == 0 && kept.chainAt[0] == 0 &&
+            kept.price[1][0] == 6199);
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }
