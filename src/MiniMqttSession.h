@@ -68,6 +68,14 @@ inline const char* mqttLinkName(MqttLink link) {
   }
 }
 
+/** What became of a message that was due. */
+enum class MqttSent : uint8_t {
+  Yes,       // the whole packet went to the network
+  Busy,      // the port took nothing: offer the same message again
+  NoMemory,  // no memory to build it now: build it again later
+  TooLong,   // it can never be built (does not fit its buffer)
+};
+
 /** The way to the broker, and the panel values for the messages. */
 class MqttPort {
  public:
@@ -115,6 +123,7 @@ class MqttSession {
  public:
   /** One step. Does at most one thing that touches the network for long. */
   void service(const MqttInputs& in, MqttPort& port) {
+    now_ = in.now;
     if (!started_ || in.revision != revision_) {
       if (!leave(in, port)) return;   // wait for a moment to say goodbye
       started_ = true;
@@ -256,41 +265,50 @@ class MqttSession {
   void serviceOnline(const MqttInputs& in, MqttPort& port) {
     if (in.heap < in.dropHeap) { fail(in, port, MqttProblem::NoMemory); return; }
     if (!in.sendFits) return;
-    bool ok = true;
+    MqttSent got;
     if (availabilityDue_) {
-      ok = publishText(port, "availability", "online", true);
-      availabilityDue_ = !ok;
+      got = taken(publishText(port, "availability", "online", true));
+      availabilityDue_ = got != MqttSent::Yes;
     } else if (pendingDiscovery_ < kMqttSensorCount) {
-      if (in.heap < kMqttConnectHeap) return;   // try again on a later call
-      ok = publishDiscovery(in, port, pendingDiscovery_);
-      if (ok) ++pendingDiscovery_;
+      got = in.heap < kMqttConnectHeap ? MqttSent::NoMemory
+                                       : publishDiscovery(in, port, pendingDiscovery_);
+      if (got == MqttSent::Yes) ++pendingDiscovery_;
     } else if (in.now - stateAt_ >= kMqttStateEveryMs) {
-      ok = publishState(port);
-      if (ok) stateAt_ = in.now;
+      got = publishState(port);
+      if (got == MqttSent::Yes) stateAt_ = in.now;
     } else if (!pingOut_ && in.now - lastWriteAt_ >= kMqttPingEveryMs) {
-      ok = port.send(kMqttPingPacket, sizeof(kMqttPingPacket));
-      pingOut_ = ok;
-      if (ok) stepAt_ = in.now;
+      got = taken(port.send(kMqttPingPacket, sizeof(kMqttPingPacket)));
+      pingOut_ = got == MqttSent::Yes;
+      if (pingOut_) stepAt_ = in.now;
     } else {
       return;   // nothing is due
     }
-    noteSend(in, port, ok);
+    noteSend(in, port, got);
   }
 
-  // After a packet was offered to the port. A refused packet is offered
-  // again on a later call (the send buffer may just be busy for a moment);
-  // a broker that takes nothing for kMqttPingWaitMs is given up.
-  void noteSend(const MqttInputs& in, MqttPort& port, bool taken) {
-    if (taken) {
+  static MqttSent taken(bool sent) { return sent ? MqttSent::Yes : MqttSent::Busy; }
+
+  // After a message was due. Only a sent one moves the report on. One
+  // that was not sent stays due and is tried again on a later call (the
+  // send buffer or the memory may just be busy for a moment). When that
+  // lasts kMqttPingWaitMs, or the message can never be built, the
+  // connection is given up: the next one, after the usual growing wait,
+  // starts again from "online" and every discovery message.
+  void noteSend(const MqttInputs& in, MqttPort& port, MqttSent got) {
+    if (got == MqttSent::Yes) {
       blocked_ = false;
-      lastWriteAt_ = sentAt_ = in.now;
+      lastWriteAt_ = in.now;
       return;
     }
-    if (!blocked_) {
+    const MqttProblem why =
+        got == MqttSent::NoMemory ? MqttProblem::NoMemory : MqttProblem::SendFailed;
+    if (got == MqttSent::TooLong) {
+      fail(in, port, why);
+    } else if (!blocked_) {
       blocked_ = true;
       blockedAt_ = in.now;
     } else if (in.now - blockedAt_ >= kMqttPingWaitMs) {
-      fail(in, port, MqttProblem::SendFailed);
+      fail(in, port, why);
     }
   }
 
@@ -301,6 +319,7 @@ class MqttSession {
     const size_t total = mqttPublishFrame(topic, size, retain, frame, start);
     if (!total || !port.send(frame + start, total)) return false;
     ++sent_;
+    sentAt_ = now_;
     return true;
   }
 
@@ -316,31 +335,32 @@ class MqttSession {
   }
 
   // The state message (not retained: an old state is never shown as new).
-  bool publishState(MqttPort& port) {
+  MqttSent publishState(MqttPort& port) {
     char topic[kMqttTopicMax];
-    if (!mqttTopic(base_, "state", topic, sizeof(topic))) return false;
+    if (!mqttTopic(base_, "state", topic, sizeof(topic))) return MqttSent::TooLong;
     const size_t room = mqttPublishRoom(topic);
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + kMqttStateMax]);
-    if (!frame) return true;   // no memory now: this minute's state is left out
+    if (!frame) return MqttSent::NoMemory;
     const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
-    return !size || sendFrame(port, topic, frame.get(), size, false);
+    if (!size) return MqttSent::TooLong;
+    return taken(sendFrame(port, topic, frame.get(), size, false));
   }
 
   // Discovery message number `index`: its config, or, with discovery off,
   // an empty retained message that removes a config announced earlier.
-  bool publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
+  MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
     char topic[kMqttTopicMax];
-    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return false;
+    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
     const size_t room = mqttPublishRoom(topic);
     const size_t cap = in.discovery ? kMqttPayloadMax : 1;
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
-    if (!frame) return true;   // no memory now: skip this one, the rest still go out
+    if (!frame) return MqttSent::NoMemory;
     size_t size = 0;
     if (in.discovery) {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
-      if (!size) return true;   // does not fit (never with checked settings): skip it
+      if (!size) return MqttSent::TooLong;   // never with checked settings
     }
-    return sendFrame(port, topic, frame.get(), size, true);
+    return taken(sendFrame(port, topic, frame.get(), size, true));
   }
 
   MqttReader reader_;
@@ -359,7 +379,8 @@ class MqttSession {
   uint32_t stepAt_ = 0;           // time of the CONNECT or the last ping
   uint32_t lastWriteAt_ = 0;
   uint32_t stateAt_ = 0;          // time of the last state message
-  uint32_t sentAt_ = 0;
+  uint32_t sentAt_ = 0;           // time of the last message (pings do not count)
+  uint32_t now_ = 0;              // time of the current call
   uint32_t blockedAt_ = 0;        // time of the first refused packet
   uint32_t sent_ = 0;
   char base_[kMqttTopicSize] = "";

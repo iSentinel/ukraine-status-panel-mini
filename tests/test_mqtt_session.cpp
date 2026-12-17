@@ -9,16 +9,29 @@
 // rubbish, answer in pieces or drop the line. The checks are about what
 // keeps alert checks on time: at most one network step per call, nothing
 // opened or sent while it does not fit before the alert check, no endless
-// or tight retries, and a clean goodbye on a settings change. Every check
+// or tight retries, and a clean goodbye on a settings change. A message
+// that could not be built (no memory, does not fit) must stay due: it is
+// never counted as sent and never skipped. Every check
 // prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <new>
 #include <string>
 #include <vector>
 #include "MiniMqttSession.h"
 
 using namespace uspmini;
+
+// The session asks for its message buffers with new (std::nothrow). This
+// replacement lets a test take the memory away to see what happens then.
+static bool g_noMemory = false;
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+  return g_noMemory ? nullptr : std::malloc(size);
+}
+void operator delete[](void* block) noexcept { std::free(block); }
+void operator delete[](void* block, std::size_t) noexcept { std::free(block); }
 
 namespace {
 int check(const char* name, bool ok) {
@@ -33,6 +46,8 @@ class FakePort final : public MqttPort {
   bool takes = true;        // send() takes packets
   bool pongs = false;       // answers every ping at once
   bool up = false;          // a connection is open
+  bool stateFits = true;    // the state message can be built
+  bool configFits = true;   // the discovery messages can be built
   int opens = 0, closes = 0;
   int steps = 0;            // opens, taken packets and closes of the current call
   std::deque<uint8_t> incoming;
@@ -55,12 +70,14 @@ class FakePort final : public MqttPort {
     return true;
   }
   size_t stateJson(char* out, size_t cap) override {
+    if (!stateFits) return 0;
     MqttState st;
     st.alert = "clear";
     return mqttStateJson(st, out, cap);
   }
   size_t discoveryJson(size_t index, const char* base, const char* id, char* out,
                        size_t cap) override {
+    if (!configFits) return 0;
     const MqttDevice d{id, "usp-ultra-d85812", "esp8266", "0.6.1", "http://192.168.1.50/"};
     return mqttDiscoveryJson(index, d, base, out, cap);
   }
@@ -388,6 +405,111 @@ int testSettingsChange() {
   return failed;
 }
 
+// Counts the packets from number `from` on that are discovery messages.
+size_t configsSince(const FakePort& port, size_t from) {
+  size_t n = 0;
+  for (size_t i = from; i < port.sent.size(); ++i)
+    if (port.published(i, "/config")) ++n;
+  return n;
+}
+
+// Brings a session to the point where only "online" has been sent.
+void acceptOnly(MqttSession& s, FakePort& port) {
+  run(s, port, healthy(1000), 1000, 20);
+  port.say({0x20, 2, 0, 0});
+}
+
+int testShortMemory() {
+  int failed = 0;
+  {
+    MqttSession s;
+    FakePort port;
+    acceptOnly(s, port);
+    g_noMemory = true;
+    run(s, port, healthy(0), 1030, 3000);
+    failed += check("no memory for a moment: discovery waits, nothing skipped",
+                    port.up && port.sent.size() == 2 && s.sent() == 1);
+    g_noMemory = false;
+    run(s, port, healthy(0), 4040, 200);
+    failed += check("memory back: every discovery message, then the state",
+                    configsSince(port, 2) == kMqttSensorCount &&
+                    port.published(2, "/alert/config") && port.published(port.sent.size() - 1, "/state"));
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    acceptOnly(s, port);
+    g_noMemory = true;
+    run(s, port, healthy(0), 1030, 11000);
+    failed += check("no memory for 10 s: connection given up, reason shown",
+                    !port.up && s.problem() == MqttProblem::NoMemory && s.sent() == 1);
+    run(s, port, healthy(0), 12040, 300000);
+    failed += check("no memory for 5 minutes: at most one attempt a minute", port.opens <= 8);
+    g_noMemory = false;
+    const size_t before = port.sent.size();
+    port.pongs = true;
+    for (uint32_t t = 312050; t < 400000 && s.link() != MqttLink::Online; t += 1000) {
+      run(s, port, healthy(0), t, 20);
+      if (s.link() == MqttLink::Connecting) port.say({0x20, 2, 0, 0});
+    }
+    run(s, port, healthy(0), 400000, 300);
+    failed += check("after the reconnect all discovery messages go out again",
+                    configsSince(port, before) == kMqttSensorCount);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    acceptOnly(s, port);
+    MqttInputs in = healthy(0);
+    in.heap = 10000;   // above the reserve, too little for a discovery message
+    run(s, port, in, 1030, 3000);
+    failed += check("little free memory: discovery waits", port.up && port.sent.size() == 2);
+    run(s, port, in, 4040, 8000);
+    failed += check("little free memory for 10 s: given up, not silent forever",
+                    !port.up && s.problem() == MqttProblem::NoMemory);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    bringOnline(s, port);
+    const uint32_t sentBefore = s.sent();
+    g_noMemory = true;
+    run(s, port, healthy(0), 1300, 62000);
+    g_noMemory = false;
+    failed += check("no memory for the state: not counted as sent", s.sent() == sentBefore);
+    failed += check("no memory for the state: its age keeps growing", s.lastSentAgeSec(63300) >= 60);
+  }
+  return failed;
+}
+
+int testMessageDoesNotFit() {
+  int failed = 0;
+  {
+    MqttSession s;
+    FakePort port;
+    port.configFits = false;
+    acceptOnly(s, port);
+    run(s, port, healthy(0), 1030, 200);
+    failed += check("discovery does not fit: no later message sent in its place",
+                    port.sent.size() == 2 && s.sent() == 1);
+    failed += check("discovery does not fit: given up at once, reason shown",
+                    !port.up && s.problem() == MqttProblem::SendFailed);
+    run(s, port, healthy(0), 1240, 300000);
+    failed += check("discovery does not fit: retries stay rare", port.opens <= 8);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    port.stateFits = false;
+    acceptOnly(s, port);
+    run(s, port, healthy(0), 1030, 200);
+    failed += check("state does not fit: not counted, connection given up",
+                    s.sent() == 1 + kMqttSensorCount && !port.up &&
+                    s.problem() == MqttProblem::SendFailed);
+  }
+  return failed;
+}
+
 int testClockWrap() {
   int failed = 0;
   MqttSession s;
@@ -410,7 +532,8 @@ int testClockWrap() {
 
 int main() {
   int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
-               testPanelState() + testSettingsChange() + testClockWrap();
+               testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
+               testClockWrap();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }
