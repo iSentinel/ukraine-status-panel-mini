@@ -108,10 +108,13 @@ def without_unflags(found, unflags):
 
 
 def effective_defines(ini, variant):
-    """The macros the compiler gets for a variant: its build_flags minus
-    its build_unflags, both with "extends" and "${...}" filled in."""
+    """The macros the compiler gets for the panel sources of a variant: its
+    build_flags minus its build_unflags, then its build_src_flags (which
+    WebPortal.cpp also gets), all with "extends" and "${...}" filled in."""
     unflags = section_value(ini, f"env:{variant}", "build_unflags")
-    return without_unflags(defines(build_flags(ini, variant)), defines(unflags))
+    src_flags = section_value(ini, f"env:{variant}", "build_src_flags")
+    found = without_unflags(defines(build_flags(ini, variant)), defines(unflags))
+    return found + defines(src_flags)
 
 
 def variants_off(ini=None):

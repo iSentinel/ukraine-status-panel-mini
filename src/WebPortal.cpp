@@ -582,6 +582,12 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniShelly\":"), kShellyViews[unsigned(c.shellyView()) & 3]);
   member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count ? shelly.volts[S->clock.miniShellyType == 0 ? S->clock.miniShellyPhase % 3 : 0] : 0.0f);
   member(out, PSTR(",\"miniShellyError\":"), c.shellyError());
+#if USP_MINI_HOME_DIAG
+  // Diagnostics: seconds since the last good reading (only after one) and
+  // the failed readings in a row.
+  if (shelly.count) member(out, PSTR(",\"miniShellyAgeSec\":"), uint32_t(millis() - shelly.goodAt) / 1000);
+  member(out, PSTR(",\"miniShellyFails\":"), unsigned(c.shellyFails()));
+#endif
 #endif
 #if USP_MINI_POWER
   // SvitloBot reports: what the panel believes about the mains, the last
@@ -593,6 +599,17 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(c.svitlobotLast()));
   member(out, PSTR(",\"miniSvitlobotHttp\":"), c.svitlobotStatus());
   member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
+#if USP_MINI_HOME_DIAG
+  // Diagnostics, each age only when known: seconds since the last check of
+  // the mains source (Shelly or ping), seconds since the service last took
+  // a report, and the reports in a row it did not take.
+  const uint32_t now = millis();
+  const auto& watch = c.mainsWatch();
+  if (watch.checked()) member(out, PSTR(",\"miniMainsCheckAgeSec\":"), uint32_t(now - watch.checkAt()) / 1000);
+  const auto& sender = c.svitlobotSender();
+  if (sender.accepted()) member(out, PSTR(",\"miniSvitlobotAcceptedAgeSec\":"), uint32_t(now - sender.acceptedAt()) / 1000);
+  member(out, PSTR(",\"miniSvitlobotFails\":"), unsigned(sender.fails()));
+#endif  // USP_MINI_HOME_DIAG
 #endif  // USP_MINI_POWER
 }
 
