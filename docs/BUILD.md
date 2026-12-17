@@ -61,7 +61,12 @@ settings. A fork that collects its own prices file names its address with
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. Panels without it keep its bit
+there, and the web page hides the screen. The full builds of SDC2, C2 and
+NM-TV-154 (`usp_mini_sdc2`, `usp_mini_c2`, `usp_mini_nmtv`) use it: their
+flash slot has no room for it (about 6-7 KB). Their `_noshelly` and
+`_nopower` builds keep the screen; their shared flags are in the sections
+`[usp_mini_sdc2_flags]`, `[usp_mini_c2_flags]` and `[usp_mini_nmtv_flags]`
+of platformio.ini. Panels without it keep its bit
 in the saved order, so the order stays the same after moving between
 builds.
 

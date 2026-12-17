@@ -29,7 +29,9 @@
   shown as current; a value that is not known is shown as a dash, never as
   0. A request with any mistake is refused as a whole, with the reason.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
-  kept, and the new screen goes to the end.
+  kept, and the new screen goes to the end. Not in the full builds of
+  SDC2, C2 and NM-TV-154 (no room in their flash slot); their builds
+  without Shelly have it.
 - **World clock screen.** A new screen, off by default, shows the time of
   up to four cities as tiles, for example Warsaw, London, New York and
   Tokyo. Pick each city under Screens -> World clock: from the zone list
