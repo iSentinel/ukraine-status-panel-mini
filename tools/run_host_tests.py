@@ -48,13 +48,14 @@ def image_files(folder):
 
 
 # Tests that write /api/status parts (StatusJson.h), that build
-# SunTimes.cpp or read text kept in flash (DigestAuth.h) need the
-# stand-ins for the Arduino headers in tests/host_include.
+# SunTimes.cpp or read text kept in flash (DigestAuth.h, the power totals
+# labels) need the stand-ins for the Arduino headers in tests/host_include.
 HOST_INCLUDE_TESTS = (
     "test_status_lows",
     "test_alert_success",
     "test_place_sun",
     "test_brightness",
+    "test_power_day_stats",
     "test_digest_auth",
     "test_fuel_status",
 )

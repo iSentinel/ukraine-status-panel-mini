@@ -73,6 +73,14 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+Today's power totals on the "Plan vs actual" Power screen
+(`src/MiniPowerDayStats.h`) can be left out of any build with the flag
+`-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
+reading now, the panel does not send `miniPowerTotals` in `/api/status`,
+and the web page hides the hint about the totals. The NM-TV-154, C2 and SDC2
+builds use it, because their program slot has no room for it
+(`tests/test_power_totals_flag.py` checks this).
+
 The small weather picture and the temperature in the date line of the
 clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
 build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then

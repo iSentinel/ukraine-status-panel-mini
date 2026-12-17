@@ -44,6 +44,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
+| `USP_MINI_POWER_TOTALS` | Hint about today's power totals under the Power screen layout (Power tab) and the line of code that shows it |
 
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
@@ -56,6 +57,7 @@ generator cost calculator):
 | `USP_MINI_SHELLY` | 549 B |
 | `USP_MINI_FUEL` | 2 369 B |
 | `USP_MINI_WORLD_CLOCK` | 459 B |
+| `USP_MINI_POWER_TOTALS` | 199 B (measured later, with that hint) |
 | `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
 | all three | 3 415 B |
 
