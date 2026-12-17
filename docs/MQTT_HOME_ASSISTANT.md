@@ -121,6 +121,10 @@ schedule in the build, MQTT (about 10 KB) does not leave the 8 KB reserve
 there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
 MQTT tab.
 
+A build without MQTT keeps the MQTT settings and the broker password in
+its settings file untouched, and never sends them to the page. After an
+update to a build with MQTT the report works again as it was set up.
+
 ## Build without MQTT
 
 `-D USP_MINI_MQTT=0` leaves the MQTT code out: no "mqtt" settings, no
