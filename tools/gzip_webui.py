@@ -186,16 +186,20 @@ def flags_off(defines, flags) -> set:
     `defines` is the build's list of macros as SCons keeps them
     (CPPDEFINES): "NAME", ("NAME", value) or ["NAME", value]. A flag is
     off only when the build sets it to 0 itself; a flag the build does
-    not set keeps its part, as the full page does. When a flag is set
-    twice, the last value counts, as in the compiler.
+    not set keeps its part, as the full page does. A flag of `flags` set
+    twice with different values raises ValueError: which one the
+    compiler keeps is not something to rely on.
     """
     values = {}
     for item in defines:
         if isinstance(item, (tuple, list)):
-            values[str(item[0])] = str(item[1]) if len(item) > 1 else "1"
+            name, value = str(item[0]), str(item[1]) if len(item) > 1 else "1"
         else:
             name, _, value = str(item).partition("=")
-            values[name] = value or "1"
+            value = value or "1"
+        if name in flags and values.get(name, value) != value:
+            raise ValueError(f"{name} is set twice, to {values[name]} and to {value}")
+        values[name] = value
     return {name for name in flags if values.get(name) == "0"}
 
 

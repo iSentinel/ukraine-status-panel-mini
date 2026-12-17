@@ -10,6 +10,7 @@
 #include "MiniPowerUiClock.h"
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerLayout.h"
+#include "MiniPowerDayStats.h"
 #include "MiniSmoothText.h"
 #include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
@@ -561,7 +562,7 @@ void clockWeatherIcon(int x,int y,uspmini::Condition icon) {
   if(icon==Condition::Unknown)return;
   const uint16_t color=gfxTint(icon==Condition::Clear?0xFE25:0xBDDF);
   for(int row=0;row<kClockIconSize;++row) {
-    const uint16_t bits=pgm_read_word(&kClockIcons[int(icon)][row]);
+    const uint16_t bits=clockIconRow(icon,row);   // a safe read from flash memory
     for(int col=0;col<kClockIconSize;++col)
       if(bits&(0x8000u>>col))gfxDev()->drawPixel(x+col,y+row,color);
   }
@@ -1440,6 +1441,27 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   }
 }
 
+#if USP_MINI_POWER_TOTALS
+// Bottom line, second half of every 16 seconds: today's estimated totals in
+// two small lines, for example "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00" and
+// "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%" (MiniPowerDayStats.h). `host`: the
+// "Plan and IP estimate" layout, where "off" is only an estimate.
+void compareToday(Language lang,const uspmini::PowerDay* plan,uint32_t date,int minute,
+                  uint16_t bg,bool host){
+  using namespace uspmini;
+  const int y=kPowerBottomLineY;
+  gfxDev()->fillRect(7,y,226,16,bg);
+  const auto stats=powerDayStats(miniClient.meterHistory(),date,minute,plan);
+  char line[64];
+  formatDayTotals(line,sizeof(line),stats,lang);
+  powerText(line,7,y,226,1,ink(),bg);
+  formatDayPlan(line,sizeof(line),stats,lang,host);
+  powerText(line,7,y+8,226,1,stats.offPlan?powerGold():muted(),bg);
+}
+#endif  // USP_MINI_POWER_TOTALS
+
+// Bottom line, first half of every 16 seconds: the reading now and whether
+// it agrees with the plan.
 void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
                 const ClockSettings& settings,uint16_t bg){
   using namespace uspmini;
@@ -2976,7 +2998,12 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   if(layout==uspmini::PowerLayout::Compare||host){
     const bool changed=host?miniClient.statusRevision()!=lastStatusRevision_:
         v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_;
-    if(!update.timeline&&!update.minute&&!changed&&v.dots==lastDots_)return;
+    // The bottom line takes turns: 8 seconds now, 8 seconds today's totals.
+    // Builds without the totals (USP_MINI_POWER_TOTALS=0) always show "now".
+    const int8_t phase=!USP_MINI_POWER_TOTALS||v.second<0?0:int8_t((v.second/8)&1);
+    if(!update.timeline&&!update.minute&&!changed&&v.dots==lastDots_&&
+       phase==lastComparePhase_)return;
+    lastComparePhase_=phase;
     const uint16_t chart=powerChartBg(v.bg);
     const int now=uspmini::kyivPowerMinute(v.powerEpoch);
     const auto date=now>=0?uspmini::dateId(uspmini::kyivDay(v.powerEpoch)):0;
@@ -2985,6 +3012,10 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
       if(update.minute||update.timeline||now/kPowerHalfDay==half)
         compareBand(v.lang,plan,date,now,half,chart,host);
     }
+#if USP_MINI_POWER_TOTALS
+    if(phase&&date)compareToday(v.lang,plan,date,now,chart,host);
+    else
+#endif
     compareNow(v.lang,plan,now,*v.clock,chart);
     return;
   }
