@@ -157,6 +157,25 @@ void roundTrip() {
   expect("it differs from a new panel", file != text(fresh(), true));
 }
 
+// The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
+// every build, also by one without the row (tests/test_settings_average_off.cpp
+// builds this same file with USP_MINI_FUEL_AVERAGE=0): a backup moves
+// between builds and nothing is lost.
+void fuelAverageChoice() {
+  Settings a = fresh();
+  expect("the average with a chain is taken", apply(a, R"({"clock":{"miniFuel":65}})") &&
+                                                  a.clock.miniFuelList == 65);
+  const std::string file = text(a, true);
+  Settings b;
+  expect("the average is kept after a restart",
+         boot(b, file.c_str()) && b.clock.miniFuelList == 65);
+  expect("the page gets the average back", has(text(b, false), "\"miniFuel\":65"));
+  expect("only the average is a valid choice",
+         apply(b, R"({"clock":{"miniFuel":64}})") && b.clock.miniFuelList == 64);
+  expect("five rows are still too many",
+         apply(b, R"({"clock":{"miniFuel":79}})") && b.clock.miniFuelList == 64);
+}
+
 // Passwords and keys are in the file text and not in the page text.
 void secrets() {
   Settings s = fresh();
@@ -576,6 +595,7 @@ void firstInstall() {
 int main() {
   defaults();
   roundTrip();
+  fuelAverageChoice();
   secrets();
   oldFirmwareFile();
   ownFile();
