@@ -37,8 +37,8 @@ def read_envs():
     flags = {}
 
     def resolve(section):
-        # "${env:other.build_flags}" and "${shared.build_flags}" are
-        # replaced by the flags of that section.
+        # "${other.build_flags}" is replaced by the flags of the section
+        # "other": a variant ("env:name") or a shared list of flags.
         if section not in flags:
             text = ini[section].get("build_flags", "")
             if not text and "extends" in ini[section]:

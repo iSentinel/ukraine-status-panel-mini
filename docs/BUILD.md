@@ -80,6 +80,13 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The small weather picture and the temperature in the date line of the
+clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
+build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
+shows only the week day and the date, as before 0.6.1. The full SDC2
+and C2 builds `usp_mini_sdc2` and `usp_mini_c2` use it: their program
+slots have no room left for this (their builds without Shelly keep it).
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.
