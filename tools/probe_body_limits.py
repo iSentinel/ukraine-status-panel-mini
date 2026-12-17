@@ -51,6 +51,9 @@ same wait (--settle seconds), so that a panel busy with its own fetches
 at the start does not make the two sets differ. The image (version,
 source commit and build of /api/status) is logged first; with
 --expect-build the run stops when the panel runs another commit.
+--repeat N sends the cases near the limits N times (for example while
+the panel fetches its data), and --track-alerts reads the alert delay of
+the panel after every case, so a request that held it up stands out.
 
 Examples:
     python3 tools/probe_body_limits.py --host 192.0.2.10
@@ -325,8 +328,21 @@ def odd_cases(panel):
     ]
 
 
-def run_checks(cases):
-    """Runs every case; returns the number of failed ones."""
+def alert_delay(panel):
+    """The largest alert delay the panel reports now (ms), None if unknown."""
+    try:
+        return read_status(panel, ("miniAlertLateMaxMs",))["miniAlertLateMaxMs"]
+    except (OSError, ValueError):
+        return None
+
+
+def run_checks(cases, panel=None):
+    """Runs every case; returns the number of failed ones.
+
+    Each line of the log has its time. With `panel`, the alert delay of the
+    panel is read after every case too, so a request that held the panel
+    up shows next to its own line.
+    """
     failed = 0
     for name, send, passed in cases:
         try:
@@ -337,7 +353,8 @@ def run_checks(cases):
         ok = passed(status, text, seconds)
         failed += 0 if ok else 1
         log = logger.info if ok else logger.error
-        log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s")
+        late = f", alert delay {alert_delay(panel)} ms" if panel else ""
+        log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s{late}")
         time.sleep(0.5)                # let the panel finish the request
     return failed
 
@@ -379,6 +396,11 @@ def parse_args():
                              "after the checks (default 2)")
     parser.add_argument("--expect-build",
                         help="start of the source commit the panel must run")
+    parser.add_argument("--repeat", type=int, default=1,
+                        help="how many times to send the cases near the limits "
+                             "(default 1)")
+    parser.add_argument("--track-alerts", action="store_true",
+                        help="read the alert delay of the panel after every case")
     return parser.parse_args()
 
 
@@ -403,11 +425,11 @@ def main():
     except (OSError, ValueError) as error:
         logger.error(f"cannot read the status of {args.host}: {error}")
         return 1
-    cases = edge_cases(panel, SCREEN_LIMIT, "/api/screen") + \
+    edges = edge_cases(panel, SCREEN_LIMIT, "/api/screen") + \
         edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
-        edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel) + \
-        valid_cases(panel)
-    failed = run_checks(cases)
+        edge_cases(panel, CONFIG_LIMIT, "/api/config")
+    cases = edges * max(1, args.repeat) + odd_cases(panel) + valid_cases(panel)
+    failed = run_checks(cases, panel if args.track_alerts else None)
     time.sleep(args.settle)
     try:
         after = summary(read_samples(panel))

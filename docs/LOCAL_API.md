@@ -134,7 +134,9 @@ python3 tools/probe_body_limits.py --host PANEL
 With a web password add `--user NAME`: the password is read from the
 variable `USP_PANEL_PASSWORD` or asked for. `--settle SECONDS` waits the
 same time before the memory readings before and after the checks, and
-`--expect-build COMMIT` stops when the panel runs another image
+`--expect-build COMMIT` stops when the panel runs another image,
+`--repeat N` sends the cases near the limits N times and
+`--track-alerts` reads the alert delay after every case
 (`python3 tools/probe_body_limits.py --help`).
 
 ## Try the web page without a panel

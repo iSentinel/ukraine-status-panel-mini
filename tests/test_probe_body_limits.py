@@ -146,6 +146,12 @@ class ProbeTest(unittest.TestCase):
         """Without --user a panel with a password stops the run (exit 1)."""
         self.assertEqual(self.run_probe(gate=True, login=LOGIN), 1)
 
+    def test_repeat_and_alert_tracking(self):
+        """--repeat and --track-alerts run against the stand-in panel."""
+        self.assertEqual(self.run_probe(gate=True, extra=("--repeat", "3",
+                                                          "--track-alerts")), 0)
+        self.assertEqual(self.run_probe(gate=False, extra=("--repeat", "2")), 2)
+
     def test_expected_build(self):
         """--expect-build passes the right commit and stops at another."""
         self.assertEqual(self.run_probe(gate=True, extra=("--expect-build", "be96")), 0)
