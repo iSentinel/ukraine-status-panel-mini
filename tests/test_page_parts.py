@@ -28,10 +28,13 @@ import page_builds  # noqa: E402
 
 # A made-up platformio.ini in the form the real one uses.
 INI = """
-[env:full]
+[board_flags]
 build_flags =
     ; a comment line
     -D USP_MINI_TARGETS=1
+[env:full]
+build_flags =
+    ${board_flags.build_flags}
 [env:noa]
 extends = env:full
 build_flags =
@@ -163,7 +166,7 @@ class Variants(unittest.TestCase):
     """Flags of each variant (tools/page_builds.py)."""
 
     def test_made_up_ini(self):
-        """extends, ${env:...}, -D NAME and -DNAME, comments."""
+        """extends, ${env:...}, ${section...}, -D NAME and -DNAME, comments."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "platformio.ini"
             path.write_text(INI, encoding="utf-8")

@@ -4,7 +4,7 @@
 A variant that sets a marked feature flag to 0 in platformio.ini gets a
 settings page without that feature's parts (docs/WEB_PAGE_PARTS.md). This
 script reads the flags of every variant from platformio.ini the way
-PlatformIO does ("extends" and "${env:NAME.build_flags}") and:
+PlatformIO does ("extends" and "${SECTION.build_flags}") and:
 
 - lists the feature flags each variant turns off (--list);
 - after a build, checks that the image holds the right page (--check):
@@ -39,8 +39,9 @@ import gzip_webui
 ROOT = Path(__file__).resolve().parent.parent
 INI = ROOT / "platformio.ini"
 PAGE = "webui.html"
-# "${env:NAME.build_flags}": the flags of another variant.
-OTHER_FLAGS = re.compile(r"\$\{env:([\w.-]+)\.build_flags\}")
+# "${SECTION.OPTION}": a value of another section, for example
+# "${env:usp_mini_nmtv.build_flags}" or "${usp_mini_nmtv_flags.build_flags}".
+OTHER_VALUE = re.compile(r"\$\{([\w:-]+)\.(\w+)\}")
 
 
 def read_ini(path=INI):
@@ -54,24 +55,32 @@ def read_ini(path=INI):
     return ini
 
 
-def build_flags(ini, variant, depth=0):
-    """The build_flags text of a variant, with every "${env:...}" filled in.
+def section_value(ini, section, option, depth=0):
+    """One value of platformio.ini with every "${SECTION.OPTION}" filled in.
 
-    A variant without its own build_flags takes those of the variant it
-    extends. Raises ValueError for a loop or another kind of "${...}".
+    A variant ("env:NAME") without the option takes it from the section
+    it extends, as PlatformIO does. Raises ValueError for a loop, a
+    missing section or another kind of "${...}".
     """
     if depth > 20:
-        raise ValueError(f"{variant}: 'extends' or build_flags go round in a loop")
-    section = ini[f"env:{variant}"]
-    if "build_flags" not in section:
-        parent = section.get("extends", "")
-        return build_flags(ini, parent[4:], depth + 1) if parent.startswith("env:") else ""
-    text = OTHER_FLAGS.sub(
-        lambda m: build_flags(ini, m.group(1), depth + 1), section["build_flags"]
+        raise ValueError(f"[{section}] {option}: values refer to each other in a loop")
+    if section not in ini:
+        raise ValueError(f"platformio.ini has no section [{section}]")
+    values = ini[section]
+    if option not in values:
+        parent = values.get("extends", "")
+        return section_value(ini, parent, option, depth + 1) if parent else ""
+    text = OTHER_VALUE.sub(
+        lambda m: section_value(ini, m.group(1), m.group(2), depth + 1), values[option]
     )
     if "${" in text:
-        raise ValueError(f"{variant}: build_flags has a '${{...}}' this script cannot read")
+        raise ValueError(f"[{section}] {option} has a '${{...}}' this script cannot read")
     return text
+
+
+def build_flags(ini, variant):
+    """The build_flags text of a variant, everything filled in."""
+    return section_value(ini, f"env:{variant}", "build_flags")
 
 
 def defines(flags_text):
