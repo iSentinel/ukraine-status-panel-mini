@@ -21,7 +21,7 @@ from verify_factory_layout import check_directory
 from image_target import check_target
 from verify_esp32_app import verify as verify_esp32
 from verify_usp_mini_image import verify as verify_8266
-from universal_inventory import matrix
+from universal_inventory import matrix, require_current_rc
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARDS = ("esp8266", "sdc2", "c2", "pro", "nmtv")
@@ -203,6 +203,7 @@ def add_checks(archive, rows, version):
 def review_catalog(images, target, version):
     """Write candidate metadata separately, never bless it for the OTA client.
     """
+    require_current_rc(version)
     with tempfile.TemporaryFile() as temp:
         with zipfile.ZipFile(temp, "w") as archive:
             sums = {}
@@ -234,6 +235,7 @@ def review_catalog(images, target, version):
 
 def package(images, target, version):
     """Publish a local archive only after every configuration passes."""
+    require_current_rc(version)
     sums = {}
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         output = Path(temp) / "candidate.zip"

@@ -38,3 +38,15 @@ reuse the SDK, preserve exact environment and source receipts. Distinguish
 offline verification from hardware qualification. Confirm recovery, TLS,
 heap/stack, alert behavior, LCD and button operation on each physical board.
 No release authorization is granted by this tool.
+
+## Older release candidates
+
+These tools (inventory, audit, catalog, asset plan, RC packaging, RC
+bundle audit and hardware receipts) know only the current set of 13
+builds. A release candidate made before 0.6.1 (0.6.0-rcN, with 15 builds
+including the SDC2 and C2 Shelly builds) is refused with an error instead
+of being checked against an incomplete set. Check the files of such a
+candidate with tools/check_app.py: its list tools/known_apps.json keeps
+their SHA-256 (see docs/HOST_VERIFICATION.md). The reference version of the
+catalog and the asset plan only sets the planned file names; the set of
+builds is always the current one.

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from check_release_dir import RETIRED_BUILDS
+from check_release_dir import RETIRED_BUILDS, RETIRED_FROM
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
 
@@ -21,6 +21,8 @@ BOARDS = {
     "pro": ("usp_mini_pro", 2228224),
 }
 MODES = (("noshelly", "_noshelly"), ("shelly", ""), ("nopower", "_nopower"))
+# A release candidate label, such as 0.6.1-rc1.
+RC_VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)-rc[1-9]\d*")
 
 
 def matrix():
@@ -45,6 +47,26 @@ def matrix():
                 "install_authorized": False,
             }
     return result
+
+
+def require_current_rc(version):
+    """Refuse a release candidate made before the retired builds.
+
+    The tools here know only the current set of builds (see matrix()).
+    The candidates before RETIRED_FROM (0.6.0-rcN) had 15 apps, with the
+    SDC2 and C2 Shelly builds; checking them against the current set
+    would mark an incomplete old set as complete. Their files are checked
+    with tools/check_app.py instead, whose list known_apps.json keeps
+    their SHA-256 (docs/HOST_VERIFICATION.md).
+    """
+    match = RC_VERSION.fullmatch(version)
+    if not match:
+        raise ValueError("expected an RC version such as 0.6.1-rc1")
+    if tuple(int(part) for part in match.groups()) < RETIRED_FROM:
+        raise ValueError(
+            f"{version} has the old set of 15 builds; check its files "
+            "with tools/check_app.py (docs/HOST_VERIFICATION.md)"
+        )
 
 
 def factory_count():

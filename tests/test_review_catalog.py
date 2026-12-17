@@ -20,26 +20,34 @@ class Review(unittest.TestCase):
     def test_new_file(self):
         with tempfile.TemporaryDirectory() as d, patch.object(rc, "add_target", synthetic):
             report = Path(d) / "review.json"
-            rc.review_catalog(Path(d), report, "0.6.0-rc3")
+            rc.review_catalog(Path(d), report, "0.6.1-rc1")
             raw = report.read_bytes()
             result = json.loads(raw)
             self.assertFalse(result["hardware_verified"])
             self.assertEqual(len(result["entries"]), 13)
             self.assertNotIn("sdc2", {v for _, v in result["entries"].values()})
             with self.assertRaises(FileExistsError):
-                rc.review_catalog(Path(d), report, "0.6.0-rc3")
+                rc.review_catalog(Path(d), report, "0.6.1-rc1")
             self.assertEqual(raw, report.read_bytes())
             with self.assertRaises(ValueError):
-                rc.review_catalog(Path(d), rc.CATALOG, "0.6.0-rc3")
+                rc.review_catalog(Path(d), rc.CATALOG, "0.6.1-rc1")
+
+    def test_historical_rc(self):
+        """A 0.6.0 candidate had 15 builds; this tool refuses it."""
+        with tempfile.TemporaryDirectory() as d, patch.object(rc, "add_target", synthetic):
+            report = Path(d) / "review.json"
+            with self.assertRaisesRegex(ValueError, "check_app.py"):
+                rc.review_catalog(Path(d), report, "0.6.0-rc3")
+            self.assertFalse(report.exists())
 
     def test_missing_or_duplicate(self):
         with tempfile.TemporaryDirectory() as d:
             report = Path(d) / "report.json"
             with self.assertRaises(FileNotFoundError):
-                rc.review_catalog(Path(d), report, "0.6.0-rc3")
+                rc.review_catalog(Path(d), report, "0.6.1-rc1")
             with patch.object(rc, "add_target", return_value={"variant": "pro", "sha256": "0"*64}):
                 with self.assertRaises(ValueError):
-                    rc.review_catalog(Path(d), report, "0.6.0-rc3")
+                    rc.review_catalog(Path(d), report, "0.6.1-rc1")
             self.assertFalse(report.exists())
 
 

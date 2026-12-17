@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 import tempfile
 from pathlib import Path
 
@@ -12,12 +11,13 @@ from audit_universal_matrix import audit
 from image_target import expected
 from package_universal_rc import review_catalog
 from universal_asset_plan import plan_assets, require
-from universal_inventory import factory_count, matrix
+from universal_inventory import factory_count, matrix, require_current_rc
 from verify_rc_loader import audit_loader
 
 
 def reconcile(report, review, version):
     """Require an exact bijection between both independent inventories."""
+    require_current_rc(version)
     rows = report["variants"]
     require(
         report["matrix_complete"] and len(rows) == len(matrix()),
@@ -50,7 +50,7 @@ def reconcile(report, review, version):
 def check_bundle(root, source, log, version):
     """Use archived binaries directly, avoiding a second source of build
     inputs."""
-    require(re.fullmatch(r"\d+\.\d+\.\d+-rc[1-9]\d*", version), "expected RC")
+    require_current_rc(version)
     loader = audit_loader(root / "loader", source, version)
     panels = "\n".join(
         line
