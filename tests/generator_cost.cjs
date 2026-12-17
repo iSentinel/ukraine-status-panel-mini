@@ -25,7 +25,10 @@ async function openPanel(browser,prices,lang='en') {
   const req=route.request(),path=new URL(req.url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   if(path==='/api/config'){
-   if(req.method()!=='GET')writes.push(req.postData());
+   if(req.method()!=='GET'){
+    writes.push(req.postData());
+    return route.fulfill({json:{ok:true,reboot:false}});
+   }
    return route.fulfill({json:{mode:'mini',chip:'esp8266',brightness:60,
     clock:{lang,miniScreens:1|512,miniFuel:5,miniRotateSec:5}}});
   }
@@ -156,6 +159,30 @@ async function fuelOff(browser) {
  await page.close();
 }
 
+// A build without the fuel screen (every NM-TV-154 build, docs/BUILD.md)
+// sends no fuel keys in its status. The fuel card, the calculator and the
+// screen in the order list are hidden, and saving the other settings keeps
+// the fuel choice of an older firmware as it was (chains 5, screen bit 512),
+// so it comes back on a board that has the screen.
+async function noFuelBuild(browser) {
+ const {page,errors,writes,panel,el}=await openPanel(browser,PRICES);
+ panel.status={fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1'};
+ await statusNow(page);
+ assert(!await el('miniFuelCard').isVisible());
+ assert(!await el('genCalc').isVisible());
+ assert.equal(await page.locator('#scrFuelBox').isVisible(),false);
+ await page.locator('nav button').first().click();
+ await el('saveSettings').click();
+ await page.waitForFunction(()=>!document.getElementById('saveSettings').disabled);
+ assert.equal(writes.length,1);
+ const clock=JSON.parse(writes[0]).clock;
+ assert.equal(clock.miniFuel,5);
+ assert.equal(clock.miniScreens&512,512);
+ assert.deepEqual(errors,[]);
+ console.log('PASS build without the fuel screen keeps the old fuel choice');
+ await page.close();
+}
+
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -170,5 +197,6 @@ async function fuelOff(browser) {
   await noPrices(browser);
   await panelLost(browser);
   await fuelOff(browser);
+  await noFuelBuild(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
