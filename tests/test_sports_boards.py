@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Check which builds have the Formula 1 screen (docs/SPORTS.md).
+
+The owner chose (17.12.2026) to leave the screen out of the full builds
+usp_mini_sdc2, usp_mini_c2 and usp_mini_nmtv only: their 1.5 MB slot kept
+less than 8 KB free with it. Their _noshelly and _nopower builds, the Pro
+and the ESP8266 builds keep it. This test reads platformio.ini (with the
+reader of tests/test_fuel_boards.py) and checks exactly that.
+
+Run: python3 tests/test_sports_boards.py (no device, no network).
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_fuel_boards import read_envs  # noqa: E402
+
+SPORTS_OFF = "-D USP_MINI_SPORTS=0"
+# The only builds without the screen.
+WITHOUT = {"usp_mini_sdc2", "usp_mini_c2", "usp_mini_nmtv"}
+
+
+def main():
+    """Return 0 when the flag is on exactly the builds of WITHOUT."""
+    envs = read_envs()
+    off = {name for name, flags in envs.items() if SPORTS_OFF in flags}
+    print("builds without the Formula 1 screen:", ", ".join(sorted(off)))
+    errors = [f"{name}: missing from platformio.ini" for name in WITHOUT - set(envs)]
+    errors += [f"{name}: should keep the screen" for name in off - WITHOUT]
+    errors += [f"{name}: should not have the screen" for name in WITHOUT - off]
+    for error in errors:
+        print("FAILED:", error)
+    print("all passed" if not errors else "FAILED")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
