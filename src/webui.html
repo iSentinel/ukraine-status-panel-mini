@@ -1803,6 +1803,8 @@ function statusUnavailable(){
  $('hi').textContent='Panel unavailable';
  $('clockNow').hidden=true;
  $('sunNow').hidden=true;
+ // Prices of an earlier answer may be old by now: no cost until it answers.
+ genPrices=false; generatorShow();
 }
 function loadStatus(){
  clearTimeout(statusTimer);statusTimer=0;
@@ -1966,19 +1968,25 @@ fuelInputs().forEach(function(el){el.addEventListener('change',function(){
 var GEN_CHAINS={wog:'WOG',okko:'OKKO',klo:'KLO',bvs:'BVS',marshal:'Marshal',autotrans:'Autotrans'};
 var GEN_FUEL_KEYS=['a95','dp','lpg'];   // the fuels of the panel's file
 var GEN_LIMITS={lph:[0.1,20],hours:[0.5,24]};
-var genPrices=null;   // the prices of the last status reply
+// The prices of the last status reply; null when it had none, false while
+// the panel does not answer.
+var genPrices=null;
+// A price the panel can send: whole kopecks, 5 to 200 UAH (MiniFuel.h).
+function genPriceOk(v){return Number.isInteger(v)&&v>=500&&v<=20000}
 // True when `v` is a number inside the limits [low, high].
 function genInside(v,limits){return isFinite(v)&&v>=limits[0]&&v<=limits[1]}
 // One row per chain that has a price of `fuel`: its name, the price of a
 // litre in kopecks, whether it is old and the cost in whole hryvnias.
-// Empty when the prices, the consumption or the hours are missing.
+// Empty when the prices, the consumption or the hours are missing; a price
+// that cannot be real (not whole kopecks, outside 5..200 UAH) is skipped.
 function generatorCosts(prices,fuel,lph,hours){
  if(!prices||!genInside(lph,GEN_LIMITS.lph)||!genInside(hours,GEN_LIMITS.hours))return [];
- return Object.keys(GEN_CHAINS).filter(function(k){return prices[k]&&prices[k][fuel]>0})
+ return Object.keys(GEN_CHAINS).filter(function(k){return prices[k]&&genPriceOk(prices[k][fuel])})
   .map(function(k){var p=prices[k];
    return {chain:GEN_CHAINS[k],price:p[fuel],old:p.old===true,cost:Math.round(p[fuel]*lph*hours/100)}})}
 // Why there is no cost yet, or '' when there is one.
 function generatorNote(prices,rows,lph,hours){
+ if(prices===false)return 'The panel does not answer: no cost until it does. / Панель не відповідає: вартості не буде, доки не відповість. / Панель не отвечает: стоимости не будет, пока не ответит.';
  if(!prices||!Object.keys(prices).length)return 'No fuel prices on the panel yet: turn on the fuel screen and save. / Цін на пальне на панелі ще немає: увімкніть екран пального й збережіть. / Цен на топливо на панели ещё нет: включите экран топлива и сохраните.';
  if(!genInside(lph,GEN_LIMITS.lph))return 'Enter the consumption: 0.1 to 20 L/h. / Вкажіть витрату: від 0.1 до 20 л/год. / Укажите расход: от 0.1 до 20 л/ч.';
  if(!genInside(hours,GEN_LIMITS.hours))return 'Enter the hours: 0.5 to 24. / Вкажіть години: від 0.5 до 24. / Укажите часы: от 0.5 до 24.';

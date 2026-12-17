@@ -11,20 +11,26 @@ const PRICES={wog:{old:false,a95:8190,dp:9490,lpg:5990},
  klo:{old:true,a95:7970,dp:9170}};
 
 // Opens the page against a mock panel whose status carries `prices`.
-// Returns the page, its errors and a short way to find an element.
+// Returns the page, its errors, the settings writes, a short way to find an
+// element and `panel`: set panel.down to make /api/status fail, or change
+// panel.status to answer something else.
 async function openPanel(browser,prices,lang='en') {
  const page=await browser.newPage({viewport:{width:390,height:880}});
- const errors=[];
+ const errors=[],writes=[];
  page.on('pageerror',e=>errors.push(e.message));
- const status={fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1',
-  miniFuelError:'',miniFuelTime:1797260000,miniFuelChains:2};
- if(prices)status.miniFuelPrices=prices;
+ const panel={down:false,status:{fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1',
+  miniFuelError:'',miniFuelTime:1797260000,miniFuelChains:2}};
+ if(prices)panel.status.miniFuelPrices=prices;
  await page.route('**/*',route=>{
-  const path=new URL(route.request().url()).pathname;
+  const req=route.request(),path=new URL(req.url()).pathname;
   if(path==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
-  if(path==='/api/config')return route.fulfill({json:{mode:'mini',chip:'esp8266',brightness:60,
-   clock:{lang,miniScreens:1|512,miniFuel:5,miniRotateSec:5}}});
-  if(path==='/api/status')return route.fulfill({json:status});
+  if(path==='/api/config'){
+   if(req.method()!=='GET')writes.push(req.postData());
+   return route.fulfill({json:{mode:'mini',chip:'esp8266',brightness:60,
+    clock:{lang,miniScreens:1|512,miniFuel:5,miniRotateSec:5}}});
+  }
+  if(path==='/api/status')
+   return panel.down?route.fulfill({status:500,body:'down'}):route.fulfill({json:panel.status});
   return route.abort();
  });
  page.setDefaultTimeout(4000);
@@ -32,7 +38,7 @@ async function openPanel(browser,prices,lang='en') {
  await page.goto('http://mock.test/');
  await page.waitForFunction(()=>window.configReady);
  await page.locator('#navRates').click();
- return {page,errors,el:id=>page.locator('#'+id)};
+ return {page,errors,writes,panel,el:id=>page.locator('#'+id)};
 }
 
 // The table as text rows: [chain, price, cost].
@@ -57,6 +63,10 @@ async function calculation(browser) {
  assert.deepEqual(costs[2],[],'no prices: no cost');
  assert.deepEqual(costs[3],[],'no consumption: no cost');
  assert.deepEqual(costs[4],[],'more than 24 hours: no cost');
+ // Prices that cannot come from the panel are skipped, never counted.
+ const bad=await page.evaluate(()=>['8190',81.9,99999,-1,null,Infinity].map(v=>
+  generatorCosts({wog:{old:false,a95:v}},'a95',1,1).length));
+ assert.deepEqual(bad,[0,0,0,0,0,0]);
  assert.deepEqual(errors,[]);
  console.log('PASS generator cost calculation');
  await page.close();
@@ -100,6 +110,52 @@ async function noPrices(browser) {
  await page.close();
 }
 
+// Reloads the status now, as the page does every few seconds.
+async function statusNow(page) {
+ await page.evaluate(()=>loadStatus());
+}
+
+// The panel stops answering: the costs of the last answer go away and the
+// note says why; they come back with the next good answer. Nothing is
+// written to the panel's settings on the way.
+async function panelLost(browser) {
+ const {page,errors,writes,panel,el}=await openPanel(browser,PRICES);
+ await el('genLph').fill('1');
+ assert.equal(await page.locator('#genCost tr').count(),3);
+ panel.down=true;
+ await statusNow(page);
+ assert.match(await el('genNote').innerText(),/The panel does not answer/);
+ assert.equal(await page.locator('#genCost tr').count(),0);
+ await el('genHours').fill('3');   // a new value counts nothing either
+ assert.equal(await page.locator('#genCost tr').count(),0);
+ panel.down=false;
+ await statusNow(page);
+ assert(!await el('genNote').isVisible());
+ assert.deepEqual(await tableRows(page),
+  [['WOG','81.90','≈ 246'],['KLO (old)','79.70','≈ 239']]);
+ // An answer that is not a panel status counts as no answer.
+ panel.status={nonsense:true};
+ await statusNow(page);
+ assert.equal(await page.locator('#genCost tr').count(),0);
+ assert.deepEqual(writes,[]);
+ assert.deepEqual(errors,[]);
+ console.log('PASS generator cost when the panel stops answering');
+ await page.close();
+}
+
+// The fuel screen is off: the panel says "disabled" and sends no prices.
+async function fuelOff(browser) {
+ const {page,errors,panel,el}=await openPanel(browser,PRICES);
+ await el('genLph').fill('1');
+ panel.status={fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1',miniFuelError:'disabled'};
+ await statusNow(page);
+ assert.match(await el('genNote').innerText(),/No fuel prices on the panel yet/);
+ assert.equal(await page.locator('#genCost tr').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('PASS generator cost with the fuel screen off');
+ await page.close();
+}
+
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -112,5 +168,7 @@ async function noPrices(browser) {
   await calculation(browser);
   await card(browser);
   await noPrices(browser);
+  await panelLost(browser);
+  await fuelOff(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
