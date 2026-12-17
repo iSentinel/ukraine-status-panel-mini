@@ -56,7 +56,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
-| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
@@ -128,7 +128,7 @@ Each model has three published builds. They differ only in the Shelly and power 
 | What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
 |---|:-:|:-:|:-:|
 | 🚨 Alerts, with the threat type and the nearest target in regions | ✅ | ✅ | ✅ |
-| 🌦️ Weather, 🕐 clock, 🌍 world clock, 💱 exchange rates, ⛽ fuel, 🪙 crypto | ✅ | ✅ | ✅ |
+| 🌦️ Weather, 🕐 clock, 🌍 world clock, 💱 exchange rates, 🪙 crypto | ✅ | ✅ | ✅ |
 | ⚡ Power outage schedule | ✅ | ✅ | — |
 | 💡 SvitloBot: report by the panel itself or by ping of a device | ✅ | ✅ | — |
 | 💡 SvitloBot: report by Shelly | — | ✅ | — |
@@ -141,6 +141,7 @@ What depends on the model:
 | | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
+| ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -148,7 +149,9 @@ What depends on the model:
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 
-³ The board has a touch button, but the published builds do not use it. There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule, fuel prices and world clock screens.
+³ The board has a touch button, but the published builds do not use it. There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch builds are not published; the NM-TV-154 one is made without the outage schedule and world clock screens.
+
+⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

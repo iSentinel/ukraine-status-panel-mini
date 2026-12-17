@@ -29,6 +29,7 @@
 #include "StatusJson.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
+#include "MiniFuelStatus.h"   // fuel prices in the status reply
 #include "MiniCurrentStack.h"
 #include "MiniCities.h"
 #include "MiniPowerLayout.h"
@@ -610,12 +611,15 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
-  // a good answer; the time the file was made and how many chains it has.
+  // a good answer; the time the file was made, how many chains it has and
+  // their prices (MiniFuelStatus.h).
   member(out, PSTR(",\"miniFuelError\":"), c.fuelError());
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
     member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
+    // The prices themselves, for the generator cost on the settings page.
+    uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
   }
 #endif
 }
