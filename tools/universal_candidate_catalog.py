@@ -22,7 +22,8 @@ def build_catalog(report, version):
     """Describe real audited bytes, with explicit non-release semantics."""
     require(VERSION.fullmatch(version), "invalid reference version")
     require(
-        report["matrix_complete"] and report["completed_count"] == 15,
+        report["matrix_complete"]
+        and report["completed_count"] == len(matrix()),
         "complete standard matrix required",
     )
     require(

@@ -5,7 +5,9 @@ Each tests/test_*.cpp is built with g++ and run; tests/test_*.py are run
 with Python. A test that fails to build or run fails the whole run, and so
 does an empty run. test_image_check.cpp is given the ESP8266 images and
 the loader of the release folder (--images). test_update_check.cpp needs
-the one-file ArduinoJson.h 7.4.3 (--arduinojson, the folder holding it).
+the one-file ArduinoJson.h 7.4.3 (--arduinojson, the folder holding it);
+the Python tests get that folder in the ARDUINOJSON environment variable
+(test_screens.py builds the screen code, which needs it).
 
 The release job (.github/workflows/release.yml) runs this before it
 publishes anything.
@@ -110,12 +112,16 @@ def run_cpp(source, out_dir, arduinojson, images):
 def run_python(script, arduinojson):
     """Run one Python test; True when it passed.
 
-    A test that builds C++ itself finds ArduinoJson.h in the folder named
-    by the USP_ARDUINOJSON environment variable.
+    The test gets the folder with ArduinoJson.h in the ARDUINOJSON
+    environment variable, as a full path: it runs in the project folder.
     """
-    env = {**os.environ, "USP_ARDUINOJSON": str(arduinojson)}
+    env = dict(os.environ, ARDUINOJSON=str(Path(arduinojson).resolve()))
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True, env=env
+        [sys.executable, str(script)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env=env,
     )
     if result.returncode:
         logger.error(

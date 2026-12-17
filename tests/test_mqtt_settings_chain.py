@@ -16,7 +16,7 @@ the two programs:
 4. it is not longer than the limit of the build without MQTT;
 5. the build with MQTT loads the file and finds every value unchanged.
 
-Run: USP_ARDUINOJSON=<folder with ArduinoJson.h> python3 tests/test_mqtt_settings_chain.py
+Run: ARDUINOJSON=<folder with ArduinoJson.h> python3 tests/test_mqtt_settings_chain.py
 (tools/run_host_tests.py sets the variable itself.)
 """
 import json
@@ -37,7 +37,7 @@ def build(folder, mqtt):
     binary = Path(folder) / f"chain_mqtt{mqtt}"
     command = ["g++", "-std=c++17", f"-DUSP_MINI_MQTT={mqtt}",
                "-I", str(ROOT / "tests" / "host_settings"), "-I", str(ROOT / "src"),
-               "-I", os.environ.get("USP_ARDUINOJSON", "."), str(SOURCE), "-o", str(binary)]
+               "-I", os.environ.get("ARDUINOJSON", "."), str(SOURCE), "-o", str(binary)]
     built = subprocess.run(command, capture_output=True, text=True)
     if built.returncode:
         sys.exit(f"mqtt_settings_chain.cpp does not build:\n{built.stderr[-2000:]}")

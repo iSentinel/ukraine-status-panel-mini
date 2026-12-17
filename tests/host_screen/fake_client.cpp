@@ -1,0 +1,175 @@
+// Stand-in for src/MiniClient.cpp in the screen picture test
+// (tests/test_screens.py). The real one downloads alerts, weather, rates
+// and plans. This one takes them from `world` (fake_world.h) each time the
+// screen code passes the settings to it (the set...() calls at the start of
+// MiniMode::service()). The screens then read them through the real
+// MiniClient.h. Never part of the firmware.
+#include <Arduino.h>
+
+#include <cstring>
+
+#include "Clock.h"
+#include "Net.h"
+#include "fake_world.h"
+
+namespace uspmini {
+
+MiniClient miniClient;
+
+// ---- alerts -------------------------------------------------------------
+void MiniClient::setAlertsEnabled(bool enabled) { alertsEnabled_ = enabled; }
+void MiniClient::setAlertRegion(uint16_t region) { regional_.select(region); }
+
+void MiniClient::setAlertDistrict(const char* key, const char* name) {
+  strlcpy(alertDistrict_, key ? key : "", sizeof(alertDistrict_));
+  strlcpy(alertDistrictName_, name ? name : "", sizeof(alertDistrictName_));
+}
+
+RegionalDisplay MiniClient::regionalDisplay() const { return world.regional; }
+
+// As in src/MiniClient.cpp: nothing while alerts are off; a region's state
+// comes from its NEPTUN report, Kyiv's from Kyiv Digital.
+Alert MiniClient::alert() const {
+  if (!alertsEnabled_) return Alert::Clear;
+  if (!regionalMode()) return world.alert;
+  switch (world.regional) {
+    case RegionalDisplay::Clear: return Alert::Clear;
+    case RegionalDisplay::ReportedWarning:
+    case RegionalDisplay::ReportedActive: return Alert::Active;
+    case RegionalDisplay::StaleWarning:
+    case RegionalDisplay::StaleActive: return Alert::StaleActive;
+    default: return Alert::Unknown;
+  }
+}
+
+// The kinds of targets: Kyiv names them in its alert, a region only while
+// its red-level report is fresh (as in src/MiniClient.cpp).
+uint8_t MiniClient::threats() const {
+  if (!alertsEnabled_) return 0;
+  if (!regionalMode()) return world.threats;
+  return world.regional == RegionalDisplay::ReportedActive ? world.threats : 0;
+}
+uint8_t MiniClient::colourTargets() const { return world.threats; }
+uint8_t MiniClient::unplacedThreats() const { return 0; }
+const NearestTarget* MiniClient::nearestTarget() const {
+  return world.nearest.kind ? &world.nearest : nullptr;
+}
+
+// ---- weather and air ----------------------------------------------------
+void MiniClient::setWeatherLocation(float, float, uint32_t, uint8_t days) {
+  forecastDays_ = days;
+  weather_ = world.weather;
+  weather_.forecastDays = days;   // the service sends the days asked for
+  weatherSeen_ = world.weatherSeen;
+  revision_ = world.revision;
+}
+bool MiniClient::weatherFresh() const { return weatherSeen_ && world.weatherFresh; }
+
+void MiniClient::setWeather2(bool enabled, float lat, float lon, uint32_t id) {
+  if (!enabled) {
+    weather2_.reset();
+    return;
+  }
+  if (!weather2_) weather2_.reset(new SecondWeather);
+  weather2_->lat = lat;
+  weather2_->lon = lon;
+  weather2_->id = id;
+  weather2_->data = world.weather2;
+  weather2_->data.forecastDays = forecastDays_;
+  weather2_->seen = true;   // the second place had a forecast before
+}
+bool MiniClient::weather2Fresh() const {
+  return weather2_ && weather2_->seen && world.weather2Fresh;
+}
+
+void MiniClient::setAir(bool enabled) {
+  airKnown_ = enabled && world.airKnown;
+  air_ = world.air;
+}
+
+// ---- rates and fuel -----------------------------------------------------
+void MiniClient::setCurrency(bool enabled, uint8_t source) {
+  currencySource_ = CurrencySource(source);
+  ratesKnown_ = enabled && world.ratesKnown;
+  rates_ = world.rates;
+  ratesShownAge_ = world.ratesAge;
+  ratesAt_ = uint32_t(world.ratesAt);
+  currencyRevision_ = world.revision;
+}
+
+// The prices are of the coins asked for (`mask`).
+void MiniClient::setCrypto(bool enabled, uint32_t mask) {
+  crypto_ = world.crypto;
+  crypto_.mask = mask;
+  cryptoAge_ = enabled ? world.cryptoAge : RatesAge::Expired;
+  cryptoGoodAt_ = uint32_t(world.cryptoAt);
+  cryptoRevision_ = world.revision;
+}
+
+void MiniClient::setFuel(bool enabled) {
+  fuelKnown_ = enabled && world.fuelKnown;
+  fuel_ = world.fuel;
+  fuelRevision_ = world.revision;
+}
+
+// ---- power: plan, Shelly and SvitloBot ----------------------------------
+void MiniClient::setPower(bool enabled, const char*, const char*) {
+  powerEnabled_ = enabled;
+  powerRevision_ = world.revision;
+}
+const PowerSnapshot* MiniClient::power() const { return powerEnabled_ ? &world.power : nullptr; }
+
+// As in src/MiniClient.cpp: the real check of the plan's age and dates.
+PowerViewState MiniClient::powerState() const {
+  if (!powerEnabled_ || !clockTrusted()) return PowerViewState::Unknown;
+  return powerView(world.power, int64_t(world.now), netConnected());
+}
+
+// A reading comes every 15 seconds: the last one is 12 seconds old.
+void MiniClient::setShelly(bool enabled, const char* host, uint8_t type, uint8_t phase) {
+  strlcpy(shellyHost_, enabled && host ? host : "", sizeof(shellyHost_));
+  shellyType_ = ShellyType(type);
+  shellyPhase_ = phase;
+  shelly_ = world.shelly;
+  shelly_.goodAt = uint32_t(millis() - 12000);
+  shellyFails_ = world.shellyFails;
+  shellyError_ = world.shellyFails ? "no answer" : "";
+  shellyRevision_ = world.revision;
+}
+
+// Off without an address; waiting before the first reading; else fresh
+// while Wi-Fi works and the readings come.
+ShellyView MiniClient::shellyView() const {
+  if (!shellyHost_[0]) return ShellyView::Off;
+  if (!shelly_.count) return ShellyView::Unknown;
+  return world.wifi && !world.shellyFails ? ShellyView::Reported : ShellyView::Stale;
+}
+
+// The mains state is known since the start (so its length is "over ..."),
+// and the last report went out at world.svitlobotSentAt.
+void MiniClient::setSvitlobot(uint8_t mode, const char* key, uint16_t offSec, const char*) {
+  svitloMode_ = validSvitlobotKey(key) ? SvitlobotMode(mode) : SvitlobotMode::Off;
+  svitloOffMs_ = uint32_t(offSec) * 1000;
+  mainsSince_ = MainsSince{};
+  const uint32_t now = uint32_t(millis());
+  mainsSince_.update(svitlobotMains(), now - world.mainsMinutes * 60000);
+  mainsSince_.update(svitlobotMains(), now);
+  svitlo_ = SvitlobotSender{};
+  svitlo_.sent(SvitlobotSend::Ping, world.svitlobotStatus == 200,
+               uint32_t(world.svitlobotSentAt), world.svitlobotStatus);
+  svitloStatus_ = world.svitlobotStatus;
+  statusRevision_ = world.revision;
+}
+Mains MiniClient::svitlobotMains() const {
+  return svitloMode_ == SvitlobotMode::Off ? Mains::Unknown : Mains::On;
+}
+
+// ---- the rest -----------------------------------------------------------
+// A newer firmware is "found" here: the fake has no update check.
+void MiniClient::setBetaUpdates(bool) {
+  strlcpy(updateVersion_, world.updateVersion.c_str(), sizeof(updateVersion_));
+  updateRevision_ = world.revision;
+}
+void MiniClient::service() {}   // nothing to download
+
+}  // namespace uspmini
