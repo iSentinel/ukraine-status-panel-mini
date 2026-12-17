@@ -103,6 +103,26 @@ void unusualDays() {
   check("and the new day starts from the night level", sunLevel(late, at(2, 56), slow) == 20);
 }
 
+// A day shorter than the sunrise fade (far north in winter): the screen
+// never reaches the day level, never jumps, and is dark again one sunset
+// fade after sunset.
+void shortDay() {
+  const SunTimes brief = {SUN_NORMAL, 11 * 60, 11 * 60 + 30};   // 11:00 to 11:30
+  int highest = 0, before = sunLevel(brief, at(10, 59, 59), kFade);
+  bool smooth = true;
+  for (int s = at(11, 0); s <= at(12, 30); ++s) {
+    const int now = sunLevel(brief, s, kFade);
+    smooth = smooth && now - before <= 2 && before - now <= 2;
+    if (now > highest) highest = now;
+    before = now;
+  }
+  check("a short day: the level changes without jumps", smooth);
+  check("a short day: brighter than the night, below the day level",
+        highest > 20 && highest < 200);
+  check("a short day: the night level one fade after sunset",
+        sunLevel(brief, at(12, 30), kFade) == 20);
+}
+
 // Sun schedule and night mode at the same time: the owner's choice decides.
 void nightAndSun() {
   check("night first: the night level wins", sunCombine(SUN_OVERLAP_NIGHT_FIRST, true, 10, 150) == 10);
@@ -151,6 +171,11 @@ void helpers() {
         summer.rise - first.rise > 50 && summer.rise - first.rise < 65);
   sunCacheGet(kept, 49.84f, 24.03f, 2027, 3, 28, 180);
   check("another place is worked out again", kept.computed == 3);
+  // Only the offset changes (the clock's zone was set to another one).
+  const SunTimes lviv = sunCacheGet(kept, 49.84f, 24.03f, 2027, 3, 28, 180);
+  const SunTimes moved = sunCacheGet(kept, 49.84f, 24.03f, 2027, 3, 28, 120);
+  check("the same day and place with another offset is worked out again", kept.computed == 4);
+  check("and the sunrise moves with the offset", lviv.rise - moved.rise == 60);
 }
 
 // How a level reaches the backlight pin, for both ways the pin is wired.
@@ -186,6 +211,7 @@ int main() {
   fadeShape();
   fadeLimits();
   unusualDays();
+  shortDay();
   nightAndSun();
   order();
   helpers();
