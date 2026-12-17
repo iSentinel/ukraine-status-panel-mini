@@ -226,7 +226,7 @@ class Variants(unittest.TestCase):
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG"})
+        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)

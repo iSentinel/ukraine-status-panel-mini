@@ -78,9 +78,8 @@ rest_command:
 ## Receive limits
 
 **Where they apply.** Only to plain request bodies (not multipart forms),
-and not in the full SDC2 and C2 builds, which have no room for them (their
-builds without Shelly have them). This is partial protection; the rest is
-tracked in issue #95.
+in every build. This is partial protection; the rest is tracked in issue
+#95.
 
 Every address takes a request body of at most a set size. A longer one is
 refused before the panel reads it, so that a large request cannot take
