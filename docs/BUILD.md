@@ -124,6 +124,22 @@ load).
 `miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
 SvitloBot reports. The channel key is never sent to the web page.
 
+Shelly and SvitloBot diagnostics (also on the voltage and SvitloBot
+screens): `miniShellyAgeSec` (seconds since the last good Shelly reading,
+only after one) and `miniShellyFails` (failed readings in a row);
+`miniMainsCheckAgeSec` (seconds since the Shelly or the ping device was
+last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
+(seconds since the service last took a report, only after one) and
+`miniSvitlobotFails` (reports in a row it did not take). What the panel
+sees (the check of the source) and what it delivered (the reports) are kept
+apart, so a lost report is never taken for a power outage. The ages are
+counted from the panel's own millisecond counter, so they are right only
+below about 49.7 days. NM-TV-154 builds and the full C2 and SDC2
+builds leave these diagnostics out (`USP_MINI_HOME_DIAG=0` in
+`platformio.ini`, no room in the flash slot; the C2 and SDC2 builds without
+Shelly keep them): their screens look as in 0.6.1 and the status has none
+of these fields. `tests/test_home_diag_boards.py` checks the list.
+
 ## Build and update
 
 Needs [PlatformIO](https://platformio.org/).
@@ -310,6 +326,16 @@ the file system is formatted only on a first install.
 A new setting gets its checks there: its default, a value that is taken,
 a wrong value that is refused, and a line in the full settings (`kFull`)
 so the round trip through the file covers it.
+
+### Tests of the answers of the services
+
+`tests/test_service_answers.cpp` (host) gives whole answers of the weather
+service (Open-Meteo) and of the Kyiv alert service to the code that reads
+them, then spoils one thing at a time and expects the answer to be refused
+and the screen data to stay as it was. The answers are files in
+`tests/samples`; its `README.md` says which are real answers and which are
+written by hand in the documented shape. The regional alert list (NEPTUN)
+has its own tests, `tests/test_regional_*.cpp`.
 
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)

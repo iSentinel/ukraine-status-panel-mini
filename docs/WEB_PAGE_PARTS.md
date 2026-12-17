@@ -34,6 +34,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 
 The rows of the screen order stay on every page: the page hides them when
