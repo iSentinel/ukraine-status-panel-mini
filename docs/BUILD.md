@@ -215,6 +215,27 @@ All of them at once (the release job does the same before it publishes):
 python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firmware/<version>
 ```
 
+### Browser tests of the settings page
+
+The `tests/*.cjs` files open the real settings page (`src/webui.html`) in a
+headless Chromium browser, without a panel and without internet: the
+answers of the panel and of Open-Meteo are made up. They need Node.js 20
+or newer (CI uses 22). The Playwright version is fixed in
+`package-lock.json`. Once, in the project folder:
+
+```
+npm ci
+npx playwright-core install --with-deps --only-shell chromium
+```
+
+Then all of them at once (CI runs the same in the "Web page tests" job):
+
+```
+python3 tools/run_web_tests.py
+```
+
+One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -470,6 +491,7 @@ they have no data lines on the USB socket.
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
+| `tools/weather2_rate_check.py` | Watches the request counter of the second weather place in the status and tells whether the log proves that requests were at least 60 seconds apart (PASS, FAIL or NOT PROVEN). Only reads the status. See `docs/SECOND_WEATHER_QUALIFICATION.md`, check 4b |
 | `tools/fuel_prices.py` | Collects the fuel prices of the chains into the file the Fuel screen reads (`docs/FUEL_PRICES.md`) |
 | `tools/publish_fuel_prices.py` | One round of the fuel prices: the old file, the collector, publication to the branch `fuel-data`; used by GitHub and by a timer at home |
 | `INSTALL_UA.md`, `INSTALL_RU.md`, `INSTALL_EN.md` | First install over the factory firmware |

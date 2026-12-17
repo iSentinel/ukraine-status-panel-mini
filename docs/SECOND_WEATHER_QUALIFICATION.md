@@ -72,7 +72,7 @@ All come from `http://PANEL/api/status`:
    ```
 
    At the end read `heap`, `maxblk`, `lowHeap`, `lowBlk` once more.
-3. On the Place tab choose a second place in another city than the main
+3. On the Weather tab, card "City 2", choose a second place in another city than the main
    one, switch on "Weather, second place" on the Screens tab, save, and
    restart the panel.
 4. Run step 2 again with `--output second.jsonl`.
@@ -215,43 +215,44 @@ the place is changed. The 60 seconds are only the shortest gap: an
 alert, a request with a higher priority or low memory can make the wait
 longer. The time of the last request is not kept across a restart.
 
-1. While `switch.sh` runs, write one line of the status every 2 seconds
-   in a second terminal:
+The panel reports a request counter, not the time of a request. So this
+check reads the counter once a second and gives each time between two
+requests as a range, "at least A, at most B seconds". It never rounds a
+doubt up to a pass.
+
+1. In a second terminal start the watcher, then run `switch.sh` of
+   check 4 in the first one. The watcher only reads the status:
 
    ```
-   while sleep 2; do
-     curl -sS --connect-timeout 5 --max-time 15 "http://$PANEL/api/status" |
-       python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({k:d.get(k) for k in ('uptime','miniWeather2Requests','miniWeather2Error','miniAlertGoodChecks','miniAlertGoodAgeSec','miniAlertLateMaxMs')}))"
-   done >> rate.jsonl
+   python3 tools/weather2_rate_check.py --host "$PANEL" --output rate-switch.jsonl --minutes 12
    ```
 
-2. Run the same again while changing the place instead of the screen:
-   save two different second places in turn, 10 times, 5 seconds apart
-   (card "Second weather place" on the Place tab, or `weather2Location`
-   in `/api/config`).
+2. Run the watcher again (a new `--output` name) while changing the
+   place instead of the screen: save two different second places in
+   turn, 10 times, 5 seconds apart (card "City 2" on the Weather tab, or
+   `weather2Location` in `/api/config`), then leave the panel alone
+   until the watcher ends.
 3. Run both once more with the forecast server blocked (the script of
    check 2), so that every request for the second place fails.
-4. Check every `rate.jsonl`:
+4. Each run ends with a report; `python3 tools/weather2_rate_check.py
+   --review rate-switch.jsonl` prints it again. Write down `verdict`,
+   `requests_seen`, `shortest_gap_s` (the range), `longest_read_span_s`
+   and the `alerts` part.
 
-   ```
-   python3 - rate.jsonl <<'PY'
-   """Print the shortest time between two requests for the second place."""
-   import json, sys
-   rows = [json.loads(line) for line in open(sys.argv[1])]
-   rows = [r for r in rows if r["miniWeather2Requests"] is not None]
-   # The status was read every 2 seconds, so a step is seen up to 2 s late.
-   steps = [b["uptime"] for a, b in zip(rows, rows[1:])
-            if b["miniWeather2Requests"] > a["miniWeather2Requests"]]
-   restart = any(b["uptime"] < a["uptime"] for a, b in zip(rows, rows[1:]))
-   gaps = [y - x for x, y in zip(steps, steps[1:])]
-   print("restart:", restart, "requests:", len(steps), "shortest gap, s:", min(gaps, default=None))
-   PY
-   ```
-
-Pass (rate): no restart; no counter step larger than 1; the shortest gap
-is 58 seconds or more (60 seconds less the 2 seconds between reads);
-`miniAlertGoodChecks` keeps growing and `miniAlertGoodAgeSec`, where
-present, stays below 60.
+Pass (rate): every run says `"verdict": "PASS"`. That needs, within one
+start of the panel: at least 3 requests seen; no two reads that cover
+more than 10 seconds from the start of the first to the end of the
+second (a slow read counts in full); a counter that only grows by 1;
+every gap proven to be 60 seconds or more; in every read the alert
+numbers, with `miniAlertGoodChecks` never going down and larger at the
+end, `miniAlertLateMaxMs` not above 22000 and `miniAlertGoodAgeSec`
+below 60. `NOT PROVEN` is not a pass: the report lists why, and the run
+is repeated. A read without `miniAlertGoodAgeSec` is "not known"
+(`reads_without_good_age`) and keeps the run from passing. A restart
+also gives `NOT PROVEN`; the reads before and after it are judged apart.
+So does a panel that did not answer for more than 10 seconds at the
+start or the end of the run (`unread_at_ends_s`), and a negative or
+broken number from the panel, which is treated as not sent.
 
 ## Check 5. A long run
 

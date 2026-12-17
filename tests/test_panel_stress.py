@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Checks of tools/panel_stress.py (no panel needed)."""
 import contextlib
+import gzip
 import io
 import json
 import re
@@ -198,14 +199,26 @@ class SlowServerTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def ask(self, path, timeout=(1, 2), total=1.0):
+    def ask(self, path, timeout=(1, 2), total=1.0, max_bytes=None):
         import requests
 
         with requests.Session() as client, \
                 patch.object(panel_stress, "TIMEOUT", timeout), \
                 patch.object(panel_stress, "REQUEST_SECONDS", total):
             return panel_stress.timed(lambda: panel_stress.fetch(
-                client, "GET", self.base + path))
+                client, "GET", self.base + path, max_bytes=max_bytes))
+
+    def test_large_packed_page_fits_its_own_budget(self):
+        # Issue 51: the page is sent packed, but unpacked it is larger
+        # than MAX_ANSWER; the page budget must still take it.
+        ok, _, size = self.ask("/big-page", total=5,
+                               max_bytes=panel_stress.MAX_PAGE)
+        self.assertTrue(ok)
+        self.assertEqual(size, BIG_PAGE_BYTES)
+
+    def test_large_page_fails_the_small_budget(self):
+        ok, _, why = self.ask("/big-page", total=5)
+        self.assertEqual((ok, why), (False, "reply exceeds size budget"))
 
     def test_late_headers_within_the_limit_are_slow_not_lost(self):
         ok, ms, size = self.ask("/late-headers")
@@ -229,8 +242,13 @@ class SlowServerTests(unittest.TestCase):
         self.assertEqual((ok, why), (False, "ReadTimeout"))
 
 
+# Unpacked size of the made-up page of /big-page: more than MAX_ANSWER.
+BIG_PAGE_BYTES = 200 * 1024
+
+
 class SlowHandler(BaseHTTPRequestHandler):
-    """Answers late (/late-headers) or in slow pieces (/trickle)."""
+    """Answers late (/late-headers), in slow pieces (/trickle) or as a
+    large packed page (/big-page), like the settings page of the panel."""
 
     def do_GET(self):
         try:
@@ -240,6 +258,9 @@ class SlowHandler(BaseHTTPRequestHandler):
 
     def answer(self):
         """Send the answer of self.path, late or in pieces."""
+        if self.path == "/big-page":
+            self.send_packed(b"x" * BIG_PAGE_BYTES)
+            return
         if self.path == "/late-headers":
             time.sleep(0.5)
         self.send_response(200)
@@ -252,6 +273,15 @@ class SlowHandler(BaseHTTPRequestHandler):
             self.wfile.flush()
             if pieces > 1:
                 time.sleep(0.2)
+
+    def send_packed(self, body):
+        """Send `body` packed with gzip, as the panel sends its page."""
+        packed = gzip.compress(body)
+        self.send_response(200)
+        self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(packed)))
+        self.end_headers()
+        self.wfile.write(packed)
 
     def log_message(self, *args):
         """Keep the test output clean."""

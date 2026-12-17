@@ -41,8 +41,7 @@
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-let chromium;
-try {({chromium} = require('playwright-core'));} catch (e) {({chromium} = require('playwright'));}
+const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
 // Milliseconds the made-up Open-Meteo waits before it answers an ID lookup
 // ("get"); the checks of a slow answer set it.

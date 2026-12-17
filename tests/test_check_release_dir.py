@@ -27,10 +27,12 @@ from check_release_dir import (  # noqa: E402
     board_builds,
     check_held_lists,
     check_lists,
+    held_lists,
     logger,
     release_files,
     release_lists,
     sha256_of,
+    version_tuple,
 )
 
 # A made-up release with the boards added in 0.6.0 (C2, NM-TV-154, Pro).
@@ -296,6 +298,26 @@ def link_instead(folder):
     image.symlink_to(keep)
 
 
+def test_version_cases():
+    """A test version ("0.6.1-dev1") compares by its release part (#54).
+
+    tools/build_release_set.py stopped with ValueError on such a version
+    after writing only part of the update lists.
+    """
+    checks = [
+        ("test version as numbers", version_tuple("0.6.1-dev1"), (0, 6, 1)),
+        ("plain version as numbers", version_tuple("0.6.0"), (0, 6, 0)),
+        ("test version holds the boards",
+         sorted(held_lists("0.6.1-dev2")) == sorted(held_lists("0.6.1")),
+         True),
+    ]
+    failed = 0
+    for name, got, want in checks:
+        failed += got != want
+        print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
+    return failed
+
+
 def main():
     """Run every case; exit with 1 when one gives the wrong answer."""
     failed = 0
@@ -315,6 +337,7 @@ def main():
         print(f"{name:40} {'PASS' if got == want else 'FAIL'}")
     failed += run_held_cases()
     failed += run_repository_cases()
+    failed += test_version_cases()
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         make_copy(work)
