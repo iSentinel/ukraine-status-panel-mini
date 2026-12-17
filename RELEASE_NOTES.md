@@ -7,7 +7,8 @@
   itself. Off by default; set it up on the new **MQTT** tab. The panel
   only sends: it takes no commands and shows no Home Assistant data yet.
   The connection is not encrypted, so use a broker in your home network.
-  Alert checks keep their priority. See
+  Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
+  the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **The network name shows the model.** The automatic name is now
   `usp-<model>-<last 6 characters of the Wi-Fi MAC>`, for example

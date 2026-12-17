@@ -108,6 +108,19 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   `mqttAgeSec`, `mqttOpenMaxMs` in `/api/status`
   ([LOCAL_API.md](LOCAL_API.md)).
 
+## Which builds have MQTT
+
+| Board | full | NoShelly | NoPower |
+|---|---|---|---|
+| SmallTV Ultra and other ESP8266 | yes | yes | yes |
+| Pro | yes | yes | yes |
+| NM-TV, C2, SDC2 | no | no | yes |
+
+The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot. With the outage
+schedule in the build, MQTT (about 10 KB) does not leave the 8 KB reserve
+there, so it is left out (`src/config.h`). A build without MQTT shows no
+MQTT tab.
+
 ## Build without MQTT
 
 `-D USP_MINI_MQTT=0` leaves the MQTT code out: no "mqtt" settings, no
