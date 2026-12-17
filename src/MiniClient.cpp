@@ -753,8 +753,8 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  * @param status    HTTP code, negative for a transport error.
  * @return true when the file came and is valid JSON.
  */
-bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,JsonDocument& doc,
-                   const char*& error,int& status) {
+__attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
+                                             JsonDocument& doc,const char*& error,int& status) {
   SessionCache session;
   FetchDiag diag;
   bool tooLarge=false;
