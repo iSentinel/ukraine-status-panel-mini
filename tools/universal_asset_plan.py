@@ -10,7 +10,7 @@ from loguru import logger
 from audit_universal_matrix import audit, sha_file
 from board_manifest_model import filename
 from universal_candidate_catalog import build_catalog, require
-from universal_inventory import matrix
+from universal_inventory import BOARDS, matrix
 
 
 def asset(root, variant, member, name, role, size, digest=None):
@@ -34,7 +34,10 @@ def asset(root, variant, member, name, role, size, digest=None):
 
 
 def plan_assets(root, report, version):
-    """Choose 15 apps and four Main factories; never include Touch or loaders.
+    """Choose every standard app and one factory image per ESP32 board.
+
+    The factory image is the "noshelly" (main) build of each ESP32 board.
+    Touch test builds and loaders are never included.
     """
     build_catalog(report, version)
     assets = []
@@ -77,8 +80,12 @@ def plan_assets(root, report, version):
                 factory["factory_bytes"],
             )
         )
+    # One asset per app plus one factory image per ESP32 board, all with
+    # different names.
+    expected = len(matrix()) + len(set(BOARDS) - {"esp8266"})
     require(
-        len(assets) == 19 and len({a["planned_name"] for a in assets}) == 19,
+        len(assets) == expected
+        and len({a["planned_name"] for a in assets}) == expected,
         "asset set mismatch",
     )
     return {

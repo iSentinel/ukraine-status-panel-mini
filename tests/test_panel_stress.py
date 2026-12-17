@@ -220,6 +220,13 @@ class SlowServerTests(unittest.TestCase):
         ok, _, why = self.ask("/big-page", total=5)
         self.assertEqual((ok, why), (False, "reply exceeds size budget"))
 
+    def test_packed_page_over_the_page_budget_fails(self):
+        # Issue 68: the packed answer is small, but unpacked it is one byte
+        # over MAX_PAGE; the page budget counts the unpacked bytes.
+        ok, _, why = self.ask("/huge-page", total=5,
+                              max_bytes=panel_stress.MAX_PAGE)
+        self.assertEqual((ok, why), (False, "reply exceeds size budget"))
+
     def test_late_headers_within_the_limit_are_slow_not_lost(self):
         ok, ms, size = self.ask("/late-headers")
         self.assertTrue(ok)
@@ -244,11 +251,16 @@ class SlowServerTests(unittest.TestCase):
 
 # Unpacked size of the made-up page of /big-page: more than MAX_ANSWER.
 BIG_PAGE_BYTES = 200 * 1024
+# Made-up pages of the local server, by path: unpacked size in bytes.
+# /huge-page is one byte over MAX_PAGE.
+PACKED_PAGES = {"/big-page": BIG_PAGE_BYTES,
+                "/huge-page": panel_stress.MAX_PAGE + 1}
 
 
 class SlowHandler(BaseHTTPRequestHandler):
     """Answers late (/late-headers), in slow pieces (/trickle) or as a
-    large packed page (/big-page), like the settings page of the panel."""
+    large packed page (/big-page, /huge-page), like the settings page of
+    the panel."""
 
     def do_GET(self):
         try:
@@ -258,8 +270,8 @@ class SlowHandler(BaseHTTPRequestHandler):
 
     def answer(self):
         """Send the answer of self.path, late or in pieces."""
-        if self.path == "/big-page":
-            self.send_packed(b"x" * BIG_PAGE_BYTES)
+        if self.path in PACKED_PAGES:
+            self.send_packed(b"x" * PACKED_PAGES[self.path])
             return
         if self.path == "/late-headers":
             time.sleep(0.5)

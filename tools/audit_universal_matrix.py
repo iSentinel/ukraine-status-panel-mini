@@ -150,7 +150,7 @@ def audit(root, source, log):
         row.update(extra)
         row["reserve_warning"] = row["free_bytes"] < 128 * 1024
     report["completed_count"] = len(done)
-    report["matrix_complete"] = len(done) == 15
+    report["matrix_complete"] = len(done) == len(matrix())
     return report
 
 
@@ -178,7 +178,9 @@ def main():
     ) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     logger.success(
-        "PASS: {}/15 completed receipts audited", report["completed_count"]
+        "PASS: {}/{} completed receipts audited",
+        report["completed_count"],
+        len(report["variants"]),
     )
 
 

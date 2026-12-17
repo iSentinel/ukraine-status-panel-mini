@@ -61,6 +61,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 from check_release_dir import (  # noqa: E402
+    BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
     RETIRED_BUILDS,
@@ -129,24 +130,66 @@ def parse_args():
     return parser.parse_args()
 
 
+# The value of a #define in src/config.h: one complete string literal and,
+# at most, a // comment after it. Anything else ("-dev2" "-x", a macro
+# name) cannot be read for sure, so the script stops (issue #68).
+DEFINE_VALUE = re.compile(r'[ \t]+"([^"\\]*)"[ \t]*(?://.*)?')
+
+
+def read_define(text, name):
+    """Return the string of `#define <name> "..."` in `text`, or None.
+
+    Block comments are left out first and a line starting with // is not
+    a #define, so a commented-out definition is ignored. The script stops
+    when the name is defined more than once or its value is not exactly
+    one string literal: the version must never be guessed.
+
+    Args:
+        text: the text of src/config.h.
+        name: the name of the definition, for example "FW_VERSION".
+    """
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    found = re.findall(
+        rf"^[ \t]*#[ \t]*define[ \t]+{name}\b(.*)$", text, re.M
+    )
+    if not found:
+        return None
+    if len(found) > 1:
+        sys.exit(f"{name} is defined {len(found)} times in src/config.h")
+    value = DEFINE_VALUE.fullmatch(found[0].rstrip())
+    if not value:
+        sys.exit(
+            f"{name} in src/config.h is not one plain string such as "
+            f'"0.6.1" or "-dev2": {found[0].strip()!r}'
+        )
+    return value.group(1)
+
+
 def firmware_version():
     """Read the version the panels will report, from src/config.h.
 
     It is FW_VERSION followed by FW_VERSION_SUFFIX, for example "0.6.0" or
     "0.6.0-dev14". File names and latest.json use the same text, so a
-    panel never sees a list version that differs from its own.
+    panel never sees a list version that differs from its own. The script
+    stops unless both are plain strings (read_define) and the version is
+    "X.Y.Z" or "X.Y.Z-devN" (BUILD_VERSION).
     """
     text = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
-    match = re.search(r'#define\s+FW_VERSION\s+"([^"]+)"', text)
-    if not match:
+    release = read_define(text, "FW_VERSION")
+    if release is None:
         sys.exit("FW_VERSION not found in src/config.h")
-    suffix = re.search(r'#define\s+FW_VERSION_SUFFIX\s+"([^"]*)"', text)
-    version = match.group(1) + (suffix.group(1) if suffix else "")
-    if suffix and suffix.group(1):
+    suffix = read_define(text, "FW_VERSION_SUFFIX") or ""
+    version = release + suffix
+    if not BUILD_VERSION.fullmatch(version):
+        # Stop before anything is built or written (issue #68).
+        sys.exit(
+            f"src/config.h gives version {version!r}: expected X.Y.Z or "
+            "X.Y.Z-devN, such as 0.6.1 or 0.6.1-dev2"
+        )
+    if suffix:
         # The release job takes only three plain numbers, such as 0.6.0.
         logger.warning(
-            "FW_VERSION_SUFFIX is {!r}: a test set, not a release",
-            suffix.group(1),
+            "FW_VERSION_SUFFIX is {!r}: a test set, not a release", suffix
         )
     return version
 

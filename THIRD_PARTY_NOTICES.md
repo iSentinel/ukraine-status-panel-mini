@@ -13,6 +13,7 @@
 | `ESP8266mDNS` (LEAmDNS) from the [ESP8266 Arduino core](https://github.com/esp8266/Arduino) 3.1.2, with two changes | `lib/ESP8266mDNS/` (see its `README-SMALLTV.md`) | MIT, headers kept in every file |
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) 7.4.3 | downloaded by PlatformIO at build time | MIT |
 | [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX) 1.6.9 | downloaded by PlatformIO at build time | see its repository |
+| The classic 5x7 font of the Adafruit GFX library (`glcdfont.c`), the same font the GFX Library for Arduino draws, taken from `examples/font5x8.bin` of the Python package adafruit-circuitpython-framebuf 1.6.12: only the characters the firmware uses, for the screen picture test, not in the firmware | `tests/host_screen/classic_font.h` | MIT, text in the file |
 | [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 | loaded by the browser install page (`flasher/index.html`), not stored here | Apache-2.0 |
 
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
