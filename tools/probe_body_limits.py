@@ -25,7 +25,11 @@ plain connection and checks the answers:
                        (a short answer can move them a little, so a small
                        difference is allowed); a status without these
                        numbers fails. Before and after, the status is
-                       read 5 times and the best values are compared
+                       read 5 times; every reading is logged, the lowest,
+                       middle and highest heap and largest block, the
+                       lowest lowHeap and contstk and the largest alert
+                       delay are reported, and the middle heap and largest
+                       block are compared
 
 The bodies are made so that nothing changes on the panel: the message
 has a line break and the settings are not JSON, so both are refused by
@@ -49,6 +53,7 @@ Needs: Python 3.8+ and loguru (pip install loguru).
 import argparse
 import json
 import socket
+import statistics
 import sys
 import time
 
@@ -60,6 +65,7 @@ SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
 NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
 SAMPLES = 5            # status readings before and after the checks
+REQUIRED = ("heap", "maxblk", "lowHeap", "contstk")
 STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
 # What the page itself answers to a body within the limit (nothing changes
 # on the panel): the message has a line break, the settings are not JSON.
@@ -125,22 +131,47 @@ def read_status(panel):
     if b"\r\n" in body[:8]:            # chunked answer: join the pieces
         body = unchunk(body)
     data = json.loads(body)
+    if not isinstance(data, dict):
+        raise ValueError("/api/status is not a JSON object")
     return {name: data.get(name) for name in STATUS_NUMBERS}
 
 
-def best_status(panel, samples=SAMPLES):
-    """The status read `samples` times, a second apart, with the largest
-    heap and maxblk seen. One reading is not enough: the largest free
-    block of a panel swings by many kilobytes while it fetches its data,
-    even with no request from here (12 to 31 KB seen on an Ultra)."""
-    best = read_status(panel)
-    for _ in range(samples - 1):
-        time.sleep(1)
-        now = read_status(panel)
-        for name in ("heap", "maxblk"):
-            if now[name] is not None and (best[name] is None or now[name] > best[name]):
-                best[name] = now[name]
-    return best
+def read_samples(panel, count=SAMPLES):
+    """The memory numbers of the status, read `count` times a second apart.
+
+    Every reading is kept and logged. One reading is not enough: the largest
+    free block of a panel swings by many kilobytes while it fetches its
+    data, even with no request from here (12 to 31 KB seen on an Ultra).
+    A reading without one of REQUIRED as a whole number raises ValueError:
+    a missing value must fail the run, not be skipped.
+    """
+    samples = []
+    for number in range(count):
+        if number:
+            time.sleep(1)
+        sample = read_status(panel)
+        for name in REQUIRED:
+            value = sample[name]
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"status reading {number + 1}: '{name}' is {value!r}")
+        logger.info(f"status reading {number + 1}: {sample}")
+        samples.append(sample)
+    return samples
+
+
+def summary(samples):
+    """Smallest, middle and largest heap and maxblk of the readings, the
+    lowest lowHeap and contstk, and the largest alert delay."""
+    result = {}
+    for name in ("heap", "maxblk"):
+        values = [sample[name] for sample in samples]
+        result[name] = (min(values), statistics.median(values), max(values))
+    result["lowHeap"] = min(sample["lowHeap"] for sample in samples)
+    result["contstk"] = min(sample["contstk"] for sample in samples)
+    delays = [sample["miniAlertLateMaxMs"] for sample in samples
+              if isinstance(sample["miniAlertLateMaxMs"], int)]
+    result["miniAlertLateMaxMs"] = max(delays) if delays else None
+    return result
 
 
 def unchunk(body):
@@ -195,7 +226,8 @@ def settings_answer(text):
         data = json.loads(text.split("\r\n\r\n", 1)[1])
     except (IndexError, ValueError):
         return False
-    return isinstance(data.get("hostname"), str) and isinstance(data.get("wifi"), list)
+    return (isinstance(data, dict) and isinstance(data.get("hostname"), str)
+            and isinstance(data.get("wifi"), list))
 
 
 def valid_cases(panel):
@@ -255,18 +287,21 @@ def run_checks(cases):
 
 
 def memory_back(before, after, slack):
-    """True when the free memory after the checks is close to before."""
-    logger.info(f"before: {before}")
-    logger.info(f"after:  {after}")
-    for name in ("heap", "maxblk", "contstk"):
-        if before[name] is None or after[name] is None:
-            logger.error(f"the status has no '{name}': cannot compare")
-            return False
+    """True when the free memory after the checks is close to before.
+
+    `before` and `after` are summaries (summary()). The middle values of
+    heap and maxblk are compared, so one reading taken in the middle of a
+    fetch of the panel decides nothing either way.
+    """
+    logger.info(f"before (min, median, max): {before}")
+    logger.info(f"after  (min, median, max): {after}")
+    passed = True
     for name in ("heap", "maxblk"):
-        if after[name] + slack < before[name]:
-            logger.error(f"{name} fell by {before[name] - after[name]} bytes")
-            return False
-    return True
+        drop = before[name][1] - after[name][1]
+        if drop > slack:
+            logger.error(f"median {name} fell by {drop} bytes")
+            passed = False
+    return passed
 
 
 def parse_args():
@@ -288,7 +323,7 @@ def main():
     args = parse_args()
     panel = (args.host, args.port)
     try:
-        before = best_status(panel)
+        before = summary(read_samples(panel))
     except (OSError, ValueError) as error:
         logger.error(f"cannot read the status of {args.host}: {error}")
         return 1
@@ -299,7 +334,7 @@ def main():
     failed = run_checks(cases)
     time.sleep(2)
     try:
-        after = best_status(panel)
+        after = summary(read_samples(panel))
     except (OSError, ValueError) as error:
         logger.error(f"the panel does not answer after the checks: {error}")
         return 2

@@ -111,7 +111,34 @@ class ProbeTest(unittest.TestCase):
         self.assertEqual(self.run_probe(gate=False), 2)
 
     def test_missing_memory_numbers_fail(self):
-        self.assertEqual(self.run_probe(gate=True, status=b'{"heap":30000}'), 2)
+        """A status without the memory numbers stops the run (exit 1)."""
+        self.assertEqual(self.run_probe(gate=True, status=b'{"heap":30000}'), 1)
+
+    def test_samples_must_be_whole_numbers(self):
+        good = {"heap": 1, "maxblk": 1, "lowHeap": 1, "contstk": 1,
+                "miniAlertLateMaxMs": None}
+        for name, bad in (("heap", None), ("maxblk", "1"), ("contstk", True),
+                          ("lowHeap", 1.5)):
+            sample = dict(good, **{name: bad})
+            with patch.object(probe, "read_status", return_value=sample), \
+                    patch.object(probe.time, "sleep"):
+                with self.assertRaises(ValueError):
+                    probe.read_samples(("x", 80), 3)
+
+    def test_summary_and_median_compare(self):
+        def sample(heap, maxblk, late=None):
+            return {"heap": heap, "maxblk": maxblk, "lowHeap": heap - 100,
+                    "contstk": 900 + heap % 7, "miniAlertLateMaxMs": late}
+        before = probe.summary([sample(30000, 12000), sample(31000, 31000, 5),
+                                sample(30500, 20000, 9)])
+        self.assertEqual(before["heap"], (30000, 30500, 31000))
+        self.assertEqual(before["maxblk"], (12000, 20000, 31000))
+        self.assertEqual(before["lowHeap"], 29900)
+        self.assertEqual(before["miniAlertLateMaxMs"], 9)
+        same = probe.summary([sample(30400, 19500)] * 3)
+        lower = probe.summary([sample(25000, 19500)] * 3)
+        self.assertTrue(probe.memory_back(before, same, 1024))
+        self.assertFalse(probe.memory_back(before, lower, 1024))
 
     def test_screen_limit_and_valid_request(self):
         """Over the limit: 413 before the page; a valid request reaches it."""
@@ -126,6 +153,8 @@ class ProbeTest(unittest.TestCase):
         self.assertTrue(probe.settings_answer(head + CONFIG.decode()))
         self.assertFalse(probe.settings_answer(head + '{"hostname":1}'))
         self.assertFalse(probe.settings_answer(head + "not json"))
+        self.assertFalse(probe.settings_answer(head + '["hostname", "wifi"]'))
+        self.assertFalse(probe.settings_answer(head + '"text"'))
 
     def test_no_panel(self):
         argv = ["probe", "--host", "127.0.0.1", "--port", "9"]
