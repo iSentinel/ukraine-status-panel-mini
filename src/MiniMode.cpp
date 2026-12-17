@@ -2010,8 +2010,11 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
       MINI_LABEL_LITERAL("устарело: %s"),MINI_LABEL_LITERAL("old: %s")));
   else if(word==AgeWord::Prices)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("ціни на %s"),
       MINI_LABEL_LITERAL("цены на %s"),MINI_LABEL_LITERAL("prices of %s")));
+#if USP_MINI_SPORTS
+  // Only a build with the sports screen keeps these words.
   else if(word==AgeWord::Schedule)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("розклад від %s"),
       MINI_LABEL_LITERAL("расписание от %s"),MINI_LABEL_LITERAL("schedule of %s")));
+#endif
   else if(official)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("курс на %s"),
       MINI_LABEL_LITERAL("курс на %s"),MINI_LABEL_LITERAL("rate for %s")));
   else copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("оновлено %s"),

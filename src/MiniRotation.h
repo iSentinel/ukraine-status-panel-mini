@@ -121,7 +121,9 @@ inline const char* pageName(Page page) {
     case Page::Fuel:return "fuel";
     case Page::Weather2:return "weather2";
     case Page::World:return "world";
+#if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
     case Page::Sports:return "sports";
+#endif
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -138,7 +140,11 @@ inline bool pageByName(const char* name,Page& out) {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif
-                                  Page::Fuel,Page::Weather2,Page::World,Page::Sports};
+                                  Page::Fuel,Page::Weather2,Page::World,
+#if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
+                                  Page::Sports,
+#endif
+                                  };
   for(const Page page:kPages) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}
