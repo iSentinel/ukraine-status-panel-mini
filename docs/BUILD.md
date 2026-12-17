@@ -69,6 +69,13 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The small weather picture and the temperature in the date line of the
+clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
+build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
+shows only the week day and the date, as before 0.6.1. The full SDC2
+and C2 builds `usp_mini_sdc2` and `usp_mini_c2` use it: their program
+slots have no room left for this (their builds without Shelly keep it).
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.
@@ -105,6 +112,22 @@ load).
 `miniSvitlobot` ("off", "waiting", "power on", "power off"),
 `miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
 SvitloBot reports. The channel key is never sent to the web page.
+
+Shelly and SvitloBot diagnostics (also on the voltage and SvitloBot
+screens): `miniShellyAgeSec` (seconds since the last good Shelly reading,
+only after one) and `miniShellyFails` (failed readings in a row);
+`miniMainsCheckAgeSec` (seconds since the Shelly or the ping device was
+last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
+(seconds since the service last took a report, only after one) and
+`miniSvitlobotFails` (reports in a row it did not take). What the panel
+sees (the check of the source) and what it delivered (the reports) are kept
+apart, so a lost report is never taken for a power outage. The ages are
+counted from the panel's own millisecond counter, so they are right only
+below about 49.7 days. NM-TV-154 builds and the full C2 and SDC2
+builds leave these diagnostics out (`USP_MINI_HOME_DIAG=0` in
+`platformio.ini`, no room in the flash slot; the C2 and SDC2 builds without
+Shelly keep them): their screens look as in 0.6.1 and the status has none
+of these fields. `tests/test_home_diag_boards.py` checks the list.
 
 ## Build and update
 
@@ -292,6 +315,16 @@ the file system is formatted only on a first install.
 A new setting gets its checks there: its default, a value that is taken,
 a wrong value that is refused, and a line in the full settings (`kFull`)
 so the round trip through the file covers it.
+
+### Tests of the answers of the services
+
+`tests/test_service_answers.cpp` (host) gives whole answers of the weather
+service (Open-Meteo) and of the Kyiv alert service to the code that reads
+them, then spoils one thing at a time and expects the answer to be refused
+and the screen data to stay as it was. The answers are files in
+`tests/samples`; its `README.md` says which are real answers and which are
+written by hand in the documented shape. The regional alert list (NEPTUN)
+has its own tests, `tests/test_regional_*.cpp`.
 
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
