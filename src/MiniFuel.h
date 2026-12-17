@@ -14,7 +14,8 @@
 //
 // A second file, in the same shape, holds the average prices of all
 // Ukraine (tools/fuel_average.py, open data of AZS24 under CC BY 4.0):
-//   {"v":1,"t":1797480000,"n":{"ua":{"t":1797480000,"a95":8165,...}}}
+//   {"v":1,"t":1797480000,"n":{"ua":{"t":1797465600,"a95":8165,...}}}
+// Here the "t" of "ua" is the start (00:00 UTC) of the day of the data.
 // An average over all stations is not the price of a chain, so it is
 // never mixed into the file of the chains. The panel downloads it only
 // when the row "Average" is chosen, and shows it as one more row.

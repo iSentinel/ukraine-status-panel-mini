@@ -56,6 +56,16 @@ static void testAverage() {
         !parse("{\"v\":1,\"t\":1797262000,\"n\":{\"ua\":{\"a95\":8165}}}", fuel,
                kFuelAverageMask) &&
         fuel.price[kFuelAverage][0] == 8165);
+  check("the average ages by the day of its data, not by its file", [] {
+    // The same old day collected again: a new file, the old time of "ua".
+    FuelPrices one;
+    const uint32_t day = 1797220800;   // two days before the file below
+    return parse("{\"v\":1,\"t\":1797262000,\"n\":{\"ua\":{\"t\":1797220800,"
+                 "\"a95\":8165}}}", one, kFuelAverageMask) &&
+           fuelChainAge(one, kFuelAverage, kNow) == RatesAge::Fresh &&
+           fuelChainAge(one, kFuelAverage, int64_t(day) + 36 * 3600) == RatesAge::Stale &&
+           fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Expired;
+  }());
   forgetFuelRows(fuel, kFuelAverageMask);
   check("forgetting the average leaves the chains",
         fuel.price[kFuelAverage][0] == 0 && fuel.chainAt[kFuelAverage] == 0 &&

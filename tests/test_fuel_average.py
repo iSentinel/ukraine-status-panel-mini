@@ -20,6 +20,8 @@ average.logger.remove()   # the checks need no log lines
 
 HEADER = "date,fuel,fuel_name,min_uah,avg_uah,max_uah,prices_count,networks_count\n"
 TODAY = date(2026, 12, 17)
+DEC_16 = 1797379200   # 2026-12-16 00:00 UTC in Unix seconds
+DEC_17 = 1797465600   # 2026-12-17 00:00 UTC
 
 # Two days of the file: the newest day has a full set of prices, branded
 # and other fuels the panel does not show are in it as well.
@@ -37,35 +39,50 @@ TWO_DAYS = HEADER + """\
 """
 
 
+def prices(newest):
+    """Only the prices of {fuel: (day, price)}."""
+    return {fuel: price for fuel, (_, price) in newest.items()}
+
+
 class LatestAveragesTests(unittest.TestCase):
     def test_newest_day_of_each_fuel(self):
-        self.assertEqual(average.latest_averages(TWO_DAYS, TODAY),
-                         {"a95": 81.65, "dp": 91.10, "lpg": 42.90})
+        newest = average.latest_averages(TWO_DAYS, TODAY)
+        self.assertEqual(prices(newest), {"a95": 81.65, "dp": 91.10, "lpg": 42.90})
+        self.assertEqual({day for day, _ in newest.values()}, {TODAY})
 
     def test_order_of_rows_does_not_matter(self):
         lines = TWO_DAYS.splitlines(keepends=True)
         shuffled = lines[:1] + lines[:0:-1]   # header first, rows reversed
-        self.assertEqual(average.latest_averages("".join(shuffled), TODAY),
+        self.assertEqual(prices(average.latest_averages("".join(shuffled), TODAY)),
                          {"a95": 81.65, "dp": 91.10, "lpg": 42.90})
 
     def test_day_with_few_prices_waits(self):
         # Just after midnight the new day has only a few prices: the day
         # before is still taken for that fuel.
         text = TWO_DAYS + "2026-12-18,a95,А-95,79.00,79.50,80.00,12,3\n"
-        self.assertEqual(average.latest_averages(text, date(2026, 12, 18))["a95"], 81.65)
+        newest = average.latest_averages(text, date(2026, 12, 18))
+        self.assertEqual(newest["a95"], (TODAY, 81.65))
 
     def test_old_data_is_not_current(self):
         # The site stopped updating the file: three days old is too old.
         self.assertEqual(average.latest_averages(TWO_DAYS, date(2026, 12, 20)), {})
-        self.assertEqual(average.latest_averages(TWO_DAYS, date(2026, 12, 19)),
+        self.assertEqual(prices(average.latest_averages(TWO_DAYS, date(2026, 12, 19))),
                          {"a95": 81.65, "dp": 91.10, "lpg": 42.90})
 
-    def test_day_far_ahead_is_not_trusted(self):
-        text = HEADER + "2026-12-25,a95,А-95,77.99,99.00,86.99,4000,48\n"
-        self.assertEqual(average.latest_averages(text, TODAY), {})
-        # One day ahead is normal: Kyiv is ahead of UTC after midnight.
-        text = HEADER + "2026-12-18,a95,А-95,77.99,81.70,86.99,4000,48\n"
-        self.assertEqual(average.latest_averages(text, TODAY), {"a95": 81.70})
+    def test_day_after_today_is_not_used(self):
+        # A day later than today (UTC) cannot be complete: the day before
+        # is taken, and a day far ahead is refused all the same.
+        for ahead in ("2026-12-18", "2026-12-25"):
+            text = TWO_DAYS + f"{ahead},a95,А-95,77.99,99.00,86.99,4000,48\n"
+            self.assertEqual(average.latest_averages(text, TODAY)["a95"], (TODAY, 81.65))
+
+    def test_bad_newer_price_does_not_hide_an_older_one(self):
+        for bad in ("nan", "inf", "0.50", "999.00", "-81.00"):
+            with self.subTest(price=bad):
+                text = HEADER + "2026-12-16,gaz,Газ,38.90,42.60,47.99,3200,41\n" + \
+                    f"2026-12-17,gaz,Газ,1,{bad},1,3300,41\n"
+                self.assertEqual(average.latest_averages(text, TODAY),
+                                 {"lpg": (date(2026, 12, 16), 42.60)})
 
     def test_broken_rows_are_skipped(self):
         text = HEADER + """\
@@ -75,7 +92,8 @@ not-a-date,gaz,Газ,38.90,42.90,47.99,3300,41
 2026-12-17,gaz,Газ
 2026-12-16,a95,А-95,77.99,81.40,86.99,4100,48
 """
-        self.assertEqual(average.latest_averages(text, TODAY), {"a95": 81.40})
+        self.assertEqual(average.latest_averages(text, TODAY),
+                         {"a95": (date(2026, 12, 16), 81.40)})
 
     def test_changed_layout_is_refused(self):
         with self.assertRaises(average.PageError):
@@ -93,14 +111,29 @@ class ReadAverageTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return str(path)
 
-    def test_prices_in_kopecks(self):
+    def test_prices_in_kopecks_with_the_time_of_the_data(self):
         self.assertEqual(average.read_average(self.saved(TWO_DAYS), TODAY),
-                         {"a95": 8165, "dp": 9110, "lpg": 4290})
+                         {"t": DEC_17, "a95": 8165, "dp": 9110, "lpg": 4290})
 
-    def test_price_that_cannot_be_real_is_dropped(self):
-        text = HEADER + "2026-12-17,a95,А-95,1,8165.00,9,4180,48\n" + \
-            "2026-12-17,dp,ДП,85.99,91.10,96.99,4120,47\n"
-        self.assertEqual(average.read_average(self.saved(text), TODAY), {"dp": 9110})
+    def test_same_day_read_again_keeps_its_time(self):
+        # The site stops updating: reading the same day on the next two
+        # days gives the same time, so the panel sees the numbers age.
+        saved = self.saved(TWO_DAYS)
+        times = {average.read_average(saved, day)["t"]
+                 for day in (TODAY, date(2026, 12, 18), date(2026, 12, 19))}
+        self.assertEqual(times, {DEC_17})
+        self.assertLess(DEC_17, average.day_start(date(2026, 12, 19)) - 36 * 3600)
+
+    def test_mixed_days_take_the_oldest(self):
+        # Gas has no full day 17 yet: the record is as old as its oldest price.
+        text = TWO_DAYS.replace("2026-12-17,gaz,Газ,38.90,42.90,47.99,3300",
+                                "2026-12-17,gaz,Газ,38.90,42.90,47.99,30")
+        self.assertEqual(average.read_average(self.saved(text), TODAY),
+                         {"t": DEC_16, "a95": 8165, "dp": 9110, "lpg": 4260})
+
+    def test_day_start(self):
+        self.assertEqual(average.day_start(date(2026, 12, 16)), DEC_16)
+        self.assertEqual(DEC_17 - DEC_16, 86400)
 
     def test_nothing_current_gives_none(self):
         self.assertIsNone(average.read_average(self.saved(TWO_DAYS), date(2027, 1, 1)))
@@ -120,6 +153,11 @@ class ReadAverageTests(unittest.TestCase):
                 mock.patch.object(average, "download", return_value=TWO_DAYS):
             self.assertEqual(average.read_average(None, TODAY)["a95"], 8165)
 
+    def test_record_time_is_not_later_than_now(self):
+        record = average.read_average(self.saved(TWO_DAYS.replace("2026-12-1", "2026-11-1")),
+                                      date(2026, 11, 17))
+        self.assertLessEqual(record["t"], time.time())
+
 
 class FileTests(unittest.TestCase):
     def run_main(self, *words):
@@ -134,15 +172,17 @@ class FileTests(unittest.TestCase):
         self.out = self.folder / "fuel-average.json"
 
     def test_file_of_one_record_with_the_source(self):
+        day = int(time.time()) - 5 * 3600
         with mock.patch.object(average, "read_average",
-                               return_value={"a95": 8165, "dp": 9110}):
+                               return_value={"t": day, "a95": 8165, "dp": 9110}):
             self.assertEqual(self.run_main("--out", str(self.out)), 0)
         data = json.loads(self.out.read_text(encoding="utf-8"))
         self.assertEqual(data["v"], 1)
         self.assertEqual(data["src"], "AZS24 (azs24.com.ua), CC BY 4.0")
         self.assertEqual(set(data["n"]), {"ua"})
-        self.assertEqual(data["n"]["ua"]["a95"], 8165)
-        self.assertEqual(data["n"]["ua"]["t"], data["t"])
+        self.assertEqual(data["n"]["ua"], {"t": day, "a95": 8165, "dp": 9110})
+        # The file has the time of collection, the record that of the data.
+        self.assertGreater(data["t"], day)
 
     def test_previous_average_is_kept_for_a_day(self):
         previous = self.folder / "old.json"

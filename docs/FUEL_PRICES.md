@@ -121,7 +121,17 @@ average and the highest price and the number of station prices counted.
 - A day with fewer than 100 station prices is not used yet: right after
   midnight the new day has only a few. The day before is shown until then.
 - Data more than two days old (by the calendar in UTC) is not used: the
-  site has then stopped updating the file.
+  site has then stopped updating the file. A day later than today (UTC)
+  is not used either; it cannot be complete yet.
+- A row whose price is not a number or is outside 5..200 UAH is skipped
+  before the newest day is chosen, so a broken new row never hides a good
+  older one.
+- The time `t` of the record is the start (00:00 UTC) of the day the
+  averages are about, the oldest day when the fuels come from different
+  days, and not the time of the collection (that is the `t` of the file).
+  So when the site stops updating, the same day read again keeps its old
+  time and the row turns grey and then disappears on the panel by the
+  usual rules.
 - Branded fuels (A-95+, DP+), A-92, A-98 and methane are skipped, as for
   the chains.
 
@@ -131,13 +141,15 @@ on the same branch `fuel-data`, in the same shape, with one record `ua`
 and the source of the numbers in `src`:
 
 ```json
-{"n":{"ua":{"a95":8165,"dp":9110,"lpg":4290,"t":1797480000}},"src":"AZS24 (azs24.com.ua), CC BY 4.0","t":1797480000,"v":1}
+{"n":{"ua":{"a95":8165,"dp":9110,"lpg":4290,"t":1797465600}},"src":"AZS24 (azs24.com.ua), CC BY 4.0","t":1797480000,"v":1}
 ```
 
 The publisher (`tools/publish_fuel_prices.py`) runs both collectors and
 publishes both files in one commit. The average follows the rules of a
-chain: when it cannot be read it keeps its last value for a day, then
-the file is left out. When no chain at all can be read, nothing is
+chain: when it cannot be read it keeps its last value while its time
+`t` is less than a day old (since `t` is the start of the day of the
+data, that is to the end of that day), then the file is left out and the
+panel keeps what it has, ageing by the same `t`. When no chain at all can be read, nothing is
 published, even with a fresh average.
 
 The panel downloads `fuel-average.json` only while the row "Average" is
