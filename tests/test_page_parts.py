@@ -60,8 +60,8 @@ build_flags =
     ${env:a_back.build_flags}
     -D USP_MINI_C=0
 [env:src_flags]
-extends = env:a_back
-build_src_flags = -D USP_MINI_A=0
+extends = env:noa_touch
+build_src_flags = -D USP_MINI_C=0
 [env:exact_unflag]
 extends = env:noa_touch
 build_unflags = -DUSP_MINI_A=0
@@ -201,23 +201,16 @@ class Variants(unittest.TestCase):
         )
         self.assertEqual(page_builds.build_flags(ini, "noa_copy"),
                          page_builds.build_flags(ini, "noa"))
-        # build_unflags, also inherited and from another section: the
-        # flag of a full build (A=0 here, like MQTT=0 in PR 74) taken away
-        # again.
-        effective = {
-            name: page_builds.effective_defines(ini, name)
-            for name in ("a_back", "a_back_child")
-        }
-        self.assertEqual(effective["a_back"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
-        self.assertEqual(effective["a_back_child"],
-                         ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
-        # build_src_flags come after the unflags and are never taken away.
+        # build_src_flags come after build_flags.
         self.assertEqual(page_builds.effective_defines(ini, "src_flags"),
-                         ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_A=0"])
-        # An unflag with a value did not take the define away in a real
-        # build (CI of PR 71), so the script refuses it instead of guessing.
-        with self.assertRaises(ValueError):
-            page_builds.effective_defines(ini, "exact_unflag")
+                         ["USP_MINI_TARGETS=1", "USP_MINI_A=0", "USP_MINI_B=0",
+                          "USP_MINI_C=0"])
+        # Taking a macro away with build_unflags, with or without a value,
+        # own or inherited, did not work in real builds (CI of PR 71 and
+        # PR 74), so the script refuses it instead of guessing.
+        for variant in ("a_back", "a_back_child", "exact_unflag"):
+            with self.subTest(variant=variant), self.assertRaises(ValueError):
+                page_builds.effective_defines(ini, variant)
 
     def test_real_variants(self):
         """Every variant of platformio.ini is read; the sets to test hold
