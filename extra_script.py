@@ -79,3 +79,32 @@ def _with_build_commit(node_env, node):
 BUILD_COMMIT = build_commit(PROJECT_DIR)
 print("Build commit: " + BUILD_COMMIT)
 env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
+
+
+# ---------------------------------------------------------------------------
+# Settings page of this build.
+#
+# src/webui.h holds the page with the settings of every feature. A build
+# that turns a feature off with its flag (for example -D USP_MINI_FUEL=0)
+# gets a page without the parts marked for that flag in src/webui.html, so
+# their bytes do not take flash (docs/WEB_PAGE_PARTS.md). The page is made
+# in the build folder, and only WebPortal.cpp (which serves it) is compiled
+# with USP_WEBUI_CUT=1 to use it. A build that turns nothing off uses
+# src/webui.h as before.
+import gzip_webui  # noqa: E402
+
+
+def _with_build_page(node_env, node):
+    """Compile WebPortal.cpp with the page of this build (a build middleware)."""
+    folder = os.path.join(node_env.subst("$BUILD_DIR"), "webui")
+    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder)
+    if not off:
+        return node
+    print("Settings page without " + ", ".join(sorted(off)))
+    file_env = node_env.Clone()
+    file_env.Append(CPPDEFINES=[("USP_WEBUI_CUT", 1)])
+    file_env.Prepend(CPPPATH=[folder])
+    return file_env.Object(node)
+
+
+env.AddBuildMiddleware(_with_build_page, "*WebPortal.cpp")

@@ -2,6 +2,7 @@
 // "Device" card of the web page.
 //
 // Run: WEBUI_HTML=src/webui.html node tests/home_diagnostics.cjs
+// Needs: USP_MINI_HOME_DIAG
 //
 // The mock panel answers /api/status with made-up diagnostics: how long ago
 // the Shelly gave its last good reading, how many readings failed in a
