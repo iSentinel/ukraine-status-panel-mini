@@ -28,9 +28,9 @@ from check_release_dir import (  # noqa: E402
     check_held_lists,
     check_lists,
     held_lists,
+    lists_for,
     logger,
     release_files,
-    release_lists,
     sha256_of,
     version_tuple,
 )
@@ -75,7 +75,7 @@ def make_new_release(work, version=NEW_VERSION, lists=None):
         sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n"
     (folder / "SHA256SUMS").write_text(sums)
     (folder / "RELEASE.md").write_text("test release\n")
-    for list_name, builds in release_lists().items():
+    for list_name, builds in lists_for(version).items():
         if lists is None or list_name in lists:
             write_list(work / list_name, version, builds)
     return folder
