@@ -4,22 +4,23 @@
 The owner chose (17.12.2026) to leave the diagnostics out where the flash
 slot has no room for them: every NM-TV-154 build, and the full builds of
 C2 and SDC2 (their builds without Shelly keep them). A build leaves them
-out with -D USP_MINI_HOME_DIAG=0, in "build_flags" or, where a build
-without Shelly must not inherit it, in "build_src_flags" (a build replaces
-those by setting its own). This test reads platformio.ini the way
-PlatformIO does for these two settings and checks the result per build.
+out with -D USP_MINI_HOME_DIAG=0.
+
+The flags of each build are read with tools/page_builds.py, the same
+reader that picks the settings page of a build (build_flags, extends,
+build_unflags and build_src_flags), so the page and this list agree.
 
 Run: python3 tests/test_home_diag_boards.py (no device, no network).
+Needs: loguru (pip install loguru).
 """
-import configparser
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_fuel_boards import read_envs  # noqa: E402  (flags with ${env:...} resolved)
-
 ROOT = Path(__file__).resolve().parents[1]
-DIAG_OFF = "-D USP_MINI_HOME_DIAG=0"
+sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
+
+DIAG_OFF = "USP_MINI_HOME_DIAG=0"
 # Builds without the diagnostics, by the owner's choice.
 EXPECTED_OFF = {
     "usp_mini_nmtv", "usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
@@ -27,36 +28,20 @@ EXPECTED_OFF = {
 }
 
 
-def read_src_flags():
-    """Return {build name: its build_src_flags}, inherited by "extends"."""
-    ini = configparser.ConfigParser(interpolation=None, strict=False)
-    ini.read(ROOT / "platformio.ini")
-    raw = {s[4:]: ini[s] for s in ini.sections() if s.startswith("env:")}
-
-    def src_flags(name):
-        section = raw[name]
-        if "build_src_flags" in section:
-            return section["build_src_flags"]
-        if "extends" in section:
-            return src_flags(section["extends"][4:])
-        return ""
-
-    return {name: src_flags(name) for name in raw}
-
-
 def main():
     """Compare every build with EXPECTED_OFF; exit 1 on any difference."""
-    envs, src = read_envs(), read_src_flags()
+    ini = page_builds.read_ini()
+    names = [s[4:] for s in ini.sections() if s.startswith("env:")]
     errors = []
-    for name in sorted(envs):
+    for name in sorted(names):
         if name == "usp_mini_loader":
             continue   # the loader has no screens and no status
-        off = DIAG_OFF in envs[name] or DIAG_OFF in src[name]
+        off = DIAG_OFF in page_builds.effective_defines(ini, name)
         if off != (name in EXPECTED_OFF):
-            errors.append(f"{name}: diagnostics {'off' if off else 'on'}, "
-                          f"expected {'off' if name in EXPECTED_OFF else 'on'}")
-    missing = EXPECTED_OFF - set(envs)
-    errors += [f"{name}: build not found in platformio.ini" for name in sorted(missing)]
+            want = "off" if name in EXPECTED_OFF else "on"
+            errors.append(f"{name}: diagnostics {'off' if off else 'on'}, expected {want}")
+    errors += [f"{name}: build not found in platformio.ini"
+               for name in sorted(EXPECTED_OFF - set(names))]
     for line in errors:
         print("FAIL:", line)
     print("PASS" if not errors else f"FAILED: {len(errors)}")
