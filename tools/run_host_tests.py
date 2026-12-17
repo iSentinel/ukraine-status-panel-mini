@@ -5,7 +5,9 @@ Each tests/test_*.cpp is built with g++ and run; tests/test_*.py are run
 with Python. A test that fails to build or run fails the whole run, and so
 does an empty run. test_image_check.cpp is given the ESP8266 images and
 the loader of the release folder (--images). test_update_check.cpp needs
-the one-file ArduinoJson.h 7.4.3 (--arduinojson, the folder holding it).
+the one-file ArduinoJson.h 7.4.3 (--arduinojson, the folder holding it);
+the Python tests get that folder in the ARDUINOJSON environment variable
+(test_screens.py builds the screen code, which needs it).
 
 The release job (.github/workflows/release.yml) runs this before it
 publishes anything.
@@ -18,6 +20,7 @@ Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -62,7 +65,7 @@ HOST_INCLUDE_TESTS = (
 # Tests that build the real settings code (Settings.cpp) need fuller
 # stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
-HOST_SETTINGS_TESTS = ("test_settings",)
+HOST_SETTINGS_TESTS = ("test_settings", "test_settings_diag_off")
 
 
 def run_cpp(source, out_dir, arduinojson, images):
@@ -106,10 +109,19 @@ def run_cpp(source, out_dir, arduinojson, images):
     return True
 
 
-def run_python(script):
-    """Run one Python test; True when it passed."""
+def run_python(script, arduinojson):
+    """Run one Python test; True when it passed.
+
+    The test gets the folder with ArduinoJson.h in the ARDUINOJSON
+    environment variable, as a full path: it runs in the project folder.
+    """
+    env = dict(os.environ, ARDUINOJSON=str(Path(arduinojson).resolve()))
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True
+        [sys.executable, str(script)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env=env,
     )
     if result.returncode:
         logger.error(
@@ -144,7 +156,7 @@ def main():
     images = image_files(args.images)
     with tempfile.TemporaryDirectory() as out_dir:
         results = [run_cpp(s, out_dir, args.arduinojson, images) for s in cpp]
-    results += [run_python(s) for s in py]
+    results += [run_python(s, args.arduinojson) for s in py]
     failed = results.count(False)
     if failed:
         logger.error("{} of {} tests failed", failed, len(results))

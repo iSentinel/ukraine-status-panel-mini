@@ -134,6 +134,31 @@ below about 49.7 days. NM-TV-154 builds leave these diagnostics out
 (`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
 their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
 
+The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
+default) shows the panel's own state on one screen of the rotation: the
+firmware version, how long it has been running, the Wi-Fi signal, free
+memory now and the lowest since the start, and how long ago the alerts,
+the weather and the Shelly meter last answered well. A value is yellow when
+it needs a look (a weak signal below -80 dBm, no Wi-Fi, a source whose last
+request failed, or whose last good answer is too old to use, by the same
+limits as the alert, weather and voltage screens) and grey when the source
+is switched off. The uptime keeps counting past the 49.7-day turn of the
+panel's millisecond counter; the ages of the sources are right below that
+limit, as in the status. The screen uses
+only what the panel already knows: no requests of its own, no passwords,
+keys or addresses. The text rules are in `src/MiniDiagScreen.h`
+(`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
+the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
+it out: it cannot be asked for by name, a rotation of only that screen
+shows the clock, and the settings file and the web page keep the saved
+choice for a later build with the screen.
+A saved screen order that lacks some of the screens added after the first
+eight (an older firmware, or a test build of another branch) gets each
+missing one in its place from `kAddedScreens` in `src/MiniScreenOrder.h`;
+which ones are missing is read from the list, not from its length. A
+list with a screen this firmware does not know (saved by a newer firmware
+before a downgrade) is not taken: the panel keeps its stored order.
+
 ## Build and update
 
 Needs [PlatformIO](https://platformio.org/).
@@ -336,6 +361,28 @@ and the screen data to stay as it was. The answers are files in
 written by hand in the documented shape. The regional alert list (NEPTUN)
 has its own tests, `tests/test_regional_*.cpp`.
 
+### Pictures of the screens
+
+`tests/test_screens.py` (host) draws the panel's screens with the real
+screen code (`src/MiniMode.cpp`, `src/Gfx.cpp` and the fonts) on a
+computer and compares each picture point by point with its reference in
+`tests/screens/`. The cases are in `tests/screen_cases.cpp`: the clock,
+weather, power, voltage, rates, fuel, world clock and alert screens in the
+three languages with different settings and places, and the start-up,
+Wi-Fi setup and fault screens. Each panel screen is drawn as on the panel,
+where a minute later only the changed parts are drawn again, and then
+drawn again whole: both pictures must be the same.
+
+```
+python3 tests/test_screens.py --arduinojson <ArduinoJson folder>
+```
+
+When a screen changes on purpose, run it with `--update`, look at the
+changed pictures in `tests/screens/` and commit them with the change. A
+new screen or setting that changes a screen gets its case and its picture
+in the same pull request. What the pictures show and what they do not:
+[tests/screens/README.md](../tests/screens/README.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -527,6 +574,8 @@ is newer than `dev3`.
 
 1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
    run `python tools/build_release_set.py`; test the images on a panel.
+   The script takes only `-dev` and a number as the suffix: with any
+   other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
    `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
