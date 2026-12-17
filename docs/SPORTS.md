@@ -79,13 +79,14 @@ priority data; it never delays an alert.
 ## The file
 
 ```json
-{"v":1,"t":1804680000,"f1":[{"r":1,"n":"Australian GP","s":[["fp1",1804815000],["fp2",1804827600],["fp3",1804901400],["q",1804914000],["race",1804996800]]}]}
+{"v":1,"t":1804680000,"src":"Jolpica F1 (jolpi.ca), CC BY-NC-SA 4.0","f1":[{"r":1,"n":"Australian GP","s":[["fp1",1804815000],["fp2",1804827600],["fp3",1804901400],["q",1804914000],["race",1804996800]]}]}
 ```
 
 | Field | Meaning |
 |---|---|
 | `v` | version of the format, now 1 |
 | `t` | when the file was made, Unix time in seconds |
+| `src` | source and licence of the data (the panel does not read it) |
 | `f1` | up to two race weekends, the nearest first; an empty list between seasons |
 | `f1[].r` | round of the season, 1 to 40 |
 | `f1[].n` | name of the weekend, 1 to 24 plain Latin letters, digits and signs ("Grand Prix" is written "GP", "São Paulo" as "Sao Paulo") |
@@ -116,8 +117,22 @@ python3 tools/sports_events.py --help
 
 `--pages <folder>` reads saved answers of the service (`2027.json`,
 `2028.json`, ...) in place of the service; `--now` sets the time the
-program takes as now. When a season cannot be read, nothing is written and
-the program ends with exit code 1.
+program takes as now.
+
+Nothing is written, and the program ends with exit code 1, when:
+
+- a season cannot be read, or its list is cut (fewer races than the
+  service's own count);
+- a race of the list is not what the program knows: not an object, a
+  field missing or not text, a round outside 1..40 or twice in a season,
+  another season, a day it cannot read, a session that is not an object;
+- one of the next two races that are not over has no usable schedule, for
+  example its start time is not known yet. The program does not skip such
+  a race, because the panel would then show a later race as the next one.
+  The log names the race. The old file stays; when the service adds the
+  time, the next run publishes again.
+
+An empty season list is good: the season is not planned yet.
 
 The checks:
 
@@ -145,6 +160,7 @@ The panel has no calendar, or the one it has is more than two weeks old.
 
 ## Rules of the service
 
+- Every file names its source and licence in its own field `src`.
 - The service asks every program to send its own name: the collector
   sends `usp-mini-sports/1.0` and the address of this repository.
 - Its limits are 4 requests a second and 500 an hour; the collector makes

@@ -28,7 +28,7 @@ def part(day, clock):
 
 def race(round_no, name, day, clock, **sessions):
     """One race of a season list; `sessions` are its other sessions."""
-    item = {"season": "2027", "round": str(round_no), "raceName": name,
+    item = {"season": day[:4], "round": str(round_no), "raceName": name,
             "date": day, "time": clock}
     item.update(sessions)
     return item
@@ -47,9 +47,11 @@ CHINA = race(2, "Chinese Grand Prix", "2027-03-21", "07:00:00Z",
 BRAZIL = race(3, "São Paulo Grand Prix", "2027-04-04", "17:00:00Z")
 
 
-def season(*races):
-    """A season list as the service answers it."""
-    return json.dumps({"MRData": {"RaceTable": {"Races": list(races)}}})
+def season(*races, total=None):
+    """A season list as the service answers it; `total` is the number of
+    races the service says it has (default: as many as given)."""
+    total = len(races) if total is None else total
+    return json.dumps({"MRData": {"total": str(total), "RaceTable": {"Races": list(races)}}})
 
 
 class WeekendTests(unittest.TestCase):
@@ -65,7 +67,7 @@ class WeekendTests(unittest.TestCase):
         self.assertEqual(kinds, ["fp1", "sq", "spr", "q", "race"])
 
     def test_old_sprint_shootout_name(self):
-        item = race(5, "Test GP", "2023-05-01", "10:00:00Z",
+        item = race(5, "Test GP", "2027-05-01", "10:00:00Z",
                     SprintShootout=part("2023-04-30", "10:00:00Z"))
         self.assertEqual([k for k, _ in se.weekend_of(item)["s"]], ["sq", "race"])
 
@@ -75,8 +77,9 @@ class WeekendTests(unittest.TestCase):
                          "Emilia Romagna GP of Som")
 
     def test_session_without_time_is_left_out(self):
-        item = dict(AUSTRALIA, FirstPractice={"date": "2027-03-12"})
-        self.assertEqual(len(se.weekend_of(item)["s"]), 4)
+        item = dict(AUSTRALIA, FirstPractice={"date": "2027-03-12"},
+                    SecondPractice=part("2027-03-12", None))
+        self.assertEqual(len(se.weekend_of(item)["s"]), 3)
 
     def test_unusable_weekends(self):
         no_race_time = dict(AUSTRALIA, time=None)
@@ -84,9 +87,43 @@ class WeekendTests(unittest.TestCase):
         six = dict(CHINA, SecondPractice=part("2027-03-19", "05:00:00Z"))
         same_time = dict(AUSTRALIA, Qualifying=part("2027-03-14", "04:00:00Z"))
         for item in (no_race_time, race_not_last, six, same_time,
-                     dict(AUSTRALIA, round="0"), dict(AUSTRALIA, round="41"),
-                     dict(AUSTRALIA, round="x"), dict(AUSTRALIA, raceName="")):
+                     dict(AUSTRALIA, raceName="東京")):
             self.assertIsNone(se.weekend_of(item))
+
+    def test_session_of_another_type_is_refused(self):
+        with self.assertRaises(se.ScheduleError):
+            se.weekend_of(dict(AUSTRALIA, Qualifying="2027-03-13"))
+
+
+class SeasonTests(unittest.TestCase):
+    """A season list the script does not know is refused as a whole."""
+
+    def read(self, text, year=2027):
+        with tempfile.TemporaryDirectory() as pages:
+            (Path(pages) / f"{year}.json").write_text(text, encoding="utf-8")
+            return se.read_season(year, pages)
+
+    def test_good_and_empty_seasons(self):
+        self.assertEqual(len(self.read(season(AUSTRALIA, CHINA))), 2)
+        self.assertEqual(self.read(season()), [])
+
+    def test_bad_seasons(self):
+        bad = [
+            season(AUSTRALIA, total=3),                     # cut list
+            season(AUSTRALIA, dict(CHINA, round="1")),      # round twice
+            season(dict(AUSTRALIA, round=1)),               # round as a number
+            season(dict(AUSTRALIA, round="0")),
+            season(dict(AUSTRALIA, round="41")),
+            season(dict(AUSTRALIA, round="x")),
+            season(dict(AUSTRALIA, raceName=None)),
+            season(dict(AUSTRALIA, date="14.03.2027")),
+            season(dict(AUSTRALIA, season="2026")),         # another season
+            season("Australia"),                            # not an object
+            json.dumps({"MRData": {"total": "1", "RaceTable": {"Races": {}}}}),
+        ]
+        for text in bad:
+            with self.subTest(text=text[:80]), self.assertRaises(se.ScheduleError):
+                self.read(text)
 
 
 class UpcomingTests(unittest.TestCase):
@@ -103,6 +140,28 @@ class UpcomingTests(unittest.TestCase):
 
     def test_season_over(self):
         self.assertEqual(se.upcoming([AUSTRALIA], NOW + 365 * 86400), [])
+
+    def test_next_race_without_time_stops_the_file(self):
+        # The service does not know the start of the next race yet: the
+        # script must not show the race after it as the next one.
+        with self.assertRaises(se.ScheduleError):
+            se.upcoming([dict(AUSTRALIA, time=None), CHINA], NOW)
+
+    def test_race_without_time_after_the_two_is_fine(self):
+        names = [w["n"] for w in se.upcoming([AUSTRALIA, CHINA, dict(BRAZIL, time=None)], NOW)]
+        self.assertEqual(names, ["Australian GP", "Chinese GP"])
+
+    def test_past_race_without_time_is_fine(self):
+        old = race(1, "Old GP", "2027-01-01", None)
+        self.assertEqual(len(se.upcoming([old, AUSTRALIA], NOW)), 1)
+
+    def test_two_season_transition(self):
+        # During the last race of 2027 the first race of 2028 is second.
+        last = race(24, "Abu Dhabi Grand Prix", "2027-12-05", "13:00:00Z")
+        first = race(1, "Australian Grand Prix", "2028-03-12", "04:00:00Z")
+        during = 1828011600 + 3600   # one hour after the start of the last race
+        names = [w["n"] for w in se.upcoming([first, last], during)]
+        self.assertEqual(names, ["Abu Dhabi GP", "Australian GP"])
 
 
 class FileTests(unittest.TestCase):
@@ -124,6 +183,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(data["v"], 1)
         self.assertEqual(data["t"], NOW)
+        self.assertEqual(data["src"], "Jolpica F1 (jolpi.ca), CC BY-NC-SA 4.0")
         self.assertEqual([w["r"] for w in data["f1"]], [1, 2])
 
     def test_next_season_after_the_last_race(self):
@@ -134,6 +194,13 @@ class FileTests(unittest.TestCase):
             code, data = self.run_script(pages, late)
         self.assertEqual(code, 0)
         self.assertEqual(data["f1"][0]["s"], [["race", 1836446400]])
+
+    def test_unknown_next_race_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as pages:
+            self.save(pages, {2027: season(dict(AUSTRALIA, time=None), CHINA), 2028: season()})
+            code, data = self.run_script(pages)
+        self.assertEqual(code, 1)
+        self.assertIsNone(data)
 
     def test_failed_season_writes_nothing(self):
         with tempfile.TemporaryDirectory() as pages:
