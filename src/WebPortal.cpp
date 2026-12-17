@@ -863,11 +863,15 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
 constexpr size_t kMaxSettingsBytes = 8192;
 
 // Reads the JSON text of a settings request into `doc`. Answers 400 when
-// there is no text, 413 when it is longer than kMaxSettingsBytes, or the
-// reading error, and returns false then.
+// there is no text, 503 when the text was lost for lack of memory, 413 when
+// it is longer than kMaxSettingsBytes, or the reading error, and returns
+// false then.
 static bool readSettingsBody(JsonDocument& doc) {
   if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
   const String& body = server.arg("plain");
+  // The core adds "plain" only for a request with a body, so an empty one
+  // means its copy found no free memory (seen on an Ultra with 8 KB).
+  if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
   if (body.length() > kMaxSettingsBytes) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
@@ -1423,11 +1427,17 @@ static bool checkBodyRead(Stream& client, int length) {
   return false;
 }
 
+// The body ran out of memory halfway (BodyReadWatch stopped the read at
+// once): the same 503 as a body refused for memory before the read.
+static void bodyMemoryFull(Stream& client) {
+  refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
+}
+
 static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
                                                 WiFiClient* client,
                                                 ESP8266WebServer::ContentTypeFunction) {
   g_bodyRefused = false;   // a new request starts here
-  bodyread::watch(client, checkBodyRead);
+  bodyread::watch(client, checkBodyRead, bodyMemoryFull);
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
 }
 #endif
@@ -1485,7 +1495,7 @@ void webPortalLoop() {
   handleVerifiedOtaVisit();
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   // The watch of watchBody() never outlives its request (BodyReadWatch.h).
-  bodyread::watch(nullptr, nullptr);
+  bodyread::watch(nullptr, nullptr, nullptr);
 #endif
 }
 

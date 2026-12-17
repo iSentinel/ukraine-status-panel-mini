@@ -101,10 +101,12 @@ then the panel closes the connection):
 - `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
   does not read;
 - `503` the body is within the limit, but the panel does not have the free
-  memory to take it right now (it needs one free block of the body's size
-  plus 512 bytes, and twice its size plus 4 KB in all). Try again a little
-  later. Without this check a large body could use up the memory halfway,
-  and the panel then waited 5 s for nothing, showing alerts late.
+  memory to take it right now. Try again a little later. Before reading,
+  the panel asks for one free block of the body's size plus 512 bytes and
+  twice its size plus 4 KB in all. Free memory can still be cut into
+  pieces too small for the body; then the read stops as soon as the memory
+  runs out (on the Ultra) and the answer is the same `503`. Before, the
+  panel waited 5 s for nothing in that case, showing alerts late.
 
 The limit is checked before the password: with a web password set, a
 request that is too large gets `413`, not `401`. That way a client without

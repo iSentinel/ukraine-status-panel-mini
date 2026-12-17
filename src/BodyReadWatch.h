@@ -14,7 +14,11 @@
 // (watch()); when that connection is the one being read from, the check
 // runs once, with the headers already in place. When the check says no,
 // the read does not happen: the core sees a short body and drops the
-// request.
+// request. When it says yes, the body is read here, not by the core: the
+// core's loop waits its full read timeout (5 s) when the text it reads into
+// cannot grow (no free memory), and the panel does nothing else meanwhile.
+// This read stops at once instead and reports it (Full), so the page can
+// answer 503.
 //
 // Any other use of sendGeneric (answers sent by the web server, secure
 // connections) passes straight through, and so does everything while
@@ -31,8 +35,13 @@ namespace bodyread {
 // and its connection closed.
 using Check = bool (*)(Stream& client, int length);
 
-// Runs `check` before the next body read from `client`. A new call replaces
-// the previous one; nullptr stops watching.
-void watch(Stream* client, Check check);
+// Called when a watched body stopped because the text it is read into could
+// not take more (no free memory). Answers the request and closes it.
+using Full = void (*)(Stream& client);
+
+// Runs `check` before the next body read from `client`, and `full` if that
+// read runs out of memory. A new call replaces the previous one; nullptr
+// stops watching.
+void watch(Stream* client, Check check, Full full);
 
 }  // namespace bodyread

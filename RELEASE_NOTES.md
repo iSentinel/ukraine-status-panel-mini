@@ -10,8 +10,9 @@
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
   refused with `501`. A body within the limit that does not fit into the
   free memory at that moment (an 8 KB settings file while the panel is
-  busy with a download) gets `503` before it is read: before, the panel
-  could stall for 5 seconds on it, alerts included. Multipart forms are
+  busy with a download) gets `503`, before it is read or, on the Ultra, as
+  soon as the memory runs out while reading: before, the panel could
+  stall for 5 seconds on it, alerts included. Multipart forms are
   not covered yet.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
