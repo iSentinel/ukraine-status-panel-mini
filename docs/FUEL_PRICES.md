@@ -129,8 +129,10 @@ gives the time the file was made.
 
 ## The average of Ukraine (second source)
 
-The row "Average" ("Середня", "Средняя") shows the average price of a
-litre over all filling stations of Ukraine for the day. It comes from the
+The row "Average" ("Середня", "Средняя"; on the screen the short names
+"Серед.", "Средн." and "Average", so that they fit before the prices)
+shows the average price of a litre over all filling stations of Ukraine
+for the day. It comes from the
 open data of AZS24 (https://azs24.com.ua/vidkryti-dani/), licence
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the file
 `tsiny-ukraina.csv`, one row per day and fuel with the lowest, the

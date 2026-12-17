@@ -261,6 +261,19 @@ const Case kCases[] = {
        show(s, kFuelPageMask, "en");
        s.clock.miniFuelList = 1 | 2 | 16 | 32;   // WOG, OKKO, Marshal, Autotrans
      }},
+    // The average row has a short grey name that must fit whole.
+    {"fuel-average-uk", [](Settings& s) {
+       show(s, kFuelPageMask);
+       s.clock.miniFuelList = 1 | 2 | 4 | 64;   // WOG, OKKO, KLO and the average
+     }},
+    {"fuel-average-ru", [](Settings& s) {
+       show(s, kFuelPageMask, "ru");
+       s.clock.miniFuelList = 1 | 64;   // WOG and the average
+     }},
+    {"fuel-average-en", [](Settings& s) {
+       show(s, kFuelPageMask, "en");
+       s.clock.miniFuelList = 32 | 64;   // Autotrans and the average
+     }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
        show(s, kWorldPageMask);

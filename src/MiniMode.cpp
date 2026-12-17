@@ -2276,7 +2276,8 @@ int fuelPrice(uint16_t kopecks,int right,int top,uint16_t color,uint16_t bg) {
 }
 // One row: the chain, then its three prices. A long chain name is cut
 // where the first price begins. The row of the average of Ukraine has a
-// translated name, in grey: it is not a chain.
+// translated name, in grey: it is not a chain. The name is short so that it
+// fits before the prices whole (the full word would be cut).
 void fuelRow(Language lang,int chain,const uint16_t* prices,int top,uint16_t color,
              uint16_t bg) {
   using namespace uspmini;
@@ -2287,8 +2288,8 @@ void fuelRow(Language lang,int chain,const uint16_t* prices,int top,uint16_t col
   const bool average=USP_MINI_FUEL_AVERAGE&&chain==kFuelAverage;
   char title[24]="";
 #if USP_MINI_FUEL_AVERAGE
-  if(average)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Середня"),
-      MINI_LABEL_LITERAL("Средняя"),MINI_LABEL_LITERAL("Average")));
+  if(average)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Серед."),
+      MINI_LABEL_LITERAL("Средн."),MINI_LABEL_LITERAL("Average")));
 #endif
   char name[24];
   fitText(kSmoothSmall,average?title:kFuelChainList[chain].title,name,left-kFuelNameX-4);
