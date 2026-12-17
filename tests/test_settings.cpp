@@ -20,6 +20,8 @@
 //     tests/test_settings.cpp -o /tmp/t && /tmp/t
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 #include "Settings.cpp"
@@ -163,12 +165,15 @@ void secrets() {
   Settings s = fresh();
   apply(s, kFull);
   const std::string file = text(s, true), page = text(s, false);
-  for (const char* secret : {"home-pass-1", "hotspot-pass", "page-pass-1", "channel-key-1"}) {
+  for (const char* secret : {"home-pass-1", "hotspot-pass", "page-pass-1"}) {
     expect(secret, has(file, secret) && !has(page, secret));
   }
   expect("the page learns only that they are set",
-         has(page, "\"apPassSet\":true") && has(page, "\"passSet\":true") &&
-             has(page, "\"keySet\":true"));
+         has(page, "\"apPassSet\":true") && has(page, "\"passSet\":true"));
+#if USP_MINI_POWER   // the SvitloBot key exists only in builds with power screens
+  expect("channel-key-1", has(file, "channel-key-1") && !has(page, "channel-key-1"));
+  expect("the page learns only that the SvitloBot key is set", has(page, "\"keySet\":true"));
+#endif
   // The page sends the settings back without the secrets: they are kept.
   Settings again = s;
   expect("the page text is taken", apply(again, page.c_str()));
@@ -381,21 +386,29 @@ void devices() {
   expect("a wrong outage group changes nothing", !strcmp(s.clock.miniPowerOperator, "dtek-kyiv"));
   expect("a Shelly name that is no address changes nothing",
          !strcmp(s.clock.miniShellyHost, "192.168.1.50"));
+#if USP_MINI_POWER
   expect("an unknown SvitloBot mode changes nothing", s.clock.miniSvitlobotMode == 1);
+#endif
   expect("an unknown rate source changes nothing", s.clock.miniCurrencySource == 1);
   apply(s, R"({"clock":{"miniShelly":{"host":"192.168.1.51","type":1,"phase":3},
               "miniSvitlobot":{"mode":1,"offSec":30}}})");
   expect("a wrong Shelly phase refuses the whole object",
          !strcmp(s.clock.miniShellyHost, "192.168.1.50"));
+#if USP_MINI_POWER
   expect("a too short SvitloBot delay is refused", s.clock.miniSvitlobotOffSec == 180);
+#endif
 
   apply(s, R"({"clock":{"miniSvitlobot":{"mode":2,"offSec":60}}})");
+#if USP_MINI_POWER
   expect("a save without the SvitloBot key keeps the key",
          s.clock.miniSvitlobotMode == 2 && !strcmp(s.clock.miniSvitlobotKey, "channel-key-1"));
+#endif
   apply(s, R"({"clock":{"miniSvitlobot":{"mode":0,"offSec":60,"removeKey":true},
               "miniPower":{"operator":"","group":""},
               "miniShelly":{"host":"","type":0,"phase":0}}})");
+#if USP_MINI_POWER
   expect("the key is removed only on request", !s.clock.miniSvitlobotKey[0]);
+#endif
   expect("an empty group and an empty Shelly address switch them off",
          !s.clock.miniPowerOperator[0] && !s.clock.miniShellyHost[0]);
 }
@@ -574,36 +587,64 @@ void firstInstall() {
 
 }  // namespace
 
-// The home server screen (id 15, bit 32768, src/MiniWidget.h): the choice
-// of the page and its place in the order survive a save and a restart,
-// also in a build without the screen (tests/test_settings_no_widgets.cpp
-// runs these checks with USP_MINI_WIDGETS=0). So an update from a build
-// with the screen to one without it and back keeps the owner's choice.
-// Only the running panel leaves the screen out, and falls back to the
-// clock when nothing else is left. An order saved by older firmware gets
-// the screen at its end.
-void widgetScreen() {
+// Screens that a build can leave out: the home server screen (bit 32768,
+// USP_MINI_WIDGETS) and the SvitloBot screen (bit 256, USP_MINI_POWER).
+// The settings file keeps them chosen in every build; only the running
+// panel skips what it lacks, and shows the clock when nothing is left.
+// tests/test_settings_reduced.cpp runs these checks with both flags at 0.
+constexpr uint16_t kOptional = uspmini::kWidgetsPageMask | uspmini::kSvitlobotPageMask;
+// What the running panel keeps of `kOptional` in this build.
+constexpr uint16_t kOptionalShown =
+    (USP_MINI_WIDGETS ? uspmini::kWidgetsPageMask : 0) |
+    (USP_MINI_POWER ? uspmini::kSvitlobotPageMask : 0);
+// Clock, power, SvitloBot, home server; first the home server, then SvitloBot.
+const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":33033,
+    "miniScreenOrder":[15,8,0,11,1,10,3,5,6,7,4,9]}})";
+
+// True when `s` has the screens and the order of kChosen.
+bool hasChosen(const Settings& s) {
+  return s.clock.miniScreens == 33033 && (s.clock.miniScreenOrder & 0xFF) == 0x8F;
+}
+
+// Chosen screens survive a file, a save of something else and a restart.
+void optionalScreensKept() {
   Settings a = fresh();
-  apply(a, R"({"clock":{"miniScreens":32769,
-              "miniScreenOrder":[15,0,11,1,10,3,5,6,7,4,8,9]}})");
-  const std::string file = text(a, true);
+  apply(a, kChosen);
   Settings b;
-  expect("a file with the home server screen is loaded", boot(b, file.c_str()));
+  expect("a file with optional screens is loaded", boot(b, text(a, true).c_str()));
   apply(b, R"({"brightness":40})");   // a save of something else
-  expect("the home server screen stays chosen", b.clock.miniScreens == 32769);
-  expect("the home server screen stays first in the order",
-         b.clock.miniScreenOrder == a.clock.miniScreenOrder &&
-             (b.clock.miniScreenOrder & 0xF) == 15);
+  expect("the other save takes effect", b.brightness == 40);
+  expect("optional screens stay chosen, in their places", hasChosen(b));
   Settings c;
   expect("the file of the other save is loaded", boot(c, text(b, true).c_str()));
-  expect("after it the choice and the order are the same",
-         c.clock.miniScreens == 32769 && c.clock.miniScreenOrder == a.clock.miniScreenOrder);
-  expect("the running panel shows the screen only when it is built",
-         uspmini::visibleScreens(c.clock.miniScreens) == (USP_MINI_WIDGETS ? 32769 : 1));
-  expect("with only the home server screen a build without it shows the clock",
-         uspmini::visibleScreens(32768) ==
-             (USP_MINI_WIDGETS ? 32768 : uspmini::kTimePageMask));
+  expect("after a restart they are the same",
+         hasChosen(c) && c.clock.miniScreenOrder == a.clock.miniScreenOrder);
+  expect("the running panel shows only the screens this build has",
+         uspmini::visibleScreens(c.clock.miniScreens) ==
+             ((33033 & ~kOptional) | kOptionalShown));
+}
 
+// Only screens this build lacks, unknown and retired bits.
+void optionalScreensOnly() {
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniScreens":33024}})");   // home server and SvitloBot only
+  expect("only optional screens are kept in the file", s.clock.miniScreens == 33024);
+  expect("a build without them shows the clock",
+         uspmini::visibleScreens(s.clock.miniScreens) ==
+             (kOptionalShown ? kOptionalShown : uspmini::kTimePageMask));
+  apply(s, R"({"clock":{"miniScreens":28677}})");   // 4 retired, 4096..16384 unknown, clock
+  expect("retired and unknown bits are dropped", s.clock.miniScreens == 1);
+  apply(s, R"({"clock":{"miniScreens":28676}})");   // nothing known
+  expect("with no known screen the clock is kept", s.clock.miniScreens == 1);
+  uspmini::Page page;   // "show now" (/api/screen) asks by these names
+  expect("show now finds the home server screen only when it is built",
+         uspmini::pageByName("widgets", page) == bool(USP_MINI_WIDGETS));
+  expect("show now finds the SvitloBot screen only when it is built",
+         uspmini::pageByName("svitlobot", page) == bool(USP_MINI_POWER));
+}
+
+// An order saved by older firmware gets the home server screen at its end.
+void olderOrder() {
   Settings old;
   expect("a file of older firmware is loaded",
          boot(old, R"({"clock":{"miniScreens":3,
@@ -614,10 +655,34 @@ void widgetScreen() {
   expect("an older choice of screens is kept", old.clock.miniScreens == 3);
 }
 
-int main() {
+// One step of the file handed between two builds (tools/run_host_tests.py
+// runs: full build "write", reduced build "resave", full build "check").
+// write: save kChosen to `path`; resave: load it, save a brightness of 40,
+// write it back; check: load it, both changes must be there.
+bool fileStep(const std::string& step, const char* path) {
+  Settings s;
+  if (step == "write") {
+    s = fresh();
+    apply(s, kChosen);
+  } else {
+    std::ifstream in(path);
+    const std::string file((std::istreambuf_iterator<char>(in)), {});
+    expect("the handed file is loaded", boot(s, file.c_str()));
+    if (step == "resave") apply(s, R"({"brightness":40})");
+    expect("the brightness of the other build is there", s.brightness == 40);
+    expect("the chosen screens and their places are there", hasChosen(s));
+  }
+  if (step != "check") std::ofstream(path) << text(s, true);
+  return !failed;
+}
+
+int main(int argc, char** argv) {
+  if (argc == 3) return fileStep(argv[1], argv[2]) ? 0 : 1;
   defaults();
   roundTrip();
-  widgetScreen();
+  optionalScreensKept();
+  optionalScreensOnly();
+  olderOrder();
   secrets();
   oldFirmwareFile();
   ownFile();
