@@ -16,6 +16,14 @@ that sets this flag to 0 gets a page without that part.
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 
+Do not take a flag away with `build_unflags`: real builds left the
+define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
+so `tools/page_builds.py` refuses a variant that does it. Put the flags
+that several variants share in a section of their own (for example
+`[usp_mini_nmtv_flags]`) and give each variant only the flags it needs.
+A flag in `build_src_flags` counts too. A page flag set twice to
+different values stops the build.
+
 While the firmware is built, `extra_script.py` reads the flags of the
 build. When a marked flag is 0, it writes the smaller page to
 `.pio/build/<variant>/webui/webui_cut.h` and compiles only
