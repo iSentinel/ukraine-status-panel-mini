@@ -5,3 +5,4 @@
 #define strlen_P strlen
 #define memcpy_P memcpy
 #define snprintf_P snprintf
+#define pgm_read_byte(p) (*(const unsigned char*)(p))
