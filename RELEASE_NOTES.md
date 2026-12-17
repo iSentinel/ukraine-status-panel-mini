@@ -10,6 +10,13 @@
   Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
   the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
+- **The clock screen shows the weather in short.** While the main place
+  has a fresh forecast, the date line also shows a small weather picture
+  and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
+  then, so the line fits). The full weather stays on the weather screen.
+  Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
+  Not in the full SDC2 and C2 builds: their program slots have no room
+  left for it.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
   an hour, the hours and the fuel, at each chain the panel has prices for.

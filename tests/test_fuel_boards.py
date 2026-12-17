@@ -28,20 +28,20 @@ def read_envs():
     """Return {variant name: its build flags as one text}."""
     ini = configparser.ConfigParser(interpolation=None, strict=False)
     ini.read(ROOT / "platformio.ini")
-    raw = {s[4:]: ini[s] for s in ini.sections() if s.startswith("env:")}
     flags = {}
 
-    def resolve(name):
-        # "${env:other.build_flags}" is replaced by the flags of "other".
-        if name not in flags:
-            text = raw[name].get("build_flags", "")
-            if not text and "extends" in raw[name]:
-                text = resolve(raw[name]["extends"][4:])
-            flags[name] = re.sub(r"\$\{env:([\w]+)\.build_flags\}",
-                                 lambda m: resolve(m.group(1)), text)
-        return flags[name]
+    def resolve(section):
+        # "${other.build_flags}" is replaced by the flags of the section
+        # "other": a variant ("env:name") or a shared list of flags.
+        if section not in flags:
+            text = ini[section].get("build_flags", "")
+            if not text and "extends" in ini[section]:
+                text = resolve(ini[section]["extends"])
+            flags[section] = re.sub(r"\$\{([\w:]+)\.build_flags\}",
+                                    lambda m: resolve(m.group(1)), text)
+        return flags[section]
 
-    return {name: resolve(name) for name in raw}
+    return {s[4:]: resolve(s) for s in ini.sections() if s.startswith("env:")}
 
 
 def check_boards(envs):
