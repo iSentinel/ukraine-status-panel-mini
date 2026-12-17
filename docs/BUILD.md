@@ -80,9 +80,8 @@ builds use it, because their program slot has no room for it
 The small weather picture and the temperature in the date line of the
 clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
 build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
-shows only the week day and the date, as before 0.6.1. The full SDC2
-and C2 builds `usp_mini_sdc2` and `usp_mini_c2` use it: their program
-slots have no room left for this (their builds without Shelly keep it).
+shows only the week day and the date, as before 0.6.1. No published
+build uses it now.
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
@@ -131,11 +130,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 sees (the check of the source) and what it delivered (the reports) are kept
 apart, so a lost report is never taken for a power outage. The ages are
 counted from the panel's own millisecond counter, so they are right only
-below about 49.7 days. NM-TV-154 builds and the full C2 and SDC2
-builds leave these diagnostics out (`USP_MINI_HOME_DIAG=0` in
-`platformio.ini`, no room in the flash slot; the C2 and SDC2 builds without
-Shelly keep them): their screens look as in 0.6.1 and the status has none
-of these fields. `tests/test_home_diag_boards.py` checks the list.
+below about 49.7 days. NM-TV-154 builds leave these diagnostics out
+(`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
+their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
 
 ## Build and update
 
@@ -358,10 +355,15 @@ old libraries. Check that
 `~/.platformio/packages/framework-arduinoespressif32-libs/esp32c2/qio_qspi/include/sdkconfig.h`
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
-app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
-`usp_mini_sdc2_nopower`. `python tools/build_release_set.py` puts
-`usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and `-sdc2-nopower.bin`
-into `dist/`. A panel offers updates only for its own board.
+app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
+the SDC2 and C2 have no build with Shelly (no room left in the program
+slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
+puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
+there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
+of the former Shelly build accept only a file with that name, so they
+find no update by themselves: they move to the main build once by hand
+(`RELEASE_NOTES.md`). A panel offers updates only for its own board.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
