@@ -5,6 +5,9 @@ A small stand-in panel answers on a local port. It follows the receive
 limits of the real one (413 / 400 / 501 before the body is read), or, with
 `gate=False`, reads every body like the panel did before the limits. The
 probe must pass the first and fail the second.
+
+This tests the probe only. It is no evidence of how a real panel behaves:
+that comes from running the probe on a panel.
 """
 import socket
 import sys
@@ -19,8 +22,9 @@ import probe_body_limits as probe  # noqa: E402
 
 probe.logger.remove()   # the checks need no log lines
 
-LIMITS = {"/api/notify": 512, "/api/config": 8192}
+LIMITS = {"/api/screen": 128, "/api/notify": 512, "/api/config": 8192}
 STATUS = b'{"heap":30000,"maxblk":20000,"lowHeap":9000,"contstk":1200}'
+CONFIG = b'{"hostname":"usp-ultra-a1b2c3","wifi":[]}'
 
 
 def read_head(conn):
@@ -35,24 +39,30 @@ def read_head(conn):
 
 
 def verdict(lines, gate):
-    """The status code the stand-in panel answers with."""
-    path = lines[0].split()[1]
-    if path in ("/api/status", "/api/config") and lines[0].startswith("GET"):
-        return 200
-    if path == "/api/screen":
+    """The status code the stand-in panel answers with.
+
+    As on the panel: a GET has no body to check; a POST passes the
+    receive limit of its address first (when `gate`), then reaches its
+    page. /api/screen with page=time works; every other body is refused by
+    its page (400).
+    """
+    method, path = lines[0].split()[:2]
+    if method == "GET":
         return 200
     headers = dict(line.split(": ", 1) for line in lines[1:])
-    if not gate:
-        return 400
-    if "Transfer-Encoding" in headers:
-        return 501
-    length = int(headers.get("Content-Length", "0"))
-    if length < 0:
-        return 400
-    return 413 if length > LIMITS.get(path, 0) else 400
+    if gate:
+        if "Transfer-Encoding" in headers:
+            return 501
+        length = int(headers.get("Content-Length", "0"))
+        if length < 0:
+            return 400
+        if length > LIMITS.get(path, 0):
+            return 413
+    return 200 if path == "/api/screen" and headers.get("Content-Length") == "9" else 400
 
 
 ANSWERS = {"/api/notify": b'{"error":"text: 1 to 96 bytes, no line breaks"}',
+           "/api/screen": b'{"error":"unknown page"}',
            "/api/config": b'{"ok":false,"error":"bad json (InvalidInput)"}'}
 
 
@@ -69,7 +79,7 @@ def serve(server, gate, status=STATUS):
             path = lines[0].split()[1]
             body = ANSWERS.get(path, b'{"ok":false}')
             if code == 200:
-                body = b'{"ok":true}' if path == "/api/screen" else status
+                body = {"/api/screen": b'{"ok":true}', "/api/config": CONFIG}.get(path, status)
             if code in (413, 501) or (code == 400 and "-1" in str(lines)):
                 body = b'{"ok":false,"error":"request body refused"}'
             conn.sendall(b"HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s"
@@ -102,6 +112,20 @@ class ProbeTest(unittest.TestCase):
 
     def test_missing_memory_numbers_fail(self):
         self.assertEqual(self.run_probe(gate=True, status=b'{"heap":30000}'), 2)
+
+    def test_screen_limit_and_valid_request(self):
+        """Over the limit: 413 before the page; a valid request reaches it."""
+        over = ["POST /api/screen HTTP/1.1", "Content-Length: 129"]
+        valid = ["POST /api/screen HTTP/1.1", "Content-Length: 9"]
+        self.assertEqual(verdict(over, gate=True), 413)
+        self.assertEqual(verdict(valid, gate=True), 200)
+        self.assertEqual(verdict(over, gate=False), 400)
+
+    def test_settings_answer(self):
+        head = "HTTP/1.1 200 OK\r\n\r\n"
+        self.assertTrue(probe.settings_answer(head + CONFIG.decode()))
+        self.assertFalse(probe.settings_answer(head + '{"hostname":1}'))
+        self.assertFalse(probe.settings_answer(head + "not json"))
 
     def test_no_panel(self):
         argv = ["probe", "--host", "127.0.0.1", "--port", "9"]

@@ -7,16 +7,18 @@ before the panel reads its body. This script sends such requests over a
 plain connection and checks the answers:
 
     near the limit     limit - 1 and limit bytes reach the page, which
-                       answers them itself (400: not a valid message or
-                       not JSON; 503 when the panel lacks memory for 8 KB
+                       answers them itself (400: unknown screen, not a
+                       valid message or not JSON; 503 when the panel lacks memory for 8 KB
                        of settings); limit + 1 is refused with 413; for
-                       /api/notify (512) and /api/config (8192)
+                       /api/screen (128), /api/notify (512) and
+                       /api/config (8192)
     short body         Content-Length: 1000000 with 10 bytes sent: 413,
                        at once, not after a long wait
     below zero         Content-Length: -1: 400
     in pieces          Transfer-Encoding: chunked: 501
     unknown address    one byte to /no-such-page: 413
-    valid requests     the settings are read (200) and the clock screen
+    valid requests     the settings are read (200, JSON with the network
+                       name and the Wi-Fi list) and the clock screen
                        is shown for one turn (200, {"ok":true})
     after all that     /api/status answers, and the free memory and the
                        largest free block are back near where they were
@@ -53,7 +55,8 @@ from loguru import logger
 
 TIMEOUT = 15            # seconds to wait for one answer
 QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
-NOTIFY_LIMIT = 512      # receive limits of src/WebPortal.cpp (kRoutes)
+SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
+NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
 STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
 # What the page itself answers to a body within the limit (nothing changes
@@ -61,6 +64,7 @@ STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
 # A panel without the memory to parse 8 KB of settings says so with 503.
 EXPECTED = {
     "/api/notify": ((400, "text: 1 to 96 bytes"),),
+    "/api/screen": ((400, "unknown page"),),
     "/api/config": ((400, "bad json"), (503, "not enough memory")),
 }
 
@@ -137,7 +141,7 @@ def unchunk(body):
 
 def sized(path, length):
     """A body of `length` bytes for `path` that the page refuses itself."""
-    start = b"text=%0A" if path == "/api/notify" else b"x"
+    start = {"/api/notify": b"text=%0A", "/api/screen": b"page="}.get(path, b"x")
     return (start + b"a" * length)[:length]
 
 
@@ -164,6 +168,19 @@ def edge_cases(panel, limit, path):
     return cases
 
 
+def settings_answer(text):
+    """True when `text` is an answer with the settings as JSON.
+
+    The fields checked are ones every build sends and none of them is a
+    secret: the network name and the Wi-Fi list.
+    """
+    try:
+        data = json.loads(text.split("\r\n\r\n", 1)[1])
+    except (IndexError, ValueError):
+        return False
+    return isinstance(data.get("hostname"), str) and isinstance(data.get("wifi"), list)
+
+
 def valid_cases(panel):
     """Ordinary requests that must still reach their pages and work.
 
@@ -174,7 +191,7 @@ def valid_cases(panel):
     return [
         ("read the settings",
          lambda: request(panel, "GET", "/api/config", []),
-         lambda s, x, _t: s == 200 and '"' in x),
+         lambda s, x, _t: s == 200 and settings_answer(x)),
         ("show the clock screen",
          lambda: request(panel, "POST", "/api/screen",
                          [f"Content-Length: {len(body)}", form], body),
@@ -258,7 +275,8 @@ def main():
     except (OSError, ValueError) as error:
         logger.error(f"cannot read the status of {args.host}: {error}")
         return 1
-    cases = edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
+    cases = edge_cases(panel, SCREEN_LIMIT, "/api/screen") + \
+        edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
         edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel) + \
         valid_cases(panel)
     failed = run_checks(cases)
