@@ -90,7 +90,10 @@ lists findings A01–A16 and features F01–F10. Order agreed with the owner:
    Shelly and SvitloBot diagnostics (F03), a diagnostics screen (F05).
 3. Later, not planned yet: the ideas in [docs/proposals](docs/proposals/README.md)
    (MQTT and Home Assistant, Hardware Lab, SmallTV Pro GM32-N16, modular
-   features F11–F24). Splitting large source files (A14) only in small
+   features F11–F24). Sports and events (EVT-01–03, SPT-01–05) is a
+   [deferred low-priority proposal](docs/proposals/SPORTS_EVENTS_PROPOSAL.md),
+   not a release gate or scheduled version; start only after a separate owner
+   decision and stability/resource review. Splitting large source files (A14) only in small
    steps together with other work.
 
 Version numbers are a plan, not a promise. Each step needs its own
