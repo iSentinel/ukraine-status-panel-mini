@@ -13,6 +13,7 @@
 #include "config.h"
 #include "CrashRecord.h"
 #include "LiveHeapLows.h"
+#include "WifiLog.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/portmacro.h>
 
@@ -125,6 +126,19 @@ void platformQuickBootClear() {
   s_quickBoot[0] = QUICK_BOOT_MAGIC;
   s_quickBoot[1] = 0;
 }
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// Kept like the quick restart counter: the start-up code leaves it alone, so
+// it survives a software restart. WifiLog.h checks its magic word.
+static __NOINIT_ATTR uint32_t s_wifiLog[wifilog::kWords];
+
+uint32_t platformWifiLogRead(unsigned i) { return i < wifilog::kWords ? s_wifiLog[i] : 0; }
+
+void platformWifiLogWrite(unsigned i, uint32_t v) {
+  if (i < wifilog::kWords) s_wifiLog[i] = v;
+}
+
+uint8_t platformResetCode() { return uint8_t(esp_reset_reason()); }
 
 // ---- crash record ------------------------------------------------------------------
 // The same record as on the ESP8266 (CrashRecord.h), kept in memory that

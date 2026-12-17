@@ -37,6 +37,7 @@
 #include "MiniMode.h"
 #include "TlsGate.h"
 #include "Net.h"
+#include "WifiLog.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
 #include "BuildId.h"
@@ -434,6 +435,21 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
   d.bl = appBacklightSteps();            // backlight level now, 0..255
 }
 
+// `,"wifiLog":[...]`: the Wi-Fi event journal (WifiLog.h, issue 42), oldest
+// event first, one short line each, for example "b3 +12s disc 4". It survives
+// restarts, so it still shows a lost connection once the panel is back.
+__attribute__((noinline)) static void statusWifiLog(StatusOut& out) {
+  jsonout::raw(out, PSTR(",\"wifiLog\":["));
+  char line[wifilog::kTextSize];
+  const unsigned n = netLogCount();
+  for (unsigned i = 0; i < n; i++) {
+    if (i) jsonout::raw(out, PSTR(","));
+    netLogText(i, line, sizeof(line));
+    jsonout::text(out, line);
+  }
+  jsonout::raw(out, PSTR("]"));
+}
+
 // Screen settings and the firmware update notice.
 __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
@@ -652,6 +668,7 @@ static void handleStatus() {
   PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
   if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
   statusTls(out);
+  statusWifiLog(out);
   statusScreen(out);
   statusPower(out);
   statusAlert(out);

@@ -6,6 +6,7 @@
 #include "Platform.h"
 #include "config.h"
 #include "CrashRecord.h"
+#include "WifiLog.h"
 
 #include <coredecls.h>
 
@@ -52,6 +53,28 @@ uint8_t platformQuickBootCount() {
 void platformQuickBootClear() {
   uint32_t w[2] = {QUICK_BOOT_MAGIC, 0};
   ESP.rtcUserMemoryWrite(QUICK_BOOT_WORD, w, sizeof(w));
+}
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// 34 RTC user words right after the quick restart counter: 42..75, ending
+// just before the crash record (76). The checks below keep it that way.
+static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 2;
+static_assert(WIFI_LOG_WORD >= 32 && WIFI_LOG_WORD + wifilog::kWords <= CRASH_RTC_WORD,
+              "the Wi-Fi journal must stay in the free RTC words");
+
+uint32_t platformWifiLogRead(unsigned i) {
+  uint32_t v = 0;
+  if (i < wifilog::kWords) ESP.rtcUserMemoryRead(WIFI_LOG_WORD + i, &v, sizeof(v));
+  return v;
+}
+
+void platformWifiLogWrite(unsigned i, uint32_t v) {
+  if (i < wifilog::kWords) ESP.rtcUserMemoryWrite(WIFI_LOG_WORD + i, &v, sizeof(v));
+}
+
+uint8_t platformResetCode() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  return info ? uint8_t(info->reason) : 0;
 }
 
 // ---- crash record in RTC user memory ---------------------------------------

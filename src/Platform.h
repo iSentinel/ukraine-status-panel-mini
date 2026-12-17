@@ -174,3 +174,14 @@ void platformCrashRecordClear();
 // the rescue mode.
 uint8_t platformQuickBootCount();
 void platformQuickBootClear();
+
+// ---- Wi-Fi event journal (RTC memory, survives a restart) -----------------
+// Word `i` (0 .. wifilog::kWords - 1) of the journal kept by Net.cpp
+// (WifiLog.h). On the ESP8266 these are RTC user words clear of the OTA
+// hand-off, the quick restart counter and the crash record; on the ESP32 a
+// block of memory the start-up code leaves alone. Lost when power is lost.
+uint32_t platformWifiLogRead(unsigned i);
+void platformWifiLogWrite(unsigned i, uint32_t v);
+// The chip's own number for why it started (ESP8266 rst_info.reason,
+// ESP32 esp_reset_reason()), for the journal.
+uint8_t platformResetCode();

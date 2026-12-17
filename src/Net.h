@@ -30,3 +30,11 @@ bool netApAvailable();
 int  netApClients();      // devices joined to the setup hotspot now
 const char* netFailReason();
 uint16_t    netFailSeq();     // changes whenever netFailReason() does
+
+// Wi-Fi event journal (WifiLog.h): kept across restarts, shown in
+// /api/status as "wifiLog". netLogRestart() records a planned restart
+// (wifilog::RestartCause) right before ESP.restart(). netLogText() writes
+// event `i` (0 = oldest, up to netLogCount() - 1) as a short text line.
+void     netLogRestart(uint8_t cause);
+unsigned netLogCount();
+void     netLogText(unsigned i, char* buf, unsigned size);
