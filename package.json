@@ -1,0 +1,8 @@
+{
+  "name": "usp-mini-web-tests",
+  "private": true,
+  "description": "Offline browser tests of the settings page (tests/*.cjs), run by tools/run_web_tests.py. Not part of the firmware.",
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

@@ -8,6 +8,9 @@
 #      that does not fit into the panel's memory, or leaves less than 8 KB
 #      of its flash slot free, fails here (below 32 KB free: a warning). The RAM and
 #      flash use of each variant is written to the summary of the run.
+#   2b. Web page tests: the browser tests of the settings page
+#      (tests/*.cjs) run in a headless Chromium, offline, with made-up
+#      answers from the panel (tools/run_web_tests.py).
 #   3. SDC2 installer: the test installer for SDC2 clocks on their factory
 #      firmware is built for the newest release and kept with the run. It
 #      fails when it no longer fits the factory update page (768 KB).
@@ -96,6 +99,26 @@ jobs:
           # (firmware/0.6.1-dev3/) is not a release.
           newest="firmware/$(python3 -c "import json; print(json.load(open('firmware/latest.json'))['version'])")"
           python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "$newest"
+
+  # The settings page in a real browser: search of a place, second weather
+  # place, world clocks, hostname, rates and screen order, in the three page
+  # languages. The Playwright version is fixed in package-lock.json.
+  web-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *get-code
+
+      - name: Install the browser test tools
+        run: |
+          node --version
+          npm ci --no-audit --no-fund
+          # Only the headless browser and the system libraries it needs
+          npx playwright-core install --with-deps --only-shell chromium
+          pip install --quiet loguru
+
+      - name: Run the web page tests
+        run: python3 tools/run_web_tests.py
 
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
