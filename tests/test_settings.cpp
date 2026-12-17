@@ -174,6 +174,33 @@ void secrets() {
   expect("a save from the page keeps every secret", text(again, true) == file);
 }
 
+// MQTT settings (this is a build with MQTT). The file is of the form a
+// build without MQTT writes and keeps (tests/test_settings_no_mqtt.cpp).
+void mqttSettings() {
+  Settings s;
+  expect("a file with MQTT settings is loaded",
+         boot(s, R"({"mode":"mini","mqtt":{"enabled":true,"discovery":false,
+                      "host":"192.168.1.10","port":1884,"user":"panel",
+                      "pass":"broker-secret","topic":"home/panel"}})"));
+  expect("the broker settings are taken",
+         s.mqtt.enabled && !s.mqtt.discovery && std::string(s.mqtt.host) == "192.168.1.10" &&
+             s.mqtt.port == 1884 && std::string(s.mqtt.user) == "panel" &&
+             std::string(s.mqtt.pass) == "broker-secret" &&
+             std::string(s.mqtt.topic) == "home/panel");
+  const std::string file = text(s, true), page = text(s, false);
+  expect("the broker password reaches the file, never the page",
+         has(file, "broker-secret") && !has(page, "broker-secret"));
+  expect("the page gets the MQTT settings", has(page, "\"mqtt\"") && has(page, "\"port\":1884"));
+  // The page sends the settings back without the password: it is kept.
+  Settings again = s;
+  expect("the page text is taken", apply(again, page.c_str()));
+  expect("a save from the page keeps the broker password", text(again, true) == file);
+  // A wrong object changes nothing and does not spoil the other settings.
+  expect("a wrong mqtt object leaves the settings trusted",
+         apply(again, R"({"mqtt":{"host":"10.0.0.5","port":70000}})"));
+  expect("a wrong mqtt object changes nothing", text(again, true) == file);
+}
+
 // A settings file of firmware before USP Mini: no language, no zone.
 void oldFirmwareFile() {
   Settings s;
@@ -577,6 +604,7 @@ int main() {
   defaults();
   roundTrip();
   secrets();
+  mqttSettings();
   oldFirmwareFile();
   ownFile();
   wrongNumbers();

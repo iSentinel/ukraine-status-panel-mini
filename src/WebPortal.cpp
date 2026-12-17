@@ -842,14 +842,12 @@ static bool validMiniObjects(JsonObjectConst clock) {
 }
 
 // The MQTT settings come as one object; a wrong one is refused here, so
-// the page never says "saved" for settings that were left out.
+// the page never says "saved" for settings that were left out. Checked in
+// every build: a build without MQTT still keeps these settings (for
+// example from a restored backup) for a later build that has it.
 static bool validMqtt(const JsonDocument& doc) {
-#if USP_MINI_MQTT
   if(!doc["mqtt"].isUnbound()&&!MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
-#else
-  (void)doc;
-#endif
   return true;
 }
 

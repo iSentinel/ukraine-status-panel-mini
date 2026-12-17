@@ -8,7 +8,12 @@
 //   build without MQTT writes the same broker settings and password back;
 // - the page gets no "mqtt" at all, so it shows no MQTT tab, and the
 //   password never reaches it;
-// - a save from the page (which sends no "mqtt") changes nothing of it.
+// - a save from the page (which sends no "mqtt") changes nothing of it;
+// - a wrong "mqtt" object changes nothing (the web page check refuses it
+//   with the same MqttSettings::valid before it gets here).
+//
+// The file this build writes is the text kMqttKeptFile checks; the build
+// with MQTT reads a file of that form in tests/test_settings.cpp.
 //
 // Build and run from the project folder (tools/run_host_tests.py does the same):
 //   g++ -std=c++17 -I tests/host_settings -I src -I <ArduinoJson folder>
@@ -83,7 +88,17 @@ int main() {
   expect("file keeps the switches", has(file, "\"enabled\":true") && has(file, "\"discovery\":false"));
   expect("file keeps the broker password", has(file, "\"pass\":\"broker-secret\""));
 
-  // Back on a build with MQTT the same file is read again.
+  // A wrong object (a port that is no port) is not taken, in any part.
+  JsonDocument wrong;
+  deserializeJson(wrong, R"({"mqtt":{"host":"10.0.0.5","port":70000,"user":"other"}})");
+  expect("a wrong mqtt object is seen as wrong",
+         !MqttSettings::valid(wrong["mqtt"].as<JsonObjectConst>()));
+  settingsApplyJson(s, wrong.as<JsonObjectConst>());
+  expect("a wrong mqtt object changes nothing",
+         std::string(s.mqtt.host) == "192.168.1.10" && s.mqtt.port == 1884 &&
+         std::string(s.mqtt.user) == "panel" && !s.integrityFailed);
+
+  // The same build reads its own file again.
   Settings later;
   expect("the kept file loads again", loadSettings(later) &&
          std::string(later.mqtt.pass) == "broker-secret" && later.mqtt.port == 1884 && later.mqtt.enabled);
