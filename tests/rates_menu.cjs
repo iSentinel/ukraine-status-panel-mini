@@ -292,6 +292,26 @@ async function fuelSaveOnly(browser) {
  console.log('PASS fuel save sends only fuel');
  await page.close();
 }
+// The average of Ukraine is a row of its own (bit 64): it loads, saves and
+// counts as one of the four rows like a chain.
+async function fuelAverage(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|512,miniFuel:64|1,miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
+ await el('navRates').click();
+ assert(await el('fuelChain6').isChecked() && await el('fuelChain0').isChecked());
+ await el('fuelChain1').check();
+ await el('fuelChain2').check();
+ await el('fuelChain3').click();        // a fifth row is not taken
+ assert(!await el('fuelChain3').isChecked());
+ await el('saveFuel').click();
+ await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniFuel,64|1|2|4);
+ assert.deepEqual(errors,[]);
+ console.log('PASS fuel average row');
+ await page.close();
+}
 (async()=>{
  const launch={headless:true};
  if(process.env.BUNDLED_CHROMIUM){
@@ -307,5 +327,6 @@ async function fuelSaveOnly(browser) {
   await legacyBackup(browser);
   await noSvitlobot(browser);
   await fuelSaveOnly(browser);
+  await fuelAverage(browser);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

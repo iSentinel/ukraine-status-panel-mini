@@ -12,6 +12,13 @@
 // chain was really read (it can be up to a day older); prices are whole
 // kopecks.
 //
+// A second file, in the same shape, holds the average prices of all
+// Ukraine (tools/fuel_average.py, open data of AZS24 under CC BY 4.0):
+//   {"v":1,"t":1797480000,"n":{"ua":{"t":1797480000,"a95":8165,...}}}
+// An average over all stations is not the price of a chain, so it is
+// never mixed into the file of the chains. The panel downloads it only
+// when the row "Average" is chosen, and shows it as one more row.
+//
 // A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
 #include <ArduinoJson.h>
 #include <stdint.h>
@@ -25,9 +32,14 @@
 #ifndef USP_FUEL_URL
 #define USP_FUEL_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel.json"
 #endif
+// The file of the average prices, on the same branch as the file above.
+#ifndef USP_FUEL_AVERAGE_URL
+#define USP_FUEL_AVERAGE_URL "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel-average.json"
+#endif
 
 namespace uspmini {
 constexpr char kFuelUrl[] = USP_FUEL_URL;
+constexpr char kFuelAverageUrl[] = USP_FUEL_AVERAGE_URL;
 constexpr uint32_t kFuelPollMs = 3UL * 3600 * 1000;   // ask every 3 hours
 // GitHub keeps a copy of the file for some minutes; the collector writes a
 // new one every four hours, so a copy up to 10 minutes old is still good.
@@ -38,25 +50,42 @@ constexpr uint32_t kFuelKeepSec = 7UL * 86400;
 // A price outside 5..200 UAH is a mistake (the collector's own limits).
 constexpr uint16_t kFuelMinKopecks = 500, kFuelMaxKopecks = 20000;
 
-constexpr int kFuelChains = 6;   // chains the panel knows
+// Rows the panel knows: six chains and, last, the average of Ukraine.
+constexpr int kFuelChains = 7;
+constexpr int kFuelAverage = 6;   // the row of the average prices
 constexpr int kFuelKinds = 3;    // petrol A-95, diesel, gas
 constexpr int kFuelRows = 4;     // rows that fit on the screen
 
 // One chain: its name in the file and the name shown on the screen. The
 // place in this list is the chain's bit in the "miniFuel" setting, so new
-// chains go to the end.
+// chains go to the end. The last row is the average of Ukraine ("ua" in
+// its own file); the screen shows a translated name for it in place of
+// "UA".
 struct FuelChain {
   const char* key;
   const char* title;
 };
 constexpr FuelChain kFuelChainList[kFuelChains] = {
     {"wog", "WOG"},       {"okko", "OKKO"},       {"klo", "KLO"},
-    {"bvs", "BVS"},       {"marshal", "Marshal"}, {"autotrans", "Autotrans"}};
+    {"bvs", "BVS"},       {"marshal", "Marshal"}, {"autotrans", "Autotrans"},
+    {"ua", "UA"}};
 // The fuels, in the order of the columns of the screen.
 constexpr const char* kFuelKeys[kFuelKinds] = {"a95", "dp", "lpg"};
 
 constexpr uint8_t kFuelAll = (1u << kFuelChains) - 1;
 constexpr uint8_t kFuelDefault = 15;   // WOG, OKKO, KLO, BVS
+constexpr uint8_t kFuelAverageMask = 1u << kFuelAverage;
+constexpr uint8_t kFuelChainMask = kFuelAll & ~kFuelAverageMask;
+
+// The files the panel downloads, and the rows each of them fills. A file
+// is asked only while at least one of its rows is chosen.
+struct FuelFile {
+  const char* url;
+  uint8_t mask;   // rows of the file, as bits of the "miniFuel" setting
+};
+constexpr int kFuelFileCount = 2;
+constexpr FuelFile kFuelFiles[kFuelFileCount] = {
+    {kFuelUrl, kFuelChainMask}, {kFuelAverageUrl, kFuelAverageMask}};
 
 // True for a usable choice of chains: at least one, at most four (the
 // rows of the screen), and only chains of the list.
@@ -111,20 +140,36 @@ inline int parseFuelChain(JsonObjectConst prices, uint16_t (&out)[kFuelKinds]) {
   return found;
 }
 
-// Read the file. Chains and fuels the panel does not know are skipped, and
-// so is a price that cannot be real. A chain without a usable time of its
-// own ("t", see validFuelChainTime) is skipped as a whole: its age is
-// unknown. False (and `out` unchanged) for another format, a time of
-// collection later than tomorrow, or no usable price at all.
-inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out) {
+// Forget the rows `mask` of `prices`, as if no file had filled them.
+inline void forgetFuelRows(FuelPrices& prices, uint8_t mask) {
+  for (int chain = 0; chain < kFuelChains; chain++) {
+    if (!(mask & (1u << chain))) continue;
+    prices.chainAt[chain] = 0;
+    for (uint16_t& price : prices.price[chain]) price = 0;
+  }
+}
+
+// Read one file into the rows `mask` of `out` (kFuelChainMask for the
+// file of the chains, kFuelAverageMask for the file of the average). The
+// other rows of `out` stay as they are; `out.at` becomes the time of this
+// file. Rows and fuels the panel does not know are skipped, and so is a
+// price that cannot be real. A row without a usable time of its own ("t",
+// see validFuelChainTime) is skipped as a whole: its age is unknown.
+// False (and `out` unchanged) for another format, a time of collection
+// later than tomorrow, or no usable price at all.
+inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out,
+                      uint8_t mask = kFuelChainMask) {
   if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
   if (!root["t"].is<uint32_t>()) return false;
-  FuelPrices next;
+  FuelPrices next = out;
   next.at = root["t"].as<uint32_t>();
   if (!next.at || int64_t(next.at) > now + 86400) return false;
+  // The rows of this file are filled anew: no row keeps old prices.
+  forgetFuelRows(next, mask);
   const auto chains = root["n"].as<JsonObjectConst>();
   int found = 0;
   for (int chain = 0; chain < kFuelChains; chain++) {
+    if (!(mask & (1u << chain))) continue;
     const auto prices = chains[kFuelChainList[chain].key].as<JsonObjectConst>();
     if (!validFuelChainTime(prices["t"], next.at)) continue;
     const int taken = parseFuelChain(prices, next.price[chain]);

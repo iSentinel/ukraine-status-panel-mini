@@ -615,7 +615,8 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
-    member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
+    member(out, PSTR(",\"miniFuelChains\":"),
+           unsigned(uspmini::fuelChainsKnown(*fuel, uspmini::kFuelChainMask)));
   }
 #endif
 }

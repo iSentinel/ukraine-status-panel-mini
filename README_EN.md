@@ -56,7 +56,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
-| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
@@ -189,7 +189,9 @@ Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
 schedule). Fuel prices come from the public price pages of the chains,
-collected into one small file ([how](docs/FUEL_PRICES.md)). The place search in the web page uses Open-Meteo and GeoNames in
+collected into one small file ([how](docs/FUEL_PRICES.md)); the
+average of Ukraine is the open data of [AZS24](https://azs24.com.ua/vidkryti-dani/)
+(CC BY 4.0). The place search in the web page uses Open-Meteo and GeoNames in
 your browser.
 
 ## 🔗 More

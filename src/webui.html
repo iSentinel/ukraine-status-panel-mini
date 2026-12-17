@@ -383,8 +383,10 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain3" data-fuel-bit="8">BVS</label>
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
+     <label><input type="checkbox" id="fuelChain6" data-fuel-bit="64">Average / Середня / Средняя</label>
     </div>
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
+    <small class="hint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
   </div>
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
@@ -1920,7 +1922,8 @@ function fuelText(s){
  return t+'; chains: '+s.miniFuelChains+(s.miniFuelError?'; '+s.miniFuelError:'');
 }
 // The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
-// 32 Autotrans). With none chosen the first four are taken.
+// 32 Autotrans, 64 the average of Ukraine). With none chosen the first
+// four are taken.
 // Lines of the weather screen as one number: the bits of the ticked boxes
 // (1 feels like, 2 humidity, 4 wind, 8 ice warning). A panel that sends no
 // number shows every line.
