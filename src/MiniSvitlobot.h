@@ -251,22 +251,28 @@ inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
     USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
 }
 
+/** From this age on, formatShortAge() counts in days, not hours. */
+constexpr uint32_t kAgeDaysFromSec = 48u * 3600u;
+
 /**
  * Write how long ago something happened, in one unit only, rounded down:
- * seconds below a minute ("12 S"), minutes below an hour ("5 MIN"), then
- * hours ("3 H"). Short enough for one line of the diagnostics.
+ * seconds below a minute ("12 S"), minutes below an hour ("5 MIN"), hours
+ * below two days ("30 H"), then days ("3 D"). Short enough for one line of
+ * the diagnostics, also after the longest outage.
  *
  * @param sec   seconds that passed
- * @param words the units: seconds, minutes and hours, in that order
+ * @param words the units: seconds, minutes, hours and days, in that order
  */
 inline void formatShortAge(char* out, size_t size, uint32_t sec,
-                           const char* const words[3]) {
+                           const char* const words[4]) {
   if (sec < 60)
     USP_SNPRINTF(out, size, "%u %s", unsigned(sec), words[0]);
   else if (sec < 3600)
     USP_SNPRINTF(out, size, "%u %s", unsigned(sec / 60), words[1]);
+  else if (sec < kAgeDaysFromSec)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec / 3600), words[2]);
   else
-    USP_SNPRINTF(out, size, "%lu %s", (unsigned long)(sec / 3600), words[2]);
+    USP_SNPRINTF(out, size, "%lu %s", (unsigned long)(sec / 86400), words[3]);
 }
 
 /** The request to send now. */
@@ -378,6 +384,52 @@ class SvitlobotSender {
   bool accepted_ = false;    // a request was taken
   uint8_t fails_ = 0;        // requests in a row not taken
 };
+
+/** What the source line of the SvitloBot screen says. */
+enum class SourceLine : uint8_t {
+  Plain,       // only the source: no check is expected (panel, off) or all is well
+  NotChecked,  // a Shelly or ping device is set, but not checked yet
+  Late,        // the last check is kSourceLateSec or more ago
+};
+
+/** The source is checked every 15 s, or every minute during an outage, so
+ *  a check older than this means the checks are late. */
+constexpr uint32_t kSourceLateSec = 120;
+
+/**
+ * The source line for the mode `mode`, the checks in `watch` and `now`.
+ * The panel itself is never "checked": it simply works.
+ */
+inline SourceLine sourceLine(SvitlobotMode mode, const MainsWatch& watch,
+                             uint32_t now) {
+  if (mode != SvitlobotMode::Shelly && mode != SvitlobotMode::Host)
+    return SourceLine::Plain;
+  if (!watch.checked()) return SourceLine::NotChecked;
+  return uint32_t(now - watch.checkAt()) / 1000 >= kSourceLateSec
+             ? SourceLine::Late : SourceLine::Plain;
+}
+
+/** What the middle line of the SvitloBot screen says. */
+enum class ReportLine : uint8_t {
+  NeverSent,     // nothing sent and nothing taken yet
+  WaitingToSend, // nothing sent since the settings were saved, but the
+                 // same channel took a report before (its age is shown)
+  Sent,          // the last report was taken: how long ago it was sent
+  Accepted,      // the last report was not taken: when the last one was
+  NoneAccepted,  // reports were sent, the service took none of them
+};
+
+/**
+ * The middle line for the reports in `sender` and the HTTP code `http` of
+ * the last one. Saving the settings with the same key forgets the last
+ * request but keeps the last report taken (SvitlobotSender::reset()).
+ */
+inline ReportLine reportLine(const SvitlobotSender& sender, int http) {
+  if (sender.last() == SvitlobotSend::None)
+    return sender.accepted() ? ReportLine::WaitingToSend : ReportLine::NeverSent;
+  if (http == 200) return ReportLine::Sent;
+  return sender.accepted() ? ReportLine::Accepted : ReportLine::NoneAccepted;
+}
 
 /** Short English name of a mains state, for /api/status. */
 inline const char* mainsName(Mains mains) {

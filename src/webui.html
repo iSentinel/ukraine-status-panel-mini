@@ -1907,11 +1907,11 @@ function showStatus(s){
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.
 var AIR_WORDS=['good','fair','moderate','poor','very poor','hazardous'];
-// How long ago, for the status list: "12 s", "5 min", "3 h" (one unit,
-// rounded down). Empty when the panel did not send the age.
+// How long ago, for the status list: "12 s", "5 min", "3 h", from two
+// days on "4 d" (one unit, rounded down, as on the panel's screens). Empty when the panel did not send the age.
 function agoText(sec){
  if(sec==null)return '';
- return sec<60?sec+' s':sec<3600?Math.floor(sec/60)+' min':Math.floor(sec/3600)+' h';
+ return sec<60?sec+' s':sec<3600?Math.floor(sec/60)+' min':sec<172800?Math.floor(sec/3600)+' h':Math.floor(sec/86400)+' d';
 }
 // The Shelly meter for the status list: its state, the age of the last
 // good reading, the failed readings in a row and the last error.
@@ -1927,6 +1927,7 @@ function svitlobotText(s){
  var t=s.miniSvitlobot;
  if(s.miniSvitlobot!=='waiting'&&s.miniMainsMinutes!=null)t+=' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2);
  if(s.miniMainsCheckAgeSec!=null)t+='; source checked '+agoText(s.miniMainsCheckAgeSec)+' ago';
+ else if(s.miniSvitlobot==='waiting')t+='; source not checked yet';   // the panel itself is never "waiting"
  if(s.miniSvitlobotLast)t+=' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp;
  if(s.miniSvitlobotAcceptedAgeSec!=null)t+='; accepted '+agoText(s.miniSvitlobotAcceptedAgeSec)+' ago';
  if(s.miniSvitlobotFails)t+='; not accepted in a row: '+s.miniSvitlobotFails;

@@ -199,7 +199,7 @@ int testSince() {
 
 // True when formatShortAge() writes `expected` for `sec` seconds.
 bool ageIs(uint32_t sec, const char* expected) {
-  static const char* const kWords[3] = {"S", "MIN", "H"};
+  static const char* const kWords[4] = {"S", "MIN", "H", "D"};
   char text[24];
   formatShortAge(text, sizeof(text), sec, kWords);
   return !strcmp(text, expected);
@@ -244,13 +244,93 @@ int testDiagnostics() {
   failed += check("age: 59 seconds", ageIs(59, "59 S"));
   failed += check("age: whole minutes", ageIs(150, "2 MIN"));
   failed += check("age: whole hours", ageIs(7300, "2 H"));
-  failed += check("age: a long time", ageIs(400000, "111 H"));
+  failed += check("age: 47 hours", ageIs(48u * 3600u - 1, "47 H"));
+  failed += check("age: days from two days on", ageIs(400000, "4 D"));
+  failed += check("age: 49 days (millis() limit)", ageIs(0xFFFFFFFFu / 1000, "49 D"));
+  return failed;
+}
+
+// Glyphs in a UTF-8 text (letters, digits, spaces), as the screen counts them.
+size_t glyphs(const char* text) {
+  size_t count = 0;
+  for (const char* p = text; *p; ++p)
+    if ((uint8_t(*p) & 0xC0) != 0x80) ++count;
+  return count;
+}
+
+// The lines of the SvitloBot screen through the changes of the settings:
+// the same key saved again, another key, another source, checks that stop
+// and come back.
+int testScreenLines() {
+  int failed = 0;
+  SvitlobotSender s;
+  failed += check("line: nothing sent yet", reportLine(s, 0) == ReportLine::NeverSent);
+  s.sent(SvitlobotSend::Ping, false, 1000, -1);
+  failed += check("line: sent, none taken", reportLine(s, -1) == ReportLine::NoneAccepted);
+  s.sent(SvitlobotSend::Ping, true, 61000, 200);
+  failed += check("line: taken: age of the sending", reportLine(s, 200) == ReportLine::Sent);
+  s.sent(SvitlobotSend::Ping, false, 121000, 429);
+  failed += check("line: not taken: age of the last taken", reportLine(s, 429) == ReportLine::Accepted);
+  s.reset(true);
+  failed += check("line: same key saved: waiting, last taken kept",
+                  reportLine(s, 0) == ReportLine::WaitingToSend && s.acceptedAt() == 61000);
+  s.sent(SvitlobotSend::Ping, true, 200000, 200);
+  failed += check("line: same key: next report taken", reportLine(s, 200) == ReportLine::Sent);
+  s.reset(false);
+  failed += check("line: another key: never sent", reportLine(s, 0) == ReportLine::NeverSent);
+
+  MainsWatch w;
+  failed += check("source: panel needs no check",
+                  sourceLine(SvitlobotMode::Panel, w, 0) == SourceLine::Plain);
+  failed += check("source: off needs no check",
+                  sourceLine(SvitlobotMode::Off, w, 0) == SourceLine::Plain);
+  failed += check("source: Shelly before its first check",
+                  sourceLine(SvitlobotMode::Shelly, w, 5000) == SourceLine::NotChecked);
+  w.note(true, 10000);
+  failed += check("source: fresh check", sourceLine(SvitlobotMode::Shelly, w, 25000) == SourceLine::Plain);
+  failed += check("source: checks stopped (stale)",
+                  sourceLine(SvitlobotMode::Shelly, w, 10000 + 120000) == SourceLine::Late &&
+                  w.state(10000 + kMainsStaleMs, kOffMs) == Mains::Unknown);
+  w.note(true, 10000 + kMainsStaleMs + 5000);
+  failed += check("source: checks came back",
+                  sourceLine(SvitlobotMode::Shelly, w, 10000 + kMainsStaleMs + 6000) == SourceLine::Plain &&
+                  w.state(10000 + kMainsStaleMs + 6000, kOffMs) == Mains::On);
+  w.reset();   // another source or mode (MiniClient::setSvitlobot)
+  failed += check("source: another device: waiting again",
+                  sourceLine(SvitlobotMode::Host, w, 500000) == SourceLine::NotChecked);
+  return failed;
+}
+
+// The longest texts must fit one line of the screen in the large letters:
+// 220 points, 12 points a letter, so 18 letters.
+int testLineWidths() {
+  int failed = 0;
+  static const char* const kWords[3][4] = {
+      {"ХВ", "ХВ", "ГОД", "ДН"}, {"МИН", "МИН", "Ч", "ДН"}, {"MIN", "MIN", "H", "D"}};
+  static const char* const kLabels[] = {"НАДІСЛАНО", "ОТПРАВЛЕНО", "SENT", "ПРИЙНЯТО",
+                                        "ПРИНЯТО", "ACCEPTED"};
+  size_t widest = 0;
+  for (const auto& words : kWords) {
+    char age[16], line[48];
+    // 47 hours is the longest age text ("47 ГОД"), longer than "49 ДН".
+    formatShortAge(age, sizeof(age), kAgeDaysFromSec - 1, words);
+    for (const char* label : kLabels) {
+      snprintf(line, sizeof(line), "%s: %s", label, age);
+      if (glyphs(line) > widest) widest = glyphs(line);
+    }
+    snprintf(line, sizeof(line), "IP PING - %s", age);
+    if (glyphs(line) > widest) widest = glyphs(line);
+  }
+  failed += check("width: the longest ages fit 18 letters", widest <= 18);
+  failed += check("width: waiting to send fits", glyphs("ЧЕКАЄ НАДСИЛАННЯ") <= 18);
+  failed += check("width: none accepted fits", glyphs("ЩЕ НЕ ПРИЙНЯТО") <= 18);
   return failed;
 }
 
 int main() {
   const int failed = testKeys() + testUrls() + testMains() + testSender() +
-                     testReview() + testSince() + testDiagnostics();
+                     testReview() + testSince() + testDiagnostics() +
+                     testScreenLines() + testLineWidths();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

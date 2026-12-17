@@ -23,7 +23,7 @@ const failing = {
   miniSvitlobot: 'power on', miniMainsMinutes: 75, miniMainsExact: true,
   miniMainsCheckAgeSec: 150, miniSvitlobotLast: 'ping',
   miniSvitlobotHttp: 429, miniSvitlobotError: 'too many requests',
-  miniSvitlobotAcceptedAgeSec: 7300, miniSvitlobotFails: 2,
+  miniSvitlobotAcceptedAgeSec: 190000, miniSvitlobotFails: 2,
 };
 
 // The same panel when all is well: a fresh reading, no failures. A panel
@@ -40,6 +40,13 @@ const healthy = {
 
 // The Shelly and SvitloBot lines are in the part of the card that a panel
 // with alerts ("miniAlert") shows, as every real panel does.
+// A panel just set up for SvitloBot through a Shelly: no check of the
+// source yet, so no age, and the mains state is "waiting".
+const fresh = Object.assign({}, healthy, {
+  miniShelly: 'unknown', miniShellyAgeSec: undefined, miniShellyFails: 0,
+  miniSvitlobot: 'waiting', miniMainsMinutes: 0,
+});
+
 // Opens the page against a mock panel with the status `status` and returns
 // the text of the device card and of its health line.
 async function openPanel(browser, status) {
@@ -75,7 +82,7 @@ async function openPanel(browser, status) {
     assert.deepEqual(bad.errors, []);
     assert.match(bad.card, /stale; last reading 5 min ago; failed in a row: 4; timeout/);
     assert.match(bad.card, /power on 1:15; source checked 2 min ago \/ ping HTTP 429/);
-    assert.match(bad.card, /accepted 2 h ago; not accepted in a row: 2/);
+    assert.match(bad.card, /accepted 2 d ago; not accepted in a row: 2/);
     assert.match(bad.health, /Shelly: no answer from the meter/);
     assert.match(bad.health, /SvitloBot: the report was not accepted/);
     console.log('PASS: failing Shelly and SvitloBot are explained');
@@ -86,6 +93,11 @@ async function openPanel(browser, status) {
     assert.doesNotMatch(good.card, /failed in a row|not accepted in a row|accepted .* ago|source checked/);
     assert.doesNotMatch(good.health, /Shelly|SvitloBot/);
     console.log('PASS: a healthy panel shows no failures');
+
+    const waiting = await openPanel(browser, fresh);
+    assert.deepEqual(waiting.errors, []);
+    assert.match(waiting.card, /waiting; source not checked yet/);
+    console.log('PASS: a source not checked yet is named');
   } finally {
     await browser.close();
   }
