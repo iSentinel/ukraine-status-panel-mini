@@ -1,5 +1,6 @@
 // Offline Chromium test of the "Home server values" screen on the web page
 // (Screens -> Screen rotation), the screen fed by /api/widgets.
+// Needs: USP_MINI_WIDGETS
 // Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/widgets_screen.cjs
 const assert = require('node:assert/strict');

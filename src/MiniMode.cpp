@@ -2403,10 +2403,6 @@ void drawWidgets(uint16_t bg) {
   screenTitle(w->title,ink(),bg);
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,bg);
 }
-#else
-// Built without the home server screen: it is never in the rotation.
-uint32_t widgetsKey() { return 0; }
-void drawWidgets(uint16_t) {}
 #endif  // USP_MINI_WIDGETS
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says, the region and, when one is known,
@@ -2705,7 +2701,10 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.shellyRevision=miniClient.shellyRevision();
   v.currencyRevision=v.page==Page::Crypto?miniClient.cryptoRevision():
       v.page==Page::Fuel?fuelDrawKey(settings.clock):
-      v.page==Page::Widgets?widgetsKey():miniClient.currencyRevision();
+#if USP_MINI_WIDGETS
+      v.page==Page::Widgets?widgetsKey():
+#endif
+      miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -2813,7 +2812,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
+#if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.bg);
+#endif
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
@@ -3041,10 +3042,12 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawFuel(v.lang,*v.clock,v.bg);
   if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))
     drawWorldTimes(*v.clock,v.now,v.valid);
+#if USP_MINI_WIDGETS
   if(v.page==Page::Widgets&&!repaint&&v.currencyRevision!=lastCurrencyRevision_) {
     drawWidgets(v.bg);
     if(v.frame)drawAlertFrame(v.frame);   // the title strip covers its top edge
   }
+#endif
   drawCommonParts(v,repaint);
   remember(v);
 }

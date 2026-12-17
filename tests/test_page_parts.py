@@ -127,7 +127,8 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK"}
+    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WIDGETS",
+             "USP_MINI_WORLD_CLOCK"}
 
     def test_marked_flags(self):
         """The parts documented in docs/WEB_PAGE_PARTS.md are marked."""
@@ -225,11 +226,14 @@ class Variants(unittest.TestCase):
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG"})
+        self.assertEqual(off["usp_mini_nmtv"],
+                         {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_WIDGETS"})
+        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG", "USP_MINI_WIDGETS"})
         self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
-        self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
+        # The touch build keeps the home server screen (PR 77).
+        self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
+                         RealPage.FLAGS - {"USP_MINI_WIDGETS"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 
@@ -240,7 +244,8 @@ class Variants(unittest.TestCase):
             build = Path(tmp)
             image = build / "firmware.bin"
             variant = "usp_mini_nmtv_nopower_touch"
-            generator.build_page([(f, "0") for f in RealPage.FLAGS], build / "webui")
+            off = page_builds.variants_off()[variant]
+            generator.build_page([(f, "0") for f in off], build / "webui")
             blob = page_builds.header_blob(build / "webui" / generator.CUT_HEADER)
             image.write_bytes(b"code" + blob + b"more")
             self.assertEqual(page_builds.check_image(variant, image, build), [])
