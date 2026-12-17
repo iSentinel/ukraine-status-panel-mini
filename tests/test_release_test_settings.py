@@ -62,10 +62,10 @@ def main():
             release.check_sports_url, "usp_mini_release", POLL_ONLY, ini),
         "release image with another address of the same ending": stops(
             release.check_sports_url, "usp_mini_release", SAME_END, ini),
-        "full C2 image with the mark": stops(
-            release.check_sports_url, "usp_mini_c2", POLL_ONLY, ini),
-        "full C2 image (no screen)": not stops(
-            release.check_sports_url, "usp_mini_c2", TEST, ini),
+        "full NM-TV image with the mark": stops(
+            release.check_sports_url, "usp_mini_nmtv", POLL_ONLY, ini),
+        "full NM-TV image (no screen)": not stops(
+            release.check_sports_url, "usp_mini_nmtv", TEST, ini),
         "loader image": not stops(
             release.check_sports_url, release.LOADER_ENV, TEST, ini),
     }

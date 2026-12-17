@@ -180,10 +180,11 @@ The panel has no calendar, or the one it has is more than two weeks old.
 
 ## Build without the screen
 
-The full builds `usp_mini_sdc2`, `usp_mini_c2` and `usp_mini_nmtv` have
-no room left for the screen in their 1.5 MB program slot, so they are
-built without it (owner's choice of 17.12.2026). Their `_noshelly` and
-`_nopower` builds, the Pro builds and the ESP8266 builds have it.
+The full NM-TV-154 build `usp_mini_nmtv` (the `-nmtv-shelly` file) has
+no room left for the screen in its 1.5 MB program slot, so it is built
+without it (owner's choice of 17.12.2026). Its `_noshelly` and `_nopower`
+builds, all SDC2 and C2 builds (they have no Shelly build any more), the
+Pro builds and the ESP8266 builds have it.
 
 A build with `-D USP_MINI_SPORTS=0` has no sports screen: it never asks
 for the file and the web page hides the row. A fork that collects its own
