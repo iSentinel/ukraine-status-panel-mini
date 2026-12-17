@@ -23,6 +23,7 @@
 #include <string>
 
 #include "Settings.cpp"
+#include "MiniWidget.h"   // USP_MINI_WIDGETS: is the home server screen built
 
 // The objects the Arduino core gives to the firmware.
 HostSerial Serial;
@@ -573,9 +574,37 @@ void firstInstall() {
 
 }  // namespace
 
+// The home server screen (id 15, bit 32768, src/MiniWidget.h): the choice
+// of the page and its place in the order survive a save and a restart,
+// and an order saved by older firmware gets the screen at its end.
+void widgetScreen() {
+  Settings a = fresh();
+  apply(a, R"({"clock":{"miniScreens":32769,
+              "miniScreenOrder":[15,0,11,1,10,3,5,6,7,4,8,9]}})");
+  const std::string file = text(a, true);
+  Settings b;
+  expect("a file with the home server screen is loaded", boot(b, file.c_str()));
+  expect("the home server screen stays chosen",
+         b.clock.miniScreens == (USP_MINI_WIDGETS ? 32769 : 1));
+  expect("the home server screen stays first in the order",
+         b.clock.miniScreenOrder == a.clock.miniScreenOrder &&
+             (b.clock.miniScreenOrder & 0xF) == 15);
+  expect("the file read back is the same", text(b, true) == file);
+
+  Settings old;
+  expect("a file of older firmware is loaded",
+         boot(old, R"({"clock":{"miniScreens":3,
+                        "miniScreenOrder":[1,0,11,10,3,5,6,7,4,8,9]}})"));
+  expect("an older order gets the home server screen at its end",
+         (old.clock.miniScreenOrder & 0xF) == 1 &&
+             ((old.clock.miniScreenOrder >> 44) & 0xF) == 15);
+  expect("an older choice of screens is kept", old.clock.miniScreens == 3);
+}
+
 int main() {
   defaults();
   roundTrip();
+  widgetScreen();
   secrets();
   oldFirmwareFile();
   ownFile();

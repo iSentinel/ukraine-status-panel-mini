@@ -53,7 +53,7 @@ async function save(page) {
  const row=page.locator('#scrWidgetsBox');
  assert(await row.isVisible());
  assert(!await page.locator('#scrWidgets').isChecked());
- assert.match(await row.innerText(),/Home server values/);
+ assert.match(await row.innerText(),/Home server/);
  await save(page);
  assert.equal(writes[0].clock.miniScreens&32768,0);
  assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,15]);
@@ -74,7 +74,7 @@ async function save(page) {
  page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:1|32768,
   miniScreenOrder:[15,0,11,1,10,3,5,6,7,4,8,9]},true,writes,asked);
  assert(await page.locator('#scrWidgets').isChecked());
- assert.match(await page.locator('#scrWidgetsBox').innerText(),/Значення з домашнього сервера/);
+ assert.match(await page.locator('#scrWidgetsBox').innerText(),/Домашній сервер/);
  assert.deepEqual(await page.evaluate(()=>screenOrder()),[15,0,11,1,10,3,5,6,7,4,8,9]);
  await page.close();
  // 5. A build without the screen (USP_MINI_WIDGETS=0) hides its row.
