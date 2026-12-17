@@ -5,6 +5,7 @@
 #include "Platform.h"
 #include "BuildInfo.h"
 #include "WifiLog.h"
+#include "config.h"
 #include <DNSServer.h>
 
 static NetMode     g_mode = NET_AP;
@@ -50,24 +51,36 @@ struct RtcStore {
 static RtcStore               g_logStore;
 static wifilog::AttemptFilter g_attempt;   // keeps one join attempt to a few events
 
+// With USP_WIFI_LOG 0 (config.h) every journal call below is empty, and the
+// compiler leaves it out of the image.
 static void logEvent(uint8_t type, uint8_t value) {
-  wifilog::add(g_logStore, millis() / 1000, type, value);
+  if (USP_WIFI_LOG) wifilog::add(g_logStore, millis() / 1000, type, value);
+}
+
+// The radio channel now, for the journal only (0 when the journal is off).
+static uint8_t logChannel() { return USP_WIFI_LOG ? uint8_t(WiFi.channel()) : 0; }
+
+// At boot: keep the journal of the earlier runs and note this start.
+static void logBoot() {
+  if (!USP_WIFI_LOG) return;
+  wifilog::begin(g_logStore);
+  logEvent(wifilog::kBoot, platformResetCode());
 }
 
 static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
   if (reason == 8 || reason == 36) return;   // our own disconnect, see above
   g_lastReason = reason;
-  if (g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));
+  if (USP_WIFI_LOG && g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));
 }
 
 static void onStaConnected(uint8_t channel) {
   g_assoc = true;
-  if (g_attempt.associated(channel)) logEvent(wifilog::kAssoc, channel);
+  if (USP_WIFI_LOG && g_attempt.associated(channel)) logEvent(wifilog::kAssoc, channel);
 }
 
 static void onStaGotIp() {
-  logEvent(wifilog::kGotIp, uint8_t(WiFi.channel()));
+  logEvent(wifilog::kGotIp, logChannel());
   g_attempt.reset();   // a later drop is a new story
 }
 
@@ -193,7 +206,7 @@ static void startAP(const Settings& s) {
     return;
   }
   g_apSsid = s.apSsid;
-  logEvent(wifilog::kApStart, uint8_t(WiFi.channel()));
+  logEvent(wifilog::kApStart, logChannel());
   // Captive portal: answer every DNS query with our own IP.
   g_dns.setErrorReplyCode(DNSReplyCode::NoError);
   g_dns.start(53, "*", apIP);
@@ -207,6 +220,7 @@ static void startAP(const Settings& s) {
 // seen) and its signal, to compare with the setup hotspot's channel later.
 static void logScan(const Settings& s, const bool* seen, const int32_t* rssi,
                     const uint8_t* channel) {
+  if (!USP_WIFI_LOG) return;
   for (uint8_t i = 0; i < s.wifiCount; i++) {
     logEvent(wifilog::kSeen, seen[i] ? channel[i] : 0);
     if (seen[i]) logEvent(wifilog::kRssi, uint8_t(rssi[i] < -255 ? 255 : -rssi[i]));
@@ -222,7 +236,7 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
     for (uint8_t i = 0; i < s.wifiCount; i++)
       if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {
         rssi[i] = WiFi.RSSI(a);
-        channel[i] = uint8_t(WiFi.channel(a));
+        if (USP_WIFI_LOG) channel[i] = uint8_t(WiFi.channel(a));
         seen[i] = true;
       }
   WiFi.scanDelete();
@@ -298,8 +312,7 @@ static void netDisable() {
 
 void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   g_cfg = &s;
-  wifilog::begin(g_logStore);
-  logEvent(wifilog::kBoot, platformResetCode());
+  logBoot();
   uint8_t mac[6]={};
   const bool haveMac=platformReadStationMac(mac);
   if(!uspmini::resolveHostname(s.hostname.c_str(),FW_HOST_MODEL,
@@ -358,7 +371,7 @@ void netLoop() {
       }
     } else if (!busy && millis() - g_retryAt > kRetryEveryMs) {
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
-      logEvent(wifilog::kChannel, uint8_t(WiFi.channel()));   // the hotspot's channel now
+      logEvent(wifilog::kChannel, logChannel());   // the hotspot's channel now
       logEvent(wifilog::kJoin, uint8_t(0x80 | g_curNet));      // +128: setup-mode retry
       beginJoin(g_cfg->wifi[g_curNet]);
       g_attemptStart = millis();

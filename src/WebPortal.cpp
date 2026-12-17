@@ -439,6 +439,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
 // event first, one short line each, for example "b3 +12s disc 4". It survives
 // restarts, so it still shows a lost connection once the panel is back.
 __attribute__((noinline)) static void statusWifiLog(StatusOut& out) {
+  if (!USP_WIFI_LOG) return;   // journal off in this build (config.h)
   smalltv::jsonout::raw(out, PSTR(",\"wifiLog\":["));
   char line[wifilog::kTextSize];
   const unsigned n = netLogCount();

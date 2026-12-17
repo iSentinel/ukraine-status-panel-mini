@@ -74,6 +74,18 @@
 // ---------------------------------------------------------------------------
 #define MAX_WIFI_NETS 4   // saved Wi-Fi networks; the strongest visible one wins
 
+// Wi-Fi event journal (WifiLog.h, docs/WIFI_LOG.md). On by default on the
+// ESP8266 (SmallTV Ultra, where issue 42 happens). Off by default on the
+// ESP32 boards: the NM-TV image has no flash left for it. -D USP_WIFI_LOG=1
+// turns it on there.
+#ifndef USP_WIFI_LOG
+#if defined(ARDUINO_ARCH_ESP8266)
+#define USP_WIFI_LOG 1
+#else
+#define USP_WIFI_LOG 0
+#endif
+#endif
+
 // ---------------------------------------------------------------------------
 // Web UI password (off by default). Digest auth, so the password itself is
 // never sent over the network even though the page is plain HTTP.
