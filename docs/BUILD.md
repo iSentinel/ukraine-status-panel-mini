@@ -470,6 +470,7 @@ they have no data lines on the USB socket.
 | `tools/make_trust_der.py` | Rebuilds `src/MiniTrustDer.h` after a change in `src/MiniTrust.h` |
 | `tools/panel_soak.py` | Watches a panel over its status page (power, services or a full day) and reviews saved logs |
 | `tools/panel_stress.py` | Keeps a panel busy (settings page, status, screen switching, test alert, message) and checks that it does not restart; changes no setting |
+| `tools/weather2_rate_check.py` | Watches the request counter of the second weather place in the status and tells whether the log proves that requests were at least 60 seconds apart (PASS, FAIL or NOT PROVEN). Only reads the status. See `docs/SECOND_WEATHER_QUALIFICATION.md`, check 4b |
 | `tools/fuel_prices.py` | Collects the fuel prices of the chains into the file the Fuel screen reads (`docs/FUEL_PRICES.md`) |
 | `tools/publish_fuel_prices.py` | One round of the fuel prices: the old file, the collector, publication to the branch `fuel-data`; used by GitHub and by a timer at home |
 | `INSTALL_UA.md`, `INSTALL_RU.md`, `INSTALL_EN.md` | First install over the factory firmware |
