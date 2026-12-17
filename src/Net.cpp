@@ -257,6 +257,11 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
 // journal, and `seen` stays as the caller set it, so the join keeps the long
 // budget even when the scan missed the network, as before.
 static void bootScan(const Settings& s, uint8_t* order, bool* seen) {
+  if (!USP_WIFI_LOG && s.wifiCount == 1) {   // no journal: the plain scan, as before
+    WiFi.scanNetworks();
+    WiFi.scanDelete();
+    return;
+  }
   if (s.wifiCount > 1) {
     scanOrder(s, order, seen);
     return;
