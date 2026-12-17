@@ -1,5 +1,22 @@
 # Next version (not released yet)
 
+- **Today's totals on the "Plan vs actual" Power screen.** With the
+  layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
+  (SvitloBot)", the bottom line now takes turns every 8 seconds: the
+  reading now, then today's totals since midnight, for example
+  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00" and "OFF PLAN ~0:40  DATA 85%".
+  The "~" means an estimate: the panel keeps one reading per five
+  minutes, so the totals are counted in five-minute steps, and nothing
+  after the last reading is counted. A minute without a clear answer is
+  unknown, never off. "Off plan" counts only minutes with a known state
+  and a clear plan, not the whole day. With the IP layout "off" means the
+  router did not answer, an estimate rather than a measured voltage, and
+  the line says "IP ESTIMATE" in place of "DATA". No new requests,
+  nothing written to flash; the totals start again after a restart. On
+  the two days a year when the clocks change, the whole day is unknown. Not
+  on NM-TV-154, C2 and SDC2: their firmware has no room for it (build flag
+  `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
+  before.
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short

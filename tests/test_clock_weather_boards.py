@@ -19,11 +19,11 @@ import sys
 
 from test_fuel_boards import read_envs
 
-WEATHER_OFF = "-D USP_MINI_CLOCK_WEATHER=0"
+WEATHER_OFF = "USP_MINI_CLOCK_WEATHER=0"
 # The builds without the weather on the clock screen.
 BUILDS_WITHOUT = {"usp_mini_sdc2", "usp_mini_c2"}
 # The board flag that every SDC2 and C2 build must still have.
-BOARD_FLAGS = {"usp_mini_sdc2": "-D USP_BOARD_SDC2", "usp_mini_c2": "-D USP_BOARD_C2"}
+BOARD_FLAGS = {"usp_mini_sdc2": "USP_BOARD_SDC2", "usp_mini_c2": "USP_BOARD_C2"}
 
 
 def check_flag(envs):
@@ -37,8 +37,6 @@ def check_flag(envs):
             errors.append(f"{name}: built with the clock weather, no room for it")
         if name not in BUILDS_WITHOUT and off:
             errors.append(f"{name}: lost the clock weather")
-        if "${" in flags:
-            errors.append(f"{name}: a flags reference was not resolved")
     return errors
 
 

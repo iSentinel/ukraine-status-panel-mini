@@ -20,49 +20,46 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
-import configparser
-import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FUEL_OFF = "-D USP_MINI_FUEL=0"
-AVERAGE_OFF = "-D USP_MINI_FUEL_AVERAGE=0"
+sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
+
+FUEL_OFF = "USP_MINI_FUEL=0"
+AVERAGE_OFF = "USP_MINI_FUEL_AVERAGE=0"
+NMTV = "USP_BOARD_NMTV"
 AVERAGE_OFF_BUILDS = {"usp_mini_sdc2", "usp_mini_c2"}
 # Names that only fuel code uses: the download and the status reply.
 FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
 
 def read_envs():
-    """Return {variant name: its build flags as one text}."""
-    ini = configparser.ConfigParser(interpolation=None, strict=False)
-    ini.read(ROOT / "platformio.ini")
-    flags = {}
+    """Return {variant name: set of its macros, as "NAME=VALUE"}.
 
-    def resolve(section):
-        # "${other.build_flags}" is replaced by the flags of the section
-        # "other": a variant ("env:name") or a shared list of flags.
-        if section not in flags:
-            text = ini[section].get("build_flags", "")
-            if not text and "extends" in ini[section]:
-                text = resolve(ini[section]["extends"])
-            flags[section] = re.sub(r"\$\{([\w:]+)\.build_flags\}",
-                                    lambda m: resolve(m.group(1)), text)
-        return flags[section]
-
-    return {s[4:]: resolve(s) for s in ini.sections() if s.startswith("env:")}
+    The macros are read with tools/page_builds.py, the same reader the
+    page builder uses (build_flags, build_src_flags, "extends" and
+    "${...}" filled in).
+    """
+    ini = page_builds.read_ini()
+    return {
+        name[4:]: set(page_builds.effective_defines(ini, name[4:]))
+        for name in ini.sections()
+        if name.startswith("env:")
+    }
 
 
 def check_boards(envs):
     """Steps 1 and 2: the flag is on every NM-TV build and nowhere else."""
     errors = []
     for name, flags in envs.items():
-        nmtv = "-D USP_BOARD_NMTV" in flags
+        nmtv = NMTV in flags
         if nmtv and FUEL_OFF not in flags:
             errors.append(f"{name}: NM-TV build with the fuel screen")
         if not nmtv and FUEL_OFF in flags:
             errors.append(f"{name}: another board lost the fuel screen")
-    if not any("-D USP_BOARD_NMTV" in f for f in envs.values()):
+    if not any(NMTV in f for f in envs.values()):
         errors.append("no NM-TV build found in platformio.ini")
     return errors
 
@@ -86,9 +83,9 @@ def check_average_rule():
     """Step 5: check_average() itself finds a build without the fuel
     screen that still has the average row (its page would get the
     average markup with no fuel card around it)."""
-    base = {name: AVERAGE_OFF for name in AVERAGE_OFF_BUILDS}
-    bad = dict(base, fake_nmtv=FUEL_OFF)
-    good = dict(base, fake_nmtv=f"{FUEL_OFF} {AVERAGE_OFF}")
+    base = {name: {AVERAGE_OFF} for name in AVERAGE_OFF_BUILDS}
+    bad = dict(base, fake_nmtv={FUEL_OFF})
+    good = dict(base, fake_nmtv={FUEL_OFF, AVERAGE_OFF})
     if check_average(good) or not check_average(bad):
         return ["check_average() misses a build without fuel but with the average"]
     return []
@@ -118,7 +115,7 @@ def main():
         errors += unguarded_lines(ROOT / "src" / name)
     for error in errors:
         print("FAILED:", error)
-    nmtv = sorted(n for n, f in envs.items() if "-D USP_BOARD_NMTV" in f)
+    nmtv = sorted(n for n, f in envs.items() if NMTV in f)
     print(f"NM-TV builds without fuel: {', '.join(nmtv)}")
     print("FAILED" if errors else "all passed")
     return 1 if errors else 0
