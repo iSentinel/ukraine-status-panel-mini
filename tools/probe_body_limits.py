@@ -24,7 +24,8 @@ plain connection and checks the answers:
                        largest free block are back near where they were
                        (a short answer can move them a little, so a small
                        difference is allowed); a status without these
-                       numbers fails
+                       numbers fails. Before and after, the status is
+                       read 5 times and the best values are compared
 
 The bodies are made so that nothing changes on the panel: the message
 has a line break and the settings are not JSON, so both are refused by
@@ -58,6 +59,7 @@ QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
 SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
 NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
+SAMPLES = 5            # status readings before and after the checks
 STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
 # What the page itself answers to a body within the limit (nothing changes
 # on the panel): the message has a line break, the settings are not JSON.
@@ -124,6 +126,21 @@ def read_status(panel):
         body = unchunk(body)
     data = json.loads(body)
     return {name: data.get(name) for name in STATUS_NUMBERS}
+
+
+def best_status(panel, samples=SAMPLES):
+    """The status read `samples` times, a second apart, with the largest
+    heap and maxblk seen. One reading is not enough: the largest free
+    block of a panel swings by many kilobytes while it fetches its data,
+    even with no request from here (12 to 31 KB seen on an Ultra)."""
+    best = read_status(panel)
+    for _ in range(samples - 1):
+        time.sleep(1)
+        now = read_status(panel)
+        for name in ("heap", "maxblk"):
+            if now[name] is not None and (best[name] is None or now[name] > best[name]):
+                best[name] = now[name]
+    return best
 
 
 def unchunk(body):
@@ -271,7 +288,7 @@ def main():
     args = parse_args()
     panel = (args.host, args.port)
     try:
-        before = read_status(panel)
+        before = best_status(panel)
     except (OSError, ValueError) as error:
         logger.error(f"cannot read the status of {args.host}: {error}")
         return 1
@@ -282,7 +299,7 @@ def main():
     failed = run_checks(cases)
     time.sleep(2)
     try:
-        after = read_status(panel)
+        after = best_status(panel)
     except (OSError, ValueError) as error:
         logger.error(f"the panel does not answer after the checks: {error}")
         return 2

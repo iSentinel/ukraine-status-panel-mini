@@ -101,6 +101,10 @@ then the panel closes the connection):
 - `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
   does not read.
 
+The limit is checked before the password: with a web password set, a
+request that is too large gets `413`, not `401`. That way a client without
+the password cannot make the panel read a large body either.
+
 After the refusal the panel spends at most 500 ms dropping what the
 client has already sent, then closes the connection. That is the time of
 the drop alone: sending the request and the headers before it takes as
