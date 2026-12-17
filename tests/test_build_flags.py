@@ -80,11 +80,27 @@ def listed(parser, section, key):
     return lines
 
 
+def define_name(flag):
+    """"USP_MINI_A" for "-D USP_MINI_A=0" or "-D USP_MINI_A"; None if not -D."""
+    match = re.fullmatch(r"-D\s*(\w+)(=.*)?", flag)
+    return match.group(1) if match else None
+
+
+def removed_by(unflag, flag):
+    """True when `unflag` takes `flag` away: the same text, or "-D NAME"
+    without a value, which takes away NAME with any value."""
+    if unflag == flag:
+        return True
+    return "=" not in unflag and define_name(unflag) is not None and \
+        define_name(unflag) == define_name(flag)
+
+
 def flags(parser, section):
     """Final flags of `section`: its build_flags without its build_unflags
     (both followed through `extends`, as PlatformIO does)."""
-    removed = set(listed(parser, section, "build_unflags"))
-    return [f for f in listed(parser, section, "build_flags") if f not in removed]
+    removed = listed(parser, section, "build_unflags")
+    return [f for f in listed(parser, section, "build_flags")
+            if not any(removed_by(u, f) for u in removed)]
 
 
 def features_off(lines):
@@ -140,6 +156,13 @@ extends = env:child
 build_flags =
 	${env:full.build_flags}
 	-D USP_MINI_C=0
+[env:byname]
+extends = env:full
+build_unflags = -D USP_MINI_B
+[env:byname_child]
+extends = env:byname
+build_flags =
+	${env:full.build_flags}
 [env:twice]
 build_flags =
 	-D USP_MINI_A=0
@@ -158,6 +181,13 @@ class ResolverTests(unittest.TestCase):
     def test_unflags_are_inherited(self):
         self.assertEqual(features_off(flags(self.ini, "env:child")), {"A"})
         self.assertEqual(features_off(flags(self.ini, "env:grandchild")), {"A", "C"})
+
+    def test_unflag_by_name_takes_any_value(self):
+        # As a NoPower build that switches MQTT back on with
+        # "build_unflags = -D USP_MINI_MQTT" against "-D USP_MINI_MQTT=0".
+        self.assertEqual(features_off(flags(self.ini, "env:byname")), {"A"})
+        self.assertEqual(features_off(flags(self.ini, "env:byname_child")), {"A"})
+        self.assertFalse(removed_by("-D USP_MINI_B=1", "-D USP_MINI_B=0"))
 
     def test_contradictory_definitions_are_seen(self):
         names = [re.sub(r"=.*", "", f) for f in flags(self.ini, "env:twice")]
