@@ -1549,7 +1549,81 @@ const char* svitlobotAnswer(Language lang,int http){
   if(http<=0)return SV_TEXT("НЕМАЄ ЗВ'ЯЗКУ","НЕТ СВЯЗИ","UNREACHABLE");
   return SV_TEXT("ПОМИЛКА СЕРВІСУ","ОШИБКА СЕРВИСА","SERVICE ERROR");
 }
+#if USP_MINI_HOME_DIAG
+// "5 ХВ" style: whole minutes, hours from one hour on, days from two days on.
+void svitlobotAge(Language lang,uint32_t sec,char* out,size_t size){
+  char words[4][8];
+  const char* const units[4]={words[0],words[1],words[2],words[3]};
+  uspmini::copyFlashLabel(words[0],SV_TEXT("ХВ","МИН","MIN"));   // under a minute: "0 ХВ"
+  uspmini::copyFlashLabel(words[1],SV_TEXT("ХВ","МИН","MIN"));
+  uspmini::copyFlashLabel(words[2],SV_TEXT("ГОД","Ч","H"));
+  uspmini::copyFlashLabel(words[3],SV_TEXT("ДН","ДН","D"));
+  uspmini::formatShortAge(out,size,sec<60?0:sec,units);
+}
+// "НАДІСЛАНО: 5 ХВ": a word and how long ago, at `y` in `color`.
+void svitlobotAgeLine(Language lang,int y,const char* word,uint32_t at,uint16_t color){
+  char label[24],age[16],line[48];
+  uspmini::copyFlashLabel(label,word);
+  svitlobotAge(lang,uint32_t(millis()-at)/1000,age,sizeof(age));
+  snprintf_P(line,sizeof(line),PSTR("%s: %s"),label,age);
+  powerText(line,10,y,220,2,color,tile());
+}
+// The source line (uspmini::sourceLine()): what tells the mains state,
+// with "ЧЕКАЄ" before its first check and the age of the last check when
+// the checks are late ("SHELLY - 3 ХВ").
+void svitlobotSource(Language lang,uspmini::SvitlobotMode mode){
+  using namespace uspmini;
+  const char* source=mode==SvitlobotMode::Host?"IP PING":
+      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"-";
+  const auto& watch=miniClient.mainsWatch();
+  const auto kind=sourceLine(mode,watch,millis());
+  char tail[16],line[32];
+  if(kind==SourceLine::Plain){
+    powerText(source,10,117,220,2,muted(),tile());
+    return;
+  }
+  if(kind==SourceLine::NotChecked)copyFlashLabel(tail,SV_TEXT("ЧЕКАЄ","ЖДЕТ","WAITING"));
+  else svitlobotAge(lang,uint32_t(millis()-watch.checkAt())/1000,tail,sizeof(tail));
+  snprintf_P(line,sizeof(line),PSTR("%s - %s"),source,tail);
+  powerText(line,10,117,220,2,powerGold(),tile());
+}
+// The middle and bottom lines (uspmini::reportLine()): the last report,
+// the last one the service took, and its answer.
+void svitlobotSent(Language lang){
+  using namespace uspmini;
+  const auto& sender=miniClient.svitlobotSender();
+  const int http=miniClient.svitlobotStatus();
+  switch(reportLine(sender,http)){
+    case ReportLine::NeverSent:
+      svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
+      return;
+    case ReportLine::WaitingToSend:
+      svitlobotAgeLine(lang,144,SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED"),sender.acceptedAt(),ink());
+      svitlobotLine(171,SV_TEXT("ЧЕКАЄ НАДСИЛАННЯ","ЖДЕТ ОТПРАВКИ","WAITING TO SEND"),2,muted());
+      return;
+    case ReportLine::Sent:
+      svitlobotAgeLine(lang,144,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"),sender.lastAt(),ink());
+      break;
+    case ReportLine::Accepted:
+      svitlobotAgeLine(lang,144,SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED"),sender.acceptedAt(),powerGold());
+      break;
+    case ReportLine::NoneAccepted:
+      svitlobotLine(144,SV_TEXT("ЩЕ НЕ ПРИЙНЯТО","ЕЩЕ НЕ ПРИНЯТО","NONE ACCEPTED"),2,powerGold());
+      break;
+  }
+  svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
+}
 // Card 2: the source of the mains state and the last report to SvitloBot.
+void svitlobotReport(Language lang){
+  using namespace uspmini;
+  gfxDev()->fillRoundRect(8,109,224,87,8,tile());
+  const auto mode=miniClient.svitlobotMode();
+  svitlobotSource(lang,mode);
+  if(mode!=SvitlobotMode::Off)svitlobotSent(lang);
+}
+#else
+// Card 2 of a build without the diagnostics (NM-TV, no room in flash): as
+// in 0.6.1, the source, the age of the last report and its answer.
 void svitlobotReport(Language lang){
   using namespace uspmini;
   gfxDev()->fillRoundRect(8,109,224,87,8,tile());
@@ -1571,6 +1645,7 @@ void svitlobotReport(Language lang){
   const int http=miniClient.svitlobotStatus();
   svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
 }
+#endif  // USP_MINI_HOME_DIAG
 #undef SV_TEXT
 // A number that changes when the first card has to be drawn again: the
 // mains state and its length in minutes.
@@ -1798,8 +1873,10 @@ bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state
 //   y  66..109  the voltage, large, with "В"
 //   y 122..142  how it compares with the norm, in colour
 //   y 162..178  all three phases (Pro 3EM only), the shown one brighter
+//   y 181..196  diagnostics: age of the last good reading and the failed
+//               readings in a row ("12 с тому · збоїв 2")
 // ---------------------------------------------------------------------------
-constexpr int kVoltageTop=56,kVoltageLevelTop=122,kVoltagePhasesTop=161;
+constexpr int kVoltageTop=56,kVoltageLevelTop=122,kVoltagePhasesTop=161,kVoltageAgeTop=180;
 
 // Title, drawn once per full repaint. Phases are "Ф1".."Ф3" (L1..L3 in
 // English); one-phase meters show no phase.
@@ -1875,10 +1952,41 @@ void drawVoltage(Language lang,const ClockSettings& clock,uspmini::ShellyView vi
   gfxDev()->fillRect(kScreenEdge,kVoltagePhasesTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   if(three&&s.count==3)voltagePhases(s,phase,fresh,bg);
 }
+#if USP_MINI_HOME_DIAG
+/**
+ * Diagnostics line of the voltage page: how long ago the last good reading
+ * came ("12 с тому") and, after failures, how many failed in a row
+ * ("збоїв 3"). Drawn every 10 seconds, so the age keeps moving.
+ */
+void voltageAge(Language lang,uint16_t bg) {
+  using namespace uspmini;
+  const auto& s=miniClient.shelly();
+  const unsigned fails=miniClient.shellyFails();
+  char words[4][8],ago[12],failWord[12],age[24]="",line[56]="";
+  const char* const units[4]={words[0],words[1],words[2],words[3]};
+  copyFlashLabel(words[0],pick(lang,MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("s")));
+  copyFlashLabel(words[1],pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
+  copyFlashLabel(words[2],pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  copyFlashLabel(words[3],pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+  copyFlashLabel(ago,pick(lang,MINI_LABEL_LITERAL("тому"),MINI_LABEL_LITERAL("назад"),MINI_LABEL_LITERAL("ago")));
+  copyFlashLabel(failWord,pick(lang,MINI_LABEL_LITERAL("збоїв"),MINI_LABEL_LITERAL("сбоев"),MINI_LABEL_LITERAL("fails")));
+  // Only after the first good reading there is an age to show.
+  if(s.count)formatShortAge(age,sizeof(age),uint32_t(millis()-s.goodAt)/1000,units);
+  if(s.count&&fails)snprintf(line,sizeof(line),"%s %s · %s %u",age,ago,failWord,fails);
+  else if(s.count)snprintf(line,sizeof(line),"%s %s",age,ago);
+  else if(fails)snprintf(line,sizeof(line),"%s %u",failWord,fails);
+  gfxDev()->fillRect(kScreenEdge,kVoltageAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  if(line[0])smoothCentered(kSmoothSmall,line,kVoltageAgeTop,fails?powerGold():muted(),bg);
+}
+#else
+// Built without the diagnostics (NM-TV): no age line.
+void voltageAge(Language,uint16_t) {}
+#endif  // USP_MINI_HOME_DIAG
 #else
 // Built without Shelly support: the voltage page is never in the rotation.
 void voltageTitle(Language,const ClockSettings&,uint16_t) {}
 void drawVoltage(Language,const ClockSettings&,uspmini::ShellyView,uint16_t) {}
+void voltageAge(Language,uint16_t) {}
 #endif  // USP_MINI_SHELLY
 // ---------------------------------------------------------------------------
 // Currency page, 240 x 240 (exchange rates, MiniCurrency.h):
@@ -2921,6 +3029,10 @@ void MiniMode::render(const Settings& settings,Language lang) {
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
+  // The age of the last reading grows between readings: every 10 seconds.
+  if(USP_MINI_HOME_DIAG&&v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||
+     v.shellyRevision!=lastShellyRevision_||v.second/10!=lastSecond_/10))
+    voltageAge(v.lang,v.bg);
   if(v.page==Page::Currency&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawCurrency(v.lang,*v.clock,v.second,v.bg);
   if(v.page==Page::Crypto&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
