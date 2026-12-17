@@ -54,6 +54,8 @@ consumption is never more exact than that.
   not on the panel and not in its backup.
 - The panel itself does nothing new: no extra requests, no screen, no
   setting. It only adds the prices it already has to its status reply.
+- NM-TV-154 builds have neither the fuel screen nor this calculator: its
+  program slot has no room left for them (docs/BUILD.md).
 
 ## The chains
 
