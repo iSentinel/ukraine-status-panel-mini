@@ -33,6 +33,21 @@ const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8')
 const evidence = fs.readFileSync(path.join(__dirname, '..', 'src', 'MiniRegionalEvidence.h'), 'utf8');
 const KEY_SIZE = Number(/kDistrictKeySize=(\d+)/.exec(evidence)[1]);
 const NAME_SIZE = Number(/kDistrictNameSize=(\d+)/.exec(evidence)[1]);
+// The district keys of every alert region, as the alert list writes them:
+// {region number: [keys]}. Ukraine has 136 districts (126 and 10 in
+// Crimea); Kyiv city (31) has none. A change of the page's list must be
+// made here too, on purpose.
+const DISTRICTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'alert_districts.json'), 'utf8'));
+// The ready colour sets of the clock screen: background, then the parts
+// in the order digits, colon, seconds, date, city, second clock.
+const PRESETS = {
+  standard: ['', ['', '', '', '', '', '']],
+  black: ['#000000', ['', '', '', '', '', '']],
+  amber: ['#1a0f00', ['#ffb000', '#ff8c00', '#e09a1a', '#ffc966', '#e0aa66', '#ffb000']],
+  ice: ['#06121f', ['#d6f0ff', '#7cc8ff', '#7cc8ff', '#bfe3ff', '#9cc4e0', '#7cc8ff']],
+  terminal: ['#000000', ['#33ff66', '#22cc55', '#22cc55', '#66ff99', '#3fcf6a', '#33ff66']],
+  red: ['#000000', ['#ff3b30', '#ff3b30', '#ff5a50', '#ff6a60', '#ff5a50', '#ff3b30']],
+};
 
 // Settings of the made-up panel: something stored in every tab under test.
 const STORED = {
@@ -95,11 +110,18 @@ async function save(t) {
   return t.writes[before];
 }
 
-// Press Save when the form has a mistake: nothing may be sent.
+// Press Save when the form has a mistake: a new message must come up and
+// nothing may be sent, also not a moment later.
 async function saveRefused(t) {
   const before = t.writes.length;
+  // Take an earlier message away, so the wait below sees only a new one.
+  await t.page.evaluate(() => { const toast = document.getElementById('toast');
+    toast.classList.remove('show', 'err'); toast.textContent = ''; });
   await t.page.click('#saveSettings');
-  await t.page.waitForFunction(() => document.getElementById('toast').classList.contains('show'));
+  await t.page.waitForFunction(() => { const toast = document.getElementById('toast');
+    return toast.classList.contains('show') && toast.classList.contains('err') && toast.textContent; });
+  await t.page.waitForTimeout(300);   // a save, if any was started, has reached the panel by now
+  assert.equal(await t.page.isEnabled('#saveSettings'), true, 'no save is on its way');
   assert.equal(t.writes.length, before, 'a form with a mistake is not sent');
 }
 
@@ -130,14 +152,16 @@ async function checkDistrictLists(browser) {
   const bytes = text => Buffer.byteLength(text, 'utf8');
   const sorter = new Intl.Collator('uk');
   let count = 0;
+  assert.deepEqual(Object.keys(regions).sort(), Object.keys(DISTRICTS).sort(), 'the regions of the list');
   for (const [region, list] of Object.entries(regions)) {
     const [whole, ...rows] = list.rows;
+    assert.deepEqual(rows.map(row => row.value).sort(), DISTRICTS[region], 'region ' + region + ': its districts');
     assert.deepEqual(whole.sent, {key: '', name: ''}, 'region ' + region + ': first is the whole region');
     assert.equal(list.chosen, '', 'region ' + region + ': a new region starts with the whole region');
     assert.equal(list.disabled, rows.length === 0, 'region ' + region + ': list is off only when empty');
     const names = rows.map(row => row.sent.name);
     assert.deepEqual(names, [...names].sort(sorter.compare), 'region ' + region + ': in alphabetical order');
-    assert.equal(new Set(rows.map(row => row.value)).size, rows.length, 'region ' + region + ': no repeats');
+    assert.equal(new Set(names).size, rows.length, 'region ' + region + ': no name twice');
     for (const row of rows) {
       assert.equal(row.sent.key, row.value);
       assert.ok(row.text.startsWith(row.sent.name), row.text);
@@ -146,7 +170,7 @@ async function checkDistrictLists(browser) {
       count++;
     }
   }
-  assert.ok(Object.keys(regions).length >= 25 && count > 100, 'all regions and districts were read');
+  assert.deepEqual([Object.keys(regions).length, count], [26, 136], 'all regions and districts were read');
   await t.page.close();
   return count;
 }
@@ -192,6 +216,11 @@ async function checkBrightness(browser) {
   sent = await save(t);
   assert.deepEqual([sent.autoBrightness, sent.clock.sunEnabled], [true, false]);
 
+  await t.page.fill('#sunRise', '-5');
+  await t.page.fill('#sunSet', '120');
+  sent = await save(t);
+  assert.deepEqual([sent.clock.sunRise, sent.clock.sunSet], [0, 120],
+    'fade minutes: below zero becomes 0, the upper end is taken');
   await t.page.fill('#sunRise', '500');
   await t.page.fill('#sunSet', '');
   await t.page.fill('#nightStart', '21:30');
@@ -224,7 +253,15 @@ async function checkSunNote(browser) {
 // 3. The Shelly card of the Power tab. False when this page has no card.
 async function checkShelly(browser) {
   const t = await openPage(browser, 'powerSettings');
-  if (!await t.page.$('#miniShellyCard')) { await t.page.close(); return false; }
+  if (!await t.page.$('#miniShellyCard')) {
+    // A build without Shelly: the page does not send the stored meter at
+    // all, so the panel keeps it for a later build with the feature.
+    const sent = (await save(t)).clock;
+    assert.equal('miniShelly' in sent, false, 'no Shelly card: the stored meter is not sent');
+    assert.deepEqual(t.state.clock.miniShelly, STORED.clock.miniShelly, 'and the panel keeps it');
+    await t.page.close();
+    return false;
+  }
   const phaseShown = () => t.page.isVisible('#miniShellyPhaseBox');
   assert.equal(await t.page.isVisible('#miniShellyCard'), true, 'the card is shown for a build with Shelly');
   assert.equal(await phaseShown(), true, 'three-phase model: the phase is offered');
@@ -272,14 +309,16 @@ async function checkClockColours(browser) {
 
   await t.page.locator('nav [data-t="clockSettings"]').click();
   const roles = Object.keys(STORED.clock.miniClockColors);
-  for (const preset of await t.page.$$eval('#clockPreset option', all => all.map(o => o.value).filter(Boolean))) {
+  const offered = await t.page.$$eval('#clockPreset option', all => all.map(o => o.value).filter(Boolean));
+  assert.deepEqual(offered, Object.keys(PRESETS), 'the six ready sets are offered');
+  for (const [preset, want] of Object.entries(PRESETS)) {
     await t.page.selectOption('#clockPreset', preset);
-    const want = await t.page.evaluate(name => clockPresets[name], preset);
     const now = await t.page.evaluate(() => collect().clock);
     assert.equal(now.miniBackground, want[0], preset + ': background');
     assert.deepEqual(roles.map(role => now.miniClockColors[role]), want[1], preset + ': parts');
-    for (const colour of [want[0], ...want[1]]) assert.match(colour, /^(#[0-9a-f]{6})?$/, preset);
   }
+  const sentSet = (await save(t)).clock;   // the last set, "red", as the panel gets it
+  assert.deepEqual([sentSet.miniBackground, roles.map(role => sentSet.miniClockColors[role])], PRESETS.red);
   await t.page.close();
 }
 
