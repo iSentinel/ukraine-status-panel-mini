@@ -88,6 +88,14 @@ BUILD_FILES = {
     "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
     **board_builds("sdc2"),
 }
+# Builds that are no longer made -> the build whose image replaces them.
+# The SDC2 and C2 have no Shelly build since 0.6.1: the program slot had no
+# room left (owner's choice of 17.12.2026). Released panels of such a build
+# accept only a file with its own name (src/MiniUpdateCheck.h, UpdateBuild),
+# so a release still has that file, as an exact copy of the replacing
+# image. After that update the panel reports the replacing build and from
+# then on takes that build's own file.
+RETIRED_BUILDS = {"sdc2": "sdc2-noshelly", "c2": "c2-noshelly"}
 # The full set of files is checked from this version on; older releases
 # had other sets (no SDC2, no own loader).
 INVENTORY_FROM = (0, 5, 0)

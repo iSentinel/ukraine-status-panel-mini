@@ -17,6 +17,11 @@ The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
     usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
+The SDC2 and C2 have no Shelly build any more (RETIRED_BUILDS in
+tools/check_release_dir.py). Their -shelly file is an exact copy of the
+main build, so the released panels of the former Shelly build still find
+an update and move to the main build.
+
 And one factory file for each of C2, NM-TV-154 and Pro: the main build
 together with the boot loader and the memory layout, for the first install
 over a cable (INSTALL_ESP32_EN.md):
@@ -60,6 +65,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from check_release_dir import (  # noqa: E402
     LIST_LIMIT,
     NEW_BOARDS,
+    RETIRED_BUILDS,
     board_builds,
     held_lists,
     release_lists,
@@ -161,15 +167,42 @@ def build(env):
 
 
 def board_images(board):
-    """Return the three builds of one ESP32 board, in the form of IMAGES.
+    """Return the builds of one ESP32 board, in the form of IMAGES.
 
     The PlatformIO environment is "usp_mini_" and the build name with "_"
-    for "-", for example c2-nopower -> usp_mini_c2_nopower.
+    for "-", for example c2-nopower -> usp_mini_c2_nopower. Builds that are
+    no longer made (RETIRED_BUILDS) are left out: copy_retired() adds
+    their files.
     """
     return {
         "usp_mini_" + build.replace("-", "_"): (suffix, build)
         for build, suffix in board_builds(board).items()
+        if build not in RETIRED_BUILDS
     }
+
+
+def copy_retired(board, version, images, out):
+    """Add the files of the board's builds that are no longer made.
+
+    Each one is an exact copy of the image of the build that replaces it,
+    under the file name the released panels of the old build look for.
+
+    Args:
+        board: the board, for example "sdc2".
+        version: firmware version, for example "0.6.1".
+        images: build name -> copied image file; gets the new files.
+        out: the release folder.
+    """
+    for build, suffix in board_builds(board).items():
+        if build not in RETIRED_BUILDS:
+            continue
+        source = images[RETIRED_BUILDS[build]]
+        target = out / f"usp-mini-{version}{suffix}.bin"
+        shutil.copyfile(source, target)
+        images[build] = target
+        logger.info(
+            "{}: copy of {} (build no longer made)", target.name, source.name
+        )
 
 
 def collect_image(env, name, out, check=verify):
@@ -333,6 +366,7 @@ def main():
     images = collect_set(IMAGES, version, args)
     for board in ESP32_BOARDS:
         images.update(collect_set(board_images(board), version, args))
+        copy_retired(board, version, images, args.out)
     if not args.skip_build:
         build(LOADER_ENV)
     files = list(images.values())

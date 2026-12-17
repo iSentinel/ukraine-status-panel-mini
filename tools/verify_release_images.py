@@ -9,7 +9,10 @@ file is checked by its name:
 * SDC2 builds (-sdc2...): tools/verify_sdc2_image.py;
 * C2, NM-TV-154 and Pro builds (-c2..., -nmtv..., -pro...):
   tools/verify_esp32_app.py, which also reads the board and build name
-  written inside the file and requires them to match the file name;
+  written inside the file and requires them to match the file name. The
+  file of a build that is no longer made (RETIRED_BUILDS in
+  tools/check_release_dir.py, such as -c2-shelly from 0.6.1 on) may hold
+  the build that replaces it;
 * factory files (-c2-factory, -nmtv-factory, -pro-factory):
   tools/verify_factory_layout.py, which checks the boot loader, the memory
   layout and the main build inside.
@@ -33,7 +36,11 @@ from pathlib import Path
 from loguru import logger
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_release_dir import NEW_BOARDS, builds_for  # noqa: E402
+from check_release_dir import (  # noqa: E402
+    NEW_BOARDS,
+    RETIRED_BUILDS,
+    builds_for,
+)
 from verify_esp32_app import verify as verify_esp32  # noqa: E402
 from verify_factory_layout import check_factory_file  # noqa: E402
 from verify_sdc2_image import verify as verify_sdc2  # noqa: E402
@@ -50,6 +57,14 @@ def check_build(raw, build):
         return verify_esp8266(raw)
     if board == "sdc2":
         return verify_sdc2(raw)
+    if build in RETIRED_BUILDS:
+        # Older releases hold the build itself; newer ones a copy of the
+        # build that replaces it. Either name inside the file is right.
+        try:
+            return verify_esp32(raw, board, require_identity=True,
+                                variant=build)
+        except ValueError:
+            build = RETIRED_BUILDS[build]
     return verify_esp32(raw, board, require_identity=True, variant=build)
 
 

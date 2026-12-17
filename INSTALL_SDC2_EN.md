@@ -28,7 +28,7 @@ ESP8266 files on an SDC2 board, or the other way round.
 | File | From | What it is |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | CAW Clock installer, step 1. 626000 bytes, SHA-256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Do not rename it. |
-| `usp-mini-<version>-sdc2-shelly.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Everything: alerts, weather, power schedule, Shelly voltage screen. |
+| `usp-mini-<version>-sdc2-shelly.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Up to 0.6.0: everything, with the Shelly voltage screen. From 0.6.1: a copy of the main file (no Shelly), kept for updates. |
 | `usp-mini-<version>-sdc2.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | The same without Shelly. |
 | `usp-mini-<version>-sdc2-nopower.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Alerts and weather, no power schedule. |
 

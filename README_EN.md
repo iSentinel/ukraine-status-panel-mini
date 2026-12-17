@@ -134,7 +134,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 💡 SvitloBot: report by Shelly | — | ✅ | — |
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): their `-shelly` file is a copy of the main build, kept so that panels with the former Shelly build still get updates. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 

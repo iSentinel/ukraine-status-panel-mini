@@ -5,8 +5,15 @@
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
   then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
-  Not in the full SDC2 and C2 builds: their program slots have no room
-  left for it.
+- **SDC2 and C2: no Shelly build any more.** Their program slots had no
+  room left for the new features together with Shelly, so Shelly is
+  dropped there. A panel with the former Shelly build (`-sdc2-shelly`,
+  `-c2-shelly`) is offered the update as usual: the `-shelly` file of
+  these two boards is now an exact copy of the main build, and after it the
+  panel runs the main build (no voltage screen, no Shelly requests, no
+  SvitloBot report by Shelly; choose another SvitloBot way on the web
+  page). The Shelly settings stay in the config file. The SmallTV-Ultra,
+  NM-TV-154 and Pro keep their Shelly build.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
   an hour, the hours and the fuel, at each chain the panel has prices for.
