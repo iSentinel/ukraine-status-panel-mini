@@ -68,7 +68,11 @@ screen is off), `miniSportsHttp`, and after a good answer `miniSportsTime`
 3. The panel downloads that file about every six hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json`,
    with the same certificate check as the list of new versions and the
-   fuel prices. After a failed download it tries again in 10 minutes (in
+   fuel prices. On the ESP8266 it loads only the root that the server
+   uses today (ISRG Root X1), as the weather does: that leaves about
+   1.8 KB more memory for the secure connection, which the Ultra needs
+   after some hours of work. If the server ever sends a chain that root
+   cannot check, the next request loads the full list. After a failed download it tries again in 10 minutes (in
    an hour after "no access" or "too many requests", 403 or 429); the
    calendar it has stays on the screen.
 

@@ -425,6 +425,7 @@ class MiniClient {
   uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
   uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
   const char* sportsError_ = "disabled";
+  WeatherTrustPolicy sportsTrust_;        // certificates to load (ESP8266)
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)
 #endif
