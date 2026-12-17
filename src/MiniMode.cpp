@@ -558,7 +558,7 @@ void clockWeatherIcon(int x,int y,uspmini::Condition icon) {
   if(icon==Condition::Unknown)return;
   const uint16_t color=gfxTint(icon==Condition::Clear?0xFE25:0xBDDF);
   for(int row=0;row<kClockIconSize;++row) {
-    const uint16_t bits=pgm_read_word(&kClockIcons[int(icon)][row]);
+    const uint16_t bits=clockIconRow(icon,row);   // a safe read from flash memory
     for(int col=0;col<kClockIconSize;++col)
       if(bits&(0x8000u>>col))gfxDev()->drawPixel(x+col,y+row,color);
   }
