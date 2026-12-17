@@ -109,6 +109,12 @@ jobs:
     steps:
       - *get-code
 
+      # The same Node.js major version on every run
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
       - name: Install the browser test tools
         run: |
           node --version
