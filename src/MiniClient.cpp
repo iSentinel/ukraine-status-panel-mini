@@ -1300,16 +1300,6 @@ void MiniClient::expireAir(uint32_t now) {
 // the average of Ukraine (fuel-average.json). A file is asked only while
 // one of its rows is chosen.
 
-// A file whose rows were switched on or off starts again: its prices are
-// forgotten, and when `chosen` its first request comes as soon as a low
-// priority one may run.
-void MiniClient::forgetFuelFile(int file,bool chosen) {
-  FuelFeed& feed=fuelFeeds_[file];
-  feed=FuelFeed{};
-  feed.error=chosen?"not checked":"disabled";
-  forgetFuelRows(fuel_,kFuelFiles[file].mask);
-  fuelNewest();
-}
 // The time of the prices is that of the newest file read (0: none), and
 // the screen draws them again.
 void MiniClient::fuelNewest() {
@@ -1317,12 +1307,22 @@ void MiniClient::fuelNewest() {
   for(const FuelFeed& feed:fuelFeeds_)if(feed.made>fuel_.at)fuel_.at=feed.made;
   ++fuelRevision_;
 }
+// A file whose rows were switched on or off starts again: its prices are
+// forgotten, and when chosen its first request comes as soon as a low
+// priority one may run.
 void MiniClient::setFuel(uint8_t list) {
   if(list==fuelList_)return;
   for(int file=0;file<kFuelFileCount;file++) {
     const uint8_t mask=kFuelFiles[file].mask;
     const bool chosen=list&mask;
-    if(chosen!=bool(fuelList_&mask))forgetFuelFile(file,chosen);
+    if(chosen==bool(fuelList_&mask))continue;
+    fuelFeeds_[file]=FuelFeed{};
+    fuelFeeds_[file].error=chosen?"not checked":"disabled";
+    // With one file nothing is shown once it is forgotten (fuel() needs
+    // a time), and the next good file fills every row anew: no rows to
+    // clear.
+    if(kFuelFileCount>1)forgetFuelRows(fuel_,mask);
+    fuelNewest();
   }
   fuelList_=list;
 }
@@ -1352,6 +1352,7 @@ int MiniClient::fuelDue(uint32_t now) const {
 // after a failure the old ones stay, and the screen marks them as old by
 // their age.
 USP_STEP void MiniClient::serviceFuel(int file) {
+  if(kFuelFileCount==1)file=0;   // lets a build with one file drop the table look-ups
   FuelFeed& feed=fuelFeeds_[file];
   JsonDocument doc;
   SessionCache session;   // one request in three hours: no saved session

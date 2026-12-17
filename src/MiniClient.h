@@ -156,9 +156,9 @@ class MiniClient {
   uint32_t fuelRevision() const { return fuelRevision_; }
   /** Why the last request failed ("" after a good one): of the first
    *  chosen file that failed, else of the first chosen file. */
-  const char* fuelError() const { return fuelFeeds_[fuelShownFile()].error; }
+  const char* fuelError() const { return fuelFeeds_[fuelShown()].error; }
   /** HTTP code of the last request of that same file (0: none yet). */
-  int fuelStatus() const { return fuelFeeds_[fuelShownFile()].status; }
+  int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -265,9 +265,10 @@ class MiniClient {
 #if USP_MINI_FUEL
   int fuelDue(uint32_t now) const;
   void serviceFuel(int file);
-  void forgetFuelFile(int file,bool chosen);
   void fuelNewest();
   int fuelShownFile() const;
+  // The same; a build with one file needs no search.
+  int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);

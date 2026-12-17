@@ -48,7 +48,7 @@ void writeFuelPrices(Out& out, const FuelPrices& prices, int64_t now) {
   smalltv::jsonout::raw(out, PSTR(",\"miniFuelPrices\":{"));
   bool first = true;
   for (int chain = 0; chain < kFuelChains; chain++) {
-    if (!(kFuelChainMask & (1u << chain))) continue;   // the average row
+    if (chain == kFuelAverage) continue;   // not a chain (no such row without it)
     const RatesAge age = fuelChainAge(prices, chain, now);
     if (age == RatesAge::Expired) continue;   // older than a week: hidden
     writeFuelChain(out, prices, chain, age == RatesAge::Stale, first);
