@@ -262,12 +262,10 @@ static void bootScan(const Settings& s, uint8_t* order, bool* seen) {
     WiFi.scanDelete();
     return;
   }
-  if (s.wifiCount > 1) {
-    scanOrder(s, order, seen);
-    return;
-  }
+  // One call only: with two the compiler stops building scanOrder() into
+  // this function, and the ESP32 images grow for nothing.
   bool scanSeen[MAX_WIFI_NETS];
-  scanOrder(s, order, scanSeen);
+  scanOrder(s, order, s.wifiCount > 1 ? seen : scanSeen);
 }
 
 // Join one network and wait up to `budgetMs` for the connection.
