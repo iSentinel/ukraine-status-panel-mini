@@ -603,7 +603,9 @@ const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":33033,
 
 // True when `s` has the screens and the order of kChosen.
 bool hasChosen(const Settings& s) {
-  return s.clock.miniScreens == 33033 && (s.clock.miniScreenOrder & 0xFF) == 0x8F;
+  // The order of kChosen packed four bits per screen, first screen lowest.
+  constexpr uspmini::ScreenOrder kChosenOrder = 0x947653A1B08Full;
+  return s.clock.miniScreens == 33033 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
 // Chosen screens survive a file, a save of something else and a restart.
@@ -657,22 +659,31 @@ void olderOrder() {
 
 // One step of the file handed between two builds (tools/run_host_tests.py
 // runs: full build "write", reduced build "resave", full build "check").
-// write: save kChosen to `path`; resave: load it, save a brightness of 40,
-// write it back; check: load it, both changes must be there.
+// write: take kChosen, check it, save it to `path`; resave: load it, save
+// a brightness of 40, write it back; check: load it, both changes must be
+// there. Every step checks the brightness, the screens and the whole order;
+// a file that could not be written fails the step.
 bool fileStep(const std::string& step, const char* path) {
   Settings s;
+  int brightness = 40;   // what "resave" and "check" expect
   if (step == "write") {
     s = fresh();
     apply(s, kChosen);
+    brightness = 70;
   } else {
     std::ifstream in(path);
     const std::string file((std::istreambuf_iterator<char>(in)), {});
     expect("the handed file is loaded", boot(s, file.c_str()));
     if (step == "resave") apply(s, R"({"brightness":40})");
-    expect("the brightness of the other build is there", s.brightness == 40);
-    expect("the chosen screens and their places are there", hasChosen(s));
   }
-  if (step != "check") std::ofstream(path) << text(s, true);
+  expect("the brightness of this step is there", s.brightness == brightness);
+  expect("the chosen screens and their places are there", hasChosen(s));
+  if (step != "check") {
+    std::ofstream out(path);
+    out << text(s, true);
+    out.close();
+    expect("the handed file is written", bool(out));
+  }
   return !failed;
 }
 
