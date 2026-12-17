@@ -14,6 +14,9 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
    (no fuel screen at all) have -D USP_MINI_FUEL_AVERAGE=0: no room for
    the row "Average" (owner's choice of 17.12.2026); the SDC2 and C2
    builds without Shelly keep it.
+5. the step 4 check itself catches a build without the fuel screen that
+   still has the average row (a made-up set of builds): such a page
+   would get the average markup with no fuel card around it.
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
@@ -79,6 +82,18 @@ def check_average(envs):
     return errors
 
 
+def check_average_rule():
+    """Step 5: check_average() itself finds a build without the fuel
+    screen that still has the average row (its page would get the
+    average markup with no fuel card around it)."""
+    base = {name: AVERAGE_OFF for name in AVERAGE_OFF_BUILDS}
+    bad = dict(base, fake_nmtv=FUEL_OFF)
+    good = dict(base, fake_nmtv=f"{FUEL_OFF} {AVERAGE_OFF}")
+    if check_average(good) or not check_average(bad):
+        return ["check_average() misses a build without fuel but with the average"]
+    return []
+
+
 def unguarded_lines(path):
     """Step 3: lines with a fuel word outside "#if USP_MINI_FUEL"."""
     errors, stack = [], []
@@ -96,9 +111,9 @@ def unguarded_lines(path):
 
 
 def main():
-    """Run the three checks; print each problem; exit 1 on any."""
+    """Run the checks; print each problem; exit 1 on any."""
     envs = read_envs()
-    errors = check_boards(envs) + check_average(envs)
+    errors = check_boards(envs) + check_average(envs) + check_average_rule()
     for name in ("WebPortal.cpp", "MiniClient.cpp"):
         errors += unguarded_lines(ROOT / "src" / name)
     for error in errors:
