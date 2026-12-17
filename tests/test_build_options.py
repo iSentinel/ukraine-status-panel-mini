@@ -14,7 +14,8 @@ builds silently lost them. This test keeps that from happening again:
    (platform, board, partitions, source filter, libraries, sdkconfig);
 3. every other build of a board has the same values of these options
    as the main build of the board, the touch builds too;
-4. MQTT is turned off only in the builds that have no room for it.
+4. MQTT is turned off only in the builds that have no room for it;
+5. every build the project supports is still in platformio.ini.
 
 Run: python3 tests/test_build_options.py (no device, no network).
 """
@@ -33,6 +34,23 @@ KEPT = ("platform", "board", "framework", "board_build.partitions",
 # The builds without MQTT (docs/MQTT_HOME_ASSISTANT.md).
 NO_MQTT = {f"usp_mini_{board}{kind}" for board in ("sdc2", "c2", "nmtv")
            for kind in ("", "_noshelly")}
+
+
+# Every build of the project. A new build is added here on purpose.
+SUPPORTED = (
+    {"usp_mini_release", "usp_mini_release_noshelly", "usp_mini_release_nopower",
+     "usp_mini_loader", "usp_mini_pro_noshelly_touch", "usp_mini_nmtv_nopower_touch"}
+    | {f"usp_mini_{board}{kind}" for board in BOARDS for kind in ("", "_noshelly", "_nopower")}
+)
+
+
+def check_supported(ini):
+    """Step 5: the builds of platformio.ini are exactly the supported ones."""
+    found = {s[4:] for s in ini.sections() if s.startswith("env:")}
+    errors = [f"{name}: build is missing in platformio.ini" for name in sorted(SUPPORTED - found)]
+    errors += [f"{name}: new build, add it to SUPPORTED in this test"
+               for name in sorted(found - SUPPORTED)]
+    return errors
 
 
 def option(ini, section, name):
@@ -101,7 +119,7 @@ def check_mqtt(ini):
 def main():
     """Run every check; print the problems and return 1 when there are any."""
     ini = page_builds.read_ini()
-    errors = check_shared_sections(ini) + check_mqtt(ini)
+    errors = check_supported(ini) + check_shared_sections(ini) + check_mqtt(ini)
     for board in BOARDS:
         errors += check_board(ini, board)
     for line in errors:
