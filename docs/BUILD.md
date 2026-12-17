@@ -56,14 +56,17 @@ The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
 build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
 the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
-`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
+`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). Every NM-TV-154 build has
+it: with the fuel screen and the generator cost of the web page its
+1.5 MB program slot keeps less than the required 8 KB free (owner's
+choice of 17.12.2026).
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
 web page hides its settings. The experimental touch build
 `usp_mini_nmtv_nopower_touch` uses it, together with
-`-D USP_MINI_FUEL=0` and `-D USP_MINI_POWER=0`: its 1.5 MB program slot
+`-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
 The small weather picture and the temperature in the date line of the

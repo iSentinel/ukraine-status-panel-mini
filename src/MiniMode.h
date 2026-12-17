@@ -87,7 +87,9 @@ class MiniMode {
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
+#if USP_MINI_CLOCK_WEATHER
   uspmini::ClockWeather lastClockWeather_;   // weather last drawn in the clock screen's date line
+#endif
   uint8_t lastWeatherLayout_=255;
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;
