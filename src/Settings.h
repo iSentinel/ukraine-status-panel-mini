@@ -236,6 +236,12 @@ struct Settings {
   void setDefaults();
 };
 
+#if !USP_MINI_MQTT
+// True for an "mqtt" object this build (it has no MQTT) can keep for a
+// later build: see settingsKeepMqtt() in Settings.cpp.
+bool settingsMqttKeepable(JsonVariantConst mqtt);
+#endif
+
 // Persistence
 bool settingsBegin();                       // mount LittleFS
 bool settingsMounted();                     // last settingsBegin result, not media health

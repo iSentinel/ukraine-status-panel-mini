@@ -979,25 +979,33 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 }
 
 #if !USP_MINI_MQTT
-// Longest "mqtt" object a build with MQTT writes: its keys and the longest
-// allowed address, user name, password and topic, with room for escapes.
-static constexpr size_t kMqttKeptMax = 384;
-
 // A build without MQTT does not read the MQTT settings; it only keeps
-// their text for a later build that has MQTT (which checks them when it
-// loads the file). The kept text is replaced only by an object that is
-// not too long and brings its password ("pass", also when empty), as the
-// settings file and a backup with secrets do. A backup without secrets
-// has no password, so it leaves the kept text as it is.
+// their text for a later build that has MQTT (which checks every value
+// when it loads the file). This is the cheap check of what can be kept:
+// an object, not longer than a build with MQTT writes, whose texts are
+// texts. "removePass" is a command of the MQTT page, not a setting: an
+// object with it is not kept, or the later build would drop the password.
+bool settingsMqttKeepable(JsonVariantConst mqtt) {
+  if (!mqtt.is<JsonObjectConst>() || !mqtt["removePass"].isUnbound()) return false;
+  for (const char* key : {"host", "user", "pass", "topic"}) {
+    if (!mqtt[key].isUnbound() && !mqtt[key].is<const char*>()) return false;
+  }
+  return measureJson(mqtt) <= kMqttKeptMax;
+}
+
+// Keeps the "mqtt" object of a settings file or a backup as text. What is
+// kept already is replaced only by an object that brings its password
+// ("pass", also an empty one), as the settings file and a backup with
+// secrets do; a backup without secrets leaves it as it is. The old text
+// stays until the new one is complete, also when memory runs out.
 static void settingsKeepMqtt(Settings& s, JsonVariantConst mqtt) {
-  if (!mqtt.is<JsonObjectConst>()) return;
+  if (!settingsMqttKeepable(mqtt)) return;
   if (s.mqttKept.length() && mqtt["pass"].isUnbound()) return;
   const size_t size = measureJson(mqtt);
-  if (size > kMqttKeptMax) return;
   std::unique_ptr<char[]> text(new (std::nothrow) char[size + 1]);
-  if (!text) return;   // no memory now: what is kept stays
-  serializeJson(mqtt, text.get(), size + 1);
-  s.mqttKept = text.get();
+  if (!text || serializeJson(mqtt, text.get(), size + 1) != size) return;
+  String next(text.get());
+  if (next.length() == size) s.mqttKept = std::move(next);
 }
 #endif
 

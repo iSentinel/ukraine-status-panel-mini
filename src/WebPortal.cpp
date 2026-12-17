@@ -860,17 +860,19 @@ static bool validMiniObjects(JsonObjectConst clock) {
 
 // The MQTT settings come as one object; a wrong one is refused here, so
 // the page never says "saved" for settings that were left out. A build
-// without MQTT does not read these settings and has no page for them: it
-// only keeps their text for a later build (Settings.cpp), which checks
-// them itself when it loads the file.
-static bool validMqtt(const JsonDocument& doc) {
+// without MQTT has no page for these settings and does not read them: a
+// save that brings them is refused. Only a restored backup may bring
+// them, to be kept as text for a later build (Settings.cpp), which checks
+// every value itself when it loads the file.
+static bool validMqtt(const JsonDocument& doc,bool restoring) {
+  if(doc["mqtt"].isUnbound())return true;
 #if USP_MINI_MQTT
-  if(!doc["mqtt"].isUnbound()&&!MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))
-    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
+  (void)restoring;
+  if(MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))return true;
 #else
-  (void)doc;
+  if(restoring&&settingsMqttKeepable(doc["mqtt"]))return true;
 #endif
-  return true;
+  return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
 }
 
 // Checks the settings sent by the web page before anything is changed.
@@ -879,7 +881,7 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
-         validMiniObjects(clock)&&validMqtt(doc);
+         validMiniObjects(clock)&&validMqtt(doc,restoring);
 }
 
 // Largest settings text the panel takes, in bytes. The page and a full

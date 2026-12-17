@@ -124,6 +124,10 @@ MQTT tab.
 A build without MQTT keeps the MQTT settings and the broker password in
 its settings file untouched, and never sends them to the page. After an
 update to a build with MQTT the report works again as it was set up.
+Such a build does not read these settings: a save that brings an `mqtt`
+object is refused (400). Only a restored backup may bring one, and it
+replaces the kept settings only when it holds the password (a backup
+"with secrets").
 
 ## Build without MQTT
 

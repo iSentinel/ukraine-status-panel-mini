@@ -14,6 +14,13 @@
 
 // Off by default. When on, the panel connects to a broker in the home
 // network and reports its own state there (MiniMqtt.h).
+// Longest "mqtt" object a build with MQTT writes to the settings file: its
+// keys and the longest allowed address, user name, password and topic,
+// with every quote and backslash written as two characters (358 bytes,
+// checked in tests/test_mqtt_settings.cpp). A build without MQTT keeps
+// the object as text and takes nothing longer.
+constexpr size_t kMqttKeptMax = 384;
+
 struct MqttSettings {
   bool     enabled;
   bool     discovery;                       // announce the panel to Home Assistant

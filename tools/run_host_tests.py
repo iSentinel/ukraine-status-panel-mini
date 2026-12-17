@@ -18,6 +18,7 @@ Needs: Python 3.8+, g++ with C++17, loguru (pip install loguru).
 """
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -105,10 +106,15 @@ def run_cpp(source, out_dir, arduinojson, images):
     return True
 
 
-def run_python(script):
-    """Run one Python test; True when it passed."""
+def run_python(script, arduinojson):
+    """Run one Python test; True when it passed.
+
+    A test that builds C++ itself finds ArduinoJson.h in the folder named
+    by the USP_ARDUINOJSON environment variable.
+    """
+    env = {**os.environ, "USP_ARDUINOJSON": str(arduinojson)}
     result = subprocess.run(
-        [sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True
+        [sys.executable, str(script)], cwd=ROOT, capture_output=True, text=True, env=env
     )
     if result.returncode:
         logger.error(
@@ -143,7 +149,7 @@ def main():
     images = image_files(args.images)
     with tempfile.TemporaryDirectory() as out_dir:
         results = [run_cpp(s, out_dir, args.arduinojson, images) for s in cpp]
-    results += [run_python(s) for s in py]
+    results += [run_python(s, args.arduinojson) for s in py]
     failed = results.count(False)
     if failed:
         logger.error("{} of {} tests failed", failed, len(results))
