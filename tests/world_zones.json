@@ -1,0 +1,42 @@
+{
+  "about": [
+    "Time zones and sets of world clocks shared by tests/test_world_clock_sets.cpp (the panel) and tests/world_clock_sets.cjs (the web page).",
+    "zones: places found with the city search whose zone is not in the page's own list (TZMAP).",
+    "  zone: IANA name; posix: the rule the page works out for it on 15 January 2027;",
+    "  name: the place name as Open-Meteo sends it; label: the name the page saves for the screen.",
+    "sets: the panel's own zone (home, used only by the panel test), the page language and up to four world clocks, in order.",
+    "The rules must keep their offsets and summer time changes in whole quarter hours: the panel takes no others."
+  ],
+  "fixedDate": "2027-01-15T12:00:00Z",
+  "zones": [
+    {"zone": "America/Santiago", "posix": "<-04>4<-03>,M9.1.0/0,M4.1.0/0", "name": "Сантьяго", "label": "Сантьяго"},
+    {"zone": "Asia/Tehran", "posix": "<+0330>-3:30", "name": "Тегеран", "label": "Тегеран"},
+    {"zone": "Australia/Lord_Howe", "posix": "<+1030>-10:30<+11>-11,M10.1.0/2,M4.1.0/2", "name": "Lord Howe Island", "label": "Lord Howe Is"},
+    {"zone": "Asia/Kathmandu", "posix": "<+0545>-5:45", "name": "Катманду", "label": "Катманду"},
+    {"zone": "Pacific/Chatham", "posix": "<+1245>-12:45<+1345>,M9.5.0/2:45,M4.1.0/3:45", "name": "Waitangi", "label": "Waitangi"},
+    {"zone": "America/St_Johns", "posix": "<-0330>3:30<-0230>,M3.2.0/2,M11.1.0/2", "name": "St. John's", "label": "St. John's"},
+    {"zone": "Pacific/Kiritimati", "posix": "<+14>-14", "name": "Kiritimati", "label": "Kiritimati"},
+    {"zone": "Pacific/Pago_Pago", "posix": "<-11>11", "name": "Pago Pago", "label": "Pago Pago"},
+    {"zone": "America/Havana", "posix": "<-05>5<-04>,M3.2.0/0,M11.1.0/1", "name": "Гавана", "label": "Гавана"},
+    {"zone": "Asia/Jerusalem", "posix": "<+02>-2<+03>,M3.5.5/2,M10.5.0/2", "name": "Єрусалим", "label": "Єрусалим"},
+    {"zone": "America/Nuuk", "posix": "<-02>2<-01>,M3.5.6/23,M10.5.0/0", "name": "Nuuk", "label": "Nuuk"},
+    {"zone": "Atlantic/Azores", "posix": "<-01>1<+00>,M3.5.0/0,M10.5.0/1", "name": "Ponta Delgada", "label": "Ponta Delgad"},
+    {"zone": "Asia/Yangon", "posix": "<+0630>-6:30", "name": "ЯНГОН", "label": "Янгон"},
+    {"zone": "Australia/Eucla", "posix": "<+0845>-8:45", "name": "Eucla", "label": "Eucla"},
+    {"zone": "Pacific/Marquesas", "posix": "<-0930>9:30", "name": "Taiohae", "label": "Taiohae"},
+    {"zone": "Asia/Kabul", "posix": "<+0430>-4:30", "name": "Кабул", "label": "Кабул"},
+    {"zone": "Africa/Cairo", "posix": "<+02>-2<+03>,M4.5.5/0,M10.5.5/0", "name": "Каїр", "label": "Каїр"},
+    {"zone": "Europe/Chisinau", "posix": "<+02>-2<+03>,M3.5.0/3,M10.5.0/4", "name": "Chișinău", "label": "Chisinau"},
+    {"zone": "Asia/Beirut", "posix": "<+02>-2<+03>,M3.5.0/0,M10.5.0/0", "name": "Бейрут", "label": "Бейрут"}
+  ],
+  "sets": [
+    {"home": "Europe/Kyiv", "lang": "uk", "clocks": ["America/New_York", "Asia/Tokyo", "Europe/London", "Australia/Sydney"]},
+    {"home": "America/New_York", "lang": "en", "clocks": ["Europe/Kyiv", "Asia/Kathmandu", "America/St_Johns", "Pacific/Chatham"]},
+    {"home": "Pacific/Auckland", "lang": "ru", "clocks": ["Pacific/Pago_Pago", "Pacific/Kiritimati", "America/Santiago", "Australia/Lord_Howe"]},
+    {"home": "Pacific/Kiritimati", "lang": "en", "clocks": ["Pacific/Pago_Pago", "Pacific/Honolulu"]},
+    {"home": "Europe/London", "lang": "uk", "clocks": ["Asia/Jerusalem", "America/Havana", "America/Nuuk"]},
+    {"home": "Australia/Adelaide", "lang": "ru", "clocks": ["Pacific/Marquesas", "Australia/Eucla"]},
+    {"home": "America/Sao_Paulo", "lang": "en", "clocks": ["Atlantic/Azores", "Asia/Yangon", "Asia/Kabul", "Asia/Tehran"]},
+    {"home": "Europe/Warsaw", "lang": "uk", "clocks": ["Africa/Cairo", "Europe/Chisinau", "Asia/Beirut", "Europe/Kyiv"]}
+  ]
+}

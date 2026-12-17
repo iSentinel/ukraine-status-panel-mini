@@ -236,6 +236,32 @@ python3 tools/run_web_tests.py
 
 One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 
+### Tests with places all over the world
+
+The panel is used in Ukraine and abroad, so some tests run the same
+checks for many places and time zones:
+
+- `tests/test_world_clock_sets.cpp` (host) checks every zone the settings
+  page can give the panel against the zone database of the computer
+  (`/usr/share/zoneinfo`) for a whole year, and every set of world clocks
+  in `tests/world_zones.json` with the panel's own zone of that set: the
+  hours, minutes and "+1" / "-1" / "+2" / "-2" day marks, and that the city
+  names can be drawn and fit their tiles.
+- `tests/world_clock_sets.cjs` (browser) checks that the page works out
+  the rules written in `tests/world_zones.json` and saves each set of
+  clocks as the panel expects.
+- `tests/place_sets.cjs` (browser) checks different cities for the
+  weather, the second weather place, the alert region, the power operator
+  and the time zone, at home and abroad, and the alert region of every
+  Ukrainian region.
+- `tests/test_place_sun.cpp` (host) checks sunrise and sunset for places
+  from the equator to beyond the polar circle.
+
+To add a zone found with the city search, add it to `zones` in
+`tests/world_zones.json` with the rule the page gives for it (run
+`tests/world_clock_sets.cjs`: a wrong rule is shown in its message). To
+add a set of clocks, add it to `sets`. Both tests pick up the changes.
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
