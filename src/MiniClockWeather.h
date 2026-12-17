@@ -2,16 +2,17 @@
 // Short weather on the clock screen (owner's request, 2026-12-17).
 //
 // While the main place has a fresh forecast, the date line of the clock
-// screen also tells the temperature there:
-//   "Чт 17.12.2026 · -3°C"
+// screen also shows a small weather picture and the temperature there:
+//   "Чт 17.12.2026 [picture] -3°C"
 // The week day is shortened then, so the whole line still fits the
 // screen in the usual 17 px font. Without a fresh forecast the line stays
-// as before: "Четвер, 17.12.2026".
+// as before: "Четвер, 17.12.2026". The full weather is on the weather
+// screen.
 //
 // A build with -D USP_MINI_CLOCK_WEATHER=0 leaves this out (smaller
 // firmware); its clock screen shows only the date, as before.
 //
-// Only plain text work here, so the host tests can check it
+// Only plain data and text work here, so the host tests can check it
 // (tests/test_clock_weather.cpp).
 #include <stddef.h>
 #include <stdint.h>
@@ -21,7 +22,8 @@
 #else
 #define PROGMEM
 #endif
-#include "MiniRotation.h"   // shownDegrees()
+#include "MiniRotation.h"       // shownDegrees()
+#include "MiniWeatherCodes.h"   // Condition
 
 #ifndef USP_MINI_CLOCK_WEATHER
 #define USP_MINI_CLOCK_WEATHER 1
@@ -30,35 +32,173 @@
 namespace uspmini {
 
 // Short week day names, Sunday first (as in tm_wday): Ukrainian, Russian,
-// English (two letters each: with three English letters the longest line,
-// "Mon 28.12.2026 · -28°C", is wider than the screen's 228 points).
+// English (two letters each, so the longest line fits the screen).
 // Kept in flash memory, read with strncpy_P() on the panel.
 static const char kShortWeekdays[3][7][8] PROGMEM = {
     {"Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},
     {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"},
     {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"}};
 
-// "No temperature to show": the date line stays as before.
-constexpr int16_t kNoClockWeather = INT16_MIN;
+// What the date line shows of the weather. The line is drawn again only
+// when this changes, so other updates (air quality, the second place, the
+// same weather again) do not touch it.
+struct ClockWeather {
+  bool shown = false;                    // false: the line stays as before
+  int8_t degrees = 0;                    // whole °C, rounded as on the weather screen
+  Condition icon = Condition::Unknown;   // which picture; Unknown: none
+};
+constexpr bool operator==(const ClockWeather& a, const ClockWeather& b) {
+  return a.shown == b.shown && a.degrees == b.degrees && a.icon == b.icon;
+}
+constexpr bool operator!=(const ClockWeather& a, const ClockWeather& b) { return !(a == b); }
 
-// What the date line shows of the weather, as one number: the temperature
-// in whole °C (rounded as on the weather screen), or kNoClockWeather
-// without a fresh forecast or with a value that is not a number. The line
-// is drawn again only when this number changes, so other updates (air
-// quality, the second place, the same temperature again) do not touch it.
-inline int16_t clockWeatherKey(bool fresh, float degrees) {
-  // The forecast reader keeps -90..70 °C; anything else is not shown.
-  if (!fresh || !(degrees >= -90.0f && degrees <= 70.0f)) return kNoClockWeather;
-  return int16_t(shownDegrees(degrees));
+// Weather for the date line: `fresh` tells whether the main place has a
+// fresh forecast, `degrees` is its temperature in °C, `code` its weather
+// code. Nothing is shown without a fresh forecast or when the temperature
+// is not a number in -90..70 (the range the forecast reader keeps).
+inline ClockWeather clockWeather(bool fresh, float degrees, uint8_t code) {
+  if (!fresh || !(degrees >= -90.0f && degrees <= 70.0f)) return {};
+  return {true, int8_t(shownDegrees(degrees)), condition(code)};
 }
 
-// Date line with the temperature: `day` is the short week day, `date` the
-// date as set in the web page, `degrees` whole °C from clockWeatherKey().
-// The sign is always shown, as on the weather screen: "+5°C", "-3°C", "+0°C".
+// Temperature text. The sign is always shown, as on the weather screen:
+// "+5°C", "-3°C", "+0°C".
 template <size_t N>
-void dateWithWeather(char (&out)[N], const char* day, const char* date, int degrees) {
-  // "\xC2\xB7" is the middle dot "·", "\xC2\xB0" the degree sign "°".
-  snprintf(out, N, "%s %s \xC2\xB7 %+d\xC2\xB0" "C", day, date, degrees);
+void clockDegreesText(char (&out)[N], int degrees) {
+  snprintf(out, N, "%+d\xC2\xB0" "C", degrees);   // "\xC2\xB0" is the degree sign
+}
+
+// The small weather pictures: 16 x 16 points, one bit per point, the left
+// point is the highest bit. One picture for each Condition before Unknown.
+constexpr int kClockIconSize = 16;
+constexpr int kClockIconBefore = 6;   // space between the date and the picture
+constexpr int kClockIconAfter = 3;    // space between the picture and the temperature
+static const uint16_t kClockIcons[7][kClockIconSize] PROGMEM = {
+    // Clear
+   {0b0000000110000000,
+    0b0000000110000000,
+    0b0010000000000100,
+    0b0001001111001000,
+    0b0000011111100000,
+    0b0000111111110000,
+    0b0000111111110000,
+    0b1100111111110011,
+    0b1100111111110011,
+    0b0000111111110000,
+    0b0000111111110000,
+    0b0000011111100000,
+    0b0001001111001000,
+    0b0010000000000100,
+    0b0000000110000000,
+    0b0000000110000000},
+    // Cloud
+   {0b0000000000000000,
+    0b0000000000000000,
+    0b0000000000000000,
+    0b0000000000000000,
+    0b0000000011110000,
+    0b0000000111111000,
+    0b0000011111111100,
+    0b0001111111111100,
+    0b0001111111111110,
+    0b0011111111111110,
+    0b0011111111111110,
+    0b0001111111111100,
+    0b0000000000000000,
+    0b0000000000000000,
+    0b0000000000000000,
+    0b0000000000000000},
+    // Fog
+   {0b0000000000000000,
+    0b0000000000000000,
+    0b0000000011110000,
+    0b0000000111111000,
+    0b0000011111111100,
+    0b0001111111111100,
+    0b0001111111111110,
+    0b0011111111111110,
+    0b0011111111111110,
+    0b0001111111111100,
+    0b0000000000000000,
+    0b0011111111111100,
+    0b0000000000000000,
+    0b0000111111111111,
+    0b0000000000000000,
+    0b0011111111110000},
+    // Drizzle
+   {0b0000000000000000,
+    0b0000000000000000,
+    0b0000000011110000,
+    0b0000000111111000,
+    0b0000011111111100,
+    0b0001111111111100,
+    0b0001111111111110,
+    0b0011111111111110,
+    0b0011111111111110,
+    0b0001111111111100,
+    0b0000000000000000,
+    0b0000100010001000,
+    0b0000000000000000,
+    0b0001000100010000,
+    0b0000000000000000,
+    0b0000000000000000},
+    // Rain
+   {0b0000000000000000,
+    0b0000000000000000,
+    0b0000000011110000,
+    0b0000000111111000,
+    0b0000011111111100,
+    0b0001111111111100,
+    0b0001111111111110,
+    0b0011111111111110,
+    0b0011111111111110,
+    0b0001111111111100,
+    0b0000000000000000,
+    0b0000010001000100,
+    0b0000100010001000,
+    0b0000100010001000,
+    0b0000100010001000,
+    0b0001000100010000},
+    // Snow
+   {0b0000000000000000,
+    0b0000000110000000,
+    0b0010000110000100,
+    0b0001000110001000,
+    0b0000100110010000,
+    0b0000010110100000,
+    0b0000001111000000,
+    0b0111111111111110,
+    0b0111111111111110,
+    0b0000001111000000,
+    0b0000010110100000,
+    0b0000100110010000,
+    0b0001000110001000,
+    0b0010000110000100,
+    0b0000000110000000,
+    0b0000000000000000},
+    // Storm
+   {0b0000000000000000,
+    0b0000000000000000,
+    0b0000000011110000,
+    0b0000000111111000,
+    0b0000011111111100,
+    0b0001111111111100,
+    0b0001111111111110,
+    0b0011111111111110,
+    0b0011111111111110,
+    0b0001111111111100,
+    0b0000000001000000,
+    0b0000000011000000,
+    0b0000000110000000,
+    0b0000001111000000,
+    0b0000000010000000,
+    0b0000000100000000}};
+
+// Width of the picture with the spaces around it; without a picture only
+// a space between the date and the temperature.
+constexpr int clockIconRoom(Condition icon) {
+  return icon == Condition::Unknown ? kClockIconBefore
+                                    : kClockIconBefore + kClockIconSize + kClockIconAfter;
 }
 
 }  // namespace uspmini

@@ -1,8 +1,9 @@
 # Next version (not released yet)
 
-- **The clock screen shows the temperature.** While the main place has a
-  fresh forecast, the date line also tells the temperature there:
-  `Чт 17.12.2026 · -3°C` (the week day is short then, so the line fits).
+- **The clock screen shows the weather in short.** While the main place
+  has a fresh forecast, the date line also shows a small weather picture
+  and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
+  then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
 
 - **The network name shows the model.** The automatic name is now

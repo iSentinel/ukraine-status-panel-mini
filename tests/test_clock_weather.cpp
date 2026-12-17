@@ -3,20 +3,22 @@
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_clock_weather.cpp -o /tmp/test_clock_weather
 //   /tmp/test_clock_weather
 //
-// Checks how the date line with the temperature looks; which forecast
-// values are shown and how they are rounded; that the line is drawn again
-// only when what it shows changes (forecast came, became stale, came
-// again, another temperature) and not for anything else; that the fonts
-// have every character; and that every possible line (each week day in
-// each language, each date format, each temperature -90..+70; all digits
-// are equally wide) fits the screen in the usual 17 px font.
+// Checks the temperature text; which forecast values are shown and how
+// they are rounded; which picture goes with which weather code and that
+// every picture has something to show; that the line is drawn again only
+// when what it shows changes (forecast came, became stale, came again,
+// another temperature or picture) and not for anything else; that the
+// fonts have every character; and that every possible line (each week day
+// in each language, each date format, each temperature -90..+70; all
+// digits are equally wide) fits the screen in the usual 17 px font.
 //
-// Not checked here (the drawing code needs the panel): the row and the
-// font on the real screen, the "time not synced" warning, the full
-// repaint at midnight.
+// Not checked here (the drawing code needs the panel): the row, the font
+// and the picture on the real screen, the "time not synced" warning, the
+// full repaint at midnight.
 #include <cstdio>
 #include <cmath>
 #include <cstring>
+#include <string>
 #include "MiniClockDisplay.h"   // formatDate()
 #include "MiniClockWeather.h"
 #include "MiniFont.h"
@@ -59,20 +61,18 @@ static int textWidth(const SmoothFont& font, const char* text) {
   return width;
 }
 
-// The look of the line.
-static int lineText() {
-  char line[48];
+// The temperature text.
+static int degreesText() {
+  char text[12];
   int failed = 0;
-  dateWithWeather(line, "Чт", "17.12.2026", -3);
-  failed += check("line: week day, date, dot, temperature",
-                  std::strcmp(line, "Чт 17.12.2026 · -3°C") == 0);
-  dateWithWeather(line, "Mo", "17.12", 6);
-  failed += check("line: plus sign, short date", std::strcmp(line, "Mo 17.12 · +6°C") == 0);
-  dateWithWeather(line, "Пн", "17.12.26", 0);
-  failed += check("line: zero has a plus sign", std::strcmp(line, "Пн 17.12.26 · +0°C") == 0);
-  char small[12];
-  dateWithWeather(small, "Пн", "17.12.2026", -30);
-  failed += check("line: a small buffer is cut, not overrun", std::strlen(small) == 11);
+  clockDegreesText(text, -3);
+  failed += check("text: minus sign", std::strcmp(text, "-3°C") == 0);
+  clockDegreesText(text, 6);
+  failed += check("text: plus sign", std::strcmp(text, "+6°C") == 0);
+  clockDegreesText(text, 0);
+  failed += check("text: zero has a plus sign", std::strcmp(text, "+0°C") == 0);
+  clockDegreesText(text, -90);
+  failed += check("text: the longest one", std::strcmp(text, "-90°C") == 0);
   return failed;
 }
 
@@ -80,32 +80,56 @@ static int lineText() {
 static int shownValue() {
   int failed = 0;
   failed += check("value: rounded to whole degrees",
-                  clockWeatherKey(true, -3.2f) == -3 && clockWeatherKey(true, 5.5f) == 6);
-  failed += check("value: just below zero is 0, not -0", clockWeatherKey(true, -0.4f) == 0);
+                  clockWeather(true, -3.2f, 0).degrees == -3 &&
+                      clockWeather(true, 5.5f, 0).degrees == 6);
+  failed += check("value: just below zero is 0", clockWeather(true, -0.4f, 0).degrees == 0);
   failed += check("value: ends of the range are shown",
-                  clockWeatherKey(true, -90.0f) == -90 && clockWeatherKey(true, 70.0f) == 70);
-  failed += check("value: no fresh forecast, nothing shown",
-                  clockWeatherKey(false, 5.0f) == kNoClockWeather);
+                  clockWeather(true, -90.0f, 0).degrees == -90 &&
+                      clockWeather(true, 70.0f, 0).degrees == 70);
+  failed += check("value: no fresh forecast, nothing shown", !clockWeather(false, 5.0f, 0).shown);
   failed += check("value: out of range is not shown",
-                  clockWeatherKey(true, -90.5f) == kNoClockWeather &&
-                      clockWeatherKey(true, 70.5f) == kNoClockWeather);
+                  !clockWeather(true, -90.5f, 0).shown && !clockWeather(true, 70.5f, 0).shown);
   failed += check("value: not a number is not shown",
-                  clockWeatherKey(true, NAN) == kNoClockWeather &&
-                      clockWeatherKey(true, INFINITY) == kNoClockWeather &&
-                      clockWeatherKey(true, -INFINITY) == kNoClockWeather);
+                  !clockWeather(true, NAN, 0).shown && !clockWeather(true, INFINITY, 0).shown &&
+                      !clockWeather(true, -INFINITY, 0).shown);
   return failed;
 }
 
-// The panel draws the line again when the number from clockWeatherKey()
-// differs from the one drawn last. Counts the redraws over a list of
-// {fresh, temperature} states, starting with nothing shown.
-struct Forecast { bool fresh; float degrees; };
+// The pictures: the right one for a weather code, none for an unknown
+// code, and no empty or nearly empty picture in the table.
+static int pictures() {
+  int failed = 0;
+  failed += check("picture: clear sky, rain, snow by weather code",
+                  clockWeather(true, 1.0f, 0).icon == Condition::Clear &&
+                      clockWeather(true, 1.0f, 61).icon == Condition::Rain &&
+                      clockWeather(true, 1.0f, 71).icon == Condition::Snow);
+  failed += check("picture: an unknown code has none, the temperature stays",
+                  clockWeather(true, 1.0f, 200).icon == Condition::Unknown &&
+                      clockWeather(true, 1.0f, 200).shown);
+  failed += check("picture: one for each weather before Unknown",
+                  sizeof(kClockIcons) / sizeof(kClockIcons[0]) == size_t(Condition::Unknown));
+  bool drawn = true;
+  for (const auto& icon : kClockIcons) {
+    int points = 0;
+    for (uint16_t row : icon) points += __builtin_popcount(row);
+    drawn = drawn && points >= 30;
+  }
+  failed += check("picture: each has at least 30 points", drawn);
+  failed += check("room: no picture takes less room",
+                  clockIconRoom(Condition::Unknown) < clockIconRoom(Condition::Rain));
+  return failed;
+}
+
+// The panel draws the line again when clockWeather() differs from what
+// was drawn last. Counts the redraws over a list of forecast states,
+// starting with nothing shown.
+struct Forecast { bool fresh; float degrees; uint8_t code; };
 template <size_t N>
 static int redraws(const Forecast (&states)[N]) {
   int count = 0;
-  int16_t last = kNoClockWeather;
+  ClockWeather last;
   for (const Forecast& f : states) {
-    const int16_t now = clockWeatherKey(f.fresh, f.degrees);
+    const ClockWeather now = clockWeather(f.fresh, f.degrees, f.code);
     if (now != last) ++count;
     last = now;
   }
@@ -115,25 +139,30 @@ static int redraws(const Forecast (&states)[N]) {
 static int redrawRules() {
   int failed = 0;
   // Forecast comes, becomes stale (the old value stays in memory), comes again.
-  const Forecast staleAndBack[] = {{true, 4.0f}, {false, 4.0f}, {true, 4.0f}};
+  const Forecast staleAndBack[] = {{true, 4.0f, 3}, {false, 4.0f, 3}, {true, 4.0f, 3}};
   failed += check("redraw: fresh, stale, fresh again: three times", redraws(staleAndBack) == 3);
-  // Updates that do not change the shown temperature (air quality, the
-  // second place, a new download with nearly the same value).
-  const Forecast same[] = {{true, 4.0f}, {true, 4.0f}, {true, 4.3f}, {true, 3.6f}};
-  failed += check("redraw: same shown temperature: only once", redraws(same) == 1);
+  // Updates that do not change what is shown (air quality, the second
+  // place, a new download with nearly the same temperature, another code
+  // with the same picture: 61 and 63 are both rain).
+  const Forecast same[] = {{true, 4.0f, 61}, {true, 4.0f, 61}, {true, 4.3f, 61}, {true, 3.6f, 63}};
+  failed += check("redraw: same temperature and picture: only once", redraws(same) == 1);
+  // Same temperature, the rain turns to snow.
+  const Forecast picture[] = {{true, 0.0f, 61}, {true, 0.0f, 71}};
+  failed += check("redraw: another picture: twice", redraws(picture) == 2);
   // The main place changes: its forecast is not fresh until the new one
-  // comes, then the new temperature is shown.
-  const Forecast place[] = {{true, 4.0f}, {false, 4.0f}, {true, -11.0f}};
+  // comes, then the new weather is shown.
+  const Forecast place[] = {{true, 4.0f, 3}, {false, 4.0f, 3}, {true, -11.0f, 71}};
   failed += check("redraw: another main place: three times", redraws(place) == 3);
   // Weather never downloaded (no place set): the line stays as before.
-  const Forecast none[] = {{false, 0.0f}, {false, 0.0f}};
+  const Forecast none[] = {{false, 0.0f, 0}, {false, 0.0f, 0}};
   failed += check("redraw: no forecast at all: never", redraws(none) == 0);
   return failed;
 }
 
-// Widest line over every week day (three languages) and every temperature
-// -90..+70 in the date format `format`. All digits are equally wide
-// (checked in lineWidth()), so one date stands for every date.
+// Widest line (date, picture with its spaces, temperature) over every
+// week day (three languages) and every temperature -90..+70 in the date
+// format `format`. All digits are equally wide (checked in lineWidth()),
+// so one date stands for every date.
 static int widestLine(uint8_t format, bool& letters) {
   int widest = 0;
   char date[16];
@@ -141,16 +170,21 @@ static int widestLine(uint8_t format, bool& letters) {
   for (const auto& language : kShortWeekdays)
     for (const char* day : language)
       for (int degrees = -90; degrees <= 70; ++degrees) {
-        char line[48];
-        dateWithWeather(line, day, date, degrees);
-        letters = letters && hasAll(kSmoothText, line) && hasAll(kSmoothSmall, line);
-        const int width = textWidth(kSmoothText, line);
+        // Week day, space, date: as dayAndDate() in MiniMode.cpp.
+        const std::string joined = std::string(day) + " " + date;
+        const char* left = joined.c_str();
+        char right[12];
+        clockDegreesText(right, degrees);
+        letters = letters && hasAll(kSmoothText, left) && hasAll(kSmoothText, right);
+        const int width = textWidth(kSmoothText, left) + clockIconRoom(Condition::Rain) +
+                          textWidth(kSmoothText, right);
         if (width > widest) widest = width;
       }
   return widest;
 }
 
-// Every possible line fits in the 17 px font.
+// Every possible line fits in the 17 px font, and the picture fits the
+// rows of that font.
 static int lineWidth() {
   int failed = 0;
   bool letters = true, sameDigits = true;
@@ -165,12 +199,14 @@ static int lineWidth() {
     std::printf("date format %u: widest line %d of %d points\n", unsigned(format), widest, kLineRoom);
     failed += check("width: every line fits the 17 px font", widest <= kLineRoom);
   }
-  failed += check("width: both fonts have every character", letters);
+  failed += check("width: the font has every character", letters);
+  failed += check("height: the picture fits the rows of the font",
+                  kClockIconSize <= kSmoothText.lineHeight);
   return failed;
 }
 
 int main() {
-  const int failed = lineText() + shownValue() + redrawRules() + lineWidth();
+  const int failed = degreesText() + shownValue() + pictures() + redrawRules() + lineWidth();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }

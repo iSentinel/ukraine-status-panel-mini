@@ -6,7 +6,6 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
-#include "MiniClockWeather.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
 #include "MiniPowerDisplayBoundary.h"
@@ -537,12 +536,53 @@ const char kWeekdays[3][7][24] PROGMEM={
   {"Неділя","Понеділок","Вівторок","Середа","Четвер","П’ятниця","Субота"},
   {"Воскресенье","Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"},
   {"Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"}};
-// "Четвер, 10.12.2026" (date as set in the web page), or a warning while the
-// time is not known yet. With the temperature of the main place
-// (`weather`, whole °C, or kNoClockWeather when there is none) the week
-// day is short: "Чт 10.12.2026 · -3°C" (MiniClockWeather.h).
+// Week day and date such as "Четвер, 10.12.2026" into `out` (date as set
+// in the web page). With `brief` the week day is short and has no comma:
+// "Чт 10.12.2026" (MiniClockWeather.h).
+template <size_t N>
+void dayAndDate(Language lang,const tm& now,uint8_t format,bool brief,char (&out)[N]) {
+  char day[24],date[16];
+  const int row=lang==Language::Uk?0:lang==Language::Ru?1:2;
+  const unsigned wday=unsigned(now.tm_wday)%7;
+  strncpy_P(day,brief?uspmini::kShortWeekdays[row][wday]:kWeekdays[row][wday],sizeof(day));
+  day[sizeof(day)-1]=0;
+  uspmini::formatDate(date,format,unsigned(now.tm_mday),
+      unsigned(now.tm_mon+1),unsigned(now.tm_year+1900));
+  snprintf(out,N,brief?"%s %s":"%s, %s",day,date);
+}
+// Small weather picture of the clock screen's date line, 16 x 16 points
+// with its top-left corner at (x, y): the sun in yellow, the others in
+// the cloud colour of the weather screen. Nothing for an unknown weather.
+void clockWeatherIcon(int x,int y,uspmini::Condition icon) {
+  using namespace uspmini;
+  if(icon==Condition::Unknown)return;
+  const uint16_t color=gfxTint(icon==Condition::Clear?0xFE25:0xBDDF);
+  for(int row=0;row<kClockIconSize;++row) {
+    const uint16_t bits=pgm_read_word(&kClockIcons[int(icon)][row]);
+    for(int col=0;col<kClockIconSize;++col)
+      if(bits&(0x8000u>>col))gfxDev()->drawPixel(x+col,y+row,color);
+  }
+}
+// Date line with the weather of the main place, centred:
+// "Чт 10.12.2026", a small weather picture, "-3°C" (MiniClockWeather.h).
+void dateWeatherLine(Language lang,const tm& now,int y,uint8_t format,
+                     const uspmini::ClockWeather& weather,uint16_t color,uint16_t bg) {
+  using namespace uspmini;
+  char date[40],degrees[12];
+  dayAndDate(lang,now,format,true,date);
+  clockDegreesText(degrees,weather.degrees);
+  const int room=clockIconRoom(weather.icon);
+  int x=(240-smoothWidth(kSmoothText,date)-room-smoothWidth(kSmoothText,degrees))/2;
+  x=smoothText(kSmoothText,date,x,y,color,bg);
+  // The picture stands in the middle of the rows of the letters.
+  clockWeatherIcon(x+kClockIconBefore,y+(kSmoothText.lineHeight-kClockIconSize)/2,weather.icon);
+  smoothText(kSmoothText,degrees,x+room,y,color,bg);
+}
+// "Четвер, 10.12.2026", or a warning while the time is not known yet.
+// With the weather of the main place the line is shorter and shows it
+// (dateWeatherLine()).
 void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,
-              int16_t weather,uint16_t color,uint16_t bg) {
+              const uspmini::ClockWeather& weather,uint16_t color,uint16_t bg) {
   char line[48];
   if(!valid) {
     uspmini::copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ЧАС НЕВІДОМИЙ"),
@@ -550,17 +590,8 @@ void dateLine(Language lang,const tm& now,bool valid,int y,uint8_t format,
     fitCentered(line,y,C_YELLOW,bg);
     return;
   }
-  char day[24],date[16];
-  const int row=lang==Language::Uk?0:lang==Language::Ru?1:2;
-  const unsigned wday=unsigned(now.tm_wday)%7;
-  // The short name when the temperature follows, so the line still fits.
-  const bool shown=weather!=uspmini::kNoClockWeather;
-  strncpy_P(day,shown?uspmini::kShortWeekdays[row][wday]:kWeekdays[row][wday],sizeof(day));
-  day[sizeof(day)-1]=0;
-  uspmini::formatDate(date,format,unsigned(now.tm_mday),
-      unsigned(now.tm_mon+1),unsigned(now.tm_year+1900));
-  if(shown)uspmini::dateWithWeather(line,day,date,weather);
-  else snprintf(line,sizeof(line),"%s, %s",day,date);
+  if(weather.shown){dateWeatherLine(lang,now,y,format,weather,color,bg);return;}
+  dayAndDate(lang,now,format,false,line);
   fitCentered(line,y,color,bg);
 }
 void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int previous,uint8_t format) {
@@ -680,20 +711,21 @@ void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t color,uint
   fitText(kSmoothSmall,name,shown,at.large?228:200);
   smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),color,bg);
 }
-// Temperature for the date line of the clock screen right now: whole °C
-// of the main place, or kNoClockWeather (MiniClockWeather.h).
-int16_t clockWeatherNow() {
+// Weather for the date line of the clock screen right now: of the main
+// place while its forecast is fresh, otherwise none (MiniClockWeather.h).
+uspmini::ClockWeather clockWeatherNow() {
 #if USP_MINI_CLOCK_WEATHER
-  return uspmini::clockWeatherKey(miniClient.weatherFresh(),miniClient.weather().temp);
+  const uspmini::Weather& w=miniClient.weather();
+  return uspmini::clockWeather(miniClient.weatherFresh(),w.temp,w.code);
 #else
-  return uspmini::kNoClockWeather;
+  return {};
 #endif
 }
-// Week day and date of the clock screen, with the temperature `weather`
+// Week day and date of the clock screen, with the weather `weather`
 // (see clockWeatherNow()). The row is cleared first, so a shorter line
 // leaves nothing of the longer one.
 void drawClockDate(Language lang,const ClockSettings& clock,const tm& now,bool valid,
-                   int16_t weather,uint16_t bg) {
+                   const uspmini::ClockWeather& weather,uint16_t bg) {
   const int top=timeLayout(clock).dateTop;
   gfxDev()->fillRect(kScreenEdge,top,240-2*kScreenEdge,kSmoothText.lineHeight,bg);
   dateLine(lang,now,valid,top,clock.miniDateFormat,weather,
@@ -2662,9 +2694,10 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
-  // Another temperature, or a forecast that came or became stale: only
-  // the date line is drawn again (a full repaint has just drawn it).
-  const int16_t weather=clockWeatherNow();
+  // Another temperature or picture, or a forecast that came or became
+  // stale: only the date line is drawn again (a full repaint has just
+  // drawn it).
+  const uspmini::ClockWeather weather=clockWeatherNow();
   if(!repaint&&weather!=lastClockWeather_)drawClockDate(v.lang,c,v.now,v.valid,weather,v.bg);
   lastClockWeather_=weather;
 #endif
