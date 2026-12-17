@@ -88,14 +88,13 @@ BUILD_FILES = {
     "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
     **board_builds("sdc2"),
 }
-# Builds that are no longer made -> the build whose image replaces them.
-# The SDC2 and C2 have no Shelly build since 0.6.1: the program slot had no
-# room left (owner's choice of 17.12.2026). Released panels of such a build
-# accept only a file with its own name (src/MiniUpdateCheck.h, UpdateBuild),
-# so a release still has that file, as an exact copy of the replacing
-# image. After that update the panel reports the replacing build and from
-# then on takes that build's own file.
-RETIRED_BUILDS = {"sdc2": "sdc2-noshelly", "c2": "c2-noshelly"}
+# Builds that are no longer made, from the release RETIRED_FROM on: the
+# SDC2 and C2 have no Shelly build, the program slot had no room left
+# (owner's choice of 17.12.2026). Their releases have no file for these
+# builds and the update lists no entry, so a panel running one is offered
+# nothing; its owner installs the main build by hand (RELEASE_NOTES.md).
+RETIRED_BUILDS = ("sdc2", "c2")
+RETIRED_FROM = (0, 6, 1)
 # The full set of files is checked from this version on; older releases
 # had other sets (no SDC2, no own loader).
 INVENTORY_FROM = (0, 5, 0)
@@ -216,7 +215,12 @@ def lists_for(version):
     """Return the lists of one release: only latest.json before 0.6.0."""
     if version_tuple(version) < NEW_BOARDS_FROM:
         return {"latest.json": BUILD_FILES}
-    return release_lists()
+    if version_tuple(version) < RETIRED_FROM:
+        return release_lists()
+    return {
+        name: {b: s for b, s in builds.items() if b not in RETIRED_BUILDS}
+        for name, builds in release_lists().items()
+    }
 
 
 def held_lists(version, held=None):

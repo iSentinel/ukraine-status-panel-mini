@@ -345,13 +345,12 @@ Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
 the SDC2 and C2 have no build with Shelly (no room left in the program
 slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
-puts `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and
-`-sdc2-nopower.bin` into `dist/`; the `-sdc2-shelly.bin` file (and
-`-c2-shelly.bin`) is an exact copy of the main build. Released panels of
-the former Shelly build accept only a file with that name, so they get
-the main build by the usual update (`RETIRED_BUILDS` in
-`tools/check_release_dir.py`). A panel offers updates only for its own
-board.
+puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
+there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
+of the former Shelly build accept only a file with that name, so they
+find no update by themselves: they move to the main build once by hand
+(`RELEASE_NOTES.md`). A panel offers updates only for its own board.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release

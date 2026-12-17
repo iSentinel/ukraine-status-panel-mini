@@ -27,7 +27,7 @@
 | Файл | Откуда | Что это |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | Установщик CAW Clock, шаг 1. 626000 байт, SHA‑256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Имя файла не меняйте. |
-| `usp-mini-<версия>-sdc2-shelly.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | До 0.6.0: полная прошивка с экраном напряжения Shelly. С 0.6.1: копия основного файла (без Shelly), оставлена для обновлений. |
+| `usp-mini-<версия>-sdc2-shelly.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | До 0.6.0: полная прошивка с экраном напряжения Shelly. С 0.6.1 не выпускается. |
 | `usp-mini-<версия>-sdc2.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | То же без Shelly. |
 | `usp-mini-<версия>-sdc2-nopower.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тревоги и погода, без графика отключений. |
 
