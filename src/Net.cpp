@@ -80,6 +80,7 @@ static void onStaConnected(uint8_t channel) {
 }
 
 static void onStaGotIp() {
+  if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
   g_attempt.reset();   // a later drop is a new story
 }
@@ -159,7 +160,7 @@ static void recordFailure(const String& ssid) {
 static void beginJoin(const WifiCred& n) {
   g_lastReason = 0;
   g_assoc = false;
-  g_attempt.reset();
+  if (USP_WIFI_LOG) g_attempt.reset();
   // Put the PHY mode and TX power back to the SDK defaults before every join.
   // The SDK keeps its RF settings in flash, so after an install over the stock
   // OTA (no erase_flash) whatever the stock firmware left there stays in force.

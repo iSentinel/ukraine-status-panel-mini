@@ -128,15 +128,11 @@ void platformQuickBootClear() {
 }
 
 // ---- Wi-Fi event journal ----------------------------------------------------
-// Kept like the quick restart counter: the start-up code leaves it alone, so
-// it survives a software restart. WifiLog.h checks its magic word.
-static __NOINIT_ATTR uint32_t s_wifiLog[wifilog::kWords];
-
-uint32_t platformWifiLogRead(unsigned i) { return i < wifilog::kWords ? s_wifiLog[i] : 0; }
-
-void platformWifiLogWrite(unsigned i, uint32_t v) {
-  if (i < wifilog::kWords) s_wifiLog[i] = v;
-}
+// Not kept on the ESP32 (config.h refuses USP_WIFI_LOG=1 here): its Wi-Fi
+// events run in their own task, at the same time as the loop, and the
+// journal has no lock. Reading gives 0, so the journal counts as empty.
+uint32_t platformWifiLogRead(unsigned) { return 0; }
+void platformWifiLogWrite(unsigned, uint32_t) {}
 
 uint8_t platformResetCode() { return uint8_t(esp_reset_reason()); }
 

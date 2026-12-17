@@ -76,14 +76,18 @@
 
 // Wi-Fi event journal (WifiLog.h, docs/WIFI_LOG.md). On by default on the
 // ESP8266 (SmallTV Ultra, where issue 42 happens). Off by default on the
-// ESP32 boards: the NM-TV image has no flash left for it. -D USP_WIFI_LOG=1
-// turns it on there.
+// ESP32 boards, and cannot be turned on there: the NM-TV image has no flash
+// left for it, and the ESP32 runs Wi-Fi events in their own task, at the
+// same time as the loop, while the journal has no lock.
 #ifndef USP_WIFI_LOG
 #if defined(ARDUINO_ARCH_ESP8266)
 #define USP_WIFI_LOG 1
 #else
 #define USP_WIFI_LOG 0
 #endif
+#endif
+#if USP_WIFI_LOG && !defined(ARDUINO_ARCH_ESP8266)
+#error "USP_WIFI_LOG works only on the ESP8266 (see the note above)"
 #endif
 
 // ---------------------------------------------------------------------------

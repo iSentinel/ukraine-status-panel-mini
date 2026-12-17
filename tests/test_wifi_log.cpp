@@ -89,6 +89,39 @@ static void filterSkipsRepeats() {
   assert(f.disconnects == 0 && f.disconnect(15));
 }
 
+// A store that loses every write after the first `left` ones: a reset in
+// the middle of add().
+struct CutStore : ArrayStore {
+  int left = 1000;
+  void write(unsigned i, uint32_t v) {
+    if (left-- > 0) w[i] = v;
+  }
+};
+
+// A reset between the event word and the state word loses only that event.
+static void cutAddKeepsJournalValid() {
+  CutStore st;
+  wl::begin(st);
+  wl::add(st, 1, wl::kBoot, 4);
+  st.left = 1;   // the event word is written, the state word is not
+  wl::add(st, 2, wl::kJoin, 0);
+  assert(wl::valid(st) && wl::count(st) == 1);
+  assert(wl::type(wl::at(st, 0)) == wl::kBoot);
+}
+
+// The same with all slots used: the journal stays valid and full, the new
+// event takes the oldest one's place.
+static void cutAddOnFullRing() {
+  CutStore st;
+  wl::begin(st);
+  for (unsigned i = 0; i < wl::kSlots; i++) wl::add(st, i, wl::kDisc, uint8_t(i));
+  st.left = 1;
+  wl::add(st, 99, wl::kFail, 7);
+  assert(wl::valid(st) && wl::count(st) == wl::kSlots);
+  assert(wl::type(wl::at(st, 0)) == wl::kFail);
+  assert(wl::value(wl::at(st, 1)) == 1);
+}
+
 int main() {
   packRoundTrip();
   randomContentsStartEmpty();
@@ -97,6 +130,8 @@ int main() {
   ringKeepsNewest();
   textLine();
   filterSkipsRepeats();
+  cutAddKeepsJournalValid();
+  cutAddOnFullRing();
   puts("test_wifi_log: all passed");
   return 0;
 }

@@ -97,6 +97,10 @@ template <class Store> uint8_t begin(Store& st) {
 }
 
 // Add one event; the oldest one is overwritten once all slots are used.
+// Two writes: the event, then the state word. A reset between them leaves a
+// valid journal without that event (or, with a full ring, with the oldest
+// event replaced by the new one in its place). The caller must not run two
+// add() calls at the same time: there is no lock.
 template <class Store> void add(Store& st, uint32_t sec, uint8_t type, uint8_t val) {
   if (!valid(st)) return;   // begin() was not called: write nothing
   const uint32_t s = st.read(1);

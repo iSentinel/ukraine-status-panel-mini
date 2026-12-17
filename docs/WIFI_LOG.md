@@ -11,9 +11,9 @@ curl -s http://PANEL/api/status | python3 -c "import json,sys; print('\n'.join(j
 ```
 
 Only the ESP8266 builds (SmallTV Ultra) keep the journal. The ESP32 builds
-leave it out by default, because the NM-TV image has no flash to spare:
-`-D USP_WIFI_LOG=1` in `platformio.ini` turns it on for a test build
-(`src/config.h`). Without it `/api/status` has no `wifiLog` field.
+have none and no `wifiLog` field: the NM-TV image has no flash to spare,
+and on the ESP32 the Wi-Fi events run at the same time as the main loop,
+which the journal (it has no lock) does not allow (`src/config.h`).
 
 The journal only records. It changes nothing in how the panel joins Wi-Fi.
 It is lost when the panel loses power, so do not unplug a panel whose
@@ -62,10 +62,14 @@ b1 +125s join 128    setup-mode retry of network 0
 b1 +130s disc 15
 ```
 
+A full journal adds about 900 bytes to the `/api/status` answer; it is
+sent line by line, without extra memory.
+
 ## Where it is kept
 
 ESP8266: RTC user words 42..75, between the quick restart counter (40..41)
 and the crash record (76..100); words 0..31 belong to the update hand-off
-and are never touched. ESP32: a block of memory the start-up code leaves
-alone (only with `USP_WIFI_LOG=1`). The code is in `src/WifiLog.h` (format, host test
+and are never touched. The journal is kept best-effort: a reset in the
+middle of writing one event loses that event (or, with all 32 slots used,
+puts it in place of the oldest one); the rest stays readable. The code is in `src/WifiLog.h` (format, host test
 `tests/test_wifi_log.cpp`) and `src/Net.cpp` (where events are written).
