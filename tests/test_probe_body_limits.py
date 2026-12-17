@@ -37,7 +37,9 @@ def read_head(conn):
 def verdict(lines, gate):
     """The status code the stand-in panel answers with."""
     path = lines[0].split()[1]
-    if path == "/api/status":
+    if path in ("/api/status", "/api/config") and lines[0].startswith("GET"):
+        return 200
+    if path == "/api/screen":
         return 200
     headers = dict(line.split(": ", 1) for line in lines[1:])
     if not gate:
@@ -65,7 +67,9 @@ def serve(server, gate, status=STATUS):
             lines = read_head(conn)
             code = verdict(lines, gate)
             path = lines[0].split()[1]
-            body = status if code == 200 else ANSWERS.get(path, b'{"ok":false}')
+            body = ANSWERS.get(path, b'{"ok":false}')
+            if code == 200:
+                body = b'{"ok":true}' if path == "/api/screen" else status
             if code in (413, 501) or (code == 400 and "-1" in str(lines)):
                 body = b'{"ok":false,"error":"request body refused"}'
             conn.sendall(b"HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s"

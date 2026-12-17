@@ -16,6 +16,8 @@ plain connection and checks the answers:
     below zero         Content-Length: -1: 400
     in pieces          Transfer-Encoding: chunked: 501
     unknown address    one byte to /no-such-page: 413
+    valid requests     the settings are read (200) and the clock screen
+                       is shown for one turn (200, {"ok":true})
     after all that     /api/status answers, and the free memory and the
                        largest free block are back near where they were
                        (a short answer can move them a little, so a small
@@ -162,6 +164,24 @@ def edge_cases(panel, limit, path):
     return cases
 
 
+def valid_cases(panel):
+    """Ordinary requests that must still reach their pages and work.
+
+    The only visible effect: the clock screen is shown for one turn.
+    """
+    form = "Content-Type: application/x-www-form-urlencoded"
+    body = b"page=time"
+    return [
+        ("read the settings",
+         lambda: request(panel, "GET", "/api/config", []),
+         lambda s, x, _t: s == 200 and '"' in x),
+        ("show the clock screen",
+         lambda: request(panel, "POST", "/api/screen",
+                         [f"Content-Length: {len(body)}", form], body),
+         lambda s, x, _t: s == 200 and '"ok":true' in x),
+    ]
+
+
 def odd_cases(panel):
     """Short bodies, odd lengths, framing and an unknown address."""
     plain = "Content-Type: text/plain"
@@ -239,7 +259,8 @@ def main():
         logger.error(f"cannot read the status of {args.host}: {error}")
         return 1
     cases = edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
-        edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel)
+        edge_cases(panel, CONFIG_LIMIT, "/api/config") + odd_cases(panel) + \
+        valid_cases(panel)
     failed = run_checks(cases)
     time.sleep(2)
     try:
