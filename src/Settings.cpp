@@ -465,10 +465,11 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   readBool(o["miniAirOn"], miniAirOn);
   readValid(o["miniWeatherLines"], miniWeatherLines, uspmini::validWeatherLines);
   // Screens shown in rotation (bits of uspmini::Page). Unknown bits are
-  // dropped; with none left the clock stays on.
+  // dropped; with none left the clock stays on. A screen this build leaves
+  // out stays chosen here and is skipped only while the panel runs.
   if (o["miniScreens"].is<int>()) {
     const int mask=o["miniScreens"].as<int>();
-    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::visibleScreens(uint16_t(mask));
+    if (mask>=0 && mask<=0xFFFF) miniScreens=uspmini::savedScreens(uint16_t(mask));
   }
   if(!o["miniScreenOrder"].isUnbound())
     uspmini::readScreenOrder(o["miniScreenOrder"],miniScreenOrder);

@@ -60,7 +60,7 @@ struct ClockSettings {
   uint8_t miniWeatherLayout; // 0 separate, 1 compact pair, 2 main + summary
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // eleven packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // twelve packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)

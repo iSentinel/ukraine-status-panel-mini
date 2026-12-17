@@ -42,6 +42,7 @@
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
+#include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
 #include "TlsGate.h"
@@ -658,6 +659,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   statusDiag(out, currency, c.currencyDiag());
 #if USP_MINI_WORLD_CLOCK
   member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings
+#endif
+#if USP_MINI_DIAG_SCREEN
+  member(out, PSTR(",\"miniDiagScreen\":"), true);   // the page offers the screen
 #endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
