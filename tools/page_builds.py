@@ -101,9 +101,9 @@ def without_unflags(found, unflags):
 
     An unflag "-D NAME" takes away every NAME, whatever its value, as in
     PlatformIO. An unflag with a value ("-D NAME=0") is refused with
-    ValueError: in a real build it did not take the macro away (seen in
-    the CI of PR 71, the define stayed), so this script cannot say what
-    the compiler gets. Use "-D NAME" in build_unflags instead.
+    ValueError: the CI of PR 71 saw such an unflag leave the macro in
+    place, while PlatformIO's own code takes it away, so what the
+    compiler gets is not certain. Use "-D NAME" in build_unflags instead.
     """
     exact = sorted(u for u in unflags if "=" in u)
     if exact:
@@ -115,10 +115,17 @@ def without_unflags(found, unflags):
 
 
 def effective_defines(ini, variant):
-    """The macros the compiler gets for a variant: its build_flags minus
-    its build_unflags, both with "extends" and "${...}" filled in."""
-    unflags = section_value(ini, f"env:{variant}", "build_unflags")
-    return without_unflags(defines(build_flags(ini, variant)), defines(unflags))
+    """The macros the compiler gets for a variant's own source files.
+
+    Its build_flags minus its build_unflags, then its build_src_flags
+    (PlatformIO adds those to the project's source files after it took
+    the unflags away, so unflags never touch them). All with "extends"
+    and "${...}" filled in.
+    """
+    section = f"env:{variant}"
+    unflags = defines(section_value(ini, section, "build_unflags"))
+    common = without_unflags(defines(build_flags(ini, variant)), unflags)
+    return common + defines(section_value(ini, section, "build_src_flags"))
 
 
 def variants_off(ini=None):

@@ -59,6 +59,9 @@ extends = env:a_back
 build_flags =
     ${env:a_back.build_flags}
     -D USP_MINI_C=0
+[env:src_flags]
+extends = env:a_back
+build_src_flags = -D USP_MINI_A=0
 [env:exact_unflag]
 extends = env:noa_touch
 build_unflags = -DUSP_MINI_A=0
@@ -100,14 +103,15 @@ class CutParts(unittest.TestCase):
                 generator.without_parts("page", page, set())
 
     def test_flags_of_a_build(self):
-        """Only a flag set to 0 by the build is off; the last value counts."""
+        """Only a flag set to 0 by the build is off; a flag set twice to
+        the same value is fine, to two values it stops."""
         flags = {"USP_MINI_A", "USP_MINI_B", "USP_MINI_C", "USP_MINI_D"}
         defines = [
             ("USP_MINI_A", "0"),
             ["USP_MINI_B", 0],
             "USP_MINI_C=0",
-            ("USP_MINI_D", "0"),
             ("USP_MINI_D", "1"),
+            "USP_MINI_D=1",
             "USP_BOARD_C2",
         ]
         self.assertEqual(
@@ -115,6 +119,10 @@ class CutParts(unittest.TestCase):
             {"USP_MINI_A", "USP_MINI_B", "USP_MINI_C"},
         )
         self.assertEqual(generator.flags_off(["USP_MINI_A"], flags), set())
+        with self.assertRaises(ValueError):
+            generator.flags_off([("USP_MINI_A", "0"), ("USP_MINI_A", 1)], flags)
+        # A macro that is not a page flag may be set twice.
+        self.assertEqual(generator.flags_off(["X=1", "X=2"], flags), set())
 
 
 class RealPage(unittest.TestCase):
@@ -203,6 +211,9 @@ class Variants(unittest.TestCase):
         self.assertEqual(effective["a_back"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
         self.assertEqual(effective["a_back_child"],
                          ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
+        # build_src_flags come after the unflags and are never taken away.
+        self.assertEqual(page_builds.effective_defines(ini, "src_flags"),
+                         ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_A=0"])
         # An unflag with a value did not take the define away in a real
         # build (CI of PR 71), so the script refuses it instead of guessing.
         with self.assertRaises(ValueError):

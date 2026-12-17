@@ -18,8 +18,10 @@ does not set keeps its part, even when its default in the code is 0.
 
 To take a flag of an inherited variant away again, write it without a
 value in `build_unflags` (`-D USP_MINI_FUEL`). An unflag with a value
-(`-D USP_MINI_FUEL=0`) did not take the define away in a real build, so
-`tools/page_builds.py` refuses it.
+(`-D USP_MINI_FUEL=0`) is refused by `tools/page_builds.py`: one CI run
+saw it leave the define in place, so the result is not certain. A flag
+in `build_src_flags` counts too, and `build_unflags` never takes it
+away. A page flag set twice to different values stops the build.
 
 While the firmware is built, `extra_script.py` reads the flags of the
 build. When a marked flag is 0, it writes the smaller page to
