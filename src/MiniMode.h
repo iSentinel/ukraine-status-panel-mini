@@ -85,7 +85,8 @@ class MiniMode {
   uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
-  bool lastWeather_=false;
+  bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
+  uint8_t lastWeatherLayout_=255;
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;
   uint8_t lastPowerLayout_=0;   // uspmini::PowerLayout last drawn

@@ -741,9 +741,9 @@ void drawForecast(const uspmini::Weather& w) {
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
-    snprintf(v,sizeof(v),"%+.0f",w.days[i].high);
+    snprintf(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
     cardText(v,x,width,155,3,ink());
-    snprintf(v,sizeof(v),"%+.0f",w.days[i].low);
+    snprintf(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
 }
@@ -820,7 +820,7 @@ void weatherTexts(Language lang,const uspmini::Weather& w,uint8_t lines,WeatherT
   char value[16],unit[8];
   out.feels[0]=out.humidity[0]=out.wind[0]=0;
   if(lines&uspmini::kWeatherFeels) {
-    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),w.feels);
+    snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w.feels));
     detailText(out.feels,lang,MINI_LABEL_LITERAL("ВІДЧУВАЄТЬСЯ"),MINI_LABEL_LITERAL("ОЩУЩАЕТСЯ"),
         MINI_LABEL_LITERAL("FEELS LIKE"),value);
   }
@@ -935,7 +935,7 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherIcon(20,rows.top,w.code,bg);
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
-  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),w.temp);
+  snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),uspmini::shownDegrees(w.temp));
   miniUaText(line,76,rows.top,forecast?4:5,ink());
   weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline);
   const uint16_t color=s_alarmScreen?ink():muted();
@@ -962,6 +962,112 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
   const uspmini::SecondWeather* second=miniClient.weather2();
   if(!second||!fresh){unavailable(lang,97,second&&second->seen);return;}
   drawWeatherBody(lang,second->data,nullptr,place.miniWeatherLines,bg);
+}
+// Compact weather picture (40 x 40, left edge `x`, top `y`) with the
+// temperature to its right in letters of `scale` (3 or 2), or the
+// "no data" text when this city has no fresh weather. Each city shows its
+// own state.
+void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
+                    int x,int y,int scale,uint16_t bg) {
+  if(!fresh||!w){unavailable(lang,y+12,seen);return;}
+  weatherIcon(x,y,w->code,bg);
+  char value[24];
+  snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
+  miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,ink());
+}
+// Place name of the second city, cut to `room` pixels, 21 rows high.
+void compactPlaceName(const char* name,int y,int room,uint16_t bg) {
+  char fitted[sizeof(ClockSettings::weatherName)];
+  fitText(kSmoothText,name,fitted,room);
+  uspmini::smoothText(kSmoothText,fitted,8,y,ink(),bg);
+}
+// Feels-like, humidity and wind of one city on one row at `y`, in letters
+// of `scale` (2: 16 rows high, 1: 8 rows), each only when the owner left
+// its line on. One short text at a time, so the stack stays small.
+void compactWeatherDetails(Language lang,const uspmini::Weather& w,uint8_t lines,
+                           int y,int scale) {
+  char value[36];
+  if(lines&uspmini::kWeatherFeels) {
+    snprintf_P(value,sizeof(value),PSTR("~%+.0f°C"),uspmini::shownDegrees(w.feels));
+    miniUaText(value,8,y,scale,ink());
+  }
+  if(lines&uspmini::kWeatherHumidity) {
+    snprintf_P(value,sizeof(value),PSTR("%.0f%%"),w.humidity);
+    miniUaText(value,88,y,scale,ink());
+  }
+  if((lines&uspmini::kWeatherWind)&&w.wind>=0) {
+    // The same unit as on the separate weather screen.
+    snprintf_P(value,sizeof(value),lang==Language::En?PSTR("%.0f M/S"):PSTR("%.0f М/С"),w.wind);
+    miniUaText(value,156,y,scale,ink());
+  }
+}
+// One-line high/low forecast (up to three days) for the primary summary.
+void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
+  const int n=w.forecastDays;
+  if(n!=2&&n!=3)return;
+  for(int i=0;i<n;++i) {
+    char value[24];
+    snprintf_P(value,sizeof(value),PSTR("%+.0f/%+.0f"),uspmini::shownDegrees(w.days[i].high),uspmini::shownDegrees(w.days[i].low));
+    const int x=8+i*(224/n);
+    textAt(value,x,y,1,ink(),bg);
+  }
+}
+// Second city of the "main city + summary" layout, one row under the
+// divider at `top`: name on the left, picture and temperature on the right.
+// Without fresh weather the "no data" text goes under the name instead.
+//   name    y top+16..top+37, x 8..119
+//   picture y top+6..top+46,  x 124..164; temperature x 170, 16 rows high
+void secondSummaryRow(Language lang,const char* name,const uspmini::SecondWeather* second,
+                      bool fresh,int top,uint16_t bg) {
+  const bool shown=second&&fresh;
+  compactPlaceName(name,shown?top+16:top+3,shown?112:224,bg);
+  compactWeather(lang,second?&second->data:nullptr,fresh,second&&second->seen,
+                 124,shown?top+6:top+16,2,bg);
+}
+// Both cities on one weather screen, 240 x 240; rows from y 200 down belong
+// to the alert footer. Nothing here may share rows with its neighbour.
+// Layout 1, two equal blocks:
+//   y   2..23  name of city 1        y 101..122  name of city 2
+//   y  24..64  picture, temperature  y 122..162  picture, temperature
+//   y  66..82  weather in one word   y 164..180  weather in one word
+//   y  86..94  feels, humidity, wind y 186..194  feels, humidity, wind
+//   y  98      divider
+// Layout 2, city 1 in full and city 2 in one row:
+//   y   2..23  name of city 1        y 129..137  air quality
+//   y  30..49  sunrise and sunset    y 139..147  forecast, high/low
+//   y  50..90  picture, temperature  y 150       divider
+//   y  92..108 weather in one word   y 156..196  city 2 (secondSummaryRow)
+//   y 110..126 feels, humidity, wind (larger letters than in layout 1)
+void drawCombinedWeather(Language lang,const ClockSettings& place,bool fresh,
+                         bool fresh2,uint16_t bg) {
+  char name[sizeof(place.weatherName)];
+  placeName(lang,place,name);
+  weatherTitle(name,place.lat,place.lon,bg);
+  const bool mainLarge=place.miniWeatherLayout==2;
+  const bool warnIce=place.miniWeatherLines&uspmini::kWeatherIce;
+  const auto& w=miniClient.weather();
+  const int top=mainLarge?50:24;       // picture of city 1
+  compactWeather(lang,&w,fresh,miniClient.weatherSeen(),20,top,3,bg);
+  if(fresh) {
+    weatherHeadline(lang,w,warnIce,top+42);
+    compactWeatherDetails(lang,w,place.miniWeatherLines,mainLarge?110:86,mainLarge?2:1);
+    if(mainLarge) {
+      if(const auto* air=miniClient.air())airDetail(lang,*air,"",129,1,ink());
+      compactForecast(w,139,bg);
+    }
+  }
+  if(mainLarge)drawSunTimes(place,bg);
+  const int divider=mainLarge?150:98;
+  gfxDev()->drawFastHLine(8,divider,224,muted());
+  shownName(lang,-1,place.weather2Name,name);
+  const auto* second=miniClient.weather2();
+  if(mainLarge){secondSummaryRow(lang,name,second,fresh2,divider,bg);return;}
+  compactPlaceName(name,divider+3,224,bg);
+  compactWeather(lang,second?&second->data:nullptr,fresh2,second&&second->seen,
+                 20,divider+24,3,bg);
+  if(!second||!fresh2)return;
+  weatherHeadline(lang,second->data,warnIce,divider+66);
+  compactWeatherDetails(lang,second->data,place.miniWeatherLines,divider+88,1);
 }
 // ---------------------------------------------------------------------------
 // Power page, 240 x 240. The area from y=200 down belongs to the shared
@@ -2242,6 +2348,7 @@ struct MiniMode::View {
   uint16_t region=0;
   bool alarm=false;
   bool weather=false;                  // weather of the shown weather screen is fresh
+  bool weather2=false, combined=false; // independently track second-place expiry
   uint32_t revision=0,powerRevision=0;
   uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
   const uspmini::PowerSnapshot* power=nullptr;
@@ -2345,7 +2452,7 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
 // rotationScreens()).
 void MiniMode::readPage(View& v) {
   const ClockSettings& c=*v.clock;
-  const uint16_t screens=uspmini::rotationScreens(activeScreens(c),v.alert,
+  const uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
@@ -2375,6 +2482,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   noteAlertEnd(v);
   readPage(v);
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
+  v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
+  v.weather2=v.combined&&miniClient.weather2Fresh();
   v.revision=miniClient.revision();
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
@@ -2471,7 +2580,8 @@ bool MiniMode::needsRepaint(const View& v) const {
                             v.powerLook.cellH!=lastPowerCellH_))
     return true;
   return uspmini::weatherPage(v.page)&&(c.weatherCity!=lastCity_||v.weather!=lastWeather_||
-                                 c.miniWeatherLines!=lastWeatherLines_||
+                                 c.miniWeatherLines!=lastWeatherLines_||v.combined!=lastCombined_||
+                                 v.weather2!=lastWeather2_||c.miniWeatherLayout!=lastWeatherLayout_||
                                  v.revision!=lastRevision_);
 }
 
@@ -2491,6 +2601,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
   else if(v.page==Page::Weather2)drawWeather2(v.lang,c,v.weather,v.bg);
+  else if(v.combined)drawCombinedWeather(v.lang,c,v.weather,v.weather2,v.bg);
   else drawWeather(v.lang,c,v.weather,v.bg);
   drawAlertParts(v);
   // Last: the page titles start at y=2, inside the edge band.
@@ -2610,7 +2721,8 @@ void MiniMode::remember(const View& v) {
   lastBg_=v.bg; lastFrame_=v.frame;
   lastAllClear_=v.allClear;
   lastCurfew_=v.curfew;
-  lastWeather_=v.weather; lastRevision_=v.revision;
+  lastWeather_=v.weather; lastWeather2_=v.weather2; lastCombined_=v.combined;
+  lastWeatherLayout_=c.miniWeatherLayout; lastRevision_=v.revision;
   lastRegion_=v.region; lastRegional_=v.regional; lastDots_=v.dots;
   lastStatusRevision_=miniClient.statusRevision();
   lastShelly_=v.shelly; lastShellyRevision_=v.shellyRevision;

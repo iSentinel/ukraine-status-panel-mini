@@ -26,7 +26,17 @@
 //   8. a place typed by hand without all of name, latitude and longitude
 //      is refused, nothing is sent;
 //   9. another old list city (Lviv) is named in the page language, also
-//      after a language switch, and kept on save.
+//      after a language switch, and kept on save;
+//  10. a place in Ukraine only offers to set the alert region (a button),
+//      and sets it when that button is pressed; a place elsewhere never
+//      touches the alert region;
+//  11. a slow answer for the button of an old place (the place lookup or
+//      the power operator list) changes nothing once another place is
+//      picked, the place fields are edited by hand, or a save started:
+//      also with a slow save and when reading the settings back fails;
+//  12. picking a place outside Ukraine never switches the alerts off by
+//      itself, with the time zone box ticked or not; only its own button
+//      does.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_search.cjs
 const assert = require('node:assert/strict');
@@ -34,6 +44,13 @@ const fs = require('node:fs');
 let chromium;
 try {({chromium} = require('playwright-core'));} catch (e) {({chromium} = require('playwright'));}
 const html = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
+// Milliseconds the made-up Open-Meteo waits before it answers an ID lookup
+// ("get"); the checks of a slow answer set it.
+let getDelay = 0;
+// Other slow or failing answers for check 11: milliseconds before the power
+// operator list answers (it then fails) and before a save is answered, and
+// whether reading the settings back after a save fails.
+const slow = {operators: 0, save: 0, rereadFails: false};
 
 // Places as Open-Meteo sends them (shortened to the fields the page reads).
 const WARSAW = {id: 756135, name: 'Warszawa', latitude: 52.22977, longitude: 21.01178,
@@ -43,6 +60,8 @@ const OHIO = {id: 5175742, name: 'Warszawa Neighborhood Historic District',
   timezone: 'America/New_York'};
 const LODZ = {id: 3093132, name: 'Łódź', latitude: 52.2, longitude: 17.6,
   country_code: 'PL', admin1: 'Wielkopolskie', timezone: 'Europe/Warsaw'};
+const LVIV = {id: 702550, name: 'Львів', latitude: 49.83826, longitude: 24.02324,
+  country_code: 'UA', admin1: 'Львівська область', timezone: 'Europe/Kyiv'};
 const KYIV = {id: 703448, name: 'Київ', latitude: 50.45466, longitude: 30.5238,
   country_code: 'UA', admin1: 'Місто Київ', timezone: 'Europe/Kyiv'};
 
@@ -52,6 +71,7 @@ function geocoding(url) {
   if (name === 'Warszawa') return {results: lang === 'pl' ? [WARSAW, OHIO] : [OHIO]};
   if (name === 'Łódź') return {results: [LODZ]};
   if (name === 'Київ') return {results: [KYIV]};
+  if (name === 'Львів') return {results: [LVIV]};
   return {};
 }
 
@@ -76,13 +96,21 @@ async function openPage(browser, locale, broken = {}, init = null, initArg, cloc
       langs.push(lang);
       if (broken[lang] === 'fail') return route.abort();
       if (broken[lang] === 'stall') return;   // the page must give up by itself
+      if (url.pathname.endsWith('/get')) await new Promise(done => setTimeout(done, getDelay));
       return route.fulfill({json: geocoding(url), headers: {'access-control-allow-origin': '*'}});
     }
+    if (url.hostname === 'svitlopulse.andrewboyko.name') {
+      await new Promise(done => setTimeout(done, slow.operators));
+      return route.abort();
+    }
+    if (url.pathname === '/api/config' && req.method() === 'GET' && writes.length && slow.rereadFails)
+      return route.abort();
     if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
     if (url.pathname === '/api/config') {
       if (req.method() === 'GET') return route.fulfill({json: state});
       const sent = req.postDataJSON();
       writes.push(sent);
+      await new Promise(done => setTimeout(done, slow.save));
       // Keep the weather place as the panel does: one of the two forms.
       const {weatherCity, weatherLocation} = sent.clock || {};
       if (weatherLocation) {delete state.clock.weatherCity; state.clock.weatherLocation = weatherLocation;}
@@ -101,7 +129,7 @@ async function openPage(browser, locale, broken = {}, init = null, initArg, cloc
 
 // Types `query`, searches and returns the labels of the found places.
 async function search(page, query) {
-  await page.locator('nav button[data-t=placeSettings]').click();
+  await page.locator('nav button[data-t=weatherSettings]').click();
   await page.fill('#miniQuery', query);
   await page.click('button[onclick="miniFind(false)"]');
   // The search is over when the status line no longer says "Searching…".
@@ -138,7 +166,7 @@ async function main() {
     // nothing is saved and the message points to the search.
     t = await openPage(browser, 'pl-PL', {}, null, undefined,
       {weatherLocation: {id: 3093132, label: 'Lodz', lat: 52.2, lon: 17.6}});
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     for (const id of ['#miniPlaceLabel', '#miniLat', '#miniLon']) await t.page.fill(id, '');
     await t.page.click('#saveSettings');
     assert.match(await t.page.locator('#toast').innerText(), /знайдіть місце/);
@@ -149,9 +177,9 @@ async function main() {
     // on the page any more): the page names it, an unrelated save keeps
     // it, and a found place replaces it.
     t = await openPage(browser, 'uk-UA');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     assert.equal(await t.page.locator('#weatherCity').count(), 0);
-    assert.match(await t.page.innerText('#miniPresetNote'), /КИЇВ/);
+    assert.match(await t.page.innerText('#miniPresetNote'), /Київ/);
     await t.page.click('#saveSettings');
     await t.page.waitForFunction(() => !window.settingsSaving);
     assert.equal(t.writes.at(-1).clock.weatherCity, 0);
@@ -184,7 +212,7 @@ async function main() {
     // name, or a name and latitude) is refused: nothing is sent and the
     // old city is not saved in its place.
     t = await openPage(browser, 'uk-UA');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     for (const [label, lat] of [['Dacha', ''], ['Dacha', '50.1']]) {
       await t.page.fill('#miniPlaceLabel', label);
       await t.page.fill('#miniLat', lat);
@@ -198,13 +226,13 @@ async function main() {
     // 9. Another old list city (Lviv, number 11): the note names it in the
     // page language and follows a language switch; a save keeps it.
     t = await openPage(browser, 'uk-UA', {}, null, undefined, {weatherCity: 11});
-    await t.page.locator('nav button[data-t=placeSettings]').click();
-    assert.match(await t.page.innerText('#miniPresetNote'), /ЛЬВІВ/);
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
+    assert.match(await t.page.innerText('#miniPresetNote'), /Львів/);
     // The language is picked on the System tab.
-    for (const [lang, name] of [['ru', /ЛЬВОВ/], ['en', /LVIV/]]) {
+    for (const [lang, name] of [['ru', /Львов/], ['en', /Lviv/]]) {
       await t.page.locator('nav button[data-t=update]').click();
       await t.page.selectOption('#lang', lang);
-      await t.page.locator('nav button[data-t=placeSettings]').click();
+      await t.page.locator('nav button[data-t=weatherSettings]').click();
       assert.match(await t.page.innerText('#miniPresetNote'), name);
     }
     await t.page.click('#saveSettings');
@@ -252,7 +280,7 @@ async function main() {
     await t.page.reload();
     await t.page.waitForFunction(() => window.configReady);
     assert.equal(await t.page.inputValue('#searchLang'), 'pl');
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     // "Browser language" brings back the old behaviour.
     await t.page.selectOption('#searchLang', '');
     t.langs.length = 0;
@@ -281,12 +309,81 @@ async function main() {
     t = await openPage(browser, 'en-US', {}, () => {
       Object.defineProperty(window, 'localStorage', {get() {throw Error('blocked');}});
     });
-    await t.page.locator('nav button[data-t=placeSettings]').click();
+    await t.page.locator('nav button[data-t=weatherSettings]').click();
     await t.page.selectOption('#searchLang', 'pl');
     assert((await search(t.page, 'Warszawa')).some(label => label.includes('#756135')));
     assert.deepEqual(t.langs, ['uk', 'pl']);
     assert.deepEqual(t.errors, []);
     await t.context.close();
+
+    // 10. The alert region is only offered for a place in Ukraine.
+    t = await openPage(browser, 'uk-UA');
+    const region = () => t.page.inputValue('#miniAlertRegion');
+    const before = await region();
+    await search(t.page, 'Львів');
+    await t.page.selectOption('#miniMatches', '0');
+    assert(await t.page.isVisible('#cityRegion'), 'no button for a place in Ukraine');
+    assert.equal(await region(), before, 'region changed before the button was pressed');
+    await t.page.click('#cityRegion');
+    await t.page.waitForFunction(() => document.getElementById('miniAlertRegion').value === '27');
+    assert(!await t.page.isVisible('#cityRegion'));
+    await search(t.page, 'Łódź');
+    await t.page.selectOption('#miniMatches', '0');
+    assert.doesNotMatch(await t.page.innerText('#cityRegion'), /регіон/, 'region offered for a place outside Ukraine');
+    assert.equal(await region(), '27');
+    assert.deepEqual(t.errors, []);
+    await t.context.close();
+
+    // 11. A slow answer for an old place changes nothing.
+    const pickLviv = async () => {
+      await search(t.page, 'Львів');
+      await t.page.selectOption('#miniMatches', '0');
+      await t.page.click('#cityRegion');
+    };
+    const anotherPlace = () => search(t.page, 'Łódź').then(() => t.page.selectOption('#miniMatches', '0'));
+    const save = () => t.page.click('#saveSettings');
+    // [what, change made while the answer is on its way, slow answers]
+    const changes = [
+      ['another place', anotherPlace, {get: 700}],
+      ['hand edit', () => t.page.fill('#miniLat', '49.9'), {get: 700}],
+      ['save', save, {get: 700}],
+      ['slow save', save, {get: 300, save: 1500}],
+      ['failed reread', save, {get: 700, rereadFails: true}],
+      ['slow operator list', anotherPlace, {operators: 1200}]];
+    for (const [what, change, delays] of changes) {
+      getDelay = delays.get || 0;
+      Object.assign(slow, {operators: delays.operators || 0, save: delays.save || 0,
+        rereadFails: !!delays.rereadFails});
+      t = await openPage(browser, 'uk-UA');
+      const first = await t.page.inputValue('#miniAlertRegion');
+      await pickLviv();
+      await change();
+      // Checked twice: while a slow save is still on its way (the form must
+      // not show a change that is not being saved), and at the end.
+      await t.page.waitForTimeout(800);
+      assert.equal(await t.page.inputValue('#miniAlertRegion'), first, what + ', during the save');
+      await t.page.waitForTimeout(1500);   // every slow answer has arrived by now
+      assert.equal(await t.page.inputValue('#miniAlertRegion'), first, what);
+      assert.deepEqual(t.errors, [], what);
+      await t.context.close();
+    }
+    getDelay = 0;
+    Object.assign(slow, {operators: 0, save: 0, rereadFails: false});
+
+    // 12. A place abroad: the alerts stay on until its button is pressed.
+    for (const tick of [true, false]) {
+      t = await openPage(browser, 'uk-UA', {}, null, undefined, {miniAlerts: true});
+      await t.page.locator('nav button[data-t=weatherSettings]').click();
+      await t.page.setChecked('#cityAll', tick);
+      await search(t.page, 'Łódź');
+      await t.page.selectOption('#miniMatches', '0');
+      assert(await t.page.isChecked('#miniAlerts'), 'alerts switched off by a pick, box ' + tick);
+      assert.equal(await t.page.inputValue('#tz') === 'Europe/Warsaw', tick, 'time zone, box ' + tick);
+      await t.page.click('#cityRegion');
+      assert(!await t.page.isChecked('#miniAlerts'), 'the button did not switch alerts off');
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
   } finally {
     await browser.close();
   }

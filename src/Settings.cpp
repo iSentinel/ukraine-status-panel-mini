@@ -76,6 +76,7 @@ static void defaultSources(ClockSettings& c) {
   c.weatherName[0] = 0;
   c.weather2Lat = c.weather2Lon = 0;
   c.weather2Id = 0;
+  c.miniWeatherLayout = 0;
   c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
@@ -172,6 +173,7 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
   } else {
     o["weather2Location"] = nullptr;
   }
+  o["miniWeatherLayout"] = c.miniWeatherLayout;
   o["miniScreens"]  = c.miniScreens;
   uspmini::writeScreenOrder(o["miniScreenOrder"].to<JsonArray>(),c.miniScreenOrder);
 }
@@ -566,6 +568,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);
+  readClamped(o["miniWeatherLayout"], miniWeatherLayout, 0, 2);
   if (!o["weather2Location"].isUnbound()) weather2FromJson(o["weather2Location"]);
   readBool(o["miniBetaUpdates"], miniBetaUpdates);
   return true;
