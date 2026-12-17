@@ -22,8 +22,10 @@
 //
 // A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
 // A build with -D USP_MINI_FUEL_AVERAGE=0 has the screen without the row
-// "Average": it never asks for the second file, and the setting cannot
-// choose that row (boards without room for it, docs/BUILD.md).
+// "Average": it never asks for the second file and does not show the row
+// (the full SDC2 and C2 builds, no room; docs/BUILD.md). The setting still
+// keeps the row when it was chosen, so a backup moves between builds
+// without losing it.
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniCurrency.h"   // RatesAge
@@ -31,17 +33,8 @@
 #ifndef USP_MINI_FUEL
 #define USP_MINI_FUEL 1
 #endif
-// The full SDC2 and C2 builds (with Shelly) have no room left in their
-// 1.5 MB slot for the row "Average" (owner's choice of 17.12.2026); their
-// builds without Shelly have it. MiniShelly.h switches Shelly on when the
-// build says nothing, so "not defined" counts as "with Shelly" here too.
 #ifndef USP_MINI_FUEL_AVERAGE
-#if (defined(USP_BOARD_SDC2) || defined(USP_BOARD_C2)) && \
-    (!defined(USP_MINI_SHELLY) || USP_MINI_SHELLY)
-#define USP_MINI_FUEL_AVERAGE 0
-#else
 #define USP_MINI_FUEL_AVERAGE 1
-#endif
 #endif
 // Where the file is. A fork that collects its own file names its address
 // here or with -D USP_FUEL_URL=... in the build flags.
@@ -110,13 +103,22 @@ constexpr int kFuelFileCount = 1;
 constexpr FuelFile kFuelFiles[kFuelFileCount] = {{kFuelUrl, kFuelChainMask}};
 #endif
 
-// True for a usable choice of chains: at least one, at most four (the
-// rows of the screen), and only rows this build can show.
+// True for a choice that can be kept in the settings: at least one row, at
+// most four (the rows of the screen), and only rows of the list. A row
+// this build cannot show is still a valid choice (see shownFuelList).
 constexpr bool validFuelList(int value) {
-  if (value <= 0 || (value & ~kFuelChoosable)) return false;
+  if (value <= 0 || value > kFuelAll) return false;
   int chosen = 0;
   for (int i = 0; i < kFuelChains; i++) chosen += (value >> i) & 1;
   return chosen <= kFuelRows;
+}
+
+// The rows this build shows and downloads for the saved choice `list`:
+// rows it cannot show are left out (they stay in the setting). When none
+// is left (only "Average" chosen on a build without it), the default
+// chains are shown.
+constexpr uint8_t shownFuelList(uint8_t list) {
+  return (list & kFuelChoosable) ? uint8_t(list & kFuelChoosable) : kFuelDefault;
 }
 
 struct FuelPrices {

@@ -9,7 +9,10 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
 2. no build for another board has it, so they keep the fuel screen;
 3. in the C++ sources everything that downloads the prices or reports
    them in /api/status sits inside "#if USP_MINI_FUEL", so a build
-   without the screen neither asks for prices nor sends them.
+   without the screen neither asks for prices nor sends them;
+4. only the full SDC2 and C2 builds (with Shelly) have
+   -D USP_MINI_FUEL_AVERAGE=0: no room for the row "Average" (owner's
+   choice of 17.12.2026); their builds without Shelly keep it.
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
@@ -20,6 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FUEL_OFF = "-D USP_MINI_FUEL=0"
+AVERAGE_OFF = "-D USP_MINI_FUEL_AVERAGE=0"
+AVERAGE_OFF_BUILDS = {"usp_mini_sdc2", "usp_mini_c2"}
 # Names that only fuel code uses: the download and the status reply.
 FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
@@ -28,20 +33,20 @@ def read_envs():
     """Return {variant name: its build flags as one text}."""
     ini = configparser.ConfigParser(interpolation=None, strict=False)
     ini.read(ROOT / "platformio.ini")
-    raw = {s[4:]: ini[s] for s in ini.sections() if s.startswith("env:")}
     flags = {}
 
-    def resolve(name):
-        # "${env:other.build_flags}" is replaced by the flags of "other".
-        if name not in flags:
-            text = raw[name].get("build_flags", "")
-            if not text and "extends" in raw[name]:
-                text = resolve(raw[name]["extends"][4:])
-            flags[name] = re.sub(r"\$\{env:([\w]+)\.build_flags\}",
-                                 lambda m: resolve(m.group(1)), text)
-        return flags[name]
+    def resolve(section):
+        # "${env:other.build_flags}" and "${shared.build_flags}" are
+        # replaced by the flags of that section.
+        if section not in flags:
+            text = ini[section].get("build_flags", "")
+            if not text and "extends" in ini[section]:
+                text = resolve(ini[section]["extends"])
+            flags[section] = re.sub(r"\$\{([\w:]+)\.build_flags\}",
+                                    lambda m: resolve(m.group(1)), text)
+        return flags[section]
 
-    return {name: resolve(name) for name in raw}
+    return {s[4:]: resolve(s) for s in ini.sections() if s.startswith("env:")}
 
 
 def check_boards(envs):
@@ -55,6 +60,20 @@ def check_boards(envs):
             errors.append(f"{name}: another board lost the fuel screen")
     if not any("-D USP_BOARD_NMTV" in f for f in envs.values()):
         errors.append("no NM-TV build found in platformio.ini")
+    return errors
+
+
+def check_average(envs):
+    """Step 4: the average row is off only in the full SDC2 and C2 builds."""
+    errors = []
+    for name, flags in envs.items():
+        if name in AVERAGE_OFF_BUILDS and AVERAGE_OFF not in flags:
+            errors.append(f"{name}: has the average row, no room for it")
+        if name not in AVERAGE_OFF_BUILDS and AVERAGE_OFF in flags:
+            errors.append(f"{name}: lost the average row")
+    missing = AVERAGE_OFF_BUILDS - set(envs)
+    if missing:
+        errors.append("builds not found: " + ", ".join(sorted(missing)))
     return errors
 
 
@@ -77,7 +96,7 @@ def unguarded_lines(path):
 def main():
     """Run the three checks; print each problem; exit 1 on any."""
     envs = read_envs()
-    errors = check_boards(envs)
+    errors = check_boards(envs) + check_average(envs)
     for name in ("WebPortal.cpp", "MiniClient.cpp"):
         errors += unguarded_lines(ROOT / "src" / name)
     for error in errors:

@@ -2040,11 +2040,11 @@ uspmini::RatesAge fuelRowAge(int chain) {
 // of rows. Bits: 0-6 the choice, 7-20 two bits of age per row, 21-22 the
 // age of the newest file, from 23 up the number of the download.
 uint32_t fuelDrawKey(const ClockSettings& clock) {
+  const uint8_t list=uspmini::shownFuelList(clock.miniFuelList);
   uint32_t rows=0;
   for(int chain=0;chain<uspmini::kFuelChains;chain++)
-    if(clock.miniFuelList&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
-  return (miniClient.fuelRevision()<<23)|(uint32_t(fuelShownAge())<<21)|(rows<<7)|
-      clock.miniFuelList;
+    if(list&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
+  return (miniClient.fuelRevision()<<23)|(uint32_t(fuelShownAge())<<21)|(rows<<7)|list;
 }
 void fuelTitle(Language lang,uint16_t bg) {
   char title[24];
@@ -2112,8 +2112,9 @@ void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
   gfxDev()->fillRect(kScreenEdge,kFuelHeadTop,240-2*kScreenEdge,kRateAgeTop-kFuelHeadTop,bg);
   fuelHeads(lang,bg);
   int top=kFuelRowTop;
+  const uint8_t list=shownFuelList(clock.miniFuelList);
   for(int chain=0;chain<kFuelChains;chain++) {
-    if(!(clock.miniFuelList&(1u<<chain)))continue;
+    if(!(list&(1u<<chain)))continue;
     const RatesAge rowAge=fuel?fuelRowAge(chain):RatesAge::Expired;
     fuelRow(lang,chain,rowAge==RatesAge::Expired?nullptr:fuel->price[chain],top,
             rowAge==RatesAge::Fresh?ink():muted(),bg);
@@ -2314,7 +2315,8 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
 #if USP_MINI_FUEL
-  miniClient.setFuel((screens&uspmini::kFuelPageMask)?settings.clock.miniFuelList:0);
+  miniClient.setFuel((screens&uspmini::kFuelPageMask)?
+                     uspmini::shownFuelList(settings.clock.miniFuelList):0);
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.

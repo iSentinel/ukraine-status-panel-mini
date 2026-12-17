@@ -63,11 +63,14 @@ choice of 17.12.2026).
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
-the fuel screen stays, the second file is never asked, the setting cannot
-choose the row and the web page hides it. The full SDC2 and C2 builds
-(with Shelly) are made without it by default (`src/MiniFuel.h`): with it
-their 1.5 MB slot kept less than 8 KB free (owner's choice of
-17.12.2026). Their builds without Shelly have the row.
+the fuel screen stays, the second file is never asked, the screen and the
+web page do not show the row. A saved choice of the row is kept (a backup
+from another build loses nothing); when it was the only choice, the
+default chains are shown. The full SDC2 and C2 builds (with Shelly) have
+this flag in `platformio.ini`: with the row their 1.5 MB slot kept less
+than 8 KB free (owner's choice of 17.12.2026). Their builds without
+Shelly have the row; the flags all SDC2 (C2) builds share are in the
+section `[usp_mini_sdc2_flags]` (`[usp_mini_c2_flags]`).
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the

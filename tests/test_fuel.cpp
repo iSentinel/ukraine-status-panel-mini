@@ -197,6 +197,8 @@ static void testChoice() {
         validFuelList(1) && validFuelList(kFuelDefault) && validFuelList(32 | 16 | 8 | 1));
   check("the average can be chosen, alone or with chains",
         validFuelList(64) && validFuelList(64 | 4 | 2 | 1));
+  check("a build with the average shows the choice as it is",
+        shownFuelList(64) == 64 && shownFuelList(64 | 1) == (64 | 1));
   check("none, five, or an unknown chain cannot",
         !validFuelList(0) && !validFuelList(31) && !validFuelList(64 | 15) &&
         !validFuelList(128) && !validFuelList(-1));

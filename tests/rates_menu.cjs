@@ -260,14 +260,21 @@ async function noSvitlobot(browser) {
  await page.close();
 }
 // A build without room for the average row (full SDC2 and C2) sends no
-// "miniFuelAverage": the row and its source line are hidden.
+// "miniFuelAverage": the row and its source line are hidden, but a saved
+// choice of it is kept when the chains are saved (a backup from another
+// build loses nothing).
 async function fuelAverageNotBuilt(browser) {
  const state={mode:'mini',brightness:60,chip:'esp32c2',rotation:0,apPassSet:true,
-  clock:{lang:'en',miniScreens:1|512,miniFuel:1,miniRotateSec:5}};
- const {page,errors,el}=await openPanel(browser,390,state);
+  clock:{lang:'en',miniScreens:1|512,miniFuel:64|1,miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
  await el('navRates').click();
  assert(await el('fuelChain0').isVisible());
  assert(!await el('fuelAverageBox').isVisible() && !await el('fuelAverageHint').isVisible());
+ await el('fuelChain1').check();
+ await el('saveFuel').click();
+ await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniFuel,64|1|2);
  assert.deepEqual(errors,[]);
  console.log('PASS fuel average row hidden when not built');
  await page.close();
