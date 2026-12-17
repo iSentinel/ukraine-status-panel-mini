@@ -12,7 +12,9 @@ namespace uspmini {
 //   - 9 entries (before the second weather screen): the second weather
 //     screen goes right after the weather screen, then as for 10 entries;
 //   - 10 entries (before the world clock screen): the world clock screen
-//     goes right after the clock screen.
+//     goes right after the clock screen, then as for 11 entries;
+//   - 11 entries (before the sports screen): the sports screen goes to
+//     the end.
 
 /** Put `id` into `ids` (holding `count` entries) right after `after`. */
 inline void insertAfter(uint8_t* ids,unsigned& count,uint8_t after,uint8_t id) {
@@ -32,7 +34,7 @@ inline void insertAfter(uint8_t* ids,unsigned& count,uint8_t after,uint8_t id) {
  */
 inline bool readScreenOrder(JsonVariantConst value,ScreenOrder& result) {
   const JsonArrayConst slots=value.as<JsonArrayConst>();
-  if(slots.size()<kOrderSize-3u||slots.size()>kOrderSize)return false;
+  if(slots.size()<kOrderSize-4u||slots.size()>kOrderSize)return false;
   // An older list may only lack the newest screens, nothing else.
   const uint8_t newest=uint8_t(kNewestScreenId-(kOrderSize-slots.size()));
   uint8_t ids[kOrderSize];
@@ -48,6 +50,7 @@ inline bool readScreenOrder(JsonVariantConst value,ScreenOrder& result) {
   if(newest<9)ids[count++]=9;                       // fuel: at the end
   if(newest<10)insertAfter(ids,count,1,10);         // second weather: after weather
   if(newest<11)insertAfter(ids,count,0,11);         // world clocks: after the clock
+  if(newest<12)ids[count++]=12;                     // sports: at the end
   for(uint8_t id=newest+1;id<=kNewestScreenId;++id)seen|=uint16_t(1u<<id);
   if(seen!=(kPageMask|kAlertPageMask))return false;
   ScreenOrder packed=0;

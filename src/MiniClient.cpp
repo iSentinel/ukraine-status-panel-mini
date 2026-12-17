@@ -739,6 +739,32 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   out.error="";
   return true;
 }
+
+/**
+ * Download one small file of this project's own data branches (the fuel
+ * prices, the sports calendar) from raw.githubusercontent.com, the server
+ * of the list of new versions. One request in hours: no saved TLS session.
+ *
+ * @param url       address of the file.
+ * @param maxAgeSec a copy kept by GitHub's cache up to this age is good.
+ * @param rx        TLS receive buffer; grows when a record did not fit.
+ * @param doc       the file, read as JSON, after a good answer.
+ * @param error     "" after a good answer, else a short English reason.
+ * @param status    HTTP code, negative for a transport error.
+ * @return true when the file came and is valid JSON.
+ */
+__attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
+                                             JsonDocument& doc,const char*& error,int& status) {
+  SessionCache session;
+  FetchDiag diag;
+  bool tooLarge=false;
+  FetchRequest rq{url,kWeatherRoots,rx,session};
+  useShortDeadline(rq);
+  rq.maxAgeSec=maxAgeSec;
+  const bool ok=fetch(rq,doc,FetchReport{diag,error,status,tooLarge});
+  rx=nextRx(rx,tooLarge);
+  return ok;
+}
 }  // namespace
 
 struct PowerRuntime {
@@ -1318,28 +1344,60 @@ bool MiniClient::fuelDue(uint32_t now) const {
 // failure the old ones stay, and the screen marks them as old by their age.
 USP_STEP void MiniClient::serviceFuel() {
   JsonDocument doc;
-  SessionCache session;   // one request in three hours: no saved session
-  FetchDiag diag;
   int status=0;
-  bool tooLarge=false;
-  // The file is on the same server as the list of new versions.
-  FetchRequest rq{kFuelUrl,kWeatherRoots,fuelRx_,session};
-  useShortDeadline(rq);
-  rq.maxAgeSec=kFuelMaxAgeSec;
-  if(fetch(rq,doc,FetchReport{diag,fuelError_,status,tooLarge})) {
+  if(fetchDataFile(kFuelUrl,kFuelMaxAgeSec,fuelRx_,doc,fuelError_,status)) {
     if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_)) {
       fuelKnown_=true;
       ++fuelRevision_;
     } else fuelError_="invalid fuel data";
   }
   fuelStatus_=int16_t(status);
-  fuelRx_=nextRx(fuelRx_,tooLarge);
   fuelTried_=true;
   fuelAt_=networkDone_=millis();
   networkTried_=true;
   fuelDelay_=fuelError_[0]?currencyDelay(false,status):kFuelPollMs;
 }
 #endif  // USP_MINI_FUEL
+
+#if USP_MINI_SPORTS
+// ---- Sports calendar (MiniSports.h) ----------------------------------------
+// Switched off: the calendar is forgotten. Switched on: the first request
+// starts as soon as a low priority one may run.
+void MiniClient::setSports(bool enabled) {
+  if(enabled==sportsEnabled_)return;
+  sportsEnabled_=enabled;
+  if(sportsKnown_)++sportsRevision_;
+  sportsKnown_=false;
+  sportsTried_=false;
+  sportsStatus_=0;
+  sportsError_=enabled?"not checked":"disabled";
+}
+// True when the calendar file should be asked now: the screen is on, the
+// wait after the last request is over and a low priority request may run.
+bool MiniClient::sportsDue(uint32_t now) const {
+  if(!sportsEnabled_)return false;
+  if(sportsTried_&&uint32_t(now-sportsAt_)<sportsDelay_)return false;
+  return lowPriorityReady();
+}
+// Download the calendar file once. A good file replaces the old calendar
+// whole; after a failure the old one stays and the screen marks it as old
+// by its age (uspmini::sportsAge()).
+USP_STEP void MiniClient::serviceSports() {
+  JsonDocument doc;
+  int status=0;
+  if(fetchDataFile(kSportsUrl,kSportsMaxAgeSec,sportsRx_,doc,sportsError_,status)) {
+    if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
+      sportsKnown_=true;
+      ++sportsRevision_;
+    } else sportsError_="invalid sports data";
+  }
+  sportsStatus_=int16_t(status);
+  sportsTried_=true;
+  sportsAt_=networkDone_=millis();
+  networkTried_=true;
+  sportsDelay_=sportsError_[0]?currencyDelay(false,status):kSportsPollMs;
+}
+#endif  // USP_MINI_SPORTS
 
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
@@ -1822,7 +1880,8 @@ USP_STEP void MiniClient::serviceWeather2() {
 /**
  * The low-priority requests: the schedule, then the weather of the
  * second place, the firmware list, bank
- * rates, crypto prices, the air quality and fuel prices, each only in a free window
+ * rates, crypto prices, the air quality, fuel prices and the sports
+ * calendar, each only in a free window
  * between alert and weather checks.
  */
 USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
@@ -1841,7 +1900,10 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(cryptoDue(now)){serviceCrypto();return;}
   if(airDue(now)){serviceAir();return;}
 #if USP_MINI_FUEL
-  if(fuelDue(now))serviceFuel();
+  if(fuelDue(now)){serviceFuel();return;}
+#endif
+#if USP_MINI_SPORTS
+  if(sportsDue(now))serviceSports();
 #endif
 }
 

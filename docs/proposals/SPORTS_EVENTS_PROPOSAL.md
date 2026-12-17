@@ -8,6 +8,11 @@ Finish 0.6.1 reliability, stack investigation (#57), OTA (#42), tooling
 independent. A separate owner-approved task and resource review are required
 before implementation. No sports feature is a release blocker.
 
+Update 2026-12-17: the owner asked for the feature. The first step is
+implemented (EVT-01, SPT-01 and the countdown of SPT-02): the "Formula 1"
+screen, the collector and its file are described in
+[../SPORTS.md](../SPORTS.md). The rest of this proposal stays deferred.
+
 ## Scope and display
 
 Start with Formula 1 schedules and a local countdown. Later consider results,
@@ -106,9 +111,9 @@ priority. A sports failure must not block weather, power or alerts.
 
 | ID | Scope | Status |
 |---|---|---|
-| EVT-01 | Bounded event schema, cache and collector fixtures | Deferred P3 |
-| SPT-01 | F1 next event and session schedule | Deferred P3 |
-| SPT-02 | Local countdown, reminders, idle hide | Deferred P3 |
+| EVT-01 | Bounded event schema, cache and collector fixtures | Done (docs/SPORTS.md) |
+| SPT-01 | F1 next event and session schedule | Done (docs/SPORTS.md) |
+| SPT-02 | Local countdown, reminders, idle hide | Countdown done; reminders and idle hide deferred P3 |
 | SPT-03 | F1 results and driver/constructor standings | Deferred P3 |
 | SPT-04 | Football/teams, provider feasibility | Deferred P3 |
 | EVT-02 | Local ICS and generic events | Deferred P3 |

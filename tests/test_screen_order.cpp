@@ -13,21 +13,22 @@ static ScreenOrder decode(const char* text) {
 }
 
 // Every order of the ten older screens, with the world clock screen (11)
-// put in each of the eleven places in turn: all eleven-screen orders would
-// be too many to try (39916800).
+// and the sports screen (12) put in many places: all twelve-screen orders
+// would be too many to try (479001600).
 static void roundTrips() {
   unsigned ids[]={0,1,3,4,5,6,7,8,9,10};
   unsigned count=0;
   do {
-    unsigned full[11];
-    const unsigned place=count%11;
-    for(unsigned i=0,j=0;i<11;++i)full[i]=i==place?11:ids[j++];
+    unsigned world[11],full[12];
+    const unsigned worldPlace=count%11,sportsPlace=(count/11)%12;
+    for(unsigned i=0,j=0;i<11;++i)world[i]=i==worldPlace?11:ids[j++];
+    for(unsigned i=0,j=0;i<12;++i)full[i]=i==sportsPlace?12:world[j++];
     ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<11;++i)packed|=ScreenOrder(full[i])<<(4*i);
+    for(unsigned i=0;i<12;++i)packed|=ScreenOrder(full[i])<<(4*i);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
-    for(unsigned i=0;i<11;++i){
+    for(unsigned i=0;i<12;++i){
       assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<full[i]));
     }
     ++count;
@@ -44,7 +45,9 @@ static void invalidOrders() {
       "[0,1,3,5,6,7,4,10]","[0,1,3,5,6,7,4,8,11]","[0,1,3,5,6,7,4,8,9,11]",
       "[0,1,10,3,5,6,7,4,8,9,10]","[0,1,10,3,5,6,7,4,8,2]",
       "[0,11,1,3,5,6,7,4,8,9]","[0,1,3,5,6,7,4,8,11]","[0,11,1,10,3,5,6,7,4,8,9,11]",
-      "[0,11,1,10,3,5,6,7,4,8,12]","[0,1,10,3,5,6,7,4,8,11]"}){
+      "[0,11,1,10,3,5,6,7,4,8,12]","[0,1,10,3,5,6,7,4,8,11]",
+      "[0,11,1,10,3,5,6,7,4,8,9,12,12]","[0,11,1,10,3,5,6,7,4,8,9,13]",
+      "[0,11,1,10,3,5,6,7,4,12,9]","[0,1,10,3,5,6,7,4,8,9,12]"}){
     JsonDocument doc;
     assert(!deserializeJson(doc,bad));
     ScreenOrder retained=kDefaultScreenOrder;
@@ -55,19 +58,22 @@ static void invalidOrders() {
 int main() {
   roundTrips();
   invalidOrders();
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9,12]")==kDefaultScreenOrder);
+  // A list saved before the sports screen existed: that screen goes last.
   assert(decode("[0,11,1,10,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
+  assert(decode("[9,8,7,4,6,5,3,10,1,11,0]")==decode("[9,8,7,4,6,5,3,10,1,11,0,12]"));
   // A list saved before the world clock screen existed: that screen goes
   // right after the clock screen.
   assert(decode("[0,1,10,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
-  assert(decode("[9,8,7,4,6,5,3,10,1,0]")==decode("[9,8,7,4,6,5,3,10,1,0,11]"));
-  assert(decode("[0,9,8,7,4,6,5,3,10,1]")==decode("[0,11,9,8,7,4,6,5,3,10,1]"));
+  assert(decode("[9,8,7,4,6,5,3,10,1,0]")==decode("[9,8,7,4,6,5,3,10,1,0,11,12]"));
+  assert(decode("[0,9,8,7,4,6,5,3,10,1]")==decode("[0,11,9,8,7,4,6,5,3,10,1,12]"));
   // A list saved before the second weather screen existed: that screen
   // goes right after the weather screen.
   assert(decode("[0,1,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
-  assert(decode("[9,8,7,4,6,5,3,1,0]")==decode("[9,8,7,4,6,5,3,1,10,0,11]"));
+  assert(decode("[9,8,7,4,6,5,3,1,0]")==decode("[9,8,7,4,6,5,3,1,10,0,11,12]"));
   // A list saved before the fuel screen existed: the fuel screen goes last.
   assert(decode("[0,1,3,5,6,7,4,8]")==kDefaultScreenOrder);
-  assert(decode("[8,7,4,6,5,3,1,0]")==decode("[8,7,4,6,5,3,1,10,0,11,9]"));
+  assert(decode("[8,7,4,6,5,3,1,0]")==decode("[8,7,4,6,5,3,1,10,0,11,9,12]"));
   assert(decode("[9,8,7,4,6,5,3,1,0]")!=decode("[8,7,4,6,5,3,1,0,9]"));
   const ScreenOrder custom=decode("[8,7,4,6,5,3,1,0]");
   Rotation r;
@@ -96,5 +102,8 @@ int main() {
   // The world clock screen follows the clock screen in a new panel.
   assert(screenAt(kTimePageMask|kWorldPageMask|kWeatherPageMask,1)==Page::World);
   assert(pageByName("world",named)&&named==Page::World&&pageBit(Page::World)==kWorldPageMask);
-  printf("PASS: 3628800 order permutations (world clock in every place), invalid input, live changes, touch and alert priority\n");
+  // The sports screen is the last one in a new panel.
+  assert(screenAt(kPageMask,10)==Page::Sports);
+  assert(pageByName("sports",named)&&named==Page::Sports&&pageBit(Page::Sports)==kSportsPageMask);
+  printf("PASS: 3628800 order permutations (world clock and sports in many places), invalid input, live changes, touch and alert priority\n");
 }

@@ -8,8 +8,9 @@ namespace uspmini {
 // "miniScreens" setting (bit 2 belonged to a retired screen). Weather2 is
 // the weather of the second place (ClockSettings::weather2Name). World
 // is the screen of up to four clocks of other cities (MiniWorldClock.h).
+// Sports is the next Formula 1 weekend (MiniSports.h).
 enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -23,9 +24,10 @@ constexpr uint16_t kSvitlobotPageMask=256;
 constexpr uint16_t kFuelPageMask=512;     // fuel prices (MiniFuel.h, off by default)
 constexpr uint16_t kWeather2PageMask=1024;  // weather of the second place (off by default)
 constexpr uint16_t kWorldPageMask=2048;     // clocks of other cities (off by default)
+constexpr uint16_t kSportsPageMask=4096;    // next Formula 1 weekend (off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
                              kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
-                             kWeather2PageMask|kWorldPageMask;
+                             kWeather2PageMask|kWorldPageMask|kSportsPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 // A temperature as the screens show it, in whole degrees. Values from
 // -0.4 to 0 become 0, so the screen never says "-0".
@@ -44,15 +46,15 @@ constexpr uint16_t weatherRotationMask(uint16_t mask,uint8_t layout) {
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating
-// alert, Shelly, SvitloBot, fuel. Eleven slots need 44 bits, so the order
-// is a 64-bit number.
+// alert, Shelly, SvitloBot, fuel, sports. Twelve slots need 48 bits, so
+// the order is a 64-bit number.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0x9847653A1B0ull;
-constexpr uint8_t kOrderSize=11;
-// The newest screen. Older saved orders lack the newest one, two or three
-// screens: the fuel screen (9), the second weather screen (10) and the
-// world clock screen (11).
-constexpr uint8_t kNewestScreenId=11;
+constexpr ScreenOrder kDefaultScreenOrder=0xC9847653A1B0ull;
+constexpr uint8_t kOrderSize=12;
+// The newest screen. Older saved orders lack the newest one to four
+// screens: the fuel screen (9), the second weather screen (10), the world
+// clock screen (11) and the sports screen (12).
+constexpr uint8_t kNewestScreenId=12;
 constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
@@ -119,6 +121,7 @@ inline const char* pageName(Page page) {
     case Page::Fuel:return "fuel";
     case Page::Weather2:return "weather2";
     case Page::World:return "world";
+    case Page::Sports:return "sports";
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -135,7 +138,7 @@ inline bool pageByName(const char* name,Page& out) {
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif
-                                  Page::Fuel,Page::Weather2,Page::World};
+                                  Page::Fuel,Page::Weather2,Page::World,Page::Sports};
   for(const Page page:kPages) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}

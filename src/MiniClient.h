@@ -5,6 +5,7 @@
 #include "MiniData.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
+#include "MiniSports.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -157,6 +158,19 @@ class MiniClient {
   /** HTTP code of the last fuel request (0: none yet). */
   int fuelStatus() const { return fuelStatus_; }
 #endif
+#if USP_MINI_SPORTS
+  /** Download the sports calendar file (MiniSports.h) while `enabled`. */
+  void setSports(bool enabled);
+  /** The last calendar read, or nullptr when there is none. How old it is
+   *  is told by its own time: see uspmini::sportsAge(). */
+  const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
+  /** Grows each time a new calendar comes or goes, so the screen redraws. */
+  uint32_t sportsRevision() const { return sportsRevision_; }
+  /** Why the last request failed ("" after a good one). */
+  const char* sportsError() const { return sportsError_; }
+  /** HTTP code of the last sports request (0: none yet). */
+  int sportsStatus() const { return sportsStatus_; }
+#endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -256,6 +270,10 @@ class MiniClient {
 #if USP_MINI_FUEL
   bool fuelDue(uint32_t now) const;
   void serviceFuel();
+#endif
+#if USP_MINI_SPORTS
+  bool sportsDue(uint32_t now) const;
+  void serviceSports();
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
@@ -384,6 +402,15 @@ class MiniClient {
   uint16_t fuelRx_ = 4096;                // grows when a TLS record does not fit
   uint32_t fuelAt_ = 0, fuelDelay_ = 0, fuelRevision_ = 0;
   const char* fuelError_ = "disabled";
+#endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h).
+  SportsSchedule sports_;
+  bool sportsEnabled_ = false, sportsTried_ = false, sportsKnown_ = false;
+  int16_t sportsStatus_ = 0;              // HTTP code of the last request
+  uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
+  uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
+  const char* sportsError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

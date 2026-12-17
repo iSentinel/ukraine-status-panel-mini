@@ -1928,11 +1928,16 @@ void currencyNotGiven(Language lang,uint16_t bg) {
       MINI_LABEL_LITERAL("выбранных валют"),MINI_LABEL_LITERAL("chosen currency")));
   smoothCentered(kSmoothSmall,line,kRateRowTop+kRateRowStep*3/2,muted(),bg);
 }
+// The word of the bottom line before a known date (rateAgeLine()): "курс
+// на" for a rate, "ціни на" for fuel prices, "розклад від" for the sports
+// calendar.
+enum class AgeWord : uint8_t { Rate, Prices, Schedule };
 // Bottom line: when the rates came ("оновлено 16:15"; the National Bank:
-// the day of the rate; fuel: "ціни на" and the day of the prices), that
-// they are old (yellow), or that there are none.
+// the day of the rate; fuel: "ціни на" and the day of the prices; sports:
+// "розклад від" and the day of the calendar), that they are old (yellow),
+// or that there are none.
 void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age,
-                 uint32_t ageSec,int secondOfDay,uint16_t bg,bool prices=false) {
+                 uint32_t ageSec,int secondOfDay,uint16_t bg,AgeWord word=AgeWord::Rate) {
   using namespace uspmini;
   char when[16]="",format[40],line[56];
   const bool official=known&&date&&date[0];
@@ -1945,8 +1950,10 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
   else if(age!=RatesAge::Fresh)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("застаріло: %s"),
       MINI_LABEL_LITERAL("устарело: %s"),MINI_LABEL_LITERAL("old: %s")));
-  else if(prices)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("ціни на %s"),
+  else if(word==AgeWord::Prices)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("ціни на %s"),
       MINI_LABEL_LITERAL("цены на %s"),MINI_LABEL_LITERAL("prices of %s")));
+  else if(word==AgeWord::Schedule)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("розклад від %s"),
+      MINI_LABEL_LITERAL("расписание от %s"),MINI_LABEL_LITERAL("schedule of %s")));
   else if(official)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("курс на %s"),
       MINI_LABEL_LITERAL("курс на %s"),MINI_LABEL_LITERAL("rate for %s")));
   else copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("оновлено %s"),
@@ -2009,6 +2016,16 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   }
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
 }
+#if USP_MINI_FUEL || USP_MINI_SPORTS
+// A moment (Unix seconds) by the panel's clock as "14.12 10:05".
+void dayAndTime(uint32_t at,char (&out)[16]) {
+  const time_t when=time_t(at);
+  struct tm local;
+  localtime_r(&when,&local);
+  USP_SNPRINTF(out,sizeof(out),"%02d.%02d %02d:%02d",local.tm_mday,local.tm_mon+1,
+               local.tm_hour,local.tm_min);
+}
+#endif
 #if USP_MINI_FUEL
 // ---------------------------------------------------------------------------
 // Fuel page, 240 x 240 (prices of filling station chains, MiniFuel.h):
@@ -2113,14 +2130,8 @@ void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
   }
   // The day and time the prices were collected, by the panel's clock.
   char when[16]="";
-  if(fuel) {
-    const time_t at=time_t(fuel->at);
-    struct tm local;
-    localtime_r(&at,&local);
-    USP_SNPRINTF(when,sizeof(when),"%02d.%02d %02d:%02d",local.tm_mday,local.tm_mon+1,
-                 local.tm_hour,local.tm_min);
-  }
-  rateAgeLine(lang,fuel,when,age,0,-1,bg,true);
+  if(fuel)dayAndTime(fuel->at,when);
+  rateAgeLine(lang,fuel,when,age,0,-1,bg,AgeWord::Prices);
 }
 #else
 // Built without the fuel screen: it is never in the rotation.
@@ -2128,6 +2139,161 @@ uint32_t fuelDrawKey(const ClockSettings&) { return 0; }
 void fuelTitle(Language,uint16_t) {}
 void drawFuel(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_FUEL
+#if USP_MINI_SPORTS
+// ---------------------------------------------------------------------------
+// Sports page, 240 x 240 (the next Formula 1 weekend, MiniSports.h):
+//   y   2..22   title "Формула 1" (left) and status dots (right)
+//   y  32..48   small clock, as on the voltage page
+//   y  56..72   the weekend: "Australian GP"
+//   y  78..94   time left until the next session: "через 2 д 5 год"
+//   y 102..181  one row per session (up to five): "Пт 13:30  Тренування 1";
+//               started sessions grey, the next one in the accent colour
+//   y 183..198  the day of the calendar: "розклад від 14.12 10:00", or that
+//               it is old
+// The screen says only when a session is planned to start; it never says
+// that a session is running or over.
+// ---------------------------------------------------------------------------
+constexpr int kSportsNameTop=56,kSportsCountTop=78,kSportsRowTop=102,kSportsRowStep=16;
+constexpr int kSportsDayX=8,kSportsSessionX=86;
+
+// Short week day names, Sunday first (as in tm_wday).
+const char kSportsDays[3][7][8] PROGMEM={
+  {"Нд","Пн","Вт","Ср","Чт","Пт","Сб"},
+  {"Вс","Пн","Вт","Ср","Чт","Пт","Сб"},
+  {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"}};
+
+// The calendar on the screen, or nullptr when there is none or it is more
+// than two weeks old.
+const uspmini::SportsSchedule* shownSports() {
+  const uspmini::SportsSchedule* sports=miniClient.sports();
+  if(!sports)return nullptr;
+  const auto age=uspmini::sportsAge(int64_t(time(nullptr)),sports->at);
+  return age==uspmini::RatesAge::Expired?nullptr:sports;
+}
+// Changes whenever the calendar has to be drawn again apart from the
+// minute: a new file, or another age class of it. Bits: 0-1 the age, from
+// 2 up the number of the download.
+uint32_t sportsDrawKey() {
+  const uspmini::SportsSchedule* sports=miniClient.sports();
+  const auto age=sports?uspmini::sportsAge(int64_t(time(nullptr)),sports->at):
+      uspmini::RatesAge::Expired;
+  return (miniClient.sportsRevision()<<2)|uint32_t(age);
+}
+void sportsTitle(Language lang,uint16_t bg) {
+  char title[24];
+  uspmini::copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Формула 1"),
+      MINI_LABEL_LITERAL("Формула 1"),MINI_LABEL_LITERAL("Formula 1")));
+  screenTitle(title,ink(),bg);
+}
+// Name of a session kind in the screen's language.
+const char* sportsSessionName(Language lang,uint8_t kind) {
+  switch(uspmini::SportsSession(kind)) {
+    case uspmini::SportsSession::Practice1:return pick(lang,MINI_LABEL_LITERAL("Тренування 1"),
+        MINI_LABEL_LITERAL("Тренировка 1"),MINI_LABEL_LITERAL("Practice 1"));
+    case uspmini::SportsSession::Practice2:return pick(lang,MINI_LABEL_LITERAL("Тренування 2"),
+        MINI_LABEL_LITERAL("Тренировка 2"),MINI_LABEL_LITERAL("Practice 2"));
+    case uspmini::SportsSession::Practice3:return pick(lang,MINI_LABEL_LITERAL("Тренування 3"),
+        MINI_LABEL_LITERAL("Тренировка 3"),MINI_LABEL_LITERAL("Practice 3"));
+    case uspmini::SportsSession::SprintQualifying:return pick(lang,
+        MINI_LABEL_LITERAL("Спринт-кваліфікація"),MINI_LABEL_LITERAL("Спринт-квалификация"),
+        MINI_LABEL_LITERAL("Sprint qualifying"));
+    case uspmini::SportsSession::Sprint:return pick(lang,MINI_LABEL_LITERAL("Спринт"),
+        MINI_LABEL_LITERAL("Спринт"),MINI_LABEL_LITERAL("Sprint"));
+    case uspmini::SportsSession::Qualifying:return pick(lang,MINI_LABEL_LITERAL("Кваліфікація"),
+        MINI_LABEL_LITERAL("Квалификация"),MINI_LABEL_LITERAL("Qualifying"));
+    default:return pick(lang,MINI_LABEL_LITERAL("Гонка"),MINI_LABEL_LITERAL("Гонка"),
+        MINI_LABEL_LITERAL("Race"));
+  }
+}
+// One session row: week day and time by the panel's clock, then the
+// session name, cut where the screen ends.
+void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,uint16_t bg) {
+  using namespace uspmini;
+  const time_t at=time_t(start);
+  struct tm local;
+  localtime_r(&at,&local);
+  char day[8],line[16],name[40];
+  strncpy_P(day,kSportsDays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
+            sizeof(day));
+  day[sizeof(day)-1]=0;
+  USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
+  smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
+  copyFlashLabel(name,sportsSessionName(lang,kind));
+  char shown[40];
+  fitText(kSmoothSmall,name,shown,240-kScreenEdge-kSportsSessionX);
+  smoothText(kSmoothSmall,shown,kSportsSessionX,top,color,bg);
+}
+// The line under the weekend name: time left until the next session
+// ("через 2 д 5 год"), that the time is not known yet, or that no session
+// of this weekend is left.
+void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int next,
+                     bool valid,int64_t now,uint16_t bg) {
+  using namespace uspmini;
+  char left[24],format[24],line[48];
+  if(!valid) {
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("час невідомий"),
+        MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
+    smoothCentered(kSmoothText,line,kSportsCountTop,C_YELLOW,bg);
+    return;
+  }
+  if(next<0) {
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("сесій більше немає"),
+        MINI_LABEL_LITERAL("сессий больше нет"),MINI_LABEL_LITERAL("no sessions left")));
+    smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
+    return;
+  }
+  char d[8],h[8],m[8];
+  copyFlashLabel(d,pick(lang,MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("d")));
+  copyFlashLabel(h,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  copyFlashLabel(m,pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
+  const char* const units[3]={d,h,m};
+  formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
+  copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
+      MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
+  snprintf(line,sizeof(line),format,left);
+  smoothCentered(kSmoothText,line,kSportsCountTop,ink(),bg);
+}
+// The weekend: its name, the countdown and one row per session.
+void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool valid,
+                   int64_t now,uint16_t bg) {
+  using namespace uspmini;
+  char name[kSportsNameBytes];
+  fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
+  smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  const int next=valid?sportsNextSession(weekend,now):-1;
+  sportsCountdown(lang,weekend,next,valid,now,bg);
+  for(int i=0;i<weekend.count;i++) {
+    const bool started=valid&&(next<0||i<next);
+    const uint16_t color=i==next?accent():started?muted():ink();
+    sportsRow(lang,weekend.kind[i],weekend.start[i],kSportsRowTop+i*kSportsRowStep,color,bg);
+  }
+}
+// Everything under the clock; redrawn once a minute and when
+// sportsDrawKey() changes.
+void drawSports(Language lang,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  const SportsSchedule* sports=shownSports();
+  const int64_t now=int64_t(time(nullptr));
+  gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
+  const SportsWeekend* weekend=sports?sportsShownWeekend(*sports,now):nullptr;
+  if(weekend)sportsWeekend(lang,*weekend,valid,now,bg);
+  else if(sports) {
+    char line[48];
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("етапів не заплановано"),
+        MINI_LABEL_LITERAL("этапов не запланировано"),MINI_LABEL_LITERAL("no races planned")));
+    smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
+  }
+  char when[16]="";
+  if(sports)dayAndTime(sports->at,when);
+  const auto age=sports?sportsAge(now,sports->at):RatesAge::Expired;
+  rateAgeLine(lang,sports,when,age,0,-1,bg,AgeWord::Schedule);
+}
+#else
+// Built without the sports screen: it is never in the rotation.
+uint32_t sportsDrawKey() { return 0; }
+void sportsTitle(Language,uint16_t) {}
+void drawSports(Language,bool,uint16_t) {}
+#endif  // USP_MINI_SPORTS
 #if USP_MINI_WORLD_CLOCK
 // ---- World clock screen (MiniWorldClock.h) ----------------------------------
 void worldTitle(Language lang,uint16_t bg) {
@@ -2281,6 +2447,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
+  if(!USP_MINI_SPORTS)mask&=~uspmini::kSportsPageMask;
   return uspmini::visibleScreens(mask);
 }
 } // namespace
@@ -2307,6 +2474,9 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
 #if USP_MINI_FUEL
   miniClient.setFuel(screens&uspmini::kFuelPageMask);
+#endif
+#if USP_MINI_SPORTS
+  miniClient.setSports(screens&uspmini::kSportsPageMask);
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.
@@ -2489,7 +2659,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
   v.currencyRevision=v.page==Page::Crypto?miniClient.cryptoRevision():
-      v.page==Page::Fuel?fuelDrawKey(settings.clock):miniClient.currencyRevision();
+      v.page==Page::Fuel?fuelDrawKey(settings.clock):
+      v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -2597,6 +2768,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
+  else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
@@ -2812,6 +2984,10 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawFuel(v.lang,*v.clock,v.bg);
   if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))
     drawWorldTimes(*v.clock,v.now,v.valid);
+  // The countdown changes once a minute; a new calendar redraws at once.
+  if(v.page==Page::Sports&&(repaint||v.currencyRevision!=lastCurrencyRevision_||
+                            v.second/60!=lastSecond_/60))
+    drawSports(v.lang,v.valid,v.bg);
   drawCommonParts(v,repaint);
   remember(v);
 }

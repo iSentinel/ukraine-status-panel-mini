@@ -618,6 +618,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
   }
 #endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h): "disabled" while the screen is off, ""
+  // after a good answer; the time the file was made and its race weekends.
+  member(out, PSTR(",\"miniSportsError\":"), c.sportsError());
+  member(out, PSTR(",\"miniSportsHttp\":"), c.sportsStatus());
+  if (const uspmini::SportsSchedule* sports = c.sports()) {
+    member(out, PSTR(",\"miniSportsTime\":"), sports->at);
+    member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
+  }
+#endif
 }
 
 // Flash size as the chip reports it and as the image was built for.
@@ -901,7 +911,8 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot
+//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
+//        fuel|sports
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

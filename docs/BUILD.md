@@ -58,6 +58,12 @@ the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
 `-D USP_FUEL_URL=...` (see `src/MiniFuel.h`).
 
+The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
+calendar file is not downloaded, and the web page hides its row. A fork
+that collects its own calendar names its address with
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`).
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
