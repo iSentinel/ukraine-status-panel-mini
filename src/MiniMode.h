@@ -117,6 +117,7 @@ class MiniMode {
   bool noticeUpdate_=false;     // the message shown is the update reminder
   uspmini::UpdateReminder updateReminder_;   // when to show "new version" again
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
+  uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
 };
