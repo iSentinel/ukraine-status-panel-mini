@@ -65,7 +65,8 @@ that collects its own calendar names its address with
 `-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The full builds
 `usp_mini_sdc2`, `usp_mini_c2` and `usp_mini_nmtv` use that flag: their
 program slot has no room left for it. Their `_noshelly` and `_nopower`
-builds switch it back on (`-U USP_MINI_SPORTS -D USP_MINI_SPORTS=1`).
+builds keep it: they take the shared flags of the board
+(`[usp_mini_<board>_flags]`), not those of the full build.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the

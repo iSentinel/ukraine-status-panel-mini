@@ -102,6 +102,10 @@ int main() {
   // The world clock screen follows the clock screen in a new panel.
   assert(screenAt(kTimePageMask|kWorldPageMask|kWeatherPageMask,1)==Page::World);
   assert(pageByName("world",named)&&named==Page::World&&pageBit(Page::World)==kWorldPageMask);
+  // A saved sports bit is kept as it is, also by a build without the
+  // screen (it hides the screen elsewhere), so a settings export and
+  // import between builds keeps the owner's choice.
+  assert(visibleScreens(kSportsPageMask|kTimePageMask)==(kSportsPageMask|kTimePageMask));
   // The sports screen is the last one in a new panel.
   assert(screenAt(kPageMask,10)==Page::Sports);
   assert(pageByName("sports",named)&&named==Page::Sports&&pageBit(Page::Sports)==kSportsPageMask);
