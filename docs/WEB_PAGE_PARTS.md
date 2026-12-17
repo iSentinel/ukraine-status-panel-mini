@@ -16,6 +16,11 @@ that sets this flag to 0 gets a page without that part.
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 
+To take a flag of an inherited variant away again, write it without a
+value in `build_unflags` (`-D USP_MINI_FUEL`). An unflag with a value
+(`-D USP_MINI_FUEL=0`) did not take the define away in a real build, so
+`tools/page_builds.py` refuses it.
+
 While the firmware is built, `extra_script.py` reads the flags of the
 build. When a marked flag is 0, it writes the smaller page to
 `.pio/build/<variant>/webui/webui_cut.h` and compiles only
