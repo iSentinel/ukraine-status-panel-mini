@@ -150,7 +150,9 @@ choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first
 eight (an older firmware, or a test build of another branch) gets each
 missing one in its place from `kAddedScreens` in `src/MiniScreenOrder.h`;
-which ones are missing is read from the list, not from its length.
+which ones are missing is read from the list, not from its length. A
+list with a screen this firmware does not know (saved by a newer firmware
+before a downgrade) is not taken: the panel keeps its stored order.
 
 ## Build and update
 

@@ -101,10 +101,13 @@ static void uptimeRollover() {
   assert(up.seconds(UINT32_MAX) == UINT32_MAX / 1000u);
   assert(up.seconds(500) == uint32_t((0x100000000ull + 500u) / 1000u));   // first turn
   assert(up.seconds(2000) == uint32_t((0x100000000ull + 2000u) / 1000u));
-  assert(up.seconds(1000) == uint32_t((0x200000000ull + 1000u) / 1000u));  // second turn
+  up.tick(100);                                                             // second turn,
+  up.tick(UINT32_MAX);                                                      // seen by tick()
+  up.tick(5);                                                               // third turn
+  assert(up.seconds(1000) == uint32_t((0x300000000ull + 1000u) / 1000u));
   char out[24];
   formatUptime(out, sizeof(out), up.seconds(1000), "д");
-  assert(!strcmp(out, "99 д 10:05"));
+  assert(!strcmp(out, "149 д 03:08"));
 }
 
 int main() {

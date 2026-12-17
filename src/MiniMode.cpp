@@ -2388,9 +2388,11 @@ constexpr int kDiagTop=54,kDiagStep=20;
 constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
 uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
 
-// Seconds since the start. Called on every screen update, so the counter
-// never misses a turn of millis() (MiniDiagScreen.h).
+// Seconds since the start (MiniDiagScreen.h).
 uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
+// Called on every screen update, so the counter never misses a turn of
+// millis(). Only a comparison: the division is done when shown.
+void uptimeTick() { s_uptime.tick(millis()); }
 
 // Top of one row.
 int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
@@ -2506,7 +2508,7 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
 }
 #else
 // Built without the diagnostics screen: it is never in the rotation.
-uint32_t uptimeSec() { return 0; }
+void uptimeTick() {}
 void drawDiagFrame(Language,uint16_t) {}
 void drawDiagValues(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_DIAG_SCREEN
@@ -3140,7 +3142,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawWorldTimes(*v.clock,v.now,v.valid);
   // The values change all the time: every 10 seconds by the panel's own
   // counter, so they move on also while the clock is not set.
-  uptimeSec();   // keep the uptime counter going on every screen
+  uptimeTick();   // keep the uptime counter going on every screen
   const uint32_t tick=millis()/10000;
   if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
   lastDiagTick_=tick;
