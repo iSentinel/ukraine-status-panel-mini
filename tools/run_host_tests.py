@@ -58,6 +58,11 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
 )
 
+# Tests that build the real settings code (Settings.cpp) need fuller
+# stand-ins: the chip and a file system kept in memory
+# (tests/host_settings).
+HOST_SETTINGS_TESTS = ("test_settings",)
+
 
 def run_cpp(source, out_dir, arduinojson, images):
     """Build one C++ test and run it; True when both worked."""
@@ -72,6 +77,8 @@ def run_cpp(source, out_dir, arduinojson, images):
     ]
     if source.stem in HOST_INCLUDE_TESTS:
         command += ["-I", str(TESTS / "host_include")]
+    if source.stem in HOST_SETTINGS_TESTS:
+        command += ["-I", str(TESTS / "host_settings")]
     if arduinojson:
         command += ["-I", str(arduinojson)]
     built = subprocess.run(
