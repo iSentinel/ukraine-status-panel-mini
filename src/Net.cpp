@@ -74,6 +74,7 @@ static void onStaDisconnected(uint16_t reason) {
   if (USP_WIFI_LOG && g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));
 }
 
+#if !defined(ARDUINO_ARCH_ESP32)   // the ESP32 hook below needs none of these
 static void onStaConnected(uint8_t channel) {
   g_assoc = true;
   if (USP_WIFI_LOG && g_attempt.associated(channel)) logEvent(wifilog::kAssoc, channel);
@@ -86,6 +87,7 @@ static void onStaGotIp() {
 }
 
 static void onApClient(bool joined) { logEvent(wifilog::kApClient, joined ? 1 : 0); }
+#endif
 
 #if defined(ARDUINO_ARCH_ESP32)
 // ESP32: one event handler for all Wi-Fi events.
@@ -94,18 +96,11 @@ static void netHookEvents() {
   if (hooked) return;
   hooked = true;
   WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
-    switch (e) {
-      case ARDUINO_EVENT_WIFI_STA_CONNECTED:
-        onStaConnected(info.wifi_sta_connected.channel);
-        break;
-      case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-        onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
-        break;
-      case ARDUINO_EVENT_WIFI_STA_GOT_IP:   onStaGotIp(); break;
-      case ARDUINO_EVENT_WIFI_AP_STACONNECTED:    onApClient(true); break;
-      case ARDUINO_EVENT_WIFI_AP_STADISCONNECTED: onApClient(false); break;
-      default: break;
-    }
+    // No journal on the ESP32 (config.h), so only the two events the join
+    // code itself needs.
+    if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
+    else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
+      onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
   });
 }
 #else
@@ -431,8 +426,10 @@ bool netApAvailable() { return g_mode == NET_AP && g_apSsid.length() != 0; }
 const char* netFailReason() { return g_failText.c_str(); }
 uint16_t    netFailSeq()    { return g_failSeq; }
 
+#if USP_WIFI_LOG
 void netLogRestart(uint8_t cause) { logEvent(wifilog::kRestart, cause); }
 unsigned netLogCount() { return wifilog::count(g_logStore); }
 void netLogText(unsigned i, char* buf, unsigned size) {
   wifilog::text(wifilog::at(g_logStore, i), buf, size);
 }
+#endif
