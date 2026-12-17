@@ -7,8 +7,10 @@ A device check may build the firmware with a test calendar address
 The release script must stop:
 1. when PLATFORMIO_BUILD_FLAGS or PLATFORMIO_BUILD_SRC_FLAGS adds one of
    them to every build;
-2. when an image of a build with the screen lacks the real address, as a
-   test image left in .pio/build would.
+2. when an image holds the mark of such a build (USP-SPORTS-CUSTOM-BUILD),
+   also one that only shortened the wait and kept the real address;
+3. when an image of a build with the screen lacks the exact published
+   address, also an address that only ends the same way.
 Images of builds without the screen and of the loader are not asked for
 the address.
 
@@ -22,8 +24,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import build_release_set as release  # noqa: E402
 import page_builds  # noqa: E402
 
-REAL = b"...https://raw.githubusercontent.com/x/y/sports-data/sports.json..."
-TEST = b"...https://raw.githubusercontent.com/x/y/0123abcd/tests/device/f.json..."
+REAL = b"..." + release.real_sports_url() + b"..."
+TEST = b"...https://raw.githubusercontent.com/x/y/0123abcd/tests/device/f.json\0..."
+# A wait-only device build: the real address, and the mark.
+POLL_ONLY = REAL + b',"miniSportsCustom":"USP-SPORTS-CUSTOM-BUILD"'
+# Another address that ends like the real one.
+SAME_END = b"...https://example.org/a/sports-data/sports.json\0..."
 
 
 def stops(call, *args):
@@ -52,6 +58,12 @@ def main():
             release.check_sports_url, "usp_mini_release", REAL, ini),
         "release image with a test address": stops(
             release.check_sports_url, "usp_mini_release", TEST, ini),
+        "release image built with only a shorter wait": stops(
+            release.check_sports_url, "usp_mini_release", POLL_ONLY, ini),
+        "release image with another address of the same ending": stops(
+            release.check_sports_url, "usp_mini_release", SAME_END, ini),
+        "full C2 image with the mark": stops(
+            release.check_sports_url, "usp_mini_c2", POLL_ONLY, ini),
         "full C2 image (no screen)": not stops(
             release.check_sports_url, "usp_mini_c2", TEST, ini),
         "loader image": not stops(

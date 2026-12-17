@@ -152,9 +152,21 @@ def firmware_version():
 # Settings for a device check of the Formula 1 screen only (docs/SPORTS.md):
 # a test calendar address and a shorter wait. A release image never has them.
 TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
-# The real calendar address (src/MiniSports.h), as it sits in the image of
-# every build that has the screen.
-SPORTS_URL_PART = b"sports-data/sports.json"
+# Text that only a build with its own calendar address or wait has
+# (USP_SPORTS_CUSTOM in src/MiniSports.h, written by src/WebPortal.cpp).
+CUSTOM_MARK = b"USP-SPORTS-CUSTOM-BUILD"
+
+
+def real_sports_url():
+    """The published calendar address, read from src/MiniSports.h, as it
+    sits in an image: the text and its closing zero byte."""
+    header = (ROOT / "src" / "MiniSports.h").read_text(encoding="utf-8")
+    found = re.search(r'#define USP_SPORTS_URL "([^"]+)"', header)
+    if not found:
+        sys.exit("src/MiniSports.h: the calendar address was not found")
+    return found.group(1).encode() + b"\0"
+
+
 # Extra flags PlatformIO takes from the environment for every build.
 FLAG_VARIABLES = ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FLAGS")
 
@@ -180,14 +192,19 @@ def has_sports(env, ini):
 
 
 def check_sports_url(env, data, ini):
-    """Stop when an image with the Formula 1 screen lacks the real address.
+    """Stop when an image was built with device-check calendar settings.
 
-    An image built for a device check (another USP_SPORTS_URL) left in
-    .pio/build must not be taken into a release by --skip-build.
+    Such an image (its own USP_SPORTS_URL or USP_SPORTS_POLL_MIN) left in
+    .pio/build must not be taken into a release by --skip-build. It holds
+    CUSTOM_MARK; an image with the screen must also hold the exact
+    published address.
     """
-    if has_sports(env, ini) and SPORTS_URL_PART not in data:
-        sys.exit(f"{env}: the image has no real calendar address "
-                 "(a device-check build?); build it again")
+    if CUSTOM_MARK in data:
+        sys.exit(f"{env}: the image was built with device-check calendar "
+                 "settings; build it again")
+    if has_sports(env, ini) and real_sports_url() not in data:
+        sys.exit(f"{env}: the image has not the published calendar "
+                 "address; build it again")
 
 
 def sha256_of(path):

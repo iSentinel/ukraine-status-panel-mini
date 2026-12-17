@@ -650,6 +650,11 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   // after a good answer; the time the file was made and its race weekends.
   member(out, PSTR(",\"miniSportsError\":"), c.sportsError());
   member(out, PSTR(",\"miniSportsHttp\":"), c.sportsStatus());
+#if USP_SPORTS_CUSTOM
+  // A device-check build (its own calendar address or wait). The release
+  // script looks for this exact text and refuses such an image.
+  out.writeFlash(PSTR(",\"miniSportsCustom\":\"USP-SPORTS-CUSTOM-BUILD\""));
+#endif
   if (const uspmini::SportsSchedule* sports = c.sports()) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));

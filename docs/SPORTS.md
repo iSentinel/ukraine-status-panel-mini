@@ -189,8 +189,10 @@ sets another wait between downloads than 360 minutes (from 5 to 1440
 minutes); a published build never sets it, `tests/test_sports_boards.py`
 checks that no build in `platformio.ini` does. `tools/build_release_set.py` also
 stops when `PLATFORMIO_BUILD_FLAGS` or `PLATFORMIO_BUILD_SRC_FLAGS` sets
-either of them, or when an image with the screen lacks the real calendar
-address (a test image left in `.pio/build`). Build a test image in its
+either of them, and refuses an image built with them (a test image left
+in `.pio/build`): such an image holds the text `USP-SPORTS-CUSTOM-BUILD`
+(`/api/status` shows it as `miniSportsCustom`), and an image with the
+screen must hold the exact published address. Build a test image in its
 own folder (`PLATFORMIO_BUILD_DIR`) and record it apart from release
 files. See also [BUILD.md](BUILD.md).
 

@@ -28,6 +28,14 @@
 #ifndef USP_MINI_SPORTS
 #define USP_MINI_SPORTS 1
 #endif
+// A build that sets its own address or wait (below) is not a published
+// build: it says so in /api/status ("miniSportsCustom"), and the release
+// script refuses its image (tools/build_release_set.py).
+#if defined(USP_SPORTS_URL) || defined(USP_SPORTS_POLL_MIN)
+#define USP_SPORTS_CUSTOM 1
+#else
+#define USP_SPORTS_CUSTOM 0
+#endif
 // Where the file is. A fork that collects its own file names its address
 // here or with -D USP_SPORTS_URL=... in the build flags.
 #ifndef USP_SPORTS_URL
