@@ -2,8 +2,9 @@
 """Check which builds have the Shelly and SvitloBot diagnostics (PR 71).
 
 The owner chose (17.12.2026) to leave the diagnostics out where the flash
-slot has no room for them: every NM-TV-154 build, and the full builds of
-C2 and SDC2 (their builds without Shelly keep them). A build leaves them
+slot has no room for them: every NM-TV-154, C2 and SDC2 build (the builds
+of C2 and SDC2 without Shelly lost them to the home server screen, owner's
+choice of 17.12.2026 in PR 77). A build leaves them
 out with -D USP_MINI_HOME_DIAG=0.
 
 The flags of each build are read with tools/page_builds.py, the same
@@ -25,6 +26,8 @@ DIAG_OFF = "USP_MINI_HOME_DIAG=0"
 EXPECTED_OFF = {
     "usp_mini_nmtv", "usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
     "usp_mini_nmtv_nopower_touch", "usp_mini_c2", "usp_mini_sdc2",
+    "usp_mini_c2_noshelly", "usp_mini_c2_nopower",
+    "usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower",
 }
 
 

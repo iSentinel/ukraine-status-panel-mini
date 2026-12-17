@@ -143,7 +143,7 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
+| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ ⁶ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
@@ -156,7 +156,7 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ Only in the main file, without Shelly (for SvitloBot by the panel itself or by ping): the `-shelly` file of SD PRO and SmallTV (ESP32-C2) has no room for it.
+⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the `-shelly` file has no room for it, and in the others the home server screen took its place (owner's choice).
 
 ⁶ Not in the `-shelly` build of this board: with it the 1.5 MB program slot keeps too little free room. The build without Shelly and the `-nopower` build have it.
 
