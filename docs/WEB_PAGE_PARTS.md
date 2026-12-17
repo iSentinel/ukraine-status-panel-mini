@@ -31,21 +31,23 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 
 | Flag | Part of the page |
 | --- | --- |
-| `USP_MINI_FUEL` | Fuel prices card (Rates tab), its styles, its status text and the four-chain limit |
+| `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
 
-Bytes of compressed page saved (gzip, page of 17.12.2026):
+Bytes of compressed page saved (gzip, page of 17.12.2026, with the
+generator cost calculator):
 
 | Flags at 0 | Saved |
 | --- | --- |
-| `USP_MINI_SHELLY` | 555 B |
-| `USP_MINI_FUEL` | 639 B |
-| `USP_MINI_WORLD_CLOCK` | 475 B |
-| all three | 1 685 B |
+| `USP_MINI_SHELLY` | 549 B |
+| `USP_MINI_FUEL` | 2 369 B |
+| `USP_MINI_WORLD_CLOCK` | 459 B |
+| `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
+| all three | 3 415 B |
 
 To see the number for any set of flags without building the firmware:
 

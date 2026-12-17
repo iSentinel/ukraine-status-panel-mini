@@ -209,7 +209,8 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        self.assertEqual(off["usp_mini_nmtv"], set())
+        self.assertEqual(off["usp_mini_release"], set())
+        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
@@ -230,12 +231,12 @@ class Variants(unittest.TestCase):
             self.assertEqual(len(page_builds.check_image(variant, image, build)), 1)
             full = page_builds.header_blob(ROOT / "src/webui.h")
             image.write_bytes(full)
-            self.assertEqual(len(page_builds.check_image("usp_mini_nmtv", image, build)), 1)
+            self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
             # The same build folder built again as a full build (cut -> full):
             # the build removes the old page file, and the check passes.
             generator.build_page(["USP_MINI_TARGETS=1"], build / "webui")
             self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
-            self.assertEqual(page_builds.check_image("usp_mini_nmtv", image, build), [])
+            self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])
 
 
 if __name__ == "__main__":

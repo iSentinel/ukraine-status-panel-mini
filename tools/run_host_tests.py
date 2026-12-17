@@ -54,6 +54,7 @@ HOST_INCLUDE_TESTS = (
     "test_alert_success",
     "test_place_sun",
     "test_brightness",
+    "test_fuel_status",
 )
 
 
