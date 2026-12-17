@@ -23,6 +23,9 @@ const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 
 // A small settings file as the panel exports it.
 const BACKUP = '{"mode":"mini","brightness":40,"clock":{"lang":"en"}}\n';
+// The full copy differs from it, so the test can tell the two downloads
+// apart.
+const FULL_BACKUP = '{"mode":"mini","wifi":[{"ssid":"Home","pass":"x"}]}\n';
 
 // Texts the owner sees, by page language.
 const TEXT = {
@@ -31,10 +34,12 @@ const TEXT = {
     failed: 'Import failed', reboot: 'Apply this configuration and reboot?'},
   uk: {warn: 'У файлі будуть ваші паролі Wi-Fi', pick: 'Спершу виберіть файл',
     notJson: 'Файл не є правильним JSON', done: 'Імпортовано',
-    failed: 'Не вдалося імпорт'},
+    failed: 'Не вдалося імпорт',
+    reboot: 'Застосувати ці налаштування й перезавантажити?'},
   ru: {warn: 'В файле будут ваши пароли Wi-Fi', pick: 'Сначала выберите файл',
     notJson: 'Файл не является правильным JSON', done: 'Импортировано',
-    failed: 'Не удалось импорт'},
+    failed: 'Не удалось импорт',
+    reboot: 'Применить эти настройки и перезагрузить?'},
 };
 
 // Opens the System tab against a made-up panel. `panel.importAnswer` says
@@ -74,7 +79,8 @@ function answer(route, lang, panel) {
   }
   if (url.pathname === '/api/export') {
     panel.exports.push(url.search);
-    return route.fulfill({body: BACKUP, headers: {'Content-Type':
+    const body = url.search ? FULL_BACKUP : BACKUP;
+    return route.fulfill({body, headers: {'Content-Type':
       'application/json', 'Content-Disposition':
       'attachment; filename="usp-mini-config.json"'}});
   }
@@ -129,11 +135,21 @@ async function wait(page, ms) {
   await page.waitForTimeout(300);
 }
 
+// Presses `button`, waits for the file the browser downloads, checks its
+// name and returns its content.
+async function download(page, button) {
+  const [file] = await Promise.all([page.waitForEvent('download'),
+    button.click()]);
+  assert.equal(file.suggestedFilename(), 'usp-mini-config.json');
+  return fs.readFileSync(await file.path(), 'utf8');
+}
+
 // Checks 1 and 2: the plain export and the full copy with passwords.
 async function checkExport(browser, lang) {
   const panel = newPanel();
   const page = await openPage(browser, lang, panel);
-  await page.locator('button[onclick="exportCfg(false)"]').click();
+  const plain = page.locator('button[onclick="exportCfg(false)"]');
+  assert.equal(await download(page, plain), BACKUP, lang + ': plain file');
   assert.deepEqual(panel.questions, [], lang + ': plain export asks nothing');
   const full = page.locator('button[onclick="exportCfg(true)"]');
   panel.agree = false;
@@ -142,15 +158,14 @@ async function checkExport(browser, lang) {
   assert.ok(panel.questions[0].startsWith(TEXT[lang].warn),
     lang + ': warning in the page language: ' + panel.questions[0]);
   panel.agree = true;
-  await full.click();
-  await until(page, () => panel.exports.length >= 2);
+  assert.equal(await download(page, full), FULL_BACKUP, lang + ': full file');
   assert.deepEqual(panel.exports, ['', '?secrets=1'], lang + ': downloads');
   assert.deepEqual(panel.errors, []);
   await page.close();
 }
 
 // Waits up to 2 seconds until `ready()` is true: some answers of the page
-// come a moment later (the file is read, the download starts).
+// come a moment later (the file is read first).
 async function until(page, ready) {
   for (let i = 0; i < 40 && !ready(); i++) await page.waitForTimeout(50);
 }
@@ -183,7 +198,8 @@ async function checkGoodImport(browser, lang) {
   panel.agree = false;
   await button.click();
   await until(page, () => panel.questions.length > 0);
-  assert.equal(panel.questions.length, 1, lang + ': restart question');
+  assert.deepEqual(panel.questions, [TEXT[lang].reboot],
+    lang + ': restart question in the page language');
   assert.deepEqual(panel.imports, [], lang + ': cancelled import sent');
   panel.agree = true;
   await button.click();
