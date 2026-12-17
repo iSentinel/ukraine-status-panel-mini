@@ -111,10 +111,16 @@ def same_text(left, right):
 
 def wrapper_problems(source, macros):
     """Return the problems of the macros in WRAPPERS: when one is defined,
-    it must be the core's exact text."""
-    return [f"{source}: {name} is '{macros[name]}', not the core's "
-            f"'{text}'" for name, text in WRAPPERS.items()
-            if name in macros and not same_text(macros[name], text)]
+    it must be the core's exact text, and then SIZE_IRRELEVANT must be
+    defined too (the wrappers use it)."""
+    problems = [f"{source}: {name} is '{macros[name]}', not the core's "
+                f"'{text}'" for name, text in WRAPPERS.items()
+                if name in macros and not same_text(macros[name], text)]
+    if any(name in macros for name in WRAPPERS) and \
+            "SIZE_IRRELEVANT" not in macros:
+        problems.append(f"{source}: SIZE_IRRELEVANT is missing, but the "
+                        "string wrappers use it")
+    return problems
 
 
 def macro_problems(source, macros, required=False):

@@ -71,6 +71,13 @@ class MacroTests(unittest.TestCase):
                 self.assertEqual(len(cfb.macro_problems("a.cpp", macros)),
                                  1)
 
+    def test_wrapper_without_size_constant_fails(self):
+        macros = cfb.parse_macros(
+            CORE.replace("#define SIZE_IRRELEVANT 0x7fffffff\n", ""))
+        problems = cfb.macro_problems("a.cpp", macros)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("SIZE_IRRELEVANT is missing", problems[0])
+
     def test_safe_callee_replaced_fails(self):
         for name in ("strncpy_P", "strncmp_P", "strnlen_P", "memcmp_P"):
             with self.subTest(name=name):
