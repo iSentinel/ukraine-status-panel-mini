@@ -135,7 +135,8 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK"}
+    FLAGS = {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK",
+             "USP_MINI_POWER_TOTALS"}
 
     def test_marked_flags(self):
         """The parts documented in docs/WEB_PAGE_PARTS.md are marked."""
@@ -232,9 +233,10 @@ class Variants(unittest.TestCase):
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG"})
-        self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY"})
+        self.assertEqual(off["usp_mini_nmtv"],
+                         {"USP_MINI_FUEL", "USP_MINI_HOME_DIAG", "USP_MINI_POWER_TOTALS"})
+        self.assertEqual(off["usp_mini_c2"], {"USP_MINI_HOME_DIAG", "USP_MINI_POWER_TOTALS"})
+        self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
