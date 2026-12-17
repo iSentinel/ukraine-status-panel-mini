@@ -1,13 +1,14 @@
-// A build without the row "Average" of the fuel screen (the full SDC2 and
-// C2 builds set -D USP_MINI_FUEL_AVERAGE=0 in platformio.ini, owner's
-// choice of 17.12.2026). It must:
+// A build without the row "Average" of the fuel screen
+// (-D USP_MINI_FUEL_AVERAGE=0, a build option: docs/BUILD.md; the full
+// SDC2 and C2 builds with Shelly used it until PR 97 stopped making
+// them). It must:
 // - ask only for the file of the chains;
 // - keep every saved choice, the row "Average" too, so that a backup moves
 //   between builds with and without the row and nothing is lost;
 // - show only the rows it can, and the default chains when "Average" was
 //   the only choice.
 // Build: g++ -std=c++17 -I src -I <ArduinoJson folder> tests/test_fuel_average_off.cpp
-#define USP_MINI_FUEL_AVERAGE 0   // as in [env:usp_mini_sdc2] and [env:usp_mini_c2]
+#define USP_MINI_FUEL_AVERAGE 0   // the build option under test
 #include <ArduinoJson.h>
 #include <cstdio>
 #include "MiniFuel.h"

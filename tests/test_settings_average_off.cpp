@@ -1,6 +1,6 @@
 // Host test of the panel settings (src/Settings.cpp) in a build without
-// the row "Average" of the fuel screen, as the full SDC2 and C2 builds
-// (-D USP_MINI_FUEL_AVERAGE=0 in platformio.ini). It runs every check of
+// the row "Average" of the fuel screen (-D USP_MINI_FUEL_AVERAGE=0, a
+// build option: docs/BUILD.md). It runs every check of
 // tests/test_settings.cpp; fuelAverageChoice() there shows that such a
 // build still keeps the saved row.
 //

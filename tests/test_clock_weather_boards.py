@@ -3,13 +3,13 @@
 
 The weather picture and temperature in the date line of the clock screen
 (src/MiniClockWeather.h, PR 85) cost about 1.1 KB of the program slot.
-The full SDC2 and C2 builds have no room for that, so they are built with
--D USP_MINI_CLOCK_WEATHER=0 (owner's choice of 17.12.2026 for SDC2; C2 by
-the same rule). This test reads platformio.ini and checks that:
+Only the full SDC2 and C2 builds had no room for that (-D
+USP_MINI_CLOCK_WEATHER=0). Those builds are no longer made (Shelly was
+dropped there, RETIRED_BUILDS in tools/check_release_dir.py), so now every
+build has the feature. This test reads platformio.ini and checks that:
 
-1. exactly these two builds have the flag;
-2. every other build, their variants without Shelly too, keeps the
-   feature;
+1. exactly the builds in BUILDS_WITHOUT (none now) have the flag;
+2. every other build keeps the feature;
 3. every build still names its board, so moving the shared flags of a
    board to their own section lost nothing.
 
@@ -21,7 +21,7 @@ from test_fuel_boards import read_envs
 
 WEATHER_OFF = "USP_MINI_CLOCK_WEATHER=0"
 # The builds without the weather on the clock screen.
-BUILDS_WITHOUT = {"usp_mini_sdc2", "usp_mini_c2"}
+BUILDS_WITHOUT = set()
 # The board flag that every SDC2 and C2 build must still have.
 BOARD_FLAGS = {"usp_mini_sdc2": "USP_BOARD_SDC2", "usp_mini_c2": "USP_BOARD_C2"}
 
@@ -56,7 +56,8 @@ def main():
     errors = check_flag(envs) + check_boards(envs)
     for error in errors:
         print("FAILED:", error)
-    print(f"Builds without the clock weather: {', '.join(sorted(BUILDS_WITHOUT))}")
+    names = ", ".join(sorted(BUILDS_WITHOUT)) or "none"
+    print(f"Builds without the clock weather: {names}")
     print("FAILED" if errors else "all passed")
     return 1 if errors else 0
 

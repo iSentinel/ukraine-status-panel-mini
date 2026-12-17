@@ -10,13 +10,15 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
 3. in the C++ sources everything that downloads the prices or reports
    them in /api/status sits inside "#if USP_MINI_FUEL", so a build
    without the screen neither asks for prices nor sends them;
-4. only the full SDC2 and C2 builds (with Shelly) and the NM-TV builds
-   (no fuel screen at all) have -D USP_MINI_FUEL_AVERAGE=0: no room for
-   the row "Average" (owner's choice of 17.12.2026); the SDC2 and C2
-   builds without Shelly keep it.
+4. -D USP_MINI_FUEL_AVERAGE=0 (no row "Average") is set exactly in the
+   builds without the fuel screen; every build with the screen, SDC2
+   and C2 too, has the row. The full SDC2 and C2 builds with Shelly
+   were built without it (owner's choice of 17.12.2026, no room), and
+   those builds are no longer made (PR 97);
 5. the step 4 check itself catches a build without the fuel screen that
-   still has the average row (a made-up set of builds): such a page
-   would get the average markup with no fuel card around it.
+   still has the average row, and a build with the screen that lost it
+   (a made-up set of builds): the first page would get the average
+   markup with no fuel card around it.
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
@@ -30,7 +32,6 @@ import page_builds  # noqa: E402
 FUEL_OFF = "USP_MINI_FUEL=0"
 AVERAGE_OFF = "USP_MINI_FUEL_AVERAGE=0"
 NMTV = "USP_BOARD_NMTV"
-AVERAGE_OFF_BUILDS = {"usp_mini_sdc2", "usp_mini_c2"}
 # Names that only fuel code uses: the download and the status reply.
 FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
@@ -65,29 +66,27 @@ def check_boards(envs):
 
 
 def check_average(envs):
-    """Step 4: the average row is off only in the full SDC2 and C2 builds."""
+    """Step 4: the average row is off exactly where the fuel screen is."""
     errors = []
     for name, flags in envs.items():
-        off = name in AVERAGE_OFF_BUILDS or FUEL_OFF in flags
-        if off and AVERAGE_OFF not in flags:
-            errors.append(f"{name}: has the average row, no room for it")
-        if not off and AVERAGE_OFF in flags:
+        no_fuel = FUEL_OFF in flags
+        if no_fuel and AVERAGE_OFF not in flags:
+            errors.append(f"{name}: no fuel screen, but has the average row")
+        if not no_fuel and AVERAGE_OFF in flags:
             errors.append(f"{name}: lost the average row")
-    missing = AVERAGE_OFF_BUILDS - set(envs)
-    if missing:
-        errors.append("builds not found: " + ", ".join(sorted(missing)))
     return errors
 
 
 def check_average_rule():
     """Step 5: check_average() itself finds a build without the fuel
     screen that still has the average row (its page would get the
-    average markup with no fuel card around it)."""
-    base = {name: {AVERAGE_OFF} for name in AVERAGE_OFF_BUILDS}
-    bad = dict(base, fake_nmtv={FUEL_OFF})
-    good = dict(base, fake_nmtv={FUEL_OFF, AVERAGE_OFF})
-    if check_average(good) or not check_average(bad):
-        return ["check_average() misses a build without fuel but with the average"]
+    average markup with no fuel card around it) and a build with the
+    screen that lost the row."""
+    good = {"fake_nmtv": {FUEL_OFF, AVERAGE_OFF}, "fake_c2": set()}
+    orphan = dict(good, fake_nmtv={FUEL_OFF})
+    lost = dict(good, fake_c2={AVERAGE_OFF})
+    if check_average(good) or not check_average(orphan) or not check_average(lost):
+        return ["check_average() misses a wrong mix of the fuel and average flags"]
     return []
 
 

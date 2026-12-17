@@ -23,9 +23,9 @@
 // A build with -D USP_MINI_FUEL=0 has no fuel screen and asks for nothing.
 // A build with -D USP_MINI_FUEL_AVERAGE=0 has the screen without the row
 // "Average": it never asks for the second file and does not show the row
-// (the full SDC2 and C2 builds, no room; docs/BUILD.md). The setting still
-// keeps the row when it was chosen, so a backup moves between builds
-// without losing it.
+// (every build without the fuel screen sets it too; docs/BUILD.md). The
+// setting still keeps the row when it was chosen, so a backup moves
+// between builds without losing it.
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniCurrency.h"   // RatesAge

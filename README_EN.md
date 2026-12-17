@@ -135,7 +135,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 | 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 
@@ -143,7 +143,7 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
+| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
