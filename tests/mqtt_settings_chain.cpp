@@ -99,6 +99,11 @@ bool refuse(const char* path) {
   take(s, R"({"mqtt":{"pass":"x","removePass":true}})");
   take(s, R"({"mqtt":{"pass":"x","port":70000}})");
   take(s, R"({"mqtt":{"pass":"x","port":0}})");
+  take(s, R"({"mqtt":{"pass":"x","port":-1}})");
+  take(s, R"({"mqtt":{"pass":"x","port":1883.5}})");
+  take(s, R"({"mqtt":{"pass":"x","port":"1883"}})");
+  take(s, R"({"mqtt":{"pass":"x","port":true}})");
+  take(s, R"({"mqtt":{"pass":"x","port":4294968179}})");
   take(s, R"({"mqtt":{"pass":"x","enabled":"yes"}})");
   take(s, R"({"mqtt":{"pass":"x","note":")" + std::string(kMqttKeptMax, 'n') + "\"}}");
   take(s, R"({"mqtt":{"enabled":false,"host":"10.0.0.5"}})");   // backup without secrets

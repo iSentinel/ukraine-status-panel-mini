@@ -142,6 +142,14 @@ int main() {
   settingsApplyJson(other, odd.as<JsonObjectConst>());
   expect("values are not checked here, only their kind", has(text(other, true), "not an address"));
 
+  // A copy of the settings that lost the kept text (no memory for it) is
+  // found: the save or restore that made the copy is then given up
+  // (checkedSettingsTransaction in MiniSettingsIntegrity.h).
+  Settings lost = s;
+  expect("a full copy has the same kept text", uspmini::sameSettingsStrings(s, lost));
+  lost.mqttKept = String();
+  expect("a copy without the kept text is found", !uspmini::sameSettingsStrings(s, lost));
+
   // Too long to be MQTT settings: not kept.
   JsonDocument big;
   big["mqtt"]["pass"] = "p";

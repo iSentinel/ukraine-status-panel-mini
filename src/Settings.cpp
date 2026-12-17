@@ -998,8 +998,10 @@ bool settingsMqttKeepable(JsonVariantConst mqtt) {
   for (const char* key : {"enabled", "discovery"}) {
     if (!mqtt[key].isUnbound() && !mqtt[key].is<bool>()) return false;
   }
-  if (!mqtt["port"].isUnbound() && (mqtt["port"] | 0) < 1) return false;
-  if ((mqtt["port"] | 1) > 65535) return false;
+  // A whole number from 1 to 65535, written as a number: no text, no
+  // fraction, no yes/no and nothing larger.
+  if (!mqtt["port"].isUnbound() &&
+      (!mqtt["port"].is<uint16_t>() || mqtt["port"].as<uint16_t>() == 0)) return false;
   return measureJson(mqtt) <= kMqttKeptMax;
 }
 
