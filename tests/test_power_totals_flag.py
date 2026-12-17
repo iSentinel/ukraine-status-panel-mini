@@ -2,8 +2,8 @@
 """Check which builds have today's power totals (USP_MINI_POWER_TOTALS).
 
 The totals on the "Plan vs actual" Power screen do not fit into NM-TV-154,
-so every NM-TV build sets -D USP_MINI_POWER_TOTALS=0 and no other build
-does. A build without them must not send "miniPowerTotals" in /api/status,
+SmallTV C2 and SDC2, so every build of these boards sets
+-D USP_MINI_POWER_TOTALS=0 and no other build does. A build without them must not send "miniPowerTotals" in /api/status,
 and the web page shows the totals hint only when the panel sends it.
 
 Run: python3 tests/test_power_totals_flag.py
@@ -16,6 +16,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FLAG_OFF = "-D USP_MINI_POWER_TOTALS=0"
+# Boards without the totals: the start of their env names.
+BOARDS_OFF = ("usp_mini_nmtv", "usp_mini_c2", "usp_mini_sdc2")
 
 
 def read_envs():
@@ -42,15 +44,15 @@ def build_flags(envs, name):
 
 
 class PowerTotalsFlagTests(unittest.TestCase):
-    """The flag is off on NM-TV only, and the page follows the panel."""
+    """The flag is off on NM-TV, C2 and SDC2, and the page follows the panel."""
 
-    def test_only_nmtv_builds_leave_totals_out(self):
+    def test_only_listed_boards_leave_totals_out(self):
         envs = read_envs()
         self.assertIn("usp_mini_nmtv", envs)
         for name in envs:
             with self.subTest(env=name):
                 off = FLAG_OFF in build_flags(envs, name)
-                self.assertEqual(off, name.startswith("usp_mini_nmtv"))
+                self.assertEqual(off, name.startswith(BOARDS_OFF))
 
     def test_status_sends_field_only_with_totals(self):
         portal = (ROOT / "src" / "WebPortal.cpp").read_text(encoding="utf-8")

@@ -28,7 +28,8 @@
 #include "MiniPowerHistory.h"
 
 // 0 leaves the totals out of a build that has no room for them (NM-TV-154,
-// set in platformio.ini); the "Plan vs actual" screen then works as before.
+// C2 and SDC2, set in platformio.ini); the "Plan vs actual" screen then
+// works as before.
 #ifndef USP_MINI_POWER_TOTALS
 #define USP_MINI_POWER_TOTALS 1
 #endif
