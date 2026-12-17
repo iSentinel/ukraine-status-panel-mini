@@ -262,6 +262,23 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # One variant with a cut page is built again after an edit of the
+      # page, without cleaning the build folder: the new page must reach
+      # the image (docs/WEB_PAGE_PARTS.md). Runs last, as it changes files.
+      - name: Check that an edited page reaches an incremental build
+        if: matrix.variant == 'usp_mini_release_noshelly'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          echo '<!-- incremental build check -->' >> src/webui.html
+          python3 tools/gzip_webui.py
+          pio run -e "$VARIANT" > rebuild.log
+          if ! grep -q 'Compiling .*WebPortal.cpp' rebuild.log; then
+            echo "::error::WebPortal.cpp was not compiled again after the page changed"
+            exit 1
+          fi
+          python3 tools/page_builds.py --check "$VARIANT"
+
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for
   # testers and is not part of any release.
