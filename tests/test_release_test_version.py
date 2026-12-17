@@ -5,8 +5,9 @@ A test version is a release number with "-devN" after it. Issue #54: the
 script stopped on such a version after writing only part of the update
 lists. Issue #68 asked for two more checks, done here:
 
-1. the version read from src/config.h must be "X.Y.Z" or "X.Y.Z-devN";
-   any other text stops the script before it builds or writes anything;
+1. the version read from src/config.h must be "X.Y.Z" or "X.Y.Z-devN",
+   and FW_VERSION and FW_VERSION_SUFFIX must each be one plain string;
+   anything else stops the script before it builds or writes anything;
 2. the whole path of the lists works on a test version: write_lists
    writes the same lists as for the release, each with the test version
    and the right file names, sizes and SHA-256; the boards not tested on
@@ -66,28 +67,60 @@ def config_text(suffix):
     )
 
 
+# Made-up src/config.h texts whose version cannot be read for sure.
+UNCLEAR_CONFIGS = {
+    # The suffix is another macro ("-rc1"): not a plain string.
+    "macro suffix": f'#define TEST_SUFFIX "-rc1"\n'
+                    f'#define FW_VERSION "{RELEASE}"\n'
+                    "#define FW_VERSION_SUFFIX TEST_SUFFIX\n",
+    # Two strings joined by C++: the panel reports 0.6.1-dev2-x.
+    "two strings": f'#define FW_VERSION "{RELEASE}"\n'
+                   '#define FW_VERSION_SUFFIX "-dev2" "-x"\n',
+    "defined twice": config_text("-dev2") + '#define FW_VERSION_SUFFIX ""\n',
+    "no release": '#define FW_VERSION_SUFFIX "-dev2"\n',
+}
+
+
 class FirmwareVersionTests(unittest.TestCase):
     """Step 1: only "X.Y.Z" or "X.Y.Z-devN" is taken from src/config.h."""
 
-    def version_of(self, suffix):
-        """Read the version from a made-up src/config.h with `suffix`."""
+    def version_of(self, text):
+        """Read the version from a made-up src/config.h with `text`."""
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "src").mkdir()
-            (root / "src" / "config.h").write_text(config_text(suffix))
+            (root / "src" / "config.h").write_text(text)
             with patch.object(build_release_set, "ROOT", root):
                 return build_release_set.firmware_version()
 
     def test_release_and_test_version_are_taken(self):
-        self.assertEqual(self.version_of(""), RELEASE)
-        self.assertEqual(self.version_of("-dev2"), TEST_VERSION)
-        self.assertEqual(self.version_of("-dev14"), "0.6.1-dev14")
+        self.assertEqual(self.version_of(config_text("")), RELEASE)
+        self.assertEqual(self.version_of(config_text("-dev2")), TEST_VERSION)
+        self.assertEqual(self.version_of(config_text("-dev14")),
+                         "0.6.1-dev14")
+
+    def test_comments_are_ignored(self):
+        text = (
+            '#define FW_VERSION  "0.6.1"  // the release number\n'
+            '// #define FW_VERSION_SUFFIX "-rc1"\n'
+            '/* #define FW_VERSION_SUFFIX "-rc2" */\n'
+            "#ifndef FW_VERSION_SUFFIX\n"
+            '#define FW_VERSION_SUFFIX "-dev2"  // test channel\n'
+            "#endif\n"
+        )
+        self.assertEqual(self.version_of(text), TEST_VERSION)
 
     def test_other_labels_stop_the_script(self):
         for suffix in ("-rc1", "-dev", "-dev2-pr19", "-DEV2", "dev2", "-"):
             with self.subTest(suffix=suffix):
                 with self.assertRaises(SystemExit):
-                    self.version_of(suffix)
+                    self.version_of(config_text(suffix))
+
+    def test_unclear_definitions_stop_the_script(self):
+        for name, text in UNCLEAR_CONFIGS.items():
+            with self.subTest(case=name):
+                with self.assertRaises(SystemExit):
+                    self.version_of(text)
 
 
 class TestVersionListTests(unittest.TestCase):
