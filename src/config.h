@@ -25,8 +25,8 @@
 // and the web page hides the MQTT tab.
 // The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot: with the
 // outage schedule in the build there is no room for MQTT (about 10 KB), so
-// platformio.ini sets this flag to 0 for them and takes it back for their
-// NoPower builds (owner decision of 2026-12-17, measured in PR 74).
+// platformio.ini sets this flag to 0 in those builds; their NoPower builds
+// keep MQTT (owner decision of 2026-12-17, measured in PR 74).
 #ifndef USP_MINI_MQTT
 #define USP_MINI_MQTT 1
 #endif
