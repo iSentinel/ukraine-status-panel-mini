@@ -143,8 +143,8 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
-| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
+| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁵ | — ⁵ | — ⁵ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -156,9 +156,7 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ SD PRO and SmallTV (ESP32-C2): the full build (`…-sdc2-shelly.bin`, `…-c2-shelly.bin`) leaves these diagnostics out, it has no room for them. The main file without Shelly (`…-sdc2.bin`, `…-c2.bin`) keeps them, for SvitloBot by the panel itself or by ping.
-
-⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
+⁵ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 
