@@ -22,6 +22,7 @@ Intake starts as soon as the board arrives. The steps below, including the read-
   `python -m esptool --port COM3 read-flash 0 ALL stock-a.bin`
   `python -m esptool --port COM3 read-flash 0 ALL stock-b.bin`
   Verify actual lengths against detected physical capacity and equal SHA-256 digests. Keep backups private (credentials may be present). Record chip/revision and security configuration; stop on read protection or inconsistent copies. Do not erase, change eFuses or write before recovery feasibility is established.
+- Check the two copies offline with `python3 tools/inspect_stock_dump.py stock-a.bin stock-b.bin --flash-size <size from flash-id>`: it compares the copies, reads the chip type and flash size from the boot loader header and checks the partition table (MD5, bounds, overlaps). Its report holds only checksums, sizes and partition names; it never talks to the device.
 - Analyze captured factory partition table and image metadata offline; distinguish actual flash capacity, configured image size, OTA slots and filesystem. Record checksums; never publish raw private dump. Verify recovery route before any experimental flash.
 
 ## HW-PRO-N16-03 — compatibility-first development
