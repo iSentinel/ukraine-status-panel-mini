@@ -18,6 +18,10 @@
 //   - send the power layout "plan vs actual" and SvitloBot "by Shelly"
 //     unchanged, also when the Shelly card they depend on is left out;
 //   - work without a page error and without a refusal of the form.
+// Then the panel's status goes through: with fuel prices (also old ones),
+// no answer, and normal again. On every page this must cause no page
+// error; on a page without the fuel part the generator calculator (its
+// fields and its code) must not be there at all.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -46,6 +50,14 @@ function storedConfig() {
 }
 
 // Opens the page against the made-up panel; every settings write is kept.
+// Answers of /api/status, changed by the test: a panel that reports no
+// optional feature, then one with fuel prices (one chain old), then none.
+const PLAIN_STATUS = {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.6.1',
+  miniPowerEnabled: true};
+const FUEL_STATUS = {...PLAIN_STATUS, miniFuelError: '', miniFuelTime: 1797400000,
+  miniFuelChains: 2, miniFuelPrices: {wog: {a95: 5899, dp: 5499}, okko: {a95: 6099, old: true}}};
+let statusReply = PLAIN_STATUS;   // null: the panel does not answer
+
 async function openPanel(browser) {
   const page = await browser.newPage();
   const errors = [], writes = [], state = storedConfig();
@@ -58,14 +70,40 @@ async function openPanel(browser) {
       writes.push(req.postDataJSON());
       return route.fulfill({json: {ok: true, reboot: false}});
     }
-    if (path === '/api/status') return route.fulfill({json: {fw: 'USP Mini', mode: 'sta',
-      connected: true, version: '0.6.1', miniPowerEnabled: true}});
+    if (path === '/api/status') {
+      return statusReply ? route.fulfill({json: statusReply}) : route.fulfill({status: 503});
+    }
     return route.abort();
   });
   page.setDefaultTimeout(4000);
   await page.goto('http://mock.test/');
   await page.waitForFunction(() => window.configReady);
   return {page, writes, errors};
+}
+
+// Status with fuel prices, no answer, plain status: no page error. Without
+// the fuel part the calculator's fields and functions are not on the page.
+async function statusTransitions(page, errors) {
+  const fuelPart = html.includes('id="miniFuelCard"');
+  for (const reply of [FUEL_STATUS, null, PLAIN_STATUS, FUEL_STATUS]) {
+    statusReply = reply;
+    await page.evaluate(() => loadStatus().catch(() => {}));
+    // An error while the status is shown is caught by the page, which
+    // then says the panel is unavailable: so check what it shows.
+    const shown = await page.evaluate(() => document.getElementById('hi').textContent);
+    assert.equal(shown === 'Panel unavailable', reply === null,
+      `status ${reply ? 'answer' : 'no answer'} shown as "${shown}"`);
+  }
+  assert.deepEqual(errors, []);
+  const calculator = await page.evaluate(() => ({
+    fields: ['genCalc', 'genLph', 'genHours', 'genFuel', 'genCost']
+      .filter(id => document.getElementById(id)).length,
+    code: ['generatorShow', 'generatorCosts', 'generatorLoad']
+      .filter(name => typeof window[name] === 'function').length,
+  }));
+  assert.deepEqual(calculator, fuelPart ? {fields: 5, code: 3} : {fields: 0, code: 0});
+  console.log('PASS status with fuel prices, no answer and plain: no page error;',
+    fuelPart ? 'calculator on the page' : 'no calculator on the page');
 }
 
 (async () => {
@@ -92,6 +130,7 @@ async function openPanel(browser) {
     assert.equal(sent.miniPowerLayout, 3);
     assert.deepEqual(sent.miniSvitlobot, SVITLOBOT);
     console.log('PASS plan vs actual and SvitloBot by Shelly kept');
+    await statusTransitions(page, errors);
     await page.close();
   } finally {
     await browser.close();
