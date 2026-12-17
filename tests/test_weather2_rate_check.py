@@ -51,7 +51,25 @@ class VerdictTests(unittest.TestCase):
         self.assertEqual(self.verdict(log([5, 17, 29, 41])), "FAIL")
 
     def test_two_requests_between_two_reads_fail(self):
+        # Two requests inside 1.1 s of the log are proven to be too close
         self.assertEqual(self.verdict(log([5, 5.5, 70, 140])), "FAIL")
+
+    def test_counter_jump_over_a_long_hole_is_not_proven(self):
+        # Two requests somewhere in 100 s of silence: may be 60 s apart or not
+        rows = [row for row in log([5, 120, 190, 260], seconds=330)
+                if not 100 <= row["t0"] <= 199]
+        report = rate.review(rows)
+        self.assertEqual(report["verdict"], "NOT PROVEN", report)
+
+    def test_slow_read_is_a_hole(self):
+        # One read took 30 s: its end is close to the next read, but
+        # nothing is known about the time inside it
+        rows = [row for row in log([5, 68, 131]) if not 80 < row["t0"] < 110]
+        slow = next(row for row in rows if row["t0"] == 80)
+        slow["t1"] = 109.9
+        report = rate.review(rows)
+        self.assertEqual(report["verdict"], "NOT PROVEN", report)
+        self.assertGreater(report["longest_read_span_s"], 29)
 
     def test_too_few_requests_are_not_a_pass(self):
         for times in ([], [5], [5, 70]):
@@ -79,6 +97,19 @@ class VerdictTests(unittest.TestCase):
             row["uptime"] -= 100
         self.assertEqual(self.verdict(rows), "NOT PROVEN")
 
+    def test_requests_before_and_after_a_restart_are_judged_apart(self):
+        # 20 s apart, but the panel restarted in between and its counters
+        # started again: the rule does not hold across a restart
+        rows = log([5, 68, 131, 160, 225, 290], seconds=330)
+        for row in rows[150:]:
+            row["uptime"] -= 140
+            row["requests"] -= 3
+            row["alert_good"] -= 15
+        report = rate.review(rows)
+        self.assertEqual(report["verdict"], "NOT PROVEN", report)
+        self.assertEqual(report["restarts"], 1)
+        self.assertGreaterEqual(report["shortest_gap_s"][0], 60)
+
     def test_counter_going_down_fails(self):
         rows = log([5, 68, 131])
         rows[150]["requests"] = 0
@@ -100,11 +131,77 @@ class AlertTests(unittest.TestCase):
             report = rate.review(log([5, 68, 131], **{name: None}))
             self.assertEqual(report["verdict"], "NOT PROVEN", name)
 
-    def test_missing_age_is_counted_not_guessed(self):
+    def test_stale_alert_answer_fails(self):
+        # Review of #64: this log passed although the alert data was old
+        report = rate.review(log([5, 68, 131], alert_good_age=120))
+        self.assertEqual(report["verdict"], "FAIL", report)
+        self.assertEqual(rate.review(log([5, 68, 131], alert_good_age=60))["verdict"], "FAIL")
+        self.assertEqual(rate.review(log([5, 68, 131], alert_good_age=59))["verdict"], "PASS")
+
+    def test_missing_age_is_not_known_and_not_a_pass(self):
         report = rate.review(log([5, 68, 131], alert_good_age=None))
         self.assertIsNone(report["alerts"]["good_age_max_s"])
         self.assertEqual(report["alerts"]["reads_without_good_age"], report["reads_usable"])
-        self.assertEqual(report["verdict"], "PASS")
+        self.assertEqual(report["verdict"], "NOT PROVEN")
+
+    def test_age_missing_in_one_read_is_not_a_pass(self):
+        rows = log([5, 68, 131])
+        rows[50]["alert_good_age"] = None
+        self.assertEqual(rate.review(rows)["verdict"], "NOT PROVEN")
+
+    def test_good_alert_count_going_down_fails(self):
+        rows = log([5, 68, 131])
+        rows[120]["alert_good"] = 1
+        self.assertEqual(rate.review(rows)["verdict"], "FAIL")
+
+
+class DamagedLogTests(unittest.TestCase):
+    """A log with broken clock values is refused, not judged."""
+
+    def test_broken_clock_values_are_refused(self):
+        for change in ({"t0": float("nan")}, {"t1": float("inf")}, {"t0": None},
+                       {"t1": "12"}, {"t0": True}, {"t0": 51.0, "t1": 50.0}):
+            rows = log([5, 68, 131])
+            rows[50].update(change)
+            with self.assertRaises(ValueError, msg=change):
+                rate.review(rows)
+
+    def test_rows_out_of_order_are_refused(self):
+        rows = log([5, 68, 131])
+        rows[40], rows[41] = rows[41], rows[40]
+        with self.assertRaises(ValueError):
+            rate.review(rows)
+
+    def test_row_that_is_not_an_object_is_refused(self):
+        with self.assertRaises(ValueError):
+            rate.review(log([5, 68, 131]) + [[1, 2]])
+
+    def test_broken_numbers_of_the_panel_are_not_used(self):
+        report = rate.review(log([5, 68, 131], uptime=float("nan")))
+        self.assertEqual((report["reads_usable"], report["verdict"]), (0, "NOT PROVEN"))
+
+    def test_damaged_file_gives_exit_code_1(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "bad.jsonl"
+            path.write_text('{"t0": 2, "t1": 1, "ok": true}\n', encoding="utf-8")
+            self.assertEqual(rate.main(["--review", str(path)]), 1)
+
+
+class ArgumentTests(unittest.TestCase):
+    """--minutes and --pause must be finite numbers above zero."""
+
+    def test_bad_numbers_are_refused(self):
+        import contextlib
+        import io
+        for option in ("--minutes", "--pause"):
+            for value in ("0", "-1", "nan", "inf", "x"):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    rate.parse_args(["--host", "h", "--output", "o", option, value])
+
+    def test_good_numbers_are_taken(self):
+        args = rate.parse_args(["--host", "h", "--output", "o", "--pause", "0.5"])
+        self.assertEqual((args.pause, args.minutes), (0.5, 12.0))
 
 
 class ReadTests(unittest.TestCase):

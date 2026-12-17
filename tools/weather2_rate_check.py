@@ -17,12 +17,19 @@ between two requests is known only as a range "at least A, at most B"
 seconds. The verdict uses that range:
 
     PASS          every range starts at 60 seconds or more
-    FAIL          a range ends below 60 seconds, the counter jumped by
-                  more than one, the counter went down, an alert check
-                  was too late, or valid alert answers stopped
+    FAIL          a range ends below 60 seconds, a counter went down
+                  without a restart, an alert check was too late, valid
+                  alert answers stopped, or the last valid alert answer
+                  was 60 seconds old or older
     NOT PROVEN    everything else: too few requests seen, the panel
-                  restarted, reads were too far apart, or a range
-                  includes 60 seconds (for example "58 to 61")
+                  restarted, two reads covered too much time (a slow
+                  read counts in full), the counter grew by more than
+                  one between two reads, a range includes 60 seconds
+                  (for example "58 to 61"), or the panel did not send
+                  an alert number in every read
+
+The rule holds within one start of the panel, so the reads before and
+after a restart are judged apart, and a restart is never a pass.
 
 NOT PROVEN is not a pass. Read faster (--pause 1) or run longer and try
 again. A value the panel does not send is counted as "not known", never
@@ -37,14 +44,15 @@ Examples:
 Each read is appended to --output as one JSON line, so a stopped run
 keeps everything done so far. An existing file is never overwritten.
 
-Exit codes: 0 PASS, 1 invalid input or the log cannot be read, 2 FAIL,
-3 NOT PROVEN.
+Exit codes: 0 PASS, 1 invalid input or a log that cannot be read or has
+damaged clock values, 2 FAIL, 3 NOT PROVEN.
 
 Needs: Python 3.8+, loguru and requests (pip install loguru requests).
 See also docs/SECOND_WEATHER_QUALIFICATION.md, check 4b.
 """
 import argparse
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -55,8 +63,11 @@ from loguru import logger
 MIN_GAP_SECONDS = 60.0
 # At least this many requests must be seen, so that there are two gaps
 MIN_REQUESTS_SEEN = 3
-# Two valid reads further apart than this leave a hole in the log
-MAX_READ_GAP_SECONDS = 10.0
+# Two reads that cover more than this, from the start of the first to the
+# end of the second, leave a hole in the log
+MAX_READ_SPAN_SECONDS = 10.0
+# The last valid alert answer must be younger than this, in seconds
+ALERT_GOOD_AGE_LIMIT_S = 60
 # The same limit as in tools/panel_stress.py
 ALERT_LATE_LIMIT_MS = 22000
 # How long one status request may take
@@ -113,135 +124,198 @@ def record(host, output, minutes, pause):
     return rows
 
 
+def checked_rows(rows):
+    """Return the rows when their clock values can be trusted.
+
+    Every row needs "t0" and "t1" as finite numbers with t0 <= t1, and
+    the rows must be in the order they were read. Anything else raises
+    ValueError: a damaged log is not judged at all.
+    """
+    last_end = -math.inf
+    for number, row in enumerate(rows, start=1):
+        times = [row.get("t0"), row.get("t1")] if isinstance(row, dict) else []
+        good = len(times) == 2 and all(
+            isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t)
+            for t in times)
+        if not good or times[0] > times[1] or times[0] < last_end:
+            raise ValueError(f"row {number}: the clock values are missing or out of order")
+        last_end = times[1]
+    return rows
+
+
 def read_log(path):
-    """Return the rows of a saved log."""
+    """Return the rows of a saved log; ValueError when it is damaged."""
     with path.open(encoding="utf-8") as log:
-        return [json.loads(line) for line in log if line.strip()]
+        return checked_rows([json.loads(line) for line in log if line.strip()])
+
+
+def is_number(value):
+    """True for a finite number (not True/False, not NaN, not infinity)."""
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
 
 
 def usable(rows):
     """Return the reads that answered and carry the counter and the uptime."""
     return [
         row for row in rows
-        if row.get("ok")
-        and isinstance(row.get("requests"), int)
-        and isinstance(row.get("uptime"), (int, float))
+        if row.get("ok") and isinstance(row.get("requests"), int)
+        and not isinstance(row.get("requests"), bool) and is_number(row.get("uptime"))
     ]
 
 
-def continuity(reads):
-    """Describe what breaks the log into pieces.
+def epochs(reads):
+    """Split the reads at every restart of the panel (the uptime went down).
 
-    Returns the number of restarts (the uptime went down), the number of
-    times the counter went down without a restart, and the longest time
-    between two reads in seconds.
+    The rule holds within one start only, so each part is judged alone.
     """
-    restarts = counter_drops = 0
-    longest = 0.0
-    for earlier, later in zip(reads, reads[1:]):
-        longest = max(longest, later["t0"] - earlier["t1"])
-        if later["uptime"] < earlier["uptime"]:
-            restarts += 1
-        elif later["requests"] < earlier["requests"]:
-            counter_drops += 1
-    return restarts, counter_drops, longest
+    parts = [[]]
+    for read in reads:
+        if parts[-1] and read["uptime"] < parts[-1][-1]["uptime"]:
+            parts.append([])
+        parts[-1].append(read)
+    return [part for part in parts if part]
+
+
+def longest_span(reads):
+    """Return the longest time one pair of reads covers, in seconds.
+
+    It runs from the start of one read to the end of the next, so a slow
+    read counts in full: nothing is known about the time inside it.
+    """
+    return max((later["t1"] - earlier["t0"]
+                for earlier, later in zip(reads, reads[1:])), default=0.0)
+
+
+def went_down(reads, name):
+    """Count how often the number `name` got smaller from one read to the next."""
+    values = [read[name] for read in reads if is_number(read.get(name))]
+    return sum(1 for earlier, later in zip(values, values[1:]) if later < earlier)
 
 
 def request_windows(reads):
-    """Find when the counter grew.
+    """Find when the counter grew within one start of the panel.
 
     Returns the list of (earliest, latest, step): a request started after
     `earliest` (the start of the read before, which still showed the old
     count) and before `latest` (the end of the read that showed the new
-    count). `step` is how much the counter
-    grew; more than 1 means several requests between two reads.
+    count). `step` is how much the counter grew; more than 1 means
+    several requests between two reads.
     """
-    windows = []
-    for earlier, later in zip(reads, reads[1:]):
-        step = later["requests"] - earlier["requests"]
-        if step > 0 and later["uptime"] >= earlier["uptime"]:
-            windows.append((earlier["t0"], later["t1"], step))
-    return windows
-
-
-def gap_ranges(windows):
-    """Return (at_least, at_most) seconds between each two requests."""
     return [
-        (max(0.0, later[0] - earlier[1]), later[1] - earlier[0])
-        for earlier, later in zip(windows, windows[1:])
+        (earlier["t0"], later["t1"], later["requests"] - earlier["requests"])
+        for earlier, later in zip(reads, reads[1:])
+        if later["requests"] > earlier["requests"]
     ]
 
 
-def alert_report(reads):
+def gap_ranges(windows):
+    """Return (at_least, at_most) seconds between each two requests.
+
+    Several requests inside one window (step above 1) were at most the
+    width of the window apart, divided among them; nothing is known
+    about the least, so it is 0.
+    """
+    ranges = []
+    for index, (earliest, latest, step) in enumerate(windows):
+        if step > 1:
+            ranges.append((0.0, (latest - earliest) / (step - 1)))
+        if index:
+            before = windows[index - 1]
+            ranges.append((max(0.0, earliest - before[1]), latest - before[0]))
+    return ranges
+
+
+def alert_report(parts):
     """Summarize the alert checks seen in the log.
 
-    A number the panel did not send stays None ("not known").
+    `parts` are the reads of each start of the panel. A number the panel
+    did not send stays None ("not known").
     """
+    reads = [read for part in parts for read in part]
+
     def numbers(name):
-        return [r[name] for r in reads if isinstance(r.get(name), (int, float))]
+        return [r[name] for r in reads if is_number(r.get(name))]
 
     good, late, ages = numbers("alert_good"), numbers("alert_late_max"), numbers("alert_good_age")
+    grew = [p[-1]["alert_good"] > p[0]["alert_good"] for p in parts
+            if is_number(p[0].get("alert_good")) and is_number(p[-1].get("alert_good"))]
     return {
-        "good_checks_grew": (good[-1] > good[0]) if len(good) > 1 else None,
-        "late_max_ms": max(late) if late else None,
+        "good_checks_grew": all(grew) if grew and len(good) == len(reads) else None,
+        "good_checks_went_down": sum(went_down(part, "alert_good") for part in parts),
+        "late_max_ms": max(late) if len(late) == len(reads) and late else None,
         "good_age_max_s": max(ages) if ages else None,
         "reads_without_good_age": len(reads) - len(ages),
     }
 
 
-def failures(gaps, windows, counter_drops, alerts):
+def failures(gaps, counter_drops, alerts):
     """Return the reasons that make the run a FAIL."""
     found = []
-    if any(step > 1 for _, _, step in windows):
-        found.append("the counter grew by more than 1 between two reads")
     if counter_drops:
-        found.append("the counter went down without a restart")
+        found.append("the request counter went down without a restart")
     if any(at_most < MIN_GAP_SECONDS for _, at_most in gaps):
         found.append(f"two requests were less than {MIN_GAP_SECONDS:g} s apart")
     if alerts["late_max_ms"] is not None and alerts["late_max_ms"] > ALERT_LATE_LIMIT_MS:
         found.append(f"an alert check was more than {ALERT_LATE_LIMIT_MS} ms late")
     if alerts["good_checks_grew"] is False:
         found.append("no new valid alert answer during the run")
+    if alerts["good_checks_went_down"]:
+        found.append("the count of valid alert answers went down without a restart")
+    if alerts["good_age_max_s"] is not None and alerts["good_age_max_s"] >= ALERT_GOOD_AGE_LIMIT_S:
+        found.append(f"the last valid alert answer was {ALERT_GOOD_AGE_LIMIT_S} s old or older")
     return found
 
 
-def doubts(gaps, windows, restarts, longest_read_gap, alerts):
+def doubts(gaps, windows, restarts, span, alerts):
     """Return the reasons that keep the run from being a PASS."""
     found = []
     if len(windows) < MIN_REQUESTS_SEEN:
         found.append(f"only {len(windows)} request(s) seen, {MIN_REQUESTS_SEEN} needed")
     if restarts:
         found.append("the panel restarted; the rule holds within one start only")
-    if longest_read_gap > MAX_READ_GAP_SECONDS:
-        found.append(f"two reads were {longest_read_gap:.1f} s apart")
+    if span > MAX_READ_SPAN_SECONDS:
+        found.append(f"two reads covered {span:.1f} s, more than {MAX_READ_SPAN_SECONDS:g} s")
+    if any(step > 1 for _, _, step in windows):
+        found.append("the counter grew by more than 1 between two reads")
     if any(at_least < MIN_GAP_SECONDS for at_least, _ in gaps):
         found.append(f"a gap is not proven to be {MIN_GAP_SECONDS:g} s or more")
     if alerts["good_checks_grew"] is None or alerts["late_max_ms"] is None:
-        found.append("the panel did not send the alert numbers")
+        found.append("the panel did not send the alert numbers in every read")
+    if alerts["reads_without_good_age"]:
+        found.append("the age of the last valid alert answer is not known in every read")
     return found
 
 
 def review(rows):
     """Return the report of a log as a dict; "verdict" is the result."""
-    reads = usable(rows)
-    restarts, counter_drops, longest = continuity(reads)
-    windows = request_windows(reads)
-    gaps = gap_ranges(windows)
-    alerts = alert_report(reads)
-    failed = failures(gaps, windows, counter_drops, alerts)
-    unsure = doubts(gaps, windows, restarts, longest, alerts)
+    parts = epochs(usable(checked_rows(rows)))
+    windows = [window for part in parts for window in request_windows(part)]
+    gaps = [gap for part in parts for gap in gap_ranges(request_windows(part))]
+    span = max((longest_span(part) for part in parts), default=0.0)
+    alerts = alert_report(parts)
+    failed = failures(gaps, sum(went_down(part, "requests") for part in parts), alerts)
+    unsure = doubts(gaps, windows, len(parts) - 1, span, alerts)
     shortest = min(gaps, default=None)
     return {
         "verdict": "FAIL" if failed else "NOT PROVEN" if unsure else "PASS",
         "reasons": failed + unsure,
         "reads": len(rows),
-        "reads_usable": len(reads),
+        "reads_usable": sum(len(part) for part in parts),
         "requests_seen": len(windows),
         "shortest_gap_s": None if shortest is None else [round(v, 1) for v in shortest],
-        "longest_read_gap_s": round(longest, 1),
-        "restarts": restarts,
+        "longest_read_span_s": round(span, 1),
+        "restarts": max(0, len(parts) - 1),
         "alerts": alerts,
     }
+
+
+def positive(text):
+    """Read a command line number that must be finite and above zero."""
+    value = float(text)
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number above zero")
+    return value
 
 
 def parse_args(argv=None):
@@ -251,9 +325,9 @@ def parse_args(argv=None):
     parser.add_argument("--host", help="address of the panel in the home network")
     parser.add_argument("--output", type=Path, help="new log file (JSON lines)")
     parser.add_argument("--review", type=Path, help="only judge a saved log")
-    parser.add_argument("--minutes", type=float, default=12.0,
+    parser.add_argument("--minutes", type=positive, default=12.0,
                         help="how long to watch (default 12)")
-    parser.add_argument("--pause", type=float, default=1.0,
+    parser.add_argument("--pause", type=positive, default=1.0,
                         help="seconds between two reads (default 1)")
     args = parser.parse_args(argv)
     if args.review is None and not (args.host and args.output):
@@ -269,10 +343,10 @@ def main(argv=None):
             rows = read_log(args.review)
         else:
             rows = record(args.host, args.output, args.minutes, args.pause)
+        report = review(rows)
     except (OSError, ValueError) as problem:
         logger.error("{}", problem)
         return 1
-    report = review(rows)
     print(json.dumps(report, indent=2))
     return EXIT_CODES[report["verdict"]]
 

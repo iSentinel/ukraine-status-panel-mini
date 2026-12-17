@@ -236,16 +236,20 @@ doubt up to a pass.
    check 2), so that every request for the second place fails.
 4. Each run ends with a report; `python3 tools/weather2_rate_check.py
    --review rate-switch.jsonl` prints it again. Write down `verdict`,
-   `requests_seen`, `shortest_gap_s` (the range), `longest_read_gap_s`
+   `requests_seen`, `shortest_gap_s` (the range), `longest_read_span_s`
    and the `alerts` part.
 
-Pass (rate): every run says `"verdict": "PASS"`. That needs at least 3
-requests seen, no restart, no two reads more than 10 seconds apart, a
-counter that only grows by 1, every gap proven to be 60 seconds or more,
-new valid alert answers during the run and no alert check more than
-22000 ms late. `NOT PROVEN` is not a pass: the report lists why, and the
-run is repeated. A missing `miniAlertGoodAgeSec` is shown as "not known"
-(`reads_without_good_age`) and is not counted as good.
+Pass (rate): every run says `"verdict": "PASS"`. That needs, within one
+start of the panel: at least 3 requests seen; no two reads that cover
+more than 10 seconds from the start of the first to the end of the
+second (a slow read counts in full); a counter that only grows by 1;
+every gap proven to be 60 seconds or more; in every read the alert
+numbers, with `miniAlertGoodChecks` never going down and larger at the
+end, `miniAlertLateMaxMs` not above 22000 and `miniAlertGoodAgeSec`
+below 60. `NOT PROVEN` is not a pass: the report lists why, and the run
+is repeated. A read without `miniAlertGoodAgeSec` is "not known"
+(`reads_without_good_age`) and keeps the run from passing. A restart
+also gives `NOT PROVEN`; the reads before and after it are judged apart.
 
 ## Check 5. A long run
 
