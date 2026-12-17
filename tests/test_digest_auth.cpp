@@ -11,9 +11,16 @@
 //      before a restart) gives "stale" with the right password, so the
 //      browser retries by itself, and a plain refusal with a wrong one;
 //   4. several browsers can be logged in at the same time;
-//   5. headers that break the rules are refused: too long, a repeated
-//      field, a backslash, a missing field, another scheme;
+//   5. headers that break the rules are refused: too long (768 bytes are
+//      read, 769 are not), a repeated field, a backslash, a missing field,
+//      another scheme;
 //   6. the 401 answer text, and the watch for the wrap of the 32-bit clock.
+//
+// What this test is not: a proof that the web page is safe. The same
+// header is taken again while its nonce lives (shown below on purpose),
+// and how WebPortal.cpp calls this code (which requests ask for a login,
+// the Basic fallback, the new key when the clock wraps) needs the web
+// server and is checked on a device.
 //
 // Build and run from the project folder (tools/run_host_tests.py does the
 // same; tests/host_include stands in for the chip's <pgmspace.h>):
@@ -118,6 +125,17 @@ void knownValues() {
   const uint8_t stamp[4] = {0, 0, 0, 42};
   kCrypto.hmac16(g_key, stamp, sizeof stamp, sum);
   expect("HMAC-SHA256, first 16 bytes", hex(sum, 16) == "18a412811d6dd12b40facb64df318fe3");
+  // More than one 64-byte block: the FIPS 180-4 example of 56 letters, and
+  // an HMAC of a 200-byte message (also from Python's hmac module).
+  const char* const letters = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+  sha.begin();
+  sha.add(letters, std::strlen(letters));
+  sha.finish(sum);
+  expect("SHA-256 over two blocks", hex(sum, 32) ==
+         "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+  const std::string longText(200, char(0xcd));
+  kCrypto.hmac16(g_key, reinterpret_cast<const uint8_t*>(longText.data()), longText.size(), sum);
+  expect("HMAC-SHA256 of a long message", hex(sum, 16) == "368d1cb711d9ee876288dd1cbd78ebc8");
   char answer[33];
   response(kCrypto, "Mufasa", "testrealm@host.com", "Circle Of Life", "GET",
            piece("/dir/index.html"), piece("dcd98b7102dd2f0e8b11d0f600bfb0c093"),
@@ -191,6 +209,32 @@ void manyClients() {
   expect("the second browser is let in", verdict(headerOf(laptop), 6000) == Ok);
 }
 
+// What the login does NOT do, written down so that nobody reads more into
+// it: the nonce is not remembered and "nc" is not counted, so the same
+// header is taken again while its nonce lives (see DigestAuth.h). Digest
+// over plain HTTP keeps the password off the wire, not the session.
+void replayIsNotStopped() {
+  Request r;
+  r.nonce = nonceAt(1000);
+  const std::string header = headerOf(r);
+  expect("the same header is taken a second time", verdict(header, 2000) == Ok &&
+                                                       verdict(header, 3000) == Ok);
+  expect("until its nonce runs out", verdict(header, 1000 + kNonceLifeMs) == Stale);
+}
+
+// The longest header that is read, and one byte more.
+void headerLengthLimit() {
+  Request r;
+  r.nonce = nonceAt(1000);
+  const size_t plain = headerOf(r).size();
+  r.extra = ", opaque=\"" + std::string(kMaxHeader - plain - 11, 'x') + "\"";
+  expect("a header of exactly the longest length is read",
+         headerOf(r).size() == kMaxHeader && verdict(headerOf(r), 2000) == Ok);
+  r.extra.insert(10, "x");
+  expect("one byte more is refused",
+         headerOf(r).size() == kMaxHeader + 1 && verdict(headerOf(r), 2000) == Bad);
+}
+
 // 5. Headers that break the rules.
 void brokenHeaders() {
   Request r;
@@ -247,6 +291,8 @@ int main() {
   logins();
   nonces();
   manyClients();
+  replayIsNotStopped();
+  headerLengthLimit();
   brokenHeaders();
   answerAndWrap();
   std::puts(failed ? "SOME CHECKS FAILED"

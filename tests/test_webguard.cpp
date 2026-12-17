@@ -3,6 +3,11 @@
 // Sec-Fetch-Site headers on requests that change something (against a
 // page of another site sending them for the owner).
 //
+// Two things are taken on purpose and checked here as the existing rule,
+// not as a promise of safety: a request without a Host header (old
+// clients and scripts send none; a browser always does) and a request
+// with neither Origin nor Sec-Fetch-Site (not a browser).
+//
 // Build and run from the project folder (tools/run_host_tests.py does the same):
 //   g++ -std=c++17 -I src tests/test_webguard.cpp -o /tmp/t && /tmp/t
 #include <cstdio>
