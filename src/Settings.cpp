@@ -16,6 +16,8 @@
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
+#include <memory>
+#include <new>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_partition.h>   // the "spiffs" partition that holds LittleFS
 #else
@@ -687,7 +689,11 @@ void Settings::setDefaults() {
   if(!clock.setDefaults())integrityFailed=true;
   display.setDefaults();
   if(!auth.setDefaults())integrityFailed=true;
+#if USP_MINI_MQTT
   mqtt.setDefaults();
+#else
+  mqttKept = String();
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -963,11 +969,37 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   s.clock.toJson(root["clock"].to<JsonObject>(), includeSecrets);
   s.display.toJson(root["display"].to<JsonObject>());
   s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
-  // A build without MQTT sends no "mqtt" to the page (the page then shows
-  // no MQTT tab), but still writes it to the settings file: the broker
-  // settings and password stay for a later build that has MQTT again.
-  if (USP_MINI_MQTT || includeSecrets) s.mqtt.toJson(root["mqtt"].to<JsonObject>(), includeSecrets);
+#if USP_MINI_MQTT
+  s.mqtt.toJson(root["mqtt"].to<JsonObject>(), includeSecrets);
+#else
+  // No "mqtt" for the page (it then shows no MQTT tab). The settings file
+  // gets the kept text back unchanged, password included.
+  if (includeSecrets && s.mqttKept.length()) root["mqtt"] = serialized(s.mqttKept);
+#endif
 }
+
+#if !USP_MINI_MQTT
+// Longest "mqtt" object a build with MQTT writes: its keys and the longest
+// allowed address, user name, password and topic, with room for escapes.
+static constexpr size_t kMqttKeptMax = 384;
+
+// A build without MQTT does not read the MQTT settings; it only keeps
+// their text for a later build that has MQTT (which checks them when it
+// loads the file). The kept text is replaced only by an object that is
+// not too long and brings its password ("pass", also when empty), as the
+// settings file and a backup with secrets do. A backup without secrets
+// has no password, so it leaves the kept text as it is.
+static void settingsKeepMqtt(Settings& s, JsonVariantConst mqtt) {
+  if (!mqtt.is<JsonObjectConst>()) return;
+  if (s.mqttKept.length() && mqtt["pass"].isUnbound()) return;
+  const size_t size = measureJson(mqtt);
+  if (size > kMqttKeptMax) return;
+  std::unique_ptr<char[]> text(new (std::nothrow) char[size + 1]);
+  if (!text) return;   // no memory now: what is kept stays
+  serializeJson(mqtt, text.get(), size + 1);
+  s.mqttKept = text.get();
+}
+#endif
 
 // Apply only the keys that are present (partial update friendly). Accepts both
 // the nested layout and the legacy flat layout (feature keys at the top level).
@@ -1010,11 +1042,14 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
   if(!root["auth"].isUnbound()&&
      (!root["auth"].is<JsonObjectConst>()||!s.auth.fromJson(root["auth"].as<JsonObjectConst>())))
     s.integrityFailed=true;
+#if USP_MINI_MQTT
   // A wrong "mqtt" object is refused by the web page check before this;
   // in a stored file it is left out, so a broken MQTT setting never stops
-  // the panel from starting. Read in every build, so a build without MQTT
-  // keeps the stored settings (see settingsToJson).
+  // the panel from starting.
   if (root["mqtt"].is<JsonObjectConst>()) s.mqtt.fromJson(root["mqtt"].as<JsonObjectConst>());
+#else
+  settingsKeepMqtt(s, root["mqtt"]);
+#endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not
   // both. Whichever this save turned on wins; if both arrive on (or both were

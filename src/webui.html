@@ -1508,7 +1508,9 @@ function collect(){
   display:{colorOrder:gv('colorOrder')||'auto', invert:gc('colorInvert'),
    rGain:parseInt(gv('rGain'))||100, gGain:parseInt(gv('gGain'))||100, bGain:parseInt(gv('bGain'))||100},
   wifi:collectWifi()};
+ //@if USP_MINI_MQTT
  if(hasMqtt())o.mqtt=mqttSettings();
+ //@endif
  // Web UI password: same blank-keeps-stored rule as everywhere else. A saved
  // password is the lock, so there is no "enabled" to send; removing it is its
  // own request (authRemove). saveAll() checks the two fields match first.
@@ -1742,9 +1744,9 @@ function svitlobotSettings(){
  return o;
 }
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
-// is then hidden. A page built without the tab has none of its fields.
-function hasMqtt(){return !!(C&&C.mqtt!==undefined&&$('mqttEnabled'))}
+// is then hidden. A page built without the tab has none of this code.
 //@if USP_MINI_MQTT
+function hasMqtt(){return !!(C&&C.mqtt!==undefined)}
 function mqttFeature(built){
  featureShown(['navMqtt','mqttSettings'],built);
  if(!built&&$('mqttSettings').classList.contains('active'))openTab('status')}
@@ -1812,7 +1814,11 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
  if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
-try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings();if(hasMqtt())mqttSettings()}catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
+try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings();
+//@if USP_MINI_MQTT
+if(hasMqtt())mqttSettings();
+//@endif
+}catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
  var bad=authProblem();if(bad){toast(bad,true);return}
  var typed=!!gv('authPass'),changes;
  try{changes=collect()}catch(e){toast(e.message,true);return;}
@@ -1993,7 +1999,9 @@ function showStatus(s){
   kv('Network',s.ssid||'-')+kv('IP',s.ip||'-')+kv('mDNS','http://'+(s.hostname||C.effectiveHostname||C.hostname||'usp-mini')+'.local')+
   kv('Signal',s.rssi?s.rssi+' dBm':'-')+
   (s.wifiFail?kv('Last join failure',s.wifiFail):'')+
+  //@if USP_MINI_MQTT
   (s.mqtt&&s.mqtt!=='off'?kv('MQTT',s.mqtt+(s.mqttError?' / '+s.mqttError:'')+(s.mqttSent?' / sent '+s.mqttSent:'')):'')+
+  //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+

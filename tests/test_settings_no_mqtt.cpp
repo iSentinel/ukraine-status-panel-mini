@@ -3,17 +3,20 @@
 // schedule).
 //
 // A panel can be updated from a build with MQTT to one without it and
-// back. This test checks that the MQTT settings then survive:
+// back. The build without MQTT does not read the MQTT settings (there is
+// no room for that code); it keeps their text and writes it back. This
+// test checks that:
 // - the settings file of the build with MQTT is read, and a save in the
 //   build without MQTT writes the same broker settings and password back;
 // - the page gets no "mqtt" at all, so it shows no MQTT tab, and the
 //   password never reaches it;
 // - a save from the page (which sends no "mqtt") changes nothing of it;
-// - a wrong "mqtt" object changes nothing (the web page check refuses it
-//   with the same MqttSettings::valid before it gets here).
+// - a backup without secrets (no password in it) does not replace the
+//   kept settings, a backup with the password does;
+// - an object that is too long is not kept.
 //
-// The file this build writes is the text kMqttKeptFile checks; the build
-// with MQTT reads a file of that form in tests/test_settings.cpp.
+// The build with MQTT reads a file of the same form in
+// tests/test_settings.cpp.
 //
 // Build and run from the project folder (tools/run_host_tests.py does the same):
 //   g++ -std=c++17 -I tests/host_settings -I src -I <ArduinoJson folder>
@@ -88,20 +91,41 @@ int main() {
   expect("file keeps the switches", has(file, "\"enabled\":true") && has(file, "\"discovery\":false"));
   expect("file keeps the broker password", has(file, "\"pass\":\"broker-secret\""));
 
-  // A wrong object (a port that is no port) is not taken, in any part.
-  JsonDocument wrong;
-  deserializeJson(wrong, R"({"mqtt":{"host":"10.0.0.5","port":70000,"user":"other"}})");
-  expect("a wrong mqtt object is seen as wrong",
-         !MqttSettings::valid(wrong["mqtt"].as<JsonObjectConst>()));
-  settingsApplyJson(s, wrong.as<JsonObjectConst>());
-  expect("a wrong mqtt object changes nothing",
-         std::string(s.mqtt.host) == "192.168.1.10" && s.mqtt.port == 1884 &&
-         std::string(s.mqtt.user) == "panel" && !s.integrityFailed);
+  // A backup without secrets has no password: the kept settings stay.
+  JsonDocument plain;
+  deserializeJson(plain, R"({"mqtt":{"enabled":false,"host":"10.0.0.5","port":1883,"user":"x"}})");
+  settingsApplyJson(s, plain.as<JsonObjectConst>());
+  expect("a backup without the password leaves the kept settings",
+         has(text(s, true), "broker-secret") && !has(text(s, true), "10.0.0.5"));
 
-  // The same build reads its own file again.
+  // A backup with secrets brings its password: it replaces the kept text.
+  JsonDocument full;
+  deserializeJson(full, R"({"mqtt":{"enabled":true,"host":"10.0.0.7","port":1883,"user":"u",
+                            "pass":"other-secret","topic":"t"}})");
+  settingsApplyJson(s, full.as<JsonObjectConst>());
+  expect("a backup with the password replaces the kept settings",
+         has(text(s, true), "other-secret") && has(text(s, true), "10.0.0.7") &&
+         !has(text(s, true), "broker-secret"));
+  expect("the page still gets nothing of it", !has(text(s, false), "mqtt") &&
+         !has(text(s, false), "other-secret"));
+
+  // Too long to be MQTT settings: not kept.
+  JsonDocument big;
+  big["mqtt"]["pass"] = "p";
+  big["mqtt"]["note"] = std::string(500, 'x');
+  settingsApplyJson(s, big.as<JsonObjectConst>());
+  expect("an object that is too long is not kept",
+         has(text(s, true), "other-secret") && text(s, true).size() < 3000 && !s.integrityFailed);
+
+  // The same build reads its own file again and keeps the text.
+  expect("the changed settings are written", saveSettings(s));
   Settings later;
-  expect("the kept file loads again", loadSettings(later) &&
-         std::string(later.mqtt.pass) == "broker-secret" && later.mqtt.port == 1884 && later.mqtt.enabled);
+  expect("the kept file loads again", loadSettings(later) && has(text(later, true), "other-secret"));
+
+  // A new panel keeps nothing and writes no "mqtt".
+  Settings fresh;
+  fresh.setDefaults();
+  expect("a new panel writes no mqtt settings", !has(text(fresh, true), "mqtt"));
 
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
