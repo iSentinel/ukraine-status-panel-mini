@@ -134,6 +134,12 @@ jobs:
       - name: Run the web page tests
         run: python3 tools/run_web_tests.py
 
+      # The same tests on the page of every distinct set of feature flags
+      # that a variant turns off (docs/WEB_PAGE_PARTS.md): a test of a
+      # feature left out is skipped, a page where no test ran fails.
+      - name: Run the web page tests on the page of each build
+        run: python3 tools/run_web_tests.py --each-build
+
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
   variants:
@@ -179,6 +185,13 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
+      # The settings page inside the image must be the one of this variant:
+      # without the parts of the flags it turns off, or the full page
+      # (docs/WEB_PAGE_PARTS.md). The loader has no settings page.
+      - name: Check the settings page inside the image
+        if: matrix.variant != 'usp_mini_loader'
+        run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.
@@ -248,6 +261,26 @@ jobs:
             cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # One variant with a cut page is built again after an edit of the
+      # page, without cleaning the build folder: the new page must reach
+      # the image (docs/WEB_PAGE_PARTS.md). It runs last in the job (this
+      # job keeps no files of the build), and the edited page files are put
+      # back when it ends, whether it passed or not.
+      - name: Check that an edited page reaches an incremental build
+        if: matrix.variant == 'usp_mini_release_noshelly'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          trap 'git checkout -- src/webui.html src/webui.h' EXIT
+          echo '<!-- incremental build check -->' >> src/webui.html
+          python3 tools/gzip_webui.py
+          pio run -e "$VARIANT" > rebuild.log
+          if ! grep -q 'Compiling .*WebPortal.cpp' rebuild.log; then
+            echo "::error::WebPortal.cpp was not compiled again after the page changed"
+            exit 1
+          fi
+          python3 tools/page_builds.py --check "$VARIANT"
 
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for
