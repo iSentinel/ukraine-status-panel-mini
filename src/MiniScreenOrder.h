@@ -6,8 +6,10 @@ namespace uspmini {
 // The wire IDs are mask bit numbers. Seven is the transient alert slot.
 // Persist all slots so hidden and disabled screens retain their positions.
 //
-// Lists saved by older firmware are accepted too. Such a list lacks the
-// newest screens of kAddedScreens; they are put in, oldest first:
+// Lists saved by older firmware, or by a test build that had only some of
+// the added screens, are accepted too. Such a list must hold the first
+// eight screens and may lack any of the screens of kAddedScreens; the
+// missing ones are put in, in the order of the table:
 //   - fuel (9): at the end;
 //   - second weather (10): right after the weather screen;
 //   - world clocks (11): right after the clock screen;
@@ -20,6 +22,9 @@ struct AddedScreen {
 };
 constexpr uint8_t kAtEnd=255;
 // Oldest first. A new screen gets a new row at the end of this table.
+// Which screens a list lacks is found from the list itself, not from its
+// length, so screens made at the same time in other branches may be added
+// in any order.
 constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd}};
 constexpr unsigned kAddedCount=sizeof(kAddedScreens)/sizeof(kAddedScreens[0]);
 
@@ -42,23 +47,22 @@ inline void insertAfter(uint8_t* ids,unsigned& count,uint8_t after,uint8_t id) {
 inline bool readScreenOrder(JsonVariantConst value,ScreenOrder& result) {
   const JsonArrayConst slots=value.as<JsonArrayConst>();
   if(slots.size()<kOrderSize-kAddedCount||slots.size()>kOrderSize)return false;
-  // An older list may only lack the newest screens, nothing else.
-  const unsigned has=kAddedCount-(kOrderSize-slots.size());   // added screens it has
-  uint16_t expected=kPageMask|kAlertPageMask;
-  for(unsigned i=has;i<kAddedCount;++i)expected&=uint16_t(~(1u<<kAddedScreens[i].id));
+  const uint16_t known=kPageMask|kAlertPageMask;
+  uint16_t base=known;   // the first eight screens: every list has them
+  for(const AddedScreen& added:kAddedScreens)base&=uint16_t(~(1u<<added.id));
   uint8_t ids[kOrderSize];
   unsigned count=0;
   uint16_t seen=0;
   for(JsonVariantConst item:slots){
     if(!item.is<uint8_t>())return false;
     const uint8_t id=item.as<uint8_t>();
-    if(id>15||!(expected&(1u<<id))||(seen&(1u<<id)))return false;
+    if(id>15||!(known&(1u<<id))||(seen&(1u<<id)))return false;
     seen|=uint16_t(1u<<id);
     ids[count++]=id;
   }
-  if(seen!=expected)return false;
-  for(unsigned i=has;i<kAddedCount;++i)
-    insertAfter(ids,count,kAddedScreens[i].after,kAddedScreens[i].id);
+  if((seen&base)!=base)return false;   // one of the first eight is missing
+  for(const AddedScreen& added:kAddedScreens)
+    if(!(seen&(1u<<added.id)))insertAfter(ids,count,added.after,added.id);
   ScreenOrder packed=0;
   for(unsigned i=0;i<count;++i)packed|=ScreenOrder(ids[i])<<(4*i);
   result=packed;

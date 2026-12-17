@@ -62,11 +62,14 @@ static void memory() {
   assert(!strcmp(out, "250 / 180 KB") && chars(out) <= kDiagValueChars);
 }
 
-static DiagTone source(bool on, bool known, uint32_t age, bool failing, char (&out)[24]) {
+// One source; a known answer is fresh unless `stale` says otherwise.
+static DiagTone source(bool on, bool known, uint32_t age, bool failing, char (&out)[24],
+                       bool stale = false) {
   DiagSource s;
   s.on = on;
   s.known = known;
   s.ageSec = age;
+  s.fresh = known && !stale;
   s.failing = failing;
   return formatSource(out, sizeof(out), s, kUk);
 }
@@ -84,6 +87,24 @@ static void sources() {
   assert(source(true, true, 30 * 3600, false, out) == DiagTone::Good && !strcmp(out, "30 год"));
   assert(source(true, true, 49 * 86400, false, out) == DiagTone::Good && !strcmp(out, "49 дн"));
   assert(chars(out) <= kDiagValueChars);
+  // An old answer with no failure since (the source stopped being asked,
+  // or the answers stopped without an error) never looks healthy.
+  assert(source(true, true, 3 * 3600, false, out, true) == DiagTone::Warn && !strcmp(out, "3 год"));
+}
+
+// The uptime goes on past the turn of millis() (every 2^32 ms, about
+// 49.7 days) instead of starting again from zero.
+static void uptimeRollover() {
+  Uptime up;
+  assert(up.seconds(0) == 0);
+  assert(up.seconds(4000) == 4);
+  assert(up.seconds(UINT32_MAX) == UINT32_MAX / 1000u);
+  assert(up.seconds(500) == uint32_t((0x100000000ull + 500u) / 1000u));   // first turn
+  assert(up.seconds(2000) == uint32_t((0x100000000ull + 2000u) / 1000u));
+  assert(up.seconds(1000) == uint32_t((0x200000000ull + 1000u) / 1000u));  // second turn
+  char out[24];
+  formatUptime(out, sizeof(out), up.seconds(1000), "д");
+  assert(!strcmp(out, "99 д 10:05"));
 }
 
 int main() {
@@ -91,7 +112,8 @@ int main() {
   wifi();
   memory();
   sources();
+  uptimeRollover();
   assert(kDiagRows == uint8_t(DiagRow::Shelly) + 1);
-  printf("PASS: diagnostics screen: uptime, Wi-Fi, memory, source ages and colours\n");
+  printf("PASS: diagnostics screen: uptime and its rollover, Wi-Fi, memory, source ages, staleness and colours\n");
   return 0;
 }

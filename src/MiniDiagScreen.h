@@ -89,6 +89,7 @@ struct DiagSource {
   bool on = false;       // the source is in use (set up and switched on)
   bool known = false;    // a good answer came since the start
   uint32_t ageSec = 0;   // seconds since the last good answer (when known)
+  bool fresh = false;    // the last good answer is still new enough to use
   bool failing = false;  // the last request failed
 };
 
@@ -105,7 +106,9 @@ struct DiagWords {
  * good answer.
  *
  * @return Off when not in use or still waiting for the first answer;
- *         Warn when the last request failed; Good otherwise.
+ *         Warn when the last request failed or the last good answer is
+ *         too old to use (each source has its own limit, `fresh`), so old
+ *         data never looks healthy; Good otherwise.
  */
 inline DiagTone formatSource(char* out, size_t size, const DiagSource& s, const DiagWords& w) {
   if (!s.on) {
@@ -116,8 +119,27 @@ inline DiagTone formatSource(char* out, size_t size, const DiagSource& s, const 
     formatShortAge(out, size, s.ageSec, w.units);
   else
     USP_SNPRINTF(out, size, "%s", w.none);
-  if (s.failing) return DiagTone::Warn;
+  if (s.failing || (s.known && !s.fresh)) return DiagTone::Warn;
   return s.known ? DiagTone::Good : DiagTone::Off;
 }
+
+/**
+ * Time since the start in seconds, also after millis() starts again from
+ * zero (it does so every 2^32 ms, about 49.7 days). Call seconds() at least
+ * once in every 49 days; the panel calls it on every screen update.
+ */
+class Uptime {
+ public:
+  /** Seconds since the start; `nowMs` is millis(). */
+  uint32_t seconds(uint32_t nowMs) {
+    if (nowMs < lastMs_) ++turns_;   // millis() went round once more
+    lastMs_ = nowMs;
+    return uint32_t(((uint64_t(turns_) << 32) | nowMs) / 1000u);
+  }
+
+ private:
+  uint32_t lastMs_ = 0;
+  uint32_t turns_ = 0;   // how many times millis() went round
+};
 
 }  // namespace uspmini

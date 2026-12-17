@@ -2386,6 +2386,11 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 // ---------------------------------------------------------------------------
 constexpr int kDiagTop=54,kDiagStep=20;
 constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
+uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
+
+// Seconds since the start. Called on every screen update, so the counter
+// never misses a turn of millis() (MiniDiagScreen.h).
+uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
 
 // Top of one row.
 int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
@@ -2428,11 +2433,16 @@ uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
     s.on=miniClient.alertsEnabled();
     s.known=good.known;
     s.ageSec=good.ageSec(now);
+    // The same limits as the alert screen: an old answer is "unknown" or
+    // "stale" there too.
+    const Alert state=miniClient.alert();
+    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
     s.failing=miniClient.alertError()[0]!=0;
   } else if(row==DiagRow::Weather) {
     s.on=validCity(c.weatherCity)||c.weatherName[0];
     s.known=miniClient.weatherSeen();
     s.ageSec=miniClient.weatherAgeSec();
+    s.fresh=miniClient.weatherFresh();
     s.failing=miniClient.weatherError()[0]!=0;
   }
 #if USP_MINI_SHELLY
@@ -2441,6 +2451,7 @@ uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
     s.on=c.miniShellyHost[0]!=0;
     s.known=meter.count>0;
     s.ageSec=(now-meter.goodAt)/1000;
+    s.fresh=miniClient.shellyView()==ShellyView::Reported;
     s.failing=miniClient.shellyFails()>0;
   }
 #endif
@@ -2458,7 +2469,7 @@ uspmini::DiagTone diagValue(Language lang,uspmini::DiagRow row,const ClockSettin
       return DiagTone::Good;
     case DiagRow::Uptime:
       copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("d")));
-      formatUptime(out,N,millis()/1000,day);
+      formatUptime(out,N,uptimeSec(),day);
       return DiagTone::Good;
     case DiagRow::Wifi:
       return formatWifi(out,N,netConnected(),netRSSI());
@@ -2495,6 +2506,7 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
 }
 #else
 // Built without the diagnostics screen: it is never in the rotation.
+uint32_t uptimeSec() { return 0; }
 void drawDiagFrame(Language,uint16_t) {}
 void drawDiagValues(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_DIAG_SCREEN
@@ -2582,7 +2594,6 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
-  if(!USP_MINI_DIAG_SCREEN)mask&=~uspmini::kDiagPageMask;
   return uspmini::visibleScreens(mask);
 }
 } // namespace
@@ -3129,6 +3140,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawWorldTimes(*v.clock,v.now,v.valid);
   // The values change all the time: every 10 seconds by the panel's own
   // counter, so they move on also while the clock is not set.
+  uptimeSec();   // keep the uptime counter going on every screen
   const uint32_t tick=millis()/10000;
   if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
   lastDiagTick_=tick;

@@ -135,14 +135,22 @@ firmware version, how long it has been running, the Wi-Fi signal, free
 memory now and the lowest since the start, and how long ago the alerts,
 the weather and the Shelly meter last answered well. A value is yellow when
 it needs a look (a weak signal below -80 dBm, no Wi-Fi, a source whose last
-request failed) and grey when the source is switched off. The screen uses
+request failed, or whose last good answer is too old to use, by the same
+limits as the alert, weather and voltage screens) and grey when the source
+is switched off. The uptime keeps counting past the 49.7-day turn of the
+panel's millisecond counter; the ages of the sources are right below that
+limit, as in the status. The screen uses
 only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out, and the web page then hides its line but keeps the saved choice.
-A saved screen order of an older firmware gets the new screen at its end
-(`kAddedScreens` in `src/MiniScreenOrder.h`).
+it out: it cannot be asked for by name, a rotation of only that screen
+shows the clock, and the settings file and the web page keep the saved
+choice for a later build with the screen.
+A saved screen order that lacks some of the screens added after the first
+eight (an older firmware, or a test build of another branch) gets each
+missing one in its place from `kAddedScreens` in `src/MiniScreenOrder.h`;
+which ones are missing is read from the list, not from its length.
 
 ## Build and update
 
