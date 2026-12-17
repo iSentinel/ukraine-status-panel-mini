@@ -18,7 +18,10 @@ The script then checks, on the computer only:
   * the two names are not the same file (two names for one file are not
     two independent reads);
   * the boot loader header at 0x1000 (chip type, the flash size written in
-    the header);
+    the header). A header size smaller than the copy only means the factory
+    firmware does not use the whole chip; a larger one means the read may
+    be incomplete. Neither proves that the board can be restored or
+    flashed;
   * the partition table at 0x8000 (its MD5 check sum when present, and that
     every partition has a size, is aligned, lies inside the copy and does
     not overlap another one).
@@ -66,6 +69,7 @@ ENTRY_MAGIC = 0x50AA        # first two bytes of every partition entry
 DATA_ALIGN = 0x1000         # data partitions start on a 4 KB boundary
 APP_ALIGN = 0x10000         # program partitions start on a 64 KB boundary
 CLASSIC_ESP32 = 0           # chip number of the classic ESP32
+MAX_COPY_SIZE = 32 * MIB    # largest flash copy the script will read
 MD5_MAGIC = 0xEBEB          # first two bytes of the MD5 check line
 IMAGE_MAGIC = 0xE9          # first byte of every ESP32 program image
 
@@ -227,9 +231,14 @@ def log_report(report):
     logger.info("copy: {} MiB, SHA-256 {}", copy["mib"], copy["sha256"])
     logger.info("chip: {} (id {}), boot loader built for {} MiB",
                 boot["chip"], boot["chip_id"], boot["header_flash_mib"])
-    if boot["header_flash_mib"] != copy["mib"]:
-        logger.warning("the boot loader header and the copy size differ: "
-                       "the factory firmware does not use the whole chip")
+    if boot["header_flash_mib"] < copy["mib"]:
+        logger.warning("the boot loader was built for less flash than the "
+                       "copy holds: the factory firmware does not use the "
+                       "whole chip")
+    elif boot["header_flash_mib"] > copy["mib"]:
+        logger.warning("the boot loader was built for MORE flash than the "
+                       "copy holds: the read may be incomplete or the chip "
+                       "smaller than the firmware expects")
     for part in report["partitions"]:
         logger.info("  {:<16} {:<5} {:<9} at {:#09x}, {:>8} bytes",
                     part["name"], part["type"], part["subtype"],
@@ -242,8 +251,17 @@ def log_report(report):
 
 
 def read_file(path):
-    """Read a whole copy; exit with code 2 when it cannot be read."""
+    """Read a whole copy; exit with code 2 when it cannot be read.
+
+    A file larger than MAX_COPY_SIZE is refused before reading, so a wrong
+    file name cannot fill the memory of the computer.
+    """
     try:
+        size = Path(path).stat().st_size
+        if size > MAX_COPY_SIZE:
+            logger.error("{} is {} bytes, more than any flash copy ({}): "
+                         "wrong file?", path, size, MAX_COPY_SIZE)
+            sys.exit(2)
         return Path(path).read_bytes()
     except OSError as error:
         logger.error("cannot read {}: {}", path, error)

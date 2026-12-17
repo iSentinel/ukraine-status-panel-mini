@@ -175,6 +175,12 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assert_copies_untouched()
 
+    def test_too_large_file_is_refused(self):
+        big = self.dir / "big.bin"
+        with open(big, "wb") as out:
+            out.truncate(32 * MIB + 1)
+        self.assertEqual(self.run_tool(big, self.second), 2)
+
     def test_same_file_twice_is_refused(self):
         symlink = self.dir / "link.bin"
         symlink.symlink_to(self.first)
