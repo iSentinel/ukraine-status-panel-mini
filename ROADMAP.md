@@ -128,6 +128,10 @@ its own pull request, resource check and test on hardware. Details are in
    EVT-01–03, SPT-01–05): lowest priority, an idea only; starts only
    after a separate owner decision and a stability and resource review.
 
+## Proposed performance and test roadmap (2026-12-17)
+
+[Performance, resource budgets and integration testing](docs/proposals/PERFORMANCE_TESTING_ROADMAP_20261217.md) tracks the measured main baseline, optimization experiments, missing integration coverage and optional feature direction (issue #86). This proposal is for owner review and does not replace the agreed order above. Issue #57 is closed for the original stack regression; remaining stable ESP8266 qualification is tracked in #83. #42, #68 and #79 remain open. New feature PRs must retain independent resource and integration gates.
+
 Version numbers are a plan, not a promise.
 
 ## Rules that stay
