@@ -1,0 +1,369 @@
+// MiniMqttSession.h — the steps of the MQTT report, without any network
+// code of its own.
+//
+//   Off ──(turned on)──> Waiting ──(time and memory allow)──> Connecting
+//    ^                      ^                                     │
+//    └──(turned off)        └──(failure: wait 5..60 s)── Online <─┘ (CONNACK)
+//
+// The session is told the time, the memory and whether a step fits before
+// the next alert check (MqttInputs), and talks to the broker through a
+// MqttPort. On the panel the port is a TCP client (MiniMqtt.cpp); in
+// tests/test_mqtt_session.cpp it is a made-up broker, so slow, silent and
+// broken brokers are tried on a computer.
+//
+// Rules that keep alert checks on time:
+//   - only opening the connection can wait, at most kMqttOpenMaxMs (the
+//     port must give up then); it is done only when `connectFits` says so,
+//     and a call that opened the connection only adds the CONNECT packet;
+//   - a packet is sent only when `sendFits` says so, as one piece, and the
+//     port never waits: it takes the whole packet at once or refuses it.
+//     Online, one call sends at most one packet;
+//   - reading takes only bytes that have already arrived;
+//   - a call that closes the connection does not open a new one.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <memory>
+#include <new>
+#include "MiniMqttHa.h"
+#include "MiniMqttPacket.h"
+
+namespace uspmini {
+
+// Longest the port may take to open the connection (a TCP connect to an
+// IPv4 address: no name lookup), and to close it.
+constexpr uint32_t kMqttOpenMaxMs = 2000;
+constexpr uint32_t kMqttCloseMaxMs = 300;
+// Time that must be left before the next alert check to open the
+// connection, or to send a packet or close (the waits above plus spare).
+constexpr uint32_t kMqttConnectWorstMs = kMqttOpenMaxMs + 1000;
+constexpr uint32_t kMqttSendWorstMs = kMqttCloseMaxMs + 200;
+// MQTT keep alive: the broker drops the panel after 1.5 x this without a
+// packet. The panel pings after kMqttPingEveryMs of silence and gives the
+// broker kMqttPingWaitMs to answer.
+constexpr uint16_t kMqttKeepAliveSec = 60;
+constexpr uint32_t kMqttPingEveryMs = 30000;
+constexpr uint32_t kMqttPingWaitMs = 10000;
+constexpr uint32_t kMqttConnAckWaitMs = 5000;    // the broker answers CONNECT within this
+constexpr uint32_t kMqttStateEveryMs = 60000;    // one state message a minute
+constexpr uint32_t kMqttRefusedRetryMs = 300000; // wrong password: try again in 5 minutes
+// Free memory needed to open a connection or build a message, and below
+// which an open connection is given up (the caller adds WifiReserve.h).
+constexpr uint32_t kMqttConnectHeap = 12000;
+constexpr int kMqttReadBatch = 64;               // bytes read from the broker per call
+constexpr size_t kMqttConnectMax = 256;          // CONNECT packet with the longest settings
+constexpr size_t kMqttStateMax = 192;            // the state message
+
+/** Where the connection stands (shown in /api/status as "mqtt"). */
+enum class MqttLink : uint8_t { Off, Waiting, Connecting, Online };
+
+/** Text of a MqttLink for /api/status. */
+inline const char* mqttLinkName(MqttLink link) {
+  switch (link) {
+    case MqttLink::Waiting: return "waiting";
+    case MqttLink::Connecting: return "connecting";
+    case MqttLink::Online: return "online";
+    default: return "off";
+  }
+}
+
+/** The way to the broker, and the panel values for the messages. */
+class MqttPort {
+ public:
+  virtual ~MqttPort() = default;
+  /** Opens the connection to the saved broker; gives up after kMqttOpenMaxMs. */
+  virtual bool open() = 0;
+  /** Closes the connection; takes at most kMqttCloseMaxMs. */
+  virtual void close() = 0;
+  virtual bool connected() = 0;
+  /** One byte that has already arrived, or -1. Never waits. */
+  virtual int read() = 0;
+  /**
+   * Sends the whole packet at once, or nothing (false: offer it again
+   * later). Never waits.
+   */
+  virtual bool send(const uint8_t* data, size_t size) = 0;
+  /** Writes the state message (mqttStateJson); 0 when it does not fit. */
+  virtual size_t stateJson(char* out, size_t cap) = 0;
+  /** Writes discovery config number `index`; 0 when it does not fit. */
+  virtual size_t discoveryJson(size_t index, const char* base, const char* id,
+                               char* out, size_t cap) = 0;
+};
+
+/** What the session is told on every call. Texts must stay valid during it. */
+struct MqttInputs {
+  uint32_t now = 0;           // milliseconds, wraps like millis()
+  uint32_t noise = 0;         // any changing number, spreads the retries
+  uint32_t heap = 0;          // free memory, bytes
+  uint32_t dropHeap = 0;      // give an open connection up below this
+  bool wifi = false;          // the panel has its network
+  bool connectFits = false;   // kMqttConnectWorstMs are free before the alert check
+  bool sendFits = false;      // kMqttSendWorstMs are free before the alert check
+  bool enabled = false;       // the report is switched on and has a broker address
+  bool hostSet = false;
+  bool discovery = false;
+  uint16_t revision = 0;      // changes when the owner saves other MQTT settings
+  const char* user = "";
+  const char* pass = "";
+  const char* base = "";      // base topic for these settings
+  const char* id = "";        // panel id (mqttPanelId)
+};
+
+/** The MQTT report as a state machine; see the top of this file. */
+class MqttSession {
+ public:
+  /** One step. Does at most one thing that touches the network for long. */
+  void service(const MqttInputs& in, MqttPort& port) {
+    if (!started_ || in.revision != revision_) {
+      if (!leave(in, port)) return;   // wait for a moment to say goodbye
+      started_ = true;
+      revision_ = in.revision;
+      failures_ = 0;
+      retryAt_ = in.now;
+      link_ = MqttLink::Off;
+      problem_ = MqttProblem::None;
+      return;
+    }
+    if (!in.enabled || !in.hostSet) { switchOff(in, port); return; }
+    if (!in.wifi) {
+      if (open_) { drop(port); problem_ = MqttProblem::WifiLost; }
+      link_ = MqttLink::Waiting;
+      return;
+    }
+    if (!open_) { startConnect(in, port); return; }
+    readBroker(in, port);
+    if (open_ && link_ == MqttLink::Online) serviceOnline(in, port);
+  }
+
+  /** True when the report is off for settings `revision` and nothing is open. */
+  bool idle(uint16_t revision) const {
+    return started_ && revision_ == revision && !open_ && link_ == MqttLink::Off;
+  }
+  MqttLink link() const { return link_; }
+  MqttProblem problem() const { return problem_; }
+  uint16_t connects() const { return connects_; }   // accepted connections since start
+  uint32_t sent() const { return sent_; }           // messages sent since start
+  /** Seconds since the last message was sent, -1 before the first one. */
+  int32_t lastSentAgeSec(uint32_t now) const {
+    return sent_ ? int32_t((now - sentAt_) / 1000) : -1;
+  }
+
+ private:
+  // Closes without a word.
+  void drop(MqttPort& port) {
+    if (open_) port.close();
+    open_ = false;
+    pingOut_ = blocked_ = false;
+    reader_.reset();
+  }
+
+  // Ends the connection made with the old settings. Online, it first says
+  // "offline" on the old topic and goodbye, and for that waits (false)
+  // until a packet fits before the alert check.
+  bool leave(const MqttInputs& in, MqttPort& port) {
+    if (open_ && link_ == MqttLink::Online) {
+      if (!in.sendFits) return false;
+      if (publishText(port, "availability", "offline", true))
+        port.send(kMqttDisconnectPacket, sizeof(kMqttDisconnectPacket));
+    }
+    drop(port);
+    return true;
+  }
+
+  // The report is switched off (or has no broker address).
+  void switchOff(const MqttInputs& in, MqttPort& port) {
+    if (!leave(in, port)) return;
+    link_ = MqttLink::Off;
+    problem_ = in.enabled ? MqttProblem::NoHost : MqttProblem::None;
+  }
+
+  // Closes after a problem and plans the next attempt: soon at first, then
+  // less often (mqttRetryMs), or after `retryMs` when given.
+  void fail(const MqttInputs& in, MqttPort& port, MqttProblem why, uint32_t retryMs = 0) {
+    drop(port);
+    problem_ = why;
+    if (failures_ < 255) ++failures_;
+    retryAt_ = in.now + (retryMs ? retryMs : mqttRetryMs(failures_, in.noise));
+    link_ = MqttLink::Waiting;
+  }
+
+  // Opens the connection and sends CONNECT, when the wait is over, memory
+  // allows it and it fits before the next alert check.
+  void startConnect(const MqttInputs& in, MqttPort& port) {
+    link_ = MqttLink::Waiting;
+    if (int32_t(in.now - retryAt_) < 0) return;
+    if (in.heap < kMqttConnectHeap) { fail(in, port, MqttProblem::NoMemory); return; }
+    if (!in.connectFits) return;
+    strncpy(base_, in.base, sizeof(base_) - 1);
+    strncpy(id_, in.id, sizeof(id_) - 1);
+    open_ = port.open();
+    if (!open_) { fail(in, port, MqttProblem::Unreachable); return; }
+    char will[kMqttTopicMax];
+    mqttTopic(base_, "availability", will, sizeof(will));
+    MqttConnectInfo info;
+    info.clientId = id_;
+    info.user = in.user;
+    info.pass = in.pass;
+    info.willTopic = will;
+    info.willMessage = "offline";
+    info.keepAliveSec = kMqttKeepAliveSec;
+    uint8_t packet[kMqttConnectMax];
+    const size_t size = mqttConnectPacket(info, packet, sizeof(packet));
+    if (!size || !port.send(packet, size)) { fail(in, port, MqttProblem::SendFailed); return; }
+    lastWriteAt_ = stepAt_ = in.now;
+    link_ = MqttLink::Connecting;
+  }
+
+  // The broker accepted or refused CONNECT.
+  void onConnAck(const MqttInputs& in, MqttPort& port) {
+    const uint8_t code = reader_.connAckCode();
+    if (link_ != MqttLink::Connecting) { fail(in, port, MqttProblem::BadAnswer); return; }
+    if (code) {
+      fail(in, port, mqttRefusal(code), code == 4 || code == 5 ? kMqttRefusedRetryMs : 0);
+      return;
+    }
+    link_ = MqttLink::Online;
+    failures_ = 0;
+    problem_ = MqttProblem::None;
+    ++connects_;
+    availabilityDue_ = true;
+    pendingDiscovery_ = 0;
+    stateAt_ = in.now - kMqttStateEveryMs;   // send the state right away
+  }
+
+  // Reads what the broker sent (never waits) and checks the time limits of
+  // the CONNECT answer and of a ping.
+  void readBroker(const MqttInputs& in, MqttPort& port) {
+    for (int i = 0; i < kMqttReadBatch && open_; ++i) {
+      const int b = port.read();
+      if (b < 0) break;
+      const MqttIn got = reader_.feed(uint8_t(b));
+      if (got == MqttIn::Error) fail(in, port, MqttProblem::BadAnswer);
+      else if (got == MqttIn::PingResp) pingOut_ = false;
+      else if (got == MqttIn::ConnAck) onConnAck(in, port);
+    }
+    if (!open_) return;
+    if (!port.connected()) fail(in, port, MqttProblem::Lost);
+    else if (link_ == MqttLink::Connecting && in.now - stepAt_ >= kMqttConnAckWaitMs)
+      fail(in, port, MqttProblem::NoAnswer);
+    else if (pingOut_ && in.now - stepAt_ >= kMqttPingWaitMs)
+      fail(in, port, MqttProblem::Silent);
+  }
+
+  // One packet while online: "online", then the discovery messages one by
+  // one, then the state once a minute and a ping when the line was quiet.
+  void serviceOnline(const MqttInputs& in, MqttPort& port) {
+    if (in.heap < in.dropHeap) { fail(in, port, MqttProblem::NoMemory); return; }
+    if (!in.sendFits) return;
+    bool ok = true;
+    if (availabilityDue_) {
+      ok = publishText(port, "availability", "online", true);
+      availabilityDue_ = !ok;
+    } else if (pendingDiscovery_ < kMqttSensorCount) {
+      if (in.heap < kMqttConnectHeap) return;   // try again on a later call
+      ok = publishDiscovery(in, port, pendingDiscovery_);
+      if (ok) ++pendingDiscovery_;
+    } else if (in.now - stateAt_ >= kMqttStateEveryMs) {
+      ok = publishState(port);
+      if (ok) stateAt_ = in.now;
+    } else if (!pingOut_ && in.now - lastWriteAt_ >= kMqttPingEveryMs) {
+      ok = port.send(kMqttPingPacket, sizeof(kMqttPingPacket));
+      pingOut_ = ok;
+      if (ok) stepAt_ = in.now;
+    } else {
+      return;   // nothing is due
+    }
+    noteSend(in, port, ok);
+  }
+
+  // After a packet was offered to the port. A refused packet is offered
+  // again on a later call (the send buffer may just be busy for a moment);
+  // a broker that takes nothing for kMqttPingWaitMs is given up.
+  void noteSend(const MqttInputs& in, MqttPort& port, bool taken) {
+    if (taken) {
+      blocked_ = false;
+      lastWriteAt_ = sentAt_ = in.now;
+      return;
+    }
+    if (!blocked_) {
+      blocked_ = true;
+      blockedAt_ = in.now;
+    } else if (in.now - blockedAt_ >= kMqttPingWaitMs) {
+      fail(in, port, MqttProblem::SendFailed);
+    }
+  }
+
+  // Sends the message whose payload (`size` bytes) is already in `frame`
+  // behind the room for its header: one packet, one piece.
+  bool sendFrame(MqttPort& port, const char* topic, uint8_t* frame, size_t size, bool retain) {
+    size_t start = 0;
+    const size_t total = mqttPublishFrame(topic, size, retain, frame, start);
+    if (!total || !port.send(frame + start, total)) return false;
+    ++sent_;
+    return true;
+  }
+
+  // Sends the short text `payload` under <base>/<leaf>.
+  bool publishText(MqttPort& port, const char* leaf, const char* payload, bool retain) {
+    char topic[kMqttTopicMax];
+    if (!mqttTopic(base_, leaf, topic, sizeof(topic))) return false;
+    uint8_t frame[kMqttTopicMax + 5 + 8];
+    const size_t size = strlen(payload);
+    if (size > 8) return false;
+    memcpy(frame + mqttPublishRoom(topic), payload, size);
+    return sendFrame(port, topic, frame, size, retain);
+  }
+
+  // The state message (not retained: an old state is never shown as new).
+  bool publishState(MqttPort& port) {
+    char topic[kMqttTopicMax];
+    if (!mqttTopic(base_, "state", topic, sizeof(topic))) return false;
+    const size_t room = mqttPublishRoom(topic);
+    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + kMqttStateMax]);
+    if (!frame) return true;   // no memory now: this minute's state is left out
+    const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
+    return !size || sendFrame(port, topic, frame.get(), size, false);
+  }
+
+  // Discovery message number `index`: its config, or, with discovery off,
+  // an empty retained message that removes a config announced earlier.
+  bool publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
+    char topic[kMqttTopicMax];
+    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return false;
+    const size_t room = mqttPublishRoom(topic);
+    const size_t cap = in.discovery ? kMqttPayloadMax : 1;
+    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
+    if (!frame) return true;   // no memory now: skip this one, the rest still go out
+    size_t size = 0;
+    if (in.discovery) {
+      size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
+      if (!size) return true;   // does not fit (never with checked settings): skip it
+    }
+    return sendFrame(port, topic, frame.get(), size, true);
+  }
+
+  MqttReader reader_;
+  MqttLink link_ = MqttLink::Off;
+  MqttProblem problem_ = MqttProblem::None;
+  bool started_ = false;
+  bool open_ = false;             // the port holds a connection
+  bool availabilityDue_ = false;
+  bool pingOut_ = false;          // a ping waits for its answer
+  bool blocked_ = false;          // the port refused the last packet
+  uint8_t failures_ = 0;          // failed attempts in a row
+  uint8_t pendingDiscovery_ = 0;  // next discovery message to send
+  uint16_t revision_ = 0;         // settings revision the connection was made for
+  uint16_t connects_ = 0;
+  uint32_t retryAt_ = 0;          // time of the next connection attempt
+  uint32_t stepAt_ = 0;           // time of the CONNECT or the last ping
+  uint32_t lastWriteAt_ = 0;
+  uint32_t stateAt_ = 0;          // time of the last state message
+  uint32_t sentAt_ = 0;
+  uint32_t blockedAt_ = 0;        // time of the first refused packet
+  uint32_t sent_ = 0;
+  char base_[kMqttTopicSize] = "";
+  char id_[kMqttIdSize] = "";
+};
+
+}  // namespace uspmini

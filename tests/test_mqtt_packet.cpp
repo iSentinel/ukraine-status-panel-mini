@@ -79,15 +79,25 @@ int testConnect() {
 
 int testPublish() {
   int failed = 0;
-  uint8_t out[64];
-  const std::vector<uint8_t> head = {0x31, 2 + 3 + 6, 0, 3, 'a', '/', 'b'};
-  failed += check("PUBLISH header, retained, QoS 0",
-                  same(out, mqttPublishHeader("a/b", 6, true, out, sizeof(out)), head));
-  failed += check("PUBLISH not retained", mqttPublishHeader("a/b", 0, false, out, sizeof(out)) == 7 && out[0] == 0x30);
-  failed += check("PUBLISH 200-byte payload: two length bytes",
-                  mqttPublishHeader("a/b", 200, false, out, sizeof(out)) == 8 && out[1] == 0xCD && out[2] == 0x01);
-  failed += check("PUBLISH empty topic refused", mqttPublishHeader("", 1, false, out, sizeof(out)) == 0);
-  failed += check("PUBLISH header needs room", mqttPublishHeader("a/b", 1, false, out, 4) == 0);
+  uint8_t frame[400];
+  size_t start = 99;
+  const size_t room = mqttPublishRoom("a/b");
+  std::memcpy(frame + room, "online", 6);
+  size_t n = mqttPublishFrame("a/b", 6, true, frame, start);
+  const std::vector<uint8_t> small = {0x31, 2 + 3 + 6, 0, 3, 'a', '/', 'b',
+                                      'o', 'n', 'l', 'i', 'n', 'e'};
+  failed += check("PUBLISH retained, QoS 0, one piece", same(frame + start, n, small));
+  failed += check("short packet starts one byte in", start == 1 && start + n == room + 6);
+  n = mqttPublishFrame("a/b", 0, false, frame, start);
+  failed += check("PUBLISH not retained, empty payload", n == 7 && frame[start] == 0x30);
+  std::memset(frame + room, 'x', 200);
+  n = mqttPublishFrame("a/b", 200, false, frame, start);
+  failed += check("200-byte payload: two length bytes, starts at 0",
+                  start == 0 && n == 8 + 200 && frame[1] == 0xCD && frame[2] == 0x01 &&
+                  frame[room] == 'x' && frame[room + 199] == 'x');
+  failed += check("PUBLISH empty topic refused", mqttPublishFrame("", 1, false, frame, start) == 0);
+  failed += check("PUBLISH over two length bytes refused",
+                  mqttPublishFrame("a/b", 16383, false, frame, start) == 0);
   return failed;
 }
 

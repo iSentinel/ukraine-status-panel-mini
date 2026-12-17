@@ -593,7 +593,8 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 // MQTT / Home Assistant report (MiniMqtt.h): "off", "waiting",
 // "connecting" or "online", the last problem ("" when none), accepted
 // connections and messages sent since start, and the seconds since the
-// last message (-1: none yet). Nothing in a build without MQTT.
+// last message (-1: none yet), and the longest a connection attempt took
+// in milliseconds. Nothing in a build without MQTT.
 __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 #if USP_MINI_MQTT
   const auto& m = uspmini::miniMqtt;
@@ -605,6 +606,7 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
   member(out, PSTR(",\"mqttConnects\":"), unsigned(m.connects()));
   member(out, PSTR(",\"mqttSent\":"), m.sent());
   member(out, PSTR(",\"mqttAgeSec\":"), m.lastSentAgeSec());
+  member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
 #else
   (void)out;
 #endif

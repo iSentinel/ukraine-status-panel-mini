@@ -17,11 +17,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "MiniFlashText.h"   // USP_SNPRINTF: format texts kept in flash
+#include "MiniShelly.h"      // validShellyHost(): the IPv4 address check
 
 namespace uspmini {
 
 // Sizes of the settings texts, with the end mark.
-constexpr size_t kMqttHostSize = 64;    // broker name or IPv4 address
+constexpr size_t kMqttHostSize = 16;    // broker IPv4 address
 constexpr size_t kMqttUserSize = 33;
 constexpr size_t kMqttPassSize = 65;
 constexpr size_t kMqttTopicSize = 49;   // base topic
@@ -39,21 +40,11 @@ inline bool mqttAlnum(char c) {
 }
 
 /**
- * True for a broker address the panel can use: a host name of letters,
- * digits, dots and dashes (such as "homeassistant.local" or
- * "192.168.1.10"), 1 to 63 characters, not starting or ending with a dot
- * or a dash.
+ * True for a broker address the panel can use: an IPv4 address such as
+ * "192.168.1.10". Names are not taken: looking a name up can wait longer
+ * than an alert check allows.
  */
-inline bool mqttValidHost(const char* s) {
-  const size_t n = s ? strlen(s) : 0;
-  if (!n || n >= kMqttHostSize) return false;
-  if (!mqttAlnum(s[0]) || !mqttAlnum(s[n - 1])) return false;
-  for (size_t i = 0; i < n; ++i) {
-    if (!mqttAlnum(s[i]) && s[i] != '.' && s[i] != '-') return false;
-    if (s[i] == '.' && s[i + 1] == '.') return false;
-  }
-  return true;
-}
+inline bool mqttValidHost(const char* s) { return validShellyHost(s); }
 
 /**
  * True for a base topic: parts of letters, digits, "-" and "_" joined by

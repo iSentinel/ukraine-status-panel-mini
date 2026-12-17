@@ -519,7 +519,8 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="chk"><input id="mqttEnabled" type="checkbox" onchange="mqttShown()"><label for="mqttEnabled">Send the panel state to the broker / Надсилати стан панелі на брокер / Отправлять состояние панели на брокер</label></div>
    <div id="mqttBox">
     <label for="mqttHost">Broker address / Адреса брокера / Адрес брокера</label>
-    <input id="mqttHost" type="text" maxlength="63" autocomplete="off" placeholder="192.168.1.10">
+    <input id="mqttHost" type="text" maxlength="15" autocomplete="off" placeholder="192.168.1.10">
+    <small class="hint">The IP address of the broker, not its name. Reserve a fixed address for the broker in the router. / IP-адреса брокера, а не його ім'я. Закріпіть за брокером постійну адресу в роутері. / IP-адрес брокера, а не его имя. Закрепите за брокером постоянный адрес в роутере.</small>
     <label for="mqttPort">Port / Порт / Порт</label>
     <input id="mqttPort" type="number" min="1" max="65535" value="1883">
     <label for="mqttUser">User name / Ім'я користувача / Имя пользователя</label>
@@ -1723,7 +1724,7 @@ function mqttSettings(){
  var user=gv('mqttUser'),pass=gv('mqttPass'),msg='';
  fieldClear('mqttStatus');
  if(on&&!host)msg='Enter the broker address, such as 192.168.1.10 / Введіть адресу брокера, наприклад 192.168.1.10 / Введите адрес брокера, например 192.168.1.10';
- else if(host&&!/^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$/.test(host)||host.indexOf('..')>=0)msg='Invalid broker address / Невірна адреса брокера / Неверный адрес брокера';
+ else if(host&&!ipv4(host))msg='Enter the broker address, such as 192.168.1.10 / Введіть адресу брокера, наприклад 192.168.1.10 / Введите адрес брокера, например 192.168.1.10';
  else if(!(port>=1&&port<=65535&&port===Math.floor(port)))msg='Invalid port / Невірний порт / Неверный порт';
  else if(topic&&!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(topic))msg='Invalid topic / Невірна тема / Неверная тема';
  else if(new TextEncoder().encode(user).length>32||new TextEncoder().encode(pass).length>64)msg='User name or password too long / Задовге ім\'я або пароль / Слишком длинное имя или пароль';

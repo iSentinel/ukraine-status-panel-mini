@@ -17,7 +17,7 @@ Web page -> **MQTT** tab:
 | Field | Meaning |
 |---|---|
 | Send the panel state to the broker | the main switch |
-| Broker address | IPv4 address or name of the broker, for example `192.168.1.10` or `homeassistant.local`. An address is quicker than a name |
+| Broker address | IPv4 address of the broker, for example `192.168.1.10`. A name such as `homeassistant.local` is not taken: looking a name up can wait longer than an alert check allows. Reserve a fixed address for the broker in the router |
 | Port | `1883` unless your broker uses another one |
 | User name, Password | the broker account for the panel. The password is stored on the panel and is never shown again; an empty field keeps the stored one |
 | Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-d85812` |
@@ -76,12 +76,25 @@ topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
 
 ## Limits and how alerts stay first
 
-- One connection, MQTT 3.1.1, QoS 0, no subscriptions. The broker's
-  answers are read without waiting; a packet longer than 256 bytes closes
-  the connection.
-- A connection attempt and every message start only when they surely end
-  before the next alert check (8 s and 3 s kept free), the same rule as for
-  the Shelly and SvitloBot requests. Network waits are 2 s each.
+The steps are in `src/MiniMqttSession.h`; the network side is in
+`src/MiniMqtt.cpp`.
+
+- One connection, MQTT 3.1.1, QoS 0, no subscriptions.
+- **Only opening the connection can wait**, at most 2 s: a TCP connect to
+  an IPv4 address, no name lookup. It starts only with 3 s left before the
+  next alert check (the rule of the Shelly and SvitloBot requests). The
+  longest attempt since start is in `/api/status` as `mqttOpenMaxMs`.
+- **Sending never waits.** Every message is one packet in one piece. On
+  the ESP8266 it is written only when the TCP send buffer has room for all
+  of it; on the ESP32 it is a send that must not wait. A packet that is not
+  taken is offered again on a later pass; a broker that takes nothing for
+  10 s is given up. Online, one loop pass sends at most one packet, and
+  only with 0.5 s left before the next alert check.
+- **Reading never waits**: at most 64 bytes that have already arrived per
+  pass. A packet longer than 256 bytes closes the connection.
+- Closing is immediate. A pass that closes the connection never opens a
+  new one.
+- The broker must answer CONNECT within 5 s and a ping within 10 s.
 - After a failure the panel waits 5, 10, 20, 40 and then 60 seconds (plus
   up to a quarter) before the next attempt; 5 minutes after a refused user
   name or password.
@@ -89,8 +102,11 @@ topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
   when less than about 7 KB is free (`WifiReserve.h` plus 2 KB).
 - The largest message is 512 bytes (one discovery message); it is built in
   memory only while it is sent.
+- On a settings change the panel says `offline` on the old topic,
+  disconnects, and connects again with the new settings on a later pass.
 - Status keys: `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`,
-  `mqttAgeSec` in `/api/status` ([LOCAL_API.md](LOCAL_API.md)).
+  `mqttAgeSec`, `mqttOpenMaxMs` in `/api/status`
+  ([LOCAL_API.md](LOCAL_API.md)).
 
 ## Build without MQTT
 
@@ -103,7 +119,15 @@ status keys, and the web page hides the tab. A settings file with an
 - `tests/test_mqtt_packet.cpp`: the MQTT packets byte by byte, and the
   reader of the broker's answers.
 - `tests/test_mqtt_ha.cpp`: addresses, topics, the panel id, discovery and
-  state messages, the wait between attempts.
+  state messages, problem texts, the wait between attempts.
+- `tests/test_mqtt_session.cpp`: the steps against a made-up broker that
+  accepts, refuses, stays silent, stops reading, sends rubbish, answers in
+  pieces or drops the line; nothing opened or sent while it does not fit
+  before the alert check; settings change and switching off; removal of
+  discovery messages; the wrap of the millisecond clock.
+- `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
+  the full copy, restore with and without secrets, refused objects.
 - `tests/mqtt_settings.cjs`: the MQTT tab of the web page.
 
-Not checked by these tests: a real broker and a real Home Assistant.
+Not checked by these tests: the TCP calls of the two chips in
+`src/MiniMqtt.cpp`, a real broker and a real Home Assistant.

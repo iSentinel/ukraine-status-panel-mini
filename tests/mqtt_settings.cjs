@@ -12,8 +12,9 @@
 //      panel keeps the stored one;
 //   4. a typed password is sent; "Remove the stored password" sends
 //      "removePass" instead;
-//   5. a wrong broker address, port or topic is refused in the page, with a
-//      note in the page language, and nothing is sent;
+//   5. a wrong broker address (also a name: the panel takes only an IPv4
+//      address), port or topic is refused in the page, with a note in the
+//      page language, and nothing is sent;
 //   6. switching the report on without a broker address is refused;
 //   7. the Status tab shows the MQTT line only while the report is on.
 const assert = require('node:assert/strict');
@@ -27,12 +28,12 @@ const SAVED = {enabled: true, host: '192.168.1.10', port: 1884, user: 'panel',
 
 // Notes of the page for a refused value, by page language.
 const NOTE = {
-  en: {host: 'Invalid broker address', port: 'Invalid port',
-    topic: 'Invalid topic', noHost: 'Enter the broker address'},
-  uk: {host: 'Невірна адреса брокера', port: 'Невірний порт',
-    topic: 'Невірна тема', noHost: 'Введіть адресу брокера'},
-  ru: {host: 'Неверный адрес брокера', port: 'Неверный порт',
-    topic: 'Неверная тема', noHost: 'Введите адрес брокера'},
+  en: {host: 'Enter the broker address', port: 'Invalid port',
+    topic: 'Invalid topic'},
+  uk: {host: 'Введіть адресу брокера', port: 'Невірний порт',
+    topic: 'Невірна тема'},
+  ru: {host: 'Введите адрес брокера', port: 'Неверный порт',
+    topic: 'Неверная тема'},
 };
 
 // Opens the page against a made-up panel. `mqtt` is the saved "mqtt"
@@ -117,8 +118,10 @@ async function checkPassword(browser) {
 async function checkRefused(browser, lang) {
   const {page, writes, errors} = await openPanel(browser, lang, SAVED);
   const cases = [
-    ['#mqttHost', 'mqtt://broker', NOTE[lang].host],
-    ['#mqttHost', '', NOTE[lang].noHost],
+    ['#mqttHost', 'mqtt://192.168.1.10', NOTE[lang].host],
+    ['#mqttHost', 'homeassistant.local', NOTE[lang].host],
+    ['#mqttHost', '192.168.1.256', NOTE[lang].host],
+    ['#mqttHost', '', NOTE[lang].host],
     ['#mqttPort', '70000', NOTE[lang].port],
     ['#mqttTopic', 'home/#', NOTE[lang].topic],
     ['#mqttTopic', '/home', NOTE[lang].topic],

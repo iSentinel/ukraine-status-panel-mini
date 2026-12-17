@@ -135,21 +135,34 @@ inline size_t mqttConnectPacket(const MqttConnectInfo& in, uint8_t* out, size_t 
 }
 
 /**
- * Builds the start of a QoS 0 PUBLISH packet: the fixed header and the
- * topic. The payload (`payloadSize` bytes) is sent right after it, so a
- * long payload needs no second copy in memory.
- *
- * @return the header size, or 0 when it does not fit into `cap` bytes.
+ * Room to leave in front of a payload for the PUBLISH header of `topic`:
+ * the type byte, up to two length bytes (payloads under 16 KB), the topic
+ * length and the topic.
  */
-inline size_t mqttPublishHeader(const char* topic, size_t payloadSize, bool retain,
-                                uint8_t* out, size_t cap) {
+inline size_t mqttPublishRoom(const char* topic) { return 1 + 2 + 2 + mqttStrLen(topic); }
+
+/**
+ * Finishes a QoS 0 PUBLISH packet in place, so it goes out as one piece.
+ * The payload (`payloadSize` bytes) must already be in `frame`, starting at
+ * mqttPublishRoom(topic). The header is written right in front of it.
+ *
+ * @param start  receives where the packet starts in `frame`
+ * @return the packet size from `start`, or 0 for an empty topic or a
+ *         payload too long for two length bytes
+ */
+inline size_t mqttPublishFrame(const char* topic, size_t payloadSize, bool retain,
+                               uint8_t* frame, size_t& start) {
   const size_t topicSize = mqttStrLen(topic);
-  if (!topicSize) return 0;            // MQTT: a topic is never empty
-  MqttWriter w(out, cap);
+  const uint32_t body = uint32_t(2 + topicSize + payloadSize);
+  if (!topicSize || body > 16383) return 0;   // MQTT: a topic is never empty
+  uint8_t length[4];
+  const size_t lengthSize = mqttLength(body, length, sizeof(length));
+  start = mqttPublishRoom(topic) - (1 + lengthSize + 2 + topicSize);
+  MqttWriter w(frame + start, 1 + lengthSize + 2 + topicSize);
   w.byte(uint8_t(kMqttPublish | (retain ? 1 : 0)));
-  w.length(uint32_t(2 + topicSize + payloadSize));
+  w.length(body);
   w.text(topic);
-  return w.size();
+  return w.size() ? w.size() + payloadSize : 0;
 }
 
 /** What the reader found once a whole packet has arrived. */

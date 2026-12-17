@@ -14,7 +14,7 @@
 #include "MiniFuel.h"               // fuel screen choices
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
-#include "MiniMqttHa.h"             // MQTT settings sizes and checks
+#include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -175,30 +175,6 @@ struct AuthSettings {
 
   bool setDefaults();
   void toJson(JsonObject o, bool includeSecrets) const;
-  bool fromJson(JsonObjectConst o);
-};
-
-// ---- MQTT / Home Assistant slice (device-wide) ----------------------------
-// Off by default. When on, the panel connects to a broker in the home
-// network and reports its own state there (MiniMqtt.h). JSON: "mqtt",
-// {"enabled", "host", "port", "user", "pass", "topic", "discovery"}. Like
-// the other secrets, the password reaches the config file and the full
-// settings copy, never the web API (that only says "passSet").
-struct MqttSettings {
-  bool     enabled;
-  bool     discovery;                       // announce the panel to Home Assistant
-  uint16_t port;
-  char     host[uspmini::kMqttHostSize];    // broker name or IPv4 address
-  char     user[uspmini::kMqttUserSize];    // "" = no user name
-  char     pass[uspmini::kMqttPassSize];
-  char     topic[uspmini::kMqttTopicSize];  // "" = automatic base topic
-  // Changes with every accepted change, so the connection is opened again
-  // with the new values. Not saved.
-  uint16_t revision = 0;
-
-  void setDefaults();
-  void toJson(JsonObject o, bool includeSecrets) const;
-  static bool valid(JsonObjectConst o);     // what fromJson() takes
   bool fromJson(JsonObjectConst o);
 };
 
