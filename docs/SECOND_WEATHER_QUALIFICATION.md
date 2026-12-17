@@ -250,6 +250,9 @@ below 60. `NOT PROVEN` is not a pass: the report lists why, and the run
 is repeated. A read without `miniAlertGoodAgeSec` is "not known"
 (`reads_without_good_age`) and keeps the run from passing. A restart
 also gives `NOT PROVEN`; the reads before and after it are judged apart.
+So does a panel that did not answer for more than 10 seconds at the
+start or the end of the run (`unread_at_ends_s`), and a negative or
+broken number from the panel, which is treated as not sent.
 
 ## Check 5. A long run
 

@@ -25,8 +25,10 @@ seconds. The verdict uses that range:
                   restarted, two reads covered too much time (a slow
                   read counts in full), the counter grew by more than
                   one between two reads, a range includes 60 seconds
-                  (for example "58 to 61"), or the panel did not send
-                  an alert number in every read
+                  (for example "58 to 61"), the panel did not answer
+                  for a while at the start or the end, or it did not
+                  send a usable alert number in every read (a negative
+                  or broken number is not usable)
 
 The rule holds within one start of the panel, so the reads before and
 after a restart are judged apart, and a restart is never a pass.
@@ -149,18 +151,34 @@ def read_log(path):
         return checked_rows([json.loads(line) for line in log if line.strip()])
 
 
-def is_number(value):
-    """True for a finite number (not True/False, not NaN, not infinity)."""
+def is_amount(value):
+    """True for a finite number of zero or more (not True/False, not NaN)."""
     return (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value))
+            and math.isfinite(value) and value >= 0)
+
+
+def is_count(value):
+    """True for a whole number of zero or more, as a counter must be."""
+    return isinstance(value, int) and is_amount(value)
+
+
+# What each number of the panel must look like to be used at all
+VALID = {
+    "uptime": is_amount, "requests": is_count, "alert_good": is_count,
+    "alert_good_age": is_amount, "alert_late_max": is_amount,
+}
+
+
+def known(read, name):
+    """True when the read carries a usable value of `name`."""
+    return VALID[name](read.get(name))
 
 
 def usable(rows):
     """Return the reads that answered and carry the counter and the uptime."""
     return [
         row for row in rows
-        if row.get("ok") and isinstance(row.get("requests"), int)
-        and not isinstance(row.get("requests"), bool) and is_number(row.get("uptime"))
+        if row.get("ok") and known(row, "requests") and known(row, "uptime")
     ]
 
 
@@ -189,7 +207,7 @@ def longest_span(reads):
 
 def went_down(reads, name):
     """Count how often the number `name` got smaller from one read to the next."""
-    values = [read[name] for read in reads if is_number(read.get(name))]
+    values = [read[name] for read in reads if known(read, name)]
     return sum(1 for earlier, later in zip(values, values[1:]) if later < earlier)
 
 
@@ -226,25 +244,41 @@ def gap_ranges(windows):
     return ranges
 
 
+def unread_ends(rows, reads):
+    """Return the seconds at the start and the end of the log without an answer.
+
+    Failed reads before the first good one and after the last good one
+    are time the log does not cover, although the run was going on.
+    """
+    if not rows or not reads:
+        return 0.0
+    return (reads[0]["t0"] - rows[0]["t0"]) + (rows[-1]["t1"] - reads[-1]["t1"])
+
+
 def alert_report(parts):
     """Summarize the alert checks seen in the log.
 
-    `parts` are the reads of each start of the panel. A number the panel
-    did not send stays None ("not known").
+    `parts` are the reads of each start of the panel. The largest values
+    come from every read that has them, so one read without a number
+    cannot hide a bad value of another read. A number the panel did not
+    send, or a negative or broken one, is "not known".
     """
     reads = [read for part in parts for read in part]
 
-    def numbers(name):
-        return [r[name] for r in reads if is_number(r.get(name))]
+    def values(name):
+        return [read[name] for read in reads if known(read, name)]
 
-    good, late, ages = numbers("alert_good"), numbers("alert_late_max"), numbers("alert_good_age")
-    grew = [p[-1]["alert_good"] > p[0]["alert_good"] for p in parts
-            if is_number(p[0].get("alert_good")) and is_number(p[-1].get("alert_good"))]
+    late, ages = values("alert_late_max"), values("alert_good_age")
+    grew = [counts[-1] > counts[0] for counts in
+            ([r["alert_good"] for r in part if known(r, "alert_good")] for part in parts)
+            if len(counts) > 1]
     return {
-        "good_checks_grew": all(grew) if grew and len(good) == len(reads) else None,
+        "good_checks_grew": all(grew) if grew else None,
         "good_checks_went_down": sum(went_down(part, "alert_good") for part in parts),
-        "late_max_ms": max(late) if len(late) == len(reads) and late else None,
+        "late_max_ms": max(late) if late else None,
         "good_age_max_s": max(ages) if ages else None,
+        "reads_without_good_checks": len(reads) - len(values("alert_good")),
+        "reads_without_late_max": len(reads) - len(late),
         "reads_without_good_age": len(reads) - len(ages),
     }
 
@@ -267,8 +301,19 @@ def failures(gaps, counter_drops, alerts):
     return found
 
 
-def doubts(gaps, windows, restarts, span, alerts):
-    """Return the reasons that keep the run from being a PASS."""
+def alert_doubts(alerts):
+    """Return what is not known about the alert checks."""
+    found = []
+    if (alerts["good_checks_grew"] is None or alerts["reads_without_good_checks"]
+            or alerts["reads_without_late_max"]):
+        found.append("the panel did not send the alert numbers in every read")
+    if alerts["reads_without_good_age"]:
+        found.append("the age of the last valid alert answer is not known in every read")
+    return found
+
+
+def doubts(gaps, windows, restarts, span, unread):
+    """Return the reasons, other than the alerts, that keep the run from a PASS."""
     found = []
     if len(windows) < MIN_REQUESTS_SEEN:
         found.append(f"only {len(windows)} request(s) seen, {MIN_REQUESTS_SEEN} needed")
@@ -280,28 +325,29 @@ def doubts(gaps, windows, restarts, span, alerts):
         found.append("the counter grew by more than 1 between two reads")
     if any(at_least < MIN_GAP_SECONDS for at_least, _ in gaps):
         found.append(f"a gap is not proven to be {MIN_GAP_SECONDS:g} s or more")
-    if alerts["good_checks_grew"] is None or alerts["late_max_ms"] is None:
-        found.append("the panel did not send the alert numbers in every read")
-    if alerts["reads_without_good_age"]:
-        found.append("the age of the last valid alert answer is not known in every read")
+    if unread > MAX_READ_SPAN_SECONDS:
+        found.append(f"the panel did not answer for {unread:.1f} s at the start or the end")
     return found
 
 
 def review(rows):
     """Return the report of a log as a dict; "verdict" is the result."""
-    parts = epochs(usable(checked_rows(rows)))
+    reads = usable(checked_rows(rows))
+    parts = epochs(reads)
+    unread = unread_ends(rows, reads)
     windows = [window for part in parts for window in request_windows(part)]
     gaps = [gap for part in parts for gap in gap_ranges(request_windows(part))]
     span = max((longest_span(part) for part in parts), default=0.0)
     alerts = alert_report(parts)
     failed = failures(gaps, sum(went_down(part, "requests") for part in parts), alerts)
-    unsure = doubts(gaps, windows, len(parts) - 1, span, alerts)
+    unsure = doubts(gaps, windows, len(parts) - 1, span, unread) + alert_doubts(alerts)
     shortest = min(gaps, default=None)
     return {
         "verdict": "FAIL" if failed else "NOT PROVEN" if unsure else "PASS",
         "reasons": failed + unsure,
         "reads": len(rows),
-        "reads_usable": sum(len(part) for part in parts),
+        "reads_usable": len(reads),
+        "unread_at_ends_s": round(unread, 1),
         "requests_seen": len(windows),
         "shortest_gap_s": None if shortest is None else [round(v, 1) for v in shortest],
         "longest_read_span_s": round(span, 1),

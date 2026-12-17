@@ -84,6 +84,15 @@ class VerdictTests(unittest.TestCase):
         rows = [row for row in log([5, 68, 131]) if not 80 <= row["t0"] <= 100]
         self.assertEqual(self.verdict(rows), "NOT PROVEN")
 
+    def test_failed_reads_at_the_ends_are_not_coverage(self):
+        for silent in (range(0, 30), range(170, 200)):
+            rows = log([40, 103, 166] if silent[0] == 0 else [5, 68, 131])
+            for index in silent:
+                rows[index]["ok"] = False
+            report = rate.review(rows)
+            self.assertEqual(report["verdict"], "NOT PROVEN", report)
+            self.assertGreater(report["unread_at_ends_s"], 29)
+
     def test_failed_reads_do_not_count_as_coverage(self):
         rows = log([5, 68, 131])
         for row in rows:
@@ -148,6 +157,28 @@ class AlertTests(unittest.TestCase):
         rows = log([5, 68, 131])
         rows[50]["alert_good_age"] = None
         self.assertEqual(rate.review(rows)["verdict"], "NOT PROVEN")
+
+    def test_known_late_check_fails_also_when_another_read_lacks_it(self):
+        rows = log([5, 68, 131])
+        rows[30]["alert_late_max"] = 25000
+        rows[90]["alert_late_max"] = None
+        self.assertEqual(rate.review(rows)["verdict"], "FAIL")
+
+    def test_known_stale_answer_fails_also_when_another_read_lacks_it(self):
+        rows = log([5, 68, 131])
+        rows[30]["alert_good_age"] = 300
+        rows[90]["alert_good_age"] = None
+        self.assertEqual(rate.review(rows)["verdict"], "FAIL")
+
+    def test_negative_or_fractional_numbers_are_not_known(self):
+        for name, value in (("alert_good_age", -1), ("alert_late_max", -5),
+                            ("alert_good", -3), ("alert_good", 2.5)):
+            report = rate.review(log([5, 68, 131], **{name: value}))
+            self.assertEqual(report["verdict"], "NOT PROVEN", (name, value))
+
+    def test_negative_request_counter_is_not_used(self):
+        report = rate.review(log([5, 68, 131], requests=-1))
+        self.assertEqual((report["reads_usable"], report["verdict"]), (0, "NOT PROVEN"))
 
     def test_good_alert_count_going_down_fails(self):
         rows = log([5, 68, 131])
