@@ -126,6 +126,11 @@ jobs:
       - name: Run the web page tests
         run: python3 tools/run_web_tests.py
 
+      # The same tests on the page of a build without every marked part
+      # (docs/WEB_PAGE_PARTS.md): a test of a feature left out is skipped.
+      - name: Run the web page tests on the page without feature parts
+        run: python3 tools/run_web_tests.py --off-all
+
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
   variants:

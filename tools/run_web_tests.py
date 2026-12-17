@@ -6,6 +6,12 @@ browser and answers its requests with made-up data, so no panel and no
 internet are needed. A test that fails, runs too long, or an empty run
 fails the whole run. The CI job "Web page tests" runs this script.
 
+With --off FLAG (or --off-all) the tests run on the page of a build that
+turns those features off: the page as tools/gzip_webui.py makes it for
+such a build (docs/WEB_PAGE_PARTS.md). A test that checks one of those
+features says so in a line of its own, for example
+"// Needs: USP_MINI_WORLD_CLOCK", and is skipped then.
+
 First, once in the project folder:
     npm ci                                    # installs playwright-core
     npx playwright-core install --with-deps --only-shell chromium
@@ -13,6 +19,8 @@ First, once in the project folder:
 Examples:
     python3 tools/run_web_tests.py
     python3 tools/run_web_tests.py --page /tmp/webui.html --timeout 600
+    python3 tools/run_web_tests.py --off USP_MINI_FUEL
+    python3 tools/run_web_tests.py --off-all
     python3 tools/run_web_tests.py --help
 
 Needs: Python 3.8+, loguru (pip install loguru), Node.js 20+.
@@ -20,15 +28,22 @@ Needs: Python 3.8+, loguru (pip install loguru), Node.js 20+.
 
 import argparse
 import os
+import re
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from loguru import logger
 
+import gzip_webui
+
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
+# A line of a test that names the features it checks:
+# "// Needs: USP_MINI_FUEL, USP_MINI_SHELLY".
+NEEDS = re.compile(r"^//[ \t]*Needs:(.*)$", re.MULTILINE)
 # The slowest test (place search) takes about 30 s; this leaves room for a
 # slow CI computer but still stops a test that hangs.
 DEFAULT_TIMEOUT = 300
@@ -74,6 +89,40 @@ def run_test(script, page, timeout):
     return True
 
 
+def needed_flags(script):
+    """The feature flags a test file names in its "// Needs:" lines."""
+    found = NEEDS.findall(script.read_text(encoding="utf-8"))
+    return {name.strip() for line in found for name in line.split(",") if name.strip()}
+
+
+def build_page(off, folder):
+    """Write the page of a build without the parts in `off` into `folder`
+    and return its path (see tools/gzip_webui.py)."""
+    unknown = set(off) - gzip_webui.page_flags("webui.html")
+    if unknown:
+        logger.error("src/webui.html has no parts of: {}", ", ".join(sorted(unknown)))
+        sys.exit(1)
+    page = Path(folder) / "webui.html"
+    page.write_bytes(gzip_webui.source("webui.html", frozenset(off)))
+    logger.info("page without the parts of: {}", ", ".join(sorted(off)))
+    return page
+
+
+def run_all(tests, page, timeout, off):
+    """Run the tests on one page; the number that failed.
+
+    A test that needs a feature in `off` is skipped.
+    """
+    failed = 0
+    for test in tests:
+        cut = needed_flags(test) & set(off)
+        if cut:
+            logger.info("{}: skipped, needs {}", test.name, ", ".join(sorted(cut)))
+            continue
+        failed += not run_test(test, page, timeout)
+    return failed
+
+
 def positive_int(text):
     """Read a whole number above zero for --timeout."""
     value = int(text)
@@ -98,6 +147,19 @@ def main():
         help=f"seconds one test may run (default: {DEFAULT_TIMEOUT})",
     )
     parser.add_argument(
+        "--off",
+        action="append",
+        default=[],
+        metavar="FLAG",
+        help="test the page of a build with this feature flag set to 0 "
+        "(may be given more than once)",
+    )
+    parser.add_argument(
+        "--off-all",
+        action="store_true",
+        help="test the page without every part marked in src/webui.html",
+    )
+    parser.add_argument(
         "--tests",
         type=Path,
         default=TESTS,
@@ -111,13 +173,16 @@ def main():
     if not (ROOT / "node_modules" / "playwright-core").is_dir():
         logger.error("playwright-core is missing: run 'npm ci' in {}", ROOT)
         sys.exit(1)
-    page = args.page.resolve()
-    results = [run_test(t, page, args.timeout) for t in tests]
-    failed = results.count(False)
+    off = set(args.off)
+    if args.off_all:
+        off |= gzip_webui.page_flags("webui.html")
+    with tempfile.TemporaryDirectory() as folder:
+        page = build_page(off, folder) if off else args.page.resolve()
+        failed = run_all(tests, page, args.timeout, off)
     if failed:
-        logger.error("{} of {} browser tests failed", failed, len(results))
+        logger.error("{} of {} browser tests failed", failed, len(tests))
         sys.exit(1)
-    logger.success("all {} browser tests passed", len(results))
+    logger.success("browser tests passed")
 
 
 if __name__ == "__main__":

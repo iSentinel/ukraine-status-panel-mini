@@ -236,6 +236,10 @@ python3 tools/run_web_tests.py
 
 One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 
+The same tests on the page of a build without the marked parts (CI runs
+this too): `python3 tools/run_web_tests.py --off-all`. How a part of the
+page is marked for a feature flag: [WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -498,7 +502,9 @@ they have no data lines on the USB socket.
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
-After editing `src/webui.html` run `python tools/gzip_webui.py`.
+After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
+that sets a feature flag to 0 gets a smaller page without that feature's
+parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 

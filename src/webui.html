@@ -28,10 +28,14 @@ main{padding:16px;max-width:680px;margin:0 auto}
 #ratesSettings .coinGrid label:has(:disabled){opacity:.48;cursor:default}
 .rateChoices label{flex:1;min-width:0;border:1px solid var(--bd);border-radius:9px;min-height:42px;color:var(--fg);background:var(--card);font:inherit;cursor:pointer}
 #saveRates{width:100%;min-height:44px}
+/*@if USP_MINI_FUEL*/
 #fuelChains{flex-wrap:wrap;margin-top:10px}
 #fuelChains label{flex:1 0 30%;display:flex;align-items:center;gap:8px;padding:0 10px;margin:0}
 #fuelChains input{width:16px;height:16px;margin:0}
+/*@endif*/
+/*@if USP_MINI_WORLD_CLOCK*/
 .zoneTitle{font-size:14px;margin:16px 0 4px}
+/*@endif*/
 #ratesSettings .rateChoices label{margin:12px 0 0}
 #ratesSettings .rateChoices input{width:16px;height:16px}
 #ratesSettings .hint{display:block;line-height:1.45}
@@ -221,6 +225,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <div class="muted">Shown under the date, e.g. "Пекін 19:32 +1". +1 / -1: that city already has another date. Latin and Cyrillic letters only.</div>
    </div>
   </div>
+  <!--@if USP_MINI_WORLD_CLOCK-->
   <div class="card" id="worldClockCard"><h2>World clock / Світовий час / Мировое время</h2>
     <small class="hint">Up to four cities. +1 / -1: another date there. / До чотирьох міст. +1 / -1: там інша дата. / До четырёх городов. +1 / -1: там другая дата.</small>
     <div id="worldClocks"></div>
@@ -236,6 +241,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <input data-id="Label" type="text" maxlength="12">
     </template>
   </div>
+  <!--@endif-->
   <div class="card"><h2>Clock colours / Кольори годинника / Цвета часов</h2>
     <label for="clockPreset">Ready set / Готовий набір / Готовый набор</label>
     <select id="clockPreset" onchange="clockPresetPicked()"><option value="">Choose... / Обрати... / Выбрать...</option><option value="standard">Standard / Стандарт / Стандарт</option><option value="black">Pure black / Чорний / Чёрный</option><option value="amber">Amber / Бурштин / Янтарь</option><option value="ice">Ice blue / Крига / Лёд</option><option value="terminal">Terminal / Термінал / Терминал</option><option value="red">Night red / Нічний червоний / Ночной красный</option></select>
@@ -373,6 +379,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <small class="hint"><span id="coinSelectedCount">3</span>/3</small>
     <small class="hint">Kraken · Every 5 min. Stale after 15 min, hidden after 1 h. / Kraken · Кожні 5 хв. Через 15 хв ціни застарівають, за годину зникають. / Kraken · Каждые 5 мин. Через 15 мин цены устаревают, через час скрываются.</small>
    </div>
+  <!--@if USP_MINI_FUEL-->
   <div class="card" id="miniFuelCard"><h2>Fuel prices / Ціни на пальне / Цены на топливо</h2>
     <div class="chk"><input id="scrFuel" type="checkbox" onchange="refreshOrder()"><label for="scrFuel">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
     <small class="hint">Price of a litre of A-95, diesel and gas at up to four chains. / Ціна літра А-95, дизеля й газу, до чотирьох мереж. / Цена литра А-95, дизеля и газа, до четырёх сетей.</small>
@@ -387,6 +394,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
   </div>
+  <!--@endif-->
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
  </section>
 
@@ -467,6 +475,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="chk"><input id="miniPowerShowNote" type="checkbox"><label for="miniPowerShowNote">With large cells: note "plan, not live" / З великими клітинками: напис «план, не факт» / С крупными ячейками: надпись «план, не факт»</label></div>
    <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>. Verify your group with the official operator.</small>
   </div>
+  <!--@if USP_MINI_SHELLY-->
   <div class="card" id="miniShellyCard"><h2>Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</h2>
    <small class="hint">Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.</small>
    <label for="miniShellyHost">Shelly IP address / IP-адреса / IP-адрес</label>
@@ -484,6 +493,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    </div>
    <div class="muted" id="miniShellyStatus"></div>
   </div>
+  <!--@endif-->
  </section>
  <section id="svitlobotSettings" class="tab" hidden>
   <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
@@ -1199,6 +1209,7 @@ function zoneClockPick(p){var x=(zoneClockPlaces[p]||[])[Number(gv(p+'Matches'))
 // "zoneClockRow" when the page opens.
 var WORLD_CLOCKS=4;
 function worldPrefix(i){return 'world'+i}
+//@if USP_MINI_WORLD_CLOCK
 function buildWorldClocks(){var box=$('worldClocks'),tpl=$('zoneClockRow');if(!box||!tpl)return;
  for(var i=0;i<WORLD_CLOCKS;i++){var p=worldPrefix(i),row=tpl.content.cloneNode(true);
   row.querySelector('.zoneTitle').textContent='Clock N / Годинник N / Часы N'.replace(/N/g,i+1);
@@ -1211,8 +1222,11 @@ function wireZoneClock(row,p){
  row.querySelector('#'+p+'Query').onkeydown=function(e){if(e.key==='Enter')zoneClockFind(p)};
  row.querySelector('#'+p+'Find').onclick=function(){zoneClockFind(p)};
  row.querySelector('#'+p+'Matches').onchange=function(){zoneClockPick(p)};}
+//@endif
 // The "worldClocks" list sent to the panel: the clocks with a zone, in order.
-function worldClocksSettings(){var out=[];
+// Nothing (the panel keeps its clocks) when the card is cut out of this
+// build's page (docs/WEB_PAGE_PARTS.md).
+function worldClocksSettings(){var out=[];if(!$('worldClocks'))return undefined;
  for(var i=0;i<WORLD_CLOCKS;i++){var c=zoneClockSettings(worldPrefix(i));if(c.tzPosix)out.push(c)}
  return out}
 function worldClocksLoad(list){list=Array.isArray(list)?list:[];
@@ -1465,7 +1479,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|(gc('scrFuel')?512:0)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1489,6 +1503,12 @@ function powerLocation(){
 // The phase choice matters only for the three-phase Pro 3EM.
 // A firmware built without a feature (Shelly, power schedule) sends no
 // status for it: then its settings and its screen choice are hidden (but kept).
+// The bit of one screen in "miniScreens": `bit` when its box is ticked.
+// A box cut out of this build's page (docs/WEB_PAGE_PARTS.md) keeps the
+// value the panel has stored.
+function screenBit(id,bit){var e=$(id);
+ if(e)return e.checked?bit:0;
+ return (C.clock&&C.clock.miniScreens)&bit}
 function featureShown(ids,built){
  ids.forEach(function(id){var e=$(id);if(e)e.hidden=!built})}
 function hasSvitlobot(){return !!(C&&C.clock&&C.clock.miniSvitlobot!==undefined)}
@@ -1507,7 +1527,10 @@ function planFactShown(){
 function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=gv('miniShellyType')==='0'?'':'none'}
 // The "miniShelly" object sent to the panel. Throws for an address the
 // panel would refuse (only a plain IPv4 address such as 192.168.1.50).
+// Nothing (the panel keeps its Shelly) when the card is cut out of this
+// build's page (docs/WEB_PAGE_PARTS.md).
 function shellySettings(){
+ if(!$('miniShellyHost'))return undefined;
  var host=gv('miniShellyHost').trim();
  fieldClear('miniShellyStatus');
  if(gv('miniPowerLayout')==='3'&&!host){
@@ -1665,7 +1688,7 @@ function svitlobotSettings(){
  if(gv('miniPowerLayout')==='4'&&mode!==3)msg='Choose IP monitoring in SvitloBot / Увімкніть перевірку IP у Світлоботі / Включите проверку IP в Світлоботе';
  else if(key&&!/^[A-Za-z0-9_-]{4,32}$/.test(key))msg='Invalid SvitloBot key / Невірний ключ Світлобота / Неверный ключ Світлобота';
  else if(mode&&!key&&!svitlobotKeySet)msg='Enter the SvitloBot channel key / Введіть ключ каналу Світлобота / Введите ключ канала Світлобота';
- else if(mode===2&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
+ else if(mode===2&&$('miniShellyHost')&&!gv('miniShellyHost').trim())msg='Enter the Shelly IP address / Введіть IP-адресу Shelly / Введите IP-адрес Shelly';
  else if(host&&!ipv4(host)||mode===3&&!host)msg='Enter the device IP address, such as 192.168.1.20 / Введіть IP-адресу пристрою, наприклад 192.168.1.20 / Введите IP-адрес устройства, например 192.168.1.20';
  if(msg){fieldError('miniSvitlobotStatus',msg);throw Error(msg)}
  var o={mode:mode,offSec:numIn(gv('miniSvitlobotOffSec'),120,60,300),host:host};
@@ -1911,6 +1934,7 @@ function airText(s){
  if(s.miniAirPm25!=null)t+='; PM2.5 '+s.miniAirPm25+' µg/m³';
  return t+(s.miniAirError?'; '+s.miniAirError:'');
 }
+//@if USP_MINI_FUEL
 // Fuel prices for the status list: when the prices were collected and how
 // many chains the file has. Without prices: why there are none.
 function fuelText(s){
@@ -1919,6 +1943,7 @@ function fuelText(s){
  var t='collected '+two(d.getDate())+'.'+two(d.getMonth()+1)+' '+two(d.getHours())+':'+two(d.getMinutes());
  return t+'; chains: '+s.miniFuelChains+(s.miniFuelError?'; '+s.miniFuelError:'');
 }
+//@endif
 // The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
 // 32 Autotrans). With none chosen the first four are taken.
 // Lines of the weather screen as one number: the bits of the ticked boxes
@@ -1931,16 +1956,21 @@ function weatherLinesLoad(lines){
  if(!Number.isInteger(lines))lines=15;
  weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
+// Without the fuel card (cut out of this build's page, see
+// docs/WEB_PAGE_PARTS.md) nothing is sent and the panel keeps its list.
 function fuelList(){
+ if(!fuelInputs().length)return undefined;
  return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}
 function fuelLoad(list){
  list=Number(list)||15;
  fuelInputs().forEach(function(el){el.checked=!!(list&Number(el.dataset.fuelBit))})}
+//@if USP_MINI_FUEL
 // The screen has four rows: a fifth chain is not taken.
 fuelInputs().forEach(function(el){el.addEventListener('change',function(){
  if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
  el.checked=false;
  toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
+//@endif
 // The measured values come after the old ones; a key the device left out is not shown.
 function crashLine(x){
  var t=x.reason+(x.epc?', cause '+x.exccause+', epc '+x.epc+', addr '+x.addr:'')+', fw '+x.fw+(x.uptime!=null?', up '+fmtUp(x.uptime):'');
@@ -2229,7 +2259,9 @@ function installOnline(){
 }
 //@include web/sha256.js
 
+//@if USP_MINI_WORLD_CLOCK
 buildWorldClocks();
+//@endif
 loadConfig().then(loadStatus,loadStatus);   // the status polls on, whatever the config did
 
 // ---------------------------------------------------------------------------
@@ -2358,8 +2390,10 @@ var I18N=[
  ['Load operators','Завантажити операторів','Загрузить операторов'],['Source:','Джерело:','Источник:'],
  ['. Verify your group with the official operator.','. Перевірте свою чергу в офіційного оператора.','. Проверьте свою группу у официального оператора.'],
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
+ //@if USP_MINI_SHELLY
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
+ //@endif
  ['Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".','Повідомляє ваш Telegram-канал Світлобота (svitlobot.in.ua), коли світло зникає і з\'являється. Ключ каналу є в @SvitloUkraineBot, кнопка "Статус розгорнутий".','Сообщает в ваш Telegram-канал Світлобота (svitlobot.in.ua), когда свет пропадает и появляется. Ключ канала есть в @SvitloUkraineBot, кнопка "Статус розгорнутий".'],
  ['channel key','ключ каналу','ключ канала'],['SvitloBot','Світлобот','Світлобот'],
  ['A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.','Пристрій, що живиться лише від мережі (не від ДБЖ) і відповідає на пінг: телевізор, комп\'ютер, розумна розетка, другий роутер.','Устройство, которое питается только от сети (не от ИБП) и отвечает на пинг: телевизор, компьютер, умная розетка, второй роутер.'],

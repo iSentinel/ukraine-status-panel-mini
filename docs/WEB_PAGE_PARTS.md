@@ -1,0 +1,109 @@
+# Parts of the settings page for one feature
+
+The settings page (`src/webui.html`) is stored in the firmware, compressed.
+The settings of every feature take flash, also in a build that has the
+feature turned off with its flag. To leave them out, a part of the page
+that belongs to one feature is marked with the feature's flag. A build
+that sets this flag to 0 gets a page without that part.
+
+## What a build gets
+
+| Build | Page |
+| --- | --- |
+| Sets no marked flag to 0 (the full builds) | `src/webui.h`, the page with every part, as before |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini` | A page without those parts, made while the firmware is built |
+
+Only an explicit 0 in the build flags turns a part off. A flag the build
+does not set keeps its part, even when its default in the code is 0.
+
+While the firmware is built, `extra_script.py` reads the flags of the
+build. When a marked flag is 0, it writes the smaller page to
+`.pio/build/<variant>/webui/webui_cut.h` and compiles only
+`src/WebPortal.cpp` with `USP_WEBUI_CUT=1`, so that file serves this page.
+The build log then has a line such as
+`Settings page without USP_MINI_SHELLY: 64415 bytes`.
+
+## Marked parts
+
+| Flag | Part of the page |
+| --- | --- |
+| `USP_MINI_FUEL` | Fuel prices card (Rates tab), its styles, its status text and the four-chain limit |
+| `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
+
+The rows of the screen order stay on every page: the page hides them when
+the panel does not report the feature, and the saved order keeps them.
+
+Bytes of compressed page saved (gzip, page of 17.12.2026):
+
+| Flags at 0 | Saved |
+| --- | --- |
+| `USP_MINI_SHELLY` | 555 B |
+| `USP_MINI_FUEL` | 639 B |
+| `USP_MINI_WORLD_CLOCK` | 475 B |
+| all three | 1 685 B |
+
+To see the number for any set of flags without building the firmware:
+
+```
+python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
+```
+
+## How to mark a part for a new flag
+
+1. Put a line before the part and a line after it, in the comment style of
+   the place. Each marker is a line of its own:
+
+   ```
+   <!--@if USP_MINI_MQTT-->      in HTML
+   <!--@endif-->
+
+   //@if USP_MINI_MQTT           in a <script> block (also the I18N table)
+   //@endif
+
+   /*@if USP_MINI_MQTT*/         in the <style> block
+   /*@endif*/
+   ```
+
+   A part cannot be inside another part. A wrong marking stops
+   `python3 tools/gzip_webui.py` with the line number.
+
+2. Code that stays on every page must work when the part is missing:
+   - `$('id')` gives `null` for a removed element; `gv`, `gc`, `sv`, `sc`
+     and `featureShown` already accept that.
+   - A function that reads the settings of the part for "Save settings"
+     returns `undefined` when its first field is missing. The key is then
+     not sent (`JSON.stringify` leaves it out), and the panel keeps the
+     stored value. This matters for a later build that has the feature
+     again. Example: `shellySettings()`.
+   - A screen switch inside the part is read with `screenBit(id, bit)`,
+     which keeps the stored bit when the switch is missing.
+   - Mark only code that nothing outside the part calls, or guard the
+     call with the same flag.
+
+3. Run `python3 tools/gzip_webui.py` (writes `src/webui.h`, the full page).
+
+4. Add the flag to the table above and to `FLAGS` in
+   `tests/test_page_parts.py`. If the part has settings, add it to
+   `PARTS` in `tests/page_parts.cjs`: the test checks that the stored value
+   is sent back on the full page and not sent at all on the cut page.
+
+5. A browser test that checks the feature itself gets a line
+   `// Needs: USP_MINI_MQTT`; it is skipped on a page without that part.
+
+6. Run the browser tests on both pages (CI runs both):
+
+   ```
+   python3 tools/run_web_tests.py
+   python3 tools/run_web_tests.py --off-all
+   ```
+
+## Checks
+
+- `tests/test_page_parts.py`: which lines stay and go, wrong markings,
+  reading the flags of a build, and a smaller header for each flag.
+- `tests/page_parts.cjs`: "Save settings" on the full page and on the page
+  without every part.
+- `tools/run_web_tests.py --off-all`: every browser test on the page
+  without every part (CI job "Web page tests").
+- The CI build of a variant with a flag at 0 compiles the cut page.

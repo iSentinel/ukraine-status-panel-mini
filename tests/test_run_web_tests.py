@@ -84,6 +84,17 @@ class RunWebTests(unittest.TestCase):
             time.sleep(0.1)
         self.assertFalse(alive(child), "the program the test started runs on")
 
+    def test_skip_test_of_a_cut_feature(self):
+        """A test that needs a feature left out of the page is skipped,
+        the others still run (a failing one counts)."""
+        needs = self.script("needs.cjs", "// Needs: USP_MINI_A, USP_MINI_B\n"
+                            "process.exit(1);")
+        other = self.script("other.cjs", "process.exit(1);")
+        self.assertEqual(runner.needed_flags(needs), {"USP_MINI_A", "USP_MINI_B"})
+        self.assertEqual(runner.needed_flags(other), set())
+        self.assertEqual(runner.run_all([needs, other], self.page, 30, {"USP_MINI_B"}), 1)
+        self.assertEqual(runner.run_all([needs, other], self.page, 30, set()), 2)
+
     def test_empty_folder_and_bad_timeout(self):
         for args in (["--tests", str(self.folder)], ["--timeout", "0"]):
             with self.subTest(args=args), \
