@@ -92,6 +92,15 @@ From then on the firmware is updated from the panel's own page, as on the
 cube. An SDC2 panel only sees and offers SDC2 files, and an ESP8266 cube
 only its own.
 
+**Panels with the Shelly build (`-sdc2-shelly`).** From 0.6.1 on there is no SDC2
+build with Shelly: the program slot has no room left. Such a panel no
+longer finds updates by itself and does not say why. Move it once by hand:
+on its page press **Check for updates**, pick the main build in the
+build list and press **Install this build**, or upload
+`usp-mini-<version>-sdc2.bin` as a file. The settings stay. The main build
+has no voltage screen and no SvitloBot report by Shelly (choose another
+SvitloBot way afterwards). Later updates come as usual.
+
 If a new firmware crashes right after start, the panel enters rescue mode
 after 3 crashes in a row, with its hotspot and update page (as on the
 cube). The panel tells the boot loader that the firmware works only after
