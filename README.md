@@ -80,7 +80,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
-What else differs between the builds and the models (monobank, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
+What else differs between the builds and the models (monobank, fuel prices, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
 
 There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule, fuel prices and world clock screens and is not published.
 
