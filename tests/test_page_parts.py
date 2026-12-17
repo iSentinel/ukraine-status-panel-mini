@@ -61,7 +61,7 @@ build_flags =
     -D USP_MINI_C=0
 [env:exact_unflag]
 extends = env:noa_touch
-build_unflags = -DUSP_MINI_B=1 -DUSP_MINI_A=0
+build_unflags = -DUSP_MINI_A=0
 """
 
 # A made-up page with one part in each comment style.
@@ -195,15 +195,18 @@ class Variants(unittest.TestCase):
                          page_builds.build_flags(ini, "noa"))
         # build_unflags, also inherited and from another section: the
         # flag of a full build (A=0 here, like MQTT=0 in PR 74) taken away
-        # again; "NAME=VALUE" takes away only that exact value.
+        # again.
         effective = {
             name: page_builds.effective_defines(ini, name)
-            for name in ("a_back", "a_back_child", "exact_unflag")
+            for name in ("a_back", "a_back_child")
         }
         self.assertEqual(effective["a_back"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
         self.assertEqual(effective["a_back_child"],
                          ["USP_MINI_TARGETS=1", "USP_MINI_B=0", "USP_MINI_C=0"])
-        self.assertEqual(effective["exact_unflag"], ["USP_MINI_TARGETS=1", "USP_MINI_B=0"])
+        # An unflag with a value did not take the define away in a real
+        # build (CI of PR 71), so the script refuses it instead of guessing.
+        with self.assertRaises(ValueError):
+            page_builds.effective_defines(ini, "exact_unflag")
 
     def test_real_variants(self):
         """Every variant of platformio.ini is read; the sets to test hold

@@ -99,12 +99,19 @@ def defines(flags_text):
 def without_unflags(found, unflags):
     """The macros `found` after "build_unflags" took `unflags` away.
 
-    As in PlatformIO: an unflag "NAME" takes away every NAME, whatever
-    its value; "NAME=VALUE" takes away only that exact macro.
+    An unflag "-D NAME" takes away every NAME, whatever its value, as in
+    PlatformIO. An unflag with a value ("-D NAME=0") is refused with
+    ValueError: in a real build it did not take the macro away (seen in
+    the CI of PR 71, the define stayed), so this script cannot say what
+    the compiler gets. Use "-D NAME" in build_unflags instead.
     """
-    names = {u for u in unflags if "=" not in u}
-    exact = {u for u in unflags if "=" in u}
-    return [d for d in found if d.partition("=")[0] not in names and d not in exact]
+    exact = sorted(u for u in unflags if "=" in u)
+    if exact:
+        raise ValueError(
+            f"build_unflags with a value is not supported: {', '.join(exact)}; "
+            f"use -D NAME without the value"
+        )
+    return [d for d in found if d.partition("=")[0] not in set(unflags)]
 
 
 def effective_defines(ini, variant):
