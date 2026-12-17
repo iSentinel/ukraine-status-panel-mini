@@ -4,8 +4,8 @@
 A variant that sets a marked feature flag to 0 in platformio.ini gets a
 settings page without that feature's parts (docs/WEB_PAGE_PARTS.md). This
 script reads the flags of every variant from platformio.ini the way
-PlatformIO does ("extends", "${SECTION.build_flags}" and the flags that
-"build_unflags" takes away) and:
+PlatformIO does ("extends", "${SECTION.build_flags}", build_src_flags; a
+variant that takes a macro away with build_unflags is refused) and:
 
 - lists the feature flags each variant turns off (--list);
 - after a build, checks that the image holds the right page (--check):
@@ -96,25 +96,35 @@ def defines(flags_text):
     return found
 
 
-def without_unflags(found, unflags):
-    """The macros `found` after "build_unflags" took `unflags` away.
+def check_no_unflags(unflags, variant):
+    """Stop with ValueError when build_unflags would take a macro away.
 
-    As in PlatformIO: an unflag "NAME" takes away every NAME, whatever
-    its value; "NAME=VALUE" takes away only that exact macro.
+    Real builds (CI of PR 71 and PR 74) left the macro in place both for
+    "-D NAME=0" and for "-D NAME", while PlatformIO's own code takes it
+    away, so what the compiler gets is not certain. Until a check on the
+    real compiler shows it, a variant must not use build_unflags for
+    macros: put shared flags in a section of their own instead
+    (docs/WEB_PAGE_PARTS.md).
     """
-    names = {u for u in unflags if "=" not in u}
-    exact = {u for u in unflags if "=" in u}
-    return [d for d in found if d.partition("=")[0] not in names and d not in exact]
+    if unflags:
+        raise ValueError(
+            f"{variant}: build_unflags for macros is not supported: "
+            f"{', '.join(unflags)}; use a shared flags section instead"
+        )
 
 
 def effective_defines(ini, variant):
-    """The macros the compiler gets for the panel sources of a variant: its
-    build_flags minus its build_unflags, then its build_src_flags (which
-    WebPortal.cpp also gets), all with "extends" and "${...}" filled in."""
-    unflags = section_value(ini, f"env:{variant}", "build_unflags")
-    src_flags = section_value(ini, f"env:{variant}", "build_src_flags")
-    found = without_unflags(defines(build_flags(ini, variant)), defines(unflags))
-    return found + defines(src_flags)
+    """The macros the compiler gets for a variant's own source files.
+
+    Its build_flags, then its build_src_flags (PlatformIO adds those to
+    the project's source files), with "extends" and "${...}" filled in.
+    A variant whose build_unflags names a macro is refused (see
+    check_no_unflags()).
+    """
+    section = f"env:{variant}"
+    check_no_unflags(defines(section_value(ini, section, "build_unflags")), variant)
+    return defines(build_flags(ini, variant)) + defines(
+        section_value(ini, section, "build_src_flags"))
 
 
 def variants_off(ini=None):

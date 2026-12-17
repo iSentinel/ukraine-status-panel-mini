@@ -6,9 +6,9 @@ The builds share their flags: a build can take the flags of another one
 (`${usp_mini_nmtv_flags.build_flags}`). A change there can make a build
 silently get back a feature it must leave out, or lose one it must keep.
 This test takes the final macros of every build from the shared resolver
-of tools/page_builds.py (the one the settings page uses: build_unflags of
-a build, also an inherited one, removes macros) and compares the feature flags with the table
-EXPECTED below. A new build or a new feature flag adds to that table.
+of tools/page_builds.py (the one the settings page uses; it refuses any
+build_unflags that takes a macro away) and compares the feature flags
+with the table EXPECTED below. A new build or a new feature flag adds to that table.
 
 Run: python3 tests/test_build_flags.py
 """
@@ -28,16 +28,17 @@ EXPECTED = {
     "usp_mini_release": set(),
     "usp_mini_release_noshelly": {"SHELLY"},
     "usp_mini_release_nopower": {"SHELLY", "POWER"},
-    "usp_mini_sdc2": {"WIDGETS", "CLOCK_WEATHER", "HOME_DIAG"},
-    "usp_mini_sdc2_noshelly": {"SHELLY", "HOME_DIAG"},
-    "usp_mini_sdc2_nopower": {"SHELLY", "POWER", "HOME_DIAG"},
-    "usp_mini_c2": {"WIDGETS", "CLOCK_WEATHER", "HOME_DIAG"},
-    "usp_mini_c2_noshelly": {"SHELLY", "HOME_DIAG"},
-    "usp_mini_c2_nopower": {"SHELLY", "POWER", "HOME_DIAG"},
-    "usp_mini_nmtv": {"WIDGETS", "FUEL", "HOME_DIAG"},
-    "usp_mini_nmtv_noshelly": {"SHELLY", "FUEL", "HOME_DIAG"},
-    "usp_mini_nmtv_nopower": {"SHELLY", "POWER", "FUEL", "HOME_DIAG"},
-    "usp_mini_nmtv_nopower_touch": {"SHELLY", "POWER", "WORLD_CLOCK", "FUEL", "HOME_DIAG"},
+    "usp_mini_sdc2": {"WIDGETS", "CLOCK_WEATHER", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_sdc2_noshelly": {"SHELLY", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_sdc2_nopower": {"SHELLY", "POWER", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_c2": {"WIDGETS", "CLOCK_WEATHER", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_c2_noshelly": {"SHELLY", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_c2_nopower": {"SHELLY", "POWER", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_nmtv": {"WIDGETS", "FUEL", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_nmtv_noshelly": {"SHELLY", "FUEL", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_nmtv_nopower": {"SHELLY", "POWER", "FUEL", "HOME_DIAG", "POWER_TOTALS"},
+    "usp_mini_nmtv_nopower_touch": {"SHELLY", "POWER", "WORLD_CLOCK", "FUEL", "HOME_DIAG",
+                                    "POWER_TOTALS"},
     "usp_mini_pro": set(),
     "usp_mini_pro_noshelly": {"SHELLY"},
     "usp_mini_pro_nopower": {"SHELLY", "POWER"},
@@ -139,16 +140,13 @@ class ResolverTests(unittest.TestCase):
     def test_shared_section_and_comments(self):
         self.assertEqual(defines_of(self.ini, "full"), ["USP_BOARD_X", "USP_MINI_A=0", "USP_MINI_B=0"])
 
-    def test_unflags_are_inherited(self):
-        self.assertEqual(features_off(defines_of(self.ini, "child")), {"A"})
-        self.assertEqual(features_off(defines_of(self.ini, "grandchild")), {"A", "C"})
-
-    def test_unflag_by_name_takes_any_value(self):
-        # As a NoPower build that switches MQTT back on with
-        # "build_unflags = -D USP_MINI_MQTT" against "-D USP_MINI_MQTT=0".
-        self.assertEqual(features_off(defines_of(self.ini, "byname")), {"A"})
-        self.assertEqual(features_off(defines_of(self.ini, "byname_child")), {"A"})
-        self.assertEqual(features_off(defines_of(self.ini, "exact_other")), {"A", "B"})
+    def test_unflags_are_refused(self):
+        # The shared resolver (PR 90) refuses every build_unflags that takes
+        # a macro away, by name or with a value, also when it is inherited:
+        # a shared flags section must be used instead.
+        for env in ("child", "grandchild", "byname", "byname_child", "exact_other"):
+            with self.subTest(env=env), self.assertRaises(ValueError):
+                defines_of(self.ini, env)
 
     def test_contradictory_definitions_are_seen(self):
         found = names(defines_of(self.ini, "twice"))
