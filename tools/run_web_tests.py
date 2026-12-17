@@ -10,7 +10,10 @@ With --off FLAG (or --off-all) the tests run on the page of a build that
 turns those features off: the page as tools/gzip_webui.py makes it for
 such a build (docs/WEB_PAGE_PARTS.md). A test that checks one of those
 features says so in a line of its own, for example
-"// Needs: USP_MINI_WORLD_CLOCK", and is skipped then.
+"// Needs: USP_MINI_WORLD_CLOCK", and is skipped then. With --each-build
+the tests run on the full page and on the page of every distinct set of
+flags that a variant in platformio.ini turns off. A page on which no test
+ran fails the run, as an empty test folder does.
 
 First, once in the project folder:
     npm ci                                    # installs playwright-core
@@ -21,12 +24,14 @@ Examples:
     python3 tools/run_web_tests.py --page /tmp/webui.html --timeout 600
     python3 tools/run_web_tests.py --off USP_MINI_FUEL
     python3 tools/run_web_tests.py --off-all
+    python3 tools/run_web_tests.py --each-build
     python3 tools/run_web_tests.py --help
 
 Needs: Python 3.8+, loguru (pip install loguru), Node.js 20+.
 """
 
 import argparse
+import collections
 import os
 import re
 import signal
@@ -38,6 +43,7 @@ from pathlib import Path
 from loguru import logger
 
 import gzip_webui
+import page_builds
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
@@ -108,19 +114,39 @@ def build_page(off, folder):
     return page
 
 
+# What happened on one page: tests that ran, that failed, that were skipped.
+Counts = collections.namedtuple("Counts", "ran failed skipped")
+
+
 def run_all(tests, page, timeout, off):
-    """Run the tests on one page; the number that failed.
+    """Run the tests on one page and count them (see Counts).
 
     A test that needs a feature in `off` is skipped.
     """
-    failed = 0
+    ran = failed = skipped = 0
     for test in tests:
         cut = needed_flags(test) & set(off)
         if cut:
             logger.info("{}: skipped, needs {}", test.name, ", ".join(sorted(cut)))
+            skipped += 1
             continue
+        ran += 1
         failed += not run_test(test, page, timeout)
-    return failed
+    return Counts(ran, failed, skipped)
+
+
+def page_ok(counts, off):
+    """True when the run on one page passed: at least one test ran and
+    none failed. Says what happened either way."""
+    name = "without " + ", ".join(sorted(off)) if off else "with every part"
+    if not counts.ran:
+        logger.error("page {}: no test ran ({} skipped)", name, counts.skipped)
+        return False
+    if counts.failed:
+        logger.error("page {}: {} of {} browser tests failed", name, counts.failed, counts.ran)
+        return False
+    logger.info("page {}: {} passed, {} skipped", name, counts.ran, counts.skipped)
+    return True
 
 
 def positive_int(text):
@@ -131,41 +157,40 @@ def positive_int(text):
     return value
 
 
-def main():
-    """Run all browser tests; exit with 1 when any fails or none ran."""
+def parse_args():
+    """Read the command line (see --help)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument(
-        "--page",
-        type=Path,
-        default=ROOT / "src" / "webui.html",
-        help="settings page to test (default: src/webui.html)",
-    )
-    parser.add_argument(
-        "--timeout",
-        type=positive_int,
-        default=DEFAULT_TIMEOUT,
-        help=f"seconds one test may run (default: {DEFAULT_TIMEOUT})",
-    )
-    parser.add_argument(
-        "--off",
-        action="append",
-        default=[],
-        metavar="FLAG",
-        help="test the page of a build with this feature flag set to 0 "
-        "(may be given more than once)",
-    )
-    parser.add_argument(
-        "--off-all",
-        action="store_true",
-        help="test the page without every part marked in src/webui.html",
-    )
-    parser.add_argument(
-        "--tests",
-        type=Path,
-        default=TESTS,
-        help="folder with the *.cjs tests (default: tests/)",
-    )
-    args = parser.parse_args()
+    parser.add_argument("--page", type=Path, default=ROOT / "src" / "webui.html",
+                        help="settings page to test (default: src/webui.html)")
+    parser.add_argument("--timeout", type=positive_int, default=DEFAULT_TIMEOUT,
+                        help=f"seconds one test may run (default: {DEFAULT_TIMEOUT})")
+    parser.add_argument("--off", action="append", default=[], metavar="FLAG",
+                        help="test the page of a build with this feature flag set to 0 "
+                        "(may be given more than once)")
+    parser.add_argument("--off-all", action="store_true",
+                        help="test the page without every part marked in src/webui.html")
+    parser.add_argument("--each-build", action="store_true",
+                        help="test the full page and then the page of every distinct "
+                        "set of flags at 0 in platformio.ini (tools/page_builds.py)")
+    parser.add_argument("--tests", type=Path, default=TESTS,
+                        help="folder with the *.cjs tests (default: tests/)")
+    return parser.parse_args()
+
+
+def pages_to_test(args):
+    """The sets of flags off to test, one page each (empty: the page given
+    with --page)."""
+    if args.each_build:
+        return [frozenset()] + page_builds.flag_sets()
+    off = set(args.off)
+    if args.off_all:
+        off |= gzip_webui.page_flags("webui.html")
+    return [frozenset(off)]
+
+
+def main():
+    """Run the browser tests; exit with 1 when any fails or a page ran none."""
+    args = parse_args()
     tests = sorted(args.tests.glob("*.cjs"))
     if not tests:
         logger.error("no browser tests found in {}", args.tests)
@@ -173,14 +198,12 @@ def main():
     if not (ROOT / "node_modules" / "playwright-core").is_dir():
         logger.error("playwright-core is missing: run 'npm ci' in {}", ROOT)
         sys.exit(1)
-    off = set(args.off)
-    if args.off_all:
-        off |= gzip_webui.page_flags("webui.html")
-    with tempfile.TemporaryDirectory() as folder:
-        page = build_page(off, folder) if off else args.page.resolve()
-        failed = run_all(tests, page, args.timeout, off)
-    if failed:
-        logger.error("{} of {} browser tests failed", failed, len(tests))
+    results = []
+    for off in pages_to_test(args):
+        with tempfile.TemporaryDirectory() as folder:
+            page = build_page(off, folder) if off else args.page.resolve()
+            results.append(page_ok(run_all(tests, page, args.timeout, off), off))
+    if not all(results):
         sys.exit(1)
     logger.success("browser tests passed")
 

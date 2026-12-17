@@ -13,7 +13,10 @@
 //   - with a part on the page: send the stored value back unchanged;
 //   - with a part left out of the page: not send its key at all, so the
 //     panel keeps the stored value for a later build that has the feature;
-//   - keep the fuel screen bit (512) as stored in both cases;
+//   - keep every stored screen bit (also fuel, 512, whose switch is in the
+//     fuel card) and the stored screen order in both cases;
+//   - send the power layout "plan vs actual" and SvitloBot "by Shelly"
+//     unchanged, also when the Shelly card they depend on is left out;
 //   - work without a page error and without a refusal of the form.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -29,13 +32,15 @@ const PARTS = [
   {id: 'miniShellyCard', key: 'miniShelly', stored: {host: '192.168.1.50', type: 1, phase: 0}},
 ];
 const SCREENS = 1 | 2 | 16 | 512 | 2048;   // clock, weather, voltage, fuel, world
+const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9];
+const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
 
 // Settings of the made-up panel.
 function storedConfig() {
   const clock = {lang: 'en', miniScreens: SCREENS, miniRotateSec: 15,
     miniCurrency: {source: 0, list: 3, crypto: 7}, miniPowerLayout: 3,
-    miniPower: {operator: 'dtek-kem', group: '1.1'},
-    miniSvitlobot: {mode: 2, offSec: 120, host: '', keySet: true}};
+    miniScreenOrder: ORDER, miniPower: {operator: 'dtek-kem', group: '1.1'},
+    miniSvitlobot: {...SVITLOBOT, keySet: true}};
   for (const part of PARTS) clock[part.key] = structuredClone(part.stored);
   return {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0, apPassSet: true, clock};
 }
@@ -81,8 +86,12 @@ async function openPanel(browser) {
         console.log('PASS', part.key, 'left out of the page: not sent');
       }
     }
-    assert.equal(sent.miniScreens & 512, 512, 'fuel screen bit lost');
-    console.log('PASS fuel screen bit kept');
+    assert.equal(sent.miniScreens, SCREENS, 'stored screens changed');
+    assert.deepEqual(sent.miniScreenOrder, ORDER, 'stored screen order changed');
+    console.log('PASS screen switches and order kept');
+    assert.equal(sent.miniPowerLayout, 3);
+    assert.deepEqual(sent.miniSvitlobot, SVITLOBOT);
+    console.log('PASS plan vs actual and SvitloBot by Shelly kept');
     await page.close();
   } finally {
     await browser.close();

@@ -8,10 +8,14 @@ tests check, without a browser and without a firmware build:
 - that a wrong marking (a part inside a part, a missing @endif) stops;
 - how the flags of a build are read (only an explicit 0 turns a part off);
 - that the real page has the parts named in the documentation, that the
-  full page equals src/webui.h, and that a cut page is smaller.
+  full page equals src/webui.h, and that a cut page is smaller;
+- the page a build makes (made again after an edit, an old one removed);
+- reading the flags of each variant from platformio.ini, and the check
+  of the page inside a built image (tools/page_builds.py).
 Run: python3 tests/test_page_parts.py
 """
 import gzip
+import shutil
 import sys
 import tempfile
 import unittest
@@ -20,6 +24,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import gzip_webui as generator  # noqa: E402
+import page_builds  # noqa: E402
+
+# A made-up platformio.ini in the form the real one uses.
+INI = """
+[env:full]
+build_flags =
+    ; a comment line
+    -D USP_MINI_TARGETS=1
+[env:noa]
+extends = env:full
+build_flags =
+    ${env:full.build_flags}
+    -D USP_MINI_A=0 ; inline comment
+[env:noa_touch]
+extends = env:noa
+build_flags =
+    ${env:noa.build_flags}
+    -DUSP_MINI_B=0
+[env:noa_copy]
+extends = env:noa
+"""
 
 # A made-up page with one part in each comment style.
 PAGE = (
@@ -98,6 +123,86 @@ class RealPage(unittest.TestCase):
                     self.assertIn("WEBUI_HTML_GZ[] PROGMEM", text)
                     self.assertIn(f"without the parts of: {flag}", text)
         self.assertEqual(generator.check(), 0)
+
+
+class BuildPage(unittest.TestCase):
+    """The page a firmware build makes (gzip_webui.build_page())."""
+
+    def setUp(self):
+        self.original = generator.ROOT
+        self.tmp = tempfile.TemporaryDirectory()
+        generator.ROOT = Path(self.tmp.name)
+        shutil.copytree(ROOT / "src", generator.ROOT / "src")
+        self.out = generator.ROOT / "build" / generator.CUT_HEADER
+
+    def tearDown(self):
+        generator.ROOT = self.original
+        self.tmp.cleanup()
+
+    def page(self):
+        """The page inside the header the build made."""
+        return gzip.decompress(page_builds.header_blob(self.out))
+
+    def test_made_again_and_removed(self):
+        """An edit of the page or of an included file shows in the next
+        build; a build with nothing off removes the old file."""
+        folder = self.out.parent
+        off = generator.build_page([("USP_MINI_FUEL", "0")], folder)
+        self.assertEqual(off, {"USP_MINI_FUEL"})
+        self.assertEqual(self.page(), generator.source("webui.html", off))
+        for name in ("webui.html", "web/sha256.js"):
+            path = generator.ROOT / "src" / name
+            path.write_bytes(path.read_bytes() + b"\n<!-- edited -->")
+            generator.build_page(["USP_MINI_FUEL=0"], folder)
+            self.assertEqual(self.page(), generator.source("webui.html", off))
+        self.assertEqual(generator.build_page(["USP_MINI_FUEL=1"], folder), set())
+        self.assertFalse(self.out.exists())
+
+
+class Variants(unittest.TestCase):
+    """Flags of each variant (tools/page_builds.py)."""
+
+    def test_made_up_ini(self):
+        """extends, ${env:...}, -D NAME and -DNAME, comments."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "platformio.ini"
+            path.write_text(INI, encoding="utf-8")
+            ini = page_builds.read_ini(path)
+        self.assertEqual(
+            page_builds.defines(page_builds.build_flags(ini, "noa_touch")),
+            ["USP_MINI_TARGETS=1", "USP_MINI_A=0", "USP_MINI_B=0"],
+        )
+        self.assertEqual(page_builds.build_flags(ini, "noa_copy"),
+                         page_builds.build_flags(ini, "noa"))
+
+    def test_real_variants(self):
+        """Every variant of platformio.ini is read; the sets to test hold
+        the Shelly-less builds and the NM-TV touch build."""
+        off = page_builds.variants_off()
+        self.assertEqual(off["usp_mini_nmtv"], set())
+        self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
+        self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
+        self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
+        self.assertNotIn(frozenset(), page_builds.flag_sets())
+
+    def test_check_image(self):
+        """The right page inside the image passes; a missing page, another
+        page or an old page file of a full build is found."""
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            image = build / "firmware.bin"
+            variant = "usp_mini_nmtv_nopower_touch"
+            generator.build_page([(f, "0") for f in RealPage.FLAGS], build / "webui")
+            blob = page_builds.header_blob(build / "webui" / generator.CUT_HEADER)
+            image.write_bytes(b"code" + blob + b"more")
+            self.assertEqual(page_builds.check_image(variant, image, build), [])
+            image.write_bytes(b"code")
+            self.assertEqual(len(page_builds.check_image(variant, image, build)), 1)
+            full = page_builds.header_blob(ROOT / "src/webui.h")
+            image.write_bytes(full)
+            self.assertEqual(len(page_builds.check_image("usp_mini_nmtv", image, build)), 1)
+            (build / "webui" / generator.CUT_HEADER).unlink()
+            self.assertEqual(page_builds.check_image("usp_mini_nmtv", image, build), [])
 
 
 if __name__ == "__main__":

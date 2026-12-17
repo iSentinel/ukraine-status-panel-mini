@@ -91,21 +91,16 @@ env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
 # in the build folder, and only WebPortal.cpp (which serves it) is compiled
 # with USP_WEBUI_CUT=1 to use it. A build that turns nothing off uses
 # src/webui.h as before.
-from pathlib import Path  # noqa: E402
-
 import gzip_webui  # noqa: E402
-
-PAGE_FLAGS = gzip_webui.page_flags("webui.html")
 
 
 def _with_build_page(node_env, node):
     """Compile WebPortal.cpp with the page of this build (a build middleware)."""
-    off = gzip_webui.flags_off(node_env.get("CPPDEFINES", []), PAGE_FLAGS)
+    folder = os.path.join(node_env.subst("$BUILD_DIR"), "webui")
+    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder)
     if not off:
         return node
-    folder = os.path.join(node_env.subst("$BUILD_DIR"), "webui")
-    size = gzip_webui.page_header(Path(folder, "webui_cut.h"), off)
-    print("Settings page without %s: %d bytes" % (", ".join(sorted(off)), size))
+    print("Settings page without " + ", ".join(sorted(off)))
     file_env = node_env.Clone()
     file_env.Append(CPPDEFINES=[("USP_WEBUI_CUT", 1)])
     file_env.Prepend(CPPPATH=[folder])

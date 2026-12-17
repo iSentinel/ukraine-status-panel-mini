@@ -134,10 +134,11 @@ jobs:
       - name: Run the web page tests
         run: python3 tools/run_web_tests.py
 
-      # The same tests on the page of a build without every marked part
-      # (docs/WEB_PAGE_PARTS.md): a test of a feature left out is skipped.
-      - name: Run the web page tests on the page without feature parts
-        run: python3 tools/run_web_tests.py --off-all
+      # The same tests on the page of every distinct set of feature flags
+      # that a variant turns off (docs/WEB_PAGE_PARTS.md): a test of a
+      # feature left out is skipped, a page where no test ran fails.
+      - name: Run the web page tests on the page of each build
+        run: python3 tools/run_web_tests.py --each-build
 
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
@@ -184,6 +185,13 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
+      # The settings page inside the image must be the one of this variant:
+      # without the parts of the flags it turns off, or the full page
+      # (docs/WEB_PAGE_PARTS.md). The loader has no settings page.
+      - name: Check the settings page inside the image
+        if: matrix.variant != 'usp_mini_loader'
+        run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.

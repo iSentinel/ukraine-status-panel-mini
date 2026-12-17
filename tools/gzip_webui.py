@@ -97,6 +97,10 @@ PART_MARK = re.compile(
     rb"^[ \t]*(?:<!--|//|/\*)@(?:if ([A-Z][A-Z0-9_]*)|endif)(?:-->|\*/)?[ \t]*$"
 )
 
+# File name of the settings page of a build that turns features off, in
+# the folder that build_page() is given.
+CUT_HEADER = "webui_cut.h"
+
 HEADER = """\
 // GENERATED FILE -- do not edit by hand.
 // Produced by tools/gzip_webui.py from src/{src} (the source of truth).
@@ -283,6 +287,26 @@ def page_header(out: pathlib.Path, off) -> int:
     if not out.exists() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8", newline="\n")
     return len(blob)
+
+
+def build_page(defines, folder: pathlib.Path) -> set:
+    """Make the settings page of one firmware build (see extra_script.py).
+
+    `defines` are the build's macros (see flags_off()). When the build
+    turns marked flags off, the page without their parts is written to
+    `folder`/CUT_HEADER and the flags are returned. Otherwise an old
+    CUT_HEADER left by an earlier build with other flags is removed, so
+    it can never be used by mistake, and an empty set is returned.
+    The page is made again on every build, so an edit of the page, of an
+    included file or of the flags is never missed.
+    """
+    out = pathlib.Path(folder) / CUT_HEADER
+    off = flags_off(defines, page_flags(FILES[0][0]))
+    if off:
+        page_header(out, off)
+    elif out.exists():
+        out.unlink()
+    return off
 
 
 def main() -> None:

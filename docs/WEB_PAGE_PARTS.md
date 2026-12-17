@@ -20,8 +20,12 @@ While the firmware is built, `extra_script.py` reads the flags of the
 build. When a marked flag is 0, it writes the smaller page to
 `.pio/build/<variant>/webui/webui_cut.h` and compiles only
 `src/WebPortal.cpp` with `USP_WEBUI_CUT=1`, so that file serves this page.
-The build log then has a line such as
-`Settings page without USP_MINI_SHELLY: 64415 bytes`.
+The build log then has a line such as `Settings page without USP_MINI_SHELLY`.
+The page is made again on every build, so an edit of the page, of a file
+it includes or of the flags is never missed; a build with nothing off
+removes an old `webui_cut.h`.
+
+Which page each variant gets: `python3 tools/page_builds.py --list`.
 
 ## Marked parts
 
@@ -91,19 +95,28 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
 5. A browser test that checks the feature itself gets a line
    `// Needs: USP_MINI_MQTT`; it is skipped on a page without that part.
 
-6. Run the browser tests on both pages (CI runs both):
+6. Run the browser tests on the page of every build (CI does the same):
 
    ```
-   python3 tools/run_web_tests.py
-   python3 tools/run_web_tests.py --off-all
+   python3 tools/run_web_tests.py --each-build
    ```
+
+   This runs them on the full page and on the page of every distinct set
+   of flags at 0 in `platformio.ini`. `--off FLAG` or `--off-all` test one
+   chosen page.
 
 ## Checks
 
 - `tests/test_page_parts.py`: which lines stay and go, wrong markings,
-  reading the flags of a build, and a smaller header for each flag.
-- `tests/page_parts.cjs`: "Save settings" on the full page and on the page
-  without every part.
-- `tools/run_web_tests.py --off-all`: every browser test on the page
-  without every part (CI job "Web page tests").
-- The CI build of a variant with a flag at 0 compiles the cut page.
+  reading the flags of a build and of each variant, a smaller header for
+  each flag, the page made again after an edit and an old one removed,
+  and the check of the page inside an image.
+- `tests/page_parts.cjs`: "Save settings" sends the stored values back,
+  or leaves out the keys of parts that are cut, and keeps the stored
+  screen switches, screen order, power layout and SvitloBot settings.
+- `tools/run_web_tests.py --each-build` (CI job "Web page tests"): every
+  browser test on the page of every build; a page where no test ran fails.
+- `tools/page_builds.py --check <variant>` (CI job "Build", every variant
+  but the loader): the image holds exactly the page of that variant.
+- The flash change of each variant is the one CI measures in its compare
+  step; the 8 KB free-flash gate is unchanged.
