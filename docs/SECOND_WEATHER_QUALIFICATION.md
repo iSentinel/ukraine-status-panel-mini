@@ -227,11 +227,12 @@ doubt up to a pass.
    python3 tools/weather2_rate_check.py --host "$PANEL" --output rate-switch.jsonl --minutes 12
    ```
 
-2. Run the watcher again (a new `--output` name) while changing the
-   place instead of the screen: save two different second places in
-   turn, 10 times, 5 seconds apart (card "City 2" on the Weather tab, or
-   `weather2Location` in `/api/config`), then leave the panel alone
-   until the watcher ends.
+2. Run the watcher again (a new `--output` name, `--minutes 35`) while
+   changing the place instead of the screen: save two different second
+   places in turn, 30 times, one a minute (card "City 2" on the Weather
+   tab, or `weather2Location` in `/api/config`). Changes made only at
+   the start are not enough: afterwards the panel asks once in 15
+   minutes, and the watcher needs to see 3 requests.
 3. Run both once more with the forecast server blocked (the script of
    check 2), so that every request for the second place fails.
 4. Each run ends with a report; `python3 tools/weather2_rate_check.py
@@ -287,7 +288,7 @@ more than 1 KB.
 | 1. Baseline against second place | PASS on beba093 (second run below) | NOT RUN |
 | 2. Slow and failing forecast server | NOT RUN | NOT RUN |
 | 3. An alert comes first | NOT RUN (no real alert during the runs) | NOT RUN |
-| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate): NOT RUN; beba093 is from before the one-minute rule | NOT RUN |
+| 4. Switching on and off 50 times | Memory part PASS on beba093 (second run below). Check 4b (request rate) on 3f2fa2e (third run below): screen switching PASS, place changes NOT PROVEN, failing forecast NOT RUN | NOT RUN |
 | 5. A long run (24 hours) | NOT RUN | NOT RUN |
 | 6. Settings | Steps 1-2 PASS; steps 3-5 NOT RUN | NOT RUN |
 
@@ -395,5 +396,40 @@ of the last request outside the state of the place, so a request for the
 second place starts at most once a minute since one panel start. That
 change, and check 4b that measures it, are NOT RUN on a panel.
 
+### SmallTV-Ultra run of 2026-12-17, check 4b on 3f2fa2e
+
+Nothing was installed for this run. The panel reported version
+0.6.1-dev2, variant esp8266 and build `3f2fa2e`, which contains the
+one-minute rule; it does not report the SHA-256 of its image. Tools:
+`main` bb2f6cb. 08:11 to 08:36 Kyiv time. One more program read the
+status of the panel once a minute during both runs (a log of the air
+quality that only reads). Afterwards the settings were equal to the copy
+saved before the runs.
+
+| Value | Screen switched 50 times | Place changed 10 times |
+|---|---|---|
+| `verdict` | PASS | NOT PROVEN: only 2 requests seen, 3 needed |
+| Writes accepted and read back | 100 of 100 | 10 of 10 |
+| `requests_seen` (`miniWeather2Requests` before, after) | 3 (1, 4) | 2 (4, 6) |
+| `shortest_gap_s`: at least, at most | 75.2, 80.5 | 63.4, 68.8 |
+| Reads, usable reads | 637, 637 | 652, 652 |
+| `longest_read_span_s`, `unread_at_ends_s` | 3.5, 0.0 | 2.7, 0.0 |
+| Restarts (uptime before, after, s) | 0 (353, 1074) | 0 (1089, 1809) |
+| `late_max_ms` (limit 22000) | 87 | 114 |
+| `good_age_max_s` (limit 60), reads without it | 10, 0 | 10, 0 |
+| `good_checks_grew`, `good_checks_went_down` | true, 0 | true, 0 |
+
+Screen switching: on beba093 the same 50 switches started 49 requests;
+here they started 3, each at least 75 seconds after the one before.
+
+Place changes: the 10 changes started no burst of requests, and the one
+gap seen was at least 63.4 seconds. That is not a pass. After the last
+change the panel asks only every 15 minutes, so 12 minutes cannot show
+3 requests. To repeat: watch for 35 minutes, or spread the place changes
+over the whole run.
+
+The run with a failing forecast server (step 3 of check 4b) is NOT RUN.
+
 Still to do on the exact image of the release: checks 2, 3 and 5, steps
-3-5 of check 6, check 4b, and checks 1 and 4 again.
+3-5 of check 6, check 4b (place changes and failing forecast; screen
+switching again), and checks 1 and 4 again.
