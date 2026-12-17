@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <cstdio>
 #include <string>
+#include "MiniRotation.h"
 #include "MiniWidget.h"
 
 using namespace uspmini;
@@ -100,6 +101,10 @@ static void testRefused() {
       {"name of 25 bytes", "{\"title\":\"T\",\"items\":[{\"name\":\"" + std::string(25, 'n') +
        "\",\"v\":1}]}", WidgetError::Name},
       {"value true", oneValue("true"), WidgetError::Value},
+      {"no value at all (null must be written)", "{\"title\":\"T\",\"items\":[{\"name\":\"N\"}]}",
+       WidgetError::Value},
+      {"value under another name", "{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"value\":1}]}",
+       WidgetError::Value},
       {"value an object (one level too deep)", oneValue("{\"a\":1}"), WidgetError::NotJson},
       {"value text of 17 bytes", oneValue("\"" + std::string(17, 'v') + "\""), WidgetError::Value},
       {"value empty text", oneValue("\"\""), WidgetError::Value},
@@ -122,25 +127,55 @@ static void testRefused() {
 static void testStore() {
   WidgetStore store;
   const std::string text = "{\"title\":\"A\",\"ttl\":10,\"items\":[{\"name\":\"N\",\"v\":1}]}";
-  check("nothing before the first text", !store.fresh(0) && !store.last() && !store.revision());
+  check("nothing before the first text", !store.fresh(0) && !store.revision());
   check("a good text is taken", store.put(text.c_str(), text.size(), 1000) == WidgetError::None);
   check("fresh right after", store.fresh(1000) && store.revision() == 1);
-  check("fresh until ttl ends", store.fresh(10999) != nullptr);
-  check("old after ttl, but kept for the status", !store.fresh(11000) && store.last());
-  check("age in seconds", store.ageSec(11000) == 10);
+  check("fresh until ttl ends", store.fresh(10999) != nullptr && store.ageSec(10999) == 9);
   const std::string bad = "{\"title\":\"B\",\"items\":[]}";
-  check("a bad text is refused", store.put(bad.c_str(), bad.size(), 20000) == WidgetError::Items);
+  check("a bad text is refused", store.put(bad.c_str(), bad.size(), 5000) == WidgetError::Items);
   check("a bad text keeps the old values and their age",
-        !strcmp(store.last()->title, "A") && store.revision() == 1 && store.ageSec(20000) == 19);
+        !strcmp(store.fresh(5000)->title, "A") && store.revision() == 1 && store.ageSec(5000) == 4);
+  check("old after ttl", !store.fresh(11000));
+  check("old values are dropped, not kept", !store.fresh(1000));
   const std::string next = "{\"title\":\"C\",\"ttl\":60,\"items\":[{\"name\":\"N\",\"v\":2}]}";
   check("a new text replaces the old one",
         store.put(next.c_str(), next.size(), 20000) == WidgetError::None &&
         !strcmp(store.fresh(20000)->title, "C") && store.revision() == 2);
-  check("millis() running over keeps the age right",
-        store.put(next.c_str(), next.size(), 0xFFFFF000u) == WidgetError::None &&
-        store.fresh(0x1000u) != nullptr && store.ageSec(0x1000u) == 8);
   check("a too long text is refused before it is read",
         store.put(next.c_str(), kWidgetMaxBytes + 1, 0) == WidgetError::TooLarge);
+}
+
+// millis() starts again from 0 after about 49.7 days.
+static void testMillisWrap() {
+  WidgetStore store;
+  const std::string text = "{\"title\":\"W\",\"ttl\":60,\"items\":[{\"name\":\"N\",\"v\":1}]}";
+  store.put(text.c_str(), text.size(), 0xFFFFF000u);
+  check("fresh across the wrap of millis()", store.fresh(0x1000u) && store.ageSec(0x1000u) == 8);
+  check("old 60 s after, across the wrap", !store.fresh(0xFFFFF000u + 60000u));
+  // One or more full wraps later, millis() reads 1 s after the values came
+  // again. Without the drop they would look fresh once more.
+  check("old values stay old after full wraps of millis()", !store.fresh(0xFFFFF000u + 1000u));
+  WidgetStore kept;
+  kept.put(text.c_str(), text.size(), 1000);
+  check("values never asked about while old are still dropped when asked late",
+        kept.fresh(1000 + 120000u) == nullptr && kept.fresh(1000) == nullptr);
+}
+
+// The home server screen is an ordinary rotation screen: an alert that
+// must take over the screen wins over it, and it leaves the rotation when
+// its values are old (activeScreens() then clears its bit).
+static void testAlertPriority() {
+  Rotation r;
+  const uint16_t mask = kTimePageMask | kWidgetsPageMask;
+  const ScreenOrder order = kDefaultScreenOrder;
+  check("the screen is in the rotation", r.update(0, mask, 5, false) == Page::Time &&
+        r.update(5000, mask, 5, false, ScreenAction::None, order) == Page::Widgets);
+  check("an alert takes the screen over",
+        r.update(6000, mask, 5, interruptRotation(Alert::Active, true)) == Page::Alert);
+  check("the rotation alert slot goes with it",
+        rotationScreens(mask, Alert::Active, false, true) == (mask | kAlertPageMask));
+  check("old values: the screen leaves the rotation at once",
+        r.update(7000, kTimePageMask, 5, false) == Page::Time);
 }
 
 int main() {
@@ -148,6 +183,8 @@ int main() {
   testNumbers();
   testRefused();
   testStore();
+  testMillisWrap();
+  testAlertPriority();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }

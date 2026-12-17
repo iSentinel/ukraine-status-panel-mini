@@ -967,6 +967,10 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 // POST /api/widgets: a JSON text with a title and up to four values for
 // the "Home server" screen (MiniWidget.h, docs/LOCAL_API.md). Answers 409
 // while that screen is switched off: the panel then keeps no memory for it.
+// Note: the web server of the Arduino core reads the whole request text
+// (as long as its Content-Length) into memory before any handler runs, as
+// for /api/config and /api/notify. The 512-byte limit of put() bounds
+// what is read as JSON and kept, not that first copy.
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
@@ -987,15 +991,17 @@ static void handleWidgetsPost() {
   server.send(code, "application/json", answer);
 }
 
-// GET /api/widgets: the values the panel has, as it shows them, and
-// whether they are still fresh. {"fresh":false} before the first values.
+// GET /api/widgets: the values on the screen, as it shows them.
+// {"fresh":false} while there are none: before the first values and after
+// their ttl ran out (old values are dropped).
 static void handleWidgetsGet() {
   if (!requireAuth()) return;
   const uint32_t now = millis();
-  const uspmini::WidgetStore& store = g_miniMode.widgets();
+  uspmini::WidgetStore& store = g_miniMode.widgets();
   JsonDocument doc;
-  doc["fresh"] = store.fresh(now) != nullptr;
-  if (const uspmini::WidgetSnapshot* w = store.last()) {
+  const uspmini::WidgetSnapshot* w = store.fresh(now);
+  doc["fresh"] = w != nullptr;
+  if (w) {
     doc["ageSec"] = store.ageSec(now);
     doc["ttl"] = w->ttl;
     doc["title"] = w->title;

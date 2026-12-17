@@ -10,9 +10,9 @@
 //
 // The panel shows them on the screen "Home server" while they are fresh:
 // for `ttl` seconds after they came. After that the screen leaves the
-// rotation until new values come, so old numbers are never shown as if
-// they were current. A value of null means "not known" and is shown as a
-// dash, never as zero.
+// rotation and the values are dropped, so old numbers are never shown as
+// if they were current. A value of null means "not known" and is shown as
+// a dash, never as zero; every item must have "v", null included.
 //
 // The text comes over the local /api/widgets (WebPortal.cpp); a later MQTT
 // subscription gives its text to the same WidgetStore::put(). Everything
@@ -105,9 +105,14 @@ bool readWidgetText(char (&out)[N], JsonVariantConst v, bool optional) {
   return optional || out[0];
 }
 
-/** Read the value "v" of one item: a number, a text or null. */
+/**
+ * Read the value "v" of one item: a number, a text or null. A missing "v"
+ * is refused, so a typing mistake in the name ("value") is not taken for
+ * "not known".
+ */
 inline bool readWidgetValue(JsonVariantConst v, WidgetItem& item) {
-  if (v.isNull()) { item.value[0] = 0; return true; }  // not known
+  if (v.isUnbound()) return false;                    // no "v" at all
+  if (v.isNull()) { item.value[0] = 0; return true; }  // null: not known
   if (v.is<bool>()) return false;   // true/false: send a text instead
   if (v.is<double>()) return formatWidgetNumber(v.as<double>(), item.value, sizeof(item.value));
   return readWidgetText(item.value, v, false);
@@ -184,13 +189,18 @@ class WidgetStore {
     return WidgetError::None;
   }
 
-  /** The values while they are fresh, otherwise nullptr. */
-  const WidgetSnapshot* fresh(uint32_t now) const {
-    return snapshot_ && now - at_ < uint32_t(snapshot_->ttl) * 1000u ? snapshot_.get() : nullptr;
+  /**
+   * The values while they are fresh, otherwise nullptr. Old values are
+   * dropped here, and their memory freed, the first time this sees them
+   * old: millis() starts again from 0 after about 49.7 days, and values
+   * kept that long would look new again. The panel asks this on every
+   * screen update, so old values never wait that long.
+   */
+  const WidgetSnapshot* fresh(uint32_t now) {
+    if (snapshot_ && now - at_ >= uint32_t(snapshot_->ttl) * 1000u) snapshot_.reset();
+    return snapshot_.get();
   }
-  /** The last values, also old ones (for GET /api/widgets); nullptr: none yet. */
-  const WidgetSnapshot* last() const { return snapshot_.get(); }
-  /** Seconds since the last values came. */
+  /** Seconds since the values came; only meaningful while they are fresh. */
   uint32_t ageSec(uint32_t now) const { return (now - at_) / 1000u; }
   /** Grows with every new text: the screen draws its rows again. */
   uint32_t revision() const { return revision_; }

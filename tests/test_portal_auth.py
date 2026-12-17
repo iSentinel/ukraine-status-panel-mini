@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Every page and API address of the panel asks for the web password first.
+
+WebPortal.cpp keeps its addresses in the table kRoutes. The C++ of the web
+server cannot run on a computer, so this test reads the source instead:
+for every row of the table, the first line of its handler must be
+`if (!requireAuth()) return;`. A new address (for example /api/widgets)
+that forgets the check fails here.
+
+Run: python3 tests/test_portal_auth.py
+"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PORTAL = ROOT / "src" / "WebPortal.cpp"
+AUTH_LINE = "if (!requireAuth()) return;"
+
+
+def routes(source):
+    """(address, method, handler) of every row of kRoutes."""
+    start = source.index("static const PortalRoute kRoutes[] PROGMEM")
+    table = source[start:source.index("};", start)]
+    return re.findall(r'\{"([^"]+)",\s*HTTP_(\w+),\s*(\w+)\}', table)
+
+
+def first_line(source, handler):
+    """The first line inside `static void handler() {`, without spaces."""
+    match = re.search(r"static void " + handler + r"\(\)\s*\{\s*\n([^\n]*)", source)
+    return match.group(1).strip() if match else None
+
+
+class PortalAuthTests(unittest.TestCase):
+    def test_every_route_asks_for_the_password(self):
+        source = PORTAL.read_text(encoding="utf-8")
+        rows = routes(source)
+        self.assertGreater(len(rows), 10)
+        for path, method, handler in rows:
+            with self.subTest(path=path, method=method):
+                self.assertEqual(first_line(source, handler), AUTH_LINE)
+
+    def test_widgets_routes_are_in_the_table(self):
+        rows = routes(PORTAL.read_text(encoding="utf-8"))
+        self.assertIn(("/api/widgets", "POST", "handleWidgetsPost"), rows)
+        self.assertIn(("/api/widgets", "GET", "handleWidgetsGet"), rows)
+
+
+if __name__ == "__main__":
+    unittest.main()

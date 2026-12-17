@@ -96,14 +96,16 @@ curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
 | `ttl` | how many seconds the values stay fresh, 10 to 3600; 300 when left out |
 | `items` | a list of 1 to 4 values, shown from the top |
 | `name` | the name of a value, 1 to 24 bytes |
-| `v` | a number (shown with at most two digits after the point, less than one billion), a text of 1 to 16 bytes (`"on"`, `"open"`), or `null` when the value is not known: it is shown as a dash, never as 0 |
+| `v` | a number (shown with at most two digits after the point, less than one billion), a text of 1 to 16 bytes (`"on"`, `"open"`), or `null` when the value is not known: it is shown as a dash, never as 0. Every item needs `v`: an item without it is refused, so a misspelt field is not taken for "not known" |
 | `u` | the unit after the value, up to 12 bytes; may be left out |
 | `schema` | may be left out; when given it must be 1 |
 
 Other fields are left alone, so the same text as for MQTT
 (`docs/proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md`) can be sent. Texts may
 not have line breaks or other control characters. The whole request is at
-most 512 bytes.
+most 512 bytes. Note: like every request to the panel, the request text is
+first read whole by the web server of the panel's system, and only then
+checked; send short texts only.
 
 The screen joins the rotation when the first values come and leaves it
 `ttl` seconds after the last ones came, so old numbers are never shown as
@@ -130,10 +132,10 @@ curl http://PANEL/api/widgets
  "items":[{"name":"Battery","v":"92","u":"%"},{"name":"Load","v":null,"u":"%"}]}
 ```
 
-`fresh` is `false` after `ttl` ran out (the last values are still sent),
-and the only field before the first values came. The values are sent as
-the panel shows them, as texts. They are kept in memory only: after a
-restart the screen waits for new values.
+While there are no fresh values the answer is only `{"fresh":false}`:
+before the first values came and after `ttl` ran out, because old values
+are dropped. The values are sent as the panel shows them, as texts. They
+are kept in memory only: after a restart the screen waits for new values.
 
 Home Assistant example (`configuration.yaml`), sent every minute by an
 automation:
