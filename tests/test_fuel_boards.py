@@ -10,9 +10,10 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
 3. in the C++ sources everything that downloads the prices or reports
    them in /api/status sits inside "#if USP_MINI_FUEL", so a build
    without the screen neither asks for prices nor sends them;
-4. only the full SDC2 and C2 builds (with Shelly) have
-   -D USP_MINI_FUEL_AVERAGE=0: no room for the row "Average" (owner's
-   choice of 17.12.2026); their builds without Shelly keep it.
+4. only the full SDC2 and C2 builds (with Shelly) and the NM-TV builds
+   (no fuel screen at all) have -D USP_MINI_FUEL_AVERAGE=0: no room for
+   the row "Average" (owner's choice of 17.12.2026); the SDC2 and C2
+   builds without Shelly keep it.
 
 Run: python3 tests/test_fuel_boards.py (no device, no network).
 """
@@ -67,9 +68,10 @@ def check_average(envs):
     """Step 4: the average row is off only in the full SDC2 and C2 builds."""
     errors = []
     for name, flags in envs.items():
-        if name in AVERAGE_OFF_BUILDS and AVERAGE_OFF not in flags:
+        off = name in AVERAGE_OFF_BUILDS or FUEL_OFF in flags
+        if off and AVERAGE_OFF not in flags:
             errors.append(f"{name}: has the average row, no room for it")
-        if name not in AVERAGE_OFF_BUILDS and AVERAGE_OFF in flags:
+        if not off and AVERAGE_OFF in flags:
             errors.append(f"{name}: lost the average row")
     missing = AVERAGE_OFF_BUILDS - set(envs)
     if missing:

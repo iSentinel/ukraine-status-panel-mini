@@ -277,7 +277,7 @@ async function fuelAverageNotBuilt(browser) {
  assert.equal(writes[0].clock.miniFuel,64|1|2);
  // The kept row counts as one of the four, even with its box gone from
  // the page (a page made without it).
- await page.evaluate(()=>document.getElementById('fuelAverageBox').remove());
+ await page.evaluate(()=>document.getElementById('fuelAverageBox')?.remove());
  await el('fuelChain2').check();
  await el('fuelChain3').click();        // a fifth row is not taken
  assert(!await el('fuelChain3').isChecked());
@@ -358,8 +358,13 @@ async function fuelAverage(browser) {
   await check(browser,320,'en','Rates','esp32');
   await legacyBackup(browser);
   await noSvitlobot(browser);
-  await fuelSaveOnly(browser);
-  await fuelAverage(browser);
-  await fuelAverageNotBuilt(browser);
+  // A page made for a build without fuel prices has no fuel card
+  // (docs/WEB_PAGE_PARTS.md): nothing to save there.
+  if(html.includes('id="miniFuelCard"')){
+   await fuelSaveOnly(browser);
+   if(html.includes('id="fuelAverageBox"'))await fuelAverage(browser);
+   await fuelAverageNotBuilt(browser);
+  }
+  else console.log('SKIP fuel save: this page has no fuel card');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

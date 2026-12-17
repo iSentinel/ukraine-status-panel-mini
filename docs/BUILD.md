@@ -250,6 +250,11 @@ python3 tools/run_web_tests.py
 
 One test alone: `WEBUI_HTML=src/webui.html node tests/place_search.cjs`.
 
+The same tests on the page of every build, also the ones that leave out
+parts of a turned-off feature (CI runs this too):
+`python3 tools/run_web_tests.py --each-build`. How a part of the
+page is marked for a feature flag: [WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md).
+
 ### Tests with places all over the world
 
 The panel is used in Ukraine and abroad, so some tests run the same
@@ -283,6 +288,21 @@ from `zones` to `divergent` in `tests/world_zones.json`, with the entry of
 the IANA tz database NEWS that explains it, and moved back once browsers
 and computers have caught up. CI writes the version of the zone database
 and of the browser to its log.
+
+### Tests of the settings
+
+`tests/test_settings.cpp` (host) builds the real settings code
+(`src/Settings.cpp`) on a computer. The chip and the file system are
+replaced by small stand-ins in `tests/host_settings`: the files are kept
+in memory, and a test can make a save fail (full disk, failed rename) or
+start with a blank, a damaged or an empty volume. It checks the default
+settings, that passwords and keys never reach the page, the takeover of
+settings files of older firmware, the refusal of wrong values, and that
+the file system is formatted only on a first install.
+
+A new setting gets its checks there: its default, a value that is taken,
+a wrong value that is refused, and a line in the full settings (`kFull`)
+so the round trip through the file covers it.
 
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
@@ -524,6 +544,7 @@ they have no data lines on the USB socket.
 | `src/MiniHostPing.cpp` | Background ping of one home device (SDK ping on the ESP8266, ESP-IDF ping on the ESP32) |
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
+| `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
@@ -546,7 +567,9 @@ they have no data lines on the USB socket.
 | `THIRD_PARTY_NOTICES.md` | Third-party code and its licenses |
 | `assets/screens/` | Screen pictures for the README, drawn from the firmware code on a PC |
 
-After editing `src/webui.html` run `python tools/gzip_webui.py`.
+After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
+that sets a feature flag to 0 gets a smaller page without that feature's
+parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 
