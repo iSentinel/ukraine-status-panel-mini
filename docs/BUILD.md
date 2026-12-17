@@ -103,6 +103,16 @@ load).
 `miniSvitlobotLast`, `miniSvitlobotHttp` and `miniSvitlobotError` show the
 SvitloBot reports. The channel key is never sent to the web page.
 
+Shelly and SvitloBot diagnostics (also on the voltage and SvitloBot
+screens): `miniShellyAgeSec` (seconds since the last good Shelly reading,
+only after one) and `miniShellyFails` (failed readings in a row);
+`miniMainsCheckAgeSec` (seconds since the Shelly or the ping device was
+last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
+(seconds since the service last took a report, only after one) and
+`miniSvitlobotFails` (reports in a row it did not take). What the panel
+sees (the check of the source) and what it delivered (the reports) are kept
+apart, so a lost report is never taken for a power outage.
+
 ## Build and update
 
 Needs [PlatformIO](https://platformio.org/).

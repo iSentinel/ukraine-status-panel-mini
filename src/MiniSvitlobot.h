@@ -162,6 +162,7 @@ class MainsWatch {
   void note(bool mains, uint32_t now) {
     if (seen_ && uint32_t(now - checkAt_) >= kMainsStaleMs) bad_ = 0;  // a pause
     checkAt_ = now;
+    checked_ = true;
     if (mains) {
       goodAt_ = now;
       bad_ = 0;
@@ -179,11 +180,18 @@ class MainsWatch {
     return Mains::On;   // a short pause of the Shelly is not an outage
   }
 
+  /** True after the first check, good or not (for the diagnostics). */
+  bool checked() const { return checked_; }
+
+  /** millis() of the last check, good or not; see checked(). */
+  uint32_t checkAt() const { return checkAt_; }
+
  private:
   uint32_t goodAt_ = 0;  // millis() of the last good check
   uint32_t checkAt_ = 0; // millis() of the last check, good or not
   uint8_t bad_ = 0;      // failed checks in a row
   bool seen_ = false;    // a good check happened
+  bool checked_ = false; // any check happened
 };
 
 /**
@@ -243,6 +251,24 @@ inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
     USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
 }
 
+/**
+ * Write how long ago something happened, in one unit only, rounded down:
+ * seconds below a minute ("12 S"), minutes below an hour ("5 MIN"), then
+ * hours ("3 H"). Short enough for one line of the diagnostics.
+ *
+ * @param sec   seconds that passed
+ * @param words the units: seconds, minutes and hours, in that order
+ */
+inline void formatShortAge(char* out, size_t size, uint32_t sec,
+                           const char* const words[3]) {
+  if (sec < 60)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec), words[0]);
+  else if (sec < 3600)
+    USP_SNPRINTF(out, size, "%u %s", unsigned(sec / 60), words[1]);
+  else
+    USP_SNPRINTF(out, size, "%lu %s", (unsigned long)(sec / 3600), words[2]);
+}
+
 /** The request to send now. */
 enum class SvitlobotSend : uint8_t { None, Ping, PingOff };
 
@@ -274,6 +300,10 @@ class SvitlobotSender {
     prevAt_ = old.prevAt_;
     count_ = old.count_;
     slowDown_ = old.slowDown_;
+    // The diagnostics of the same channel stay too.
+    acceptedAt_ = old.acceptedAt_;
+    accepted_ = old.accepted_;
+    fails_ = old.fails_;
   }
 
   /** What to send at `now` for the mains state `mains`. */
@@ -303,6 +333,15 @@ class SvitlobotSender {
     // A ping starts a new "power on" time: the next outage needs its own
     // "no power" again.
     offDone_ = what == SvitlobotSend::PingOff && ok;
+    // Diagnostics: when the service last took a request, and how many
+    // requests in a row it did not take since then.
+    if (ok) {
+      acceptedAt_ = now;
+      accepted_ = true;
+      fails_ = 0;
+    } else if (fails_ < 255) {
+      ++fails_;
+    }
   }
 
   /** The last request sent (None before the first one). */
@@ -310,6 +349,15 @@ class SvitlobotSender {
 
   /** millis() of the last request. */
   uint32_t lastAt() const { return lastAt_; }
+
+  /** True once the service took a request (for the diagnostics). */
+  bool accepted() const { return accepted_; }
+
+  /** millis() of the last request the service took; see accepted(). */
+  uint32_t acceptedAt() const { return acceptedAt_; }
+
+  /** Requests in a row the service did not take (0 after a taken one). */
+  uint8_t fails() const { return fails_; }
 
  private:
   /** True when one more request keeps within the service's limits. */
@@ -326,6 +374,9 @@ class SvitlobotSender {
   SvitlobotSend last_ = SvitlobotSend::None;
   bool tried_ = false;
   bool offDone_ = false;   // the service took "no power" for this outage
+  uint32_t acceptedAt_ = 0;  // millis() of the last request taken
+  bool accepted_ = false;    // a request was taken
+  uint8_t fails_ = 0;        // requests in a row not taken
 };
 
 /** Short English name of a mains state, for /api/status. */

@@ -197,9 +197,60 @@ int testSince() {
   return failed;
 }
 
+// True when formatShortAge() writes `expected` for `sec` seconds.
+bool ageIs(uint32_t sec, const char* expected) {
+  static const char* const kWords[3] = {"S", "MIN", "H"};
+  char text[24];
+  formatShortAge(text, sizeof(text), sec, kWords);
+  return !strcmp(text, expected);
+}
+
+// The diagnostics: last check of the mains source, last report taken by
+// the service and the failed reports in a row (Shelly / SvitloBot screens
+// and /api/status).
+int testDiagnostics() {
+  int failed = 0;
+  MainsWatch watch;
+  failed += check("diag: no check at the start", !watch.checked());
+  watch.note(false, 5000);
+  failed += check("diag: a failed check counts as a check",
+                  watch.checked() && watch.checkAt() == 5000);
+  watch.note(true, 20000);
+  failed += check("diag: time of the last check", watch.checkAt() == 20000);
+  watch.reset();
+  failed += check("diag: reset forgets the check", !watch.checked());
+
+  SvitlobotSender s;
+  failed += check("diag: nothing taken at the start", !s.accepted() && s.fails() == 0);
+  s.sent(SvitlobotSend::Ping, false, 1000, -1);
+  s.sent(SvitlobotSend::Ping, false, 61000, 500);
+  failed += check("diag: two failed reports in a row", !s.accepted() && s.fails() == 2);
+  s.sent(SvitlobotSend::Ping, true, 121000, 200);
+  failed += check("diag: a taken report clears the failures",
+                  s.accepted() && s.acceptedAt() == 121000 && s.fails() == 0);
+  s.sent(SvitlobotSend::Ping, false, 181000, 429);
+  failed += check("diag: the last taken report stays after a failure",
+                  s.accepted() && s.acceptedAt() == 121000 && s.fails() == 1);
+  s.reset(true);
+  failed += check("diag: saving the same key keeps the diagnostics",
+                  s.accepted() && s.acceptedAt() == 121000 && s.fails() == 1);
+  s.reset(false);
+  failed += check("diag: another key starts afresh", !s.accepted() && s.fails() == 0);
+  SvitlobotSender many;
+  for (int i = 0; i < 300; ++i) many.sent(SvitlobotSend::Ping, false, uint32_t(i) * 60000u);
+  failed += check("diag: failures stop at 255", many.fails() == 255);
+
+  failed += check("age: seconds", ageIs(12, "12 S"));
+  failed += check("age: 59 seconds", ageIs(59, "59 S"));
+  failed += check("age: whole minutes", ageIs(150, "2 MIN"));
+  failed += check("age: whole hours", ageIs(7300, "2 H"));
+  failed += check("age: a long time", ageIs(400000, "111 H"));
+  return failed;
+}
+
 int main() {
   const int failed = testKeys() + testUrls() + testMains() + testSender() +
-                     testReview() + testSince();
+                     testReview() + testSince() + testDiagnostics();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }
