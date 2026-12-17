@@ -93,8 +93,13 @@ TIMEOUT = (4, PANEL_BUSY_SECONDS + 4)
 # library can read several times between two checks, so a request can run
 # past the budget; it then counts as failed, with its real time.
 REQUEST_SECONDS = PANEL_BUSY_SECONDS + 8
-# Largest answer read (the settings page is about 23 KB).
+# Largest answer read for the small answers (settings, screen, notice).
 MAX_ANSWER = 65536
+# Largest settings page read. The panel sends the page compressed (gzip,
+# about 64 KB in 0.6.1) and the size here counts the unpacked bytes: about
+# 210 KB in 0.6.1, while src/webui.html is about 230 KB. 384 KB leaves room
+# for the page to grow and still stops an answer that never ends.
+MAX_PAGE = 384 * 1024
 # An answer slower than this counts as slow in the summary: 4 s was the
 # old status wait, so slow answers stay visible next to the failed ones.
 SLOW_REQUEST_MS = 4000
@@ -158,14 +163,16 @@ def timed(action):
     return ok, int((time.monotonic() - started) * 1000), result
 
 
-def fetch(client, method, url, data=None):
+def fetch(client, method, url, data=None, max_bytes=None):
     """One request; the answer must be HTTP 200 and is read to its end
-    within REQUEST_SECONDS and MAX_ANSWER bytes. Returns its size."""
+    within REQUEST_SECONDS and `max_bytes` bytes (MAX_ANSWER unless given;
+    the settings page uses MAX_PAGE). Returns its size."""
+    limit = MAX_ANSWER if max_bytes is None else max_bytes
     asked = time.monotonic()
     with client.request(method, url, data=data, timeout=TIMEOUT,
                         allow_redirects=False, stream=True) as reply:
         require(reply.status_code == 200, f"HTTP {reply.status_code}")
-        return len(read_limited(reply, asked, REQUEST_SECONDS, MAX_ANSWER))
+        return len(read_limited(reply, asked, REQUEST_SECONDS, limit))
 
 
 def screen_request(number):
@@ -288,7 +295,8 @@ def one_round(client, host, number, burst, start):
     """
     base = f"http://{host}"
     steps = [
-        ("page", lambda: fetch(client, "GET", base + "/")),
+        ("page", lambda: fetch(client, "GET", base + "/",
+                               max_bytes=MAX_PAGE)),
         ("config", lambda: fetch(client, "GET", base + "/api/config")),
         ("screen", lambda: fetch(client, "POST", base + "/api/screen",
                                  screen_request(number))),
