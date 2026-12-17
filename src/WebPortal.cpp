@@ -1338,11 +1338,12 @@ constexpr uint32_t kDrainIdleMs = 50;
 
 // The verdict for the request in hand, whose body is `contentLength` bytes
 // long by its headers. Runs after the headers have arrived and before the
-// body is read.
+// body is read, so the free memory is the memory the body would get.
 static portalbody::Verdict bodyVerdict(int64_t contentLength) {
   PortalRoute route;
   const uint32_t limit = findRoute(route) ? route.maxBody : 0;
-  return portalbody::check(contentLength, server.hasHeader(F("Transfer-Encoding")), limit);
+  const portalbody::Room room = {platformFreeHeap(), platformMaxFreeBlock()};
+  return portalbody::check(contentLength, server.hasHeader(F("Transfer-Encoding")), limit, room);
 }
 
 // Answers a refused request with a short JSON error, as the other errors of

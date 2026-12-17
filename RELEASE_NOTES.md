@@ -8,7 +8,11 @@
   refuses a longer one with `413` before reading it. Before, the panel
   read the whole body into memory first, as long as the request said, and
   only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
-  refused with `501`. Multipart forms are not covered yet.
+  refused with `501`. A body within the limit that does not fit into the
+  free memory at that moment (an 8 KB settings file while the panel is
+  busy with a download) gets `503` before it is read: before, the panel
+  could stall for 5 seconds on it, alerts included. Multipart forms are
+  not covered yet.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate

@@ -44,12 +44,35 @@ static void testChunked() {
   assert(check(100000, true, 8192) == Verdict::BadFraming);
 }
 
+// A body that fits its limit but not into free memory is refused with 503
+// before it is read: it needs one block of its size plus 512 bytes and
+// twice its size plus 4096 bytes in all (hasRoom()).
+static void testRoom() {
+  using portalbody::Room;
+  const Room enough = {2 * 8192 + 4096, 8192 + 512};
+  assert(check(8192, false, 8192, enough) == Verdict::Accept);
+  const Room smallBlock = {2 * 8192 + 4096, 8192 + 511};
+  assert(check(8192, false, 8192, smallBlock) == Verdict::NoMemory);
+  const Room smallHeap = {2 * 8192 + 4095, 8192 + 512};
+  assert(check(8192, false, 8192, smallHeap) == Verdict::NoMemory);
+  // An Ultra in the middle of a fetch (largest block 6 KB) still takes a
+  // short message, and a request without a body needs no room at all.
+  const Room busy = {20000, 6000};
+  assert(check(512, false, 512, busy) == Verdict::Accept);
+  assert(check(8192, false, 8192, busy) == Verdict::NoMemory);
+  assert(check(0, false, 8192, Room{0, 0}) == Verdict::Accept);
+  // The length checks come first: an oversize body is 413, not 503.
+  assert(check(8193, false, 8192, Room{0, 0}) == Verdict::TooLarge);
+  assert(check(-1, false, 8192, Room{0, 0}) == Verdict::BadLength);
+}
+
 // The status codes of the answers.
 static void testStatusCodes() {
   assert(statusCode(Verdict::Accept) == 0);
   assert(statusCode(Verdict::TooLarge) == 413);
   assert(statusCode(Verdict::BadLength) == 400);
   assert(statusCode(Verdict::BadFraming) == 501);
+  assert(statusCode(Verdict::NoMemory) == 503);
 }
 
 int main() {
@@ -57,6 +80,7 @@ int main() {
   testNoBody();
   testOddLengths();
   testChunked();
+  testRoom();
   testStatusCodes();
   std::puts("test_portal_body_limit: OK");
   return 0;

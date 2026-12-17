@@ -208,6 +208,15 @@ class ProbeTest(unittest.TestCase):
         with patch.object(sys, "argv", argv):
             self.assertEqual(probe.main(), 1)
 
+    def test_settings_page_answers(self):
+        """The 8 KB settings case of the Ultra rerun (PR 93): a lost body
+        ("EmptyInput") fails; parsed, or refused for memory, passes."""
+        self.assertFalse(probe.page_answer("/api/config", 400, "bad json (EmptyInput)"))
+        self.assertTrue(probe.page_answer("/api/config", 400, "bad json (InvalidInput)"))
+        self.assertTrue(probe.page_answer("/api/config", 503, "request body refused"))
+        self.assertTrue(probe.page_answer("/api/config", 503, "not enough memory"))
+        self.assertFalse(probe.page_answer("/api/config", 0, ""))
+
     def test_answer_helpers(self):
         self.assertEqual(probe.status_of(b"HTTP/1.1 413 X\r\n\r\n"), 413)
         self.assertEqual(probe.status_of(b""), 0)

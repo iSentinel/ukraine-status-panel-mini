@@ -9,7 +9,9 @@ plain connection and checks the answers:
     near the limit     limit - 1 and limit bytes reach the page, which
                        answers them itself (400: unknown screen, not a
                        valid message or not JSON; 503 when the panel lacks memory for 8 KB
-                       of settings); limit + 1 is refused with 413; for
+                       of settings, before or after reading them; any
+                       other answer, or none, fails); limit + 1 is
+                       refused with 413; for
                        /api/screen (128), /api/notify (512) and
                        /api/config (8192)
     short body         Content-Length: 1000000 with 10 bytes sent: 413,
@@ -88,12 +90,15 @@ STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
 IMAGE_FIELDS = ("version", "build", "variant")
 PASSWORD_VARIABLE = "USP_PANEL_PASSWORD"
 # What the page itself answers to a body within the limit (nothing changes
-# on the panel): the message has a line break, the settings are not JSON.
-# A panel without the memory to parse 8 KB of settings says so with 503.
+# on the panel): the message has a line break, the settings are not JSON
+# ("InvalidInput": an "EmptyInput" would mean the body got lost on the way).
+# A panel without the memory to parse 8 KB of settings says so with 503,
+# or refuses them with 503 before reading (not enough room for the body).
 EXPECTED = {
     "/api/notify": ((400, "text: 1 to 96 bytes"),),
     "/api/screen": ((400, "unknown page"),),
-    "/api/config": ((400, "bad json"), (503, "not enough memory")),
+    "/api/config": ((400, "bad json (InvalidInput)"), (503, "not enough memory"),
+                    (503, "request body refused")),
 }
 
 

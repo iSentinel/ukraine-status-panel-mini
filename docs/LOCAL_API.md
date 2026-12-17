@@ -99,7 +99,12 @@ then the panel closes the connection):
 - `413` the body is longer than the limit of the address;
 - `400` the Content-Length is below zero;
 - `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
-  does not read.
+  does not read;
+- `503` the body is within the limit, but the panel does not have the free
+  memory to take it right now (it needs one free block of the body's size
+  plus 512 bytes, and twice its size plus 4 KB in all). Try again a little
+  later. Without this check a large body could use up the memory halfway,
+  and the panel then waited 5 s for nothing, showing alerts late.
 
 The limit is checked before the password: with a web password set, a
 request that is too large gets `413`, not `401`. That way a client without
