@@ -4,7 +4,8 @@
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
   reading now, then today's totals since midnight, for example
-  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00" and "OFF PLAN ~0:40  DATA 85%".
+  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00", then "OFF PLAN ~0:40  DATA 85%",
+  one small line at a time.
   The "~" means an estimate: the panel keeps one reading per five
   minutes, so the totals are counted in five-minute steps, and nothing
   after the last reading is counted. A minute without a clear answer is

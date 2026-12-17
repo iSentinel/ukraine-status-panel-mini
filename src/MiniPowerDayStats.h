@@ -95,6 +95,23 @@ inline PowerDayStats powerDayStats(const PowerHistory& history, uint32_t date,
   return stats;
 }
 
+/**
+ * What the bottom line of the "Plan vs actual" layouts shows. It takes
+ * turns every 8 seconds: the reading now, today's totals, then the time
+ * off plan with the share of minutes with data. One small line at a time,
+ * so the two lines of totals never crowd each other or the alert footer.
+ */
+enum class CompareLine : uint8_t { Now, Totals, Plan };
+
+/**
+ * The line for second `second` of the day (-1 when the clock is not set).
+ * Without the totals in the build (`totals` false) it is always "now".
+ */
+inline CompareLine compareLine(int second, bool totals) {
+  if (!totals || second < 0) return CompareLine::Now;
+  return CompareLine((second / 8) % 3);
+}
+
 /** Words of the totals lines, in flash on the panel. */
 enum class DayWord : uint8_t { On, Off, Unknown, OffPlan, Data, IpEstimate };
 

@@ -198,6 +198,18 @@ void lineText() {
   formatDayPlan(line, sizeof(line), s, Language::Uk, false);
   assert(strcmp(line, "ПОЗА ПЛАНОМ ~0:40  ДАНІ 85%") == 0);
 }
+// The bottom line takes 8-second turns: now, totals, plan; always "now"
+// without the totals or without a set clock.
+void lineTurns() {
+  assert(compareLine(0, true) == CompareLine::Now);
+  assert(compareLine(7, true) == CompareLine::Now);
+  assert(compareLine(8, true) == CompareLine::Totals);
+  assert(compareLine(16, true) == CompareLine::Plan);
+  assert(compareLine(24, true) == CompareLine::Now);
+  assert(compareLine(86399, true) == CompareLine((86399 / 8) % 3));
+  assert(compareLine(16, false) == CompareLine::Now);
+  assert(compareLine(-1, true) == CompareLine::Now);
+}
 }  // namespace
 
 int main() {
@@ -213,5 +225,6 @@ int main() {
   clockChangeDay();
   linesFit();
   lineText();
+  lineTurns();
   printf("PASS: today's mains totals and plan comparison\n");
 }
