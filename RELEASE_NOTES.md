@@ -15,7 +15,7 @@
   the line says "IP ESTIMATE" in place of "DATA". No new requests,
   nothing written to flash; the totals start again after a restart. On
   the two days a year when the clocks change, the whole day is unknown. Not
-  on NM-TV-154, C2 and SDC2: their firmware has no room for it (build flag
+  on NM-TV-154: its firmware has no room for it (build flag
   `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
   before.
 - **The clock screen shows the weather in short.** While the main place
