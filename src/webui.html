@@ -483,6 +483,9 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
    <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
    <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
+   <!--@if USP_MINI_POWER_TOTALS-->
+   <small class="hint" id="planTodayHint" hidden>Every 8 s: today's totals (~ means 5-minute steps; unknown is not off). / Кожні 8 с: підсумок за сьогодні (~ — кроки по 5 хв; невідоме не є відключенням). / Каждые 8 с: итог за сегодня (~ — шаги по 5 мин; неизвестное не отключение).</small>
+   <!--@endif-->
    <div class="chk"><input id="miniPowerLargeCells" type="checkbox"><label for="miniPowerLargeCells">Large hour cells / Великі клітинки годин / Крупные ячейки часов</label></div>
    <small class="hint">Grid of 24 hours only. The cells get taller; tomorrow's band is shown only when tomorrow's plan is known. The two boxes below choose what stays: without the note the title says "Plan". / Лише для сітки з 24 годин. Клітинки вищі; смуга завтрашнього дня є лише тоді, коли план на завтра відомий. Дві галочки нижче вибирають, що залишити: без напису в заголовку «План». / Только для сетки из 24 часов. Ячейки выше; полоса завтрашнего дня есть только тогда, когда план на завтра известен. Две галочки ниже выбирают, что оставить: без надписи в заголовке «План».</small>
    <div class="chk"><input id="miniPowerShowProgress" type="checkbox"><label for="miniPowerShowProgress">With large cells: progress bar / З великими клітинками: смуга прогресу / С крупными ячейками: полоса прогресса</label></div>
@@ -1534,9 +1537,14 @@ function svitlobotFeature(built){
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
+var powerTotals=false;  // the panel shows today's totals (status miniPowerTotals)
 function planFactShown(){
  $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
  $('planFactHint').hidden=$('planFactOption').hidden||gv('miniPowerLayout')!=='3';
+ //@if USP_MINI_POWER_TOTALS
+ // Builds without today's totals (NM-TV-154, C2, SDC2) do not send miniPowerTotals.
+ $('planTodayHint').hidden=!powerTotals||$('planHostHint').hidden&&$('planFactHint').hidden;
+ //@endif
 }
 function shellyPhaseShown(){var b=$('miniShellyPhaseBox');if(b)b.style.display=gv('miniShellyType')==='0'?'':'none'}
 // The "miniShelly" object sent to the panel. Throws for an address the
@@ -1916,6 +1924,7 @@ function showStatus(s){
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
+ powerTotals=s.miniPowerTotals===true;
  planFactShown();
  if(s.repo){var fr=$('footRepo'); if(fr)fr.href=s.repo;}
  $('statusBox').innerHTML=

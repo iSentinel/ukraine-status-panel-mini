@@ -134,6 +134,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 💡 SvitloBot: report by the panel itself or by ping of a device | ✅ | ✅ | — |
 | 💡 SvitloBot: report by Shelly | — | ✅ | — |
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
+| 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
 For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
@@ -144,7 +145,8 @@ What depends on the model:
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
-| 🏎️ Formula 1 screen | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ ⁶ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
+| 🏎️ Formula 1 screen | ✅ | ✅ ⁷ | ✅ ⁷ | ✅ ⁷ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -158,7 +160,9 @@ What depends on the model:
 
 ⁵ Only in the main file, without Shelly (for SvitloBot by the panel itself or by ping): the `-shelly` file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
-⁶ Only in the build without Shelly and the `-nopower` build. The `-shelly` build of this board has no room for it.
+⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
+
+⁷ Only in the build without Shelly and the `-nopower` build. The `-shelly` build of this board has no room for it.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 
