@@ -60,10 +60,10 @@ void platformQuickBootClear() {
 // just before the crash record (76). The checks below keep it that way.
 // The core refuses a read or write only outside the 128 user words, which
 // the check rules out; a failed read still gives 0 (an empty journal).
-// The Wi-Fi events of the ESP8266 run between passes of the loop, never in
-// the middle of one, so a journal change is never cut by another one. A
-// reset between the two words of one change loses that one event at most
-// (WifiLog.h, add()).
+// The Wi-Fi events of the ESP8266 run only where the loop gives way (yield,
+// delay, network waits). add() has no such point, so one journal change is
+// never cut by another. A reset between the two words of one change loses
+// that one event at most (WifiLog.h, add()).
 static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 2;
 static_assert(WIFI_LOG_WORD >= 32 && WIFI_LOG_WORD + wifilog::kWords <= CRASH_RTC_WORD,
               "the Wi-Fi journal must stay in the free RTC words");

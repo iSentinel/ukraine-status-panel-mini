@@ -438,6 +438,8 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
 // `,"wifiLog":[...]`: the Wi-Fi event journal (WifiLog.h, issue 42), oldest
 // event first, one short line each, for example "b3 +12s disc 4". It survives
 // restarts, so it still shows a lost connection once the panel is back.
+// Sending can wait for the network, and a Wi-Fi event written meanwhile can
+// shift the lines: the list is a best-effort snapshot.
 __attribute__((noinline)) static void statusWifiLog(StatusOut& out) {
   if (!USP_WIFI_LOG) return;   // journal off in this build (config.h)
   smalltv::jsonout::raw(out, PSTR(",\"wifiLog\":["));
