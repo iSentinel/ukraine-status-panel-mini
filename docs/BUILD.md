@@ -72,7 +72,9 @@ has no room left for the world clock, fuel or outage schedule screens.
 The small weather picture and the temperature in the date line of the
 clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
 build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
-shows only the week day and the date, as before 0.6.1.
+shows only the week day and the date, as before 0.6.1. The full SDC2
+build `usp_mini_sdc2` uses it: its program slot has no room left for
+this (the SDC2 builds without Shelly keep it).
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
