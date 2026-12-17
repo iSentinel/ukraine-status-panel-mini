@@ -115,6 +115,7 @@ class SeasonTests(unittest.TestCase):
             season(dict(AUSTRALIA, round="0")),
             season(dict(AUSTRALIA, round="41")),
             season(dict(AUSTRALIA, round="x")),
+            season(AUSTRALIA, dict(CHINA, round="01")),     # round 1 twice
             season(dict(AUSTRALIA, raceName=None)),
             season(dict(AUSTRALIA, date="14.03.2027")),
             season(dict(AUSTRALIA, season="2026")),         # another season
@@ -218,6 +219,58 @@ class FileTests(unittest.TestCase):
     def test_file_stays_small(self):
         weekends = se.upcoming([AUSTRALIA, CHINA], NOW)
         self.assertLess(len(se.file_text(weekends, NOW)), 2048)   # kBodyMax of the panel
+
+
+class PanelRulesTests(unittest.TestCase):
+    """A file the panel would refuse is never written: the last good file
+    stays published (check_file(), the rules of src/MiniSports.h)."""
+
+    OLD = "last good file\n"
+
+    def run_over_old_file(self, races_2027):
+        """Run the script over an existing file; returns (code, file text)."""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "2027.json").write_text(season(*races_2027), encoding="utf-8")
+            (Path(folder) / "2028.json").write_text(season(), encoding="utf-8")
+            out = Path(folder) / "sports.json"
+            out.write_text(self.OLD, encoding="utf-8")
+            code = se.main(["--out", str(out), "--pages", folder, "--now", str(NOW)])
+            return code, out.read_text(encoding="utf-8")
+
+    def test_race_more_than_400_days_away(self):
+        # 2028-05-14 is 431 days after NOW; the panel refuses such a time.
+        far = dict(AUSTRALIA, date="2028-05-14")
+        self.assertEqual(self.run_over_old_file([far, CHINA]), (1, self.OLD))
+
+    def test_weekend_before_the_last_race(self):
+        # China's first practice before the race of Australia.
+        early = dict(CHINA, FirstPractice=part("2027-03-14", "03:00:00Z"))
+        self.assertEqual(self.run_over_old_file([AUSTRALIA, early]), (1, self.OLD))
+
+    def test_good_calendar_replaces_the_old_file(self):
+        code, text = self.run_over_old_file([AUSTRALIA, CHINA])
+        self.assertEqual(code, 0)
+        self.assertNotEqual(text, self.OLD)
+
+    def test_single_rules(self):
+        good = se.upcoming([AUSTRALIA, CHINA], NOW)
+        se.check_file(good, NOW)   # no error
+        bad = {
+            "long name": [dict(good[0], n="x" * 25)],
+            "letter outside ASCII": [dict(good[0], n="São Paulo GP")],
+            "round 41": [dict(good[0], r=41)],
+            "unknown session": [dict(good[0], s=[["warmup", NOW + 10], ["race", NOW + 20]])],
+            "race not last": [dict(good[0], s=[["race", NOW + 10], ["q", NOW + 20]])],
+            "kind twice": [dict(good[0], s=[["q", NOW + 10], ["q", NOW + 20], ["race", NOW + 30]])],
+            "same time": [dict(good[0], s=[["q", NOW + 10], ["race", NOW + 10]])],
+            "six sessions": [dict(good[0], s=[[k, NOW + i] for i, k in
+                                              enumerate(["fp1", "fp2", "fp3", "sq", "q", "race"])])],
+            "three weekends": good + [dict(good[1], s=[["race", good[1]["s"][-1][1] + 99]])],
+            "time 400 days back": [dict(good[0], s=[["race", NOW - se.SPAN_SEC]])],
+        }
+        for name, weekends in bad.items():
+            with self.subTest(name), self.assertRaises(se.ScheduleError):
+                se.check_file(weekends, NOW)
 
 
 class NetworkTests(unittest.TestCase):

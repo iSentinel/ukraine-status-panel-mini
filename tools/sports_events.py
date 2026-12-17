@@ -25,6 +25,10 @@ its start time is not known yet), nothing is written and the script ends
 with exit code 1: the old file stays published, the log names the race,
 and the panel shows the old file as old after two days. A race is never
 skipped silently, so the panel never shows a later race as the next one.
+Before writing, the file is checked with the same rules as the panel's
+reader (session times at most 400 days away, each weekend after the race
+of the one before, and the rest): a file the panels would refuse is never
+published over the last good one.
 
 Examples:
     python3 tools/sports_events.py --out sports.json
@@ -69,6 +73,11 @@ MAX_ROUND = 40          # the panel refuses a higher round number
 # A weekend stays in the file for three hours after its race starts, as
 # long as the panel shows it (src/MiniSports.h, kSportsAfterRaceSec).
 AFTER_RACE_SEC = 3 * 3600
+# The panel refuses a session more than 400 days from the time the file
+# was made (src/MiniSports.h, kSportsSpanSec).
+SPAN_SEC = 400 * DAY_SEC
+# Session names the panel knows (src/MiniSports.h, kSportsSessionKeys).
+KINDS = ("fp1", "fp2", "fp3", "sq", "spr", "q", "race")
 # The sessions of a race in the season list, and their names in the file.
 # 2023 called the sprint qualifying "SprintShootout".
 SESSION_FIELDS = (
@@ -212,10 +221,46 @@ def read_season(year, pages=None):
         raise ScheduleError("the race list is not a whole list")
     for race in races:
         check_race(race, year)
-    rounds = [race["round"] for race in races]
+    # As numbers, so "1" and "01" are the same round.
+    rounds = [int(race["round"]) for race in races]
     if len(set(rounds)) != len(rounds):
         raise ScheduleError("a round comes twice")
     return races
+
+
+def check_weekend(weekend, now):
+    """Raise ScheduleError when the panel would refuse this weekend: the
+    same checks as parseSportsWeekend() in src/MiniSports.h."""
+    name, kinds = weekend["n"], [kind for kind, _ in weekend["s"]]
+    starts = [start for _, start in weekend["s"]]
+    problems = [
+        (not name or len(name) > NAME_CHARS
+         or not all(" " <= ch <= "~" for ch in name), "name"),
+        (not 1 <= weekend["r"] <= MAX_ROUND, "round"),
+        (not 1 <= len(starts) <= SESSIONS, "number of sessions"),
+        (any(kind not in KINDS for kind in kinds), "session name"),
+        (len(set(kinds)) != len(kinds) or kinds[-1:] != ["race"], "race not last"),
+        (any(not 0 < start < 2 ** 32 or abs(start - now) >= SPAN_SEC
+             for start in starts), "time more than 400 days away"),
+        (any(a >= b for a, b in zip(starts, starts[1:])), "sessions not in order"),
+    ]
+    for failed, what in problems:
+        if failed:
+            raise ScheduleError(f"{weekend['n']!r} (round {weekend['r']}): {what}")
+
+
+def check_file(weekends, now):
+    """Raise ScheduleError when the panel would refuse the file made of
+    these weekends at `now` (parseSports() in src/MiniSports.h): then
+    nothing is written and the last good file stays published. Each
+    weekend must start after the race of the one before it."""
+    if len(weekends) > WEEKENDS:
+        raise ScheduleError("too many weekends")
+    for weekend in weekends:
+        check_weekend(weekend, now)
+    for before, after in zip(weekends, weekends[1:]):
+        if after["s"][0][1] <= before["s"][-1][1]:
+            raise ScheduleError(f"{after['n']!r} starts before the race of {before['n']!r}")
 
 
 def collect(now, pages=None):
@@ -233,7 +278,9 @@ def collect(now, pages=None):
         logger.info("season {}: {} races", season, len(found))
         races += found
     try:
-        return upcoming(races, now)
+        weekends = upcoming(races, now)
+        check_file(weekends, now)
+        return weekends
     except ScheduleError as error:
         logger.error("{}", error)
         return None

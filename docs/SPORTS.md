@@ -63,7 +63,11 @@ screen is off), `miniSportsHttp`, and after a good answer `miniSportsTime`
    [Jolpica F1](https://github.com/jolpica/jolpica-f1) service for the
    races of this year and of the next one (two requests a run), keeps the
    next two race weekends that are not over yet and writes one small file,
-   `sports.json`. The job publishes it as the only file of the branch
+   `sports.json`. Before writing, it checks the weekends by the same rules
+   the panel uses (no more than 400 days from now, sessions in order, the
+   second weekend after the first race, no repeated round even if written
+   as "1" and "01"). If a rule fails, it stops with an error and the old
+   file stays as it was. The job publishes it as the only file of the branch
    `sports-data` of this repository.
 3. The panel downloads that file about every six hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json`,
