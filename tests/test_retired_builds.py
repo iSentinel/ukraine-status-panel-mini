@@ -34,6 +34,7 @@ from check_release_dir import (  # noqa: E402
     lists_for,
     release_files,
 )
+from test_release_test_version import write_images  # noqa: E402
 
 # The first release without the retired builds, and the one before it.
 NEW = "0.6.1"
@@ -94,13 +95,7 @@ class RetiredBuildTests(unittest.TestCase):
         """Step 4: the written lists have no entry for a retired build."""
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp)
-            images = {}
-            for builds in lists_for(NEW).values():
-                for build, suffix in builds.items():
-                    path = out / f"usp-mini-{NEW}{suffix}.bin"
-                    path.write_bytes(build.encode())
-                    images[build] = path
-            write_lists(NEW, images, out)
+            write_lists(NEW, write_images(NEW, out), out)
             sdc2 = json.loads((out / "latest.json").read_text())["files"]
             c2 = json.loads((out / "latest-c2.json").read_text())["files"]
             self.assertNotIn("sdc2", sdc2)

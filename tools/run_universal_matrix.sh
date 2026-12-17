@@ -103,18 +103,26 @@ build(){
   rm -rf -- "$b"
   echo "PASS: $variant; archived and generated objects cleaned"
 }
-args=()
+# The list of standard variants comes from tools/universal_inventory.py,
+# so builds that are no longer made (RETIRED_BUILDS) are never compiled.
 # Classic ESP32 first: keep the SDK from the touch compilation hot.
-for board in pro nmtv c2 sdc2 esp8266; do
-  base="usp_mini_$board"
-  if [ "$board" = esp8266 ]; then base=usp_mini_release; fi
-  for mode in noshelly shelly nopower; do
-    variant="$board-$mode"
-    env="$base"_"$mode"
-    if [ "$mode" = shelly ]; then variant="$board"; env="$base"; fi
-    build "$board" "$variant" "$env"
-    args+=(--artifact "$variant" "$out/$variant")
-  done
-done
+plan=$(python3 - <<'PY'
+import sys
+sys.path.insert(0, "tools")
+from universal_inventory import matrix
+order = ("pro", "nmtv", "c2", "sdc2", "esp8266")
+rows = sorted(matrix().items(), key=lambda item: order.index(item[1]["board"]))
+for variant, row in rows:
+    print(row["board"], variant, row["environment"])
+PY
+)
+args=()
+count=0
+# Read the list on its own channel (3), so no build step can consume it.
+while read -r board variant env <&3; do
+  build "$board" "$variant" "$env"
+  args+=(--artifact "$variant" "$out/$variant")
+  count=$((count + 1))
+done 3<<< "$plan"
 python3 tools/universal_inventory.py --source "$source_id" "${args[@]}" --out "$out/universal-qualification.json"
-echo "PASS: 15 standard variants, offline qualification only"
+echo "PASS: $count standard variants, offline qualification only"

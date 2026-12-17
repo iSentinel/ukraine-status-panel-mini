@@ -352,6 +352,28 @@ and the screen data to stay as it was. The answers are files in
 written by hand in the documented shape. The regional alert list (NEPTUN)
 has its own tests, `tests/test_regional_*.cpp`.
 
+### Pictures of the screens
+
+`tests/test_screens.py` (host) draws the panel's screens with the real
+screen code (`src/MiniMode.cpp`, `src/Gfx.cpp` and the fonts) on a
+computer and compares each picture point by point with its reference in
+`tests/screens/`. The cases are in `tests/screen_cases.cpp`: the clock,
+weather, power, voltage, rates, fuel, world clock and alert screens in the
+three languages with different settings and places, and the start-up,
+Wi-Fi setup and fault screens. Each panel screen is drawn as on the panel,
+where a minute later only the changed parts are drawn again, and then
+drawn again whole: both pictures must be the same.
+
+```
+python3 tests/test_screens.py --arduinojson <ArduinoJson folder>
+```
+
+When a screen changes on purpose, run it with `--update`, look at the
+changed pictures in `tests/screens/` and commit them with the change. A
+new screen or setting that changes a screen gets its case and its picture
+in the same pull request. What the pictures show and what they do not:
+[tests/screens/README.md](../tests/screens/README.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -543,6 +565,8 @@ is newer than `dev3`.
 
 1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
    run `python tools/build_release_set.py`; test the images on a panel.
+   The script takes only `-dev` and a number as the suffix: with any
+   other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
    `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes
