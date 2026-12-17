@@ -576,7 +576,12 @@ void firstInstall() {
 
 // The home server screen (id 15, bit 32768, src/MiniWidget.h): the choice
 // of the page and its place in the order survive a save and a restart,
-// and an order saved by older firmware gets the screen at its end.
+// also in a build without the screen (tests/test_settings_no_widgets.cpp
+// runs these checks with USP_MINI_WIDGETS=0). So an update from a build
+// with the screen to one without it and back keeps the owner's choice.
+// Only the running panel leaves the screen out, and falls back to the
+// clock when nothing else is left. An order saved by older firmware gets
+// the screen at its end.
 void widgetScreen() {
   Settings a = fresh();
   apply(a, R"({"clock":{"miniScreens":32769,
@@ -584,12 +589,20 @@ void widgetScreen() {
   const std::string file = text(a, true);
   Settings b;
   expect("a file with the home server screen is loaded", boot(b, file.c_str()));
-  expect("the home server screen stays chosen",
-         b.clock.miniScreens == (USP_MINI_WIDGETS ? 32769 : 1));
+  apply(b, R"({"brightness":40})");   // a save of something else
+  expect("the home server screen stays chosen", b.clock.miniScreens == 32769);
   expect("the home server screen stays first in the order",
          b.clock.miniScreenOrder == a.clock.miniScreenOrder &&
              (b.clock.miniScreenOrder & 0xF) == 15);
-  expect("the file read back is the same", text(b, true) == file);
+  Settings c;
+  expect("the file of the other save is loaded", boot(c, text(b, true).c_str()));
+  expect("after it the choice and the order are the same",
+         c.clock.miniScreens == 32769 && c.clock.miniScreenOrder == a.clock.miniScreenOrder);
+  expect("the running panel shows the screen only when it is built",
+         uspmini::visibleScreens(c.clock.miniScreens) == (USP_MINI_WIDGETS ? 32769 : 1));
+  expect("with only the home server screen a build without it shows the clock",
+         uspmini::visibleScreens(32768) ==
+             (USP_MINI_WIDGETS ? 32768 : uspmini::kTimePageMask));
 
   Settings old;
   expect("a file of older firmware is loaded",

@@ -74,8 +74,20 @@ constexpr uint16_t pageBit(Page page) {
 }
 
 /**
- * Keep only known screens. With no screen left, the clock is shown, so the
- * panel never goes blank because of a setting.
+ * The screens to keep in the settings file: every known screen, also one
+ * this build leaves out (the home server screen of a build with
+ * USP_MINI_WIDGETS=0), so that an update to another build still has the
+ * owner's choice. Leaving out happens only while the panel runs, in
+ * visibleScreens(). With no screen left, the clock is kept.
+ */
+inline uint16_t savedScreens(uint16_t mask) {
+  mask&=kPageMask;
+  return mask?mask:kTimePageMask;
+}
+
+/**
+ * Keep only known screens that this build shows. With no screen left, the
+ * clock is shown, so the panel never goes blank because of a setting.
  */
 inline uint16_t visibleScreens(uint16_t mask) {
   mask&=kPageMask;
