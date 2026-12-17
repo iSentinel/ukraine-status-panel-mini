@@ -24,20 +24,9 @@
 #define USP_MINI_MQTT 0
 
 #include <cstdio>
-#include <cstdlib>
-#include <new>
 #include <string>
 
 #include "Settings.cpp"
-
-// The settings code asks for the buffer of the kept MQTT text with
-// new (std::nothrow). This replacement lets the test take the memory away.
-static bool g_noMemory = false;
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
-  return g_noMemory ? nullptr : std::malloc(size);
-}
-void operator delete[](void* block) noexcept { std::free(block); }
-void operator delete[](void* block, std::size_t) noexcept { std::free(block); }
 
 // The objects the Arduino core gives to the firmware.
 HostSerial Serial;
@@ -124,9 +113,9 @@ int main() {
   // told, so a restore is refused as a whole (WebPortal.cpp).
   JsonDocument again;
   deserializeJson(again, R"({"mqtt":{"host":"10.0.0.9","pass":"third-secret"}})");
-  g_noMemory = true;
+  hostNoMemory = true;   // String::reserve() fails (tests/host_settings)
   settingsApplyJson(s, again.as<JsonObjectConst>());
-  g_noMemory = false;
+  hostNoMemory = false;
   expect("no memory: the kept settings stay and the failure is told",
          s.mqttKeepFailed && has(text(s, true), "other-secret") &&
          !has(text(s, true), "third-secret"));

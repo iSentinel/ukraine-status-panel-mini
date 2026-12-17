@@ -974,7 +974,8 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 #else
   // No "mqtt" for the page (it then shows no MQTT tab). The settings file
   // gets the kept text back unchanged, password included.
-  if (includeSecrets && s.mqttKept.length()) root["mqtt"] = serialized(s.mqttKept);
+  if (includeSecrets && s.mqttKept.length())
+    root["mqtt"] = serialized(s.mqttKept.c_str(), s.mqttKept.length());
 #endif
 }
 
@@ -991,18 +992,24 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 // here and fails there is ignored by that build, which then starts with
 // MQTT switched off (docs/MQTT_HOME_ASSISTANT.md).
 bool settingsMqttKeepable(JsonVariantConst mqtt) {
-  if (!mqtt.is<JsonObjectConst>() || !mqtt["removePass"].isUnbound()) return false;
-  for (const char* key : {"host", "user", "pass", "topic"}) {
-    if (!mqtt[key].isUnbound() && !mqtt[key].is<const char*>()) return false;
+  if (!mqtt.is<JsonObjectConst>() || measureJson(mqtt) > kMqttKeptMax) return false;
+  for (JsonPairConst item : mqtt.as<JsonObjectConst>()) {
+    const JsonVariantConst value = item.value();
+    const JsonString key = item.key();
+    bool fits;
+    if (key == "port") {
+      // A whole number from 1 to 65535, written as a number: no text, no
+      // fraction, no yes/no and nothing larger.
+      fits = value.is<uint16_t>() && value != 0;
+    } else if (key == "host" || key == "user" || key == "pass" || key == "topic") {
+      fits = value.is<const char*>();
+    } else {
+      // The switches: "enabled", "discovery" and "passSet".
+      fits = value.is<bool>() && key != "removePass";
+    }
+    if (!fits) return false;
   }
-  for (const char* key : {"enabled", "discovery"}) {
-    if (!mqtt[key].isUnbound() && !mqtt[key].is<bool>()) return false;
-  }
-  // A whole number from 1 to 65535, written as a number: no text, no
-  // fraction, no yes/no and nothing larger.
-  if (!mqtt["port"].isUnbound() &&
-      (!mqtt["port"].is<uint16_t>() || mqtt["port"].as<uint16_t>() == 0)) return false;
-  return measureJson(mqtt) <= kMqttKeptMax;
+  return true;
 }
 
 // Keeps the "mqtt" object of a settings file or a backup as text. What is
@@ -1016,13 +1023,10 @@ static void settingsKeepMqtt(Settings& s, JsonVariantConst mqtt) {
   if (!settingsMqttKeepable(mqtt)) return;
   if (s.mqttKept.length() && mqtt["pass"].isUnbound()) return;
   const size_t size = measureJson(mqtt);
-  std::unique_ptr<char[]> text(new (std::nothrow) char[size + 1]);
-  s.mqttKeepFailed = true;
-  if (!text || serializeJson(mqtt, text.get(), size + 1) != size) return;
-  String next(text.get());
-  if (next.length() != size) return;
-  s.mqttKept = std::move(next);
-  s.mqttKeepFailed = false;
+  String next;
+  s.mqttKeepFailed = !next.reserve(size) || serializeJson(mqtt, next) != size ||
+                     next.length() != size;
+  if (!s.mqttKeepFailed) s.mqttKept = std::move(next);
 }
 #endif
 

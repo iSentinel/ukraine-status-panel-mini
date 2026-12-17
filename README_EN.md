@@ -145,6 +145,7 @@ What depends on the model:
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ ⁵ | ✅ ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
+| 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ ⁷ | ✅ ⁷ | ✅ ⁷ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -159,6 +160,8 @@ What depends on the model:
 ⁵ Only in the main file, without Shelly (for SvitloBot by the panel itself or by ping): the `-shelly` file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
 ⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
+
+⁷ Only in the `-nopower` file: next to the outage schedule the board's 1.5 MB program slot has no room for it (owner's decision). The other files keep MQTT settings saved by a build with MQTT, so they work again after an update back.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 
