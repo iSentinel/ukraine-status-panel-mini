@@ -178,13 +178,14 @@ def read_png(path):
     chunks = png_chunks(path.read_bytes())
     stride = WIDTH * 3 + 1
     size = stride * HEIGHT   # the unpacked rows: 173,040 bytes
-    if chunks[0] != (b"IHDR", PNG_HEADER):
+    # write_png() writes exactly these three parts, in this order.
+    kinds = [kind for kind, _ in chunks]
+    if kinds != [b"IHDR", b"IDAT", b"IEND"] or chunks[0][1] != PNG_HEADER \
+            or chunks[2][1]:
         raise ValueError("not a 240 x 240 RGB picture written by this test")
     unpack = zlib.decompressobj()
     # One byte more than needed: a longer picture shows up as too long.
-    rows = unpack.decompress(
-        b"".join(body for kind, body in chunks if kind == b"IDAT"), size + 1
-    )
+    rows = unpack.decompress(chunks[1][1], size + 1)
     # rows[0::stride] are the first bytes of the rows: 0 in our files.
     if (len(rows) != size or not unpack.eof or unpack.unused_data
             or any(rows[0::stride])):

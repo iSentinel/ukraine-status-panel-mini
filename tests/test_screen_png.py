@@ -79,6 +79,14 @@ class ReadPngTests(unittest.TestCase):
         data[33:37] = struct.pack(">I", 1 << 30)   # length of the IDAT part
         self.refused(bytes(data))
 
+    def test_second_header(self):
+        header = png_chunk(b"IHDR", PNG_HEADER)
+        at = len(PNG_SIGNATURE) + len(header)
+        self.refused(self.good[:at] + header + self.good[at:])
+
+    def test_end_part_with_data(self):
+        self.refused(self.good[:-12] + png_chunk(b"IEND", b"\0"))
+
     def test_more_rows_than_the_picture(self):
         row = b"\0" + bytes(WIDTH * 3)
         self.refused(png_of(row * (HEIGHT + 1)))
