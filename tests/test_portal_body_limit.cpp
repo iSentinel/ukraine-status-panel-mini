@@ -10,7 +10,7 @@ using portalbody::statusCode;
 
 // The edges of a limit: one byte below, the limit itself, one byte above.
 static void testEdges() {
-  const uint32_t limits[] = {0, 64, 512, 8192};
+  const uint32_t limits[] = {0, 64, 128, 512, 8192};
   for (uint32_t limit : limits) {
     if (limit > 0) assert(check(int64_t(limit) - 1, false, limit) == Verdict::Accept);
     assert(check(limit, false, limit) == Verdict::Accept);

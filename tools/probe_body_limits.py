@@ -6,17 +6,21 @@ receive limits in docs/LOCAL_API.md). A longer request must be refused
 before the panel reads its body. This script sends such requests over a
 plain connection and checks the answers:
 
-    near the limit     limit - 1 and limit bytes are read (any answer but
-                       413), limit + 1 is refused with 413; for
+    near the limit     limit - 1 and limit bytes reach the page, which
+                       answers them itself (400: not a valid message or
+                       not JSON; 503 when the panel lacks memory for 8 KB
+                       of settings); limit + 1 is refused with 413; for
                        /api/notify (512) and /api/config (8192)
     short body         Content-Length: 1000000 with 10 bytes sent: 413,
                        at once, not after a long wait
     below zero         Content-Length: -1: 400
     in pieces          Transfer-Encoding: chunked: 501
     unknown address    one byte to /no-such-page: 413
-    after all that     /api/status answers, and the free memory is back
-                       near where it was (a short answer can move it a
-                       little, so a small difference is allowed)
+    after all that     /api/status answers, and the free memory and the
+                       largest free block are back near where they were
+                       (a short answer can move them a little, so a small
+                       difference is allowed); a status without these
+                       numbers fails
 
 The bodies are made so that nothing changes on the panel: the message
 has a line break and the settings are not JSON, so both are refused by
@@ -50,15 +54,22 @@ QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
 NOTIFY_LIMIT = 512      # receive limits of src/WebPortal.cpp (kRoutes)
 CONFIG_LIMIT = 8192
 STATUS_NUMBERS = ("heap", "maxblk", "lowHeap", "contstk", "miniAlertLateMaxMs")
+# What the page itself answers to a body within the limit (nothing changes
+# on the panel): the message has a line break, the settings are not JSON.
+# A panel without the memory to parse 8 KB of settings says so with 503.
+EXPECTED = {
+    "/api/notify": ((400, "text: 1 to 96 bytes"),),
+    "/api/config": ((400, "bad json"), (503, "not enough memory")),
+}
 
 
 def request(panel, method, path, headers, body=b""):
-    """Send one request on a new connection; return (status, seconds).
+    """Send one request on a new connection; return (status, text, seconds).
 
     `panel` is (address, port). `headers` is a list of "Name: value"
     lines, sent as given, so that odd headers can be tested; `body` may be
     shorter than the Content-Length says. Status 0 means the panel closed
-    the connection without an answer.
+    the connection without an answer; `text` is the whole answer.
     """
     lines = [f"{method} {path} HTTP/1.1", f"Host: {panel[0]}", "Connection: close"]
     head = "\r\n".join(lines + headers) + "\r\n\r\n"
@@ -70,7 +81,8 @@ def request(panel, method, path, headers, body=b""):
         except OSError:
             pass                       # the panel may close before all is sent
         answer = read_answer(conn)
-    return status_of(answer), time.monotonic() - start
+    return status_of(answer), answer.decode(errors="replace"), \
+        time.monotonic() - start
 
 
 def read_answer(conn):
@@ -127,11 +139,16 @@ def sized(path, length):
     return (start + b"a" * length)[:length]
 
 
+def page_answer(path, status, text):
+    """True when `status` and `text` are the page's own answer for `path`."""
+    return any(status == code and words in text for code, words in EXPECTED[path])
+
+
 def edge_cases(panel, limit, path):
     """The cases around the limit of one address: (name, sender, check).
 
-    A body within the limit passes with any answer but 413; the page itself
-    refuses it, or a panel short of memory closes the connection.
+    A body within the limit must reach the page and get its own answer
+    (EXPECTED); one byte more must get 413.
     """
     cases = []
     for length in (limit - 1, limit, limit + 1):
@@ -141,7 +158,7 @@ def edge_cases(panel, limit, path):
         refused = length > limit
         cases.append((f"{path} {length} bytes",
                       (lambda b=body, h=headers: request(panel, "POST", path, h, b)),
-                      (lambda s, _t, r=refused: (s == 413) == r)))
+                      (lambda s, x, _t, r=refused: s == 413 if r else page_answer(path, s, x))))
     return cases
 
 
@@ -152,17 +169,17 @@ def odd_cases(panel):
         ("short body, Content-Length 1000000",
          lambda: request(panel, "POST", "/api/notify",
                          ["Content-Length: 1000000", plain], b"x" * 10),
-         lambda s, t: s == 413 and t < QUICK_SECONDS),
+         lambda s, _x, t: s == 413 and t < QUICK_SECONDS),
         ("Content-Length -1",
          lambda: request(panel, "POST", "/api/notify", ["Content-Length: -1", plain]),
-         lambda s, _t: s == 400),
+         lambda s, _x, t: s == 400 and t < QUICK_SECONDS),
         ("Transfer-Encoding chunked",
          lambda: request(panel, "POST", "/api/notify",
                          ["Transfer-Encoding: chunked", plain], b"5\r\nhello\r\n0\r\n\r\n"),
-         lambda s, _t: s == 501),
+         lambda s, _x, t: s == 501 and t < QUICK_SECONDS),
         ("unknown address, 1 byte",
          lambda: request(panel, "POST", "/no-such-page", ["Content-Length: 1", plain], b"x"),
-         lambda s, _t: s == 413),
+         lambda s, _x, t: s == 413 and t < QUICK_SECONDS),
     ]
 
 
@@ -171,11 +188,11 @@ def run_checks(cases):
     failed = 0
     for name, send, passed in cases:
         try:
-            status, seconds = send()
+            status, text, seconds = send()
         except OSError as error:
-            status, seconds = 0, 0.0
+            status, text, seconds = 0, "", 0.0
             logger.warning(f"{name}: {error}")
-        ok = passed(status, seconds)
+        ok = passed(status, text, seconds)
         failed += 0 if ok else 1
         log = logger.info if ok else logger.error
         log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s")
@@ -187,12 +204,14 @@ def memory_back(before, after, slack):
     """True when the free memory after the checks is close to before."""
     logger.info(f"before: {before}")
     logger.info(f"after:  {after}")
-    if before["heap"] is None or after["heap"] is None:
-        logger.error("the status has no 'heap'")
-        return False
-    if after["heap"] + slack < before["heap"]:
-        logger.error(f"free memory fell by {before['heap'] - after['heap']} bytes")
-        return False
+    for name in ("heap", "maxblk", "contstk"):
+        if before[name] is None or after[name] is None:
+            logger.error(f"the status has no '{name}': cannot compare")
+            return False
+    for name in ("heap", "maxblk"):
+        if after[name] + slack < before[name]:
+            logger.error(f"{name} fell by {before[name] - after[name]} bytes")
+            return False
     return True
 
 

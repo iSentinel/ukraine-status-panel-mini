@@ -50,7 +50,11 @@ def verdict(lines, gate):
     return 413 if length > LIMITS.get(path, 0) else 400
 
 
-def serve(server, gate):
+ANSWERS = {"/api/notify": b'{"error":"text: 1 to 96 bytes, no line breaks"}',
+           "/api/config": b'{"ok":false,"error":"bad json (InvalidInput)"}'}
+
+
+def serve(server, gate, status=STATUS):
     """Answers requests until the socket is closed."""
     while True:
         try:
@@ -58,8 +62,12 @@ def serve(server, gate):
         except OSError:
             return
         with conn:
-            code = verdict(read_head(conn), gate)
-            body = STATUS if code == 200 else b'{"ok":false}'
+            lines = read_head(conn)
+            code = verdict(lines, gate)
+            path = lines[0].split()[1]
+            body = status if code == 200 else ANSWERS.get(path, b'{"ok":false}')
+            if code in (413, 501) or (code == 400 and "-1" in str(lines)):
+                body = b'{"ok":false,"error":"request body refused"}'
             conn.sendall(b"HTTP/1.1 %d X\r\nContent-Length: %d\r\n\r\n%s"
                          % (code, len(body), body))
 
@@ -67,12 +75,13 @@ def serve(server, gate):
 class ProbeTest(unittest.TestCase):
     """The probe against the stand-in panel, with and without the limits."""
 
-    def run_probe(self, gate):
+    def run_probe(self, gate, status=STATUS):
         """Runs the probe; returns its exit code."""
         server = socket.socket()
         server.bind(("127.0.0.1", 0))
         server.listen(8)
-        thread = threading.Thread(target=serve, args=(server, gate), daemon=True)
+        thread = threading.Thread(target=serve, args=(server, gate, status),
+                                  daemon=True)
         thread.start()
         argv = ["probe", "--host", "127.0.0.1", "--port", str(server.getsockname()[1])]
         try:
@@ -86,6 +95,9 @@ class ProbeTest(unittest.TestCase):
 
     def test_panel_without_limits_fails(self):
         self.assertEqual(self.run_probe(gate=False), 2)
+
+    def test_missing_memory_numbers_fail(self):
+        self.assertEqual(self.run_probe(gate=True, status=b'{"heap":30000}'), 2)
 
     def test_no_panel(self):
         argv = ["probe", "--host", "127.0.0.1", "--port", "9"]
