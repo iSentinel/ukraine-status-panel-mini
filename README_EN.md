@@ -56,8 +56,8 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (SDC2 only) or the National Bank |
-| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans |
-| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
+| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the full SDC2, C2 and NM-TV builds (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
@@ -132,7 +132,7 @@ Good to know:
 
 For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-sdc2-shelly.bin`. The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
-There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule, fuel prices and world clock screens and is not published.
+There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule and world clock screens (and, like every NM-TV-154 build, without fuel prices) and is not published.
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
 The panel has little memory, so the threat type in regions and the Shelly
