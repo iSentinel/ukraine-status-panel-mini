@@ -121,10 +121,21 @@ client has already sent, then closes the connection. That is the time of
 the drop alone: sending the request and the headers before it takes as
 long as the client and the network need.
 
-A multipart form (`multipart/form-data`)
-is still read by the parser of the web server itself; on the SDC2, C2,
-NM-TV and Pro boards that parser has limits of its own, on the Ultra
-(ESP8266) it has none yet.
+**Request line and headers (Ultra and the other ESP8266 boards).** The
+web server of the ESP8266 core reads the request line, the headers and
+the text lines of a form without any length limit. The panel reads them
+itself under these rules (`src/RequestRules.h`, issue #95):
+
+- `431` a line longer than 1024 bytes, or more than 64 header lines;
+- `408` the headers took longer than 2 s from the request line;
+- `400` the Content-Length appears twice, or is not plain digits
+  (`5abc`, `-1`, an empty value);
+- `415` a multipart form (`multipart/form-data`) sent to any address
+  other than the firmware upload.
+
+On the SDC2, C2, NM-TV and Pro boards (ESP32) the web server has limits
+of its own for lines and form fields; the rules above are not applied
+there yet (issue #95).
 
 The firmware upload (`/update`) is not limited this way: the panel reads
 it in small pieces and checks the image itself.

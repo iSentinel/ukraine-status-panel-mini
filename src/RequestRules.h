@@ -1,0 +1,160 @@
+// RequestRules.h - bounds for the request line and the headers of a request
+// to the web page (issue #95; the body limits are in PortalBodyLimit.h).
+//
+// Why: the web server of the ESP8266 core 3.1.2 reads the request line, each
+// header line and the text lines of a multipart form with
+// Stream::readStringUntil(), which has no length limit: a client could make
+// the panel keep a line of any length in memory. The core also takes the
+// last Content-Length header when there are several, and reads "12abc" as
+// 12. The rules here say what the web page accepts instead:
+//
+//   one line           at most kMaxLine bytes                    else 431
+//   header lines       at most kMaxHeaders                       else 431
+//   all header lines   within kHeaderMs of the request line      else 408
+//   Content-Length     once, digits only                         else 400
+//   multipart form     only for the firmware upload (/update)    else 415
+//
+// Pure functions and a template, no Arduino types, so that
+// tests/test_request_rules.cpp builds them on a computer.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+// The header names compared below are kept in flash on the panel, to save
+// RAM; on a computer they are plain text.
+#if defined(ARDUINO)
+#include <pgmspace.h>
+#define REQRULES_WORD(text) PSTR(text)
+#define REQRULES_BYTE(at) pgm_read_byte(at)
+#else
+#define REQRULES_WORD(text) (text)
+#define REQRULES_BYTE(at) (*(at))
+#endif
+
+namespace reqrules {
+
+// The longest line taken, in bytes, without its line end. The longest real
+// lines are a Digest login (about 300 bytes) and a browser's User-Agent
+// (about 200).
+constexpr size_t kMaxLine = 1024;
+// The most header lines a request may have. A browser sends about 15.
+constexpr uint8_t kMaxHeaders = 64;
+// The longest time from the request line to the end of the headers. On a
+// home network they arrive in a few milliseconds; a client that sends them
+// one byte at a time would otherwise hold the panel for 5 s per gap.
+constexpr uint32_t kHeaderMs = 2000;
+
+// How a line read ended (readLine()).
+enum class LineEnd : uint8_t {
+  Found,     // the end mark arrived: the line is complete
+  TooLong,   // kMaxLine bytes arrived without the end mark: refuse (431)
+  Quiet,     // nothing arrived for the idle time: the line is cut short,
+             // as the core's own read does
+  Late,      // the deadline passed: refuse (408)
+};
+
+// Reads one line from `from` into `out` (bytes are added with out += c),
+// up to the byte `mark`, which is read but not added.
+//   maxLen    the most bytes taken (kMaxLine)
+//   idleMs    the longest wait for the next byte (the stream's timeout)
+//   deadline  the time (now() value) by which the line must be complete;
+//             0 for none
+//   now       returns the time in milliseconds (millis())
+//   wait      lets the network run while nothing has arrived (yield())
+// `from` has read(), which returns the next byte or -1 when none is there.
+template <class From, class Text, class Now, class Wait>
+LineEnd readLine(From& from, char mark, size_t maxLen, uint32_t idleMs,
+                 uint32_t deadline, Text& out, Now now, Wait wait) {
+  size_t taken = 0;
+  uint32_t lastData = now();
+  while (true) {
+    if (deadline && int32_t(now() - deadline) >= 0) return LineEnd::Late;
+    const int c = from.read();
+    if (c < 0) {
+      if (now() - lastData >= idleMs) return LineEnd::Quiet;
+      wait();
+      continue;
+    }
+    if (char(c) == mark) return LineEnd::Found;
+    if (taken >= maxLen) return LineEnd::TooLong;
+    out += char(c);
+    ++taken;
+    lastData = now();
+  }
+}
+
+// What the header lines of one request said, line by line (addHeader()).
+struct Headers {
+  uint8_t count = 0;         // header lines so far
+  uint8_t lengths = 0;       // Content-Length lines so far
+  bool lengthBad = false;    // a Content-Length that is not plain digits
+  bool multipart = false;    // Content-Type: multipart/...
+};
+
+// True when `text` (of `len` bytes) starts with `word`, letters in any case.
+// `word` is made with REQRULES_WORD().
+inline bool startsWithWord(const char* text, size_t len, const char* word) {
+  for (size_t i = 0;; ++i) {
+    char b = char(REQRULES_BYTE(word + i));
+    if (!b) return true;
+    if (i >= len) return false;
+    char a = text[i];
+    if (a >= 'A' && a <= 'Z') a = char(a - 'A' + 'a');
+    if (b >= 'A' && b <= 'Z') b = char(b - 'A' + 'a');
+    if (a != b) return false;
+  }
+}
+
+// The value of a header line after `name` and the colon, without the
+// spaces around it: sets `value` and `valueLen`.
+inline void headerValue(const char* line, size_t len, size_t nameLen,
+                        const char*& value, size_t& valueLen) {
+  size_t start = nameLen + 1;   // after the colon
+  while (start < len && (line[start] == ' ' || line[start] == '\t')) ++start;
+  size_t end = len;
+  while (end > start && (line[end - 1] == ' ' || line[end - 1] == '\t')) --end;
+  value = line + start;
+  valueLen = end - start;
+}
+
+// True when `value` is 1 to 10 plain digits (no sign, no other letters).
+inline bool plainNumber(const char* value, size_t len) {
+  if (len == 0 || len > 10) return false;
+  for (size_t i = 0; i < len; ++i) {
+    if (value[i] < '0' || value[i] > '9') return false;
+  }
+  return true;
+}
+
+// Notes one header line (without its line end) in `h`.
+inline void addHeader(Headers& h, const char* line, size_t len) {
+  if (h.count < 255) ++h.count;
+  const char* value = nullptr;
+  size_t valueLen = 0;
+  if (startsWithWord(line, len, REQRULES_WORD("content-length:"))) {
+    if (h.lengths < 255) ++h.lengths;
+    headerValue(line, len, 14, value, valueLen);
+    if (!plainNumber(value, valueLen)) h.lengthBad = true;
+  } else if (startsWithWord(line, len, REQRULES_WORD("content-type:"))) {
+    headerValue(line, len, 12, value, valueLen);
+    if (startsWithWord(value, valueLen, REQRULES_WORD("multipart/"))) h.multipart = true;
+  }
+}
+
+// What the headers allow, when they have all arrived.
+enum class HeadersVerdict : uint8_t {
+  Accept,
+  BadLength,       // Content-Length twice, or not plain digits: 400
+  FormRefused,     // a multipart form outside the firmware upload: 415
+};
+
+// The verdict for the headers `h` of a request with a body (POST and the
+// like). `uploadAddress` is true for the firmware upload (/update), the one
+// address that reads a multipart form.
+inline HeadersVerdict checkHeaders(const Headers& h, bool uploadAddress) {
+  if (h.lengths > 1 || h.lengthBad) return HeadersVerdict::BadLength;
+  if (h.multipart && !uploadAddress) return HeadersVerdict::FormRefused;
+  return HeadersVerdict::Accept;
+}
+
+}  // namespace reqrules
