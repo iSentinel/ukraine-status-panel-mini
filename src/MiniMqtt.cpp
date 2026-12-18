@@ -135,6 +135,7 @@ void MiniMqtt::service(const Settings& settings) {
   in.dropHeap = kDropHeap;
   in.wifi = netConnected();
   in.connectFits = miniClient.lanStepFits(kMqttConnectWorstMs);
+  in.alertsStarved = miniClient.alertsEnabled() && miniClient.alertStarved();
   in.sendFits = miniClient.lanStepFits(kMqttSendWorstMs);
   in.enabled = m.enabled;
   in.hostSet = m.host[0] != 0;
