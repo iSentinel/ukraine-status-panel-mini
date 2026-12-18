@@ -17,6 +17,7 @@
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
+#include "MiniMqtt.h"
 #include "Clock.h"
 #include "SunTimes.h"
 
@@ -299,5 +300,10 @@ void loop() {
   if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
 #endif
   g_miniMode.service(g_settings);
+#if USP_MINI_MQTT
+  // Optional MQTT / Home Assistant report: after the screens, and only in
+  // a free moment before the next alert check (MiniMqtt.h).
+  uspmini::miniMqtt.service(g_settings);
+#endif
   delay(5);
 }

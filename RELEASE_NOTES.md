@@ -1,5 +1,15 @@
 # Next version (not released yet)
 
+- **MQTT and Home Assistant (first step).** The panel can report its own
+  state to an MQTT broker in the home network: the alert state, Wi-Fi
+  signal, free memory and uptime, once a minute, plus "online"/"offline".
+  With "MQTT discovery" Home Assistant adds the panel as a device by
+  itself. Off by default; set it up on the new **MQTT** tab. The panel
+  only sends: it takes no commands and shows no Home Assistant data yet.
+  The connection is not encrypted, so use a broker in your home network.
+  Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
+  the NoPower builds have it: the other builds have no room. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the

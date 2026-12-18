@@ -688,6 +688,9 @@ void Settings::setDefaults() {
   if(!clock.setDefaults())integrityFailed=true;
   display.setDefaults();
   if(!auth.setDefaults())integrityFailed=true;
+#if USP_MINI_MQTT
+  mqtt.setDefaults();
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -963,6 +966,9 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   s.clock.toJson(root["clock"].to<JsonObject>(), includeSecrets);
   s.display.toJson(root["display"].to<JsonObject>());
   s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
+#if USP_MINI_MQTT
+  s.mqtt.toJson(root["mqtt"].to<JsonObject>(), includeSecrets);
+#endif
 }
 
 // Apply only the keys that are present (partial update friendly). Accepts both
@@ -1006,6 +1012,12 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
   if(!root["auth"].isUnbound()&&
      (!root["auth"].is<JsonObjectConst>()||!s.auth.fromJson(root["auth"].as<JsonObjectConst>())))
     s.integrityFailed=true;
+#if USP_MINI_MQTT
+  // A wrong "mqtt" object is refused by the web page check before this;
+  // in a stored file it is left out, so a broken MQTT setting never stops
+  // the panel from starting.
+  if (root["mqtt"].is<JsonObjectConst>()) s.mqtt.fromJson(root["mqtt"].as<JsonObjectConst>());
+#endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not
   // both. Whichever this save turned on wins; if both arrive on (or both were
