@@ -72,7 +72,10 @@ there, and the web page hides the screen. Every SDC2 and C2 build
 uses it (shared flags `[usp_mini_sdc2_flags]` and `[usp_mini_c2_flags]`):
 with the screen the main builds keep less than the required 8 KB of the
 program slot free, and the `_nopower` builds do next to MQTT (owner's
-choices of 18.12.2026, PR 77). All other builds have the screen. Panels without it keep its
+choices of 18.12.2026, PR 77). The main NM-TV-154 build uses it too (no
+room for it next to the outage schedule); its `_nopower` builds have the
+screen and leave out the diagnostics screen instead. All other builds
+have the screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 
@@ -186,8 +189,8 @@ only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out (the NM-TV-154 builds do: no room next to the home server screen,
-owner's choice of 18.12.2026, PR 77): it cannot be asked for by name, a rotation of only that screen
+it out (the NM-TV-154 `_nopower` builds do: no room next to the home
+server screen, owner's choice of 18.12.2026, PR 77): it cannot be asked for by name, a rotation of only that screen
 shows the clock, and the settings file and the web page keep the saved
 choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first
