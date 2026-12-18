@@ -2422,13 +2422,18 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
 }
 // The line under the weekend name: time left until the next session
 // ("через 2 дн 5 год"), that the time is not known yet, or that no
-// session of this weekend is left.
-void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int next,
+// session of this weekend is left. Without a weekend (`weekend` is
+// nullptr): that no race is planned.
+void sportsCountdown(Language lang,const uspmini::SportsWeekend* weekend,int next,
                      bool valid,int64_t now,uint16_t bg) {
   using namespace uspmini;
   char line[48];
   uint16_t color=ink();
-  if(!valid) {
+  if(!weekend) {
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("етапів не заплановано"),
+        MINI_LABEL_LITERAL("этапов не запланировано"),MINI_LABEL_LITERAL("no races planned")));
+    color=muted();
+  } else if(!valid) {
     copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("час невідомий"),
         MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
     color=C_YELLOW;
@@ -2442,7 +2447,7 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
     char words[4][8],left[24],format[24];
     ageWords(lang,words);
     const char* const units[3]={words[3],words[2],words[1]};
-    formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
+    formatSportsCountdown(int64_t(weekend->start[next])-now,units,left,sizeof(left));
     copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
         MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
     snprintf(line,sizeof(line),format,left);
@@ -2457,7 +2462,7 @@ void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool vali
   fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
   smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
   const int next=valid?sportsNextSession(weekend,now):-1;
-  sportsCountdown(lang,weekend,next,valid,now,bg);
+  sportsCountdown(lang,&weekend,next,valid,now,bg);
   for(int i=0;i<weekend.count;i++) {
     const bool started=valid&&(next<0||i<next);
     const uint16_t color=i==next?accent():started?muted():ink();
@@ -2476,12 +2481,7 @@ void drawSports(Language lang,bool valid,uint16_t bg) {
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
   const SportsWeekend* weekend=sports?sportsShownWeekend(*sports,now):nullptr;
   if(weekend)sportsWeekend(lang,*weekend,valid,now,bg);
-  else if(sports) {
-    char line[48];
-    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("етапів не заплановано"),
-        MINI_LABEL_LITERAL("этапов не запланировано"),MINI_LABEL_LITERAL("no races planned")));
-    smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
-  }
+  else if(sports)sportsCountdown(lang,nullptr,-1,valid,now,bg);   // no race planned
   char when[16]="";
   if(sports)dayAndTime(sports->at,when);
   rateAgeLine(lang,sports,when,age,0,-1,bg,AgeWord::Schedule);
