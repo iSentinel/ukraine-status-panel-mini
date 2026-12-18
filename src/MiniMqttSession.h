@@ -53,6 +53,7 @@ constexpr uint16_t kMqttKeepAliveSec = 60;
 constexpr uint32_t kMqttPingEveryMs = 30000;
 constexpr uint32_t kMqttPingWaitMs = 10000;
 constexpr uint32_t kMqttConnAckWaitMs = 5000;    // the broker answers CONNECT within this
+constexpr uint32_t kMqttSubAckWaitMs = 10000;    // ... and SUBSCRIBE within this
 constexpr uint32_t kMqttStateEveryMs = 60000;    // one state message a minute
 constexpr uint32_t kMqttRefusedRetryMs = 300000; // wrong password: try again in 5 minutes
 // Free memory needed to open a connection or build a message, and below
@@ -302,7 +303,7 @@ class MqttSession {
       if (got == MqttIn::Error) fail(in, port, MqttProblem::BadAnswer);
       else if (got == MqttIn::PingResp) pingOut_ = false;
       else if (got == MqttIn::ConnAck) onConnAck(in, port);
-      else if (kMqttListenBuilt && got == MqttIn::SubAck) onSubAck();
+      else if (kMqttListenBuilt && got == MqttIn::SubAck) onSubAck(in, port);
       else if (kMqttListenBuilt && got == MqttIn::Publish) onMessage(in, port);
     }
     if (!open_) return;
@@ -311,14 +312,26 @@ class MqttSession {
       fail(in, port, MqttProblem::NoAnswer);
     else if (pingOut_ && in.now - stepAt_ >= kMqttPingWaitMs)
       fail(in, port, MqttProblem::Silent);
+    else if (waitsForSubAck() && in.now - askedAt_ >= kMqttSubAckWaitMs)
+      fail(in, port, MqttProblem::NoAnswer);   // no SUBACK: connect again later
+  }
+
+  // True when SUBSCRIBE went out and its answer has not come yet.
+  bool waitsForSubAck() const {
+    return kMqttListenBuilt && listen_ == MqttListen::Asking && !subscribeDue_;
   }
 
   // The broker answered SUBSCRIBE. An answer to another packet id is not
-  // for this panel's one subscription and is left alone.
-  void onSubAck() {
+  // for this panel's one subscription and is left alone. Code 0 grants the
+  // QoS 0 the panel asked for, 0x80 refuses (for example by the broker's
+  // access rules). Any other code breaks MQTT: a broker may not grant more
+  // than was asked (MQTT 3.1.1, 3.9.3), so the connection is closed.
+  void onSubAck(const MqttInputs& in, MqttPort& port) {
     if (listen_ != MqttListen::Asking || reader_.subAckId() != kMqttSubscribeId) return;
-    // 0x80: refused, for example by the broker's access rules.
-    listen_ = reader_.subAckCode() & 0x80 ? MqttListen::Refused : MqttListen::On;
+    const uint8_t code = reader_.subAckCode();
+    if (code == 0) listen_ = MqttListen::On;
+    else if (code == 0x80) listen_ = MqttListen::Refused;
+    else fail(in, port, MqttProblem::BadAnswer);
   }
 
   // True when `m` came on the topic `listen`. A message whose topic was
@@ -330,10 +343,14 @@ class MqttSession {
   }
 
   // A message came. One on the listened topic is given to the port, unless
-  // it cannot be (see MqttHeard); its buffer is freed right after.
+  // it cannot be (see MqttHeard); its buffer is freed right after. It is
+  // taken only while the subscription is asked for or granted: MQTT lets
+  // the broker send messages before its SUBACK (3.8.4), but none after a
+  // refusal.
   void onMessage(const MqttInputs& in, MqttPort& port) {
     const MqttMessage& m = reader_.message();
-    if (listen_ != MqttListen::Off && onTopic(m, in.listen)) {
+    const bool listening = listen_ == MqttListen::Asking || listen_ == MqttListen::On;
+    if (listening && onTopic(m, in.listen)) {
       ++heard_;
       heardAt_ = in.now;
       if (m.noMemory) lastHeard_ = MqttHeard::NoMemory;
@@ -369,6 +386,7 @@ class MqttSession {
     } else if (kMqttListenBuilt && subscribeDue_) {
       got = subscribe(in, port);
       subscribeDue_ = got != MqttSent::Yes;
+      askedAt_ = in.now;
     } else if (pendingDiscovery_ < kMqttSensorCount) {
       got = in.heap < kMqttConnectHeap ? MqttSent::NoMemory
                                        : publishDiscovery(in, port, pendingDiscovery_);
@@ -378,8 +396,9 @@ class MqttSession {
       if (got == MqttSent::Yes) {
         stateAt_ = in.now;
         // Only now the connection has proved useful: a broker that accepts
-        // but never gets a full report keeps the growing wait.
-        failures_ = 0;
+        // but never gets a full report, or never answers SUBSCRIBE, keeps
+        // the growing wait.
+        if (!waitsForSubAck()) failures_ = 0;
       }
     } else if (!pingOut_ && in.now - lastWriteAt_ >= kMqttPingEveryMs) {
       got = taken(port.send(kMqttPingPacket, sizeof(kMqttPingPacket)));
@@ -482,6 +501,7 @@ class MqttSession {
   uint8_t refusal_ = 0;           // port's reason for the last refused message
   uint32_t heard_ = 0;            // messages on the listened topic since start
   uint32_t heardAt_ = 0;          // time of the last one
+  uint32_t askedAt_ = 0;          // time SUBSCRIBE was sent
   uint8_t failures_ = 0;          // failed attempts in a row
   uint8_t pendingDiscovery_ = 0;  // next discovery message to send
   uint16_t revision_ = 0;         // settings revision the connection was made for

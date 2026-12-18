@@ -594,6 +594,68 @@ int testSubscribe() {
   return failed;
 }
 
+// Brings a listening session online and lets the broker answer SUBSCRIBE
+// with `code`. Returns the time after the last call.
+uint32_t subAckWith(MqttSession& s, FakePort& port, uint8_t code) {
+  run(s, port, listening(1000), 1000, 20);
+  port.say({0x20, 2, 0, 0});
+  run(s, port, listening(1000), 1030, 200);
+  port.say({0x90, 3, 0, 1, code});
+  run(s, port, listening(1000), 1240, 20);
+  return 1270;
+}
+
+int testSubAckRules() {
+  int failed = 0;
+  {
+    MqttSession s;
+    FakePort port;
+    const uint32_t t = subAckWith(s, port, 0x80);
+    port.say(incoming(kListen, "{\"title\":\"x\"}"));
+    run(s, port, listening(0), t, 20);
+    failed += check("after a refused subscription no message is taken",
+                    port.messages.empty() && s.heard() == 0 && port.up);
+  }
+  for (uint8_t code : {uint8_t(1), uint8_t(2), uint8_t(0x81), uint8_t(0x7F)}) {
+    MqttSession s;
+    FakePort port;
+    subAckWith(s, port, code);
+    char name[64];
+    std::snprintf(name, sizeof(name), "SUBACK code 0x%02X (not QoS 0): connection closed", code);
+    failed += check(name, !port.up && s.problem() == MqttProblem::BadAnswer &&
+                          s.listen() == MqttListen::Off);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    run(s, port, listening(1000), 1000, 20);
+    port.say({0x20, 2, 0, 0});
+    run(s, port, listening(1000), 1030, 200);
+    port.say(incoming(kListen, "early"));
+    run(s, port, listening(1000), 1240, 20);
+    failed += check("message before SUBACK is taken (MQTT 3.8.4)",
+                    port.messages.size() == 1 && s.listen() == MqttListen::Asking);
+  }
+  return failed;
+}
+
+int testMissingSubAck() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  port.accepts = true;   // every new connection is accepted, no SUBACK ever
+  run(s, port, listening(1000), 1000, 9000);
+  failed += check("no SUBACK yet after 9 s: still waiting",
+                  port.up && s.listen() == MqttListen::Asking && port.opens == 1);
+  run(s, port, listening(1000), 10010, 2000);
+  failed += check("no SUBACK within 10 s: connection closed, try again later",
+                  !port.up && s.problem() == MqttProblem::NoAnswer && s.link() == MqttLink::Waiting);
+  run(s, port, listening(1000), 12020, 120000);
+  failed += check("silent SUBACK: retries stay bounded (growing wait)",
+                  port.opens >= 2 && port.opens <= 6);
+  return failed;
+}
+
 int testMessages() {
   int failed = 0;
   MqttSession s;
@@ -700,7 +762,7 @@ int main() {
   int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
-               testListenReconnect();
+               testListenReconnect() + testSubAckRules() + testMissingSubAck();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

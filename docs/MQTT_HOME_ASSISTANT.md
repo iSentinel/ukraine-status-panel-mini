@@ -114,6 +114,13 @@ Rules:
   broker sends it every message with QoS 0, whatever QoS the sender used.
   A broker that still sends QoS 1 or 2 breaks the MQTT rules, and the
   panel closes the connection.
+- **The subscription.** The broker must answer SUBSCRIBE within 10 s,
+  otherwise the panel closes the connection and connects again after the
+  usual growing wait. Answer 0 (QoS 0 granted) means `on`, answer 0x80
+  means `refused`: the connection stays, but no message is taken. Any
+  other answer breaks the MQTT rules (a broker may not grant more than
+  was asked) and closes the connection. Messages that come before the
+  answer are taken, as MQTT allows the broker to send them that early.
 - **One topic, no wildcards.** `+` and `#` are refused, as for the base
   topic.
 - Alerts always come first: an alert covers this screen like any other,
@@ -256,7 +263,9 @@ status keys, and the web page hides the tab. A settings file with an
   discovery messages; the wrap of the millisecond clock. For the Home
   server topic: one SUBSCRIBE per connection and again after a reconnect,
   none while it does not fit before the alert check, a refused
-  subscription, retained, too large, refused and split messages.
+  subscription (no message taken after it), SUBACK codes other than 0 and
+  0x80, a missing SUBACK (closed after 10 s, growing wait), retained, too
+  large, refused and split messages.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the
   Home server topic (also in an older settings file);
