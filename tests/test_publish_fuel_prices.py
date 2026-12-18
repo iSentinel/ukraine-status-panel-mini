@@ -102,20 +102,26 @@ class TwoPublishersTests(unittest.TestCase):
         folder = self.work / f"run{self.count}"
         return folder, publisher.prepare(folder, self.remote, fresh)
 
-    def publish(self, fresh):
-        """One whole round of a publisher that has just read `fresh`."""
+    def publish(self, fresh, average=None):
+        """One whole round of a publisher that has just read `fresh` (the
+        chains) and `average` (the average prices, None: not read)."""
         args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote])
         self.count += 1
         work = self.work / f"round{self.count}"
         work.mkdir()
         with mock.patch.object(publisher, "collect", return_value=fresh), \
+                mock.patch.object(publisher, "collect_average", return_value=average or {}), \
                 mock.patch.object(publisher, "RETRY_PAUSE_SEC", (0, 0)):
             return publisher.publish(args, work)
 
-    def published(self):
-        """The chains of the file the branch holds now."""
-        text = git_out(self.remote, "show", "fuel-data:fuel.json")
+    def published(self, name="fuel.json"):
+        """The records of the file `name` the branch holds now."""
+        text = git_out(self.remote, "show", f"fuel-data:{name}")
         return json.loads(text)["n"]
+
+    def published_files(self):
+        """The names of the files the branch holds now."""
+        return git_out(self.remote, "ls-tree", "--name-only", "fuel-data").split()
 
     def test_first_publication_and_the_next(self):
         self.assertEqual(self.publish({"okko": self.record(60)}), 0)
@@ -141,9 +147,9 @@ class TwoPublishersTests(unittest.TestCase):
         real_prepare = publisher.prepare
         calls = []
 
-        def prepare_with_a_rival(folder, remote, fresh):
+        def prepare_with_a_rival(folder, remote, fresh, average=None):
             """Before the first push another publisher gets in."""
-            expected = real_prepare(folder, remote, fresh)
+            expected = real_prepare(folder, remote, fresh, average)
             if not calls:
                 calls.append(1)
                 rival = self.work / "rival"
@@ -195,6 +201,38 @@ class TwoPublishersTests(unittest.TestCase):
     def test_nothing_read_publishes_nothing(self):
         self.assertEqual(self.publish(None), 1)
         self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_average_is_a_file_of_its_own(self):
+        self.publish({"wog": self.record(0)}, {"ua": self.record(0, a95=8165)})
+        self.assertEqual(self.published_files(), ["fuel-average.json", "fuel.json"])
+        # The average never goes into the file of the chains ...
+        self.assertEqual(self.published(), {"wog": self.record(0)})
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(0, a95=8165)})
+        # ... and its file names the source, as the licence asks.
+        text = git_out(self.remote, "show", "fuel-data:fuel-average.json")
+        self.assertEqual(json.loads(text)["src"], "AZS24 (azs24.com.ua), CC BY 4.0")
+
+    def test_average_not_read_keeps_the_published_one(self):
+        self.publish({"wog": self.record(0)}, {"ua": self.record(600, a95=8165)})
+        self.publish({"wog": self.record(0)})
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(600, a95=8165)})
+
+    def test_old_average_is_dropped(self):
+        # The published average is older than a day; this round cannot
+        # read a new one, so the file of the average goes away.
+        self.publish({"wog": self.record(0)}, {"ua": self.record(25 * 3600)})
+        self.publish({"wog": self.record(0)})
+        self.assertEqual(self.published_files(), ["fuel.json"])
+
+    def test_average_alone_publishes_nothing(self):
+        self.assertEqual(self.publish(None, {"ua": self.record(0)}), 1)
+        self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_average_collector_failure_gives_no_records(self):
+        with mock.patch.object(publisher, "collect", return_value=None):
+            self.assertEqual(publisher.collect_average(self.work), {})
 
 
 if __name__ == "__main__":

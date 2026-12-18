@@ -41,12 +41,14 @@ void writeFuelChain(Out& out, const FuelPrices& prices, int chain, bool old, boo
 
 // Write `,"miniFuelPrices":{...}` with every chain that still has prices
 // at the time `now` (Unix seconds, the panel's clock). An empty object
-// when no chain has any.
+// when no chain has any. The average of Ukraine is not a chain and is
+// never written here (only the rows of kFuelChainMask).
 template <class Out>
 void writeFuelPrices(Out& out, const FuelPrices& prices, int64_t now) {
   smalltv::jsonout::raw(out, PSTR(",\"miniFuelPrices\":{"));
   bool first = true;
   for (int chain = 0; chain < kFuelChains; chain++) {
+    if (chain == kFuelAverage) continue;   // not a chain (no such row without it)
     const RatesAge age = fuelChainAge(prices, chain, now);
     if (age == RatesAge::Expired) continue;   // older than a week: hidden
     writeFuelChain(out, prices, chain, age == RatesAge::Stale, first);
