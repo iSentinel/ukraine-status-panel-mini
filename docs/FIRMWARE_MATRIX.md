@@ -30,7 +30,7 @@ Check the build and variant in `/api/status` and the file's SHA-256 against its 
 |---|---:|---|
 | [Stable 0.6.0](../firmware/0.6.0/SHA256SUMS) · [27d7c46](https://github.com/iSentinel/ukraine-status-panel-mini/tree/27d7c46) | 15 | All five board families have standard, Shelly and NoPower. One weather place, clock with optional second time, rates, crypto and fuel. |
 | [ESP8266](../firmware/beta-esp8266.json) and [SDC2](../firmware/beta-sdc2.json) test builds · [0.6.1-dev2 / 3f2fa2e](https://github.com/iSentinel/ukraine-status-panel-mini/pull/65) | 6 | Adds a second weather place, combined weather and world clocks. This historical set still includes SDC2 Shelly. |
-| [Development source 9868b85](https://github.com/iSentinel/ukraine-status-panel-mini/tree/9868b85) · [CI #523](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185) | 12 | The table below covers these builds. The source still reports `0.6.1-dev2`. No stable 0.6.1 release is implied. |
+| [Development source 3e5be48](https://github.com/iSentinel/ukraine-status-panel-mini/tree/3e5be48) · [CI #533](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075) | 12 | The table below covers these builds. The source still reports `0.6.1-dev2`. No stable 0.6.1 release is implied. |
 
 The [stable list](../firmware/latest.json) serves ESP8266 and SDC2.
 [C2](../firmware/latest-c2.json), [NM-TV](../firmware/latest-nmtv.json) and
@@ -72,6 +72,21 @@ English, backup and web update. Device diagnostics are optional and separate fro
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. Select NBU for PLN on Ultra. On ESP32 monobank also offers PLN as a cross rate.
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker. Displaying incoming values depends on [#77](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) and [#114](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114). Neither is part of this snapshot.
 - **F1** shows the next race weekend and session countdown. On SDC2 and C2 choose NoPower for MQTT or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
+
+### What happens when RAM is low?
+
+On ESP8266, [#118](https://github.com/iSentinel/ukraine-status-panel-mini/pull/118) lets MQTT disconnect after an alert check
+is skipped for lack of memory. Reconnection backs off from 5 to 60 minutes.
+An enabled MQTT build can therefore show an offline panel while alerts recover.
+[The combined Ultra test](https://github.com/iSentinel/ukraine-status-panel-mini/issues/122) with an active meter is still pending.
+
+| Proposed feature | ESP8266 family and Pro | SDC2 and C2 | NM-TV-154 |
+|---|---|---|---|
+| [Local home server values](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) at `fe790aa` | All three profiles | None | NoPower only, replacing the diagnostics screen |
+| [Incoming MQTT values](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114) at `5b6492a` | All three profiles | None | None |
+
+These two rows describe proposals only. An outgoing MQTT connection does not imply
+a subscription. Recheck both rows after integration and before publishing any files.
 
 ### Before changing profiles
 
