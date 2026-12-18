@@ -8,7 +8,12 @@
 // Checks the defaults, that the password leaves the panel only in the full
 // copy, that an export without secrets restored on the same panel keeps
 // the stored password, that a wrong object changes nothing, and that only
-// a real change opens the broker connection again. Every check prints PASS
+// a real change opens the broker connection again. Also the topic of the
+// "Home server" screen ("widgetTopic", issue 108): empty by default, also
+// for a settings file saved before it existed, one exact topic without
+// wildcards, and a change of it opens the connection again. With
+// -D USP_MINI_MQTT_WIDGETS=0 (tests/test_mqtt_settings_no_widgets.cpp)
+// the setting is not kept at all. Every check prints PASS
 // or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstring>
@@ -143,8 +148,41 @@ int testRevision() {
 }
 }  // namespace
 
+#if USP_MINI_MQTT_WIDGETS
+int testWidgetTopic() {
+  int failed = 0;
+  MqttSettings m = saved();
+  failed += check("Home server topic: empty in an older settings file", !m.widgetTopic[0]);
+  const uint16_t start = m.revision;
+  failed += check("Home server topic taken", apply(m, R"({"widgetTopic":"home/panel/screen"})") &&
+                  !strcmp(m.widgetTopic, "home/panel/screen") && m.revision == uint16_t(start + 1));
+  failed += check("Home server topic in the export (not a secret)",
+                  dump(m, false).find("\"widgetTopic\":\"home/panel/screen\"") != std::string::npos);
+  MqttSettings restored;
+  restored.setDefaults();
+  failed += check("Home server topic restored from the export",
+                  apply(restored, dump(m, false).c_str()) && !strcmp(restored.widgetTopic, "home/panel/screen"));
+  for (const char* bad : {R"({"widgetTopic":"home/+/screen"})", R"({"widgetTopic":"home/#"})",
+                          R"({"widgetTopic":"home/"})", R"({"widgetTopic":7})",
+                          R"({"widgetTopic":"1234567890123456789012345678901234567890123456789"})"}) {
+    const MqttSettings before = m;
+    failed += check(bad, !apply(m, bad) && m.same(before));
+  }
+  failed += check("Home server topic cleared", apply(m, R"({"widgetTopic":""})") && !m.widgetTopic[0] &&
+                  m.revision == uint16_t(start + 2));
+  return failed;
+}
+#else
+int testWidgetTopic() {
+  MqttSettings m = saved();
+  const bool taken = apply(m, R"({"widgetTopic":"home/panel/screen"})");
+  return check("no Home server topic in this build: not kept, not written",
+               taken && dump(m, true).find("widgetTopic") == std::string::npos);
+}
+#endif
+
 int main() {
-  int failed = testDefaults() + testSecrets() + testRefused() + testRevision();
+  int failed = testDefaults() + testSecrets() + testRefused() + testRevision() + testWidgetTopic();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

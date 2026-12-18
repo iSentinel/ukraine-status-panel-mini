@@ -10,6 +10,15 @@
   Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
   the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
+- **Home server values over MQTT.** The "Home server" screen can also take
+  its values from one MQTT topic: set "Topic for the Home server screen"
+  on the MQTT tab and publish the same JSON text as for `/api/widgets`
+  there. Off until a topic is set. Only fresh messages are shown: an old
+  retained one is skipped, so send the values again before their `ttl`
+  runs out. The Status tab says whether the broker accepted the
+  subscription and why the last message was not shown. SmallTV Ultra and
+  Pro only for now; the NM-TV, C2 and SDC2 builds leave it out. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the

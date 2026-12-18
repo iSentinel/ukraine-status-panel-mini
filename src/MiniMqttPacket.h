@@ -1,16 +1,25 @@
 // MiniMqttPacket.h — the few MQTT 3.1.1 packets the panel sends and reads.
 //
-// The panel only reports to Home Assistant: it connects, publishes its own
-// state (QoS 0), pings the broker and disconnects. It never subscribes, so
-// the broker sends it only CONNACK and PINGRESP. Everything here works on
-// fixed buffers given by the caller and has no Arduino dependency, so the
-// packets are checked on a computer (tests/test_mqtt_packet.cpp).
+// The panel connects, publishes its own state (QoS 0), pings the broker and
+// disconnects. When the owner sets a topic for the "Home server" screen, it
+// also subscribes to that one exact topic (QoS 0) and reads the messages
+// the broker sends there. Everything here works on fixed buffers given by
+// the caller, or on one buffer of known size for an incoming message, and
+// has no Arduino dependency, so the packets are checked on a computer
+// (tests/test_mqtt_packet.cpp).
+//
+// QoS rule: the panel asks for QoS 0 only ("at most once"). The broker must
+// then send every message with QoS 0 (MQTT 3.1.1, 3.8.4), so the panel
+// never has to answer a message. A message with QoS 1 or 2 breaks that
+// rule, and the connection is closed.
 //
 // Packet layout: MQTT Version 3.1.1, OASIS Standard, sections 2 and 3.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <memory>
+#include <new>
 
 namespace uspmini {
 
@@ -18,14 +27,31 @@ namespace uspmini {
 constexpr uint8_t kMqttConnect = 0x10;
 constexpr uint8_t kMqttConnAck = 0x20;
 constexpr uint8_t kMqttPublish = 0x30;
+constexpr uint8_t kMqttSubscribe = 0x82;   // type 8 with the flags MQTT asks for
+constexpr uint8_t kMqttSubAck = 0x90;
 constexpr uint8_t kMqttPingReq = 0xC0;
 constexpr uint8_t kMqttPingResp = 0xD0;
 constexpr uint8_t kMqttDisconnect = 0xE0;
 
-// Largest packet the panel accepts from the broker. CONNACK and PINGRESP
-// are 4 and 2 bytes; anything longer than this means a broken or wrong
-// server, and the connection is closed instead of reading on.
+// Largest packet the panel accepts from the broker, except PUBLISH.
+// CONNACK, SUBACK and PINGRESP are 4, 5 and 2 bytes; anything longer than
+// this means a broken or wrong server, and the connection is closed
+// instead of reading on.
 constexpr uint32_t kMqttMaxIncoming = 256;
+// Incoming messages (PUBLISH). The panel keeps at most kMqttMessageMax
+// bytes of one: the topic length (2), the longest topic the panel
+// subscribes to (48) and the longest text the "Home server" screen takes
+// (512, kWidgetMaxBytes in MiniWidget.h). A longer message, up to
+// kMqttSkipMax, is still read to its end, so the connection stays usable,
+// but it is not kept: the bytes past this limit are counted and skipped.
+// A message longer than kMqttSkipMax means a wrong sender or a broken
+// line, and the connection is closed.
+constexpr size_t kMqttListenTopicMax = 48;
+constexpr size_t kMqttListenTextMax = 512;
+constexpr uint32_t kMqttMessageMax = 2 + kMqttListenTopicMax + kMqttListenTextMax;
+constexpr uint32_t kMqttSkipMax = 16384;
+// Packet id of the one SUBSCRIBE the panel sends per connection.
+constexpr uint16_t kMqttSubscribeId = 1;
 
 // The two fixed two-byte packets.
 constexpr uint8_t kMqttPingPacket[2] = {kMqttPingReq, 0};
@@ -165,19 +191,56 @@ inline size_t mqttPublishFrame(const char* topic, size_t payloadSize, bool retai
   return w.size() ? w.size() + payloadSize : 0;
 }
 
+/**
+ * Builds a SUBSCRIBE packet for one exact topic with QoS 0.
+ *
+ * @return the packet size, or 0 for an empty topic or when it does not
+ *         fit into `cap` bytes.
+ */
+inline size_t mqttSubscribePacket(const char* topic, uint16_t id, uint8_t* out, size_t cap) {
+  const size_t topicSize = mqttStrLen(topic);
+  if (!topicSize) return 0;   // MQTT: a topic is never empty
+  MqttWriter w(out, cap);
+  w.byte(kMqttSubscribe);
+  w.length(uint32_t(2 + 2 + topicSize + 1));   // packet id, topic, QoS byte
+  w.word(id);
+  w.text(topic);
+  w.byte(0);                                   // QoS 0
+  return w.size();
+}
+
 /** What the reader found once a whole packet has arrived. */
 enum class MqttIn : uint8_t {
   None,      // packet not complete yet
   ConnAck,   // the broker answered CONNECT; see MqttReader::connAckCode()
   PingResp,  // the broker answered a ping
+  SubAck,    // the broker answered SUBSCRIBE; see MqttReader::subAckCode()
+  Publish,   // a message came; see MqttReader::message()
   Other,     // another packet: read and ignored
   Error,     // a packet the panel cannot accept: close the connection
 };
 
 /**
+ * A message from the broker, as MqttReader::message() gives it. The texts
+ * are not ended with a zero byte: use the sizes. They stay valid until the
+ * next byte is fed or MqttReader::dropMessage() is called.
+ */
+struct MqttMessage {
+  const char* topic = nullptr;     // nullptr when it was not kept
+  size_t topicSize = 0;
+  const char* text = nullptr;      // the payload; nullptr when it was not kept
+  size_t textSize = 0;
+  bool retained = false;   // a stored message, sent because the panel just subscribed
+  bool tooLarge = false;   // longer than kMqttMessageMax: not kept
+  bool noMemory = false;   // there was no memory to keep it
+};
+
+/**
  * Reads packets from the broker one byte at a time, so a packet that
- * arrives in pieces is handled across several loop passes. Only the first
- * four bytes of a packet body are kept; the rest is counted and skipped.
+ * arrives in pieces is handled across several loop passes. Of most
+ * packets only the first four bytes of the body are kept; the rest is
+ * counted and skipped. A message (PUBLISH) is kept in a buffer of its own
+ * size, at most kMqttMessageMax bytes, taken when its length is known.
  */
 class MqttReader {
  public:
@@ -195,7 +258,7 @@ class MqttReader {
       case Stage::Length:
         return feedLength(b);
       default:
-        if (seen_ < sizeof(body_)) body_[seen_] = b;
+        keep(b);
         ++seen_;
         return seen_ == length_ ? finish() : MqttIn::None;
     }
@@ -203,18 +266,46 @@ class MqttReader {
 
   /** The return code of the last CONNACK (0 = accepted). */
   uint8_t connAckCode() const { return connAckCode_; }
+  /** Packet id and return code of the last SUBACK (0x80 = refused). */
+  uint16_t subAckId() const { return subAckId_; }
+  uint8_t subAckCode() const { return subAckCode_; }
+  /** The last message, after feed() gave MqttIn::Publish. */
+  const MqttMessage& message() const { return message_; }
+  /** Frees the buffer of the last message once it is handled. */
+  void dropMessage() {
+    kept_.reset();
+    message_ = MqttMessage();
+  }
 
  private:
   enum class Stage : uint8_t { Type, Length, Body };
 
+  bool isPublish() const { return (type_ & 0xF0) == kMqttPublish; }
+
   MqttIn feedLength(uint8_t b) {
+    if (shift_ >= 28) return MqttIn::Error;   // MQTT: at most four length bytes
     length_ |= uint32_t(b & 0x7F) << shift_;
     shift_ += 7;
-    if (length_ > kMqttMaxIncoming) return MqttIn::Error;
+    // A message may be longer: it is skipped past kMqttMessageMax.
+    if (length_ > (isPublish() ? kMqttSkipMax : kMqttMaxIncoming)) return MqttIn::Error;
     if (b & 0x80) return shift_ >= 28 ? MqttIn::Error : MqttIn::None;
     seen_ = 0;
     stage_ = Stage::Body;
+    if (isPublish()) startMessage();
     return length_ == 0 ? finish() : MqttIn::None;
+  }
+
+  // Takes the buffer for a message whose length is now known.
+  void startMessage() {
+    dropMessage();
+    keptSize_ = length_ < kMqttMessageMax ? length_ : kMqttMessageMax;
+    if (keptSize_) kept_.reset(new (std::nothrow) uint8_t[keptSize_]);
+  }
+
+  // Keeps one byte of the body where there is room for it.
+  void keep(uint8_t b) {
+    if (seen_ < sizeof(body_)) body_[seen_] = b;
+    if (kept_ && seen_ < keptSize_) kept_[seen_] = b;
   }
 
   MqttIn finish() {
@@ -228,7 +319,30 @@ class MqttReader {
     if (kind == kMqttPingResp) {
       return length_ == 0 && type_ == kMqttPingResp ? MqttIn::PingResp : MqttIn::Error;
     }
-    return MqttIn::Other;
+    if (kind == kMqttSubAck) {
+      if (length_ != 3 || type_ != kMqttSubAck) return MqttIn::Error;
+      subAckId_ = uint16_t(body_[0] << 8 | body_[1]);
+      subAckCode_ = body_[2];
+      return MqttIn::SubAck;
+    }
+    return kind == kMqttPublish ? finishMessage() : MqttIn::Other;
+  }
+
+  // A whole message is in: checks its frame and fills message_.
+  MqttIn finishMessage() {
+    if (type_ & 0x06) return MqttIn::Error;   // QoS 1 or 2: see the QoS rule above
+    const uint32_t topicSize = length_ >= 2 ? uint32_t(body_[0] << 8 | body_[1]) : 0;
+    if (!topicSize || 2 + topicSize > length_) return MqttIn::Error;
+    message_ = MqttMessage();
+    message_.retained = type_ & 0x01;
+    message_.noMemory = !kept_;
+    message_.tooLarge = length_ > keptSize_;
+    if (message_.noMemory || message_.tooLarge) return MqttIn::Publish;
+    message_.topic = reinterpret_cast<const char*>(kept_.get()) + 2;
+    message_.topicSize = topicSize;
+    message_.text = message_.topic + topicSize;
+    message_.textSize = length_ - 2 - topicSize;
+    return MqttIn::Publish;
   }
 
   Stage stage_ = Stage::Type;
@@ -238,6 +352,11 @@ class MqttReader {
   uint32_t seen_ = 0;
   uint8_t body_[4] = {};
   uint8_t connAckCode_ = 0xFF;
+  uint8_t subAckCode_ = 0xFF;
+  uint16_t subAckId_ = 0;
+  std::unique_ptr<uint8_t[]> kept_;   // the message being read, or nullptr
+  uint32_t keptSize_ = 0;             // its size, at most kMqttMessageMax
+  MqttMessage message_;
 };
 
 }  // namespace uspmini

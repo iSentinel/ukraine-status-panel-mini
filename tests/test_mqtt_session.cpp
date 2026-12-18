@@ -11,7 +11,10 @@
 // opened or sent while it does not fit before the alert check, no endless
 // or tight retries, and a clean goodbye on a settings change. A message
 // that could not be built (no memory, does not fit) must stay due: it is
-// never counted as sent and never skipped. Every check
+// never counted as sent and never skipped. With a listened topic, the
+// session subscribes once per connection, gives only fresh messages of
+// that topic to the port and stays connected when a message is too large,
+// has no memory, is refused or is old (retained). Every check
 // prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstdlib>
@@ -21,8 +24,10 @@
 #include <string>
 #include <vector>
 #include "MiniMqttSession.h"
+#include "mqtt_test_packets.h"
 
 using namespace uspmini;
+using mqtttest::incoming;
 
 // The session asks for its message buffers with new (std::nothrow). This
 // replacement lets a test take the memory away to see what happens then.
@@ -53,6 +58,8 @@ class FakePort final : public MqttPort {
   int steps = 0;            // opens, taken packets and closes of the current call
   std::deque<uint8_t> incoming;
   std::vector<std::string> sent;   // every packet taken, as bytes
+  std::vector<std::string> messages;   // texts given to message()
+  uint8_t refuse = 0;       // what message() answers (0 = taken)
 
   bool open() override { ++opens; ++steps; up = reachable; return up; }
   void close() override { ++closes; ++steps; up = false; }
@@ -84,7 +91,19 @@ class FakePort final : public MqttPort {
     return mqttDiscoveryJson(index, d, base, out, cap);
   }
 
+  uint8_t message(const char* text, size_t size) override {
+    messages.emplace_back(text, size);
+    return refuse;
+  }
+
   void say(std::initializer_list<uint8_t> bytes) { incoming.insert(incoming.end(), bytes); }
+  void say(const std::vector<uint8_t>& bytes) { incoming.insert(incoming.end(), bytes.begin(), bytes.end()); }
+  // Index of the first SUBSCRIBE taken, or -1.
+  int subscribeAt() const {
+    for (size_t i = 0; i < sent.size(); ++i)
+      if (uint8_t(sent[i][0]) == kMqttSubscribe) return int(i);
+    return -1;
+  }
   // True when packet number `i` is a PUBLISH whose bytes contain `text`.
   bool published(size_t i, const char* text) const {
     return i < sent.size() && (uint8_t(sent[i][0]) & 0xF0) == kMqttPublish &&
@@ -527,6 +546,136 @@ int testMessageDoesNotFit() {
   return failed;
 }
 
+constexpr const char* kListen = "home/panel/screen";
+
+// Inputs of a healthy panel that also listens to kListen.
+MqttInputs listening(uint32_t now) {
+  MqttInputs in = healthy(now);
+  in.listen = kListen;
+  return in;
+}
+
+// Brings a listening session online and lets the broker grant the
+// subscription. Returns the time after the last call.
+uint32_t bringListening(MqttSession& s, FakePort& port, uint32_t now = 1000) {
+  run(s, port, listening(now), now, 20);
+  port.say({0x20, 2, 0, 0});
+  run(s, port, listening(now), now + 30, 200);
+  port.say({0x90, 3, 0, 1, 0});
+  run(s, port, listening(now), now + 240, 20);
+  return now + 270;
+}
+
+int testSubscribe() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  failed += check("no topic: no SUBSCRIBE", (bringOnline(s, port), port.subscribeAt() == -1) &&
+                  s.listen() == MqttListen::Off);
+  MqttSession l;
+  FakePort lp;
+  run(l, lp, listening(1000), 1000, 20);
+  lp.say({0x20, 2, 0, 0});
+  run(l, lp, listening(1000), 1030, 200);
+  failed += check("SUBSCRIBE right after \"online\", before discovery", lp.subscribeAt() == 2 &&
+                  lp.sent[2].find(kListen) != std::string::npos && l.listen() == MqttListen::Asking);
+  lp.say({0x90, 3, 0, 1, 0});
+  run(l, lp, listening(1000), 1240, 20);
+  failed += check("SUBACK: listening", l.listen() == MqttListen::On);
+  MqttSession r;
+  FakePort rp;
+  run(r, rp, listening(1000), 1000, 20);
+  rp.say({0x20, 2, 0, 0});
+  run(r, rp, listening(1000), 1030, 200);
+  rp.say({0x90, 3, 0, 1, 0x80});
+  run(r, rp, listening(1000), 1240, 20);
+  failed += check("refused subscription: still online, marked refused",
+                  r.listen() == MqttListen::Refused && r.link() == MqttLink::Online && rp.up);
+  return failed;
+}
+
+int testMessages() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  uint32_t t = bringListening(s, port);
+  port.say(incoming(kListen, "{\"title\":\"UPS\"}"));
+  run(s, port, listening(0), t, 20);
+  failed += check("message on the topic goes to the port", port.messages.size() == 1 &&
+                  port.messages[0] == "{\"title\":\"UPS\"}" && s.heard() == 1 &&
+                  s.lastHeard() == MqttHeard::Taken && s.heardAgeSec(t + 5000) == 5);
+  port.say(incoming("other/topic", "x"));
+  run(s, port, listening(0), t + 30, 20);
+  failed += check("message on another topic is left alone", port.messages.size() == 1 && s.heard() == 1);
+  port.say(incoming(kListen, "old", 1));
+  run(s, port, listening(0), t + 60, 20);
+  failed += check("retained message is not shown", port.messages.size() == 1 &&
+                  s.lastHeard() == MqttHeard::Retained && s.heard() == 2);
+  port.refuse = 7;
+  port.say(incoming(kListen, "{bad"));
+  run(s, port, listening(0), t + 90, 20);
+  failed += check("refused message: the port's reason is kept",
+                  s.lastHeard() == MqttHeard::Refused && s.refusal() == 7 && port.up);
+  port.refuse = 0;
+  port.say(incoming(kListen, std::string(300, 'v')));
+  t += 120;
+  for (int i = 0; i < 4; ++i, t += 10) run(s, port, listening(0), t, 0);   // 64 bytes per call
+  failed += check("message in pieces over several calls: not yet", port.messages.size() == 2);
+  run(s, port, listening(0), t, 50);
+  failed += check("message in pieces: taken once, whole", port.messages.size() == 3 &&
+                  port.messages[2] == std::string(300, 'v'));
+  return failed;
+}
+
+int testMessageLimits() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  uint32_t t = bringListening(s, port);
+  port.say(incoming(kListen, std::string(2000, 'x')));
+  run(s, port, listening(0), t, 400);
+  failed += check("too large message: skipped, still online",
+                  port.messages.empty() && s.lastHeard() == MqttHeard::TooLarge && port.up &&
+                  s.link() == MqttLink::Online);
+  g_noMemory = true;
+  port.say(incoming(kListen, "1"));
+  run(s, port, listening(0), t + 500, 20);
+  g_noMemory = false;
+  failed += check("no memory for a message: skipped, still online",
+                  port.messages.empty() && s.lastHeard() == MqttHeard::NoMemory && port.up);
+  port.say(incoming(kListen, "1", 2));
+  run(s, port, listening(0), t + 600, 20);
+  failed += check("QoS 1 message breaks the rule: connection closed",
+                  !port.up && s.problem() == MqttProblem::BadAnswer && s.listen() == MqttListen::Off);
+  return failed;
+}
+
+int testListenReconnect() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  port.accepts = true;
+  bringListening(s, port);
+  port.up = false;   // the broker restarts
+  run(s, port, listening(0), 2000, 20);
+  failed += check("line lost: not listening", s.listen() == MqttListen::Off);
+  const size_t before = port.sent.size();
+  run(s, port, listening(0), 2030, 15000);
+  int subscribes = 0;
+  for (size_t i = before; i < port.sent.size(); ++i) subscribes += uint8_t(port.sent[i][0]) == kMqttSubscribe;
+  failed += check("after the new connection: subscribed again, once", subscribes == 1);
+  MqttInputs in = listening(0);
+  in.sendFits = false;
+  MqttSession w;
+  FakePort wp;
+  run(w, wp, in, 1000, 20);
+  wp.say({0x20, 2, 0, 0});
+  run(w, wp, in, 1030, 5000);
+  failed += check("no SUBSCRIBE while a packet does not fit before the alert check",
+                  wp.subscribeAt() == -1);
+  return failed;
+}
+
 int testClockWrap() {
   int failed = 0;
   MqttSession s;
@@ -550,7 +699,8 @@ int testClockWrap() {
 int main() {
   int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
-               testClockWrap();
+               testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
+               testListenReconnect();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

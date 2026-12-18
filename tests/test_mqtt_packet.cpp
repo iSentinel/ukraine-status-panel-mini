@@ -4,17 +4,30 @@
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_mqtt_packet.cpp -o /tmp/test_mqtt_packet
 //   /tmp/test_mqtt_packet
 //
-// Checks the length bytes, the CONNECT and PUBLISH packets byte by byte
-// (MQTT 3.1.1), that nothing is written past a too small buffer, and how
-// the reader takes the broker's answers, also when they come in pieces or
-// are broken. Every check prints PASS or FAIL; the program ends with 1
+// Checks the length bytes, the CONNECT, PUBLISH and SUBSCRIBE packets byte
+// by byte (MQTT 3.1.1), that nothing is written past a too small buffer,
+// and how the reader takes the broker's answers and messages, also when
+// they come in pieces, are too large, have no memory or are broken. Every check prints PASS or FAIL; the program ends with 1
 // when any check failed.
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 #include "MiniMqttPacket.h"
+#include "mqtt_test_packets.h"
 
 using namespace uspmini;
+using mqtttest::incoming;
+
+// The reader asks for a message buffer with new (std::nothrow). This
+// replacement lets a test take the memory away to see what happens then.
+static bool g_noMemory = false;
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+  return g_noMemory ? nullptr : std::malloc(size);
+}
+void operator delete[](void* block) noexcept { std::free(block); }
+void operator delete[](void* block, std::size_t) noexcept { std::free(block); }
 
 namespace {
 int check(const char* name, bool ok) {
@@ -34,6 +47,13 @@ MqttIn feedAll(MqttReader& r, const std::vector<uint8_t>& bytes) {
     if (got != MqttIn::None) last = got;
   }
   return last;
+}
+
+// True when the last message has this topic and text.
+bool heard(const MqttReader& r, const char* topic, const std::string& text) {
+  const MqttMessage& m = r.message();
+  return m.topic && m.topicSize == std::strlen(topic) && !std::memcmp(m.topic, topic, m.topicSize) &&
+         m.text && std::string(m.text, m.textSize) == text;
 }
 
 // Remaining length: the examples of MQTT 3.1.1, table 2.4.
@@ -111,10 +131,10 @@ int testReader() {
   failed += check("CONNACK in pieces: not complete yet", feedAll(r, {0x20, 2}) == MqttIn::None);
   failed += check("CONNACK in pieces: complete", feedAll(r, {0, 0}) == MqttIn::ConnAck);
   r.reset();
-  failed += check("unknown packet is skipped", feedAll(r, {0x90, 3, 0, 1, 0}) == MqttIn::Other);
+  failed += check("unknown packet is skipped", feedAll(r, {0xB0, 2, 0, 1}) == MqttIn::Other);
   failed += check("reader goes on after a skipped packet", feedAll(r, {0xD0, 0}) == MqttIn::PingResp);
   r.reset();
-  failed += check("too long packet is an error", feedAll(r, {0x30, 0x81, 0x10}) == MqttIn::Error);
+  failed += check("too long packet is an error", feedAll(r, {0xB0, 0x81, 0x10}) == MqttIn::Error);
   r.reset();
   failed += check("CONNACK of wrong size is an error", feedAll(r, {0x20, 3, 0, 0, 0}) == MqttIn::Error);
   r.reset();
@@ -123,8 +143,82 @@ int testReader() {
 }
 }  // namespace
 
+int testSubscribe() {
+  int failed = 0;
+  uint8_t out[64];
+  const std::vector<uint8_t> want = {0x82, 2 + 2 + 3 + 1, 0, 1, 0, 3, 'a', '/', 'b', 0};
+  failed += check("SUBSCRIBE one topic, QoS 0",
+                  same(out, mqttSubscribePacket("a/b", 1, out, sizeof(out)), want));
+  failed += check("SUBSCRIBE empty topic refused", mqttSubscribePacket("", 1, out, sizeof(out)) == 0);
+  failed += check("SUBSCRIBE that does not fit gives 0", mqttSubscribePacket("a/b", 1, out, 9) == 0);
+  MqttReader r;
+  failed += check("SUBACK granted QoS 0",
+                  feedAll(r, {0x90, 3, 0, 1, 0}) == MqttIn::SubAck && r.subAckId() == 1 && r.subAckCode() == 0);
+  failed += check("SUBACK refused", feedAll(r, {0x90, 3, 0, 1, 0x80}) == MqttIn::SubAck && r.subAckCode() == 0x80);
+  r.reset();
+  failed += check("SUBACK of wrong size is an error", feedAll(r, {0x90, 2, 0, 1}) == MqttIn::Error);
+  r.reset();
+  failed += check("SUBACK with wrong flags is an error", feedAll(r, {0x92, 3, 0, 1, 0}) == MqttIn::Error);
+  return failed;
+}
+
+int testIncoming() {
+  int failed = 0;
+  MqttReader r;
+  failed += check("message read", feedAll(r, incoming("a/b", "{\"x\":1}")) == MqttIn::Publish &&
+                                      heard(r, "a/b", "{\"x\":1}") && !r.message().retained);
+  failed += check("retained message is marked", feedAll(r, incoming("a/b", "1", 1)) == MqttIn::Publish &&
+                                                    r.message().retained);
+  failed += check("empty message read", feedAll(r, incoming("a/b", "")) == MqttIn::Publish &&
+                                            heard(r, "a/b", ""));
+  r.dropMessage();
+  failed += check("dropped message leaves no text", !r.message().text && !r.message().topic);
+  // In pieces: one byte per call, as from a slow line.
+  const std::vector<uint8_t> bytes = incoming("home/panel", std::string(300, 'v'));
+  MqttIn got = MqttIn::None;
+  int events = 0;
+  for (uint8_t b : bytes) { got = r.feed(b); events += got != MqttIn::None; }
+  failed += check("message in pieces: one event at the end",
+                  got == MqttIn::Publish && events == 1 && heard(r, "home/panel", std::string(300, 'v')));
+  return failed;
+}
+
+int testIncomingLimits() {
+  int failed = 0;
+  MqttReader r;
+  const std::string topic(48, 't');
+  const std::string fits(kMqttListenTextMax, 'x');
+  failed += check("512-byte text on a 48-byte topic is kept",
+                  feedAll(r, incoming(topic, fits)) == MqttIn::Publish && heard(r, topic.c_str(), fits));
+  failed += check("one byte more is too large, not kept",
+                  feedAll(r, incoming(topic, fits + "x")) == MqttIn::Publish && r.message().tooLarge &&
+                  !r.message().text);
+  failed += check("large message (16 KB) is skipped, not an error",
+                  feedAll(r, incoming("a/b", std::string(kMqttSkipMax - 5, 'z'))) == MqttIn::Publish &&
+                  r.message().tooLarge);
+  failed += check("reader goes on after a large message", feedAll(r, {0xD0, 0}) == MqttIn::PingResp);
+  g_noMemory = true;
+  failed += check("no memory: message skipped and marked",
+                  feedAll(r, incoming("a/b", "1")) == MqttIn::Publish && r.message().noMemory);
+  g_noMemory = false;
+  failed += check("reader goes on after no memory", feedAll(r, {0xD0, 0}) == MqttIn::PingResp);
+  failed += check("message over 16 KB is an error",
+                  feedAll(r, incoming("a/b", std::string(kMqttSkipMax, 'z'))) == MqttIn::Error);
+  r.reset();
+  failed += check("QoS 1 message is an error", feedAll(r, incoming("a/b", "1", 2)) == MqttIn::Error);
+  r.reset();
+  failed += check("message without a topic is an error", feedAll(r, {0x30, 2, 0, 0}) == MqttIn::Error);
+  r.reset();
+  failed += check("topic longer than the packet is an error",
+                  feedAll(r, {0x30, 4, 0, 9, 'a', 'b'}) == MqttIn::Error);
+  r.reset();
+  failed += check("empty PUBLISH packet is an error", feedAll(r, {0x30, 0}) == MqttIn::Error);
+  return failed;
+}
+
 int main() {
-  int failed = testLength() + testConnect() + testPublish() + testReader();
+  int failed = testLength() + testConnect() + testPublish() + testReader() + testSubscribe() +
+               testIncoming() + testIncomingLimits();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

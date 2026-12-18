@@ -6,9 +6,10 @@ shows the panel as a device with a few sensors. The report is **off** until
 you turn it on, and the panel works the same without it.
 
 This is the first step of the [proposal](proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md):
-the panel only **sends**. It takes no commands over MQTT and shows no data
-from Home Assistant yet (screens with Home Assistant values are a later
-step).
+the panel **sends** its state. It can also **show values** sent to one
+MQTT topic of your choice on the "Home server" screen (issue 108, see
+[Values on the Home server screen](#values-on-the-home-server-screen)).
+It takes no commands over MQTT.
 
 ## Turning it on
 
@@ -22,6 +23,7 @@ Web page -> **MQTT** tab:
 | User name, Password | the broker account for the panel. The password is stored on the panel and is never shown again; an empty field keeps the stored one |
 | Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-d85812` |
 | Add the panel to Home Assistant by itself | sends Home Assistant "MQTT discovery" messages (on by default) |
+| Topic for the Home server screen | one exact topic with values for the "Home server" screen; empty (the default) means none. Ultra and Pro builds only, see below |
 
 The Status tab then shows a line **MQTT**: `waiting`, `connecting` or
 `online`, and the reason when the broker cannot be reached.
@@ -74,12 +76,108 @@ topic write usp-mini/ultra-d85812/#
 topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
 ```
 
+## Values on the Home server screen
+
+The "Home server" screen (the same as for `/api/widgets`,
+[LOCAL_API.md](LOCAL_API.md#show-values-from-a-home-server)) can also take
+its values from MQTT:
+
+1. Screens -> Screen rotation: switch on "Home server values".
+2. MQTT tab: fill in "Topic for the Home server screen", for example
+   `home/panel/screen`, and save. The panel connects again and subscribes
+   to that one topic.
+3. Publish the JSON text of `/api/widgets` to that topic, again before its
+   `ttl` runs out. Example with the Mosquitto tools:
+
+```text
+mosquitto_pub -h 192.168.1.10 -u ha -P secret -t home/panel/screen \
+  -m '{"title":"UPS","ttl":120,"items":[{"name":"Battery","v":92,"u":"%"}]}'
+```
+
+The text is checked exactly like one sent to `/api/widgets` (at most 512
+bytes, 1 to 4 values, `null` for a value that is not known). A text with a
+mistake is refused as a whole and the screen keeps the values it has. The
+Status tab shows a line **MQTT Home server topic**: `asking` (waiting for
+the broker to accept the subscription), `on`, or `refused` (the broker's
+access rules do not allow it), how many messages came, and why the last
+one is not on the screen, for example `ttl: whole seconds, 10 to 3600`.
+
+Rules:
+
+- **Fresh values only.** A retained message is skipped: the broker keeps it
+  and sends it again every time the panel connects, so it could be hours
+  old. Publish without the retain flag (or with it: the broker passes a new
+  message to a connected panel as a normal one), and publish again at
+  least once per `ttl`. After a restart or a new connection of the panel
+  the screen waits for the next message.
+- **QoS 0 only.** The panel subscribes with QoS 0 ("at most once"), so the
+  broker sends it every message with QoS 0, whatever QoS the sender used.
+  A broker that still sends QoS 1 or 2 breaks the MQTT rules, and the
+  panel closes the connection.
+- **One topic, no wildcards.** `+` and `#` are refused, as for the base
+  topic.
+- Alerts always come first: an alert covers this screen like any other,
+  the SUBSCRIBE packet follows the same timing rule as every other packet,
+  and a message is only read from what already arrived.
+- With the screen switched off, messages still come but are not kept
+  (status: `the Home server screen is off`).
+
+Home Assistant examples (`automations.yaml`), sent every minute:
+
+```yaml
+- alias: "Panel: climate"
+  triggers:
+    - trigger: time_pattern
+      minutes: "/1"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: home/panel/screen
+        payload: >-
+          {"title":"Home","ttl":180,"items":[
+           {"name":"Temperature","v":{{ states('sensor.living_temperature') | float(none) | tojson }},"u":"°C"},
+           {"name":"CO2","v":{{ states('sensor.living_co2') | float(none) | tojson }},"u":"ppm"},
+           {"name":"Power","v":{{ states('sensor.shelly_power') | float(none) | tojson }},"u":"W"}]}
+```
+
+A script on a home server (for example a UPS, a NAS or a Proxmox host),
+run by cron every minute:
+
+```sh
+#!/bin/sh
+# Sends the UPS charge and the number of running Proxmox guests.
+charge=$(upsc ups@localhost battery.charge 2>/dev/null || echo null)
+guests=$(qm list 2>/dev/null | grep -c running)
+mosquitto_pub -h 192.168.1.10 -u server -P secret -t home/panel/screen \
+  -m "{\"title\":\"Server\",\"ttl\":180,\"items\":[
+       {\"name\":\"UPS\",\"v\":$charge,\"u\":\"%\"},
+       {\"name\":\"VMs running\",\"v\":$guests}]}"
+```
+
+Access list for that topic (Mosquitto): the panel may only read it, and
+only your own senders may write it.
+
+```text
+user usp_livingroom
+topic read home/panel/screen
+
+user ha
+topic write home/panel/screen
+```
+
+Which builds have it: every SmallTV Ultra (ESP8266) and Pro build. The
+NM-TV, C2 and SDC2 builds leave it out (`-D USP_MINI_MQTT_WIDGETS=0`):
+their flash slot is nearly full, so it waits for a measurement there.
+Such a build has no field for it on the web page and does not keep the
+setting.
+
 ## Limits and how alerts stay first
 
 The steps are in `src/MiniMqttSession.h`; the network side is in
 `src/MiniMqtt.cpp`.
 
-- One connection, MQTT 3.1.1, QoS 0, no subscriptions.
+- One connection, MQTT 3.1.1, QoS 0, at most one subscription (the
+  Home server topic, when it is set).
 - **Only opening the connection can wait**, at most 2 s: a TCP connect to
   an IPv4 address, no name lookup. It starts only with 3 s left before the
   next alert check (the rule of the Shelly and SvitloBot requests). The
@@ -91,7 +189,12 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   10 s is given up. Online, one loop pass sends at most one packet, and
   only with 0.5 s left before the next alert check.
 - **Reading never waits**: at most 64 bytes that have already arrived per
-  pass. A packet longer than 256 bytes closes the connection.
+  pass. A packet longer than 256 bytes closes the connection, except a
+  message on the Home server topic: the panel keeps at most 562 bytes of
+  one (the topic and a 512-byte text), in memory taken only while that
+  message is read. A longer message, up to 16 KB, is read to its end and
+  skipped (status: `text longer than 512 bytes`); a message over 16 KB
+  closes the connection.
 - Closing is immediate. A pass that closes the connection never opens a
   new one.
 - The broker must answer CONNECT within 5 s and a ping within 10 s.
@@ -105,7 +208,8 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 - On a settings change the panel says `offline` on the old topic,
   disconnects, and connects again with the new settings on a later pass.
 - Status keys: `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`,
-  `mqttAgeSec`, `mqttOpenMaxMs` in `/api/status`
+  `mqttAgeSec`, `mqttOpenMaxMs`, and for the Home server topic
+  `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` in `/api/status`
   ([LOCAL_API.md](LOCAL_API.md)).
 
 ## Which builds have MQTT
@@ -141,17 +245,26 @@ status keys, and the web page hides the tab. A settings file with an
 ## Tests
 
 - `tests/test_mqtt_packet.cpp`: the MQTT packets byte by byte, and the
-  reader of the broker's answers.
+  reader of the broker's answers and messages: in pieces, at the size
+  limit, too large, without memory, broken, with QoS 1.
 - `tests/test_mqtt_ha.cpp`: addresses, topics, the panel id, discovery and
   state messages, problem texts, the wait between attempts.
 - `tests/test_mqtt_session.cpp`: the steps against a made-up broker that
   accepts, refuses, stays silent, stops reading, sends rubbish, answers in
   pieces or drops the line; nothing opened or sent while it does not fit
   before the alert check; settings change and switching off; removal of
-  discovery messages; the wrap of the millisecond clock.
+  discovery messages; the wrap of the millisecond clock. For the Home
+  server topic: one SUBSCRIBE per connection and again after a reconnect,
+  none while it does not fit before the alert check, a refused
+  subscription, retained, too large, refused and split messages.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
-  the full copy, restore with and without secrets, refused objects.
-- `tests/mqtt_settings.cjs`: the MQTT tab of the web page.
+  the full copy, restore with and without secrets, refused objects, the
+  Home server topic (also in an older settings file);
+  `tests/test_mqtt_settings_no_widgets.cpp`: the same in a build without
+  the Home server topic.
+- `tests/mqtt_settings.cjs`: the MQTT tab of the web page, also the Home
+  server topic field and its status line.
 
 Not checked by these tests: the TCP calls of the two chips in
-`src/MiniMqtt.cpp`, a real broker and a real Home Assistant.
+`src/MiniMqtt.cpp`, a real broker and a real Home Assistant, a 24-hour
+run on a panel.

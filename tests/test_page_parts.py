@@ -136,7 +136,7 @@ class CutParts(unittest.TestCase):
 
 class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-             "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
+             "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS"}
 
     def test_marked_flags(self):
@@ -236,7 +236,8 @@ class Variants(unittest.TestCase):
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
-                          "USP_MINI_MQTT", "USP_MINI_POWER_TOTALS", "USP_MINI_SHELLY"})
+                          "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_POWER_TOTALS",
+                          "USP_MINI_SHELLY"})
         # MQTT is off only next to the outage schedule: the NoPower builds
         # of the small boards do not set the flag.
         for board in ("sdc2", "c2", "nmtv"):
@@ -248,8 +249,13 @@ class Variants(unittest.TestCase):
         # The main C2 build has no home server screen; its -nopower build
         # and the touch build keep it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
-                         {"USP_MINI_MQTT", "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
-        self.assertEqual(off["usp_mini_c2_nopower"], {"USP_MINI_SHELLY"})
+                         {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
+                          "USP_MINI_WIDGETS"})
+        # Home server values over MQTT only on Ultra and Pro (issue 108).
+        self.assertEqual(off["usp_mini_c2_nopower"], {"USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY"})
+        for name in off:
+            if "_release" in name or "_pro" in name:
+                self.assertNotIn("USP_MINI_MQTT_WIDGETS", off[name], name)
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
                          RealPage.FLAGS - {"USP_MINI_WIDGETS"})

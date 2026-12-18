@@ -133,7 +133,10 @@ its own pull request, resource check and test on hardware. Details are in
    ESP8266 stays above the limits of `WifiReserve.h` with it running.
    First step in the code (owner decision of 2026-12-17): the panel
    reports its state to a broker ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md)),
-   off by default; the memory check on a device is still to do.
+   off by default; the memory check on a device is still to do. Next
+   (issue 108): the "Home server" screen takes its values from one MQTT
+   topic (Ultra and Pro); templates, notifications and Home Assistant
+   discovery of these screens are later steps.
 5. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
    after the size report per build (0.6.2), so each step shows its cost.
    Splitting large source files (A14) goes only in small steps together

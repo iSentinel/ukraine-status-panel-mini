@@ -36,6 +36,7 @@ Returns JSON. Useful fields:
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 ## Show a screen now
@@ -105,8 +106,9 @@ curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
 | `u` | the unit after the value, up to 12 bytes; may be left out |
 | `schema` | may be left out; when given it must be 1 |
 
-Other fields are left alone, so the same text as for MQTT
-(`docs/proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md`) can be sent. Texts may
+Other fields are left alone. The same text can also come over MQTT, on
+the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
+Pro). Texts may
 not have line breaks or other control characters. The whole request is at
 most 512 bytes. Note: like every request to the panel, the request text is
 first read whole by the web server of the panel's system, and only then

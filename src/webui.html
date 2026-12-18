@@ -574,6 +574,13 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <input id="mqttTopic" type="text" maxlength="48" autocomplete="off">
     <small class="hint">Leave empty for the automatic topic. Letters, digits, dashes and underscores, parts joined by a slash. / Залиште порожнім для автоматичної теми. Літери, цифри, дефіси й підкреслення, частини через скісну риску. / Оставьте пустым для автоматической темы. Буквы, цифры, дефисы и подчёркивания, части через косую черту.</small>
     <div class="chk"><input id="mqttDiscovery" type="checkbox"><label for="mqttDiscovery">Add the panel to Home Assistant by itself (MQTT discovery) / Додати панель у Home Assistant автоматично (MQTT discovery) / Добавить панель в Home Assistant автоматически (MQTT discovery)</label></div>
+    <!--@endif-->
+    <!--@if USP_MINI_MQTT_WIDGETS-->
+    <label for="mqttWidgetTopic">Topic for the Home server screen / Тема для екрана «Домашній сервер» / Тема для экрана «Домашний сервер»</label>
+    <input id="mqttWidgetTopic" type="text" maxlength="48" autocomplete="off" placeholder="home/panel/screen">
+    <small class="hint">Leave empty to take no values over MQTT. The panel shows on the Home server screen the JSON text sent to this one topic, the same as for /api/widgets. Send it again before its ttl runs out: an old retained message is not shown. The screen must be on in the screen list. / Залиште порожнім, щоб не брати значення через MQTT. Панель показує на екрані «Домашній сервер» JSON-текст, надісланий у цю тему, так само як для /api/widgets. Надсилайте його знову до кінця ttl: старе збережене (retained) повідомлення не показується. Екран має бути увімкнений у списку екранів. / Оставьте пустым, чтобы не брать значения через MQTT. Панель показывает на экране «Домашний сервер» JSON-текст, отправленный в эту тему, так же как для /api/widgets. Отправляйте его снова до конца ttl: старое сохранённое (retained) сообщение не показывается. Экран должен быть включён в списке экранов.</small>
+    <!--@endif-->
+    <!--@if USP_MINI_MQTT-->
     <small class="hint">The connection is not encrypted: use only a broker in your home network, with a user of its own for the panel. / З'єднання не шифрується: використовуйте лише брокер у домашній мережі й окремого користувача для панелі. / Соединение не шифруется: используйте только брокер в домашней сети и отдельного пользователя для панели.</small>
    </div>
    <div class="muted" id="mqttStatus"></div>
@@ -1782,6 +1789,7 @@ var mqttPassSet=false;
 function mqttLoad(m){
  sc('mqttEnabled',m.enabled);sv('mqttHost',m.host||'');sv('mqttPort',m.port||1883);sv('mqttUser',m.user||'');
  sv('mqttTopic',m.topic||'');sc('mqttDiscovery',m.discovery!==false);sc('mqttRemovePass',false);
+ sv('mqttWidgetTopic',m.widgetTopic||'');
  mqttPassSet=!!m.passSet;
  var p=$('mqttPass');if(p){p.value='';p.placeholder=mqttPassSet?'(unchanged)':''}
  var r=$('mqttRemovePassBox');if(r)r.hidden=!mqttPassSet;
@@ -1790,15 +1798,17 @@ function mqttLoad(m){
 // one. Throws for values the panel would refuse.
 function mqttSettings(){
  var on=gc('mqttEnabled'),host=gv('mqttHost').trim(),topic=gv('mqttTopic').trim(),port=Number(gv('mqttPort'));
- var user=gv('mqttUser'),pass=gv('mqttPass'),msg='';
+ var user=gv('mqttUser'),pass=gv('mqttPass'),msg='',wt=$('mqttWidgetTopic'),widgetTopic=wt?wt.value.trim():undefined;
  fieldClear('mqttStatus');
  if(on&&!host)msg='Enter the broker address, such as 192.168.1.10 / Введіть адресу брокера, наприклад 192.168.1.10 / Введите адрес брокера, например 192.168.1.10';
  else if(host&&!ipv4(host))msg='Enter the broker address, such as 192.168.1.10 / Введіть адресу брокера, наприклад 192.168.1.10 / Введите адрес брокера, например 192.168.1.10';
  else if(!(port>=1&&port<=65535&&port===Math.floor(port)))msg='Invalid port / Невірний порт / Неверный порт';
- else if(topic&&!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(topic))msg='Invalid topic / Невірна тема / Неверная тема';
+ else if([topic,widgetTopic].some(function(t){return t&&!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(t)}))msg='Invalid topic / Невірна тема / Неверная тема';
  else if(new TextEncoder().encode(user).length>32||new TextEncoder().encode(pass).length>64)msg='User name or password too long / Задовге ім\'я або пароль / Слишком длинное имя или пароль';
  if(msg){fieldError('mqttStatus',msg);throw Error(msg)}
- var o={enabled:on,host:host,port:port,user:user,topic:topic,discovery:gc('mqttDiscovery')};
+ // widgetTopic is undefined on a page without its field: the key is then
+ // not sent and the panel keeps the stored topic.
+ var o={enabled:on,host:host,port:port,user:user,topic:topic,discovery:gc('mqttDiscovery'),widgetTopic:widgetTopic};
  if(pass)o.pass=pass;else if(gc('mqttRemovePass'))o.removePass=true;
  return o;
 }
@@ -2030,6 +2040,7 @@ function showStatus(s){
   (s.wifiFail?kv('Last join failure',s.wifiFail):'')+
   //@if USP_MINI_MQTT
   (s.mqtt&&s.mqtt!=='off'?kv('MQTT',s.mqtt+(s.mqttError?' / '+s.mqttError:'')+(s.mqttSent?' / sent '+s.mqttSent:'')):'')+
+  (s.mqttListen&&s.mqttListen!=='off'?kv('MQTT Home server topic',s.mqttListen+(s.mqttHeard?' / received '+s.mqttHeard:'')+(s.mqttHeardError?' / '+s.mqttHeardError:'')):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
