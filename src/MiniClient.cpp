@@ -38,7 +38,6 @@ constexpr size_t kBodyMax = 2048;
 // alert checks wait too, so a dead server must not hold them for long.
 constexpr uint32_t kHandshakeMs = 10000;
 constexpr uint32_t kHttpMs = 6000;
-constexpr uint32_t kNetworkGapMs = 2000;
 constexpr uint32_t kWeatherFreshMs = 2700000;
 constexpr char kAlertUrl[] = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] = "https://neptun.in.ua/api/v1/alerts";
@@ -1552,9 +1551,7 @@ uint32_t MiniClient::alertLateNowMs() const {
 // True when a short request that takes at most `worstMs` (a Shelly or a
 // SvitloBot request, even a hung one) ends before the next alert check is due.
 bool MiniClient::fitsBeforeAlert(uint32_t now,uint32_t worstMs) const {
-  if(!alertsEnabled_)return true;
-  const uint32_t elapsed=now-alertAt_;
-  return elapsed<alertDelay_ && alertDelay_-elapsed>=worstMs;
+  return !alertsEnabled_||fitsBeforeCheck(now,alertAt_,alertDelay_,worstMs);
 }
 
 // Without the right time no alert check runs (service()), so nothing has
@@ -1972,6 +1969,19 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
 #endif
 }
 
+/** One alert check (Kyiv or the region) that is due now. */
+void MiniClient::serviceAlertCheck(uint32_t now) {
+  // Remember the longest delay of an alert check (for /api/status).
+  if (alertTried_) {
+    const uint32_t late=alertLateMs(now,alertAt_,alertDelay_);
+    if (late>alertLateMaxMs_) alertLateMaxMs_=late;
+  }
+  ++alertChecks_;
+  alertTried_=true;
+  if(regionalMode())serviceRegionalAlert();
+  else serviceKyivAlert();
+}
+
 /** One step of the network work: at most one request per call. */
 void MiniClient::service() {
   uint32_t now=millis();
@@ -1985,27 +1995,21 @@ void MiniClient::service() {
   mainsSince_.update(svitlobotMains(),now);
 #endif
   if (!netConnected()) return;
-  if (networkTried_ && uint32_t(now-networkDone_)<kNetworkGapMs) return;
   // Without the right time only the requests in plain HTTP run (Shelly and
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
   // schedule) are not fetched, so nothing has to be kept free for them.
-  if (!clockSynced()) { serviceLan(now,false); return; }
-  if (alertsEnabled_ && (!alertTried_ || uint32_t(now-alertAt_)>=alertDelay_)) {
-    // Remember the longest delay of an alert check (for /api/status).
-    if (alertTried_) {
-      const uint32_t late=alertLateMs(now,alertAt_,alertDelay_);
-      if (late>alertLateMaxMs_) alertLateMaxMs_=late;
-    }
-    ++alertChecks_;
-    alertTried_=true;
-    if(regionalMode())serviceRegionalAlert();
-    else serviceKyivAlert();
-    return;  // no simultaneous TLS clients
-  }
+  const bool synced=clockSynced();
+  const bool alertDue=synced&&alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
+  // A due alert check does not wait for the pause after the last download.
+  if (networkGapHolds(alertDue,networkTried_,now,networkDone_)) return;
+  if (!synced) { serviceLan(now,false); return; }
+  if (alertDue) { serviceAlertCheck(now); return; }  // no simultaneous TLS clients
 #if USP_MINI_TARGETS
   if (targetsDue(now)) { serviceTargets(); return; }
 #endif
-  if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_)) {
+  // The weather waits when its download could make the alert check late.
+  if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_) &&
+      fitsBeforeAlert(now,kWeatherFitMs)) {
     weatherTried_=true;
     serviceWeather();
     return;
