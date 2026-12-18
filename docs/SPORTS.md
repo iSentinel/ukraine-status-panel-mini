@@ -41,7 +41,7 @@ the calendar.
   sessions left), and three hours after the race start the next weekend
   is shown.
 - Between seasons, when no race is planned yet, the screen says
-  "етапів не заплановано" (no races planned).
+  "гонок поки немає" (no races planned).
 - While the clock of the panel is not set yet, no countdown is shown.
 - The bottom line says when the calendar was collected. A calendar older
   than two days is marked as old (yellow); after two weeks it is hidden,

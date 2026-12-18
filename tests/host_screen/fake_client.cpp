@@ -112,8 +112,13 @@ void MiniClient::setFuel(bool enabled) {
   fuelRevision_ = world.revision;
 }
 
-// No sports calendar: the screen cases do not show the Formula 1 screen.
-void MiniClient::setSports(bool enabled) { sportsEnabled_ = enabled; }
+// The calendar of `world`, while the Formula 1 screen is on.
+void MiniClient::setSports(bool enabled) {
+  sportsEnabled_ = enabled;
+  sportsKnown_ = enabled && world.sportsKnown;
+  sports_ = world.sports;
+  sportsRevision_ = world.revision;
+}
 
 // ---- power: plan, Shelly and SvitloBot ----------------------------------
 void MiniClient::setPower(bool enabled, const char*, const char*) {

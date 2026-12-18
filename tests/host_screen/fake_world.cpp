@@ -83,6 +83,38 @@ FuelPrices fuelPrices(time_t now) {
   return f;
 }
 
+/** One race weekend into `out`: its name, round and sessions. */
+void raceWeekend(SportsWeekend& out, const char* name, uint8_t round,
+                 const SportsSession* kinds, const uint32_t* starts, uint8_t count) {
+  strlcpy(out.name, name, sizeof(out.name));
+  out.round = round;
+  out.count = count;
+  for (uint8_t i = 0; i < count; ++i) {
+    out.kind[i] = uint8_t(kinds[i]);
+    out.start[i] = starts[i];
+  }
+}
+
+/** A calendar collected two hours ago: a usual weekend that starts in two
+ *  days and a sprint weekend a week later (times in UTC). */
+SportsSchedule raceCalendar(time_t now) {
+  using K = SportsSession;
+  static const K kUsual[] = {K::Practice1, K::Practice2, K::Practice3, K::Qualifying, K::Race};
+  static const K kSprint[] = {K::Practice1, K::SprintQualifying, K::Sprint, K::Qualifying, K::Race};
+  const uint32_t day = 86400, start = uint32_t(now) + 2 * day + 5 * 3600;   // Fri 17:25 UTC
+  const uint32_t usual[] = {start, start + 4 * 3600, start + day, start + day + 4 * 3600,
+                            start + 2 * day + 3 * 3600};
+  const uint32_t first = start + 7 * day;
+  const uint32_t sprint[] = {first, first + 4 * 3600, first + day, first + day + 4 * 3600,
+                             first + 2 * day + 3 * 3600};
+  SportsSchedule s;
+  s.at = uint32_t(now - 2 * 3600);
+  s.count = 2;
+  raceWeekend(s.weekend[0], "Bahrain GP", 1, kUsual, usual, 5);
+  raceWeekend(s.weekend[1], "Saudi Arabian GP", 2, kSprint, sprint, 5);
+  return s;
+}
+
 /** Write `count` intervals of [start, end) minutes and their kinds into `day`. */
 void fillDay(PowerDay& day, Civil date, const PowerInterval* slots, uint8_t count) {
   day.date = dateId(date);
@@ -129,6 +161,7 @@ FakeWorld::FakeWorld() {
   rates = bankRates();
   crypto = coinPrices();
   fuel = fuelPrices(now);
+  sports = raceCalendar(now);
   power = outagePlan(now);
   shelly.count = 3;
   shelly.volts[0] = 229.4f;

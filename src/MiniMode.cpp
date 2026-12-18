@@ -2386,7 +2386,7 @@ const char* sportsSessionName(Language lang,uint8_t kind) {
     case uspmini::SportsSession::Practice3:return pick(lang,MINI_LABEL_LITERAL("Тренування"),
         MINI_LABEL_LITERAL("Тренировка"),MINI_LABEL_LITERAL("Practice"));
     case uspmini::SportsSession::SprintQualifying:return pick(lang,
-        MINI_LABEL_LITERAL("Спринт-кваліфікація"),MINI_LABEL_LITERAL("Спринт-квалификация"),
+        MINI_LABEL_LITERAL("Спринт-кваліф."),MINI_LABEL_LITERAL("Спринт-квалиф."),
         MINI_LABEL_LITERAL("Sprint qualifying"));
     case uspmini::SportsSession::Sprint:return pick(lang,MINI_LABEL_LITERAL("Спринт"),
         MINI_LABEL_LITERAL("Спринт"),MINI_LABEL_LITERAL("Sprint"));
@@ -2480,8 +2480,8 @@ void drawSports(Language lang,bool valid,uint16_t bg) {
   if(weekend)sportsWeekend(lang,*weekend,valid,now,bg);
   else if(sports) {
     char line[48];
-    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("етапів не заплановано"),
-        MINI_LABEL_LITERAL("этапов не запланировано"),MINI_LABEL_LITERAL("no races planned")));
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("гонок поки немає"),
+        MINI_LABEL_LITERAL("гонок пока нет"),MINI_LABEL_LITERAL("no races planned")));
     smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
   }
   char when[16]="";
