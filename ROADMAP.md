@@ -72,8 +72,10 @@ Done in `main`:
   PR #76), published also when every chain fails (PR #112);
 - off by default: MQTT and Home Assistant, the panel only reports its
   state (PR #74); the "Formula 1" screen (PR #75);
-- alerts: an alert check no longer waits for a weather download (PR #113,
-  issue #110);
+- alerts: a weather download starts only when it is expected to end
+  before the next alert check, and a due alert check no longer waits for
+  the 2 s pause after a download (PR #113, issue #110). A weather request
+  that is slower than usual or fails can still delay an alert check;
 - the web page leaves out the settings of features a build turns off
   (PR #81); a list of the features of each build (PR #82);
 - tests: screen pictures against reference pictures (PR #101), the
@@ -117,10 +119,14 @@ Left before the release:
 Open work found after the list was made (not yet decided whether each one
 must be done before the release):
 
-- Issue #115: on current `main` the Ultra skipped 6 of about 275 alert
-  checks with "TLS heap after trust"; each was retried and passed about
-  3 s later.
-- Limits for web page requests: PR #93 (issue #79), then issue #95.
+- Issue #115: on 800bb38 (the tested head of PR #113, based on `main`
+  of 2026-12-18) the Ultra skipped 6 of about 275 alert checks with "TLS
+  heap after trust"; each was retried and passed about 3 s later.
+- Limits for web page requests: PR #93 (issue #79), then issue #95. PR #93
+  must not be merged as it is: in its Run 7 on the Ultra both idle runs
+  showed the alert checks getting late (a blocking alert regression).
+  This is separate from the owner's decision whether PR #93 is needed for
+  0.6.1.
 - Issue #105: the release tools must refuse a version suffix given in the
   build flags.
 
