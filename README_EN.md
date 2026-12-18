@@ -56,7 +56,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
-| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans; the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
+| ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` build of NM-TV-154 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
@@ -144,6 +144,7 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁷ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
@@ -221,7 +222,9 @@ Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
 schedule). Fuel prices come from the public price pages of the chains,
-collected into one small file ([how](docs/FUEL_PRICES.md)). The place search in the web page uses Open-Meteo and GeoNames in
+collected into one small file ([how](docs/FUEL_PRICES.md)); the
+average of Ukraine is the open data of [AZS24](https://azs24.com.ua/vidkryti-dani/)
+(CC BY 4.0). The place search in the web page uses Open-Meteo and GeoNames in
 your browser.
 
 ## 🔗 More

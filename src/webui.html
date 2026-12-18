@@ -394,8 +394,18 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain3" data-fuel-bit="8">BVS</label>
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL_AVERAGE-->
+     <label id="fuelAverageBox"><input type="checkbox" id="fuelChain6" data-fuel-bit="64">Average / Середня / Средняя</label>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL-->
     </div>
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL_AVERAGE-->
+    <small class="hint" id="fuelAverageHint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL-->
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
     <div id="genCalc">
      <h3>Cost of running a generator / Вартість роботи генератора / Стоимость работы генератора</h3>
@@ -1921,7 +1931,7 @@ function showStatus(s){
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
  featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined);
 //@if USP_MINI_FUEL
- genPrices=s.miniFuelPrices||null; generatorShow();
+ featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['scrDiagBox'],s.miniDiagScreen===true);
@@ -2023,7 +2033,8 @@ function fuelText(s){
 }
 //@endif
 // The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
-// 32 Autotrans). With none chosen the first four are taken.
+// 32 Autotrans, 64 the average of Ukraine). With none chosen the first
+// four are taken.
 // Lines of the weather screen as one number: the bits of the ticked boxes
 // (1 feels like, 2 humidity, 4 wind, 8 ice warning). A panel that sends no
 // number shows every line.
@@ -2034,18 +2045,24 @@ function weatherLinesLoad(lines){
  if(!Number.isInteger(lines))lines=15;
  weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
+// A row this firmware does not show (its box is hidden or left out of the
+// page) keeps the bit it had in the saved settings, whatever the page holds.
 // Without the fuel card (cut out of this build's page, see
 // docs/WEB_PAGE_PARTS.md) nothing is sent and the panel keeps its list.
+var fuelSaved=15;
 function fuelList(){
  if(!fuelInputs().length)return undefined;
- return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}
+ var shown=fuelInputs().filter(function(el){return !el.closest('[hidden]')}),mask=0;
+ var bits=shown.reduce(function(b,el){mask|=Number(el.dataset.fuelBit);return b|(el.checked?Number(el.dataset.fuelBit):0)},0);
+ return (bits|(fuelSaved&~mask))||15}
 function fuelLoad(list){
- list=Number(list)||15;
+ list=fuelSaved=Number(list)||15;
  fuelInputs().forEach(function(el){el.checked=!!(list&Number(el.dataset.fuelBit))})}
 //@if USP_MINI_FUEL
-// The screen has four rows: a fifth chain is not taken.
+// The screen has four rows: a fifth chain is not taken. A kept row the
+// page does not show counts too, as the panel counts it.
 fuelInputs().forEach(function(el){el.addEventListener('change',function(){
- if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
+ if(fuelList().toString(2).split('1').length-1<=4)return;
  el.checked=false;
  toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
 

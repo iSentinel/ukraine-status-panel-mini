@@ -74,6 +74,17 @@ are in the sections `[usp_mini_sdc2_flags]`, `[usp_mini_c2_flags]` and
 in the saved order, so the order stays the same after moving between
 builds.
 
+The row "Average" of the fuel screen (the average price of Ukraine, a
+second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
+the fuel screen stays, the second file is never asked, the screen and the
+web page do not show the row. A saved choice of the row is kept (a backup
+from another build loses nothing); when it was the only choice, the
+default chains are shown. Every NM-TV-154 build sets it together with
+`-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
+the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
+built without it (owner's choice of 17.12.2026, no room); those builds
+are no longer made (PR 97).
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the

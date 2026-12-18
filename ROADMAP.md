@@ -104,10 +104,11 @@ PR 97) it replaces the Shelly and SvitloBot diagnostics (both do not fit
 under the 8 KB floor), and, by the owner's choice of 18.12.2026, the
 diagnostics screen of PR 96 (about 2.3 KB short with both screens).
 
-Other ideas, not started, also need room on NM-TV-154 first: a second
-fuel source with daily average prices (AZS24 open data, CC BY 4.0) as a
-separate file beside `fuel.json`, never mixed into it, because an average
-over stations is not the price of a chain.
+Other ideas, not started, also need room on NM-TV-154 first. In work: a
+second fuel source with daily average prices of Ukraine (AZS24 open data,
+CC BY 4.0) as a separate file `fuel-average.json` beside `fuel.json`, never
+mixed into it, because an average over stations is not the price of a
+chain; on the screen it is the row "Average" (docs/FUEL_PRICES.md).
 
 ## Postponed work, in order of priority
 

@@ -66,7 +66,11 @@ HOST_INCLUDE_TESTS = (
 # stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
-    "test_settings", "test_settings_reduced", "test_settings_diag_off")
+    "test_settings",
+    "test_settings_reduced",
+    "test_settings_average_off",
+    "test_settings_diag_off",
+)
 
 # One settings file handed between builds: written by the full settings
 # test, saved again by the one without optional screens, checked by the
