@@ -21,7 +21,21 @@
 #include <memory>
 #include <new>
 
+// 1: the panel can also take the values of the "Home server" screen
+// (MiniWidget.h) from one MQTT topic, "widgetTopic" (empty = off).
+// -D USP_MINI_MQTT_WIDGETS=0: a build without it: no "widgetTopic" setting,
+// no subscription, and the web page leaves out its field. Every build
+// with -D USP_MINI_MQTT=0 or -D USP_MINI_WIDGETS=0 sets this to 0 too.
+#ifndef USP_MINI_MQTT_WIDGETS
+#define USP_MINI_MQTT_WIDGETS 1
+#endif
+
 namespace uspmini {
+
+// True when this build can listen to a topic. With 0 the compiler leaves
+// out the code that reads SUBACK and messages, so a build without the
+// "Home server" topic does not pay for it in flash.
+constexpr bool kMqttListenBuilt = USP_MINI_MQTT_WIDGETS != 0;
 
 // Packet types (high four bits of the first byte).
 constexpr uint8_t kMqttConnect = 0x10;
@@ -287,11 +301,12 @@ class MqttReader {
     length_ |= uint32_t(b & 0x7F) << shift_;
     shift_ += 7;
     // A message may be longer: it is skipped past kMqttMessageMax.
-    if (length_ > (isPublish() ? kMqttSkipMax : kMqttMaxIncoming)) return MqttIn::Error;
+    const bool message = kMqttListenBuilt && isPublish();
+    if (length_ > (message ? kMqttSkipMax : kMqttMaxIncoming)) return MqttIn::Error;
     if (b & 0x80) return shift_ >= 28 ? MqttIn::Error : MqttIn::None;
     seen_ = 0;
     stage_ = Stage::Body;
-    if (isPublish()) startMessage();
+    if (message) startMessage();
     return length_ == 0 ? finish() : MqttIn::None;
   }
 
@@ -319,6 +334,7 @@ class MqttReader {
     if (kind == kMqttPingResp) {
       return length_ == 0 && type_ == kMqttPingResp ? MqttIn::PingResp : MqttIn::Error;
     }
+    if (!kMqttListenBuilt) return MqttIn::Other;
     if (kind == kMqttSubAck) {
       if (length_ != 3 || type_ != kMqttSubAck) return MqttIn::Error;
       subAckId_ = uint16_t(body_[0] << 8 | body_[1]);

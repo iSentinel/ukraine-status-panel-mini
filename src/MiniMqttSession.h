@@ -286,7 +286,7 @@ class MqttSession {
     problem_ = MqttProblem::None;
     ++connects_;
     availabilityDue_ = true;
-    subscribeDue_ = in.listen[0] != 0;
+    subscribeDue_ = kMqttListenBuilt && in.listen[0] != 0;
     listen_ = subscribeDue_ ? MqttListen::Asking : MqttListen::Off;
     pendingDiscovery_ = 0;
     stateAt_ = in.now - kMqttStateEveryMs;   // send the state right away
@@ -302,8 +302,8 @@ class MqttSession {
       if (got == MqttIn::Error) fail(in, port, MqttProblem::BadAnswer);
       else if (got == MqttIn::PingResp) pingOut_ = false;
       else if (got == MqttIn::ConnAck) onConnAck(in, port);
-      else if (got == MqttIn::SubAck) onSubAck();
-      else if (got == MqttIn::Publish) onMessage(in, port);
+      else if (kMqttListenBuilt && got == MqttIn::SubAck) onSubAck();
+      else if (kMqttListenBuilt && got == MqttIn::Publish) onMessage(in, port);
     }
     if (!open_) return;
     if (!port.connected()) fail(in, port, MqttProblem::Lost);
@@ -366,7 +366,7 @@ class MqttSession {
     if (availabilityDue_) {
       got = taken(publishText(port, "availability", "online", true));
       availabilityDue_ = got != MqttSent::Yes;
-    } else if (subscribeDue_) {
+    } else if (kMqttListenBuilt && subscribeDue_) {
       got = subscribe(in, port);
       subscribeDue_ = got != MqttSent::Yes;
     } else if (pendingDiscovery_ < kMqttSensorCount) {

@@ -11,18 +11,12 @@
 #include <string.h>
 #include "MiniJsonText.h"
 #include "MiniMqttHa.h"
+#include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 
 // Off by default. When on, the panel connects to a broker in the home
 // network and reports its own state there (MiniMqtt.h).
 
-// 1: the panel can also take the values of the "Home server" screen
-// (MiniWidget.h) from one MQTT topic, "widgetTopic" (empty = off).
-// -D USP_MINI_MQTT_WIDGETS=0: a build without it: no "widgetTopic" setting,
-// no subscription, and the web page leaves out its field. Every build
-// with -D USP_MINI_MQTT=0 or -D USP_MINI_WIDGETS=0 sets this to 0 too.
-#ifndef USP_MINI_MQTT_WIDGETS
-#define USP_MINI_MQTT_WIDGETS 1
-#endif
+// The flag USP_MINI_MQTT_WIDGETS (the "Home server" topic): MiniMqttPacket.h.
 
 struct MqttSettings {
   bool     enabled;
