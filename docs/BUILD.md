@@ -100,8 +100,10 @@ Today's power totals on the "Plan vs actual" Power screen
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
 reading now, the panel does not send `miniPowerTotals` in `/api/status`,
 and the web page hides the hint about the totals. The NM-TV-154
-builds use it, because their program slot has no room for it
-(`tests/test_power_totals_flag.py` checks this).
+builds use it, because their program slot has no room for it, and so do
+the SDC2 and C2 builds, where it does not fit next to the home server
+screen (owner's choice of 18.12.2026, PR 77;
+`tests/test_power_totals_flag.py` checks this).
 
 The small weather picture and the temperature in the date line of the
 clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any

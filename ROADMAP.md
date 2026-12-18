@@ -102,7 +102,8 @@ Room it takes, by the owner's choices of 17.12.2026: in the SDC2 and C2 builds (
 PR 97) it replaces the Shelly and SvitloBot diagnostics (both do not fit
 under the 8 KB floor), and, by the owner's choice of 18.12.2026, the
 diagnostics screen of PR 96 (about 2.3 KB short with both screens) and
-the row "Average" of the fuel screen (PR 76, about 1 KB short).
+the row "Average" of the fuel screen (PR 76, about 1 KB short) and
+today's power totals (PR 106, about 1.6 KB short).
 
 Other ideas, not started, also need room on NM-TV-154 first. In work: a
 second fuel source with daily average prices of Ukraine (AZS24 open data,
