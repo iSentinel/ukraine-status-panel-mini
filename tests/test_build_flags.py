@@ -36,7 +36,6 @@ EXPECTED = {
                              "POWER_TOTALS"},
     "usp_mini_c2_nopower": {"SHELLY", "POWER", "HOME_DIAG", "DIAG_SCREEN", "FUEL_AVERAGE",
                             "POWER_TOTALS"},
-    "usp_mini_nmtv": {"WIDGETS", "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "POWER_TOTALS"},
     "usp_mini_nmtv_noshelly": {"SHELLY", "FUEL", "FUEL_AVERAGE", "HOME_DIAG",
                                "POWER_TOTALS"},
     "usp_mini_nmtv_nopower": {"SHELLY", "POWER", "FUEL", "FUEL_AVERAGE", "HOME_DIAG",

@@ -124,7 +124,7 @@ Good to know:
 
 ## 📦 Which firmware
 
-Each model has three published builds. The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
+Each model has up to three published builds (from 0.6.1 the SDC2, C2 and NM-TV-154 have no `-shelly` build). The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
 
 | What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
 |---|:-:|:-:|:-:|
@@ -136,7 +136,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 | 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2, C2 and NM-TV-154 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 
@@ -144,11 +144,11 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | — ⁸ | — ⁸ | — ⁴ | ✅ |
+| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | — ⁷ | — ⁷ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
-| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁷ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
-| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁶ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -162,11 +162,9 @@ What depends on the model:
 
 ⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the home server screen took the room of these diagnostics, they do not fit together (owner's choice).
 
-⁶ Not in the `-shelly` build of this board: with it the 1.5 MB program slot keeps too little free room. The build without Shelly and the `-nopower` build have it.
+⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
 
-⁷ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
-
-⁸ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: no room next to the home server screen (owner's choice); the fuel screen shows the chains.
+⁷ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: no room next to the home server screen (owner's choice); the fuel screen shows the chains.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

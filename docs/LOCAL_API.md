@@ -155,10 +155,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-The full NM-TV-154 build (the one with the Shelly voltage screen) has no
-room for this screen: there `/api/widgets` is not there and the web page
-does not offer the screen. Its builds without Shelly have it, and so do
-all builds for the Ultra, SDC2, C2 and the Pro. Any build made with `-D USP_MINI_WIDGETS=0` has no
+Every published build has this screen: the Ultra, SDC2, C2, NM-TV-154 and
+the Pro. Any build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
 
 ## Try the web page without a panel

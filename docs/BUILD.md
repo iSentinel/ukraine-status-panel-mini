@@ -64,11 +64,11 @@ choice of 17.12.2026).
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. The full NM-TV-154 build
-(`usp_mini_nmtv`) uses it: its flash slot has no room for it (about 6 KB).
-Its `_noshelly` and `_nopower` builds keep the screen, and so do all SDC2
-and C2 builds (there it took the place of the Shelly and SvitloBot
-diagnostics, owner's choice of 17.12.2026); the shared flags of each board
+there, and the web page hides the screen. No published build uses it
+(the NM-TV-154 build with Shelly, which had no room for the screen, is
+retired since PR 109). In the SDC2 and C2 builds the screen took the
+place of the Shelly and SvitloBot diagnostics, the diagnostics screen and
+the fuel row "Average" (owner's choices of 17 and 18.12.2026); the shared flags of each board
 are in the sections `[usp_mini_sdc2_flags]`, `[usp_mini_c2_flags]` and
 `[usp_mini_nmtv_flags]` of platformio.ini. Panels without it keep its bit
 in the saved order, so the order stays the same after moving between
@@ -433,10 +433,12 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2 and C2 have no build with Shelly (no room left in the program
-slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
+the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
+the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
+project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
 puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
+no list entry for
 them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
