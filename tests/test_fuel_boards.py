@@ -11,10 +11,9 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
    them in /api/status sits inside "#if USP_MINI_FUEL", so a build
    without the screen neither asks for prices nor sends them;
 4. -D USP_MINI_FUEL_AVERAGE=0 (no row "Average") is set exactly in the
-   builds without the fuel screen; every build with the screen, SDC2
-   and C2 too, has the row. The full SDC2 and C2 builds with Shelly
-   were built without it (owner's choice of 17.12.2026, no room), and
-   those builds are no longer made (PR 97);
+   builds without the fuel screen and in the SDC2 and C2 builds (owner's
+   choice of 18.12.2026, PR 77: no room next to the home server screen);
+   every other build with the screen has the row;
 5. the step 4 check itself catches a build without the fuel screen that
    still has the average row, and a build with the screen that lost it
    (a made-up set of builds): the first page would get the average
@@ -36,6 +35,12 @@ FUEL_OFF = "USP_MINI_FUEL=0"
 AVERAGE_OFF = "USP_MINI_FUEL_AVERAGE=0"
 NMTV = "USP_BOARD_NMTV"
 # Names that only fuel code uses: the download and the status reply.
+# Builds that keep the fuel screen but not its row "Average": no room
+# next to the home server screen (owner's choice of 18.12.2026, PR 77).
+AVERAGE_DROPPED = {
+    "usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower",
+    "usp_mini_c2_noshelly", "usp_mini_c2_nopower",
+}
 FUEL_WORDS = ("kFuelUrl", "writeFuelPrices", "miniFuelError", "miniFuelTime")
 
 
@@ -68,15 +73,17 @@ def check_boards(envs):
     return errors
 
 
-def check_average(envs):
-    """Step 4: the average row is off exactly where the fuel screen is."""
+def check_average(envs, dropped=frozenset(AVERAGE_DROPPED)):
+    """Step 4: the average row is off where the fuel screen is off and in
+    the builds of `dropped`; every other build has it."""
     errors = []
     for name, flags in envs.items():
         no_fuel = FUEL_OFF in flags
-        if no_fuel and AVERAGE_OFF not in flags:
+        no_row = AVERAGE_OFF in flags
+        if no_fuel and not no_row:
             errors.append(f"{name}: no fuel screen, but has the average row")
-        if not no_fuel and AVERAGE_OFF in flags:
-            errors.append(f"{name}: lost the average row")
+        if not no_fuel and no_row != (name in dropped):
+            errors.append(f"{name}: average row " + ("kept" if not no_row else "lost"))
     return errors
 
 
@@ -88,7 +95,10 @@ def check_average_rule():
     good = {"fake_nmtv": {FUEL_OFF, AVERAGE_OFF}, "fake_c2": set()}
     orphan = dict(good, fake_nmtv={FUEL_OFF})
     lost = dict(good, fake_c2={AVERAGE_OFF})
-    if check_average(good) or not check_average(orphan) or not check_average(lost):
+    kept = dict(good, fake_sdc2=set())   # a build that must drop the row keeps it
+    dropped = {"fake_sdc2"}
+    if (check_average(good, dropped=set()) or not check_average(orphan, dropped=set())
+            or not check_average(lost, dropped=set()) or not check_average(kept, dropped)):
         return ["check_average() misses a wrong mix of the fuel and average flags"]
     return []
 

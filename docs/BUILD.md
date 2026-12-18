@@ -81,9 +81,11 @@ web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
 default chains are shown. Every NM-TV-154 build sets it together with
 `-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
-the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
-built without it (owner's choice of 17.12.2026, no room); those builds
-are no longer made (PR 97).
+the fuel screen has the row, except the SDC2 and C2 builds: there it
+does not fit next to the home server screen (owner's choice of
+18.12.2026, PR 77). The full SDC2 and C2 builds with Shelly were built
+without it too (owner's choice of 17.12.2026, no room); those builds are
+no longer made (PR 97).
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
