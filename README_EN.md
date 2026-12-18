@@ -148,7 +148,7 @@ What depends on the model:
 | ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | — ⁷ | — ⁷ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁶ | ✅ |
-| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
+| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏎️ Formula 1 screen | ✅ | ✅ ⁸ | ✅ ⁸ | ✅ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
