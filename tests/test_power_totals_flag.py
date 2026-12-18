@@ -2,8 +2,8 @@
 """Check which builds have today's power totals (USP_MINI_POWER_TOTALS).
 
 The totals on the "Plan vs actual" Power screen do not fit into NM-TV-154,
-SmallTV C2 and SDC2, so every build of these boards sets
--D USP_MINI_POWER_TOTALS=0 and no other build does. A build without them must not send "miniPowerTotals" in /api/status,
+so every build of this board sets -D USP_MINI_POWER_TOTALS=0 and no other
+build does (C2 and SDC2 got them back after their Shelly builds were removed). A build without them must not send "miniPowerTotals" in /api/status,
 and the web page shows the totals hint only when the panel sends it.
 
 Run: python3 tests/test_power_totals_flag.py
@@ -19,11 +19,11 @@ import page_builds  # noqa: E402  (tools/page_builds.py)
 
 FLAG = "USP_MINI_POWER_TOTALS"
 # Boards without the totals: the start of their env names.
-BOARDS_OFF = ("usp_mini_nmtv", "usp_mini_c2", "usp_mini_sdc2")
+BOARDS_OFF = ("usp_mini_nmtv",)
 
 
 class PowerTotalsFlagTests(unittest.TestCase):
-    """The flag is off on NM-TV, C2 and SDC2, and the page follows the panel."""
+    """The flag is off on NM-TV only, and the page follows the panel."""
 
     def test_only_listed_boards_leave_totals_out(self):
         # The flags the compiler really gets, "extends" and unflags included.
