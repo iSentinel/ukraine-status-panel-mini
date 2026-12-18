@@ -42,6 +42,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
 from build_release_set import (  # noqa: E402
     ESP32_BOARDS, IMAGES, board_images, read_define)
+# Features that are built only together with the outage schedule: the
+# same list the settings page uses (tools/gzip_webui.py).
+from gzip_webui import NEEDS  # noqa: E402
 
 PAGE = ROOT / "docs" / "FIRMWARE_MATRIX.md"
 # Column title -> the build flag of the feature.
@@ -53,12 +56,6 @@ FEATURES = {
     "Fuel": "USP_MINI_FUEL",
     "MQTT out": "USP_MINI_MQTT",
     "F1": "USP_MINI_SPORTS",
-}
-# Features that are built only together with the outage schedule.
-NEEDS = {
-    "USP_MINI_SHELLY": "USP_MINI_POWER",
-    "USP_MINI_POWER_TOTALS": "USP_MINI_POWER",
-    "USP_MINI_HOME_DIAG": "USP_MINI_POWER",
 }
 # The board whose panels never ask monobank (MiniClient::monoTooLarge).
 NO_MONOBANK_BOARD = "esp8266"
