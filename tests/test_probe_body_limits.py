@@ -232,5 +232,34 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(len(probe.sized("/api/config", length)), length)
 
 
+class ChunkedStatusTest(unittest.TestCase):
+    """/api/status sent in pieces, with a piece border inside a UTF-8 letter
+    (Ultra run of PR 93: 12 of 30 reads failed with int('', 16))."""
+
+    def test_split_letter(self):
+        body = '{"heap":30000,"maxblk":20000,"name":"Київ"}'.encode()
+        cut = body.index("ї".encode()) + 1        # inside the two bytes of "ї"
+        pieces = b"".join(b"%x\r\n%s\r\n" % (len(p), p) for p in (body[:cut], body[cut:]))
+        answer = (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+                  + pieces + b"0\r\n\r\n")
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+
+        def answer_once():
+            conn, _ = server.accept()
+            with conn:
+                read_head(conn)
+                conn.sendall(answer)
+
+        threading.Thread(target=answer_once, daemon=True).start()
+        try:
+            panel = probe.Panel("127.0.0.1", server.getsockname()[1])
+            self.assertEqual(probe.read_status(panel, ("heap", "name")),
+                             {"heap": 30000, "name": "Київ"})
+        finally:
+            server.close()
+
+
 if __name__ == "__main__":
     unittest.main()

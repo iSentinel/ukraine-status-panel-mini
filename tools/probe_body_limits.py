@@ -125,7 +125,7 @@ def request(panel, method, path, headers, body=b"", login=True):
     as given, so that odd headers can be tested; `body` may be shorter
     than the Content-Length says. The login of the panel is added unless
     `login` is False. Status 0 means the panel closed the connection
-    without an answer; `text` is the whole answer.
+    without an answer; `text` is the whole answer, one letter per byte (Latin-1).
     """
     lines = [f"{method} {path} HTTP/1.1", f"Host: {panel.host}", "Connection: close"]
     if login and panel.login:
@@ -139,7 +139,10 @@ def request(panel, method, path, headers, body=b"", login=True):
         except OSError:
             pass                       # the panel may close before all is sent
         answer = read_answer(conn)
-    return status_of(answer), answer.decode(errors="replace"), \
+    # Latin-1 turns every byte into one letter and back, so read_status()
+    # gets the exact bytes again: a UTF-8 letter split between two pieces
+    # of a chunked answer stays whole, and the piece lengths stay right.
+    return status_of(answer), answer.decode("latin-1"), \
         time.monotonic() - start
 
 
@@ -168,7 +171,7 @@ def read_status(panel, fields=STATUS_NUMBERS):
     status, text, _ = request(panel, "GET", "/api/status", [])
     if status != 200:
         raise OSError(f"/api/status answered {status}")
-    body = text.encode().split(b"\r\n\r\n", 1)[1]
+    body = text.encode("latin-1").split(b"\r\n\r\n", 1)[1]
     if b"\r\n" in body[:8]:            # chunked answer: join the pieces
         body = unchunk(body)
     data = json.loads(body)
