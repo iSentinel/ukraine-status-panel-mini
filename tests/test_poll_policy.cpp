@@ -78,7 +78,54 @@ static void testWeather2Gap() {
         pauseOver(true, 60000, 0xFFFFFF00UL, kWeather2GapMs));
 }
 
+// Found on the Ultra (#110): the next alert check was due at 37.0 s. A
+// weather download started at 35.8 s and ended at 37.5 s, and the pause
+// after it kept the alert check waiting until 39.5 s (2.4 s late).
+static void testAlertBeforeWeather() {
+  const uint32_t alertAt = 27000, alertDelay = 10000;   // next check at 37.0 s
+  check("no alert check is due before its time",
+        !alertCheckDue(true, true, 36999, alertAt, alertDelay));
+  check("an alert check is due on time, and at once after the start",
+        alertCheckDue(true, true, 37000, alertAt, alertDelay) &&
+        alertCheckDue(true, false, 5, alertAt, alertDelay));
+  check("no alert check is due when alerts are off",
+        !alertCheckDue(false, false, 37000, alertAt, alertDelay));
+  check("a weather download does not start 1.2 s before the alert check",
+        !fitsBeforeCheck(35800, alertAt, alertDelay, kWeatherFitMs));
+  check("a weather download starts right after the alert check and its pause",
+        fitsBeforeCheck(alertAt + kNetworkGapMs, alertAt, alertDelay, kWeatherFitMs));
+  check("there is just enough time 6 s before the alert check, not less",
+        fitsBeforeCheck(31000, alertAt, alertDelay, kWeatherFitMs) &&
+        !fitsBeforeCheck(31001, alertAt, alertDelay, kWeatherFitMs));
+  check("nothing fits once the alert check is due or late",
+        !fitsBeforeCheck(37000, alertAt, alertDelay, 0) &&
+        !fitsBeforeCheck(39500, alertAt, alertDelay, 0));
+  check("the time before the alert check survives the millis() wrap",
+        fitsBeforeCheck(1000, 0xFFFFFF00UL, alertDelay, kWeatherFitMs) &&
+        !fitsBeforeCheck(5000, 0xFFFFFF00UL, alertDelay, kWeatherFitMs));
+}
+
+// The pause after a download holds other requests back, but not a due
+// alert check (#110).
+static void testNetworkGap() {
+  const uint32_t doneAt = 37500;   // a download ended at 37.5 s
+  check("the pause holds a request back for 2 s after a download",
+        networkGapHolds(false, true, 37501, doneAt) &&
+        networkGapHolds(false, true, 39499, doneAt));
+  check("after the pause the next request may start",
+        !networkGapHolds(false, true, 39500, doneAt));
+  check("a due alert check does not wait for the pause",
+        !networkGapHolds(true, true, 37501, doneAt));
+  check("before the first download there is no pause",
+        !networkGapHolds(false, false, 0, 0));
+  check("the pause survives the millis() wrap",
+        networkGapHolds(false, true, 100, 0xFFFFFF00UL) &&
+        !networkGapHolds(false, true, 2000, 0xFFFFFF00UL));
+}
+
 int main() {
+  testAlertBeforeWeather();
+  testNetworkGap();
   testAllocRetry();
   testWeather2Gap();
   testUsualPauses();

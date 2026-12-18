@@ -67,6 +67,52 @@ inline uint32_t alertLateMs(uint32_t now, uint32_t lastAt, uint32_t delay) {
   const uint32_t waited = now - lastAt;
   return waited > delay ? waited - delay : 0;
 }
+// The short pause after each download before the next one starts.
+constexpr uint32_t kNetworkGapMs = 2000UL;
+// The time a weather download usually takes (the TLS handshake included).
+// A weather download starts only when this much time is left before the
+// next alert check, so that it does not make the alert check late (#110).
+constexpr uint32_t kWeatherFitMs = 6000UL;
+/**
+ * True when an alert check should start now.
+ *
+ * @param enabled alert checks are switched on.
+ * @param tried   at least one alert check has run since the start.
+ * @param now     millis().
+ * @param lastAt  millis() at the end of the last alert check.
+ * @param delay   the pause planned after that check.
+ */
+inline bool alertCheckDue(bool enabled, bool tried, uint32_t now,
+                          uint32_t lastAt, uint32_t delay) {
+  return enabled && pauseOver(tried, now, lastAt, delay);
+}
+/**
+ * True when a request that takes up to `needMs` ends before the next
+ * check of a feed is due.
+ *
+ * @param now    millis().
+ * @param lastAt millis() at the end of that feed's last check.
+ * @param delay  the pause planned after that check.
+ * @param needMs the longest time the request may take.
+ */
+inline bool fitsBeforeCheck(uint32_t now, uint32_t lastAt, uint32_t delay,
+                            uint32_t needMs) {
+  const uint32_t elapsed = now - lastAt;
+  return elapsed < delay && delay - elapsed >= needMs;
+}
+/**
+ * True when the short pause after the last download (kNetworkGapMs) still
+ * holds the next request back. An alert check that is due does not wait
+ * for this pause: alerts come first (#110).
+ *
+ * @param alertDue an alert check is due now (alertCheckDue()).
+ * @param tried    a download has run since the start.
+ * @param now      millis().
+ * @param doneAt   millis() at the end of the last download.
+ */
+inline bool networkGapHolds(bool alertDue, bool tried, uint32_t now, uint32_t doneAt) {
+  return !alertDue && !pauseOver(tried, now, doneAt, kNetworkGapMs);
+}
 inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;
