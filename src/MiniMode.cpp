@@ -2413,8 +2413,10 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
   copyFlashLabel(name,sportsSessionName(lang,kind));
   // Practice 1, 2 or 3: the number after the name.
   if(kind<=uint8_t(SportsSession::Practice3)) {
-    const size_t used=strlen(name);
-    USP_SNPRINTF(name+used,sizeof(name)-used," %u",unsigned(kind)+1);
+    const size_t used=strlen(name);   // the longest name is far below 37 bytes
+    name[used]=' ';
+    name[used+1]=char('1'+kind);
+    name[used+2]=0;
   }
   char shown[40];
   fitText(kSmoothSmall,name,shown,240-kScreenEdge-kSportsSessionX);

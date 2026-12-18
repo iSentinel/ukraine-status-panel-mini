@@ -131,9 +131,10 @@ inline bool validSportsName(const char* name) {
 inline bool parseSportsSession(JsonVariantConst item, uint32_t fileAt,
                                uint8_t& kind, uint32_t& start) {
   const JsonArrayConst pair = item.as<JsonArrayConst>();
-  if (pair.size() != 2 || !pair[1].is<uint32_t>()) return false;
+  const JsonVariantConst when = pair[1];   // looked up once: smaller code
+  if (pair.size() != 2 || !when.is<uint32_t>()) return false;
   if (!sportsSessionKind(pair[0].as<const char*>(), kind)) return false;
-  start = pair[1].as<uint32_t>();
+  start = when.as<uint32_t>();
   // The distance in either direction, in 32 bits (smaller code than
   // 64-bit numbers on the panel's chip).
   const uint32_t distance = start > fileAt ? start - fileAt : fileAt - start;
@@ -150,8 +151,9 @@ inline bool parseSportsWeekend(JsonObjectConst item, uint32_t fileAt,
                                SportsWeekend& out) {
   SportsWeekend next;
   const char* name = item["n"].as<const char*>();
-  if (!validSportsName(name) || !item["r"].is<uint8_t>()) return false;
-  next.round = item["r"].as<uint8_t>();
+  const JsonVariantConst round = item["r"];   // looked up once: smaller code
+  if (!validSportsName(name) || !round.is<uint8_t>()) return false;
+  next.round = round.as<uint8_t>();
   if (next.round < 1 || next.round > kSportsMaxRound) return false;
   const JsonArrayConst sessions = item["s"].as<JsonArrayConst>();
   if (sessions.size() < 1 || sessions.size() > size_t(kSportsSessions)) return false;
@@ -184,10 +186,12 @@ inline uint32_t sportsRaceStart(const SportsWeekend& weekend) {
  * weekends is good: no race is planned yet (between seasons).
  */
 inline bool parseSports(JsonVariantConst root, int64_t now, SportsSchedule& out) {
-  if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
-  if (!root["t"].is<uint32_t>()) return false;
+  // Each key is looked up once: smaller code on the panel.
+  const JsonVariantConst version = root["v"], made = root["t"];
+  if (!version.is<int>() || version.as<int>() != 1) return false;
+  if (!made.is<uint32_t>()) return false;
   SportsSchedule next;
-  next.at = root["t"].as<uint32_t>();
+  next.at = made.as<uint32_t>();
   if (!next.at || int64_t(next.at) > now + 86400) return false;
   const JsonArrayConst weekends = root["f1"].as<JsonArrayConst>();
   if (weekends.isNull() || weekends.size() > size_t(kSportsWeekends)) return false;
