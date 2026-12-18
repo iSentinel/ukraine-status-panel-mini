@@ -226,8 +226,49 @@ class TwoPublishersTests(unittest.TestCase):
         self.publish({"wog": self.record(0)})
         self.assertEqual(self.published_files(), ["fuel.json"])
 
-    def test_average_alone_publishes_nothing(self):
+    def test_average_alone_keeps_the_chains_as_they_are(self):
+        self.publish({"wog": self.record(600)}, {"ua": self.record(600, a95=8000)})
+        before = git_out(self.remote, "show", "fuel-data:fuel.json")
+        # No chain is read now, but a fresh average is: the run still
+        # fails (code 1), yet the average is renewed ...
+        self.assertEqual(self.publish(None, {"ua": self.record(0, a95=8165)}), 1)
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(0, a95=8165)})
+        # ... and fuel.json is the same text, byte for byte, in the one commit.
+        self.assertEqual(git_out(self.remote, "show", "fuel-data:fuel.json"), before)
+        self.assertEqual(git_out(self.remote, "rev-list", "--count", "fuel-data"), "1")
+
+    def test_average_alone_on_a_new_branch(self):
         self.assertEqual(self.publish(None, {"ua": self.record(0)}), 1)
+        self.assertEqual(self.published_files(), ["fuel-average.json"])
+
+    def test_average_alone_with_a_broken_chain_file(self):
+        self.publish({"wog": self.record(600)})
+        broken, _ = self.prepare({})
+        (broken / "fuel.json").write_text("not a file of prices\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(broken), "-c", "user.name=x", "-c",
+                        "user.email=x@x", "commit", "--quiet", "-am", "broken"], check=True)
+        subprocess.run(["git", "-C", str(broken), "push", "--quiet", "--force",
+                        self.remote, "fuel-data"], check=True)
+        self.assertEqual(self.publish(None, {"ua": self.record(0)}), 1)
+        # A broken file of the chains is not published again.
+        self.assertEqual(self.published_files(), ["fuel-average.json"])
+
+    def test_nothing_fresh_changes_nothing(self):
+        # The published average is kept only beside fresh chains: with
+        # neither chains nor a fresh average the branch stays untouched.
+        self.publish({"wog": self.record(0)}, {"ua": self.record(0)})
+        before = git_out(self.remote, "rev-parse", "fuel-data")
+        self.assertEqual(self.publish(None, None), 1)
+        self.assertEqual(git_out(self.remote, "rev-parse", "fuel-data"), before)
+
+    def test_dry_run_with_the_average_alone(self):
+        args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote,
+                                     "--dry-run"])
+        with mock.patch.object(publisher, "collect", return_value=None), \
+                mock.patch.object(publisher, "collect_average",
+                                  return_value={"ua": self.record(0)}):
+            self.assertEqual(publisher.publish(args, self.work), 1)
         self.assertEqual(git_out(self.remote, "for-each-ref"), "")
 
     def test_average_collector_failure_gives_no_records(self):
