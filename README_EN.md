@@ -123,7 +123,7 @@ Good to know:
 
 ## 📦 Which firmware
 
-Each model has three published builds. The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
+Each model has up to three published builds (from 0.6.1 the SDC2, C2 and NM-TV-154 have no `-shelly` build). The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
 
 | What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
 |---|:-:|:-:|:-:|
