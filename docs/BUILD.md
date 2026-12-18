@@ -624,7 +624,12 @@ old test version can be deleted once no test list names it.
 firmware variant listed in `platformio.ini`. The memory use of each variant
 is shown in the summary of the run. For a pull request the same variants
 are also built from the base branch, the difference is shown, and a growth
-of more than 256 bytes of RAM gets a warning.
+of more than 256 bytes of RAM gets a warning. The summary also shows where
+the change is (`tools/compare_build_size.py --new-dir --base-dir`): the
+size of the update file, of the compressed settings page inside it, of
+each section of `firmware.elf` that changed and of the 10 symbols that
+changed most. The ELF file is read by `tools/elf_sizes.py`, without a
+compiler tool.
 
 The same workflow builds the test installer for SDC2 clocks on their
 factory firmware (`installer_sdc2/`, see its `README.md`) with
