@@ -78,7 +78,114 @@ static void testWeather2Gap() {
         pauseOver(true, 60000, 0xFFFFFF00UL, kWeather2GapMs));
 }
 
+// Found on the Ultra (#110): the next alert check was due at 37.0 s. A
+// weather download started at 35.8 s and ended at 37.5 s, and the pause
+// after it kept the alert check waiting until 39.5 s (2.4 s late).
+static void testAlertBeforeWeather() {
+  const uint32_t alertAt = 27000, alertDelay = 10000;   // next check at 37.0 s
+  check("no alert check is due before its time",
+        !alertCheckDue(true, true, 36999, alertAt, alertDelay));
+  check("an alert check is due on time, and at once after the start",
+        alertCheckDue(true, true, 37000, alertAt, alertDelay) &&
+        alertCheckDue(true, false, 5, alertAt, alertDelay));
+  check("no alert check is due when alerts are off",
+        !alertCheckDue(false, false, 37000, alertAt, alertDelay));
+  check("a weather download does not start 1.2 s before the alert check",
+        !fitsBeforeCheck(35800, alertAt, alertDelay, kWeatherFitMs));
+  check("a weather download starts right after the alert check and its pause",
+        fitsBeforeCheck(alertAt + kNetworkGapMs, alertAt, alertDelay, kWeatherFitMs));
+  check("there is just enough time 6 s before the alert check, not less",
+        fitsBeforeCheck(31000, alertAt, alertDelay, kWeatherFitMs) &&
+        !fitsBeforeCheck(31001, alertAt, alertDelay, kWeatherFitMs));
+  check("nothing fits once the alert check is due or late",
+        !fitsBeforeCheck(37000, alertAt, alertDelay, 0) &&
+        !fitsBeforeCheck(39500, alertAt, alertDelay, 0));
+  check("the time before the alert check survives the millis() wrap",
+        fitsBeforeCheck(1000, 0xFFFFFF00UL, alertDelay, kWeatherFitMs) &&
+        !fitsBeforeCheck(5000, 0xFFFFFF00UL, alertDelay, kWeatherFitMs));
+}
+
+// The pause after a download holds other requests back, but not a due
+// alert check (#110).
+static void testNetworkGap() {
+  const uint32_t doneAt = 37500;   // a download ended at 37.5 s
+  check("the pause holds a request back for 2 s after a download",
+        networkGapHolds(false, true, 37501, doneAt) &&
+        networkGapHolds(false, true, 39499, doneAt));
+  check("after the pause the next request may start",
+        !networkGapHolds(false, true, 39500, doneAt));
+  check("a due alert check does not wait for the pause",
+        !networkGapHolds(true, true, 37501, doneAt));
+  check("before the first download there is no pause",
+        !networkGapHolds(false, false, 0, 0));
+  check("the pause survives the millis() wrap",
+        networkGapHolds(false, true, 100, 0xFFFFFF00UL) &&
+        !networkGapHolds(false, true, 2000, 0xFFFFFF00UL));
+}
+
+// A small model of the order in MiniClient::service(): a due alert check
+// first, then the weather. It uses the same rules as the panel and moves
+// time on in 10 ms steps. `quick` alert checks get the short 3 s pause
+// (kQuickAlertRetryMs) before the usual 10 s pause is back.
+struct WeatherRun {
+  uint32_t lateMax = 0;        // the latest an alert check started, ms
+  uint32_t weatherStart = 0;   // when the weather download started (0: never)
+};
+static WeatherRun simulate(uint32_t weatherDueAt, uint32_t weatherMs, int quick = 0) {
+  const uint32_t alertMs = 1500, endMs = 120000;
+  WeatherRun run;
+  bool alertTried = false, netTried = false;
+  uint32_t alertAt = 0, alertDelay = 0, doneAt = 0;
+  for (uint32_t t = 0; t < endMs;) {
+    const bool due = alertCheckDue(true, alertTried, t, alertAt, alertDelay);
+    if (!networkGapHolds(due, netTried, t, doneAt) && due) {
+      if (alertTried && alertLateMs(t, alertAt, alertDelay) > run.lateMax)
+        run.lateMax = alertLateMs(t, alertAt, alertDelay);
+      t += alertMs;
+      alertTried = netTried = true;
+      alertAt = doneAt = t;
+      alertDelay = quick-- > 0 ? kQuickAlertRetryMs : 10000;
+    } else if (!networkGapHolds(due, netTried, t, doneAt) && !run.weatherStart &&
+               t >= weatherDueAt && fitsBeforeCheck(t, alertAt, alertDelay, kWeatherFitMs)) {
+      run.weatherStart = t;
+      t += weatherMs;
+      doneAt = t;
+    } else {
+      t += 10;
+    }
+  }
+  return run;
+}
+
+// How late alert checks start and how soon the weather still comes, for a
+// weather download that becomes due at any moment of the 10 s cycle.
+static void testWeatherTiming() {
+  bool onTime = true, weatherSoon = true, slowBound = true, failBound = true;
+  for (uint32_t due = 20000; due < 32000; due += 100) {
+    const WeatherRun usual = simulate(due, 1700);   // measured on the Ultra (#110)
+    onTime = onTime && usual.lateMax == 0;
+    weatherSoon = weatherSoon && usual.weatherStart >= due &&
+                  usual.weatherStart - due <= 11500 + 10;   // one cycle at most
+    slowBound = slowBound && simulate(due, 9000).lateMax <= 9000 - kWeatherFitMs;
+    failBound = failBound && simulate(due, 16000).lateMax <= 16000 - kWeatherFitMs;
+  }
+  check("a usual weather download never makes an alert check late", onTime);
+  check("the weather still starts within one alert cycle", weatherSoon);
+  check("a slow weather download (9 s) makes the check at most 3 s late", slowBound);
+  // A model only: 16 s is the sum of the handshake and HTTP timeouts, not
+  // a proven limit for a whole request on the device.
+  check("in the model a 16 s weather download makes it at most 10 s late",
+        failBound);
+  const WeatherRun quick = simulate(2000, 1700, kQuickAlertRetries);
+  check("during the short 3 s alert pauses the weather waits, then it starts",
+        quick.lateMax == 0 && quick.weatherStart > kQuickAlertRetries * 4500 &&
+        quick.weatherStart < kQuickAlertRetries * 4500 + 11500);
+}
+
 int main() {
+  testWeatherTiming();
+  testAlertBeforeWeather();
+  testNetworkGap();
   testAllocRetry();
   testWeather2Gap();
   testUsualPauses();
