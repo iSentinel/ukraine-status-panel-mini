@@ -24,8 +24,9 @@ the panel reads a file from GitHub. One chain needs a helper at home, see
 ## On the panel
 
 Settings page, tab "Screens": tick "Fuel prices" in the rotation list and
-choose up to four chains in the card "Fuel prices". The screen has one
-row per chain and three columns: A-95, diesel, gas. The bottom line says
+choose up to four rows in the card "Fuel prices": chains, and the row
+"Average" (all of Ukraine, see below). The screen has one row per choice
+and three columns: A-95, diesel, gas. The bottom line says
 when the prices were collected. While the screen is switched off the
 panel does not download the file; the chosen chains stay saved.
 
@@ -126,10 +127,78 @@ ones once it is 36 hours old, its row shows dashes after a week, and a
 chain without a usable `t` is not shown. The bottom line of the screen
 gives the time the file was made.
 
+## The average of Ukraine (second source)
+
+The row "Average" ("Середня", "Средняя"; on the screen the short names
+"Серед.", "Средн." and "Average", so that they fit before the prices)
+shows the average price of a litre over all filling stations of Ukraine
+for the day. It comes from the
+open data of AZS24 (https://azs24.com.ua/vidkryti-dani/), licence
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): the file
+`tsiny-ukraina.csv`, one row per day and fuel with the lowest, the
+average and the highest price and the number of station prices counted.
+
+- `tools/fuel_average.py` reads that file once per run (with the same
+  `robots.txt` check and the same 2 MB limit as the chains; the file is
+  about 45 KB and grows by about 3 KB a week) and takes, for A-95 (`a95`),
+  diesel (`dp`) and gas (`gaz`), the average of the newest day.
+- A day with fewer than 100 station prices is not used yet: right after
+  midnight the new day has only a few. The day before is shown until then.
+- Data more than two days old (by the calendar in UTC) is not used: the
+  site has then stopped updating the file. A day later than today (UTC)
+  is not used either; it cannot be complete yet.
+- A row whose price is not a number or is outside 5..200 UAH is skipped
+  before the newest day is chosen, so a broken new row never hides a good
+  older one.
+- The time `t` of the record is the start (00:00 UTC) of the day the
+  averages are about, the oldest day when the fuels come from different
+  days, and not the time of the collection (that is the `t` of the file).
+  So when the site stops updating, the same day read again keeps its old
+  time and the row turns grey and then disappears on the panel by the
+  usual rules.
+- Branded fuels (A-95+, DP+), A-92, A-98 and methane are skipped, as for
+  the chains.
+
+An average over all stations is not the price of any chain, so it is
+never put into `fuel.json`. It is a file of its own, `fuel-average.json`,
+on the same branch `fuel-data`, in the same shape, with one record `ua`
+and the source of the numbers in `src`:
+
+```json
+{"n":{"ua":{"a95":8165,"dp":9110,"lpg":4290,"t":1797465600}},"src":"AZS24 (azs24.com.ua), CC BY 4.0","t":1797480000,"v":1}
+```
+
+The publisher (`tools/publish_fuel_prices.py`) runs both collectors and
+publishes both files in one commit. The average follows the rules of a
+chain: when it cannot be read it keeps its last value while its time
+`t` is less than a day old (since `t` is the start of the day of the
+data, that is to the end of that day), then the file is left out and the
+panel keeps what it has, ageing by the same `t`. When no chain at all can be read, nothing is
+published, even with a fresh average.
+
+Every build with the fuel screen offers the row; NM-TV-154 has no fuel
+screen at all (docs/BUILD.md).
+
+The panel downloads `fuel-average.json` only while the row "Average" is
+chosen, about every three hours, as a separate request after the file of
+the chains (each in its own free moment between the alert checks). The
+row has a grey name, so it is not taken for a chain, and the same age
+rules: grey after 36 hours, dashes after a week. The settings page names
+the source and the licence beside the choice.
+
+AZS24 asks for the source to be named: "Джерело: АЗС24 (azs24.com.ua)".
+The settings page, `THIRD_PARTY_NOTICES.md`, the README files and the
+field `src` of the file do that. Its terms of use allow automatic
+downloading through the interfaces made for it (the open data files are
+one) within reasonable frequency: here it is one request (plus
+`robots.txt`) per run.
+
 ## Running it by hand
 
 ```
 pip install loguru
+python3 tools/fuel_average.py --out fuel-average.json
+python3 tools/fuel_average.py --out fuel-average.json --csv saved.csv
 python3 tools/fuel_prices.py --out fuel.json
 python3 tools/fuel_prices.py --out fuel.json --only wog,okko
 python3 tools/fuel_prices.py --help
@@ -139,8 +208,11 @@ python3 tools/fuel_prices.py --help
 place of the sites; this is how a changed reader is tried without asking a
 site again and again.
 
-The checks are in `tests/test_fuel_prices.py` (hand-made pieces of pages,
-no site is read): `python3 tests/test_fuel_prices.py`.
+The checks are in `tests/test_fuel_prices.py` and
+`tests/test_fuel_average.py` (hand-made pieces of pages and of the CSV, no
+site is read): `python3 tests/test_fuel_prices.py`,
+`python3 tests/test_fuel_average.py`. The reader of the panel is checked
+by `tests/test_fuel.cpp`.
 
 The whole round (collector, merge with the file published now,
 publication) without pushing:
@@ -225,12 +297,13 @@ ahead), because the panel skips a chain that is newer than its file.
   file appears after this workflow is merged. The first run can be started
   by hand from the Actions tab.
 - The branch `fuel-data` is replaced on every run (one commit, no
-  history). Do not protect it and do not keep anything else there.
+  history, the files `fuel.json` and `fuel-average.json`). Do not protect
+  it and do not keep anything else there.
 - GitHub pauses scheduled jobs in a repository without activity for 60
   days. It sends an e-mail first; the Actions tab has a button that
   switches the job back on.
-- A fork that publishes its own file has to change the address in
-  `src/MiniFuel.h`.
+- A fork that publishes its own files has to change the addresses in
+  `src/MiniFuel.h` (`USP_FUEL_URL`, `USP_FUEL_AVERAGE_URL`).
 
 The page readers follow the ones of
 [ukraine-fuel-prices](https://github.com/serg-ill/ukraine-fuel-prices)

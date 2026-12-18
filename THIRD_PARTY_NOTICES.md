@@ -27,3 +27,11 @@ Fuel prices (the "Fuel" screen) are the averages that the filling station
 chains WOG, OKKO, KLO, BVS, Marshal and Autotrans publish on their own
 sites. A job on GitHub collects them into one file; the panel reads that
 file from GitHub (`docs/FUEL_PRICES.md`).
+
+The row "Average" of the same screen is the daily average price over all
+filling stations of Ukraine from the open data of
+[AZS24](https://azs24.com.ua/vidkryti-dani/) (azs24.com.ua), licence
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The job takes
+one number per fuel for the newest day and converts it to kopecks; nothing
+else is changed. The file it writes, `fuel-average.json`, names the
+source in its field `src`.
