@@ -2362,12 +2362,6 @@ void drawFuel(Language,const ClockSettings&,uint16_t) {}
 constexpr int kSportsNameTop=56,kSportsCountTop=78,kSportsRowTop=102,kSportsRowStep=16;
 constexpr int kSportsDayX=8,kSportsSessionX=86;
 
-// Short week day names, Sunday first (as in tm_wday).
-const char kSportsDays[3][7][8] PROGMEM={
-  {"Нд","Пн","Вт","Ср","Чт","Пт","Сб"},
-  {"Вс","Пн","Вт","Ср","Чт","Пт","Сб"},
-  {"Sun","Mon","Tue","Wed","Thu","Fri","Sat"}};
-
 // The calendar on the screen, or nullptr when there is none or it is more
 // than two weeks old.
 const uspmini::SportsSchedule* shownSports() {
@@ -2391,15 +2385,14 @@ void sportsTitle(Language lang,uint16_t bg) {
       MINI_LABEL_LITERAL("Формула 1"),MINI_LABEL_LITERAL("Formula 1")));
   screenTitle(title,ink(),bg);
 }
-// Name of a session kind in the screen's language.
+// Name of a session kind in the screen's language. The three practice
+// sessions share one name; sportsRow() adds their number.
 const char* sportsSessionName(Language lang,uint8_t kind) {
   switch(uspmini::SportsSession(kind)) {
-    case uspmini::SportsSession::Practice1:return pick(lang,MINI_LABEL_LITERAL("Тренування 1"),
-        MINI_LABEL_LITERAL("Тренировка 1"),MINI_LABEL_LITERAL("Practice 1"));
-    case uspmini::SportsSession::Practice2:return pick(lang,MINI_LABEL_LITERAL("Тренування 2"),
-        MINI_LABEL_LITERAL("Тренировка 2"),MINI_LABEL_LITERAL("Practice 2"));
-    case uspmini::SportsSession::Practice3:return pick(lang,MINI_LABEL_LITERAL("Тренування 3"),
-        MINI_LABEL_LITERAL("Тренировка 3"),MINI_LABEL_LITERAL("Practice 3"));
+    case uspmini::SportsSession::Practice1:
+    case uspmini::SportsSession::Practice2:
+    case uspmini::SportsSession::Practice3:return pick(lang,MINI_LABEL_LITERAL("Тренування"),
+        MINI_LABEL_LITERAL("Тренировка"),MINI_LABEL_LITERAL("Practice"));
     case uspmini::SportsSession::SprintQualifying:return pick(lang,
         MINI_LABEL_LITERAL("Спринт-кваліфікація"),MINI_LABEL_LITERAL("Спринт-квалификация"),
         MINI_LABEL_LITERAL("Sprint qualifying"));
@@ -2419,12 +2412,18 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
   struct tm local;
   localtime_r(&at,&local);
   char day[8],line[16],name[40];
-  strncpy_P(day,kSportsDays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
+  // The same short week day names as the clock screen's date line.
+  strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
             sizeof(day));
   day[sizeof(day)-1]=0;
   USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
   smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
   copyFlashLabel(name,sportsSessionName(lang,kind));
+  // Practice 1, 2 or 3: the number after the name.
+  if(kind<=uint8_t(SportsSession::Practice3)) {
+    const size_t used=strlen(name);
+    USP_SNPRINTF(name+used,sizeof(name)-used," %u",unsigned(kind)+1);
+  }
   char shown[40];
   fitText(kSmoothSmall,name,shown,240-kScreenEdge-kSportsSessionX);
   smoothText(kSmoothSmall,shown,kSportsSessionX,top,color,bg);
