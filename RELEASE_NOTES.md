@@ -1,5 +1,9 @@
 # Next version (not released yet)
 
+- **More memory for alert checks on the SmallTV Ultra.** The names of the
+  settings and of the values in downloaded answers (JSON keys) now stay
+  in flash on the ESP8266, not in RAM. Nothing changes in how the panel
+  works or in its settings files.
 - **More memory for alert checks on the ESP8266 boards.** The panel
   kept server addresses, log messages and text formats in RAM. They now
   stay in flash, and a few shared tables are stored once. This gives back

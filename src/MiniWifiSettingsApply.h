@@ -1,5 +1,6 @@
 #pragma once
 #include <ArduinoJson.h>
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "MiniSettingsIntegrity.h"
 #include <type_traits>
 namespace uspmini {
@@ -30,7 +31,7 @@ template<class S> bool applyWifiList(S& s,JsonArrayConst list){
   for(JsonVariantConst row:list){
     if(s.wifiCount>=limit)break;
     if(!row.is<JsonObjectConst>())return false;
-    const auto ssid=row["ssid"],pass=row["pass"];
+    const auto ssid=row[USP_KEY("ssid")],pass=row[USP_KEY("pass")];
     if(!optionalText(ssid)||!optionalText(pass))return false;
     const JsonString name=ssid.as<JsonString>();
     if(!name.size())continue;
@@ -53,11 +54,11 @@ template<class S> bool applyWifiList(S& s,JsonArrayConst list){
   return true;
 }
 template<class S> bool applyWifiSettings(S& s,JsonObjectConst root){
-  if(!root["wifi"].isUnbound()){
-    if(!root["wifi"].is<JsonArrayConst>())return false;
-    return applyWifiList(s,root["wifi"].as<JsonArrayConst>());
+  if(!root[USP_KEY("wifi")].isUnbound()){
+    if(!root[USP_KEY("wifi")].is<JsonArrayConst>())return false;
+    return applyWifiList(s,root[USP_KEY("wifi")].as<JsonArrayConst>());
   }
-  const auto ssid=root["staSsid"],pass=root["staPass"];
+  const auto ssid=root[USP_KEY("staSsid")],pass=root[USP_KEY("staPass")];
   if(!optionalText(ssid)||!optionalText(pass))return false;
   if(!ssid.as<JsonString>().size())return true;
   if(!jsonText(s.wifi[0].ssid,ssid))return false;

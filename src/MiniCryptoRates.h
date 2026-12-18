@@ -71,15 +71,15 @@ inline bool parseCoinUsd(const char* text,uint32_t& units,uint8_t& decimals) {
 }
 
 inline bool parseTicker(JsonVariantConst doc, CryptoRates& out) {
-  const auto errors=doc["error"].as<JsonArrayConst>();
-  if(errors.isNull()||errors.size()||!doc["result"].is<JsonObjectConst>()||
+  const auto errors=doc[USP_KEY("error")].as<JsonArrayConst>();
+  if(errors.isNull()||errors.size()||!doc[USP_KEY("result")].is<JsonObjectConst>()||
      !validCoinMask(out.mask))return false;
   CryptoRates next;next.mask=out.mask;
   for(uint8_t i=0;i<kCoinCount;++i){
     const int slot=coinSlot(next.mask,i);
     if(slot<0)continue;
     const auto coin=coinAt(i);
-    const auto last=doc["result"][static_cast<const char*>(coin.key)]["c"][0];
+    const auto last=doc[USP_KEY("result")][static_cast<const char*>(coin.key)][USP_KEY("c")][0];
     if(!last.is<const char*>()||
        !parseCoinUsd(last.as<const char*>(),next.units[slot],next.decimals[slot]))return false;
   }

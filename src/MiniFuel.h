@@ -195,22 +195,22 @@ inline void forgetFuelRows(FuelPrices& prices, uint8_t mask) {
 // later than tomorrow, or no usable price at all.
 inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out,
                       uint8_t mask = kFuelChainMask) {
-  if (!root["v"].is<int>() || root["v"].as<int>() != 1) return false;
-  if (!root["t"].is<uint32_t>()) return false;
+  if (!root[USP_KEY("v")].is<int>() || root[USP_KEY("v")].as<int>() != 1) return false;
+  if (!root[USP_KEY("t")].is<uint32_t>()) return false;
   // The rows of this file are filled anew: no row keeps old prices. With
   // a single file every row is its own, so the rows start empty.
   FuelPrices next = kFuelFileCount > 1 ? out : FuelPrices{};
   if (kFuelFileCount > 1) forgetFuelRows(next, mask);
-  next.at = root["t"].as<uint32_t>();
+  next.at = root[USP_KEY("t")].as<uint32_t>();
   if (!next.at || int64_t(next.at) > now + 86400) return false;
-  const auto chains = root["n"].as<JsonObjectConst>();
+  const auto chains = root[USP_KEY("n")].as<JsonObjectConst>();
   int found = 0;
   for (int chain = 0; chain < kFuelChains; chain++) {
     if (!(mask & (1u << chain))) continue;
     const auto prices = chains[kFuelChainList[chain].key].as<JsonObjectConst>();
-    if (!validFuelChainTime(prices["t"], next.at)) continue;
+    if (!validFuelChainTime(prices[USP_KEY("t")], next.at)) continue;
     const int taken = parseFuelChain(prices, next.price[chain]);
-    if (taken) next.chainAt[chain] = prices["t"].as<uint32_t>();
+    if (taken) next.chainAt[chain] = prices[USP_KEY("t")].as<uint32_t>();
     found += taken;
   }
   if (!found) return false;
