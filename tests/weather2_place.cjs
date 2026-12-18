@@ -62,7 +62,7 @@ async function save(page) {
  await save(page);
  assert.equal(writes[0].clock.weather2Location,null);
  assert.equal(writes[0].clock.miniScreens&1024,0);
- assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,15]);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12,15]);
  // 2. Find a place: it fills the fields and switches its screen on.
  await page.locator('#weather2Query').fill('Lodz');
  await page.locator('#weather2Query').press('Enter');

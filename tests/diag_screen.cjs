@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 const DIAG = 8192;
-const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 15];
+const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15];
 
 // Open the page of a panel with the settings `clock`. `hasScreen` is
 // whether the panel's build has the diagnostics screen. `writes` collects
@@ -72,7 +72,7 @@ async function withScreen(browser) {
   await row.locator('.moveUp').click();
   await save(page);
   assert.equal(writes[0].clock.miniScreens, 3 | DIAG);
-  assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 13, 7, 4, 8, 9, 6, 15]);
+  assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 13, 7, 4, 8, 9, 6, 12, 15]);
   // "Show now" asks the panel for the screen by its name.
   await row.locator('.peek').click();
   await page.waitForFunction(() => document.getElementById('toast').classList.contains('show'));

@@ -188,6 +188,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
      <li data-page="8" id="scrSvitlobotBox" hidden><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
      <li data-page="9" id="scrFuelBox"><button type="button" class="orderLink" onclick="openRateScreen('scrFuel')">Fuel prices / Ціни на пальне / Цены на топливо</button></li>
+     <li data-page="12" id="scrSportsBox"><label><input id="scrSports" type="checkbox">Formula 1 / Формула 1 / Формула 1</label></li>
      <li data-page="13" id="scrDiagBox" hidden><label><input id="scrDiag" type="checkbox">Diagnostics / Діагностика / Диагностика</label></li>
      <li data-page="15" id="scrWidgetsBox" hidden><label><input id="scrWidgets" type="checkbox">Home server / Домашній сервер / Домашний сервер</label></li>
     </ol>
@@ -1273,7 +1274,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,15];
+var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,12,15];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1297,7 +1298,7 @@ function moveScreen(row,step){
  if(next)next.focus();
 }
 // Screen names of /api/screen by their number in the order list.
-var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world',13:'diag'};
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world',12:'sports',13:'diag'};
 //@if USP_MINI_WIDGETS
 PAGE_NAMES[15]='widgets';
 //@endif
@@ -1444,7 +1445,7 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrDiag',scr&8192); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1510,7 +1511,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrDiag')?8192:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1777,7 +1778,7 @@ try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|8192))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;
@@ -1934,7 +1935,7 @@ function showStatus(s){
  featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
- featureShown(['scrDiagBox'],s.miniDiagScreen===true);
+ featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined);
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);
 //@endif

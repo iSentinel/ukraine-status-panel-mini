@@ -57,6 +57,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
+| 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the main SD PRO and SmallTV (ESP32-C2) files (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` build of NM-TV-154 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
@@ -149,6 +150,7 @@ What depends on the model:
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁶ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 🏎️ Formula 1 screen | ✅ | ✅ ⁸ | ✅ ⁸ | ✅ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -165,6 +167,8 @@ What depends on the model:
 ⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
 
 ⁷ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: no room next to the home server screen (owner's choice). The fuel screen then shows the chains; the "Plan vs actual" screen works without the totals.
+
+⁸ Only in the `-nopower` file: the main file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

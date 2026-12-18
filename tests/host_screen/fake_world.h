@@ -55,6 +55,10 @@ struct FakeWorld {
   bool fuelKnown = true;
   uspmini::FuelPrices fuel;
 
+  // ---- Formula 1 calendar (src/MiniSports.h) ----
+  bool sportsKnown = true;
+  uspmini::SportsSchedule sports;        // two weekends, see fake_world.cpp
+
   // ---- power: outage plan, Shelly voltage and SvitloBot ----
   uspmini::PowerSnapshot power;          // plan of today and tomorrow
   uspmini::ShellyStatus shelly;          // a reading comes every 15 seconds

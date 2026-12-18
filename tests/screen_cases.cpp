@@ -274,6 +274,23 @@ const Case kCases[] = {
        show(s, kFuelPageMask, "en");
        s.clock.miniFuelList = 32 | 64;   // Autotrans and the average
      }},
+    // ---- Formula 1 (src/MiniSports.h) ----
+    {"sports-uk", [](Settings& s) { show(s, kSportsPageMask); }},
+    {"sports-sprint-started-en", [](Settings& s) {
+       show(s, kSportsPageMask, "en");
+       // The second weekend: two sessions are over, the calendar is new.
+       wait(9 * 86400 + 10 * 3600);
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    {"sports-sprint-uk", [](Settings& s) {
+       show(s, kSportsPageMask);
+       wait(9 * 86400);   // the sprint weekend, before its first session
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    {"sports-season-over-ru", [](Settings& s) {
+       show(s, kSportsPageMask, "ru");
+       world.sports.count = 0;   // no race planned yet
+     }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
        show(s, kWorldPageMask);
