@@ -121,9 +121,9 @@ inline bool readWidgetValue(JsonVariantConst v, WidgetItem& item) {
 /** Read one item of "items" into `item`. */
 inline WidgetError readWidgetItem(JsonVariantConst v, WidgetItem& item) {
   if (!v.is<JsonObjectConst>()) return WidgetError::Items;
-  if (!readWidgetText(item.name, v["name"], false)) return WidgetError::Name;
-  if (!readWidgetValue(v["v"], item)) return WidgetError::Value;
-  if (!readWidgetText(item.unit, v["u"], true)) return WidgetError::Unit;
+  if (!readWidgetText(item.name, v[USP_KEY("name")], false)) return WidgetError::Name;
+  if (!readWidgetValue(v[USP_KEY("v")], item)) return WidgetError::Value;
+  if (!readWidgetText(item.unit, v[USP_KEY("u")], true)) return WidgetError::Unit;
   return WidgetError::None;
 }
 
@@ -149,10 +149,10 @@ inline WidgetError parseWidget(const char* json, size_t len, WidgetSnapshot& out
       !doc.is<JsonObjectConst>())
     return WidgetError::NotJson;
   const JsonObjectConst root = doc.as<JsonObjectConst>();
-  if (!root["schema"].isNull() && root["schema"] != 1) return WidgetError::Schema;
-  if (!readWidgetText(out.title, root["title"], false)) return WidgetError::Title;
-  if (!readWidgetTtl(root["ttl"], out.ttl)) return WidgetError::Ttl;
-  const JsonArrayConst items = root["items"];
+  if (!root[USP_KEY("schema")].isNull() && root[USP_KEY("schema")] != 1) return WidgetError::Schema;
+  if (!readWidgetText(out.title, root[USP_KEY("title")], false)) return WidgetError::Title;
+  if (!readWidgetTtl(root[USP_KEY("ttl")], out.ttl)) return WidgetError::Ttl;
+  const JsonArrayConst items = root[USP_KEY("items")];
   if (items.isNull() || !items.size() || items.size() > size_t(kWidgetItems))
     return WidgetError::Items;
   out.count = 0;

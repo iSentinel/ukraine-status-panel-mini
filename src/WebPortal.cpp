@@ -1112,18 +1112,18 @@ static void handleWidgetsGet() {
   uspmini::WidgetStore& store = g_miniMode.widgets();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.fresh(now);
-  doc["fresh"] = w != nullptr;
+  doc[F("fresh")] = w != nullptr;
   if (w) {
-    doc["ageSec"] = store.ageSec(now);
-    doc["ttl"] = w->ttl;
-    doc["title"] = w->title;
-    JsonArray items = doc["items"].to<JsonArray>();
+    doc[F("ageSec")] = store.ageSec(now);
+    doc[F("ttl")] = w->ttl;
+    doc[F("title")] = w->title;
+    JsonArray items = doc[F("items")].to<JsonArray>();
     for (int i = 0; i < w->count; ++i) {
       JsonObject item = items.add<JsonObject>();
-      item["name"] = w->items[i].name;
-      if (w->items[i].value[0]) item["v"] = w->items[i].value;
-      else item["v"] = nullptr;   // not known
-      item["u"] = w->items[i].unit;
+      item[F("name")] = w->items[i].name;
+      if (w->items[i].value[0]) item[F("v")] = w->items[i].value;
+      else item[F("v")] = nullptr;   // not known
+      item[F("u")] = w->items[i].unit;
     }
   }
   sendJson(doc);
