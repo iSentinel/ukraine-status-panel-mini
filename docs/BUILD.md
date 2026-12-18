@@ -447,7 +447,11 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    `""` (a test suffix such as `-dev14` goes into the file names and the
    release job refuses it), and add the changes to `RELEASE_NOTES.md`.
 2. `python tools/build_release_set.py --loader <loader file>`; test the
-   images on a panel.
+   images on a panel. The script stops when a build flag sets
+   `FW_VERSION` or `FW_VERSION_SUFFIX` (in `PLATFORMIO_BUILD_FLAGS`,
+   `PLATFORMIO_BUILD_SRC_FLAGS` or a release environment of
+   `platformio.ini`): the version must come only from `src/config.h`, or
+   the panel would report another version than its update list (#105).
 3. Copy `dist/*` except the `latest*.json` lists to `firmware/<version>/`,
    copy the release lists of the tested boards (`dist/latest.json`, and
    `dist/latest-<board>.json` only for a board that is not in

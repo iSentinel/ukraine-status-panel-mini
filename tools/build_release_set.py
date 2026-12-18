@@ -231,6 +231,53 @@ def refuse_test_settings(environ):
                      "setting must not go into a release")
 
 
+# The version of the images comes only from src/config.h (issue #105). A
+# build flag that sets one of these would change the version inside the
+# image, while the file names and latest*.json keep the one of config.h:
+# the panel would then report a version that differs from its update list.
+VERSION_FLAGS = ("FW_VERSION", "FW_VERSION_SUFFIX")
+
+
+def version_flags(macros):
+    """The names of VERSION_FLAGS among `macros` ("NAME" or "NAME=VALUE")."""
+    return sorted({m.partition("=")[0] for m in macros} & set(VERSION_FLAGS))
+
+
+def refuse_version_flags(environ, envs, ini):
+    """Stop when a build flag would set the firmware version.
+
+    Checked are the flags PlatformIO takes from the environment for every
+    build (FLAG_VARIABLES) and the flags of each release environment in
+    platformio.ini (build_flags and build_src_flags, "extends" included).
+
+    Args:
+        environ: the environment variables, for example os.environ.
+        envs: the PlatformIO environments of the release set.
+        ini: platformio.ini as page_builds.read_ini() reads it.
+    """
+    for name in FLAG_VARIABLES:
+        try:
+            found = version_flags(page_builds.defines(environ.get(name, "")))
+        except ValueError as exc:   # for example an unclosed quote
+            sys.exit(f"{name} cannot be read: {exc}")
+        if found:
+            sys.exit(f"{name} sets {', '.join(found)}: the version must "
+                     "come only from src/config.h")
+    for env in envs:
+        found = version_flags(page_builds.effective_defines(ini, env))
+        if found:
+            sys.exit(f"platformio.ini, env:{env} sets {', '.join(found)}: "
+                     "the version must come only from src/config.h")
+
+
+def release_envs():
+    """Every PlatformIO environment the release set builds, loader too."""
+    envs = list(IMAGES)
+    for board in ESP32_BOARDS:
+        envs += list(board_images(board))
+    return envs + [LOADER_ENV]
+
+
 def has_sports(env, ini):
     """True when the PlatformIO environment builds the Formula 1 screen."""
     if env == LOADER_ENV:
@@ -440,6 +487,7 @@ def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
     refuse_test_settings(os.environ)
+    refuse_version_flags(os.environ, release_envs(), page_builds.read_ini())
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)

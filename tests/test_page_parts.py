@@ -136,7 +136,28 @@ class CutParts(unittest.TestCase):
 
 class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-             "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK", "USP_MINI_POWER_TOTALS"}
+             "USP_MINI_SHELLY", "USP_MINI_WORLD_CLOCK", "USP_MINI_POWER_TOTALS",
+             "USP_MINI_POWER"}
+    # Parts a page without the outage schedule leaves out too.
+    POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
+                   "USP_MINI_HOME_DIAG"}
+
+    def test_power_takes_its_parts_along(self):
+        """USP_MINI_POWER 0 alone also turns off the parts that need it,
+        so no piece of the Power tab is left without its section."""
+        self.assertEqual(generator.with_needed({"USP_MINI_POWER"}), self.POWER_PARTS)
+        self.assertEqual(generator.with_needed({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
+        self.assertEqual(generator.flags_off(["USP_MINI_POWER=0"], self.FLAGS),
+                         self.POWER_PARTS)
+        page = generator.source("webui.html", {"USP_MINI_POWER"})
+        self.assertEqual(page, generator.source("webui.html", self.POWER_PARTS))
+        for gone in (b'id="powerSettings"', b'id="svitlobotSettings"', b'id="navPower"',
+                     b'id="miniShellyCard"', b'id="planTodayHint"', b"powerLoadOperators",
+                     b"function svitlobotSettings"):
+            self.assertNotIn(gone, page)
+        # The screen order rows stay on every page.
+        for kept in (b'id="scrPowerBox"', b'id="scrSvitlobotBox"'):
+            self.assertIn(kept, page)
 
     def test_marked_flags(self):
         """The parts documented in docs/WEB_PAGE_PARTS.md are marked."""
@@ -245,7 +266,10 @@ class Variants(unittest.TestCase):
             if "_release" in name or "_pro" in name or name.endswith("_loader"):
                 self.assertNotIn("USP_MINI_MQTT", off[name], name)
         self.assertEqual(off["usp_mini_c2_noshelly"], {"USP_MINI_MQTT", "USP_MINI_SHELLY"})
-        self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
+        for board in ("release", "sdc2", "c2", "nmtv", "pro"):
+            self.assertLessEqual(RealPage.POWER_PARTS, off[f"usp_mini_{board}_nopower"])
+            self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
+        self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.FLAGS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
