@@ -186,8 +186,11 @@ The panel has no calendar, or the one it has is more than two weeks old.
 
 The full NM-TV-154 build `usp_mini_nmtv` (the `-nmtv-shelly` file) has
 no room left for the screen in its 1.5 MB program slot, so it is built
-without it (owner's choice of 17.12.2026). Its `_noshelly` and `_nopower`
-builds, all SDC2 and C2 builds (they have no Shelly build any more), the
+without it (owner's choice of 17.12.2026). The main SDC2 and C2 builds
+(`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) are built without it
+too: after the fuel average was added they kept less than the required
+8 KB free with it (owner's choice of 18.12.2026). The NM-TV-154
+`_noshelly` and `_nopower` builds, the SDC2 and C2 `_nopower` builds, the
 Pro builds and the ESP8266 builds have it.
 
 A build with `-D USP_MINI_SPORTS=0` has no sports screen: it never asks

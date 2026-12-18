@@ -81,7 +81,7 @@
   saved by hand with another rule is switched off after the update, and a
   settings file with such a rule is refused on import: pick the city again.
 - **Formula 1 screen.** A new screen, off by default, shows the next race
-  weekend: its name, the time left until the next session ("через 2 д 5
+  weekend: its name, the time left until the next session ("через 2 дн 5
   год") and the day and time of every session in the panel's time zone;
   started sessions are grey. Tick "Formula 1" under Screens. A job on
   GitHub reads the calendar of the Jolpica F1 service every six hours
@@ -91,6 +91,8 @@
   to start, never that it is running or over. A calendar older than two
   days is marked as old, after two weeks it is hidden. The screen goes to
   the end of the rotation; old settings and saved screen orders are kept.
+  Not in the NM-TV-154 Shelly file and the main SD PRO and SmallTV
+  (ESP32-C2) files (no room); their other files have it.
   See [docs/SPORTS.md](docs/SPORTS.md).
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.

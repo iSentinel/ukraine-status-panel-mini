@@ -69,8 +69,10 @@ that collects its own calendar names its address with
 build `usp_mini_nmtv` uses that flag: its program slot has no room left
 for it. Its `_noshelly` and `_nopower` builds keep it: they take the
 shared flags of the board (`[usp_mini_nmtv_flags]`), not those of the
-full build. The SDC2 and C2 have no full (Shelly) build any more, so all
-their builds have the screen.
+full build. The main SDC2 and C2 builds (`usp_mini_sdc2_noshelly`,
+`usp_mini_c2_noshelly`) use that flag too (owner's choice of 18.12.2026,
+no room); their `_nopower` builds keep the screen in the same way, from
+the shared flags of the board.
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
