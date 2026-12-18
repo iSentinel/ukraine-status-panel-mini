@@ -9,6 +9,7 @@ Run: python3 tests/test_compare_build_size.py
 import contextlib
 import gzip
 import io
+import struct
 import sys
 import tempfile
 import unittest
@@ -134,6 +135,55 @@ class ElfTests(unittest.TestCase):
                     path.write_bytes(data)
                     with self.assertRaises(elf_sizes.ElfError):
                         elf_sizes.read_elf(path)
+
+
+def patched_elf(section, field, value):
+    """tiny_elf(8, {"f": (4, 1)}) with one field of one section header
+    changed. `field` is the field number (4 offset, 5 size, 6 link)."""
+    data = bytearray(tiny_elf(8, {"f": (4, 1)}))
+    shoff = struct.unpack_from("<I", data, 32)[0]
+    pos = shoff + section * elf_sizes.SECTION.size + field * 4
+    struct.pack_into("<I", data, pos, value)
+    return bytes(data)
+
+
+class BrokenElfTests(unittest.TestCase):
+    """Broken files raise ElfError, never another error (review of #128)."""
+
+    def assert_broken(self, data):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "f.elf")
+            path.write_bytes(data)
+            with self.assertRaises(elf_sizes.ElfError):
+                elf_sizes.read_elf(path)
+
+    def test_only_the_magic(self):
+        self.assert_broken(elf_sizes.ELF_MAGIC)
+
+    def test_header_cut_short(self):
+        self.assert_broken(elf_sizes.ELF_MAGIC + bytes([1, 1]) + bytes(20))
+
+    def test_name_table_number_too_big(self):
+        # Section 3 is the symbol table, its link points to no section.
+        self.assert_broken(patched_elf(3, 6, 99))
+
+    def test_name_table_outside_file(self):
+        # Section 4 holds the symbol names: make it end past the file.
+        self.assert_broken(patched_elf(4, 5, 10 ** 6))
+
+    def test_partial_symbol(self):
+        # One byte more than whole symbols.
+        size = 2 * elf_sizes.SYMBOL.size + 1
+        self.assert_broken(patched_elf(3, 5, size))
+
+    def test_symbol_table_outside_file(self):
+        self.assert_broken(patched_elf(3, 4, 10 ** 6))
+
+    def test_good_file_still_reads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "f.elf")
+            path.write_bytes(patched_elf(3, 6, 4))   # the link it had
+            self.assertEqual(elf_sizes.read_elf(path)[1], {"f": 4})
 
 
 class DetailTests(unittest.TestCase):

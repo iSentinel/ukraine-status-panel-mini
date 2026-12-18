@@ -49,6 +49,10 @@ def section_headers(data):
 
     Each dict has name, type, flags, offset, size and link.
     """
+    # The 16 first bytes plus the rest of the file header must be there
+    # before any of its fields can be read.
+    if len(data) < 16 + HEADER.size:
+        raise ElfError("the file is shorter than an ELF header")
     if data[:4] != ELF_MAGIC or data[4] != ELF_CLASS_32 \
             or data[5] != ELF_LITTLE_ENDIAN:
         raise ElfError("not a 32-bit little-endian ELF file")
@@ -61,14 +65,13 @@ def section_headers(data):
            for i in range(shnum)]
     if shstrndx >= shnum:
         raise ElfError("no section name table")
-    names = section_bytes(data, raw[shstrndx])
+    names = section_bytes(data, raw[shstrndx][4], raw[shstrndx][5])
     return [{"name": text_at(names, s[0]), "type": s[1], "flags": s[2],
              "offset": s[4], "size": s[5], "link": s[6]} for s in raw]
 
 
-def section_bytes(data, raw):
-    """The bytes of one section, from its raw header fields."""
-    offset, size = raw[4], raw[5]
+def section_bytes(data, offset, size):
+    """The `size` bytes of one section that start at `offset`."""
     if offset + size > len(data):
         raise ElfError("a section is outside the file")
     return data[offset:offset + size]
@@ -82,12 +85,17 @@ def symbol_sizes(data, sections):
     """
     sizes = {}
     for table in (s for s in sections if s["type"] == SHT_SYMTAB):
+        # "link" is the number of the section that holds the symbol names.
+        if table["link"] >= len(sections):
+            raise ElfError("the symbol table has no name table")
         strings = sections[table["link"]]
-        names = data[strings["offset"]:strings["offset"] + strings["size"]]
-        start, end = table["offset"], table["offset"] + table["size"]
-        if end > len(data):
-            raise ElfError("the symbol table is outside the file")
-        for pos in range(start, end - SYMBOL.size + 1, SYMBOL.size):
+        names = section_bytes(data, strings["offset"], strings["size"])
+        # The table must hold whole symbols and lie inside the file.
+        if table["size"] % SYMBOL.size:
+            raise ElfError("the symbol table holds a partial symbol")
+        start = table["offset"]
+        section_bytes(data, start, table["size"])
+        for pos in range(start, start + table["size"], SYMBOL.size):
             name, _, size, _, _, index = SYMBOL.unpack_from(data, pos)
             if size and index < len(sections) and \
                     sections[index]["flags"] & SHF_ALLOC:
