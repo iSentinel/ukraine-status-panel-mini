@@ -134,8 +134,10 @@ inline bool parseSportsSession(JsonVariantConst item, uint32_t fileAt,
   if (pair.size() != 2 || !pair[1].is<uint32_t>()) return false;
   if (!sportsSessionKind(pair[0].as<const char*>(), kind)) return false;
   start = pair[1].as<uint32_t>();
-  const int64_t distance = int64_t(start) - int64_t(fileAt);
-  return start && distance < kSportsSpanSec && -distance < kSportsSpanSec;
+  // The distance in either direction, in 32 bits (smaller code than
+  // 64-bit numbers on the panel's chip).
+  const uint32_t distance = start > fileAt ? start - fileAt : fileAt - start;
+  return start && distance < uint32_t(kSportsSpanSec);
 }
 
 /**
@@ -238,7 +240,11 @@ inline int sportsNextSession(const SportsWeekend& weekend, int64_t now) {
  */
 inline void formatSportsCountdown(int64_t seconds, const char* const (&units)[3],
                                   char* out, size_t size) {
-  const int64_t minutes = seconds <= 0 ? 0 : (seconds + 59) / 60;
+  // A start is never more than 400 days away (parseSportsSession()), so
+  // the time fits 32 bits; the limit only keeps a wrong value harmless.
+  const uint32_t capped = seconds <= 0 ? 0 :
+      seconds > 2000000000 ? 2000000000u : uint32_t(seconds);
+  const uint32_t minutes = (capped + 59) / 60;
   const long days = long(minutes / 1440), hours = long(minutes / 60 % 24);
   const long rest = long(minutes % 60);
   if (days) snprintf(out, size, "%ld %s %ld %s", days, units[0], hours, units[1]);

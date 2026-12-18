@@ -174,6 +174,29 @@ static void testCountdown() {
   check("59 minutes and a second are one hour", countdown(59 * 60 + 1) == "1 h 0 min");
   check("a start in the past says 0 minutes", countdown(-5) == "0 min");
   check("exactly one day", countdown(86400) == "1 d 0 h");
+  // Far starts (never in a good file) stay readable numbers.
+  check("a start 400 days away", countdown(400LL * 86400) == "400 d 0 h");
+  check("a very far start is capped", countdown(int64_t(1) << 40) == "23148 d 3 h");
+}
+
+// A session may start less than 400 days before or after the time the
+// file was made, not more (checked in 32 bits on the panel).
+static void testSpan() {
+  const uint32_t at = 1800000000u, span = 400u * 86400u;
+  uint8_t kind = 0;
+  uint32_t start = 0;
+  auto session = [&](uint32_t when) {
+    JsonDocument doc;
+    JsonArray pair = doc.to<JsonArray>();
+    pair.add("race");
+    pair.add(when);
+    return parseSportsSession(doc.as<JsonVariantConst>(), at, kind, start);
+  };
+  check("span: one second short of 400 days ahead", session(at + span - 1));
+  check("span: 400 days ahead is refused", !session(at + span));
+  check("span: one second short of 400 days back", session(at - span + 1));
+  check("span: 400 days back is refused", !session(at - span));
+  check("span: the largest time is refused", !session(0xFFFFFFFFu));
 }
 
 int main() {
@@ -186,6 +209,7 @@ int main() {
   testShownWeekend();
   testNextSession();
   testCountdown();
+  testSpan();
   if (failed) {
     std::printf("%d checks FAILED\n", failed);
     return 1;
