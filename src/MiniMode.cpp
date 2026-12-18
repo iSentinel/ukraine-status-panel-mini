@@ -2362,14 +2362,6 @@ void drawFuel(Language,const ClockSettings&,uint16_t) {}
 constexpr int kSportsNameTop=56,kSportsCountTop=78,kSportsRowTop=102,kSportsRowStep=16;
 constexpr int kSportsDayX=8,kSportsSessionX=86;
 
-// The calendar on the screen, or nullptr when there is none or it is more
-// than two weeks old.
-const uspmini::SportsSchedule* shownSports() {
-  const uspmini::SportsSchedule* sports=miniClient.sports();
-  if(!sports)return nullptr;
-  const auto age=uspmini::sportsAge(int64_t(time(nullptr)),sports->at);
-  return age==uspmini::RatesAge::Expired?nullptr:sports;
-}
 // Changes whenever the calendar has to be drawn again apart from the
 // minute: a new file, or another age class of it. Bits: 0-1 the age, from
 // 2 up the number of the download.
@@ -2476,8 +2468,11 @@ void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool vali
 // sportsDrawKey() changes.
 void drawSports(Language lang,bool valid,uint16_t bg) {
   using namespace uspmini;
-  const SportsSchedule* sports=shownSports();
   const int64_t now=int64_t(time(nullptr));
+  // The calendar is shown until it is more than two weeks old.
+  const SportsSchedule* sports=miniClient.sports();
+  const auto age=sports?sportsAge(now,sports->at):RatesAge::Expired;
+  if(age==RatesAge::Expired)sports=nullptr;
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
   const SportsWeekend* weekend=sports?sportsShownWeekend(*sports,now):nullptr;
   if(weekend)sportsWeekend(lang,*weekend,valid,now,bg);
@@ -2489,7 +2484,6 @@ void drawSports(Language lang,bool valid,uint16_t bg) {
   }
   char when[16]="";
   if(sports)dayAndTime(sports->at,when);
-  const auto age=sports?sportsAge(now,sports->at):RatesAge::Expired;
   rateAgeLine(lang,sports,when,age,0,-1,bg,AgeWord::Schedule);
 }
 #else
