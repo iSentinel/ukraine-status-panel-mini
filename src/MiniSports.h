@@ -24,7 +24,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "MiniCurrency.h"   // RatesAge
-#include "MiniFlashText.h"  // USP_FLASH: the file address stays in flash
+#include "MiniFlashText.h"  // USP_FLASH, USP_SNPRINTF(): texts stay in flash
 
 #ifndef USP_MINI_SPORTS
 #define USP_MINI_SPORTS 1
@@ -253,8 +253,8 @@ inline void formatSportsCountdown(int64_t seconds, const char* const (&units)[3]
   const uint32_t minutes = (capped + 59) / 60;
   const long days = long(minutes / 1440), hours = long(minutes / 60 % 24);
   const long rest = long(minutes % 60);
-  if (days) snprintf(out, size, "%ld %s %ld %s", days, units[0], hours, units[1]);
-  else if (hours) snprintf(out, size, "%ld %s %ld %s", hours, units[1], rest, units[2]);
-  else snprintf(out, size, "%ld %s", rest, units[2]);
+  if (days) USP_SNPRINTF(out, size, "%ld %s %ld %s", days, units[0], hours, units[1]);
+  else if (hours) USP_SNPRINTF(out, size, "%ld %s %ld %s", hours, units[1], rest, units[2]);
+  else USP_SNPRINTF(out, size, "%ld %s", rest, units[2]);
 }
 }  // namespace uspmini

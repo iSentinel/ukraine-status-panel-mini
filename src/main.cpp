@@ -20,6 +20,7 @@
 #include "MiniMqtt.h"
 #include "Clock.h"
 #include "SunTimes.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
@@ -150,7 +151,7 @@ static void loadSettingsOrRescue() {
   g_settings.setDefaults();       // in memory only: the file system stays unmounted
   // Hardware random number, mixed with the start-up time for good measure.
   char pass[16];
-  snprintf(pass, sizeof(pass), "usp-%08lx",
+  USP_SNPRINTF(pass, sizeof(pass), "usp-%08lx",
            static_cast<unsigned long>(platformRandom() ^ micros()));
   uspmini::assignApCredential(g_settings, pass, strlen(pass));
 }
@@ -214,7 +215,7 @@ void setup() {
     strlcpy(g_epcStr,  pr.epc,  sizeof(g_epcStr));
     strlcpy(g_addrStr, pr.addr, sizeof(g_addrStr));
     char rich[80];
-    snprintf(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
+    USP_SNPRINTF(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
              g_epcStr[0] ? g_epcStr : "-", g_addrStr[0] ? g_addrStr : "-");
     g_resetReason = rich;
   } else {

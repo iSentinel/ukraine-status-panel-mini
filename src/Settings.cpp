@@ -15,6 +15,7 @@
 #include "MiniJsonText.h"
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <LittleFS.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_partition.h>   // the "spiffs" partition that holds LittleFS
@@ -54,7 +55,7 @@ static void minToHhmm(uint16_t v,char (&out)[6]) {
 // as a mutable string, so ArduinoJson copies it (the buffer is reused).
 static char* colorText(uint32_t color,char (&out)[12]) {
   out[0]=0;   // 12 bytes: room enough that the compiler sees no cut
-  if(color!=uspmini::kNoOwnColor)snprintf(out,sizeof(out),"#%06x",unsigned(color&0xFFFFFF));
+  if(color!=uspmini::kNoOwnColor)USP_SNPRINTF(out,sizeof(out),"#%06x",unsigned(color&0xFFFFFF));
   return out;
 }
 // JSON names of the clock screen parts, in uspmini::ClockRole order.
@@ -848,7 +849,7 @@ static bool saveFirstInstallDefaults(Settings& s) {
 // never fatal: an empty name makes the network code use the default anyway.
 static void upgradeOldHostname(Settings& s) {
   char old[16];
-  snprintf(old,sizeof(old),"smalltv-%lx",static_cast<unsigned long>(platformChipId()&0xffff));
+  USP_SNPRINTF(old,sizeof(old),"smalltv-%lx",static_cast<unsigned long>(platformChipId()&0xffff));
   if(s.hostname!=old&&s.hostname!="smalltv")return;
   if(!uspmini::checkedText(s.hostname,DEFAULT_HOSTNAME,strlen(DEFAULT_HOSTNAME)))
     Serial.println(F("[settings] network name not renamed"));

@@ -4,6 +4,7 @@
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <DNSServer.h>
 
 static NetMode     g_mode = NET_AP;
@@ -186,7 +187,7 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
                     void (*onProgress)(const char*)) {
   if (onProgress) {
     char msg[48];
-    snprintf(msg, sizeof(msg), "WiFi: %s", n.ssid.c_str());
+    USP_SNPRINTF(msg, sizeof(msg), "WiFi: %s", n.ssid.c_str());
     onProgress(msg);
   }
   beginJoin(n);

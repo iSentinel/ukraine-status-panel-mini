@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 namespace uspmini {
 
@@ -304,7 +305,7 @@ inline void formatRate(int32_t rate, int decimals, char (&out)[12]) {
   const int32_t scale = decimals == 2 ? 100 : 1;
   const int32_t value = decimals == 2 ? (rate + 50) / scale : rate;
   const int32_t unit = decimals == 2 ? 100 : 10000;
-  snprintf(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
+  USP_SNPRINTF(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
 }
 
 }  // namespace uspmini

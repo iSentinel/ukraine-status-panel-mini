@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 namespace uspmini {
 struct ClockLayout { int x, y, mainSize, tailSize; };
 inline ClockLayout clockLayout(uint8_t format,int mainSize,int tailSize,int baseline) {
@@ -10,9 +11,9 @@ inline ClockLayout clockLayout(uint8_t format,int mainSize,int tailSize,int base
   return {(240-width)/2,baseline-8*mainSize,mainSize,tailSize};
 }
 inline void formatDate(char (&out)[16],uint8_t format,unsigned day,unsigned month,unsigned year) {
-  if(format==0)snprintf(out,sizeof(out),"%02u.%02u",day%100,month%100);
-  else if(format==1)snprintf(out,sizeof(out),"%02u.%02u.%02u",day%100,month%100,year%100);
-  else snprintf(out,sizeof(out),"%02u.%02u.%04u",day%100,month%100,year%10000);
+  if(format==0)USP_SNPRINTF(out,sizeof(out),"%02u.%02u",day%100,month%100);
+  else if(format==1)USP_SNPRINTF(out,sizeof(out),"%02u.%02u.%02u",day%100,month%100,year%100);
+  else USP_SNPRINTF(out,sizeof(out),"%02u.%02u.%04u",day%100,month%100,year%10000);
 }
 // Local observation only, not the official start time. Monotonic across
 // millis wrap as long as service runs at least once each wrap interval.
@@ -37,6 +38,6 @@ class AlertDuration {
 };
 inline void formatDuration(char (&out)[16],uint32_t seconds) {
   if(seconds>=360000)snprintf(out,sizeof(out),"99:59:59+");
-  else snprintf(out,sizeof(out),"%02u:%02u:%02u",unsigned(seconds/3600),unsigned(seconds/60%60),unsigned(seconds%60));
+  else USP_SNPRINTF(out,sizeof(out),"%02u:%02u:%02u",unsigned(seconds/3600),unsigned(seconds/60%60),unsigned(seconds%60));
 }
 }

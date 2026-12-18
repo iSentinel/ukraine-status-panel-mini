@@ -1100,9 +1100,11 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
   if(!url){powerError_="allocation";return false;}
   // The server address is in flash: copy it first, then add the path.
-  const size_t base=strlcpy_P(url.get(),kPowerBase,160);
-  if(summary)snprintf(url.get()+base,160-base,"/summary");
-  else snprintf(url.get()+base,160-base,"/groups/%s/%s",p.op,p.group);
+  strncpy_P(url.get(),kPowerBase,159);
+  url[159]=0;
+  const size_t base=strlen(url.get());
+  if(summary)USP_SNPRINTF(url.get()+base,160-base,"/summary%s","");
+  else USP_SNPRINTF(url.get()+base,160-base,"/groups/%s/%s",p.op,p.group);
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   p.admission.profile=p.trustPolicy.profile();
