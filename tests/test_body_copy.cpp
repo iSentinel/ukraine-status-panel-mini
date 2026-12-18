@@ -25,7 +25,9 @@ struct FakeClient {
     const size_t left = total - sent;
     return int(left < perCall ? left : perCall);
   }
+  bool readFails = false;   // says bytes are ready, but read() gives none
   int read(uint8_t* buf, size_t len) {
+    if (readFails) return 0;
     memset(buf, 'x', len);
     sent += len;
     return int(len);
@@ -100,11 +102,27 @@ static void testGapsAndLength() {
   assert(done == 8192 && client.sent == 8192 && !full);
 }
 
+// The client says bytes are ready, but read() gives none (reviewer's case
+// on PR 93): the copy still waits between tries and ends after the idle
+// timeout, instead of spinning without a pause.
+static void testReadGivesNothing() {
+  FakeClient client{1000, 100};
+  client.readFails = true;
+  FakeText text{100000, {}};
+  Clock clock;
+  bool full = true;
+  const size_t done = bodycopy::copyBody(client, text, 1000, 5000, full,
+                                         [&] { return clock.ms; }, [&] { ++clock.ms; });
+  assert(done == 0 && !full);
+  assert(clock.ms == 5000);
+}
+
 int main() {
   testCopiesAll();
   testStopsWhenFull();
   testClientGoesQuiet();
   testGapsAndLength();
+  testReadGivesNothing();
   std::puts("test_body_copy: OK");
   return 0;
 }

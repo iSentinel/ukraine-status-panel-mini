@@ -35,16 +35,21 @@ size_t copyBody(From& from, To& to, size_t len, uint32_t timeoutMs, bool& full,
   full = false;
   while (done < len) {
     const int ready = from.available();
-    if (ready <= 0) {
+    int got = 0;
+    if (ready > 0) {
+      size_t wanted = len - done;
+      if (wanted > size_t(ready)) wanted = size_t(ready);
+      if (wanted > sizeof(piece)) wanted = sizeof(piece);
+      got = from.read(piece, wanted);
+    }
+    // Nothing arrived: either nothing was ready, or the client said bytes
+    // were ready but gave none. Both count toward the same idle timeout,
+    // and both let the network run, so the loop can never spin.
+    if (got <= 0) {
       if (now() - lastData >= timeoutMs) break;   // the client went quiet
       wait();
       continue;
     }
-    size_t wanted = len - done;
-    if (wanted > size_t(ready)) wanted = size_t(ready);
-    if (wanted > sizeof(piece)) wanted = sizeof(piece);
-    const int got = from.read(piece, wanted);
-    if (got <= 0) continue;
     const size_t taken = to.write(piece, size_t(got));
     done += taken;
     if (taken < size_t(got)) {   // no free memory: stop now, not after 5 s
