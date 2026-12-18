@@ -40,8 +40,8 @@ def standard_targets():
     """List the (board, feature) pairs that are still built, in order.
 
     The list of standard variants comes from tools/universal_inventory.py,
-    so builds that are no longer made (the SDC2 and C2 Shelly builds) are
-    left out here too.
+    so builds that are no longer made (the SDC2, C2 and NM-TV-154 Shelly
+    builds) are left out here too.
     """
     built = matrix()
     return [

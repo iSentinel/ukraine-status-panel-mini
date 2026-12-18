@@ -1,5 +1,5 @@
-// A build without the Formula 1 screen (-D USP_MINI_SPORTS=0, the full
-// NM-TV-154 build): the local API does not know the name
+// A build without the Formula 1 screen (-D USP_MINI_SPORTS=0, the
+// main SDC2 and C2 builds): the local API does not know the name
 // "sports", but a saved sports bit is kept, so the owner's choice comes
 // back after an update to a build that has the screen.
 // test_screen_order.cpp checks the same with the screen built in.

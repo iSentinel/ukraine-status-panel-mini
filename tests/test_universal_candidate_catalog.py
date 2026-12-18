@@ -37,14 +37,15 @@ class CatalogTests(unittest.TestCase):
                     names.add(row["planned_name"])
                 self.assertNotIn("touch", row["planned_name"])
                 self.assertEqual(row["sha256"], "b" * 64)
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 12)
         self.assertNotIn("sdc2", result["boards"]["sdc2"]["files"])
         self.assertNotIn("c2", result["boards"]["c2"]["files"])
+        self.assertNotIn("nmtv", result["boards"]["nmtv"]["files"])
         legacy = result["boards"]["esp8266"]["files"]
         self.assertEqual(legacy["esp8266-full"], legacy["esp8266"])
 
     def test_incomplete(self):
-        for field, value in (("matrix_complete", False), ("completed_count", 12),
+        for field, value in (("matrix_complete", False), ("completed_count", 11),
                              ("release_ready", True), ("install_authorized", True)):
             doc = fixture()
             doc[field] = value

@@ -65,14 +65,12 @@ The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
-`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The full NM-TV-154
-build `usp_mini_nmtv` uses that flag: its program slot has no room left
-for it. Its `_noshelly` and `_nopower` builds keep it: they take the
-shared flags of the board (`[usp_mini_nmtv_flags]`), not those of the
-full build. The main SDC2 and C2 builds (`usp_mini_sdc2_noshelly`,
-`usp_mini_c2_noshelly`) use that flag too (owner's choice of 18.12.2026,
-no room); their `_nopower` builds keep the screen in the same way, from
-the shared flags of the board.
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The main SDC2 and C2
+builds (`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) use that flag:
+their program slot has no room left for it (owner's choice of
+18.12.2026). Their `_nopower` builds keep the screen: they take the
+shared flags of the board (`[usp_mini_sdc2_flags]`,
+`[usp_mini_c2_flags]`), not those of the main build.
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
@@ -427,10 +425,12 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2 and C2 have no build with Shelly (no room left in the program
-slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
+the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
+the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
+project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
 puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
+no list entry for
 them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand

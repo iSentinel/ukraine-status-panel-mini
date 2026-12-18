@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Check which builds have the Formula 1 screen (docs/SPORTS.md).
 
-The owner chose to leave the screen out where the 1.5 MB slot kept less
-than 8 KB free with it: the full NM-TV-154 build usp_mini_nmtv
-(17.12.2026) and the main SDC2 and C2 builds usp_mini_sdc2_noshelly and
-usp_mini_c2_noshelly (18.12.2026). The other NM-TV-154 builds, the SDC2
-and C2 _nopower builds, the Pro and the ESP8266 builds keep it. This test
+The owner chose (18.12.2026) to leave the screen out of the main SDC2
+and C2 builds, usp_mini_sdc2_noshelly and usp_mini_c2_noshelly, where
+the 1.5 MB slot kept less than 8 KB free with it. Their _nopower builds,
+every NM-TV-154 build (the one with Shelly is no longer made, PR 109),
+the Pro and the ESP8266 builds keep it. This test
 reads platformio.ini (with the reader of tests/test_fuel_boards.py) and
 checks exactly that, and that no
 build sets the device-check settings USP_SPORTS_URL or
@@ -21,7 +21,7 @@ from test_fuel_boards import read_envs  # noqa: E402
 
 SPORTS_OFF = "USP_MINI_SPORTS=0"   # read_envs() gives "NAME=VALUE" macros
 # The only builds without the screen.
-WITHOUT = {"usp_mini_nmtv", "usp_mini_sdc2_noshelly", "usp_mini_c2_noshelly"}
+WITHOUT = {"usp_mini_sdc2_noshelly", "usp_mini_c2_noshelly"}
 # Settings for a check on a device only: a published build keeps the
 # real calendar address and the six-hour wait of src/MiniSports.h.
 TEST_ONLY = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")

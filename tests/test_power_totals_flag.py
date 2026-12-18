@@ -28,7 +28,7 @@ class PowerTotalsFlagTests(unittest.TestCase):
     def test_only_listed_boards_leave_totals_out(self):
         # The flags the compiler really gets, "extends" and unflags included.
         off = page_builds.variants_off()
-        self.assertIn("usp_mini_nmtv", off)
+        self.assertIn("usp_mini_nmtv_noshelly", off)
         for name, flags in off.items():
             with self.subTest(env=name):
                 self.assertEqual(FLAG in flags, name.startswith(BOARDS_OFF))
