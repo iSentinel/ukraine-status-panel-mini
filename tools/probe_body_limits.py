@@ -19,6 +19,10 @@ plain connection and checks the answers:
     below zero         Content-Length: -1: 400
     in pieces          Transfer-Encoding: chunked: 501
     unknown address    one byte to /no-such-page: 413
+    no login           with --user: the settings and a small firmware
+                       upload (1 KB, not a firmware image) without the
+                       login are refused with 401, and the panel still
+                       runs the same build at the end
     valid requests     the settings are read (200, JSON with the network
                        name and the Wi-Fi list) and the clock screen
                        is shown for one turn (200, {"ok":true})
@@ -288,17 +292,38 @@ def settings_answer(text):
             and isinstance(data.get("wifi"), list))
 
 
+def upload_without_login(panel):
+    """A small firmware upload without the login; returns as request().
+
+    The file is 1 KB of text, not a firmware image, so even a panel that
+    took it would not install it. The whole request is a few hundred bytes
+    more than that, so the check is short and never sends a real image.
+    """
+    mark = "probe-boundary"
+    body = (f"--{mark}\r\n"
+            'Content-Disposition: form-data; name="firmware"; filename="probe.bin"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n").encode() + \
+        b"not a firmware image\n" * 48 + f"\r\n--{mark}--\r\n".encode()
+    headers = [f"Content-Type: multipart/form-data; boundary={mark}",
+               f"Content-Length: {len(body)}"]
+    return request(panel, "POST", "/update", headers, body, login=False)
+
+
 def valid_cases(panel):
     """Ordinary requests that must still reach their pages and work.
 
     The only visible effect: the clock screen is shown for one turn. With a
-    login, the settings without it must also be refused (401).
+    login, the settings and a firmware upload without it must also be
+    refused (401).
     """
     form = "Content-Type: application/x-www-form-urlencoded"
     body = b"page=time"
     locked = [("settings without a login",
                lambda: request(panel, "GET", "/api/config", [], login=False),
-               lambda s, _x, _t: s == 401)] if panel.login else []
+               lambda s, _x, _t: s == 401),
+              ("firmware upload without a login",
+               lambda: upload_without_login(panel),
+               lambda s, _x, t: s == 401 and t < QUICK_SECONDS)] if panel.login else []
     return locked + [
         ("read the settings",
          lambda: request(panel, "GET", "/api/config", []),
@@ -423,6 +448,7 @@ def main():
     try:
         if not check_image(panel, args.expect_build):
             return 1
+        build = read_status(panel, ("build",))["build"]
         time.sleep(args.settle)
         before = summary(read_samples(panel))
     except (OSError, ValueError) as error:
@@ -440,7 +466,9 @@ def main():
         logger.error(f"the panel does not answer after the checks: {error}")
         return 2
     failed += 0 if memory_back(before, after, args.heap_slack) else 1
-    logger.info(f"{len(cases) + 1 - failed} of {len(cases) + 1} checks passed")
+    # The panel must still run the same image: nothing was installed.
+    failed += 0 if check_image(panel, build) else 1
+    logger.info(f"{len(cases) + 2 - failed} of {len(cases) + 2} checks passed")
     return 0 if failed == 0 else 2
 
 

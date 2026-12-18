@@ -52,7 +52,8 @@ def verdict(lines, gate, login=None):
     """
     method, path = lines[0].split()[:2]
     headers = dict(line.split(": ", 1) for line in lines[1:])
-    if method == "POST" and gate:
+    # The firmware upload is a multipart form, which the limits do not check.
+    if method == "POST" and gate and path != "/update":
         refused = body_verdict(headers, path)
         if refused:
             return refused
@@ -141,6 +142,23 @@ class ProbeTest(unittest.TestCase):
         env = {probe.PASSWORD_VARIABLE: "wrong"}
         self.assertEqual(self.run_probe(gate=True, login=LOGIN,
                                         extra=("--user", "admin"), env=env), 1)
+
+    def test_upload_without_login_must_be_refused(self):
+        """A panel that takes a firmware upload without the login fails."""
+        env = {probe.PASSWORD_VARIABLE: "secret"}
+        taken = (200, "HTTP/1.1 200 X\r\n\r\nOK", 0.1)
+        with patch.object(probe, "upload_without_login", lambda _panel: taken):
+            self.assertEqual(self.run_probe(gate=True, login=LOGIN,
+                                            extra=("--user", "admin"), env=env), 2)
+
+    def test_upload_is_small(self):
+        """The upload check sends about 1 KB, never a real image."""
+        sent = []
+        with patch.object(probe, "request", lambda *a, **k: sent.append(a) or (401, "", 0)):
+            probe.upload_without_login(probe.Panel("127.0.0.1"))
+        body = sent[0][4]
+        self.assertLess(len(body), 2048)
+        self.assertNotEqual(body[:1], b"\xe9")      # not the start of an image
 
     def test_password_panel_without_login_fails(self):
         """Without --user a panel with a password stops the run (exit 1)."""

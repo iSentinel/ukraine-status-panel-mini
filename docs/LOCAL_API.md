@@ -136,7 +136,10 @@ python3 tools/probe_body_limits.py --host PANEL
 ```
 
 With a web password add `--user NAME`: the password is read from the
-variable `USP_PANEL_PASSWORD` or asked for. `--settle SECONDS` waits the
+variable `USP_PANEL_PASSWORD` or asked for, and the probe also checks
+that the settings and a small firmware upload (1 KB of text, never a real
+image) without the login get `401`. At the end it checks that the panel
+still runs the same build. `--settle SECONDS` waits the
 same time before the memory readings before and after the checks, and
 `--expect-build COMMIT` stops when the panel runs another image,
 `--repeat N` sends the cases near the limits N times and
