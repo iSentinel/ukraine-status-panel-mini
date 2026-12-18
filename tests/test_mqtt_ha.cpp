@@ -166,7 +166,7 @@ int testProblems() {
   failed += check("refusal 0 is no problem", mqttRefusal(0) == MqttProblem::None);
   failed += check("unknown refusal code", mqttRefusal(9) == MqttProblem::Refused);
   bool fit = true;   // every text fits the status buffer of 48 bytes
-  for (int i = 1; i <= int(MqttProblem::Silent); ++i) {
+  for (int i = 1; i <= int(MqttProblem::AlertMemory); ++i) {
     char big[96];
     mqttProblemText(MqttProblem(i), big, sizeof(big));
     fit = fit && big[0] && std::strlen(big) < sizeof(text);

@@ -12,6 +12,7 @@
 #include "Platform.h"
 #include "Settings.h"
 #include "WifiReserve.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>
 #endif
@@ -95,7 +96,7 @@ class PanelPort final : public MqttPort {
   size_t discoveryJson(size_t index, const char* base, const char* id,
                        char* out, size_t cap) override {
     char url[24];
-    snprintf(url, sizeof(url), "http://%s/", netIP().c_str());
+    USP_SNPRINTF(url, sizeof(url), "http://%s/", netIP().c_str());
     const MqttDevice device{id, netHostname(), FW_VARIANT, FW_VERSION_FULL, url};
     return mqttDiscoveryJson(index, device, base, out, cap);
   }
@@ -135,6 +136,7 @@ void MiniMqtt::service(const Settings& settings) {
   in.dropHeap = kDropHeap;
   in.wifi = netConnected();
   in.connectFits = miniClient.lanStepFits(kMqttConnectWorstMs);
+  in.alertsStarved = miniClient.alertsEnabled() && miniClient.alertStarved();
   in.sendFits = miniClient.lanStepFits(kMqttSendWorstMs);
   in.enabled = m.enabled;
   in.hostSet = m.host[0] != 0;
