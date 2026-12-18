@@ -18,6 +18,9 @@
 //      world keeps the panel's time zone.
 //
 // Run:  WEBUI_HTML=src/webui.html node tests/place_sets.cjs
+// Needs: USP_MINI_POWER
+// (The power operator is part of every check. The place search on a page
+// without the Power tab is checked by tests/place_search.cjs.)
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
