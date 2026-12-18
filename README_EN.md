@@ -59,7 +59,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the main SD PRO and SmallTV (ESP32-C2) files (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
-| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; on SDC2 and C2 only in the `-nopower` file (no room) |
+| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not on SDC2 and C2 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
@@ -149,7 +149,7 @@ What depends on the model:
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | — ⁵ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | — ⁸ | — ⁸ | ✅ | ✅ |
 | 🏎️ Formula 1 screen | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ ⁷ | ✅ ⁷ | ✅ ⁷ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
@@ -168,6 +168,8 @@ What depends on the model:
 ⁶ Only in the `-nopower` file: the main file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
 ⁷ Only in the `-nopower` file: next to the outage schedule the board's 1.5 MB program slot has no room for it (owner's decision). The other files do not store MQTT settings: after an update back to a file with MQTT, enter them again.
+
+⁸ Not in any build of this board: next to MQTT the board's 1.5 MB program slot has no room for it (owner's decision).
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

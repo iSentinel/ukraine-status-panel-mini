@@ -68,10 +68,11 @@ choice of 17.12.2026).
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. The main SDC2 and C2 builds
-use it: with the screen they keep less than the required 8 KB of the
-program slot free (owner's choice of 18.12.2026, PR 77). Their `-nopower`
-builds and all other builds have the screen. Panels without it keep its
+there, and the web page hides the screen. Every SDC2 and C2 build
+uses it (shared flags `[usp_mini_sdc2_flags]` and `[usp_mini_c2_flags]`):
+with the screen the main builds keep less than the required 8 KB of the
+program slot free, and the `_nopower` builds do next to MQTT (owner's
+choices of 18.12.2026, PR 77). All other builds have the screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 

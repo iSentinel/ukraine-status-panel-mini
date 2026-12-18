@@ -159,8 +159,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except the main files of SDC2 and
-C2 (no room in their flash slot); their `-nopower` files have it. Any
+Every published build has this screen, except the files of SDC2 and C2
+(no room in their flash slot). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
 

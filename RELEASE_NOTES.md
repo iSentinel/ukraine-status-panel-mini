@@ -84,9 +84,9 @@
   shown as current; a value that is not known is shown as a dash, never as
   0. A request with any mistake is refused as a whole, with the reason.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
-  kept, and the new screen goes to the end. Not in the main files of
-  SD PRO (SDC2) and SmallTV (ESP32-C2), where the flash slot has no room
-  for it; their `-nopower` files have it. To make room for it, the
+  kept, and the new screen goes to the end. Not in the files of
+  SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for
+  it next to MQTT (owner's choice of 18.12.2026). To make room for it, the
   NM-TV-154 files have no diagnostics screen.
 - **World clock screen.** A new screen, off by default, shows the time of
   up to four cities as tiles, for example Warsaw, London, New York and
