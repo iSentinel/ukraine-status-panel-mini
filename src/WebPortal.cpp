@@ -669,9 +669,13 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   // their prices (MiniFuelStatus.h).
   member(out, PSTR(",\"miniFuelError\":"), c.fuelError());
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
+#if USP_MINI_FUEL_AVERAGE
+  member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+#endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
-    member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
+    member(out, PSTR(",\"miniFuelChains\":"),
+           unsigned(uspmini::fuelChainsKnown(*fuel, uspmini::kFuelChainMask)));
     // The prices themselves, for the generator cost on the settings page.
     uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
   }

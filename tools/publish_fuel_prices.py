@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """Collect the fuel prices and publish them as the branch "fuel-data".
 
-The panels read one small file, fuel.json, from the branch "fuel-data" of
-the repository (docs/FUEL_PRICES.md). This program does the whole round:
+The panels read small files from the branch "fuel-data" of the
+repository (docs/FUEL_PRICES.md): fuel.json with the prices of the chains
+and fuel-average.json with the average prices of all Ukraine. This program
+does the whole round:
 
-  1. runs tools/fuel_prices.py, which reads the sites of the chains;
-  2. fetches the commit published now and adds from its file what that
-     file knows better: a chain that cannot be read now keeps its prices
-     for a day, and a newer record is never replaced by an older one;
-  3. publishes the new file as the only commit of the branch "fuel-data"
+  1. runs tools/fuel_prices.py, which reads the sites of the chains, and
+     tools/fuel_average.py, which reads the average prices (AZS24);
+  2. fetches the commit published now and adds from its files what they
+     know better: a chain (or the average) that cannot be read now keeps
+     its prices for a day, and a newer record is never replaced by an
+     older one;
+  3. publishes the new files as the only commit of the branch "fuel-data"
      (each run replaces that commit, so the repository does not grow).
+
+When no chain can be read, nothing is published, even if the average was
+read: the round is for the chains first, the average comes along.
 
 It is used in two places: by GitHub every four hours
 (.github/workflows/fuel-prices.yml) and, where a chain does not answer
@@ -47,13 +54,17 @@ from pathlib import Path
 
 from loguru import logger
 
+from fuel_average import AREAS, SOURCE
 from fuel_prices import (CHAINS, KEEP_HOURS, file_text, load_previous,
                          merge_chains, write_file)
 
 BRANCH = "fuel-data"
 REF = f"refs/heads/{BRANCH}"
-FILE_NAME = "fuel.json"
+FILE_NAME = "fuel.json"                    # prices of the chains
+AVERAGE_FILE_NAME = "fuel-average.json"   # average prices of all Ukraine
+PRICE_FILES = (FILE_NAME, AVERAGE_FILE_NAME)  # all files of the branch
 COLLECTOR = Path(__file__).with_name("fuel_prices.py")
+AVERAGE_COLLECTOR = Path(__file__).with_name("fuel_average.py")
 # Name and address written into the commit of the branch.
 AUTHOR = ("fuel-price-collector", "fuel-price-collector@users.noreply.github.com")
 MAX_TRIES = 3            # pushes tried when the branch keeps changing
@@ -99,37 +110,51 @@ def git(folder, *words):
     return done.stdout.strip()
 
 
-def collect(work):
-    """Run the collector; returns the chains read now, or None when it failed."""
-    file = work / "fresh.json"
-    command = [sys.executable, str(COLLECTOR), "--out", str(file)]
+def collect(work, collector=COLLECTOR):
+    """Run one collector; returns the records read now, or None when it failed."""
+    file = work / f"{collector.stem}.json"
+    command = [sys.executable, str(collector), "--out", str(file)]
     if subprocess.run(command, check=False).returncode != 0:
         return None
     return load_previous(file)
 
 
+def collect_average(work):
+    """Run the collector of the average prices; returns its records ({}
+    when it could not read them: the average is not needed to publish)."""
+    return collect(work, AVERAGE_COLLECTOR) or {}
+
+
+def published_records(folder, name):
+    """The records of the file `name` in the fetched commit ({} when the
+    commit has no usable file of that name)."""
+    shown = run_git(folder, "show", f"FETCH_HEAD:{name}")
+    if shown.returncode != 0:
+        logger.warning("the published commit has no {}", name)
+        return {}
+    copy = folder / f"published-{name}"
+    copy.write_text(shown.stdout, encoding="utf-8")
+    return load_previous(copy)
+
+
 def fetch_published(folder, remote):
     """Fetch the commit published now into the repository `folder`.
 
-    Returns the id of that commit and the chains of its file. The id is
-    "" when the branch does not exist yet; the chains are {} when there
-    is no usable file. Raises GitError when the remote cannot be reached.
+    Returns the id of that commit and the records of its files, by file
+    name. The id is "" when the branch does not exist yet; the records of
+    a file are {} when there is no usable file. Raises GitError when the
+    remote cannot be reached.
     """
+    nothing = {name: {} for name in PRICE_FILES}
     listing = run_git(folder, "ls-remote", "--exit-code", remote, REF)
     if listing.returncode == NO_SUCH_BRANCH:
         logger.info("the branch {} does not exist yet", BRANCH)
-        return "", {}
+        return "", nothing
     if listing.returncode != 0:
         raise GitError("git ls-remote failed")
     git(folder, "fetch", "--quiet", "--depth=1", remote, REF)
     commit_id = git(folder, "rev-parse", "FETCH_HEAD")
-    shown = run_git(folder, "show", f"FETCH_HEAD:{FILE_NAME}")
-    if shown.returncode != 0:
-        logger.warning("the published commit has no {}", FILE_NAME)
-        return commit_id, {}
-    copy = folder / "published.json"
-    copy.write_text(shown.stdout, encoding="utf-8")
-    return commit_id, load_previous(copy)
+    return commit_id, {name: published_records(folder, name) for name in nothing}
 
 
 def start_repository(folder):
@@ -143,25 +168,35 @@ def start_repository(folder):
 
 
 def commit(folder, stamp):
-    """Make the one commit of the repository `folder`: it holds the file."""
+    """Make the one commit of the repository `folder`: it holds the files
+    of prices that are there (and nothing else, such as the copies of the
+    published files)."""
     name, email = AUTHOR
-    git(folder, "add", FILE_NAME)
+    files = [file for file in PRICE_FILES if (folder / file).exists()]
+    git(folder, "add", *files)
     git(folder, "-c", f"user.name={name}", "-c", f"user.email={email}",
         "commit", "--quiet", "-m", f"Fuel prices of {stamp}")
 
 
-def prepare(folder, remote, fresh):
+def prepare(folder, remote, fresh, average=None):
     """Make in the new folder `folder` the commit to publish.
 
-    The chains read now (`fresh`) are merged with the file published at
-    this moment. Returns the id of the published commit, which the push
-    must replace ("" when the branch does not exist yet).
+    The chains read now (`fresh`) and the average read now (`average`,
+    may be None or {}) are merged with the files published at this
+    moment. The average file is left out when there is no usable average
+    at all. Returns the id of the published commit, which the push must
+    replace ("" when the branch does not exist yet).
     """
     start_repository(folder)
     expected, published = fetch_published(folder, remote)
     now = int(time.time())
-    chains = merge_chains(list(CHAINS), fresh, published, now, KEEP_HOURS * 3600)
+    keep_sec = KEEP_HOURS * 3600
+    chains = merge_chains(list(CHAINS), fresh, published[FILE_NAME], now, keep_sec)
     write_file(folder / FILE_NAME, file_text(chains, now))
+    areas = merge_chains(list(AREAS), average or {}, published[AVERAGE_FILE_NAME],
+                         now, keep_sec)
+    if areas:
+        write_file(folder / AVERAGE_FILE_NAME, file_text(areas, now, SOURCE))
     commit(folder, utc_stamp())
     return expected
 
@@ -183,12 +218,15 @@ def utc_stamp():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
-def add_to_summary(file):
-    """On GitHub, show the published file on the page of the run."""
+def add_to_summary(folder):
+    """On GitHub, show the published files on the page of the run."""
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a", encoding="utf-8") as page:
-            page.write(file.read_text(encoding="utf-8"))
+    if not summary:
+        return
+    with open(summary, "a", encoding="utf-8") as page:
+        for name in PRICE_FILES:
+            if (folder / name).exists():
+                page.write((folder / name).read_text(encoding="utf-8"))
 
 
 def parse_args(argv=None):
@@ -219,20 +257,21 @@ def publish(args, work):
     if not fresh:
         logger.error("nothing published: the old file stays")
         return 1
+    average = collect_average(work)
     remote = args.remote or remote_url(args.repo, os.environ.get("GITHUB_TOKEN"))
     refused = None   # the commit the last refused push wanted to replace
     for attempt in range(1, MAX_TRIES + 1):
         folder = work / f"try{attempt}"
-        expected = prepare(folder, remote, fresh)
-        file = folder / FILE_NAME
+        expected = prepare(folder, remote, fresh, average)
         if args.dry_run:
-            logger.info("dry run: not pushed. The file: {}", file.read_text().strip())
+            logger.info("dry run: not pushed. The file: {}",
+                        (folder / FILE_NAME).read_text().strip())
             return 0
         if expected == refused:
             # The branch did not change, so the push failed for another reason.
             raise GitError("git push failed")
         if push(folder, remote, expected):
-            add_to_summary(file)
+            add_to_summary(folder)
             logger.success("published to the branch {} of {}", BRANCH, args.repo)
             return 0
         logger.warning("the push was not accepted (try {} of {})", attempt, MAX_TRIES)
