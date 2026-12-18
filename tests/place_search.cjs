@@ -347,8 +347,11 @@ async function main() {
       ['hand edit', () => t.page.fill('#miniLat', '49.9'), {get: 700}],
       ['save', save, {get: 700}],
       ['slow save', save, {get: 300, save: 1500}],
-      ['failed reread', save, {get: 700, rereadFails: true}],
-      ['slow operator list', anotherPlace, {operators: 1200}]];
+      ['failed reread', save, {get: 700, rereadFails: true}]];
+    // A page without the Power tab never asks for the operator list.
+    if (html.includes('id="miniPowerOperator"')) {
+      changes.push(['slow operator list', anotherPlace, {operators: 1200}]);
+    }
     for (const [what, change, delays] of changes) {
       getDelay = delays.get || 0;
       Object.assign(slow, {operators: delays.operators || 0, save: delays.save || 0,

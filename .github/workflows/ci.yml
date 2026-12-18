@@ -8,6 +8,8 @@
 #      that does not fit into the panel's memory, or leaves less than 8 KB
 #      of its flash slot free, fails here (below 32 KB free: a warning). The RAM and
 #      flash use of each variant is written to the summary of the run.
+#      An ESP8266 build whose static RAM is above its budget in
+#      tools/ram_budget.json fails too (tools/check_ram_budget.py).
 #      On the ESP8266 builds the compiler is also asked how memcpy_P and
 #      pgm_read_* are bound (tools/check_flash_bindings.py).
 #   2b. Web page tests: the browser tests of the settings page
@@ -188,6 +190,18 @@ jobs:
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
 
+      # ESP8266 only: static RAM must stay within the budget kept in
+      # tools/ram_budget.json (issue 120): every byte of it is taken from
+      # the memory the alert check needs for its secure connection. A
+      # change that needs more raises the budget in the same pull request.
+      - name: Check the static RAM against its budget
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_release') ||
+          matrix.variant == 'usp_mini_loader'
+        run: |
+          python3 tools/check_ram_budget.py --variant "${{ matrix.variant }}" \
+            --log build.log 2>&1 | tee ram.txt
+
       # ESP8266 only: the real compiler must bind memcpy_P, pgm_read_byte
       # and pgm_read_dword to the core's safe versions in every source file,
       # whatever the order of the #include lines, and the program must call
@@ -272,6 +286,7 @@ jobs:
             echo '```'
             grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
             grep -v '^::' size.txt 2>/dev/null || true
+            grep -v '^::' ram.txt 2>/dev/null || true
             cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

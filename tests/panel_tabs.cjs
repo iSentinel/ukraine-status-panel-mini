@@ -252,7 +252,9 @@ async function checkSunNote(browser) {
 
 // 3. The Shelly card of the Power tab. False when this page has no card.
 async function checkShelly(browser) {
-  const t = await openPage(browser, 'powerSettings');
+  // A page without the Power tab (USP_MINI_POWER 0) has no Shelly card either.
+  const tab = html.includes('id="powerSettings"') ? 'powerSettings' : 'status';
+  const t = await openPage(browser, tab);
   if (!await t.page.$('#miniShellyCard')) {
     // A build without Shelly: the page does not send the stored meter at
     // all, so the panel keeps it for a later build with the feature.
