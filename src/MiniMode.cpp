@@ -1894,7 +1894,7 @@ bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state
   powerGridCell(&s->today,hour,true,g);
   return true;
 }
-#if USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)
+#if USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
 // Short words for seconds, minutes, hours and days in the screen language,
 // in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
 void ageWords(Language lang,char (&words)[4][8]) {
@@ -2351,7 +2351,7 @@ void drawFuel(Language,const ClockSettings&,uint16_t) {}
 //   y   2..22   title "Формула 1" (left) and status dots (right)
 //   y  32..48   small clock, as on the voltage page
 //   y  56..72   the weekend: "Australian GP"
-//   y  78..94   time left until the next session: "через 2 д 5 год"
+//   y  78..94   time left until the next session: "через 2 дн 5 год"
 //   y 102..181  one row per session (up to five): "Пт 13:30  Тренування 1";
 //               started sessions grey, the next one in the accent colour
 //   y 183..198  the day of the calendar: "розклад від 14.12 10:00", or that
@@ -2429,34 +2429,33 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
   smoothText(kSmoothSmall,shown,kSportsSessionX,top,color,bg);
 }
 // The line under the weekend name: time left until the next session
-// ("через 2 д 5 год"), that the time is not known yet, or that no session
-// of this weekend is left.
+// ("через 2 дн 5 год"), that the time is not known yet, or that no
+// session of this weekend is left.
 void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int next,
                      bool valid,int64_t now,uint16_t bg) {
   using namespace uspmini;
-  char left[24],format[24],line[48];
+  char line[48];
+  uint16_t color=ink();
   if(!valid) {
     copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("час невідомий"),
         MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
-    smoothCentered(kSmoothText,line,kSportsCountTop,C_YELLOW,bg);
-    return;
-  }
-  if(next<0) {
+    color=C_YELLOW;
+  } else if(next<0) {
     copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("сесій більше немає"),
         MINI_LABEL_LITERAL("сессий больше нет"),MINI_LABEL_LITERAL("no sessions left")));
-    smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
-    return;
+    color=muted();
+  } else {
+    // The same short words for days, hours and minutes as the ages on the
+    // diagnostics screen: "дн", "год", "хв".
+    char words[4][8],left[24],format[24];
+    ageWords(lang,words);
+    const char* const units[3]={words[3],words[2],words[1]};
+    formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
+    copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
+        MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
+    snprintf(line,sizeof(line),format,left);
   }
-  char d[8],h[8],m[8];
-  copyFlashLabel(d,pick(lang,MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("d")));
-  copyFlashLabel(h,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
-  copyFlashLabel(m,pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
-  const char* const units[3]={d,h,m};
-  formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
-  copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
-      MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
-  snprintf(line,sizeof(line),format,left);
-  smoothCentered(kSmoothText,line,kSportsCountTop,ink(),bg);
+  smoothCentered(kSmoothText,line,kSportsCountTop,color,bg);
 }
 // The weekend: its name, the countdown and one row per session.
 void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool valid,

@@ -20,7 +20,7 @@ the calendar.
  Формула 1                     ● ● ●
              14:05
           Australian GP
-        через 2 д 5 год
+        через 2 дн 5 год
  Пт 04:30  Тренування 1
  Пт 08:00  Тренування 2
  Сб 04:30  Тренування 3
@@ -30,7 +30,7 @@ the calendar.
 ```
 
 - The line under the name counts down to the next session with the panel's
-  own clock: "через 2 д 5 год" (more than a day), "через 5 год 12 хв",
+  own clock: "через 2 дн 5 год" (more than a day), "через 5 год 12 хв",
   "через 12 хв". Part of a minute counts as a whole minute.
 - Sessions that have started are grey; the next one is in the accent
   colour. A sprint weekend shows sprint qualifying and sprint in place of
