@@ -32,7 +32,7 @@ EXPECTED = {
     "usp_mini_sdc2_nopower": {"SHELLY", "POWER", "WIDGETS"},
     "usp_mini_c2_noshelly": {"SHELLY", "SPORTS", "WIDGETS", "MQTT"},
     "usp_mini_c2_nopower": {"SHELLY", "POWER", "WIDGETS"},
-    "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT", "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "DIAG_SCREEN",
+    "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT", "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "WIDGETS",
                                "POWER_TOTALS"},
     "usp_mini_nmtv_nopower": {"SHELLY", "POWER", "FUEL", "FUEL_AVERAGE", "HOME_DIAG",
                               "DIAG_SCREEN", "POWER_TOTALS"},

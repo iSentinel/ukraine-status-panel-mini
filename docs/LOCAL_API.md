@@ -160,7 +160,8 @@ rest_command:
 panel shows a dash instead of 0.
 
 Every published build has this screen, except the files of SDC2 and C2
-(no room in their flash slot). Any
+and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+`-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
 

@@ -86,8 +86,9 @@
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
   kept, and the new screen goes to the end. Not in the files of
   SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for
-  it next to MQTT (owner's choice of 18.12.2026). To make room for it, the
-  NM-TV-154 files have no diagnostics screen.
+  it next to MQTT (owner's choice of 18.12.2026). On NM-TV-154
+  only the `-nopower` file has it (the main file has no room), and that
+  file has no diagnostics screen to make room for it.
 - **World clock screen.** A new screen, off by default, shows the time of
   up to four cities as tiles, for example Warsaw, London, New York and
   Tokyo. Pick each city under Screens -> World clock: from the zone list

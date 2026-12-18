@@ -100,9 +100,9 @@ A local `/api/widgets` for values from a home server: started, see
 "Show values from a home server" in [docs/LOCAL_API.md](docs/LOCAL_API.md).
 Room, by the owner's choices of 18.12.2026: the SDC2 and C2 builds do
 not have the screen (the main builds keep less than the 8 KB floor free
-with it, the `-nopower` builds do next to MQTT, PR 74). The NM-TV-154 builds leave out the
-diagnostics screen of PR 96 for it (about 1.5 KB short after the Formula 1
-screen, PR 75).
+with it, the `-nopower` builds do next to MQTT, PR 74). The main NM-TV-154 build does not
+have it either (192 B over the floor, no room for PR 93); its `-nopower`
+builds have it and leave out the diagnostics screen of PR 96 instead.
 
 Other ideas, not started, also need room on NM-TV-154 first. In work: a
 second fuel source with daily average prices of Ukraine (AZS24 open data,
