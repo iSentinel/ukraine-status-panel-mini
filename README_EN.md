@@ -123,7 +123,7 @@ Good to know:
 
 ## 📦 Which firmware
 
-Each model has three published builds. The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
+Each model has up to three published builds (from 0.6.1 the SDC2, C2 and NM-TV-154 have no `-shelly` build). The tables below show exactly how they differ. The file without a suffix is the build without Shelly; `-shelly` is the full build; `-nopower` has neither Shelly nor the outage schedule. The experimental touch builds are not published and are not in the tables.
 
 | What the build has | `usp-mini-<version>.bin` | `…-shelly.bin` | `…-nopower.bin` |
 |---|:-:|:-:|:-:|
@@ -135,7 +135,7 @@ Each model has three published builds. The tables below show exactly how they di
 | 🔌 Mains voltage from a Shelly meter | — | ✅ | — |
 | 📊 Plan vs actual on the Power screen: by ping, or also by Shelly; today's totals on the models in the table below | ✅ | ✅ | — |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2, C2 and NM-TV-154 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What depends on the model:
 

@@ -25,7 +25,7 @@ import page_builds  # noqa: E402
 DIAG_OFF = "USP_MINI_HOME_DIAG=0"
 # Builds without the diagnostics, by the owner's choice.
 EXPECTED_OFF = {
-    "usp_mini_nmtv", "usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
+    "usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
     "usp_mini_nmtv_nopower_touch",
 }
 

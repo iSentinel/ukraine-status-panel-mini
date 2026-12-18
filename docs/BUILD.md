@@ -414,10 +414,12 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2 and C2 have no build with Shelly (no room left in the program
-slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
+the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
+the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
+project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
 puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
+no list entry for
 them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
