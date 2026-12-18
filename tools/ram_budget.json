@@ -1,0 +1,9 @@
+{
+  "about": "Static RAM budget in bytes of each ESP8266 build, checked by tools/check_ram_budget.py in CI. A change that needs more RAM raises the number here in the same pull request, so the growth is seen in review.",
+  "budgets": {
+    "usp_mini_release": 42700,
+    "usp_mini_release_noshelly": 42350,
+    "usp_mini_release_nopower": 41600,
+    "usp_mini_loader": 29700
+  }
+}

@@ -19,10 +19,13 @@ AUTH_LINE = "if (!requireAuth()) return;"
 
 
 def routes(source):
-    """(address, method, handler) of every row of kRoutes."""
+    """(address, method, handler, largest body) of every row of kRoutes.
+
+    The largest body is the text of the fourth field: a number or the name
+    of a constant (receive limits, PR 93)."""
     start = source.index("static const PortalRoute kRoutes[] PROGMEM")
     table = source[start:source.index("};", start)]
-    return re.findall(r'\{"([^"]+)",\s*HTTP_(\w+),\s*(\w+)\}', table)
+    return re.findall(r'\{"([^"]+)",\s*HTTP_(\w+),\s*(\w+),\s*([\w:]+)\}', table)
 
 
 def first_line(source, handler):
@@ -36,14 +39,24 @@ class PortalAuthTests(unittest.TestCase):
         source = PORTAL.read_text(encoding="utf-8")
         rows = routes(source)
         self.assertGreater(len(rows), 10)
-        for path, method, handler in rows:
+        for path, method, handler, _ in rows:
             with self.subTest(path=path, method=method):
                 self.assertEqual(first_line(source, handler), AUTH_LINE)
 
     def test_widgets_routes_are_in_the_table(self):
         rows = routes(PORTAL.read_text(encoding="utf-8"))
-        self.assertIn(("/api/widgets", "POST", "handleWidgetsPost"), rows)
-        self.assertIn(("/api/widgets", "GET", "handleWidgetsGet"), rows)
+        # The POST body is refused before it is read when it is longer than
+        # the limit put() itself checks; the GET takes no body at all.
+        self.assertIn(("/api/widgets", "POST", "handleWidgetsPost",
+                       "uspmini::kWidgetMaxBytes"), rows)
+        self.assertIn(("/api/widgets", "GET", "handleWidgetsGet", "0"), rows)
+
+    def test_every_post_has_a_body_limit(self):
+        """A POST row with the limit 0 would refuse every body, a GET row
+        with a limit would let a body in where none is read."""
+        for path, method, _, limit in routes(PORTAL.read_text(encoding="utf-8")):
+            with self.subTest(path=path, method=method):
+                self.assertEqual(limit == "0", method == "GET")
 
 
 if __name__ == "__main__":

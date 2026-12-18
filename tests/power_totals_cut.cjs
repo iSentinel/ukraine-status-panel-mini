@@ -6,14 +6,16 @@
 // The hint about the totals and the one line of script that shows it are
 // marked "@if USP_MINI_POWER_TOTALS" in src/webui.html, so the page of a
 // build without the totals (NM-TV-154, C2, SDC2) has neither. This test
-// has no "Needs:" line, so tools/run_web_tests.py --each-build runs it on
-// every page:
+// runs on every page that has the Power tab
+// (tools/run_web_tests.py --each-build); a page without the Power tab is
+// checked by tests/page_parts.cjs:
 //   - a page has both the hint and its script, or neither of them;
 //   - on a page without them, even a status that says the panel has the
 //     totals breaks nothing: no script error, the "Plan vs actual" layouts
 //     and their hints still follow the chosen layout.
 // The visibility of the hint on a page that has it is checked by
 // tests/power_totals_hint.cjs.
+// Needs: USP_MINI_POWER
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');

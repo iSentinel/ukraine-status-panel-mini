@@ -110,9 +110,8 @@ Other fields are left alone. The same text can also come over MQTT, on
 the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
 Pro). Texts may
 not have line breaks or other control characters. The whole request is at
-most 512 bytes. Note: like every request to the panel, the request text is
-first read whole by the web server of the panel's system, and only then
-checked; send short texts only.
+most 512 bytes: a longer one is refused before the panel reads it (see
+"Receive limits" below).
 
 The screen joins the rotation when the first values come and leaves it
 `ttl` seconds after the last ones came, so old numbers are never shown as
@@ -166,6 +165,73 @@ and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
 `-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
+
+## Receive limits
+
+**Where they apply.** Only to plain request bodies (not multipart forms),
+in every build. This is partial protection; the rest is tracked in issue
+#95.
+
+Every address takes a request body of at most a set size. A longer one is
+refused before the panel reads it, so that a large request cannot take
+the memory the panel needs for its alerts:
+
+| Address | Largest body |
+|---|---|
+| `/api/config`, `/api/import` | 8192 bytes |
+| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/screen` | 128 bytes |
+| `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
+| any other address | no body |
+
+The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+then the panel closes the connection):
+
+- `413` the body is longer than the limit of the address;
+- `400` the Content-Length is below zero;
+- `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
+  does not read;
+- `503` the body is within the limit, but the panel does not have the free
+  memory to take it right now. Try again a little later. Before reading,
+  the panel asks for one free block of the body's size plus 512 bytes and
+  twice its size plus 4 KB in all. Free memory can still be cut into
+  pieces too small for the body; then the read stops as soon as the memory
+  runs out (on the Ultra) and the answer is the same `503`. Before, the
+  panel waited 5 s for nothing in that case, showing alerts late.
+
+The limit is checked before the password: with a web password set, a
+request that is too large gets `413`, not `401`. That way a client without
+the password cannot make the panel read a large body either.
+
+After the refusal the panel spends at most 500 ms dropping what the
+client has already sent, then closes the connection. That is the time of
+the drop alone: sending the request and the headers before it takes as
+long as the client and the network need.
+
+A multipart form (`multipart/form-data`)
+is still read by the parser of the web server itself; on the SDC2, C2,
+NM-TV and Pro boards that parser has limits of its own, on the Ultra
+(ESP8266) it has none yet.
+
+The firmware upload (`/update`) is not limited this way: the panel reads
+it in small pieces and checks the image itself.
+
+To check the limits on your own panel:
+
+```
+python3 tools/probe_body_limits.py --host PANEL
+```
+
+With a web password add `--user NAME`: the password is read from the
+variable `USP_PANEL_PASSWORD` or asked for, and the probe also checks
+that the settings and a small firmware upload (1 KB of text, never a real
+image) without the login get `401`. At the end it checks that the panel
+still runs the same build. `--settle SECONDS` waits the
+same time before the memory readings before and after the checks, and
+`--expect-build COMMIT` stops when the panel runs another image,
+`--repeat N` sends the cases near the limits N times and
+`--track-alerts` reads the alert delay after every case
+(`python3 tools/probe_body_limits.py --help`).
 
 ## Try the web page without a panel
 

@@ -46,6 +46,10 @@
 #include "MiniMode.h"
 #include "MiniMqtt.h"
 #include "TlsGate.h"
+#include "PortalBodyLimit.h"
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+#include "BodyReadWatch.h"
+#endif
 #include "Net.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
@@ -73,6 +77,11 @@ class PortalServer : public WebServerClass {
   // Whether a multipart upload is being parsed, so that server.upload() points
   // at one. A request without an upload object must never reach upload code.
   bool uploadInProgress() const { return _currentUpload != nullptr; }
+#if defined(ARDUINO_ARCH_ESP32) && USP_MINI_BODY_LIMIT
+  // The Content-Length of the request in hand, as the core has read it:
+  // the number of bytes it is about to read (receive limits, BodyGate).
+  int requestContentLength() const { return _clientContentLength; }
+#endif
 };
 static PortalServer     server(80);
 static Settings*        S = nullptr;
@@ -980,11 +989,15 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
 constexpr size_t kMaxSettingsBytes = 8192;
 
 // Reads the JSON text of a settings request into `doc`. Answers 400 when
-// there is no text, 413 when it is longer than kMaxSettingsBytes, or the
-// reading error, and returns false then.
+// there is no text, 503 when the text was lost for lack of memory, 413 when
+// it is longer than kMaxSettingsBytes, or the reading error, and returns
+// false then.
 static bool readSettingsBody(JsonDocument& doc) {
   if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
   const String& body = server.arg("plain");
+  // The core adds "plain" only for a request with a body, so an empty one
+  // means its copy found no free memory (seen on an Ultra with 8 KB).
+  if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
   if (body.length() > kMaxSettingsBytes) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
@@ -1122,10 +1135,8 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 // POST /api/widgets: a JSON text with a title and up to four values for
 // the "Home server" screen (MiniWidget.h, docs/LOCAL_API.md). Answers 409
 // while that screen is switched off: the panel then keeps no memory for it.
-// Note: the web server of the Arduino core reads the whole request text
-// (as long as its Content-Length) into memory before any handler runs, as
-// for /api/config and /api/notify. The 512-byte limit of put() bounds
-// what is read as JSON and kept, not that first copy.
+// A request longer than kWidgetMaxBytes is refused before its text is read
+// (maxBody in kRoutes, receive limits below); put() checks the length again.
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
@@ -1445,52 +1456,193 @@ static void handleNotFound() {
 }
 
 // ---- pages and API calls --------------------------------------------------
-// One page or API call: its address, its method and the function that
-// answers it.
+// One page or API call: its address, its method, the function that answers
+// it and its receive limit: the largest request body, in bytes, it may get.
+// A longer body is refused before it is read (PortalBodyLimit.h).
 struct PortalRoute {
   char path[20];
   HTTPMethod method;
   void (*handler)();
+  uint16_t maxBody;
 };
+
+// Receive limits of the addresses that take a short form or nothing at all.
+// /api/notify: "text=" with 96 bytes written as %XX (288 characters), plus
+// "&sec=60", with room to spare. /api/screen: "page=svitlobot&sec=60" and
+// the like. The buttons (reboot, factory reset, clear the crash record)
+// take no body; a few bytes are allowed for scripts that send "{}".
+constexpr uint16_t kMaxNotifyBytes = 512;
+constexpr uint16_t kMaxScreenBytes = 128;
+constexpr uint16_t kMaxButtonBytes = 64;
 
 // Every page and API call except the firmware upload. The table stays in
 // flash. The server's own list (server.on) keeps an object of about 100
 // bytes in memory for every address, all the time; on the ESP8266 that
 // memory is needed for the secure requests (TlsGate.h).
 static const PortalRoute kRoutes[] PROGMEM = {
-    {"/", HTTP_GET, handleRoot},
-    {"/api/config", HTTP_GET, handleGetConfig},
-    {"/api/config", HTTP_POST, handlePostConfig},
-    {"/api/status", HTTP_GET, handleStatus},
-    {"/api/scan", HTTP_GET, handleScan},
-    {"/api/reboot", HTTP_POST, handleReboot},
-    {"/api/factory", HTTP_POST, handleFactory},
-    {"/api/crash/clear", HTTP_POST, handleCrashClear},
-    {"/api/screen", HTTP_POST, handleScreen},
-    {"/api/notify", HTTP_POST, handleNotify},
+    {"/", HTTP_GET, handleRoot, 0},
+    {"/api/config", HTTP_GET, handleGetConfig, 0},
+    {"/api/config", HTTP_POST, handlePostConfig, kMaxSettingsBytes},
+    {"/api/status", HTTP_GET, handleStatus, 0},
+    {"/api/scan", HTTP_GET, handleScan, 0},
+    {"/api/reboot", HTTP_POST, handleReboot, kMaxButtonBytes},
+    {"/api/factory", HTTP_POST, handleFactory, kMaxButtonBytes},
+    {"/api/crash/clear", HTTP_POST, handleCrashClear, kMaxButtonBytes},
+    {"/api/screen", HTTP_POST, handleScreen, kMaxScreenBytes},
+    {"/api/notify", HTTP_POST, handleNotify, kMaxNotifyBytes},
 #if USP_MINI_WIDGETS
-    {"/api/widgets", HTTP_POST, handleWidgetsPost},
-    {"/api/widgets", HTTP_GET, handleWidgetsGet},
+    {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
+    {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
 #endif
-    {"/api/export", HTTP_GET, handleExport},
-    {"/api/import", HTTP_POST, handleImport},
+    {"/api/export", HTTP_GET, handleExport, 0},
+    {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
 };
+
+// Whether the request in hand was refused for its body (receive limits
+// below). Set back to false when the next request starts.
+static bool g_bodyRefused = false;
+
+// Copies the row of kRoutes that matches the request in hand into `out`.
+// False when no row matches.
+static bool findRoute(PortalRoute& out) {
+  for (const PortalRoute& row : kRoutes) {
+    memcpy_P(&out, &row, sizeof(out));   // the table is in flash
+    if (server.method() == out.method && server.uri() == out.path) return true;
+  }
+  return false;
+}
 
 // Answers every request except the firmware upload: runs the function of
 // the matching row of kRoutes. An address that is not in the table gets the
 // captive portal answer; that covers the addresses phones and computers ask
 // to find a sign-in page (/generate_204, /hotspot-detect.html and others).
 static void handleRequest() {
-  for (const PortalRoute& row : kRoutes) {
-    PortalRoute route;
-    memcpy_P(&route, &row, sizeof(route));   // the table is in flash
-    if (server.method() == route.method && server.uri() == route.path) {
-      route.handler();
-      return;
+  // A request refused for its body has had its answer (receive limits below).
+  if (g_bodyRefused) return;
+  PortalRoute route;
+  if (findRoute(route)) route.handler();
+  else handleNotFound();
+}
+
+#if USP_MINI_BODY_LIMIT
+// ---- receive limits ---------------------------------------------------------
+// A request whose body is longer than the limit of its address (maxBody in
+// kRoutes, 0 for an address that is not in the table) is refused before
+// the body is read: 413, or 400 / 501 when its length is below zero or it
+// is sent in pieces (Transfer-Encoding). Rules in PortalBodyLimit.h.
+// Where each chip runs the check: BodyGate below (ESP32) and BodyReadWatch.h
+// (ESP8266). The firmware upload (/update) is a multipart form, which the
+// core reads in small pieces of fixed size; it is not checked here.
+
+// What is dropped of a refused request before its connection is closed:
+// at most this many bytes, for at most this long, and the wait ends sooner
+// when nothing arrives for kDrainIdleMs.
+constexpr uint32_t kDrainBytes = 16384;
+constexpr uint32_t kDrainMs = 500;
+constexpr uint32_t kDrainIdleMs = 50;
+
+// The verdict for the request in hand, whose body is `contentLength` bytes
+// long by its headers. Runs after the headers have arrived and before the
+// body is read, so the free memory is the memory the body would get.
+static portalbody::Verdict bodyVerdict(int64_t contentLength) {
+  PortalRoute route;
+  const uint32_t limit = findRoute(route) ? route.maxBody : 0;
+  const portalbody::Room room = {platformFreeHeap(), platformMaxFreeBlock()};
+  return portalbody::check(contentLength, server.hasHeader(F("Transfer-Encoding")), limit, room);
+}
+
+// Answers a refused request with a short JSON error, as the other errors of
+// the page, then reads and drops what the client has already sent and
+// closes the connection. Without the drop the answer could be lost: a
+// connection closed with unread data is reset, and the reset can reach the
+// client first. g_bodyRefused keeps the page from answering it again.
+static void refuseBody(Client& client, portalbody::Verdict verdict) {
+  g_bodyRefused = true;
+  server.setContentLength(CONTENT_LENGTH_NOT_SET);   // left over from the last answer
+  server.send_P(portalbody::statusCode(verdict), "application/json",
+                PSTR("{\"ok\":false,\"error\":\"request body refused\"}"));
+  uint8_t scrap[64];
+  uint32_t dropped = 0;
+  const uint32_t start = millis();
+  uint32_t lastData = start;
+  while (dropped < kDrainBytes && millis() - start < kDrainMs &&
+         millis() - lastData < kDrainIdleMs) {
+    const int ready = client.available();
+    if (ready <= 0) {
+      delay(1);
+      continue;
+    }
+    const size_t wanted = size_t(ready) < sizeof(scrap) ? size_t(ready) : sizeof(scrap);
+    const int got = client.read(scrap, wanted);
+    if (got > 0) {
+      dropped += uint32_t(got);
+      lastData = millis();
     }
   }
-  handleNotFound();
+  client.stop();
 }
+
+#if defined(ARDUINO_ARCH_ESP32)
+// ESP32: the core asks a handler's canRaw() after the headers and before
+// it reads a body that is not a multipart form (Parsing.cpp, core 3.3.13).
+// BodyGate takes every request that the firmware upload does not take.
+// For a body within its limit canRaw() says no, and the core reads the
+// body as before. For a refused one it says yes: the core then calls
+// raw(), which answers and closes the connection, so the body is never
+// read (the next read finds a closed connection and drops the request).
+// A refused request without a body (Transfer-Encoding and no
+// Content-Length) still reaches handle(); handleRequest() then does nothing.
+class BodyGate : public RequestHandler {
+ public:
+  bool canHandle(WebServer&, HTTPMethod, const String&) override {
+    g_bodyRefused = false;   // a new request starts here
+    return true;
+  }
+  bool canRaw(WebServer&, const String&) override {
+    _verdict = bodyVerdict(server.requestContentLength());
+    return _verdict != portalbody::Verdict::Accept;
+  }
+  void raw(WebServer&, const String&, HTTPRaw& upload) override {
+    if (upload.status == RAW_START) refuseBody(server.client(), _verdict);
+  }
+  bool handle(WebServer&, HTTPMethod, const String&) override {
+    handleRequest();
+    return true;
+  }
+
+ private:
+  portalbody::Verdict _verdict = portalbody::Verdict::Accept;
+};
+#else
+// ESP8266: the core has no such step (BodyReadWatch.h). The hook below runs
+// when a request starts; it asks BodyReadWatch to run checkBodyRead() just
+// before the body of that request is read. A request without a body, or a
+// multipart form, never reads one that way, and the watch is ended after
+// every round of handleClient() (webPortalLoop). A refused request without
+// a body (Transfer-Encoding and no Content-Length) still reaches
+// handleRequest(), which then does nothing.
+static bool checkBodyRead(Stream& client, int length) {
+  const portalbody::Verdict verdict = bodyVerdict(length);
+  if (verdict == portalbody::Verdict::Accept) return true;
+  refuseBody(static_cast<Client&>(client), verdict);
+  return false;
+}
+
+// The body ran out of memory halfway (BodyReadWatch stopped the read at
+// once): the same 503 as a body refused for memory before the read.
+static void bodyMemoryFull(Stream& client) {
+  refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
+}
+
+static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
+                                                WiFiClient* client,
+                                                ESP8266WebServer::ContentTypeFunction) {
+  g_bodyRefused = false;   // a new request starts here
+  bodyread::watch(client, checkBodyRead, bodyMemoryFull);
+  return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
+}
+#endif
+#endif  // USP_MINI_BODY_LIMIT
 
 // ---------------------------------------------------------------------------
 void webPortalBegin(Settings& settings) {
@@ -1504,16 +1656,27 @@ void webPortalBegin(Settings& settings) {
   // image's board, memory layout and integrity before it is installed
   // (beginImage(), writeImage()).
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
-  // All other requests go through kRoutes.
+  // All other requests go through kRoutes, after the check of their
+  // receive limit (BodyGate or watchBody).
+#if !USP_MINI_BODY_LIMIT
+  server.onNotFound(handleRequest);    // a build without the limits
+#elif defined(ARDUINO_ARCH_ESP32)
+  server.addHandler(new BodyGate());   // after /update: it takes the rest
+#else
+  server.addHook(watchBody);
   server.onNotFound(handleRequest);
+#endif
 
-  // Headers the guard reads; the server drops all others.
+  // Headers the guard and the receive limits read; the server drops all
+  // others.
 #if defined(ARDUINO_ARCH_ESP32)
   // The ESP32 server takes a list; it keeps Authorization by itself.
-  static const char* headers[] = {"Origin", "Sec-Fetch-Site", "If-None-Match"};
-  server.collectHeaders(headers, 3);
+  static const char* headers[] = {"Origin", "Sec-Fetch-Site", "If-None-Match",
+                                  "Transfer-Encoding"};
+  server.collectHeaders(headers, 4);
 #else
-  server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match");   // variadic, keeps Authorization
+  server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match",   // variadic, keeps Authorization
+                        "Transfer-Encoding");
 #endif
 
   server.begin();
@@ -1531,7 +1694,10 @@ void webPortalLoop() {
   // CLIENT_MUST_STOP). The latch would stay open and let the next POST /update
   // through without a login. So it is closed before every call.
   handleVerifiedOtaVisit();
-
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  // The watch of watchBody() never outlives its request (BodyReadWatch.h).
+  bodyread::watch(nullptr, nullptr, nullptr);
+#endif
 }
 
 bool webPortalRebootDue() {

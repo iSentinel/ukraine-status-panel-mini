@@ -31,7 +31,12 @@ class PowerTotalsFlagTests(unittest.TestCase):
         self.assertIn("usp_mini_nmtv_noshelly", off)
         for name, flags in off.items():
             with self.subTest(env=name):
-                self.assertEqual(FLAG in flags, name.startswith(BOARDS_OFF))
+                # A build without the outage schedule has no totals either:
+                # its page leaves the hint out too (NEEDS in
+                # tools/gzip_webui.py).
+                expected = name.startswith(BOARDS_OFF) or \
+                    "USP_MINI_POWER" in flags
+                self.assertEqual(FLAG in flags, expected)
 
     def test_status_sends_field_only_with_totals(self):
         portal = (ROOT / "src" / "WebPortal.cpp").read_text(encoding="utf-8")
