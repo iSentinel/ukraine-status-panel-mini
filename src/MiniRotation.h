@@ -8,10 +8,11 @@ namespace uspmini {
 // "miniScreens" setting (bit 2 belonged to a retired screen). Weather2 is
 // the weather of the second place (ClockSettings::weather2Name). World
 // is the screen of up to four clocks of other cities (MiniWorldClock.h).
-// Diag is the diagnostics screen (MiniDiagScreen.h). Numbers 12, 14 and 15
-// are kept for screens being made in other tasks.
+// Sports is the next Formula 1 weekend (MiniSports.h). Diag is the
+// diagnostics screen (MiniDiagScreen.h). Numbers 14 and 15 are kept for
+// screens being made in other tasks.
 enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Diag=13, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -25,10 +26,11 @@ constexpr uint16_t kSvitlobotPageMask=256;
 constexpr uint16_t kFuelPageMask=512;     // fuel prices (MiniFuel.h, off by default)
 constexpr uint16_t kWeather2PageMask=1024;  // weather of the second place (off by default)
 constexpr uint16_t kWorldPageMask=2048;     // clocks of other cities (off by default)
+constexpr uint16_t kSportsPageMask=4096;    // next Formula 1 weekend (off by default)
 constexpr uint16_t kDiagPageMask=8192;      // the panel's own diagnostics (off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
                              kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
-                             kWeather2PageMask|kWorldPageMask|kDiagPageMask;
+                             kWeather2PageMask|kWorldPageMask|kSportsPageMask|kDiagPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 // A temperature as the screens show it, in whole degrees. Values from
 // -0.4 to 0 become 0, so the screen never says "-0".
@@ -47,12 +49,12 @@ constexpr uint16_t weatherRotationMask(uint16_t mask,uint8_t layout) {
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating
-// alert, Shelly, SvitloBot, fuel, diagnostics. Twelve slots need 48 bits,
-// so the order is a 64-bit number. Screens added over time and how older
-// saved orders get them: MiniScreenOrder.h.
+// alert, Shelly, SvitloBot, fuel, diagnostics, sports. Thirteen slots
+// need 52 bits, so the order is a 64-bit number. Screens added over time
+// and how older saved orders get them: MiniScreenOrder.h.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0xD9847653A1B0ull;
-constexpr uint8_t kOrderSize=12;
+constexpr ScreenOrder kDefaultScreenOrder=0xCD9847653A1B0ull;
+constexpr uint8_t kOrderSize=13;
 constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
@@ -134,6 +136,9 @@ inline const char* pageName(Page page) {
     case Page::Fuel:return "fuel";
     case Page::Weather2:return "weather2";
     case Page::World:return "world";
+#if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
+    case Page::Sports:return "sports";
+#endif
 #if !defined(USP_MINI_DIAG_SCREEN) || USP_MINI_DIAG_SCREEN
     case Page::Diag:return "diag";
 #endif
@@ -154,6 +159,9 @@ inline bool pageByName(const char* name,Page& out) {
                                   Page::Svitlobot,
 #endif
                                   Page::Fuel,Page::Weather2,Page::World,
+#if !defined(USP_MINI_SPORTS) || USP_MINI_SPORTS
+                                  Page::Sports,
+#endif
 #if !defined(USP_MINI_DIAG_SCREEN) || USP_MINI_DIAG_SCREEN
                                   Page::Diag,
 #endif

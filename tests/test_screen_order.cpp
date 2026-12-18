@@ -12,23 +12,30 @@ static ScreenOrder decode(const char* text) {
   return order;
 }
 
-// Every order of the ten older screens, with the world clock screen (11)
-// and the diagnostics screen (13) put in other places in turn: all
-// twelve-screen orders would be too many to try (479001600).
+/** Put `id` at place `at` of `list` (holding `count` entries). */
+static void insertAt(unsigned* list,unsigned count,unsigned at,unsigned id) {
+  for(unsigned i=count;i>at;--i)list[i]=list[i-1];
+  list[at]=id;
+}
+
+// Every order of the ten older screens, with the world clock screen (11),
+// the diagnostics screen (13) and the sports screen (12) put in other
+// places in turn: all thirteen-screen orders would be too many to try.
 static void roundTrips() {
   unsigned ids[]={0,1,3,4,5,6,7,8,9,10};
   unsigned count=0;
   do {
-    unsigned full[12];
-    const unsigned world=count%12;
-    const unsigned diag=(world+1+count/12%11)%12;   // never the same place
-    for(unsigned i=0,j=0;i<12;++i)full[i]=i==world?11:i==diag?13:ids[j++];
+    unsigned full[13];
+    std::copy(ids,ids+10,full);
+    insertAt(full,10,count%11,11);         // world clocks: one of 11 places
+    insertAt(full,11,count/11%12,13);      // diagnostics: one of 12 places
+    insertAt(full,12,count/132%13,12);     // sports: one of 13 places
     ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<12;++i)packed|=ScreenOrder(full[i])<<(4*i);
+    for(unsigned i=0;i<13;++i)packed|=ScreenOrder(full[i])<<(4*i);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
-    for(unsigned i=0;i<12;++i){
+    for(unsigned i=0;i<13;++i){
       assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<full[i]));
     }
     ++count;
@@ -43,9 +50,9 @@ static void invalidOrders() {
       "[0,1,3,5,6,7,4,\"8\"]","[0,1,3,5,6,7,4,9]",
       "[0,1,3,5,6,7,4,8,2]","[0,1,3,5,6,7,4,8,9,9]",
       "[0,1,3,5,6,7,4,10]","[0,1,10,3,5,6,7,4,8,9,10]","[0,1,10,3,5,6,7,4,8,2]",
-      "[0,11,1,10,3,5,6,7,4,8,9,11]","[0,11,1,10,3,5,6,7,4,8,12]",
-      "[0,11,1,10,3,5,6,7,4,8,9,12]","[0,11,1,10,3,5,6,7,4,8,9,13,13]",
-      "[0,11,1,10,3,5,6,7,4,8,9,16]","[0,11,1,10,3,5,6,7,4,8,9,13,12]",
+      "[0,11,1,10,3,5,6,7,4,8,9,11]","[0,11,1,10,3,5,6,7,4,8,9,13,13]",
+      "[0,11,1,10,3,5,6,7,4,8,9,16]","[0,11,1,10,3,5,6,7,4,8,9,12,12]",
+      "[0,11,1,10,3,5,6,7,4,8,9,13,14]","[0,11,1,10,3,5,6,7,4,8,9,13,12,12]",
       "[0,11,1,10,3,5,6,7,4,9,13]","[0,11,1,10,13,5,6,7,4,8,9]"}){
     JsonDocument doc;
     assert(!deserializeJson(doc,bad));
@@ -57,7 +64,14 @@ static void invalidOrders() {
 int main() {
   roundTrips();
   invalidOrders();
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9,13,12]")==kDefaultScreenOrder);
+  // A list saved before the sports screen existed: that screen goes last.
   assert(decode("[0,11,1,10,3,5,6,7,4,8,9,13]")==kDefaultScreenOrder);
+  assert(decode("[9,8,7,4,6,5,3,10,1,0,11,13]")==decode("[9,8,7,4,6,5,3,10,1,0,11,13,12]"));
+  // A list of a test build with the sports screen but without the
+  // diagnostics screen: the diagnostics screen goes last.
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9,12]")==decode("[0,11,1,10,3,5,6,7,4,8,9,12,13]"));
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9,12]")!=kDefaultScreenOrder);
   // A list saved before the diagnostics screen existed: that screen goes
   // last, the rest keeps its order.
   assert(decode("[0,11,1,10,3,5,6,7,4,8,9]")==kDefaultScreenOrder);
@@ -118,6 +132,14 @@ int main() {
   // The diagnostics screen is last in a new panel and has its own name.
   assert(screenAt(kTimePageMask|kDiagPageMask,1)==Page::Diag);
   assert(pageByName("diag",named)&&named==Page::Diag&&pageBit(Page::Diag)==kDiagPageMask);
-  assert(screenCount(kPageMask)==11);
-  printf("PASS: 3628800 order permutations (world clock and diagnostics in other places), invalid input, live changes, touch and alert priority\n");
+  // A saved sports bit is kept as it is, also by a build without the
+  // screen (it hides the screen elsewhere), so a settings export and
+  // import between builds keeps the owner's choice.
+  assert(visibleScreens(kSportsPageMask|kTimePageMask)==(kSportsPageMask|kTimePageMask));
+  // The sports screen is the last one in a new panel and has its own name.
+  assert(screenAt(kPageMask,11)==Page::Sports);
+  assert(screenAt(kTimePageMask|kSportsPageMask,1)==Page::Sports);
+  assert(pageByName("sports",named)&&named==Page::Sports&&pageBit(Page::Sports)==kSportsPageMask);
+  assert(screenCount(kPageMask)==12);
+  printf("PASS: 3628800 order permutations (world clock, diagnostics and sports in other places), invalid input, live changes, touch and alert priority\n");
 }

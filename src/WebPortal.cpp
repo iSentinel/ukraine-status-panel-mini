@@ -44,6 +44,7 @@
 #include "MiniScreenOrder.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
+#include "MiniMqtt.h"
 #include "TlsGate.h"
 #include "PortalBodyLimit.h"
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
@@ -627,6 +628,28 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #endif  // USP_MINI_POWER
 }
 
+// MQTT / Home Assistant report (MiniMqtt.h): "off", "waiting",
+// "connecting" or "online", the last problem ("" when none), accepted
+// connections and messages sent since start, and the seconds since the
+// last message (-1: none yet), and the longest a connection attempt took
+// in milliseconds. Nothing in a build without MQTT.
+__attribute__((noinline)) static void statusMqtt(StatusOut& out) {
+#if USP_MINI_MQTT
+  const auto& m = uspmini::miniMqtt;
+  member(out, PSTR(",\"mqtt\":"), uspmini::mqttLinkName(m.link()));
+  char problem[48];
+  m.errorText(problem, sizeof(problem));
+  const char* const problemText = problem;   // not the array: member() takes a const char* here
+  member(out, PSTR(",\"mqttError\":"), problemText);
+  member(out, PSTR(",\"mqttConnects\":"), unsigned(m.connects()));
+  member(out, PSTR(",\"mqttSent\":"), m.sent());
+  member(out, PSTR(",\"mqttAgeSec\":"), m.lastSentAgeSec());
+  member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
+#else
+  (void)out;
+#endif
+}
+
 // Crypto prices, bank rates and fuel prices: last error ("" after a good
 // answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
@@ -664,6 +687,27 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
            unsigned(uspmini::fuelChainsKnown(*fuel, uspmini::kFuelChainMask)));
     // The prices themselves, for the generator cost on the settings page.
     uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
+  }
+#endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h): "disabled" while the screen is off, ""
+  // after a good answer; the time the file was made and its race weekends.
+  member(out, PSTR(",\"miniSportsError\":"), c.sportsError());
+  member(out, PSTR(",\"miniSportsHttp\":"), c.sportsStatus());
+#if USP_SPORTS_CUSTOM
+  // A device-check build (its own calendar address or wait). The release
+  // script looks for this exact text and refuses such an image.
+  out.writeFlash(PSTR(",\"miniSportsCustom\":\"USP-SPORTS-CUSTOM-BUILD\""));
+  // Requests ended so far and seconds since the last one ended, to see
+  // the regular downloads of a device check; no time before the first.
+  member(out, PSTR(",\"miniSportsTries\":"), c.sportsTries());
+  if (c.sportsTries())
+    member(out, PSTR(",\"miniSportsSinceSec\":"), c.sportsSinceMs() / 1000);
+  member(out, PSTR(",\"miniSportsTrust\":"), c.sportsTrust());
+#endif
+  if (const uspmini::SportsSchedule* sports = c.sports()) {
+    member(out, PSTR(",\"miniSportsTime\":"), sports->at);
+    member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
   }
 #endif
 }
@@ -705,6 +749,7 @@ static void handleStatus() {
   statusAlert(out);
   statusWeather(out);
   statusHome(out);
+  statusMqtt(out);
   statusRates(out);
   statusFlash(out);
   statusReadings(out);
@@ -855,13 +900,29 @@ static bool validMiniObjects(JsonObjectConst clock) {
   return true;
 }
 
+// The MQTT settings come as one object; a wrong one is refused here, so
+// the page never says "saved" for settings that were left out. A build
+// without MQTT has no page for these settings and does not store them: a
+// save that brings them is refused. A restored backup may bring them (it
+// can come from a build with MQTT); they are then left out.
+static bool validMqtt(const JsonDocument& doc,bool restoring) {
+  if(doc["mqtt"].isUnbound())return true;
+#if USP_MINI_MQTT
+  (void)restoring;
+  if(MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))return true;
+#else
+  if(restoring)return true;
+#endif
+  return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
+}
+
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
-         validMiniObjects(clock);
+         validMiniObjects(clock)&&validMqtt(doc,restoring);
 }
 
 // Largest settings text the panel takes, in bytes. The page and a full
@@ -953,7 +1014,8 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot
+//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
+//        fuel|sports
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

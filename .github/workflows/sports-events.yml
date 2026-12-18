@@ -1,0 +1,74 @@
+# Collects the Formula 1 calendar for the panel's "Formula 1" screen
+# (docs/SPORTS.md).
+#
+# Every six hours tools/sports_events.py asks the Jolpica F1 service for
+# the races of this year and of the next one and writes one small file,
+# sports.json, with the next two race weekends. The file is published as
+# the only file of the branch "sports-data"; the panels download it from
+# there:
+#   https://raw.githubusercontent.com/<owner>/<repository>/sports-data/sports.json
+#
+# The branch "sports-data" always holds one commit: each run replaces it,
+# so the history of the repository does not grow. Do not protect that
+# branch and do not keep anything else in it.
+#
+# When the service cannot be read, nothing is published and the run fails;
+# the old file stays, and the panel marks it as old after two days. GitHub
+# runs scheduled jobs only from the main branch, and pauses them in a
+# repository without activity for 60 days (it sends an e-mail first; the
+# Actions tab has a button to switch the job back on).
+name: Sports calendar
+
+on:
+  schedule:
+    - cron: "37 */6 * * *"   # at 37 minutes past every sixth hour (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the branch "sports-data"
+
+defaults:
+  run:
+    shell: bash
+
+# One collection at a time; a running one is allowed to finish
+concurrency:
+  group: sports-events
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    # A normal run takes well under a minute; a stuck one is stopped here.
+    timeout-minutes: 10
+    steps:
+      # This repository uses SHA-256 commit ids, which actions/checkout
+      # cannot fetch, so the code is cloned with plain git instead.
+      - name: Get the code
+        run: |
+          git clone --quiet --no-checkout "https://github.com/$GITHUB_REPOSITORY.git" code
+          git -C code checkout --quiet "$GITHUB_SHA"
+
+      - name: Collect the calendar
+        run: |
+          pip install --quiet loguru
+          mkdir publish
+          python3 code/tools/sports_events.py --out publish/sports.json
+
+      # The new file becomes the only commit of the branch "sports-data".
+      # Only this job writes that branch, so the commit simply replaces
+      # the one published before.
+      - name: Publish the calendar
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          cd publish
+          git init --quiet --object-format=sha256 --initial-branch=sports-data
+          git add sports.json
+          git -c user.name=sports-calendar-collector \
+              -c user.email=sports-calendar-collector@users.noreply.github.com \
+              commit --quiet -m "Formula 1 calendar of $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push --quiet --force \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/$GITHUB_REPOSITORY.git" \
+            sports-data:refs/heads/sports-data
+          cat sports.json >> "$GITHUB_STEP_SUMMARY"

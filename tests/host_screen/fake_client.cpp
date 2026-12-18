@@ -114,6 +114,14 @@ void MiniClient::setFuel(uint8_t list) {
   fuelRevision_ = world.revision;
 }
 
+// The calendar of `world`, while the Formula 1 screen is on.
+void MiniClient::setSports(bool enabled) {
+  sportsEnabled_ = enabled;
+  sportsKnown_ = enabled && world.sportsKnown;
+  sports_ = world.sports;
+  sportsRevision_ = world.revision;
+}
+
 // ---- power: plan, Shelly and SvitloBot ----------------------------------
 void MiniClient::setPower(bool enabled, const char*, const char*) {
   powerEnabled_ = enabled;

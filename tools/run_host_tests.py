@@ -69,6 +69,7 @@ HOST_SETTINGS_TESTS = (
     "test_settings",
     "test_settings_average_off",
     "test_settings_diag_off",
+    "test_settings_no_mqtt",
 )
 
 

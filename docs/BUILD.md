@@ -52,6 +52,10 @@ The nearest target can be left out of any build with the flag
 `-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
 kinds of targets in the region stay.
 
+The MQTT / Home Assistant report (`docs/MQTT_HOME_ASSISTANT.md`) can be
+left out of any build with the flag `-D USP_MINI_MQTT=0`: no MQTT code, no
+"mqtt" settings, and the web page hides the MQTT tab.
+
 The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
 build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
 the prices file is not downloaded, and the web page hides the fuel
@@ -60,6 +64,17 @@ settings. A fork that collects its own prices file names its address with
 it: with the fuel screen and the generator cost of the web page its
 1.5 MB program slot keeps less than the required 8 KB free (owner's
 choice of 17.12.2026).
+
+The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
+calendar file is not downloaded, and the web page hides its row. A fork
+that collects its own calendar names its address with
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The main SDC2 and C2
+builds (`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) use that flag:
+their program slot has no room left for it (owner's choice of
+18.12.2026). Their `_nopower` builds keep the screen: they take the
+shared flags of the board (`[usp_mini_sdc2_flags]`,
+`[usp_mini_c2_flags]`), not those of the main build.
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
@@ -84,7 +99,7 @@ Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
 reading now, the panel does not send `miniPowerTotals` in `/api/status`,
-and the web page hides the hint about the totals. The NM-TV-154, C2 and SDC2
+and the web page hides the hint about the totals. The NM-TV-154
 builds use it, because their program slot has no room for it
 (`tests/test_power_totals_flag.py` checks this).
 

@@ -15,6 +15,16 @@
   stall for 5 seconds on it, alerts included. Multipart forms are
   not covered yet.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
+- **MQTT and Home Assistant (first step).** The panel can report its own
+  state to an MQTT broker in the home network: the alert state, Wi-Fi
+  signal, free memory and uptime, once a minute, plus "online"/"offline".
+  With "MQTT discovery" Home Assistant adds the panel as a device by
+  itself. Off by default; set it up on the new **MQTT** tab. The panel
+  only sends: it takes no commands and shows no Home Assistant data yet.
+  The connection is not encrypted, so use a broker in your home network.
+  Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
+  the NoPower builds have it: the other builds have no room. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
@@ -30,7 +40,7 @@
   the line says "IP ESTIMATE" in place of "DATA". No new requests,
   nothing written to flash; the totals start again after a restart. On
   the two days a year when the clocks change, the whole day is unknown. Not
-  on NM-TV-154, C2 and SDC2: their firmware has no room for it (build flag
+  on NM-TV-154: its firmware has no room for it (build flag
   `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
   before.
 - **The clock screen shows the weather in short.** While the main place
@@ -95,6 +105,20 @@
   (UTC-12 to UTC+14), as the web page has always made them. A second clock
   saved by hand with another rule is switched off after the update, and a
   settings file with such a rule is refused on import: pick the city again.
+- **Formula 1 screen.** A new screen, off by default, shows the next race
+  weekend: its name, the time left until the next session ("через 2 дн 5
+  год") and the day and time of every session in the panel's time zone;
+  started sessions are grey. Tick "Formula 1" under Screens. A job on
+  GitHub reads the calendar of the Jolpica F1 service every six hours
+  and publishes one small file; the panel downloads it about every six
+  hours, only while the screen is on and only in a free moment after the
+  alerts and the weather. The screen says only when a session is planned
+  to start, never that it is running or over. A calendar older than two
+  days is marked as old, after two weeks it is hidden. The screen goes to
+  the end of the rotation; old settings and saved screen orders are kept.
+  Not in the main SD PRO and SmallTV (ESP32-C2) files (no room); their
+  -nopower files have it.
+  See [docs/SPORTS.md](docs/SPORTS.md).
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.
   Now the screen shows only the chosen currencies that the source gives.
