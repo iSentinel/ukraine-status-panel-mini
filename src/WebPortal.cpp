@@ -657,6 +657,27 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
   }
 #endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h): "disabled" while the screen is off, ""
+  // after a good answer; the time the file was made and its race weekends.
+  member(out, PSTR(",\"miniSportsError\":"), c.sportsError());
+  member(out, PSTR(",\"miniSportsHttp\":"), c.sportsStatus());
+#if USP_SPORTS_CUSTOM
+  // A device-check build (its own calendar address or wait). The release
+  // script looks for this exact text and refuses such an image.
+  out.writeFlash(PSTR(",\"miniSportsCustom\":\"USP-SPORTS-CUSTOM-BUILD\""));
+  // Requests ended so far and seconds since the last one ended, to see
+  // the regular downloads of a device check; no time before the first.
+  member(out, PSTR(",\"miniSportsTries\":"), c.sportsTries());
+  if (c.sportsTries())
+    member(out, PSTR(",\"miniSportsSinceSec\":"), c.sportsSinceMs() / 1000);
+  member(out, PSTR(",\"miniSportsTrust\":"), c.sportsTrust());
+#endif
+  if (const uspmini::SportsSchedule* sports = c.sports()) {
+    member(out, PSTR(",\"miniSportsTime\":"), sports->at);
+    member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
+  }
+#endif
 }
 
 // Flash size as the chip reports it and as the image was built for.
@@ -940,7 +961,8 @@ static uint8_t requestSeconds() {
 }
 
 // POST /api/screen: show something on the panel now.
-//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot
+//   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
+//        fuel|sports
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

@@ -35,8 +35,8 @@ const PARTS = [
    stored: [{tz: 'Europe/London', tzPosix: 'GMT0BST,M3.5.0/1,M10.5.0', label: 'London'}]},
   {id: 'miniShellyCard', key: 'miniShelly', stored: {host: '192.168.1.50', type: 1, phase: 0}},
 ];
-const SCREENS = 1 | 2 | 16 | 512 | 2048;   // clock, weather, voltage, fuel, world
-const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13];
+const SCREENS = 1 | 2 | 16 | 512 | 2048 | 4096;  // clock, weather, voltage, fuel, world, F1
+const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12];
 const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
 
 // Settings of the made-up panel.
