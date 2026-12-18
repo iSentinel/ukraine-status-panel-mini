@@ -4,6 +4,7 @@
 #include "MiniPowerJsonGuard.h"
 #include <string.h>
 #include <stdio.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <memory>
 #include <new>
 namespace uspmini {
@@ -140,7 +141,7 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,const char* op
     int64_t now,const PowerSummary& summary,SpanScratch& w) {
   auto& s=w.snapshot;auto& at=w.at;auto& updated=w.updated;bool stale;
   auto g=spanField(root,"group"),o=spanField(root,"operator");
-  snprintf(w.key,sizeof(w.key),"%s:%s",op,group);
+  USP_SNPRINTF(w.key,sizeof(w.key),"%s:%s",op,group);
   if(!spanU32(spanField(root,"rev"),s.rev)||!spanStamp(spanField(root,"at"),at)||
      !spanEqual(spanField(g,"key"),w.key)||!spanEqual(spanField(g,"group"),group)||
      !spanEqual(spanField(g,"operator_id"),op)||!spanEqual(spanField(o,"id"),op)||

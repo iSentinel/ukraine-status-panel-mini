@@ -23,6 +23,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 namespace uspmini {
 
@@ -37,7 +38,8 @@ constexpr uint8_t kCurrencyAll = 7;
 constexpr uint8_t kCurrencyDefault = 3;   // USD and EUR
 constexpr bool validCurrencyList(int value) { return value > 0 && value <= kCurrencyAll; }
 // ISO 4217 letters and numbers of the currencies, in screen order.
-constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
+// "inline": one copy of the list for the whole firmware.
+inline constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
 constexpr int kCurrencyNumbers[kCurrencyCount] = {840, 978, 985};
 constexpr int kHryvniaNumber = 980;
 
@@ -303,7 +305,7 @@ inline void formatRate(int32_t rate, int decimals, char (&out)[12]) {
   const int32_t scale = decimals == 2 ? 100 : 1;
   const int32_t value = decimals == 2 ? (rate + 50) / scale : rate;
   const int32_t unit = decimals == 2 ? 100 : 10000;
-  snprintf(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
+  USP_SNPRINTF(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
 }
 
 }  // namespace uspmini

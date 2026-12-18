@@ -27,7 +27,8 @@ constexpr uint8_t kAtEnd=255;
 // Which screens a list lacks is found from the list itself, not from its
 // length, so screens made at the same time in other branches may be added
 // in any order.
-constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd},{15,kAtEnd}};
+// "inline": one copy of the table for the whole firmware.
+inline constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd},{15,kAtEnd}};
 constexpr unsigned kAddedCount=sizeof(kAddedScreens)/sizeof(kAddedScreens[0]);
 
 /** Put `id` into `ids` (holding `count` entries) right after `after`. */

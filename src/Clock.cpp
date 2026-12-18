@@ -4,6 +4,7 @@
 #include "SunTimes.h"
 #include "MiniZoneOffset.h"
 #include "MiniWorldClock.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 static char* tzRoom();   // see below: room for second-clock zone switches
 static String            s_armedTz;          // last tzPosix armed (clockReapply re-arms only on change)
@@ -246,7 +247,7 @@ String clockTimeStr() {
   struct tm t;
   if (!clockNow(t)) return String();
   char b[60];
-  snprintf(b, sizeof(b), "%04d-%02d-%02d %02d:%02d:%02d",
+  USP_SNPRINTF(b, sizeof(b), "%04d-%02d-%02d %02d:%02d:%02d",
            t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min,t.tm_sec);
   return String(b);
 }

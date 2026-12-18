@@ -211,6 +211,17 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   name or password.
 - A connection needs 12 KB of free memory to open; an open one is closed
   when less than about 7 KB is free (`WifiReserve.h` plus 2 KB).
+- **Alert checks get the memory first.** An open connection holds some
+  memory, and on the Ultra that can be just what an alert check over TLS
+  is missing (measured: 26.2-26.9 KB free with MQTT open, 27.1 KB
+  without, against about 27 KB needed). When an alert check was not sent for
+  lack of memory, the panel closes the MQTT connection at once and opens
+  none while that lasts. `mqttError` then says
+  `paused: alert checks need the memory`. The next try comes after 5
+  minutes, then 10, 20, 40 and 60 minutes if it happens again; after 30
+  minutes online the count starts over. So a panel with too little memory
+  for both loses at most one alert check per try, and Home Assistant
+  shows the panel as `offline` in between.
 - The largest message is 512 bytes (one discovery message); it is built in
   memory only while it is sent.
 - On a settings change the panel says `offline` on the old topic,
