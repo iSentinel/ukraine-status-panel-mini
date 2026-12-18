@@ -893,17 +893,16 @@ static bool validMiniObjects(JsonObjectConst clock) {
 
 // The MQTT settings come as one object; a wrong one is refused here, so
 // the page never says "saved" for settings that were left out. A build
-// without MQTT has no page for these settings and does not read them: a
-// save that brings them is refused. Only a restored backup may bring
-// them, to be kept as text for a later build (Settings.cpp), which checks
-// every value itself when it loads the file.
+// without MQTT has no page for these settings and does not store them: a
+// save that brings them is refused. A restored backup may bring them (it
+// can come from a build with MQTT); they are then left out.
 static bool validMqtt(const JsonDocument& doc,bool restoring) {
   if(doc["mqtt"].isUnbound())return true;
 #if USP_MINI_MQTT
   (void)restoring;
   if(MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))return true;
 #else
-  if(restoring&&settingsMqttKeepable(doc["mqtt"]))return true;
+  if(restoring)return true;
 #endif
   return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
 }
@@ -1093,13 +1092,7 @@ static void handleImport() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();
-#if !USP_MINI_MQTT
-          // The MQTT settings of the backup could not be kept (no memory):
-          // nothing of the backup is saved.
-          if(settings.mqttKeepFailed)return false;
-#endif
-          return uspmini::settingsUsable(settings);
+          doc.clear();return uspmini::settingsUsable(settings);
         },
         [](const Settings& settings) { return persistWebSettings(settings); },
         [](const Settings&,const Settings&){})) {

@@ -8,11 +8,6 @@ namespace uspmini {
 // All String fields in the selected Mini Settings ABI, including unused
 // WiFi slots. Scalar/array members use the implicit value copy.
 template<class S> bool sameSettingsStrings(const S& a,const S& b){
-#if defined(USP_MINI_MQTT) && !USP_MINI_MQTT
-  // The MQTT settings a build without MQTT keeps as text (Settings.h): a
-  // copy that lost them must not be saved or used to roll back.
-  if(!sameNetworkText(a.mqttKept,b.mqttKept))return false;
-#endif
   for(unsigned i=0;i<sizeof(a.wifi)/sizeof(a.wifi[0]);++i)
     if(!sameNetworkText(a.wifi[i].ssid,b.wifi[i].ssid)||
        !sameNetworkText(a.wifi[i].pass,b.wifi[i].pass))return false;

@@ -16,8 +16,6 @@
 #include "MiniZoneClockJson.h"
 #include "Platform.h"   // platformChipId(): recognise the old default network name
 #include <LittleFS.h>
-#include <memory>
-#include <new>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <esp_partition.h>   // the "spiffs" partition that holds LittleFS
 #else
@@ -692,8 +690,6 @@ void Settings::setDefaults() {
   if(!auth.setDefaults())integrityFailed=true;
 #if USP_MINI_MQTT
   mqtt.setDefaults();
-#else
-  mqttKept = String();
 #endif
 }
 
@@ -972,64 +968,8 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   s.auth.toJson(root["auth"].to<JsonObject>(), includeSecrets);
 #if USP_MINI_MQTT
   s.mqtt.toJson(root["mqtt"].to<JsonObject>(), includeSecrets);
-#else
-  // No "mqtt" for the page (it then shows no MQTT tab). The settings file
-  // gets the kept text back unchanged, password included.
-  if (includeSecrets && s.mqttKept.length())
-    root["mqtt"] = serialized(s.mqttKept.c_str(), s.mqttKept.length());
 #endif
 }
-
-#if !USP_MINI_MQTT
-// A build without MQTT does not read the MQTT settings; it only keeps
-// their text for a later build that has MQTT (which checks every value
-// when it loads the file). This is the cheap check of what can be kept:
-// an object, not longer than a build with MQTT writes, whose texts are
-// texts, whose switches are yes/no and whose port is a port. "removePass"
-// is a command of the MQTT page, not a setting: an object with it is not
-// kept, or the later build would drop the password.
-// This is not the full check of a build with MQTT: the characters of the
-// address, names and topic are checked only there. An object that passes
-// here and fails there is ignored by that build, which then starts with
-// MQTT switched off (docs/MQTT_HOME_ASSISTANT.md).
-bool settingsMqttKeepable(JsonVariantConst mqtt) {
-  if (!mqtt.is<JsonObjectConst>() || measureJson(mqtt) > kMqttKeptMax) return false;
-  for (JsonPairConst item : mqtt.as<JsonObjectConst>()) {
-    const JsonVariantConst value = item.value();
-    const JsonString key = item.key();
-    bool fits;
-    if (key == "port") {
-      // A whole number from 1 to 65535, written as a number: no text, no
-      // fraction, no yes/no and nothing larger.
-      fits = value.is<uint16_t>() && value != 0;
-    } else if (key == "host" || key == "user" || key == "pass" || key == "topic") {
-      fits = value.is<const char*>();
-    } else {
-      // The switches: "enabled", "discovery" and "passSet".
-      fits = value.is<bool>() && key != "removePass";
-    }
-    if (!fits) return false;
-  }
-  return true;
-}
-
-// Keeps the "mqtt" object of a settings file or a backup as text. What is
-// kept already is replaced only by an object that brings its password
-// ("pass", also an empty one), as the settings file and a backup with
-// secrets do; a backup without secrets leaves it as it is. The old text
-// stays until the new one is complete. When memory runs out, the old text
-// stays and mqttKeepFailed says so.
-static void settingsKeepMqtt(Settings& s, JsonVariantConst mqtt) {
-  s.mqttKeepFailed = false;
-  if (!settingsMqttKeepable(mqtt)) return;
-  if (s.mqttKept.length() && mqtt["pass"].isUnbound()) return;
-  const size_t size = measureJson(mqtt);
-  String next;
-  s.mqttKeepFailed = !next.reserve(size) || serializeJson(mqtt, next) != size ||
-                     next.length() != size;
-  if (!s.mqttKeepFailed) s.mqttKept = std::move(next);
-}
-#endif
 
 // Apply only the keys that are present (partial update friendly). Accepts both
 // the nested layout and the legacy flat layout (feature keys at the top level).
@@ -1077,8 +1017,6 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
   // in a stored file it is left out, so a broken MQTT setting never stops
   // the panel from starting.
   if (root["mqtt"].is<JsonObjectConst>()) s.mqtt.fromJson(root["mqtt"].as<JsonObjectConst>());
-#else
-  settingsKeepMqtt(s, root["mqtt"]);
 #endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not

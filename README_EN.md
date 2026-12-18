@@ -164,7 +164,7 @@ What depends on the model:
 
 ⁶ Only in the `-nopower` file: the main file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
-⁷ Only in the `-nopower` file: next to the outage schedule the board's 1.5 MB program slot has no room for it (owner's decision). The other files keep MQTT settings saved by a build with MQTT, so they work again after an update back.
+⁷ Only in the `-nopower` file: next to the outage schedule the board's 1.5 MB program slot has no room for it (owner's decision). The other files do not store MQTT settings: after an update back to a file with MQTT, enter them again.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

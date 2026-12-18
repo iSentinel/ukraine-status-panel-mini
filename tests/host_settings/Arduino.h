@@ -31,22 +31,10 @@ class String : public std::string {
   String() {}
   String(const std::string& s) : std::string(s) {}
   unsigned length() const { return unsigned(size()); }
-  /** False while a test takes the memory away (hostNoMemory). */
-  bool reserve(unsigned n);
-  /** What ArduinoJson writes into a String. */
-  size_t write(uint8_t c) { push_back(char(c)); return 1; }
-  size_t write(const uint8_t* data, size_t n) { append(reinterpret_cast<const char*>(data), n); return n; }
+  bool reserve(unsigned n) { std::string::reserve(n); return true; }
   /** Cut the text off from character `from` on. */
   void remove(unsigned from) { if (from < size()) resize(from); }
 };
-
-/** Set by a test to make String::reserve() fail, as on a panel with no memory. */
-inline bool hostNoMemory = false;
-inline bool String::reserve(unsigned n) {
-  if (hostNoMemory) return false;
-  std::string::reserve(n);
-  return true;
-}
 
 /** Milliseconds since the start. A test moves the time by setting it. */
 inline unsigned long hostMillis = 0;

@@ -193,8 +193,8 @@ void secrets() {
   expect("a save from the page keeps every secret", text(again, true) == file);
 }
 
-// MQTT settings (this is a build with MQTT). The file is of the form a
-// build without MQTT writes and keeps (tests/test_settings_no_mqtt.cpp).
+// MQTT settings (this is a build with MQTT). A build without MQTT leaves
+// them out (tests/test_settings_no_mqtt.cpp).
 void mqttSettings() {
   Settings s;
   expect("a file with MQTT settings is loaded",

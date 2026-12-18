@@ -226,26 +226,10 @@ struct Settings {
   AuthSettings    auth;      // optional web UI password
 #if USP_MINI_MQTT
   MqttSettings    mqtt;      // optional MQTT / Home Assistant report
-#else
-  // This build has no MQTT. The "mqtt" settings another build stored are
-  // kept here as JSON text and written back to the settings file as they
-  // were, so they are there again after an update to a build with MQTT.
-  // Empty when nothing is stored. Never sent to the web page.
-  String          mqttKept;
-  // Set by settingsApplyJson() when an "mqtt" object that should have
-  // been kept could not be stored (no memory). A restore then fails as a
-  // whole instead of saying "done". Not saved.
-  bool            mqttKeepFailed = false;
 #endif
 
   void setDefaults();
 };
-
-#if !USP_MINI_MQTT
-// True for an "mqtt" object this build (it has no MQTT) can keep for a
-// later build: see settingsKeepMqtt() in Settings.cpp.
-bool settingsMqttKeepable(JsonVariantConst mqtt);
-#endif
 
 // Persistence
 bool settingsBegin();                       // mount LittleFS

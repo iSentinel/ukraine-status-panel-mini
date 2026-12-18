@@ -122,19 +122,15 @@ schedule in the build, MQTT (about 10 KB) does not leave the 8 KB reserve
 there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
 MQTT tab.
 
-A build without MQTT keeps the MQTT settings and the broker password in
-its settings file untouched, and never sends them to the page. After an
-update to a build with MQTT the report works again as it was set up.
-Such a build does not read these settings: a save that brings an `mqtt`
-object is refused (400). Only a restored backup may bring one, and it
-replaces the kept settings only when it holds the password (a backup
-"with secrets").
-The build without MQTT checks only the kind of the values (texts,
-yes/no, a port number, the length). The characters of the address, names
-and topic are checked by the build with MQTT when it loads the file; if
-they are wrong (a backup edited by hand), that build ignores the object
-and starts with MQTT switched off. If the panel has no memory to keep
-the object, the restore fails as a whole and nothing is changed.
+A build without MQTT does not store the MQTT settings: there is no room
+for that code either (owner's choice of 18.12.2026). When a panel is
+updated from a build with MQTT to a build without it, the MQTT settings
+and the broker password are dropped at the next save. After an update
+back to a build with MQTT, enter them again on the MQTT tab or restore a
+backup "with secrets" made by the build with MQTT.
+A save from the page that brings an `mqtt` object is refused (400). A
+restored backup may bring one (it can come from a build with MQTT); the
+rest of the backup is applied and the `mqtt` object is left out.
 
 ## Build without MQTT
 
