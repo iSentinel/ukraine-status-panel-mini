@@ -165,7 +165,8 @@ only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out: it cannot be asked for by name, a rotation of only that screen
+it out (the C2 and SDC2 builds do: no room next to the home server screen,
+owner's choice, PR 77): it cannot be asked for by name, a rotation of only that screen
 shows the clock, and the settings file and the web page keep the saved
 choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first

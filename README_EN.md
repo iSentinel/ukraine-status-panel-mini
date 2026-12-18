@@ -146,6 +146,7 @@ What depends on the model:
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
 | 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁷ | ✅ |
+| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ ⁶ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
@@ -158,7 +159,7 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the home server screen took its place, both do not fit (owner's choice).
+⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the home server screen took the room of these diagnostics, they do not fit together (owner's choice).
 
 ⁶ Not in the `-shelly` build of this board: with it the 1.5 MB program slot keeps too little free room. The build without Shelly and the `-nopower` build have it.
 

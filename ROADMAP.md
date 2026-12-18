@@ -101,7 +101,8 @@ A local `/api/widgets` for values from a home server: started, see
 Room it takes, by the owner's choices of 17.12.2026: not in the full
 NM-TV-154 build; in the SDC2 and C2 builds (all without Shelly since
 PR 97) it replaces the Shelly and SvitloBot diagnostics (both do not fit
-under the 8 KB floor).
+under the 8 KB floor), and, by the owner's choice of 18.12.2026, the
+diagnostics screen of PR 96 (about 2.3 KB short with both screens).
 
 Other ideas, not started, also need room on NM-TV-154 first: a second
 fuel source with daily average prices (AZS24 open data, CC BY 4.0) as a
