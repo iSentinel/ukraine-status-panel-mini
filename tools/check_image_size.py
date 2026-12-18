@@ -15,9 +15,9 @@ so the script needs no list of boards. The size of the program is the
 size of the built firmware.bin.
 
 Examples:
-    pio run -e usp_mini_nmtv | tee build.log
+    pio run -e usp_mini_nmtv_noshelly | tee build.log
     python3 tools/check_image_size.py --log build.log \\
-        --image .pio/build/usp_mini_nmtv/firmware.bin
+        --image .pio/build/usp_mini_nmtv_noshelly/firmware.bin
     python3 tools/check_image_size.py --help
 
 Exit code: 0 when the file fits (also with a warning), 1 when less than

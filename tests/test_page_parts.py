@@ -233,14 +233,13 @@ class Variants(unittest.TestCase):
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv"], {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE",
-                                                 "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-                                                 "USP_MINI_POWER_TOTALS"})
+        self.assertEqual(off["usp_mini_nmtv_noshelly"],
+                         {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
+                          "USP_MINI_MQTT", "USP_MINI_POWER_TOTALS", "USP_MINI_SHELLY"})
         # MQTT is off only next to the outage schedule: the NoPower builds
         # of the small boards do not set the flag.
         for board in ("sdc2", "c2", "nmtv"):
-            main = "" if board == "nmtv" else "_noshelly"
-            self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}{main}"])
+            self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}_noshelly"])
             self.assertNotIn("USP_MINI_MQTT", off[f"usp_mini_{board}_nopower"])
         for name in off:
             if "_release" in name or "_pro" in name or name.endswith("_loader"):

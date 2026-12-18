@@ -2,8 +2,9 @@
 
 tools/universal_asset_plan.py re-audits a complete standard matrix from one
 source and produces universal-development-assets.json. The proposed minimum
-distribution set consists of 13 application binaries (three legacy ESP8266
-and ten ESP32, as the SDC2 and C2 have no Shelly build since 0.6.1) and four
+distribution set consists of 12 application binaries (three legacy ESP8266
+and nine ESP32, as the SDC2, C2 and NM-TV-154 have no Shelly build since
+0.6.1) and four
 Main factory images (one per ESP32 board profile).
 The ESP8266 compatibility alias remains metadata-only, not another binary.
 

@@ -19,14 +19,15 @@ SOURCE = "a" * 64
 class InventoryTests(unittest.TestCase):
     def test_matrix(self):
         rows = matrix()
-        # 5 boards x 3 variants, minus the retired SDC2 and C2 Shelly builds.
-        self.assertEqual(len(rows), 13)
-        self.assertEqual(len({r["environment"] for r in rows.values()}), 13)
-        for retired in ("sdc2", "c2"):
+        # 5 boards x 3 variants, minus the retired SDC2, C2 and NM-TV-154
+        # Shelly builds.
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(len({r["environment"] for r in rows.values()}), 12)
+        for retired in ("sdc2", "c2", "nmtv"):
             self.assertNotIn(retired, rows)
             self.assertIn(retired + "-noshelly", rows)
             self.assertIn(retired + "-nopower", rows)
-        self.assertEqual(factory_count(), 10)
+        self.assertEqual(factory_count(), 9)
         self.assertTrue(all(not r["install_authorized"] for r in rows.values()))
         self.assertEqual(rows["pro"]["slot_bytes"], 2228224)
         self.assertEqual(rows["esp8266"]["environment"], "usp_mini_release")
