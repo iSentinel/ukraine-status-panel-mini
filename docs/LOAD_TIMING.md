@@ -106,7 +106,10 @@ connected; restart the panel before each run so the value starts at 0.
     or broken age fails too (alerts off, or an answer of a burst without
     it). Only right after a restart, while the panel has no valid answer
     yet (`miniAlertGoodChecks` 0) and runs less than 180 s
-    (`FIRST_ANSWER_SECONDS`), may the age be missing.
+    (`FIRST_ANSWER_SECONDS`), may the age be missing. Each answer of a
+    burst is judged on its own before the burst is joined (`alert_fresh`
+    in the log), so the joined numbers of two answers cannot hide a
+    stale one or fail two good ones.
 
   The age is read only at the samples, every round. A shorter gap between
   two samples can stay unseen. Only a run

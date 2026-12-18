@@ -151,8 +151,7 @@ ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
 # (USP_MINI_POWER 0) never sends the power times, and that is fine.
 EVIDENCE = {"alert_times_complete": ALERT_TIMES,
             "alert_checks_complete": (ALERT_CHECKS,),
-            "alert_good_complete": (ALERT_GOOD,),
-            "alert_age_complete": (ALERT_GOOD_AGE,)}
+            "alert_good_complete": (ALERT_GOOD,)}
 # Spare seconds on each side of a boot time window (boot_window): the two
 # clocks and the rounding of the times in the log.
 BOOT_SLACK_SECONDS = 0.5
@@ -288,7 +287,8 @@ def health(answers, windows=()):
     (boot_window); "boot" keeps the part they share, and when they share
     nothing the panel restarted during the burst. An alert error that is
     not text counts as an error; "alert_error_reported" tells whether
-    every answer sent it as text ("" means no error). No names or
+    every answer sent it as text ("" means no error). "alert_fresh" tells
+    whether every answer had a fresh alert source (answer_fresh). No names or
     addresses are kept.
     """
     errors = [a.get("miniAlertError") for a in answers]
@@ -303,6 +303,8 @@ def health(answers, windows=()):
     row["alert_ok"] = all(error in (None, "") for error in errors)
     row["alert_error_reported"] = all(type(e) is str for e in errors)
     row["weather_ok"] = all(not a.get("miniWeatherError") for a in answers)
+    # Judged per answer: joined numbers of a burst could hide a stale one.
+    row["alert_fresh"] = all(answer_fresh(a) for a in answers)
     row.update(merged_evidence(answers))
     return row
 
@@ -569,37 +571,36 @@ def count_change(samples, name):
     return counts[-1] - counts[0]
 
 
-def before_first_answer(sample):
-    """True when a sample may lack the alert answer age: the panel had no
-    valid alert answer yet (count 0) and runs less than
-    FIRST_ANSWER_SECONDS."""
-    uptime = sample.get("uptime")
-    return sample.get(ALERT_GOOD) == 0 and type(uptime) is int and \
-        uptime < FIRST_ANSWER_SECONDS
+def answer_fresh(answer):
+    """True when one status answer shows a fresh enough alert source.
+
+    Fresh means: the last valid alert answer is younger than
+    ALERT_GOOD_AGE_LIMIT_S (miniAlertGoodAgeSec). The panel leaves the age
+    out while alerts are off and before its first valid answer. A missing
+    age is accepted only right after a restart: no valid answer yet
+    (miniAlertGoodChecks 0) and less than FIRST_ANSWER_SECONDS of uptime.
+    A broken age counts as missing. Each answer is judged on its own,
+    before the answers of a burst are joined (health()).
+    """
+    age = answer.get(ALERT_GOOD_AGE)
+    if timing_value(age):
+        return age < ALERT_GOOD_AGE_LIMIT_S
+    uptime = answer.get("uptime")
+    return answer.get(ALERT_GOOD) == 0 and type(uptime) is int and \
+        0 <= uptime < FIRST_ANSWER_SECONDS
 
 
 def alert_answers_fresh(samples):
-    """True when the last valid alert answer was younger than
-    ALERT_GOOD_AGE_LIMIT_S in every sample.
+    """True when every answer of every sample was fresh (answer_fresh).
 
     The age counts from the last answer that worked, so it grows while
     checks start on time but fail (for example "TLS heap after trust").
-    A sample without a valid age from every answer of its burst fails,
-    except right after a restart, before the first valid answer
-    (before_first_answer). So alerts that are off, a broken number or a
-    long time without any valid answer never pass.
+    So alerts that are off, a broken number or a long time without any
+    valid answer never pass. Logs without "alert_fresh" (older pass
+    rules) do not pass either.
     """
-    if not samples:
-        return False
-    for sample in samples:
-        age = sample.get(ALERT_GOOD_AGE)
-        known = timing_value(age) and \
-            sample.get("alert_age_complete") is True
-        if known and age >= ALERT_GOOD_AGE_LIMIT_S:
-            return False
-        if not known and not before_first_answer(sample):
-            return False
-    return True
+    return bool(samples) and all(
+        sample.get("alert_fresh") is True for sample in samples)
 
 
 def qualification(rows, report, healthy):

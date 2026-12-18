@@ -384,7 +384,7 @@ class RoundTests(unittest.TestCase):
                                  alert_times_complete=True,
                                  alert_checks_complete=True,
                                  alert_good_complete=True,
-                                 alert_age_complete=True,
+                                 alert_fresh=True,
                                  alert_error_reported=True,
                                  boot=[-100.6, -99.4], boot_complete=True)
             rows.append(one)
@@ -750,14 +750,30 @@ class FreshnessTests(unittest.TestCase):
                 checks = self.qualify(answers)["qualification"]["checks"]
                 self.assertFalse(checks["alert_answers_fresh"])
 
-    def test_answer_of_a_burst_without_age_fails(self):
+    def burst_verdict(self, answers):
+        """The freshness check of a healthy run with one burst replaced."""
         rows = rows_of(gap_answers(0, 0))
-        answers = [fresh_answer(900, 99, 2), fresh_answer(900, 99, None)]
         rows[900]["status"] = panel_stress.health(answers)
-        self.assertFalse(rows[900]["status"]["alert_age_complete"])
         report = panel_stress.summarize(rows, qualify=True)
-        self.assertFalse(
-            report["qualification"]["checks"]["alert_answers_fresh"])
+        return report["qualification"]["checks"]["alert_answers_fresh"]
+
+    def test_answer_of_a_burst_without_age_fails(self):
+        self.assertFalse(self.burst_verdict(
+            [fresh_answer(900, 99, 2), fresh_answer(900, 99, None)]))
+
+    def test_mixed_bursts_are_judged_per_answer(self):
+        # Review of PR #124: after the first valid answer the burst holds
+        # one answer without the age (still allowed) and one with it.
+        early = fresh_answer(0, 0, None)
+        early["uptime"] = 20
+        later = fresh_answer(0, 1, 0)
+        later["uptime"] = 21
+        self.assertTrue(self.burst_verdict([early, later]))
+        # Two answers without the age: the second is past the allowance.
+        first, second = fresh_answer(0, 0, None), fresh_answer(0, 0, None)
+        first["uptime"] = panel_stress.FIRST_ANSWER_SECONDS - 1
+        second["uptime"] = panel_stress.FIRST_ANSWER_SECONDS
+        self.assertFalse(self.burst_verdict([first, second]))
 
     def test_alerts_off_fail(self):
         # With alerts off the panel sends no age and no valid answers come.
