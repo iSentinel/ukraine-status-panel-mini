@@ -10,6 +10,8 @@
   Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
   the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
+  When an alert check is short of memory, the MQTT connection steps
+  aside: it closes and tries again after 5 minutes, then up to an hour.
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
