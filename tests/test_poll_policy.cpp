@@ -172,7 +172,9 @@ static void testWeatherTiming() {
   check("a usual weather download never makes an alert check late", onTime);
   check("the weather still starts within one alert cycle", weatherSoon);
   check("a slow weather download (9 s) makes the check at most 3 s late", slowBound);
-  check("a weather download at its time limit (16 s) makes it at most 10 s late",
+  // A model only: 16 s is the sum of the handshake and HTTP timeouts, not
+  // a proven limit for a whole request on the device.
+  check("in the model a 16 s weather download makes it at most 10 s late",
         failBound);
   const WeatherRun quick = simulate(2000, 1700, kQuickAlertRetries);
   check("during the short 3 s alert pauses the weather waits, then it starts",

@@ -73,10 +73,12 @@ constexpr uint32_t kNetworkGapMs = 2000UL;
 // 1.7 s was measured on the Ultra in #110). A weather download starts only
 // when this much time is left before the next alert check (#110).
 // This is a usual time, not an upper limit: a slow or failing weather
-// server may take up to kHandshakeMs + kHttpMs (16 s, MiniClient.cpp), and
-// then the alert check still starts up to 16 s - 6 s = 10 s late. The upper
-// limit cannot be used here: it is longer than the 10 s between alert
-// checks, so the weather would never start.
+// server can make the alert check late. kHandshakeMs and kHttpMs
+// (MiniClient.cpp) together are 16 s, but they are timeouts of separate
+// steps, not a proven limit for the whole request; with a 16 s request the
+// host test model gives 10 s of delay. No upper limit is used here: any
+// limit above the 10 s between alert checks would keep the weather from
+// starting while the alert checks succeed.
 constexpr uint32_t kWeatherFitMs = 6000UL;
 /**
  * True when an alert check should start now.
