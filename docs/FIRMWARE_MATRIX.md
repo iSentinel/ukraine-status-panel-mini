@@ -23,21 +23,32 @@ are compile checks only. Loaders and factory images are for installation only.
 
 ## 2. Check the version and channel
 
-Snapshot of 18 December 2026. The same version label can appear on different commits.
-Check the build and variant in `/api/status` and the file's SHA-256 against its manifest.
+The same version label can appear on different commits. Check the build
+and variant in `/api/status` and the file's SHA-256 against its list.
+The table shows what each update list in [firmware/](../firmware/) offers
+now. A file named in two entries of one list (the old `esp8266-full`
+name points to the Shelly file) counts once.
 
-| What you have | Panel images | Available features and limits |
-|---|---:|---|
-| [Stable 0.6.0](../firmware/0.6.0/SHA256SUMS) · [27d7c46](https://github.com/iSentinel/ukraine-status-panel-mini/tree/27d7c46) | 15 | All five board families have standard, Shelly and NoPower. One weather place, clock with optional second time, rates, crypto and fuel. |
-| [ESP8266](../firmware/beta-esp8266.json) and [SDC2](../firmware/beta-sdc2.json) test builds · [0.6.1-dev2 / 3f2fa2e](https://github.com/iSentinel/ukraine-status-panel-mini/pull/65) | 6 | Adds a second weather place, combined weather and world clocks. This historical set still includes SDC2 Shelly. |
-| [Development source 3e5be48](https://github.com/iSentinel/ukraine-status-panel-mini/tree/3e5be48) · [CI #533](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075) | 12 | The table below covers these builds. The source still reports `0.6.1-dev2`. No stable 0.6.1 release is implied. |
+<!-- BEGIN lists: made by tools/firmware_matrix.py, do not edit -->
+| List | Version | Panel files |
+|---|---|---|
+| [beta-c2.json](../firmware/beta-c2.json) | `0.6.0` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev2` | 3 |
+| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.0` | 3 |
+| [beta-pro.json](../firmware/beta-pro.json) | `0.6.0` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev2` | 3 |
+| [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
+| [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
+| [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
+| [latest.json](../firmware/latest.json) | `0.6.0` | 6 |
+<!-- END lists: tools/firmware_matrix.py -->
 
-The [stable list](../firmware/latest.json) serves ESP8266 and SDC2.
-[C2](../firmware/latest-c2.json), [NM-TV](../firmware/latest-nmtv.json) and
-[Pro](../firmware/latest-pro.json) have separate stable lists held at 0.6.0 pending hardware evidence.
-The legacy `esp8266-full` name points to the Shelly file. Count that file once.
+`latest.json` is the stable list of ESP8266 and SDC2. C2, NM-TV and Pro
+have their own stable lists; they stay on an older version until a panel
+of that board is tested (`HELD_BOARDS` in `tools/check_release_dir.py`).
+The `beta-*.json` lists are for panels with test updates switched on.
 
-## 3. Compare the development builds
+## 3. Compare the builds of the current source
 
 **Yes** means the code is present. A dash (—) means this profile lacks the feature or its prerequisite.
 Fuel, MQTT and Formula 1 are off by default. Some screens also require a location, a meter or a service key.
@@ -45,9 +56,14 @@ Fuel, MQTT and Formula 1 are off by default. Some screens also require a locatio
 Replace `<v>` with the build version. For example, the standard Pro file is
 `usp-mini-<v>-pro.bin`. The standard build is called `_noshelly` in PlatformIO.
 The unsuffixed **variant ID** `esp8266` or `pro` selects a **Shelly** file.
+A release of this source uses the version shown here; a stable release is
+published only by the owner's decision.
+
+<!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
+Version in the source: `0.6.1-dev2`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | F1 |
-|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+|---|---|---|---|---|---|---|---|---|---|
 | `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes |
 | `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes |
 | `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes |
@@ -60,8 +76,9 @@ The unsuffixed **variant ID** `esp8266` or `pro` selects a **Shelly** file.
 | `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes |
+<!-- END builds: tools/firmware_matrix.py -->
 
-**All 12 builds** include Kyiv or regional alerts, threat details and nearest targets where available,
+**All builds in the table** include Kyiv or regional alerts, threat details and nearest targets where available,
 the alert timer and display priority, clock and date with fresh primary weather, world clocks
 (up to four cities), two weather places with separate or combined views, exchange and crypto rates,
 screen order, brightness schedules, device diagnostics, web settings in Ukrainian, Russian and
@@ -70,7 +87,7 @@ English, backup and web update. Device diagnostics are optional and separate fro
 - **Power + bot** includes schedules, SvitloBot panel or ping reporting and comparison with an IP estimate. An unreachable host alone cannot prove an outage. Shelly adds voltage, meter comparison and reporting by meter. Totals are estimates for today and keep unknown time separate.
 - **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. Select NBU for PLN on Ultra. On ESP32 monobank also offers PLN as a cross rate.
-- **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker. Displaying incoming values depends on [#77](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) and [#114](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114). Neither is part of this snapshot.
+- **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker. Displaying incoming values depends on [#77](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) and [#114](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114). Until they are merged, the panel only sends.
 - **F1** shows the next race weekend and session countdown. On SDC2 and C2 choose NoPower for MQTT or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
 
 ### What happens when RAM is low?
@@ -78,7 +95,7 @@ English, backup and web update. Device diagnostics are optional and separate fro
 On ESP8266, [#118](https://github.com/iSentinel/ukraine-status-panel-mini/pull/118) lets MQTT disconnect after an alert check
 is skipped for lack of memory. Reconnection backs off from 5 to 60 minutes.
 An enabled MQTT build can therefore show an offline panel while alerts recover.
-[The combined Ultra test](https://github.com/iSentinel/ukraine-status-panel-mini/issues/122) with an active meter is still pending.
+The combined Ultra test with an active meter is tracked in [#122](https://github.com/iSentinel/ukraine-status-panel-mini/issues/122).
 
 | Proposed feature | ESP8266 family and Pro | SDC2 and C2 | NM-TV-154 |
 |---|---|---|---|
@@ -96,12 +113,15 @@ The next release set retires Shelly on SDC2, C2 and NM-TV. An existing Shelly in
 needs a one-time manual move to the **same board's standard update image** when available.
 Check [release notes](../RELEASE_NOTES.md) and [board policy](BUILD.md) first.
 
-### How to maintain the table
+### How the tables stay current
 
-Use [the release builder](../tools/build_release_set.py) for filenames,
-[release policy](../tools/check_release_dir.py) for held lists and retired profiles,
-[PlatformIO](../platformio.ini) and [feature flags](../tools/page_builds.py) for overrides,
-and the [board selector](../src/BoardTarget.h), [configuration](../src/config.h),
-[screen rules](../src/MiniMode.cpp) and [currency rules](../src/MiniCurrency.h) for defaults
-and dependencies. Keep a row tied to its source revision until the next measurement.
+The two tables between the marker lines are made by
+[tools/firmware_matrix.py](../tools/firmware_matrix.py), never by hand.
+It reads the update lists in `firmware/`, the version in `src/config.h`,
+the release builds of [the release builder](../tools/build_release_set.py)
+and the build flags of each one in [platformio.ini](../platformio.ini),
+with the defaults of the source headers. After a change of any of them run
+`python3 tools/firmware_matrix.py`. CI runs it with `--check` and fails
+when the page is out of date (`tests/test_firmware_matrix.py`).
+The text outside the tables (boards, notes, proposals) is kept by hand.
 See the [resource measurements and proposed automated checks](OPTIMIZATION_PLAN.md).

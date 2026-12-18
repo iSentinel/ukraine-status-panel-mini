@@ -188,6 +188,12 @@ or consumes the measured memory reserve.
 
 ## Keep the matrix current
 
+Done: [tools/firmware_matrix.py](../tools/firmware_matrix.py) makes the
+list and build tables of the [matrix](FIRMWARE_MATRIX.md) from the update
+lists, `src/config.h`, `IMAGES`, `board_images()` and
+`page_builds.effective_defines()` with header defaults, and CI fails when
+they are out of date (part of steps 1, 2 and 4). Still open:
+
 1. Generate one record per board and profile from `IMAGES` and `board_images()` in
    [the builder](../tools/build_release_set.py). Apply [versioned release rules](../tools/check_release_dir.py)
    separately for historical files, aliases, retired builds and held channels. Keep model aliases
