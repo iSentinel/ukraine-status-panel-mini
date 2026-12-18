@@ -175,3 +175,12 @@ bool clockSunToday(const ClockSettings& c, SunTimes& out) {
 // ---- src/Net.h ----------------------------------------------------------
 bool netConnected() { return world.wifi; }
 uint32_t netIPv4() { return world.wifi ? world.ip : 0; }
+int netRSSI() { return world.wifi ? -60 : 0; }   // a good signal; 0 without Wi-Fi
+
+// ---- src/Platform.h -----------------------------------------------------
+// The lowest free memory since the start, for the diagnostics screen: a
+// fixed value, so its picture is the same on every run.
+void platformLows(uint32_t& heap, uint32_t& blk) {
+  heap = 30000;
+  blk = 20000;
+}
