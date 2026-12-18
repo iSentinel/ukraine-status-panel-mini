@@ -1,6 +1,6 @@
 # USP Mini optimization plan
 
-18 December 2026 · [Source 9868b85](https://github.com/iSentinel/ukraine-status-panel-mini/tree/9868b85) · [Firmware matrix](FIRMWARE_MATRIX.md)
+18 December 2026 · [Source 3e5be48](https://github.com/iSentinel/ukraine-status-panel-mini/tree/3e5be48) · [Firmware matrix](FIRMWARE_MATRIX.md)
 
 Start with **alert freshness on Ultra** and **space for the next update on the 4 MiB ESP32 boards**.
 A panel can start every check on time while its last usable answer gets older.
@@ -17,7 +17,7 @@ The [original Run 7](https://github.com/iSentinel/ukraine-status-panel-mini/pull
 55 HTTP checks with the limits enabled. In idle operation the same PR had 110/205 and
 45/105 valid alert answers. The original `18f5fff` control had 156/156.
 The [next four boots](https://github.com/iSentinel/ukraine-status-panel-mini/pull/93#issuecomment-7845696540) show that the problem
-also occurs on newer main and with the receive hook disabled.
+also occurred on the earlier 9868b85 baseline and with the receive hook disabled.
 
 | Ultra with Shelly | Boot | End uptime | Good / started | Highest sampled age | Worst start delay | Median largest free block |
 |---|---:|---:|---:|---:|---:|---:|
@@ -38,6 +38,11 @@ freshness problem, but cannot assign a cause to the hook, heap fragmentation or 
 | `8f9fefd` limits disabled | `cfdb31a9fd73f42a72aa05af5a5539d0fc85bbb613edcedfa7947ca362c7144d` |
 | `8f9fefd` limits enabled | `67a24b789b13ae026fac852f8a0672c907ae3c601e3d47a44512dc545697412d` |
 
+The [repeat of the same 18f5fff image](https://github.com/iSentinel/ukraine-status-panel-mini/pull/93#issuecomment-7846023358)
+returned only 65/128 good checks. [Shelly reachability changed](https://github.com/iSentinel/ukraine-status-panel-mini/pull/93#issuecomment-7846627646)
+between tests. A regression specific to #93 has not been established. The table above uses
+end-of-run counters. A cutoff at the last periodic sample can give slightly different counts.
+
 ### First change — measure successful answers
 
 - [ ] Extend [panel_stress.py](../tools/panel_stress.py) and [the timing guide](LOAD_TIMING.md).
@@ -51,7 +56,7 @@ freshness problem, but cannot assign a cause to the hook, heap fragmentation or 
   counter reset and a malformed answer. Preserve the meaning of existing log versions.
   Have the panel record the longest gap as a follow-up if polling can hide a short breach.
 
-### Second change — isolate the memory loss in [#115](https://github.com/iSentinel/ukraine-status-panel-mini/issues/115)
+### Second change — verify the recovered RAM in [#115](https://github.com/iSentinel/ukraine-status-panel-mini/issues/115)
 
 The [matched historical windows](https://github.com/iSentinel/ukraine-status-panel-mini/pull/113#issuecomment-7840397091) showed five skips
 on `18f5fff` and five on `800bb38`. Typical free heap was 31,128 B on both, 1,336 B below
@@ -68,12 +73,28 @@ size. The 23 KiB block seen in Run 7 is well above the 6,400 B requirement.
   by weather and power. Capture free bytes, largest block, requirements, RX size, phase and
   failure counts by client. Count both tests independently when both fail. Keep diagnostics
   bounded and measure their cost. The shared `tlsGate` record can be overwritten by another source.
-- [ ] Compare linker maps and live allocations from `3f2fa2e` to `18f5fff` and current main.
-  First measure MQTT compiled out, compiled in but idle, then connected. The Ultra ELF has
-  a 228 B global `miniMqtt` even when idle. [MiniMqtt](../src/MiniMqtt.h) and
-  [its session](../src/MiniMqttSession.h) each keep a 49 B topic and 24 B ID. Measure
-  whether one copy can be deferred while preserving the old topic for the offline message.
-  This is a possible saving. The full deficit remains unexplained.
+[The #119 device test](https://github.com/iSentinel/ukraine-status-panel-mini/pull/119#issuecomment-7849991300) compared
+`7d05a08` with `9868b85` under active Shelly polling and no MQTT. Across two boots per
+image, good checks improved from 162/252 to 215/216. Moving constants into flash and
+sharing tables reduced static RAM from 44,248 to 42,548 B. The worst gate sample still
+fell 76 B short. With [#118](https://github.com/iSentinel/ukraine-status-panel-mini/pull/118) included, CI #533 reports
+**42,588 B** on main. Keep the standalone test and the integrated build distinct.
+
+- [ ] [#122](https://github.com/iSentinel/ukraine-status-panel-mini/issues/122) comes first. Run two 20-minute or longer boots on Ultra
+  with MQTT connected and Shelly responding. Repeat with MQTT off as a control.
+  Record source reachability, MQTT disconnects and recovery, gate skips, minimum free
+  bytes after trust, largest block, good counts and age. Split runs at power changes.
+  Check the 5 to 60 minute backoff separately over a long enough window. If memory
+  still runs short, measure flash storage for error strings and JSON keys one file at a time.
+- [ ] [#120](https://github.com/iSentinel/ukraine-status-panel-mini/issues/120) should report static RAM for each ESP8266 profile
+  against its own base. Read the final firmware ELF or final application RAM line.
+  The proposed 42,600 B limit would leave only 12 B on the Shelly profile. Review the
+  warning band and budget with maintainers before enforcing it. Require explicit
+  review of increases and compare with live gate measurements.
+- [ ] [#121](https://github.com/iSentinel/ukraine-status-panel-mini/issues/121) should exercise both flash and constructed URLs.
+  Record a valid parsed response per supported client, including both weather places,
+  power summary and group, release and beta. Test monobank on a supported ESP32,
+  mark it unavailable on Ultra and keep the Ultra coverage list accurate.
 - [ ] Trace allocation and release around `setWeather2`, `setPower`, trust loading and portal
   connections. Compare startup, the first 180 s and the 900–960 s interval. Restore margin at
   the failing phase without reducing TLS, certificate or Wi-Fi safeguards. Recheck without
@@ -86,6 +107,7 @@ the extra `Transfer-Encoding` header is collected outside the flag guard. The ES
 linker still wraps `sendGeneric`. The disabled build's ELF lacks `watchBody`.
 The disabled image is for diagnosis only.
 
+If the matched protected build still regresses, use the historical diagnostic split below.
 The [diagnostic branch](https://github.com/iSentinel/ukraine-status-panel-mini/commit/4206096) now provides three more profiles.
 The table describes their intended flags. Verify the final link map and binary hashes
 before interpreting the next device runs.
@@ -108,11 +130,12 @@ before interpreting the next device runs.
   Check refusal before allocation on both ESP8266 and ESP32, config/import recovery and
   streaming OTA authentication. Keep [#79](https://github.com/iSentinel/ukraine-status-panel-mini/issues/79) and
   [#95](https://github.com/iSentinel/ukraine-status-panel-mini/issues/95) distinct. Plain-body checks alone leave multipart, raw framing,
-  headers and slow input to qualify. Hold #93 until the idle regression is resolved.
+  headers and slow input to qualify. Compare protected `cfcd80d` with
+  `3e5be48` under matched Shelly and MQTT conditions before attributing a difference to #93.
 
 ## Space for updates
 
-[CI #523](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185) passed 19 jobs. The table uses the 12 regular
+[CI #533](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075) passed 19 jobs. The table uses the 12 regular
 panel images. The other builds are the loader and two touch experiments. Four jobs cover
 host tests, web tests, build enumeration and the SDC2 installer.
 
@@ -123,23 +146,30 @@ Measure available heap and stack on a running device separately.
 
 | Environment and build log | BIN | Slot | Free | Above 8,192 | Static RAM |
 |---|---:|---:|---:|---:|---:|
-| [`release_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518881) | 922,256 | 1,044,464 | 122,208 | 114,016 | 43,832 |
-| [`release`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518865) | 931,968 | 1,044,464 | 112,496 | 104,304 | 44,248 |
-| [`release_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518784) | 907,360 | 1,044,464 | 137,104 | 128,912 | 42,940 |
-| [`sdc2_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518772) | 1,562,864 | 1,572,864 | 10,000 | 1,808 | 40,246 |
-| [`sdc2_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518872) | 1,562,928 | 1,572,864 | 9,936 | 1,744 | 40,534 |
-| [`c2_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518809) | 1,562,800 | 1,572,864 | 10,064 | 1,872 | 40,246 |
-| [`c2_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518845) | 1,562,848 | 1,572,864 | 10,016 | 1,824 | 40,534 |
-| [`nmtv_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518725) | 1,559,792 | 1,572,864 | 13,072 | 4,880 | 54,267 |
-| [`nmtv_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518856) | 1,557,840 | 1,572,864 | 15,024 | 6,832 | 54,403 |
-| [`pro_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518869) | 1,580,864 | 2,228,224 | 647,360 | 639,168 | 54,811 |
-| [`pro`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518833) | 1,590,560 | 2,228,224 | 637,664 | 629,472 | 54,923 |
-| [`pro_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50298551185/job/155146518964) | 1,565,136 | 2,228,224 | 663,088 | 654,896 | 54,539 |
+| [`release_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398561970) | 922,592 | 1,044,464 | 121,872 | 113,680 | 42,220 |
+| [`release`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398561950) | 932,336 | 1,044,464 | 112,128 | 103,936 | 42,588 |
+| [`release_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562072) | 907,680 | 1,044,464 | 136,784 | 128,592 | 41,476 |
+| [`sdc2_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562209) | 1,562,848 | 1,572,864 | 10,016 | 1,824 | 40,246 |
+| [`sdc2_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562098) | 1,563,184 | 1,572,864 | 9,680 | 1,488 | 40,542 |
+| [`c2_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562222) | 1,562,784 | 1,572,864 | 10,080 | 1,888 | 40,246 |
+| [`c2_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562029) | 1,563,120 | 1,572,864 | 9,744 | 1,552 | 40,542 |
+| [`nmtv_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562157) | 1,559,936 | 1,572,864 | 12,928 | 4,736 | 54,267 |
+| [`nmtv_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562100) | 1,558,224 | 1,572,864 | 14,640 | 6,448 | 54,419 |
+| [`pro_noshelly`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562031) | 1,581,120 | 2,228,224 | 647,104 | 638,912 | 54,827 |
+| [`pro`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562115) | 1,590,816 | 2,228,224 | 637,408 | 629,216 | 54,939 |
+| [`pro_nopower`](https://github.com/iSentinel/ukraine-status-panel-mini/actions/runs/50371177075/job/155398562143) | 1,565,392 | 2,228,224 | 662,832 | 654,640 | 54,555 |
 
-All six 1.5 MiB profiles are in the warning range. On SDC2, NoPower **adds 64 B** to
+All six 1.5 MiB profiles are in the warning range. On SDC2, NoPower **adds 336 B** to
 the image compared with standard. Its feature set also changes MQTT and F1.
-Its 1,744 B margin is the smallest. Measure a linked integration build for #77, #93 and
+Its 1,488 B margin is the smallest. Measure a linked integration build for #77, #93 and
 #114 before enabling incoming widgets. Adding deltas from separate branches cannot prove fit.
+
+On the [#114 stack](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114#issuecomment-7851809537) at
+`5b6492a`, SDC2 NoPower has 9,184 B free, only **992 B** above the floor even
+with incoming MQTT disabled there. Compare shared code and page sections first.
+A preliminary HTML-only experiment on `9868b85` removed the hidden power and
+SvitloBot sections from NoPower and saved 2,295–2,341 B compressed. Guard all
+related scripts and tests before measuring an actual BIN. No savings are assumed here.
 
 ### Next small changes under the existing roadmap
 
