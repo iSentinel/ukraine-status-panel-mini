@@ -626,6 +626,21 @@ is shown in the summary of the run. For a pull request the same variants
 are also built from the base branch, the difference is shown, and a growth
 of more than 256 bytes of RAM gets a warning.
 
+The static RAM of each ESP8266 build (`usp_mini_release`,
+`usp_mini_release_noshelly`, `usp_mini_release_nopower`,
+`usp_mini_loader`) has a budget in `tools/ram_budget.json`. Every byte of
+static RAM is taken from the free memory the alert check needs for its
+secure connection, so CI fails when a build goes above its budget
+(`tools/check_ram_budget.py`) and warns when less than 64 bytes are left.
+A change that really needs more RAM raises the number in that file in the
+same pull request, so the growth is seen in review. To check a local
+build:
+
+```
+pio run -e usp_mini_release | tee build.log
+python3 tools/check_ram_budget.py --variant usp_mini_release --log build.log
+```
+
 The same workflow builds the test installer for SDC2 clocks on their
 factory firmware (`installer_sdc2/`, see its `README.md`) with
 `tools/build_sdc2_installer.py` and keeps the file with the run. It is a
@@ -659,6 +674,7 @@ they have no data lines on the USB socket.
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
+| `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
