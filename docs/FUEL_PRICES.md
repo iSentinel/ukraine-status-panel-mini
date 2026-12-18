@@ -119,9 +119,10 @@ A chain that cannot be read keeps its last prices for a day and is then
 left out of the file. The kept prices keep their own time `n.<chain>.t`,
 the time they were really read. A kept chain whose time is not a whole
 number, is in the future or is older than a day is dropped, and the other
-chains are written as usual. When no chain at all can be read, nothing is
-published and the old file stays; the panel then shows the prices as old
-(after 36 hours) and hides them after a week. The panel counts the age of
+chains are written as usual. When no chain at all can be read, `fuel.json`
+is not changed (see the next section for the average) and the run fails;
+the panel then shows the prices as old (after 36 hours) and hides them
+after a week. The panel counts the age of
 each chain from its own `n.<chain>.t`: a kept chain is grey beside fresh
 ones once it is 36 hours old, its row shows dashes after a week, and a
 chain without a usable `t` is not shown. The bottom line of the screen
@@ -173,8 +174,18 @@ publishes both files in one commit. The average follows the rules of a
 chain: when it cannot be read it keeps its last value while its time
 `t` is less than a day old (since `t` is the start of the day of the
 data, that is to the end of that day), then the file is left out and the
-panel keeps what it has, ageing by the same `t`. When no chain at all can be read, nothing is
-published, even with a fresh average.
+panel keeps what it has, ageing by the same `t`.
+
+When no chain at all can be read but the average was read now, only the
+average is renewed: the commit holds the new `fuel-average.json` and the
+published `fuel.json` again, byte for byte (left out when the branch has
+no usable one). The run still ends with exit code 1, so the failure of
+the chains is seen on the Actions tab. "Read now" means that
+`tools/fuel_average.py` succeeded with its own checks (at least 100
+station prices, not older than two days, no day in the future); an
+average only kept from the published file never causes a publication on
+its own. When neither the chains nor the average can be read, nothing is
+published.
 
 Every build with the fuel screen offers the row; NM-TV-154 has no fuel
 screen at all (docs/BUILD.md).
