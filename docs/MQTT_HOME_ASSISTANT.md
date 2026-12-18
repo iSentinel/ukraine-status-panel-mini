@@ -119,7 +119,8 @@ Rules:
   usual growing wait. Answer 0 (QoS 0 granted) means `on`, answer 0x80
   means `refused`: the connection stays, but no message is taken. Any
   other answer breaks the MQTT rules (a broker may not grant more than
-  was asked) and closes the connection. Messages that come before the
+  was asked) and closes the connection. Messages that come after
+  SUBSCRIBE went out but before the
   answer are taken, as MQTT allows the broker to send them that early.
 - **One topic, no wildcards.** `+` and `#` are refused, as for the base
   topic.
@@ -263,7 +264,8 @@ status keys, and the web page hides the tab. A settings file with an
   discovery messages; the wrap of the millisecond clock. For the Home
   server topic: one SUBSCRIBE per connection and again after a reconnect,
   none while it does not fit before the alert check, a refused
-  subscription (no message taken after it), SUBACK codes other than 0 and
+  subscription (no message taken after it, nor before SUBSCRIBE went
+  out), SUBACK codes other than 0 and
   0x80, a missing SUBACK (closed after 10 s, growing wait), retained, too
   large, refused and split messages.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in

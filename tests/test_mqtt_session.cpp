@@ -636,6 +636,28 @@ int testSubAckRules() {
     failed += check("message before SUBACK is taken (MQTT 3.8.4)",
                     port.messages.size() == 1 && s.listen() == MqttListen::Asking);
   }
+  {
+    // SUBSCRIBE not sent yet: no packet fits before the alert check.
+    MqttSession s;
+    FakePort port;
+    MqttInputs in = listening(1000);
+    in.sendFits = false;
+    run(s, port, in, 1000, 20);   // CONNECT still goes out: it only needs connectFits
+    port.say({0x20, 2, 0, 0});
+    run(s, port, in, 1030, 20);
+    port.say(incoming(kListen, "too early"));
+    port.say({0x90, 3, 0, 1, 0});
+    run(s, port, in, 1060, 200);
+    failed += check("before SUBSCRIBE: no message taken, no SUBACK granted",
+                    port.subscribeAt() == -1 && port.messages.empty() && s.heard() == 0 &&
+                    s.listen() == MqttListen::Asking);
+    in.sendFits = true;
+    run(s, port, in, 1300, 200);
+    port.say({0x90, 3, 0, 1, 0});
+    run(s, port, in, 1510, 20);
+    failed += check("then SUBSCRIBE goes out and its SUBACK is taken",
+                    port.subscribeAt() >= 0 && s.listen() == MqttListen::On);
+  }
   return failed;
 }
 

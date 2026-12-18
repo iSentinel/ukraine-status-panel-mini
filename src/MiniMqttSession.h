@@ -327,7 +327,7 @@ class MqttSession {
   // access rules). Any other code breaks MQTT: a broker may not grant more
   // than was asked (MQTT 3.1.1, 3.9.3), so the connection is closed.
   void onSubAck(const MqttInputs& in, MqttPort& port) {
-    if (listen_ != MqttListen::Asking || reader_.subAckId() != kMqttSubscribeId) return;
+    if (!waitsForSubAck() || reader_.subAckId() != kMqttSubscribeId) return;
     const uint8_t code = reader_.subAckCode();
     if (code == 0) listen_ = MqttListen::On;
     else if (code == 0x80) listen_ = MqttListen::Refused;
@@ -344,12 +344,12 @@ class MqttSession {
 
   // A message came. One on the listened topic is given to the port, unless
   // it cannot be (see MqttHeard); its buffer is freed right after. It is
-  // taken only while the subscription is asked for or granted: MQTT lets
-  // the broker send messages before its SUBACK (3.8.4), but none after a
-  // refusal.
+  // taken only once SUBSCRIBE has gone out, while it waits for its answer
+  // or is granted: MQTT lets the broker send messages before its SUBACK
+  // (3.8.4), but none before SUBSCRIBE and none after a refusal.
   void onMessage(const MqttInputs& in, MqttPort& port) {
     const MqttMessage& m = reader_.message();
-    const bool listening = listen_ == MqttListen::Asking || listen_ == MqttListen::On;
+    const bool listening = waitsForSubAck() || listen_ == MqttListen::On;
     if (listening && onTopic(m, in.listen)) {
       ++heard_;
       heardAt_ = in.now;
