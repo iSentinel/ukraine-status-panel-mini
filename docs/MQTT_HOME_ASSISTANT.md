@@ -115,6 +115,7 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 | SmallTV Ultra and other ESP8266 | yes | yes | yes |
 | Pro | yes | yes | yes |
 | NM-TV, C2, SDC2 (no build with Shelly) | | no | yes |
+| NM-TV NoPower with the touch button | | | no |
 
 The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot. With the outage
 schedule in the build, MQTT (about 10 KB) does not leave the 8 KB reserve
