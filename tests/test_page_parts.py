@@ -246,13 +246,14 @@ class Variants(unittest.TestCase):
         for name in off:
             if "_release" in name or "_pro" in name or name.endswith("_loader"):
                 self.assertNotIn("USP_MINI_MQTT", off[name], name)
-        # The main C2 build has no home server screen; its -nopower build
-        # and the touch build keep it (PR 77).
+        # The C2 builds have no home server screen; the touch build keeps
+        # it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
                          {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
                           "USP_MINI_WIDGETS"})
         # Home server values over MQTT only on Ultra and Pro (issue 108).
-        self.assertEqual(off["usp_mini_c2_nopower"], {"USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY"})
+        self.assertEqual(off["usp_mini_c2_nopower"],
+                         {"USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
         for name in off:
             if "_release" in name or "_pro" in name:
                 self.assertNotIn("USP_MINI_MQTT_WIDGETS", off[name], name)

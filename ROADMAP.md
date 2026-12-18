@@ -98,9 +98,9 @@ the web page, the panel only adds its fuel prices to the status reply.
 
 A local `/api/widgets` for values from a home server: started, see
 "Show values from a home server" in [docs/LOCAL_API.md](docs/LOCAL_API.md).
-Room, by the owner's choices of 18.12.2026: the main SDC2 and C2 builds
-do not have the screen (with it they keep less than the 8 KB floor free),
-their `-nopower` builds have it. The NM-TV-154 builds leave out the
+Room, by the owner's choices of 18.12.2026: the SDC2 and C2 builds do
+not have the screen (the main builds keep less than the 8 KB floor free
+with it, the `-nopower` builds do next to MQTT, PR 74). The NM-TV-154 builds leave out the
 diagnostics screen of PR 96 for it (about 1.5 KB short after the Formula 1
 screen, PR 75).
 
