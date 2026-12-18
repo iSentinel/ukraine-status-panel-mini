@@ -597,14 +597,15 @@ constexpr uint16_t kOptional = uspmini::kWidgetsPageMask | uspmini::kSvitlobotPa
 constexpr uint16_t kOptionalShown =
     (USP_MINI_WIDGETS ? uspmini::kWidgetsPageMask : 0) |
     (USP_MINI_POWER ? uspmini::kSvitlobotPageMask : 0);
-// Clock, power, SvitloBot, home server; first the home server, then SvitloBot.
+// Clock, power, SvitloBot, home server; first the home server, then SvitloBot
+// (the diagnostics screen, 13, is last and switched off).
 const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":33033,
-    "miniScreenOrder":[15,8,0,11,1,10,3,5,6,7,4,9]}})";
+    "miniScreenOrder":[15,8,0,11,1,10,3,5,6,7,4,9,13]}})";
 
 // True when `s` has the screens and the order of kChosen.
 bool hasChosen(const Settings& s) {
   // The order of kChosen packed four bits per screen, first screen lowest.
-  constexpr uspmini::ScreenOrder kChosenOrder = 0x947653A1B08Full;
+  constexpr uspmini::ScreenOrder kChosenOrder = 0xD947653A1B08Full;
   return s.clock.miniScreens == 33033 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
@@ -634,9 +635,9 @@ void optionalScreensOnly() {
   expect("a build without them shows the clock",
          uspmini::visibleScreens(s.clock.miniScreens) ==
              (kOptionalShown ? kOptionalShown : uspmini::kTimePageMask));
-  apply(s, R"({"clock":{"miniScreens":28677}})");   // 4 retired, 4096..16384 unknown, clock
+  apply(s, R"({"clock":{"miniScreens":20485}})");   // 4 retired, 4096 and 16384 unknown, clock
   expect("retired and unknown bits are dropped", s.clock.miniScreens == 1);
-  apply(s, R"({"clock":{"miniScreens":28676}})");   // nothing known
+  apply(s, R"({"clock":{"miniScreens":20484}})");   // nothing known
   expect("with no known screen the clock is kept", s.clock.miniScreens == 1);
   uspmini::Page page;   // "show now" (/api/screen) asks by these names
   expect("show now finds the home server screen only when it is built",
@@ -645,15 +646,17 @@ void optionalScreensOnly() {
          uspmini::pageByName("svitlobot", page) == bool(USP_MINI_POWER));
 }
 
-// An order saved by older firmware gets the home server screen at its end.
+// An order saved by older firmware gets the diagnostics and home server
+// screens at its end, in this order.
 void olderOrder() {
   Settings old;
   expect("a file of older firmware is loaded",
          boot(old, R"({"clock":{"miniScreens":3,
                         "miniScreenOrder":[1,0,11,10,3,5,6,7,4,8,9]}})"));
-  expect("an older order gets the home server screen at its end",
+  expect("an older order gets the added screens at its end",
          (old.clock.miniScreenOrder & 0xF) == 1 &&
-             ((old.clock.miniScreenOrder >> 44) & 0xF) == 15);
+             ((old.clock.miniScreenOrder >> 44) & 0xF) == 13 &&
+             ((old.clock.miniScreenOrder >> 48) & 0xF) == 15);
   expect("an older choice of screens is kept", old.clock.miniScreens == 3);
 }
 

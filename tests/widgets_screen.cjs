@@ -57,14 +57,14 @@ async function save(page) {
  assert.match(await row.innerText(),/Home server/);
  await save(page);
  assert.equal(writes[0].clock.miniScreens&32768,0);
- assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,15]);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,15]);
  // 2. Switched on and moved up: it changes places with the row above it
  //    that is shown (crypto; the hidden rows keep their places).
  await page.locator('#scrWidgets').check();
  await page.locator('#screenOrder li[data-page="15"] .moveUp').click();
  await save(page);
  assert.equal(writes[1].clock.miniScreens&32768,32768);
- assert.deepEqual(writes[1].clock.miniScreenOrder,[0,11,1,10,3,5,15,7,4,8,9,6]);
+ assert.deepEqual(writes[1].clock.miniScreenOrder,[0,11,1,10,3,5,15,7,4,8,9,13,6]);
  // 3. "Show now" asks the panel for this screen by its name.
  await page.locator('#screenOrder li[data-page="15"] .peek').click();
  await page.waitForFunction(()=>document.getElementById('toast').textContent!=='');
@@ -73,10 +73,10 @@ async function save(page) {
  // 4. Saved settings are shown again, in Ukrainian.
  writes=[];asked=[];
  page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:1|32768,
-  miniScreenOrder:[15,0,11,1,10,3,5,6,7,4,8,9]},true,writes,asked);
+  miniScreenOrder:[15,0,11,1,10,3,5,6,7,4,8,9,13]},true,writes,asked);
  assert(await page.locator('#scrWidgets').isChecked());
  assert.match(await page.locator('#scrWidgetsBox').innerText(),/Домашній сервер/);
- assert.deepEqual(await page.evaluate(()=>screenOrder()),[15,0,11,1,10,3,5,6,7,4,8,9]);
+ assert.deepEqual(await page.evaluate(()=>screenOrder()),[15,0,11,1,10,3,5,6,7,4,8,9,13]);
  await page.close();
  // 5. A build without the screen (USP_MINI_WIDGETS=0) hides its row.
  writes=[];asked=[];

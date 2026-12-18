@@ -37,7 +37,7 @@ const PARTS = [
 ];
 // clock, weather, voltage, fuel, world, home server (hidden: no miniWidgets)
 const SCREENS = 1 | 2 | 16 | 512 | 2048 | 32768;
-const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 15];
+const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 15];
 const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
 
 // Settings of the made-up panel.
