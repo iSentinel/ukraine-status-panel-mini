@@ -70,6 +70,8 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 
 ## Which firmware to choose
 
+[Compare models, versions and features for each firmware file](docs/FIRMWARE_MATRIX.md). Check the board ID before choosing an image.
+
 | File | 🚨 Alerts | 🎯 Threat type in regions | ⚡ Power schedule | 💡 SvitloBot | 🔌 Shelly |
 |---|:-:|:-:|:-:|:-:|:-:|
 | `usp-mini-<version>.bin` | ✅ | ✅ | ✅ | ✅ | — |
@@ -78,14 +80,14 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | | |
 | `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | | |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2, C2 and NM-TV-154 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+ESP32 filenames include `-sdc2`, `-c2`, `-nmtv` or `-pro`. For example, `usp-mini-<version>-pro-shelly.bin` is for the 8 MiB Pro. The planned 0.6.1 set drops Shelly on SDC2, C2 and NM-TV-154 to fit their flash slots. These panels need a one-time manual move from the former Shelly build to the standard image for the same board when available (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What else differs between the builds and the models (monobank, fuel prices, today's power totals, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
 
 There is no published NM-TV-154 build with the touch button: with touch support the firmware does not fit the board's 1.5 MB program slot. The experimental touch build for this board is made without the outage schedule, fuel prices and world clock screens and is not published.
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.0](firmware/0.6.0/) folder, with `SHA256SUMS`.
-You can switch between the three builds at any time; settings are kept.
+Keep a private full backup before switching builds. Saving on NoPower drops the SvitloBot key. Builds without MQTT omit its settings.
 
 ## Install
 
@@ -98,6 +100,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 
 ## For developers
 
+- [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)
