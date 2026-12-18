@@ -1,5 +1,6 @@
 // Offline Chromium test of the parts of the settings page that a build can
-// leave out (docs/WEB_PAGE_PARTS.md): fuel prices, world clocks, Shelly, MQTT.
+// leave out (docs/WEB_PAGE_PARTS.md): fuel prices, world clocks, Shelly, MQTT
+// and the outage schedule with SvitloBot.
 //
 // Run on the full page and on a page without those parts:
 //   python3 tools/run_web_tests.py
@@ -17,6 +18,8 @@
 //     fuel card) and the stored screen order in both cases;
 //   - send the power layout "plan vs actual" and SvitloBot "by Shelly"
 //     unchanged, also when the Shelly card they depend on is left out;
+//     a page without the Power and SvitloBot tabs sends none of the power
+//     keys, so the panel keeps them for a later build with the schedule;
 //   - work without a page error and without a refusal of the form.
 // Then the panel's status goes through: with fuel prices (also old ones),
 // no answer, and normal again. On every page this must cause no page
@@ -34,7 +37,12 @@ const PARTS = [
   {id: 'worldClockCard', key: 'worldClocks',
    stored: [{tz: 'Europe/London', tzPosix: 'GMT0BST,M3.5.0/1,M10.5.0', label: 'London'}]},
   {id: 'miniShellyCard', key: 'miniShelly', stored: {host: '192.168.1.50', type: 1, phase: 0}},
+  {id: 'miniPowerOperator', key: 'miniPower', stored: {operator: 'dtek-kem', group: '1.1'}},
 ];
+// Power screen look and SvitloBot: sent back on a page with the Power tab,
+// not sent at all on a page without it (USP_MINI_POWER 0).
+const POWER_LOOK = {miniPowerLayout: 3, miniPowerLargeCells: true, miniPowerShowProgress: false,
+  miniPowerShowNote: true};
 // clock, weather, voltage, fuel, world, F1, home server (hidden: no miniWidgets)
 const SCREENS = 1 | 2 | 16 | 512 | 2048 | 4096 | 32768;
 const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15];
@@ -46,9 +54,8 @@ const MQTT = {enabled: true, host: '192.168.1.10', port: 1883, user: 'panel', to
 // Settings of the made-up panel.
 function storedConfig() {
   const clock = {lang: 'en', miniScreens: SCREENS, miniRotateSec: 15,
-    miniCurrency: {source: 0, list: 3, crypto: 7}, miniPowerLayout: 3,
-    miniScreenOrder: ORDER, miniPower: {operator: 'dtek-kem', group: '1.1'},
-    miniSvitlobot: {...SVITLOBOT, keySet: true}};
+    miniCurrency: {source: 0, list: 3, crypto: 7}, ...POWER_LOOK,
+    miniScreenOrder: ORDER, miniSvitlobot: {...SVITLOBOT, keySet: true}};
   for (const part of PARTS) clock[part.key] = structuredClone(part.stored);
   return {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0, apPassSet: true, clock,
     mqtt: structuredClone(MQTT)};
@@ -153,9 +160,16 @@ async function statusTransitions(page, errors) {
     assert.equal(sent.miniScreens, SCREENS, 'stored screens changed');
     assert.deepEqual(sent.miniScreenOrder, ORDER, 'stored screen order changed');
     console.log('PASS screen switches and order kept');
-    assert.equal(sent.miniPowerLayout, 3);
-    assert.deepEqual(sent.miniSvitlobot, SVITLOBOT);
-    console.log('PASS plan vs actual and SvitloBot by Shelly kept');
+    if (html.includes('id="powerSettings"')) {
+      for (const [key, value] of Object.entries(POWER_LOOK)) assert.equal(sent[key], value, key);
+      assert.deepEqual(sent.miniSvitlobot, SVITLOBOT);
+      console.log('PASS plan vs actual and SvitloBot by Shelly kept');
+    } else {
+      for (const key of [...Object.keys(POWER_LOOK), 'miniSvitlobot']) {
+        assert.equal(key in sent, false, key);
+      }
+      console.log('PASS power look and SvitloBot left out of the page: not sent');
+    }
     await statusTransitions(page, errors);
     await page.close();
   } finally {

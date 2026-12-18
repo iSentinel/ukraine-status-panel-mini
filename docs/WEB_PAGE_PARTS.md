@@ -47,6 +47,22 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_WIDGETS` | The code that shows the "Home server" row of the screen order and its "show now" name; the row itself stays, hidden (PR 77) |
 | `USP_MINI_POWER_TOTALS` | Hint about today's power totals under the Power screen layout (Power tab) and the line of code that shows it |
+| `USP_MINI_POWER` | Power and SvitloBot tabs with their buttons and code, the "power group" row of the first steps, the power operator lookup of the place search and their translations (the NoPower builds) |
+
+Some parts work only together with the outage schedule: the Shelly card,
+the hint about today's totals and the home diagnostics. A page without
+`USP_MINI_POWER` leaves them out too, also when the build does not set
+their flags to 0 (`NEEDS` in `tools/gzip_webui.py`; a firmware without
+the schedule has none of them). This is how the Shelly and totals parts
+can sit inside the Power tab: the Power part is marked around them, and
+they are never left on the page without it.
+
+On a page without the Power tab, "Save settings" sends none of the power
+keys (`miniPower`, `miniPowerLayout`, `miniPowerLargeCells`,
+`miniPowerShowProgress`, `miniPowerShowNote`, `miniSvitlobot`), so the
+panel keeps what it stored. A NoPower firmware stores the operator, the
+group and the screen look as before, so they are back after an update to
+a build with the schedule.
 
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
@@ -69,6 +85,14 @@ generator cost calculator):
 | `USP_MINI_POWER_TOTALS` | 199 B (measured later, with that hint) |
 | `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
 | all three | 3 415 B |
+
+Measured on 18.12.2026 (page with the Power part marked):
+
+| Page of | Before | After | Saved |
+| --- | ---: | ---: | ---: |
+| NoPower builds of ESP8266, SDC2, C2 and Pro | 68 866 B | 64 333 B | 4 533 B |
+| NoPower build of NM-TV-154 | 65 945 B | 61 722 B | 4 223 B |
+| Full page and builds with the schedule | | | grows by 51–56 B (code that keeps the stored power look when the Power card is cut) |
 
 To see the number for any set of flags without building the firmware:
 

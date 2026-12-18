@@ -1,5 +1,20 @@
 # Next version (not released yet)
 
+- **Receive limits of the web page** (plain request bodies only; partial
+  protection, the rest in issue #95).
+  Every address of the web page and
+  of the local API now takes a request body of at most a set size (8192
+  bytes for the settings, 512 for a message, less for the buttons) and
+  refuses a longer one with `413` before reading it. Before, the panel
+  read the whole body into memory first, as long as the request said, and
+  only then refused it. Requests sent in pieces (`Transfer-Encoding`) are
+  refused with `501`. A body within the limit that does not fit into the
+  free memory at that moment (an 8 KB settings file while the panel is
+  busy with a download) gets `503`, before it is read or, on the Ultra, as
+  soon as the memory runs out while reading: before, the panel could
+  stall for 5 seconds on it, alerts included. Multipart forms are
+  not covered yet.
+  See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **More memory for alert checks on the ESP8266 boards.** The panel
   kept server addresses, log messages and text formats in RAM. They now
   stay in flash, and a few shared tables are stored once. This gives back

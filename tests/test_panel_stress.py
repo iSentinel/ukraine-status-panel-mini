@@ -379,8 +379,12 @@ class RoundTests(unittest.TestCase):
             one["mono"] = float(step * n)
             one["status"].update(miniAlertLateMaxMs=0, miniAlertLateNowMs=0,
                                  miniAlertChecks=10 + checks_step * n,
+                                 miniAlertGoodChecks=9 + checks_step * n,
+                                 miniAlertGoodAgeSec=2,
                                  alert_times_complete=True,
                                  alert_checks_complete=True,
+                                 alert_good_complete=True,
+                                 alert_fresh=True,
                                  alert_error_reported=True,
                                  boot=[-100.6, -99.4], boot_complete=True)
             rows.append(one)
@@ -563,7 +567,8 @@ def nopower_answer(uptime, checks=5, error=""):
             "miniStackNow": 3000, "miniSafeMode": False,
             "miniAlertError": error, "miniWeatherError": "",
             "miniAlertLateMaxMs": 0, "miniAlertLateNowMs": 0,
-            "miniAlertChecks": checks, "miniAlertElapsedMs": 900,
+            "miniAlertChecks": checks, "miniAlertGoodChecks": checks,
+            "miniAlertGoodAgeSec": 3, "miniAlertElapsedMs": 900,
             "miniAlertHandshakeMs": 400, "miniWeatherElapsedMs": 800,
             "miniWeatherHandshakeMs": 300, "miniCryptoMs": 500,
             "miniCurrencyMs": 600}
@@ -662,6 +667,141 @@ class StatusShapeTests(unittest.TestCase):
                 else:
                     rows[10][change] = value
                 self.assertIsNone(panel_stress.run_clock(rows))
+
+
+def fresh_answer(t, good, age, error=""):
+    """A status answer at second `t` of a run, one alert check per 10 s,
+    with `good` valid alert answers and `age` (None: left out)."""
+    answer = nopower_answer(100 + t, checks=10 + t // 10, error=error)
+    answer.update(miniAlertGoodChecks=good, miniAlertGoodAgeSec=age)
+    if age is None:
+        del answer["miniAlertGoodAgeSec"]
+    return answer
+
+
+def gap_answers(start, end, seconds=1801):
+    """One answer per second; alert checks start every 10 s, but from
+    second `start` to `end` none of them works ("TLS heap after trust")
+    and the valid answer count stops while its age grows."""
+    answers, good, last = [], 9, 0
+    for t in range(seconds):
+        failing = start <= t < end
+        if t % 10 == 0 and not failing:
+            good, last = good + 1, t
+        error = "TLS heap after trust" if failing else ""
+        answers.append(fresh_answer(t, good, t - last, error))
+    return answers
+
+
+def rows_of(answers):
+    """Log rows, one round per second, each with one status answer."""
+    rows = []
+    for n, answer in enumerate(answers):
+        one = row(n, answer["uptime"])
+        one["mono"] = float(n)
+        window = panel_stress.boot_window(answer, (float(n), n + 0.5))
+        one["status"] = panel_stress.health([answer], [window])
+        rows.append(one)
+    return rows
+
+
+class FreshnessTests(unittest.TestCase):
+    def qualify(self, answers):
+        """The qualification summary of a run with these answers."""
+        return panel_stress.summarize(rows_of(answers), qualify=True)
+
+    def test_healthy_run_passes(self):
+        report = self.qualify(gap_answers(0, 0))
+        self.assertTrue(report["passed"], report["qualification"])
+        self.assertEqual(report["alert_good_age_max_s"], 9)
+        self.assertEqual(report["alert_checks_started"], 180)
+        self.assertEqual(report["alert_answers_good"], 180)
+
+    def test_long_gap_without_valid_answers_fails(self):
+        # Checks start on time, the run recovers at 720 s and ends with no
+        # error, but for 219 s no alert answer worked (PR #117).
+        report = self.qualify(gap_answers(510, 720))
+        checks = report["qualification"]["checks"]
+        self.assertFalse(checks["alert_answers_fresh"])
+        self.assertTrue(checks["alert_checks_started"])
+        self.assertTrue(checks["alert_answers_grew"])
+        self.assertTrue(checks["alert_checks_on_time"])
+        self.assertEqual(report["alert_good_age_max_s"], 219)
+        self.assertEqual(report["alert_answers_good"], 159)
+        self.assertFalse(report["passed"])
+        # The plain stress test, without --qualify, keeps its old verdict.
+        self.assertTrue(panel_stress.summarize(rows_of(
+            gap_answers(510, 720)))["passed"])
+
+    def test_age_limit(self):
+        for age, passed in ((59, True), (60, False)):
+            with self.subTest(age=age):
+                answers = gap_answers(0, 0)
+                answers[900]["miniAlertGoodAgeSec"] = age
+                self.assertIs(self.qualify(answers)["passed"], passed)
+
+    def test_broken_or_missing_age_fails(self):
+        for age in (None, True, -1, "5", 2 ** 32):
+            with self.subTest(age=age):
+                answers = gap_answers(0, 0)
+                answers[900]["miniAlertGoodAgeSec"] = age
+                if age is None:
+                    del answers[900]["miniAlertGoodAgeSec"]
+                checks = self.qualify(answers)["qualification"]["checks"]
+                self.assertFalse(checks["alert_answers_fresh"])
+
+    def burst_verdict(self, answers):
+        """The freshness check of a healthy run with one burst replaced."""
+        rows = rows_of(gap_answers(0, 0))
+        rows[900]["status"] = panel_stress.health(answers)
+        report = panel_stress.summarize(rows, qualify=True)
+        return report["qualification"]["checks"]["alert_answers_fresh"]
+
+    def test_answer_of_a_burst_without_age_fails(self):
+        self.assertFalse(self.burst_verdict(
+            [fresh_answer(900, 99, 2), fresh_answer(900, 99, None)]))
+
+    def test_mixed_bursts_are_judged_per_answer(self):
+        # Review of PR #124: after the first valid answer the burst holds
+        # one answer without the age (still allowed) and one with it.
+        early = fresh_answer(0, 0, None)
+        early["uptime"] = 20
+        later = fresh_answer(0, 1, 0)
+        later["uptime"] = 21
+        self.assertTrue(self.burst_verdict([early, later]))
+        # Two answers without the age: the second is past the allowance.
+        first, second = fresh_answer(0, 0, None), fresh_answer(0, 0, None)
+        first["uptime"] = panel_stress.FIRST_ANSWER_SECONDS - 1
+        second["uptime"] = panel_stress.FIRST_ANSWER_SECONDS
+        self.assertFalse(self.burst_verdict([first, second]))
+
+    def test_alerts_off_fail(self):
+        # With alerts off the panel sends no age and no valid answers come.
+        answers = [fresh_answer(t, 0, None) for t in range(1801)]
+        checks = self.qualify(answers)["qualification"]["checks"]
+        self.assertFalse(checks["alert_answers_fresh"])
+        self.assertFalse(checks["alert_answers_grew"])
+
+    def test_missing_age_before_the_first_answer(self):
+        for first, passed in ((60, True),
+                              (panel_stress.FIRST_ANSWER_SECONDS + 1, False)):
+            with self.subTest(first=first):
+                answers = gap_answers(0, 0)
+                for t, answer in enumerate(answers):
+                    answer["uptime"] = t   # the run starts at a restart
+                    if t < first:
+                        answer.update(miniAlertGoodChecks=0)
+                        del answer["miniAlertGoodAgeSec"]
+                self.assertIs(self.qualify(answers)["passed"], passed)
+
+    def test_valid_answer_count_reset_fails(self):
+        answers = gap_answers(0, 0)
+        for answer in answers[900:]:
+            answer["miniAlertGoodChecks"] -= 50
+        report = self.qualify(answers)
+        self.assertFalse(
+            report["qualification"]["checks"]["alert_answers_grew"])
+        self.assertIsNone(report["alert_answers_good"])
 
 
 class CommandLineTests(unittest.TestCase):
