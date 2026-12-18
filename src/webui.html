@@ -131,8 +131,10 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
  <button data-t="screenSettings">Screens</button>
  <button data-t="brightnessSettings">Brightness</button>
  <button data-t="alertSettings" id="navAlerts">Alerts</button>
+ <!--@if USP_MINI_POWER-->
  <button data-t="powerSettings" id="navPower">Power</button>
  <button data-t="svitlobotSettings" id="navSvitlobot" hidden>SvitloBot</button>
+ <!--@endif-->
  <!--@if USP_MINI_MQTT-->
  <button data-t="mqttSettings" id="navMqtt" hidden>MQTT</button>
  <!--@endif-->
@@ -145,7 +147,9 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
   <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
    <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('weatherSettings')">Open / Відкрити / Открыть</button></div>
    <div class="kv"><span>Choose your alert region / Виберіть свій регіон тривог / Выберите свой регион тревог</span><button class="btn sec" type="button" onclick="openTab('alertSettings')">Open / Відкрити / Открыть</button></div>
+   <!--@if USP_MINI_POWER-->
    <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
+   <!--@endif-->
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
@@ -483,6 +487,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
   </div>
  </section>
 
+ <!--@if USP_MINI_POWER-->
  <section id="powerSettings" class="tab">
   <div class="card"><h2>Power / Електрика / Электричество</h2>
    <small class="hint">Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.</small>
@@ -497,15 +502,18 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
    <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
    <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
+   <!--@endif-->
    <!--@if USP_MINI_POWER_TOTALS-->
    <small class="hint" id="planTodayHint" hidden>Every 8 s: today's totals (~ means 5-minute steps; unknown is not off). / Кожні 8 с: підсумок за сьогодні (~ — кроки по 5 хв; невідоме не є відключенням). / Каждые 8 с: итог за сегодня (~ — шаги по 5 мин; неизвестное не отключение).</small>
    <!--@endif-->
+   <!--@if USP_MINI_POWER-->
    <div class="chk"><input id="miniPowerLargeCells" type="checkbox"><label for="miniPowerLargeCells">Large hour cells / Великі клітинки годин / Крупные ячейки часов</label></div>
    <small class="hint">Grid of 24 hours only. The cells get taller; tomorrow's band is shown only when tomorrow's plan is known. The two boxes below choose what stays: without the note the title says "Plan". / Лише для сітки з 24 годин. Клітинки вищі; смуга завтрашнього дня є лише тоді, коли план на завтра відомий. Дві галочки нижче вибирають, що залишити: без напису в заголовку «План». / Только для сетки из 24 часов. Ячейки выше; полоса завтрашнего дня есть только тогда, когда план на завтра известен. Две галочки ниже выбирают, что оставить: без надписи в заголовке «План».</small>
    <div class="chk"><input id="miniPowerShowProgress" type="checkbox"><label for="miniPowerShowProgress">With large cells: progress bar / З великими клітинками: смуга прогресу / С крупными ячейками: полоса прогресса</label></div>
    <div class="chk"><input id="miniPowerShowNote" type="checkbox"><label for="miniPowerShowNote">With large cells: note "plan, not live" / З великими клітинками: напис «план, не факт» / С крупными ячейками: надпись «план, не факт»</label></div>
    <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>. Verify your group with the official operator.</small>
   </div>
+  <!--@endif-->
   <!--@if USP_MINI_SHELLY-->
   <div class="card" id="miniShellyCard"><h2>Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</h2>
    <small class="hint">Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.</small>
@@ -525,6 +533,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="muted" id="miniShellyStatus"></div>
   </div>
   <!--@endif-->
+ <!--@if USP_MINI_POWER-->
  </section>
  <section id="svitlobotSettings" class="tab" hidden>
   <div class="card" id="miniSvitlobotCard"><h2>SvitloBot / Світлобот / Світлобот</h2>
@@ -553,6 +562,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
    <div class="muted" id="miniSvitlobotStatus"></div>
   </div>
  </section>
+ <!--@endif-->
  <!--@if USP_MINI_MQTT-->
  <section id="mqttSettings" class="tab" hidden>
   <div class="card" id="mqttCard"><h2>MQTT / Home Assistant</h2>
@@ -959,6 +969,7 @@ function alertRegionFor(admin1){
   return sameStem(uaStem(o.textContent,6),stem) && uaIsCity(o.textContent)===city});
  return hit.length===1?hit[0].value:'';
 }
+//@if USP_MINI_POWER
 // Power operators whose Ukrainian name starts like the place's oblast. Six
 // letters first (keeps Чернівці and Чернігів apart), then four letters.
 // Some operators are not named after their oblast: then nothing is found.
@@ -994,6 +1005,7 @@ function powerApply(ops,sameRegion){
  if(ops.length>1)return 'power operator cleared: choose one of '+ops.map(function(v){return v.id}).join(', ');
  return 'power operator cleared: none found for this place, choose it in Power';
 }
+//@endif
 // What the page switched off for a place outside Ukraine: bit 1 alerts,
 // bit 2 the power screen. Saved on the panel ("miniOffAbroad"), so that only
 // these are switched back on for a place in Ukraine, even after a reload.
@@ -1061,12 +1073,16 @@ async function cityUkraine(place,run){
  let ua=place, ops=null;
  try{ua=(await geoSearch(String(place.id),true,'uk'))[0]||place;}catch(e){}
  if(run!==cityRun)return null;
+ //@if USP_MINI_POWER
  try{ops=await powerOperatorsFor(ua.admin1);}catch(e){}
  if(run!==cityRun)return null;
+ //@endif
  const done=[], before=gv('miniAlertRegion'), region=alertRegionFor(ua.admin1);
  if(region){sv('miniAlertRegion',region);if(region!==before)fillDistricts('');done.push('alert region set');}
  else done.push('alert region NOT changed, choose it in Alerts');
+ //@if USP_MINI_POWER
  done.push(powerApply(ops,!region||region===before));
+ //@endif
  const back=abroadBack(); if(back)done.push(back);
  return done;
 }
@@ -1421,7 +1437,9 @@ function firstStepsDone(){try{localStorage.setItem('uspFirstSteps','done')}catch
 function firstStepsShow(ck){
  var fresh=!ck.weatherName&&!ck.weatherCity&&(ck.miniAlertRegion||31)===31&&!(ck.miniPower||{}).group;
  $('firstSteps').hidden=!fresh||firstStepsHidden();
+ //@if USP_MINI_POWER
  $('firstStepsPower').hidden=$('navPower').hidden;
+ //@endif
 }
 function loadConfig(){
  if(configRead)return configRead;
@@ -1473,7 +1491,10 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ //@if USP_MINI_POWER
+ svitlobotLoad(ck.miniSvitlobot||{});
+ //@endif
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1542,7 +1563,11 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_POWER
+ if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
+ //@endif
+ }}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1550,6 +1575,7 @@ function collect(){
 // rest of the settings are still saved; the note says what to do.
 // Throws only for values the panel would refuse.
 function powerLocation(){
+ if(!$('miniPowerOperator'))return;   // Power card cut out of this build's page
  var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim();
  fieldClear('miniPowerLookupStatus');
  if(!op||!group){
@@ -1562,6 +1588,13 @@ function powerLocation(){
   throw Error(msg);
  }
  return {operator:op,group:group};
+}
+// The power screen look sent to the panel. Nothing (the panel keeps what it
+// stored) when the Power card is cut out of this build's page.
+function powerLayoutSettings(){
+ if(!$('miniPowerLayout'))return {};
+ return {miniPowerLayout:Number(gv('miniPowerLayout')),miniPowerLargeCells:gc('miniPowerLargeCells'),
+  miniPowerShowProgress:gc('miniPowerShowProgress'),miniPowerShowNote:gc('miniPowerShowNote')};
 }
 // The phase choice matters only for the three-phase Pro 3EM.
 // A firmware built without a feature (Shelly, power schedule) sends no
@@ -1577,7 +1610,9 @@ function featureShown(ids,built){
 function hasSvitlobot(){return !!(C&&C.clock&&C.clock.miniSvitlobot!==undefined)}
 function svitlobotFeature(built){
  featureShown(['navSvitlobot','scrSvitlobotBox','svitlobotSettings'],built);
+ //@if USP_MINI_POWER
  if(!built&&$('svitlobotSettings').classList.contains('active'))openTab('status');
+ //@endif
  refreshOrder();
 }
 // The "alert in rotation" box does nothing while the priority alert screen
@@ -1585,8 +1620,10 @@ function svitlobotFeature(built){
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
 var powerTotals=false;  // the panel shows today's totals (status miniPowerTotals)
 function planFactShown(){
+ //@if USP_MINI_POWER
  $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
  $('planFactHint').hidden=$('planFactOption').hidden||gv('miniPowerLayout')!=='3';
+ //@endif
  //@if USP_MINI_POWER_TOTALS
  // Builds without today's totals (NM-TV-154, C2, SDC2) do not send miniPowerTotals.
  $('planTodayHint').hidden=!powerTotals||$('planHostHint').hidden&&$('planFactHint').hidden;
@@ -1733,6 +1770,7 @@ function clockPresetPicked(){
  var p=clockPresets[gv('clockPreset')];if(!p)return;
  sc('miniBackgroundOn',!!p[0]);if(p[0])sv('miniBackground',p[0]);
  var cc={};clockRoles.forEach(function(r,i){cc[r[0]]=p[1][i]});clockColorsLoad(cc)}
+//@if USP_MINI_POWER
 // SvitloBot card: the key, the device and the delay are shown only when used.
 function svitlobotShown(){
  var mode=gv('miniSvitlobotMode');
@@ -1763,6 +1801,7 @@ function svitlobotSettings(){
  if(key)o.key=key;
  return o;
 }
+//@endif
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
 // is then hidden. A page built without the tab has none of this code.
 //@if USP_MINI_MQTT
@@ -1799,6 +1838,7 @@ function mqttSettings(){
  return o;
 }
 //@endif
+//@if USP_MINI_POWER
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
@@ -1816,6 +1856,7 @@ async function powerLoadOperators(){
   return valid;
  }catch(e){fieldNote('miniPowerLookupStatus','Catalogue unavailable');return null;}
 }
+//@endif
 // The configuration endpoint owns reboot scheduling. Never request
 // a second reboot just because a settings save succeeded.
 function configSaved(r){
@@ -1834,7 +1875,10 @@ function saveAll(){if(!configReady){toast('Load settings first');return;}
  if(!gc('apOpen')&&!ap&&!C.apPassSet){toast('Enter an AP password or select open hotspot',true);return;}
  if(!gc('apOpen')&&ap){var bytes=new TextEncoder().encode(ap).length;
  if(bytes<8||bytes>63||ap.indexOf(String.fromCharCode(0))!==-1){toast('AP password: 8–63 bytes',true);return;}}
-try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings();
+try{powerLocation();shellySettings();
+//@if USP_MINI_POWER
+if(hasSvitlobot())svitlobotSettings();
+//@endif
 //@if USP_MINI_MQTT
 if(hasMqtt())mqttSettings();
 //@endif
@@ -2606,18 +2650,24 @@ var I18N=[
  ['reports; no confirmed all-clear. Check official notifications.','— без підтвердженого відбою. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Проверяйте официальные оповещения.'],
  ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області. Якщо NEPTUN колись перейменує район, виберіть його знову після оновлення прошивки.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области. Если NEPTUN когда-нибудь переименует район, выберите его снова после обновления прошивки.'],
  // Power tab
+ //@if USP_MINI_POWER
  ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
- ['Load operators','Завантажити операторів','Загрузить операторов'],['Source:','Джерело:','Источник:'],
+ ['Load operators','Завантажити операторів','Загрузить операторов'],
  ['. Verify your group with the official operator.','. Перевірте свою чергу в офіційного оператора.','. Проверьте свою группу у официального оператора.'],
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
+ //@endif
+ ['Source:','Джерело:','Источник:'],
  //@if USP_MINI_SHELLY
  ['Mains voltage from a Shelly meter in your home network, read about every 20 seconds. The Shelly must have no password. Leave the address empty to hide the Voltage screen.','Напруга мережі з лічильника Shelly у вашій домашній мережі, читається приблизно кожні 20 секунд. Shelly має бути без пароля. Залиште адресу порожньою, щоб сховати екран напруги.','Напряжение сети со счётчика Shelly в вашей домашней сети, читается примерно каждые 20 секунд. Shelly должен быть без пароля. Оставьте адрес пустым, чтобы скрыть экран напряжения.'],
  ['Pro 3EM (3 phases)','Pro 3EM (3 фази)','Pro 3EM (3 фазы)'],
  //@endif
+ //@if USP_MINI_POWER
  ['Tells your SvitloBot Telegram channel (svitlobot.in.ua) when the power goes off and on. The channel key is in @SvitloUkraineBot, button "Статус розгорнутий".','Повідомляє ваш Telegram-канал Світлобота (svitlobot.in.ua), коли світло зникає і з\'являється. Ключ каналу є в @SvitloUkraineBot, кнопка "Статус розгорнутий".','Сообщает в ваш Telegram-канал Світлобота (svitlobot.in.ua), когда свет пропадает и появляется. Ключ канала есть в @SvitloUkraineBot, кнопка "Статус розгорнутий".'],
- ['channel key','ключ каналу','ключ канала'],['SvitloBot','Світлобот','Світлобот'],
+ ['channel key','ключ каналу','ключ канала'],
  ['A device that is powered only from the mains (not from the UPS) and answers ping: a TV, a computer, a smart plug, a second router.','Пристрій, що живиться лише від мережі (не від ДБЖ) і відповідає на пінг: телевізор, комп\'ютер, розумна розетка, другий роутер.','Устройство, которое питается только от сети (не от ИБП) и отвечает на пинг: телевизор, компьютер, умная розетка, второй роутер.'],
  ['The device must stay silent (or the Shelly show no voltage) this long. Reserve a fixed IP address for it in the router: a changed address looks like an outage.','Стільки часу пристрій має мовчати (або Shelly показувати, що напруги немає). Закріпіть за ним постійну IP-адресу в роутері: змінена адреса виглядає як відключення.','Столько времени устройство должно молчать (или Shelly показывать, что напряжения нет). Закрепите за ним постоянный IP-адрес в роутере: изменённый адрес выглядит как отключение.'],
+ //@endif
+ ['SvitloBot','Світлобот','Світлобот'],
  // System tab
  ['Firmware update','Оновлення прошивки','Обновление прошивки'],['Installed:','Встановлено:','Установлено:'],
  ['Upload & flash','Завантажити й прошити','Загрузить и прошить'],
@@ -2751,7 +2801,9 @@ var I18N_RX=[
  [/^Panel unavailable\. Last response at (.+)\.$/,'Панель недоступна. Остання відповідь о $1.','Панель недоступна. Последний ответ в $1.'],
  [/^Today: (.+?)\. Fades start at sunrise and at sunset\.\s*(.*)$/,'Сьогодні: $1. Зміна яскравості починається на сході й заході сонця. $2','Сегодня: $1. Смена яркости начинается на восходе и закате. $2'],
  [/^Brightness now: (.+)\.$/,'Яскравість зараз: $1.','Яркость сейчас: $1.'],
+ //@if USP_MINI_POWER
  [/^Operators: (\d+)\. Verify your group with the operator\.$/,'Операторів: $1. Перевірте свою чергу в оператора.','Операторов: $1. Проверьте свою группу у оператора.'],
+ //@endif
  [/^Could not remove the password: (.*)$/,'Не вдалося прибрати пароль: $1','Не удалось убрать пароль: $1'],
  [/^Save failed: (.*)$/,'Не вдалося зберегти: $1','Не удалось сохранить: $1'],
  [/^Uploading (\d+%)$/,'Завантаження $1','Загрузка $1'],
