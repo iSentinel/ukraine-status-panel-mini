@@ -146,7 +146,7 @@ What depends on the model:
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | — ⁷ | — ⁷ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
-| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁶ | — ⁶ | — ⁶ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | — ⁶ | ✅ |
 | 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | ✅ | ✅ |
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
