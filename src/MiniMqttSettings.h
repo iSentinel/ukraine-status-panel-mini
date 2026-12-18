@@ -76,7 +76,8 @@ struct MqttSettings {
            textOk(o["pass"], [](const char* s) {
              return uspmini::mqttValidCredential(s, uspmini::kMqttPassSize); }) &&
            textOk(o["topic"], uspmini::mqttValidTopic) &&
-           textOk(o["widgetTopic"], uspmini::mqttValidTopic);
+           // A build without the Home server topic ignores this key.
+           (!USP_MINI_MQTT_WIDGETS || textOk(o["widgetTopic"], uspmini::mqttValidTopic));
   }
 
   /**
