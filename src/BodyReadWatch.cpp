@@ -1,6 +1,6 @@
 // BodyReadWatch.cpp - see BodyReadWatch.h. ESP8266 only: the ESP32 builds
 // compile this file to nothing.
-#if defined(ARDUINO_ARCH_ESP8266)
+#if defined(ARDUINO_ARCH_ESP8266) && !USP_DIAG_NO_WRAP
 #include "BodyReadWatch.h"
 #include "BodyCopy.h"
 

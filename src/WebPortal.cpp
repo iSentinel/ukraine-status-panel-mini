@@ -1543,6 +1543,9 @@ void webPortalBegin(Settings& settings) {
   static const char* headers[] = {"Origin", "Sec-Fetch-Site", "If-None-Match",
                                   "Transfer-Encoding"};
   server.collectHeaders(headers, 4);
+#elif USP_DIAG_NO_HEADER
+  // Diagnostic build only (branch claude/pr93-diag-heap): the header list of main.
+  server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match");
 #else
   server.collectHeaders("Origin", "Sec-Fetch-Site", "If-None-Match",   // variadic, keeps Authorization
                         "Transfer-Encoding");
