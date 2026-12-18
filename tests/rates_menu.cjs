@@ -127,7 +127,7 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="screenSettings"]').click();
  const order=()=>page.evaluate(()=>screenOrder());
  const shown=()=>page.locator('#screenOrder li:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
- const defaults=[0,11,1,10,3,5,6,7,4,8,9,12];
+ const defaults=[0,11,1,10,3,5,6,7,4,8,9,13,12];
  const step=(id,way)=>page.locator('#screenOrder li[data-page="'+id+'"] .move'+way);
  assert.deepEqual(await order(),defaults);
  assert.deepEqual(await shown(),[0,11,1,10,3,5,6,4,8,9]);
@@ -141,24 +141,26 @@ async function check(browser,width,lang,name,chip) {
   refreshOrder();
   document.querySelector('[data-page="10"] .moveDown').click();
  });
- assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9,12]);
+ assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9,13,12]);
  await page.evaluate(()=>{
   featureShown(['scrPowerBox','scrVoltageBox'],true);
   setScreenOrder([0,0,10,3,5,6,7,4,8,9]);
  });
  assert.deepEqual(await order(),defaults);
  await step(4,'Up').click();
- assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9,12]);
+ assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9,13,12]);
  await el('resetScreenOrder').click();
  assert.deepEqual(await order(),defaults);
  await step(0,'Down').click();
- const custom=[11,0,1,10,3,5,6,7,4,8,9,12];
+ const custom=[11,0,1,10,3,5,6,7,4,8,9,13,12];
  assert.deepEqual(await order(),custom);
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').uncheck();
  await el('miniAlertInRotation').check();
  await page.locator('nav [data-t="screenSettings"]').click();
- assert.deepEqual(await shown(),custom.filter(id=>id!==12));   // no sports screen in this panel
+ // The diagnostics (13) and sports (12) rows stay hidden: this panel has
+ // no such screens.
+ assert.deepEqual(await shown(),custom.filter(id=>id!==12&&id!==13));
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').check();
  await page.locator('nav [data-t="screenSettings"]').click();
@@ -265,7 +267,7 @@ async function noSvitlobot(browser) {
 async function fuelSaveOnly(browser) {
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
   clock:{lang:'en',miniScreens:1|2|32,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5,
-   miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9,12]}};
+   miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9,13,12]}};
  const {page,writes,errors,el}=await openPanel(browser,390,state);
  // Unsaved order edit: the weather row is moved up, above the world clock.
  await page.locator('nav [data-t="screenSettings"]').click();
@@ -284,7 +286,7 @@ async function fuelSaveOnly(browser) {
  assert.equal(writes[0].clock.miniFuel,3);
  assert.equal(writes[0].clock.miniScreens,1|2|32|512);
  assert.deepEqual(state.clock.miniCurrency,{source:0,list:3,crypto:7});
- assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,12]);
+ assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12]);
  // The unsaved edits are still on the page.
  assert(!await el('curEUR').isChecked() && await el('scrCrypto').isChecked());
  assert.deepEqual(await page.evaluate(()=>screenOrder()),moved);

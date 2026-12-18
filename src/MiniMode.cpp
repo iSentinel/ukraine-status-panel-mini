@@ -16,6 +16,9 @@
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
 #include "Net.h"
+#include "BuildInfo.h"
+#include "MiniDiagScreen.h"
+#include "Platform.h"
 #include <Arduino_GFX_Library.h>
 #include <new>
 
@@ -1439,26 +1442,30 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
 }
 
 #if USP_MINI_POWER_TOTALS
-// Bottom line, second half of every 16 seconds: today's estimated totals in
-// two small lines, for example "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00" and
-// "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%" (MiniPowerDayStats.h). `host`: the
-// "Plan and IP estimate" layout, where "off" is only an estimate.
+// Bottom line with today's estimated totals: one small line in the middle
+// of the 16-point row (MiniPowerDayStats.h). `which` is Totals, for example
+// "Є ~9:10 НЕМАЄ ~3:05 НЕВІДОМО ~2:00", or Plan, for example
+// "ПОЗА ПЛАНОМ ~0:40  ДАНІ 89%". `host`: the "Plan and IP estimate"
+// layout, where "off" is only an estimate.
 void compareToday(Language lang,const uspmini::PowerDay* plan,uint32_t date,int minute,
-                  uint16_t bg,bool host){
+                  uint16_t bg,bool host,uspmini::CompareLine which){
   using namespace uspmini;
   const int y=kPowerBottomLineY;
   gfxDev()->fillRect(7,y,226,16,bg);
   const auto stats=powerDayStats(miniClient.meterHistory(),date,minute,plan);
   char line[64];
-  formatDayTotals(line,sizeof(line),stats,lang);
-  powerText(line,7,y,226,1,ink(),bg);
+  if(which==CompareLine::Totals){
+    formatDayTotals(line,sizeof(line),stats,lang);
+    powerText(line,7,y+4,226,1,ink(),bg);
+    return;
+  }
   formatDayPlan(line,sizeof(line),stats,lang,host);
-  powerText(line,7,y+8,226,1,stats.offPlan?powerGold():muted(),bg);
+  powerText(line,7,y+4,226,1,stats.offPlan?powerGold():muted(),bg);
 }
 #endif  // USP_MINI_POWER_TOTALS
 
-// Bottom line, first half of every 16 seconds: the reading now and whether
-// it agrees with the plan.
+// Bottom line, one 8-second turn in three: the reading now and whether it
+// agrees with the plan.
 void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
                 const ClockSettings& settings,uint16_t bg){
   using namespace uspmini;
@@ -1887,6 +1894,17 @@ bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state
   powerGridCell(&s->today,hour,true,g);
   return true;
 }
+#if USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)
+// Short words for seconds, minutes, hours and days in the screen language,
+// in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
+void ageWords(Language lang,char (&words)[4][8]) {
+  using uspmini::copyFlashLabel;
+  copyFlashLabel(words[0],pick(lang,MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("s")));
+  copyFlashLabel(words[1],pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
+  copyFlashLabel(words[2],pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  copyFlashLabel(words[3],pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+}
+#endif
 #if USP_MINI_SHELLY
 // ---------------------------------------------------------------------------
 // Voltage page, 240 x 240 (Shelly meter, MiniShelly.h):
@@ -1986,10 +2004,7 @@ void voltageAge(Language lang,uint16_t bg) {
   const unsigned fails=miniClient.shellyFails();
   char words[4][8],ago[12],failWord[12],age[24]="",line[56]="";
   const char* const units[4]={words[0],words[1],words[2],words[3]};
-  copyFlashLabel(words[0],pick(lang,MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("s")));
-  copyFlashLabel(words[1],pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
-  copyFlashLabel(words[2],pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
-  copyFlashLabel(words[3],pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+  ageWords(lang,words);
   copyFlashLabel(ago,pick(lang,MINI_LABEL_LITERAL("тому"),MINI_LABEL_LITERAL("назад"),MINI_LABEL_LITERAL("ago")));
   copyFlashLabel(failWord,pick(lang,MINI_LABEL_LITERAL("збоїв"),MINI_LABEL_LITERAL("сбоев"),MINI_LABEL_LITERAL("fails")));
   // Only after the first good reading there is an age to show.
@@ -2554,6 +2569,144 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
 void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
+#if USP_MINI_DIAG_SCREEN
+// ---------------------------------------------------------------------------
+// Diagnostics page, 240 x 240 (MiniDiagScreen.h):
+//   y   2..22   title "Діагностика" (left) and status dots (right)
+//   y  32..48   small clock, as on the voltage page
+//   y  54..193  seven rows: the name on the left (grey), the value on the
+//               right (usual colour, yellow when it needs a look, grey
+//               when switched off)
+// Nothing secret is drawn: no passwords, keys or addresses.
+// ---------------------------------------------------------------------------
+constexpr int kDiagTop=54,kDiagStep=20;
+constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
+uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
+
+// Seconds since the start (MiniDiagScreen.h).
+uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
+// Called on every screen update, so the counter never misses a turn of
+// millis(). Only a comparison: the division is done when shown.
+void uptimeTick() { s_uptime.tick(millis()); }
+
+// Top of one row.
+int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
+
+// The name of one row in the screen language (a flash string).
+const char* diagLabel(Language lang,uspmini::DiagRow row) {
+  using uspmini::DiagRow;
+  switch(row) {
+    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
+    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
+    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
+    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
+    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
+    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
+    default:return MINI_LABEL_LITERAL("Shelly");
+  }
+}
+
+// Fixed parts, drawn once per full repaint: the title and the row names.
+void drawDiagFrame(Language lang,uint16_t bg) {
+  using namespace uspmini;
+  char line[24];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Діагностика"),
+      MINI_LABEL_LITERAL("Диагностика"),MINI_LABEL_LITERAL("Diagnostics")));
+  screenTitle(line,ink(),bg);
+  for(uint8_t i=0;i<kDiagRows;++i) {
+    copyFlashLabel(line,diagLabel(lang,DiagRow(i)));
+    smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
+  }
+}
+
+// What the panel knows about the alerts, the weather and the Shelly meter
+// (MiniDiagScreen.h). Only values the panel already keeps: no requests.
+uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
+  using namespace uspmini;
+  DiagSource s;
+  const uint32_t now=millis();
+  if(row==DiagRow::Alerts) {
+    const AlertSuccess& good=miniClient.alertSuccess();
+    s.on=miniClient.alertsEnabled();
+    s.known=good.known;
+    s.ageSec=good.ageSec(now);
+    // The same limits as the alert screen: an old answer is "unknown" or
+    // "stale" there too.
+    const Alert state=miniClient.alert();
+    s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
+    s.failing=miniClient.alertError()[0]!=0;
+  } else if(row==DiagRow::Weather) {
+    s.on=validCity(c.weatherCity)||c.weatherName[0];
+    s.known=miniClient.weatherSeen();
+    s.ageSec=miniClient.weatherAgeSec();
+    s.fresh=miniClient.weatherFresh();
+    s.failing=miniClient.weatherError()[0]!=0;
+  }
+#if USP_MINI_SHELLY
+  else if(row==DiagRow::Shelly) {
+    const auto& meter=miniClient.shelly();
+    s.on=c.miniShellyHost[0]!=0;
+    s.known=meter.count>0;
+    s.ageSec=(now-meter.goodAt)/1000;
+    s.fresh=miniClient.shellyView()==ShellyView::Reported;
+    s.failing=miniClient.shellyFails()>0;
+  }
+#endif
+  return s;
+}
+
+// The value of one row as text in `out`, and the colour it gets.
+template <size_t N>
+uspmini::DiagTone diagValue(Language lang,uspmini::DiagRow row,const ClockSettings& c,char (&out)[N]) {
+  using namespace uspmini;
+  char words[4][8],off[12],none[12],day[8];
+  switch(row) {
+    case DiagRow::Version:
+      strlcpy(out,FW_VERSION_FULL,N);
+      return DiagTone::Good;
+    case DiagRow::Uptime:
+      copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("d")));
+      formatUptime(out,N,uptimeSec(),day);
+      return DiagTone::Good;
+    case DiagRow::Wifi:
+      return formatWifi(out,N,netConnected(),netRSSI());
+    case DiagRow::Memory: {
+      uint32_t lowest=0,block=0;
+      platformLows(lowest,block);
+      formatMemory(out,N,ESP.getFreeHeap(),lowest);
+      return DiagTone::Good;
+    }
+    default:
+      break;
+  }
+  ageWords(lang,words);
+  copyFlashLabel(off,pick(lang,MINI_LABEL_LITERAL("вимк."),MINI_LABEL_LITERAL("выкл."),MINI_LABEL_LITERAL("off")));
+  copyFlashLabel(none,pick(lang,MINI_LABEL_LITERAL("немає"),MINI_LABEL_LITERAL("нет"),MINI_LABEL_LITERAL("none")));
+  const DiagWords w{{words[0],words[1],words[2],words[3]},off,none};
+  return formatSource(out,N,diagSource(row,c),w);
+}
+
+// The values of all rows. Drawn with the frame and then every 10 seconds,
+// so the ages and the uptime keep moving.
+void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
+  using namespace uspmini;
+  for(uint8_t i=0;i<kDiagRows;++i) {
+    const DiagRow row=DiagRow(i);
+    char value[24],shown[24];
+    const DiagTone tone=diagValue(lang,row,c,value);
+    fitText(kSmoothText,value,shown,kDiagRight-kDiagValueLeft);
+    const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
+    const int top=diagRowTop(row);
+    gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);
+    smoothText(kSmoothText,shown,kDiagRight-smoothWidth(kSmoothText,shown),top,color,bg);
+  }
+}
+#else
+// Built without the diagnostics screen: it is never in the rotation.
+void uptimeTick() {}
+void drawDiagFrame(Language,uint16_t) {}
+void drawDiagValues(Language,const ClockSettings&,uint16_t) {}
+#endif  // USP_MINI_DIAG_SCREEN
 // Alert screen text for a region whose report is only a warning ("yellow")
 // or no longer fresh: what NEPTUN says, the region and, when one is known,
 // the nearest target (the last rows of the card, which ends at y 188).
@@ -2960,6 +3113,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+  else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
 #endif
@@ -3023,9 +3177,10 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   if(layout==uspmini::PowerLayout::Compare||host){
     const bool changed=host?miniClient.statusRevision()!=lastStatusRevision_:
         v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_;
-    // The bottom line takes turns: 8 seconds now, 8 seconds today's totals.
+    // The bottom line takes turns every 8 seconds: now, totals, plan.
     // Builds without the totals (USP_MINI_POWER_TOTALS=0) always show "now".
-    const int8_t phase=!USP_MINI_POWER_TOTALS||v.second<0?0:int8_t((v.second/8)&1);
+    const auto line=uspmini::compareLine(v.second,USP_MINI_POWER_TOTALS);
+    const int8_t phase=int8_t(line);
     if(!update.timeline&&!update.minute&&!changed&&v.dots==lastDots_&&
        phase==lastComparePhase_)return;
     lastComparePhase_=phase;
@@ -3038,7 +3193,7 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
         compareBand(v.lang,plan,date,now,half,chart,host);
     }
 #if USP_MINI_POWER_TOTALS
-    if(phase&&date)compareToday(v.lang,plan,date,now,chart,host);
+    if(line!=uspmini::CompareLine::Now&&date)compareToday(v.lang,plan,date,now,chart,host,line);
     else
 #endif
     compareNow(v.lang,plan,now,*v.clock,chart);
@@ -3200,6 +3355,12 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(v.page==Page::Sports&&(repaint||v.currencyRevision!=lastCurrencyRevision_||
                             v.second/60!=lastSecond_/60))
     drawSports(v.lang,v.valid,v.bg);
+  // The values change all the time: every 10 seconds by the panel's own
+  // counter, so they move on also while the clock is not set.
+  uptimeTick();   // keep the uptime counter going on every screen
+  const uint32_t tick=millis()/10000;
+  if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
+  lastDiagTick_=tick;
   drawCommonParts(v,repaint);
   remember(v);
 }

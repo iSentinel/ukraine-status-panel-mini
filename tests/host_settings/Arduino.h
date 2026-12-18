@@ -1,6 +1,7 @@
 #pragma once
-// Host-only stand-in for the Arduino core, enough to build Settings.cpp on
-// a computer (tests/test_settings.cpp); never on target include paths.
+// Host-only stand-in for the Arduino core, enough to build Settings.cpp
+// (tests/test_settings.cpp) and the screen code (tests/test_screens.py) on
+// a computer; never on target include paths.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -35,8 +36,17 @@ class String : public std::string {
   void remove(unsigned from) { if (from < size()) resize(from); }
 };
 
-inline unsigned long millis() { return 0; }
+/** Milliseconds since the start. A test moves the time by setting it. */
+inline unsigned long hostMillis = 0;
+inline unsigned long millis() { return hostMillis; }
 inline void configTime(const char*, const char*, const char*) {}
+
+// Pins: a computer has none, so setting them does nothing.
+#define LOW 0
+#define HIGH 1
+#define OUTPUT 1
+inline void pinMode(uint8_t, uint8_t) {}
+inline void digitalWrite(uint8_t, uint8_t) {}
 
 /** Copy `s` into `d` of `n` bytes, always ending in 0; returns strlen(s). */
 inline size_t strlcpy(char* d, const char* s, size_t n) {

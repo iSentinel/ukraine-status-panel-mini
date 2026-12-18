@@ -8,7 +8,7 @@ many seconds each stays on screen.
 The default sequence is Clock, World clock, Weather, Weather of the second place,
 Power, Currency, Crypto,
 the optional active alert, Shelly voltage, SvitloBot status, Fuel
-prices and Formula 1.
+prices, Diagnostics and Formula 1.
 Use the two rate links to edit their selections in Rates. The separate
 Rates save updates the rate configuration and screen bits only. Use
 the regular Save settings button for changes to the order.
@@ -23,23 +23,21 @@ the clock is used.
 ## Persistence
 
 The optional clock.miniScreenOrder array is a permutation of
-[0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 12]. IDs are bit positions, including 7
+[0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12]. IDs are bit positions, including 7
 for the temporary alert slot, 9 for the fuel screen, 10 for the weather
-screen of the second place, 11 for the world clock screen and 12 for the
-Formula 1 screen. ID 2 remains retired.
+screen of the second place, 11 for the world clock screen, 12 for the
+Formula 1 screen and 13 for the diagnostics screen. ID 2 remains retired.
 The order is independent of clock.miniScreens. Older settings start in
-the new default order. An array of eight entries, saved before the fuel
-screen existed, is accepted: the fuel screen goes to the end. An array
-of eight or nine entries, saved before the second weather screen existed,
-is accepted too: that screen goes right after the weather screen. An
-array of eight, nine or ten entries, saved before the world clock screen
-existed, is accepted as well: that screen goes right after the clock
-screen. An array of eight to eleven entries, saved before the Formula 1
-screen existed, is accepted too: that screen goes to the end. An older
-array may only lack these newest screens.
+the new default order. An array saved by older firmware, or by a test
+build that had only some of the newer screens, is accepted too: it must
+hold the first eight screens and may lack any of the newer ones, which
+are put in like this (table `kAddedScreens` in `src/MiniScreenOrder.h`):
+the fuel screen goes to the end, the second weather screen right after
+the weather screen, the world clock screen right after the clock screen,
+then the diagnostics screen and the Formula 1 screen go to the end.
 A partial edit without the field preserves the current order.
 Malformed orders are rejected on Web save and import. Each slot takes
-four bits in memory (twelve slots: a 64-bit number). Changing the order restarts at the first enabled
+four bits in memory (thirteen slots: a 64-bit number). Changing the order restarts at the first enabled
 screen. The touch actions Next and First use this same sequence.
 
 ## Verification

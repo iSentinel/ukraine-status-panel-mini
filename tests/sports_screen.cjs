@@ -48,7 +48,7 @@ async function save(page) {
  const browser=await chromium.launch();
  // 1. A panel with the sports screen and the settings of an older
  //    firmware (eleven screens in the order): the screen is offered, off,
- //    and goes to the end of the order.
+ //    and goes to the end of the order, after the diagnostics screen.
  let writes=[],asked=[];
  let page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3,
   miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9]},true,writes,asked);
@@ -56,7 +56,7 @@ async function save(page) {
  assert(!await page.locator('#scrSports').isChecked());
  await save(page);
  assert.equal(writes[0].clock.miniScreens&SPORTS,0);
- assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,12]);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12]);
  // 2. Switched on, it is saved; "show now" asks the panel for "sports".
  await page.locator('#scrSports').check();
  await save(page);
@@ -64,11 +64,12 @@ async function save(page) {
  await page.locator('#scrSportsBox .peek').click();
  assert.deepEqual(asked,['page=sports']);
  // 3. Moved up by one place, it stays there after the save. The rows of
- //    this panel that are hidden (alert, Shelly, SvitloBot, fuel) are
+ //    this panel that are hidden (alert, Shelly, SvitloBot, fuel,
+ //    diagnostics) are
  //    skipped: the screen changes places with the crypto screen (6).
  await page.locator('#scrSportsBox .moveUp').click();
  await save(page);
- assert.deepEqual(writes[2].clock.miniScreenOrder,[0,11,1,10,3,5,12,7,4,8,9,6]);
+ assert.deepEqual(writes[2].clock.miniScreenOrder,[0,11,1,10,3,5,12,7,4,8,9,13,6]);
  await page.close();
  // 4. A panel built without the sports screen: the row is hidden, and a
  //    save keeps the screen's bit as the panel has it (an imported setting).

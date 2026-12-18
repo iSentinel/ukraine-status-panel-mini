@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import re
 import tempfile
 from pathlib import Path
 
@@ -12,13 +11,18 @@ from audit_universal_matrix import audit
 from image_target import expected
 from package_universal_rc import review_catalog
 from universal_asset_plan import plan_assets, require
+from universal_inventory import factory_count, matrix, require_current_rc
 from verify_rc_loader import audit_loader
 
 
 def reconcile(report, review, version):
     """Require an exact bijection between both independent inventories."""
+    require_current_rc(version)
     rows = report["variants"]
-    require(report["matrix_complete"] and len(rows) == 15, "incomplete build")
+    require(
+        report["matrix_complete"] and len(rows) == len(matrix()),
+        "incomplete build",
+    )
     require(review["hardware_verified"] is False, "unexpected hardware claim")
     require(len(review["images"]) == len(rows), "unexpected review length")
     seen = set()
@@ -38,7 +42,7 @@ def reconcile(report, review, version):
         )
         entries[row["sha256"]] = [version, key]
     require(
-        len(entries) == 15 and entries == review["entries"],
+        len(entries) == len(rows) and entries == review["entries"],
         "digest set differs",
     )
 
@@ -46,7 +50,7 @@ def reconcile(report, review, version):
 def check_bundle(root, source, log, version):
     """Use archived binaries directly, avoiding a second source of build
     inputs."""
-    require(re.fullmatch(r"\d+\.\d+\.\d+-rc[1-9]\d*", version), "expected RC")
+    require_current_rc(version)
     loader = audit_loader(root / "loader", source, version)
     panels = "\n".join(
         line
@@ -101,8 +105,11 @@ def main():
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     logger.success(
-        "PASS 15 applications, 12 factory images, separate loader "
-        "and 19 planned assets"
+        "PASS {} applications, {} factory images, separate loader "
+        "and {} planned assets",
+        len(matrix()),
+        factory_count(),
+        len(result["asset_plan"]["assets"]),
     )
 
 

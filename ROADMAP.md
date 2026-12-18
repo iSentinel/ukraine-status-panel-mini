@@ -68,8 +68,9 @@ Left before the release:
    measurement before the release.
 2. Issue #42: after an update over the network the Ultra stayed in Wi-Fi
    setup mode for 24 minutes. Repeat with a recorded log.
-3. Tools: `tools/build_release_set.py` on a test version (issue #54) and
-   the page check of `tools/panel_stress.py` (issue #51).
+3. Done: `tools/build_release_set.py` on a test version (issue #54) and
+   the page check of `tools/panel_stress.py` (issue #51), PR #63; more
+   tests for both in issue #68.
 4. Browser tests of the settings page in CI (PR #61).
 5. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: three builds (full, `_noshelly`, `_nopower`)
