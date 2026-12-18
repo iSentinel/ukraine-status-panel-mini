@@ -78,7 +78,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | | |
 | `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | | |
 
-For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2 and C2 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+For the ESP32 boards the same three builds have the board in the name: `-sdc2`, `-c2`, `-nmtv` or `-pro`, for example `usp-mini-<version>-pro-shelly.bin`. From 0.6.1 the SDC2, C2 and NM-TV-154 have no Shelly build (no room left): a panel with the former Shelly build moves to the main build once by hand (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What else differs between the builds and the models (monobank, fuel prices, today's power totals, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
 
