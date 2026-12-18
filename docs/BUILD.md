@@ -61,6 +61,17 @@ it: with the fuel screen and the generator cost of the web page its
 1.5 MB program slot keeps less than the required 8 KB free (owner's
 choice of 17.12.2026).
 
+The row "Average" of the fuel screen (the average price of Ukraine, a
+second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
+the fuel screen stays, the second file is never asked, the screen and the
+web page do not show the row. A saved choice of the row is kept (a backup
+from another build loses nothing); when it was the only choice, the
+default chains are shown. Every NM-TV-154 build sets it together with
+`-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
+the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
+built without it (owner's choice of 17.12.2026, no room); those builds
+are no longer made (PR 97).
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
@@ -133,6 +144,31 @@ counted from the panel's own millisecond counter, so they are right only
 below about 49.7 days. NM-TV-154 builds leave these diagnostics out
 (`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
 their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
+
+The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
+default) shows the panel's own state on one screen of the rotation: the
+firmware version, how long it has been running, the Wi-Fi signal, free
+memory now and the lowest since the start, and how long ago the alerts,
+the weather and the Shelly meter last answered well. A value is yellow when
+it needs a look (a weak signal below -80 dBm, no Wi-Fi, a source whose last
+request failed, or whose last good answer is too old to use, by the same
+limits as the alert, weather and voltage screens) and grey when the source
+is switched off. The uptime keeps counting past the 49.7-day turn of the
+panel's millisecond counter; the ages of the sources are right below that
+limit, as in the status. The screen uses
+only what the panel already knows: no requests of its own, no passwords,
+keys or addresses. The text rules are in `src/MiniDiagScreen.h`
+(`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
+the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
+it out: it cannot be asked for by name, a rotation of only that screen
+shows the clock, and the settings file and the web page keep the saved
+choice for a later build with the screen.
+A saved screen order that lacks some of the screens added after the first
+eight (an older firmware, or a test build of another branch) gets each
+missing one in its place from `kAddedScreens` in `src/MiniScreenOrder.h`;
+which ones are missing is read from the list, not from its length. A
+list with a screen this firmware does not know (saved by a newer firmware
+before a downgrade) is not taken: the panel keeps its stored order.
 
 ## Build and update
 
@@ -336,6 +372,28 @@ and the screen data to stay as it was. The answers are files in
 written by hand in the documented shape. The regional alert list (NEPTUN)
 has its own tests, `tests/test_regional_*.cpp`.
 
+### Pictures of the screens
+
+`tests/test_screens.py` (host) draws the panel's screens with the real
+screen code (`src/MiniMode.cpp`, `src/Gfx.cpp` and the fonts) on a
+computer and compares each picture point by point with its reference in
+`tests/screens/`. The cases are in `tests/screen_cases.cpp`: the clock,
+weather, power, voltage, rates, fuel, world clock and alert screens in the
+three languages with different settings and places, and the start-up,
+Wi-Fi setup and fault screens. Each panel screen is drawn as on the panel,
+where a minute later only the changed parts are drawn again, and then
+drawn again whole: both pictures must be the same.
+
+```
+python3 tests/test_screens.py --arduinojson <ArduinoJson folder>
+```
+
+When a screen changes on purpose, run it with `--update`, look at the
+changed pictures in `tests/screens/` and commit them with the change. A
+new screen or setting that changes a screen gets its case and its picture
+in the same pull request. What the pictures show and what they do not:
+[tests/screens/README.md](../tests/screens/README.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -356,10 +414,12 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2 and C2 have no build with Shelly (no room left in the program
-slot, owner's choice of 17.12.2026). `python tools/build_release_set.py`
+the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
+the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
+project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
 puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin` or `-c2-shelly.bin` and no list entry for
+there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
+no list entry for
 them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
@@ -527,6 +587,8 @@ is newer than `dev3`.
 
 1. Set `FW_VERSION_SUFFIX` in `src/config.h` (for example `"-dev3"`) and
    run `python tools/build_release_set.py`; test the images on a panel.
+   The script takes only `-dev` and a number as the suffix: with any
+   other text (`-rc1`, `-dev`, `-dev3-x`) it stops before it builds.
 2. Copy the images of the boards you want to offer from `dist/` to
    `firmware/<version>/` (for example `firmware/0.6.1-dev3/`).
 3. `python tools/make_beta_lists.py dist/latest*.json --board sdc2` writes

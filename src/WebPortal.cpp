@@ -42,6 +42,7 @@
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
+#include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "TlsGate.h"
 #include "PortalBodyLimit.h"
@@ -645,15 +646,22 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #if USP_MINI_WORLD_CLOCK
   member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings
 #endif
+#if USP_MINI_DIAG_SCREEN
+  member(out, PSTR(",\"miniDiagScreen\":"), true);   // the page offers the screen
+#endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
   // a good answer; the time the file was made, how many chains it has and
   // their prices (MiniFuelStatus.h).
   member(out, PSTR(",\"miniFuelError\":"), c.fuelError());
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
+#if USP_MINI_FUEL_AVERAGE
+  member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+#endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
-    member(out, PSTR(",\"miniFuelChains\":"), unsigned(uspmini::fuelChainsKnown(*fuel)));
+    member(out, PSTR(",\"miniFuelChains\":"),
+           unsigned(uspmini::fuelChainsKnown(*fuel, uspmini::kFuelChainMask)));
     // The prices themselves, for the generator cost on the settings page.
     uspmini::writeFuelPrices(out, *fuel, int64_t(time(nullptr)));
   }

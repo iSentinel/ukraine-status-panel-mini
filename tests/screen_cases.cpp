@@ -1,0 +1,514 @@
+// The screens of the panel for the screen picture test
+// (tests/test_screens.py builds and runs this program).
+//
+// The real screen code (src/MiniMode.cpp, src/Gfx.cpp and the fonts) draws
+// on the stand-in panel (tests/host_screen/Arduino_GFX_Library.h), with the
+// stand-in clock and services (tests/host_screen/fake_world.h). Each case
+// below is one picture, written to <folder>/<case>.ppm.
+//
+// A case draws its screen as the panel does: at 14:25:00 and a minute later,
+// when only the changed parts are drawn again. The second picture is the
+// one written. Then the whole screen is drawn again at the same moment: it
+// must give the same picture, otherwise a part drawn again left something
+// old on the screen or missed a change (then <case>.repaint.ppm is written
+// too, and the program fails).
+//
+// The start-up, setup and fault screens (src/Gfx.cpp) are drawn once each:
+// the firmware draws them whole.
+//
+// Usage: screen_cases <folder> [case ...]   (all cases when none is named)
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <Arduino_GFX_Library.h>
+
+#include "Gfx.h"
+#include "MiniMode.h"
+#include "MiniPowerLayout.h"
+#include "fake_world.h"
+
+namespace {
+
+using namespace uspmini;
+
+// ---- helpers for the cases ----------------------------------------------
+/** Move the clock of the world and the panel's millis() by `seconds`
+ *  (back in time when negative). */
+void wait(int seconds) {
+  world.now += seconds;
+  hostMillis += 1000L * seconds;   // a negative step wraps round, as it should
+}
+
+/** Only `screens` (uspmini page bits) in the rotation, in language `lang`. */
+void show(Settings& s, uint16_t screens, const char* lang = "uk") {
+  s.clock.miniScreens = screens;
+  s.clock.lang = lang;
+}
+
+/** The outage plan of group 1.1 on the power screen, in `layout`. */
+void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
+  show(s, kPowerPageMask, lang);
+  strlcpy(s.clock.miniPowerOperator, "yasno", sizeof(s.clock.miniPowerOperator));
+  strlcpy(s.clock.miniPowerGroup, "1.1", sizeof(s.clock.miniPowerGroup));
+  s.clock.miniPowerLayout = uint8_t(layout);
+}
+
+/** A Shelly of `type` (uspmini::ShellyType) on the voltage screen. */
+void voltageScreen(Settings& s, ShellyType type, const char* lang) {
+  show(s, kVoltagePageMask, lang);
+  strlcpy(s.clock.miniShellyHost, "192.168.1.50", sizeof(s.clock.miniShellyHost));
+  s.clock.miniShellyType = uint8_t(type);
+  s.clock.miniShellyPhase = 1;   // B (L2)
+}
+
+/** The second weather place: its name and where it is. */
+void secondPlace(Settings& s, const char* name, float lat, float lon) {
+  strlcpy(s.clock.weather2Name, name, sizeof(s.clock.weather2Name));
+  s.clock.weather2Lat = lat;
+  s.clock.weather2Lon = lon;
+}
+
+/** World clock number `i`: the city name and its time zone (POSIX rule). */
+void worldCity(Settings& s, int i, const char* label, const char* posix) {
+  strlcpy(s.clock.worldClocks[i].label, label, sizeof(s.clock.worldClocks[i].label));
+  strlcpy(s.clock.worldClocks[i].posix, posix, sizeof(s.clock.worldClocks[i].posix));
+}
+
+/** An alert in Kyiv with the causes `threats` (uspmini::ThreatBits). */
+void kyivAlert(uint8_t threats) {
+  world.alert = Alert::Active;
+  world.threats = threats;
+}
+
+/** A NEPTUN report of `state` for the Kharkiv region and its targets. */
+void kharkivAlert(Settings& s, RegionalDisplay state, uint8_t threats) {
+  s.clock.miniAlertRegion = 22;   // Kharkiv region
+  world.regional = state;
+  world.threats = threats;
+}
+
+/** The National Bank's official rates of USD, EUR and PLN. */
+CurrencyRates nbuRates() {
+  CurrencyRates r;
+  r.rows[0] = {RateKind::Official, 419834, 0};   // 41.9834 hryvnias
+  r.rows[1] = {RateKind::Official, 489037, 0};
+  r.rows[2] = {RateKind::Official, 115508, 0};
+  strlcpy(r.date, "16.12.2026", sizeof(r.date));
+  return r;
+}
+
+// Time zones of the world clock cases.
+const char* const kWarsaw = "CET-1CEST,M3.5.0,M10.5.0/3";
+const char* const kLondon = "GMT0BST,M3.5.0/1,M10.5.0";
+const char* const kNewYork = "EST5EDT,M3.2.0,M11.1.0";
+const char* const kTokyo = "JST-9";
+
+// ---- the cases ----------------------------------------------------------
+/** One picture of a panel screen. */
+struct Case {
+  const char* name;
+  void (*setup)(Settings& s);   // the settings and `world` of the case
+  void (*later)() = nullptr;    // changes of `world` before the second drawing
+  // What happens before the first drawing: a request of the web page, or
+  // drawings at an earlier time.
+  void (*before)(MiniMode& m, const Settings& s) = nullptr;
+  int step = 61;                // seconds between the two drawings
+};
+
+// The alert of the case "clock-all-clear" began 1 hour 24 minutes earlier.
+constexpr int kAlertLength = 84 * 60;
+
+const Case kCases[] = {
+    // ---- clock screen ----
+    {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    {"clock-ru-seconds-second-city", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+     }},
+    {"clock-en-own-colours", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::UpperRight);
+       s.clock.miniBackground = 0x203A5C;   // dark blue
+       s.clock.miniClockColors[int(ClockRole::Digits)] = 0xFFD54F;
+       s.clock.miniClockColors[int(ClockRole::Colon)] = 0xFF7043;
+       s.clock.miniClockColors[int(ClockRole::City)] = 0x80DEEA;
+       world.updateVersion = "0.9.1";   // an arrow and the version after the address
+     }},
+    {"clock-no-wifi-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;   // nothing about alerts came either
+     }},
+    {"clock-curfew", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniCurfewOn = true;   // 00:00 to 05:00
+       world.now = 1797377400;        // 16.12.2026 01:30 in Kyiv
+     }},
+    {"clock-all-clear", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Drone);
+     }, [] { world.alert = Alert::Clear; },
+     [](MiniMode& m, const Settings& s) {   // the panel saw the alert begin
+       wait(-kAlertLength);
+       m.service(s);
+       wait(kAlertLength);
+     }},
+    {"clock-alerts-off", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertsOn = false;
+       kyivAlert(Ballistic);   // not shown: alerts are off
+     }},
+    {"clock-colour-gains", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.display.rGain = 120;   // a panel that shows cold colours, made warmer
+       s.display.gGain = 95;
+       s.display.bGain = 70;
+     }},
+    // ---- weather screens ----
+    {"weather-uk-forecast", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+     }},
+    {"weather-en-now-air", [](Settings& s) {
+       show(s, kWeatherPageMask, "en");
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+     }},
+    {"weather-ru-stale", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.weatherFresh = false;
+     }},
+    {"weather-two-places", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+     }},
+    {"weather-place-and-summary-en", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask, "en");
+       s.clock.miniWeatherLayout = 2;
+       s.clock.miniForecastDays = 3;
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+       secondPlace(s, "Warsaw", 52.23f, 21.01f);
+     }},
+    {"weather2-ru", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       s.clock.miniForecastDays = 2;
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
+     }},
+    // ---- power screens ----
+    {"power-bands-uk", [](Settings& s) { powerScreen(s, PowerLayout::Bands, "uk"); }},
+    {"power-list-ru", [](Settings& s) { powerScreen(s, PowerLayout::List, "ru"); }},
+    {"power-grid-en", [](Settings& s) { powerScreen(s, PowerLayout::Grid, "en"); }},
+    {"power-grid-large-cells", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+       s.clock.miniPowerLargeCells = true;   // no progress bar and no note
+       world.power.tomorrow = PowerDay{};    // no plan of tomorrow: the largest cells
+     }},
+    {"power-no-data", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power = PowerSnapshot{};   // no plan came
+     }},
+    {"svitlobot-uk", [](Settings& s) {
+       show(s, kSvitlobotPageMask);
+       s.clock.miniSvitlobotMode = uint8_t(SvitlobotMode::Panel);
+       strlcpy(s.clock.miniSvitlobotKey, "test-key-123", sizeof(s.clock.miniSvitlobotKey));
+     }},
+    // ---- voltage screens ----
+    {"voltage-3-phases-uk", [](Settings& s) { voltageScreen(s, ShellyType::ThreePhase, "uk"); }},
+    {"voltage-low-en", [](Settings& s) {
+       voltageScreen(s, ShellyType::Em1, "en");
+       world.shelly.count = 1;
+       world.shelly.volts[0] = 196.4f;
+     }},
+    {"voltage-no-answer-ru", [](Settings& s) {
+       voltageScreen(s, ShellyType::ThreePhase, "ru");
+       world.shellyFails = 3;
+     }},
+    // ---- rates and fuel ----
+    {"currency-privat-uk", [](Settings& s) { show(s, kCurrencyPageMask); }},
+    {"currency-nbu-en", [](Settings& s) {
+       show(s, kCurrencyPageMask, "en");
+       s.clock.miniCurrencySource = uint8_t(CurrencySource::Nbu);
+       s.clock.miniCurrencyList = kCurrencyAll;
+       world.rates = nbuRates();
+     }},
+    {"currency-old-ru", [](Settings& s) {
+       show(s, kCurrencyPageMask, "ru");
+       world.ratesAge = RatesAge::Stale;
+       world.ratesAt = kStartMillis - 5 * 3600 * 1000UL;
+     }},
+    {"crypto-uk", [](Settings& s) { show(s, kCryptoPageMask); }},
+    {"crypto-small-prices-en", [](Settings& s) {
+       show(s, kCryptoPageMask, "en");
+       s.clock.miniCoinList = (1UL << 3) | (1UL << 5) | (1UL << 22);   // XRP, DOGE, PEPE
+       world.crypto.units[0] = 234;          // 2.34 dollars
+       world.crypto.units[1] = 38123400;     // 0.381234 dollars
+       world.crypto.decimals[1] = 8;
+       world.crypto.units[2] = 1789;         // 0.00001789 dollars
+       world.crypto.decimals[2] = 8;
+     }},
+    {"fuel-uk", [](Settings& s) { show(s, kFuelPageMask); }},
+    {"fuel-other-chains-en", [](Settings& s) {
+       show(s, kFuelPageMask, "en");
+       s.clock.miniFuelList = 1 | 2 | 16 | 32;   // WOG, OKKO, Marshal, Autotrans
+     }},
+    // The average row has a short grey name that must fit whole.
+    {"fuel-average-uk", [](Settings& s) {
+       show(s, kFuelPageMask);
+       s.clock.miniFuelList = 1 | 2 | 4 | 64;   // WOG, OKKO, KLO and the average
+     }},
+    {"fuel-average-ru", [](Settings& s) {
+       show(s, kFuelPageMask, "ru");
+       s.clock.miniFuelList = 1 | 64;   // WOG and the average
+     }},
+    {"fuel-average-en", [](Settings& s) {
+       show(s, kFuelPageMask, "en");
+       s.clock.miniFuelList = 32 | 64;   // Autotrans and the average
+     }},
+    // ---- world clock ----
+    {"world-4-uk", [](Settings& s) {
+       show(s, kWorldPageMask);
+       worldCity(s, 0, "ВАРШАВА", kWarsaw);
+       worldCity(s, 1, "ЛОНДОН", kLondon);
+       worldCity(s, 2, "НЬЮ-ЙОРК", kNewYork);
+       worldCity(s, 3, "ТОКІО", kTokyo);
+     }},
+    {"world-3-en", [](Settings& s) {
+       show(s, kWorldPageMask, "en");
+       worldCity(s, 0, "WARSAW", kWarsaw);
+       worldCity(s, 1, "KATHMANDU", "<+0545>-5:45");
+       worldCity(s, 2, "LOS ANGELES", "PST8PDT,M3.2.0,M11.1.0");
+     }},
+    {"world-2-ru-alert-frame", [](Settings& s) {
+       show(s, kWorldPageMask, "ru");
+       worldCity(s, 1, "ЛОС-АНДЖЕЛЕС", "PST8PDT,M3.2.0,M11.1.0");
+       worldCity(s, 3, "АДЕЛАИДА", "ACST-9:30ACDT,M10.1.0,M4.1.0/3");
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     }},
+    // ---- alerts ----
+    {"alert-kyiv-ballistic-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       kyivAlert(Ballistic);
+     }},
+    {"alert-kyiv-missiles-drones-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       kyivAlert(Missile | Drone);
+     }},
+    {"alert-kyiv-stale-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       kyivAlert(Missile);
+       world.alert = Alert::StaleActive;
+     }},
+    {"alert-footer-on-clock", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;   // the clock stays, coloured by the alert
+       kyivAlert(Missile);
+     }},
+    {"alert-frame-on-weather", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     }},
+    {"alert-region-drones-district", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Drone);
+       strlcpy(s.clock.miniDistrictKey, "харківський", sizeof(s.clock.miniDistrictKey));
+       strlcpy(s.clock.miniDistrictName, "Харківський", sizeof(s.clock.miniDistrictName));
+     }},
+    {"alert-region-nearest-target", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Drone | Missile);
+       world.nearest = {Drone, 23, 1, true};   // 23 km to the north-east, coming closer
+     }},
+    {"alert-region-yellow-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       kharkivAlert(s, RegionalDisplay::ReportedWarning, 0);
+     }},
+    {"alert-region-footer-power", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       s.clock.miniAlertPriority = false;
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Ballistic);
+     }},
+    {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- messages ----
+    {"notice-uk", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings&) {
+       m.showNotice("Перевірка: повідомлення з веб-сторінки панелі", 120);
+     }},
+    {"update-reminder-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.updateVersion = "0.9.1";
+     }, nullptr, nullptr, 5},   // the reminder stays for 8 seconds
+};
+
+// ---- start-up, setup and fault screens (src/Gfx.cpp) --------------------
+/** One screen that the firmware draws whole, outside the panel pages. */
+struct StatusCase {
+  const char* name;
+  void (*draw)();
+};
+
+// The version and the start of the commit, as the setup screen shows them.
+// Fixed here, so a new release does not change the pictures.
+const char* const kBuild = "0.9.0 3b6cf4ad9edb";
+
+const StatusCase kStatusCases[] = {
+    {"start-version", [] { gfxBoot("USP Mini", "0.9.0"); }},
+    {"start-joining-wifi", [] { gfxBoot("USP Mini", "WiFi: HomeNet"); }},
+    // The panel's own open network: the QR code to join it.
+    {"setup-qr", [] { gfxApInfo("USP-mini-Setup", "", "192.168.4.1", "", kBuild); }},
+    {"setup-qr-join-failed", [] {   // too long: only the reason is shown
+       gfxApInfo("USP-mini-Setup", "", "192.168.4.1",
+                 "My-Home-Network-5G-Extended: wrong password? (15)", kBuild);
+     }},
+    // A network name and password of the owner: written out, no QR code.
+    {"setup-own-password", [] {
+       gfxApInfo("USP-mini-Kitchen", "kitchen-2026", "192.168.4.1",
+                 "HomeNet: network not found (201)", kBuild);
+     }},
+    {"setup-open-own-name", [] { gfxApInfo("Panel-Office", "", "192.168.4.1"); }},
+    {"connected", [] { gfxStaInfo("HomeNet", "192.168.1.57", "usp-mini"); }},
+    {"settings-damaged", [] { gfxMessage("CONFIG OFF", "Service required", C_RED); }},
+    {"crash", [] { gfxCrash("0x40212a3c", "0x00000000", "192.168.1.57"); }},
+};
+
+// ---- drawing and saving -------------------------------------------------
+/** A copy of the picture on the panel. */
+std::vector<uint16_t> picture() {
+  const uint16_t* p = gfxDev()->pixels;
+  return std::vector<uint16_t>(p, p + Arduino_GFX::kWidth * Arduino_GFX::kHeight);
+}
+
+/** Write `pixels` as <folder>/<name><suffix>.ppm (RGB, 8 bits a colour). */
+bool save(const std::vector<uint16_t>& pixels, const char* folder, const char* name,
+          const char* suffix) {
+  const std::string path = std::string(folder) + "/" + name + suffix + ".ppm";
+  FILE* f = std::fopen(path.c_str(), "wb");
+  if (!f) {
+    std::printf("FAIL %s: cannot write %s\n", name, path.c_str());
+    return false;
+  }
+  std::fprintf(f, "P6\n%d %d\n255\n", Arduino_GFX::kWidth, Arduino_GFX::kHeight);
+  for (const uint16_t c : pixels) {
+    // RGB565: 5 bits of red, 6 of green, 5 of blue, spread to 0..255.
+    const unsigned char rgb[3] = {uint8_t((c >> 11) * 255 / 31),
+                                  uint8_t(((c >> 5) & 63) * 255 / 63),
+                                  uint8_t((c & 31) * 255 / 31)};
+    std::fwrite(rgb, 1, 3, f);
+  }
+  return std::fclose(f) == 0;
+}
+
+/** Points where `a` and `b` differ; `first` gets the first of them. */
+int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, int& first) {
+  int count = 0;
+  first = -1;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (a[i] == b[i]) continue;
+    if (!count) first = int(i);
+    ++count;
+  }
+  return count;
+}
+
+/** Draw one case, save its picture and check the full repaint. */
+bool drawCase(const Case& c, const char* folder) {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  c.setup(s);
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode m;
+  if (c.before) c.before(m, s);
+  m.service(s);
+  wait(c.step);
+  if (c.later) c.later();
+  m.service(s);
+  const std::vector<uint16_t> drawn = picture();
+  m.invalidate(s);   // the same moment, the whole screen drawn again
+  m.service(s);
+  int first = 0;
+  const int changed = differences(drawn, picture(), first);
+  if (!save(drawn, folder, c.name, "")) return false;
+  if (!changed) return true;
+  std::printf("FAIL %s: drawn again, %d points differ (first at x=%d y=%d)\n", c.name,
+              changed, first % Arduino_GFX::kWidth, first / Arduino_GFX::kWidth);
+  save(picture(), folder, c.name, ".repaint");
+  return false;
+}
+
+/** Draw one start-up, setup or fault screen with the usual colours and save it. */
+bool drawStatusCase(const StatusCase& c, const char* folder) {
+  Settings s;
+  s.setDefaults();
+  gfxApplyColors(s);   // no colour gains left from the last case
+  c.draw();
+  return save(picture(), folder, c.name, "");
+}
+
+/** True when `name` is one of the names asked for (all when none is asked). */
+bool wanted(const char* name, int count, char** names) {
+  for (int i = 0; i < count; ++i)
+    if (!std::strcmp(names[i], name)) return true;
+  return count == 0;
+}
+
+/** The first of `names` that no case has, or nullptr when all are known. */
+const char* unknownName(int count, char** names) {
+  for (int i = 0; i < count; ++i) {
+    bool found = false;
+    for (const Case& c : kCases) found = found || !std::strcmp(names[i], c.name);
+    for (const StatusCase& c : kStatusCases) found = found || !std::strcmp(names[i], c.name);
+    if (!found) return names[i];
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::fprintf(stderr, "usage: %s <folder> [case ...]\n", argv[0]);
+    return 2;
+  }
+  const char* folder = argv[1];
+  const int count = argc - 2;   // the case names asked for
+  char** names = argv + 2;
+  if (const char* name = unknownName(count, names)) {
+    std::fprintf(stderr, "no case is called %s\n", name);
+    return 2;
+  }
+  Settings start;
+  start.setDefaults();
+  gfxBegin(start);   // the panel starts as in the firmware
+  int drawn = 0, failed = 0;
+  for (const Case& c : kCases) {
+    if (!wanted(c.name, count, names)) continue;
+    ++drawn;
+    failed += !drawCase(c, folder);
+  }
+  for (const StatusCase& c : kStatusCases) {
+    if (!wanted(c.name, count, names)) continue;
+    ++drawn;
+    failed += !drawStatusCase(c, folder);
+  }
+  std::printf("%d cases drawn, %d failed\n", drawn, failed);
+  return drawn && !failed ? 0 : 1;
+}

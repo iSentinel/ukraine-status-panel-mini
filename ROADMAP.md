@@ -68,8 +68,9 @@ Left before the release:
    measurement before the release.
 2. Issue #42: after an update over the network the Ultra stayed in Wi-Fi
    setup mode for 24 minutes. Repeat with a recorded log.
-3. Tools: `tools/build_release_set.py` on a test version (issue #54) and
-   the page check of `tools/panel_stress.py` (issue #51).
+3. Done: `tools/build_release_set.py` on a test version (issue #54) and
+   the page check of `tools/panel_stress.py` (issue #51), PR #63; more
+   tests for both in issue #68.
 4. Browser tests of the settings page in CI (PR #61).
 5. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: three builds (full, `_noshelly`, `_nopower`)
@@ -96,10 +97,11 @@ Cost of running a generator from the fuel price (F08): a calculator on
 the web page, the panel only adds its fuel prices to the status reply.
 
 Other ideas, not started, also need room on NM-TV-154 first: a local
-`/api/widgets` for values from a home server; a second fuel source with
-daily average prices (AZS24 open data, CC BY 4.0) as a separate file
-beside `fuel.json`, never mixed into it, because an average over stations
-is not the price of a chain.
+`/api/widgets` for values from a home server. In work: a second fuel
+source with daily average prices of Ukraine (AZS24 open data, CC BY 4.0)
+as a separate file `fuel-average.json` beside `fuel.json`, never mixed
+into it, because an average over stations is not the price of a chain; on
+the screen it is the row "Average" (docs/FUEL_PRICES.md).
 
 ## Postponed work, in order of priority
 

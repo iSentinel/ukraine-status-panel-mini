@@ -19,7 +19,8 @@
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
   reading now, then today's totals since midnight, for example
-  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00" and "OFF PLAN ~0:40  DATA 85%".
+  "ON ~9:10 OFF ~3:05 UNKNOWN ~2:00", then "OFF PLAN ~0:40  DATA 85%",
+  one small line at a time.
   The "~" means an estimate: the panel keeps one reading per five
   minutes, so the totals are counted in five-minute steps, and nothing
   after the last reading is counted. A minute without a clear answer is
@@ -37,18 +38,18 @@
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
   then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
-- **SDC2 and C2: no Shelly build any more.** Their program slots had no
+- **SDC2, C2 and NM-TV-154: no Shelly build any more.** Their program slots had no
   room left for the new features together with Shelly, so Shelly is
-  dropped there: the release has no `-sdc2-shelly` and `-c2-shelly`
-  files, and the update lists no entry for them. **A panel with the former
+  dropped there: the release has no `-sdc2-shelly`, `-c2-shelly` and
+  `-nmtv-shelly` files, and the update lists no entry for them. **A panel with the former
   Shelly build no longer finds updates by itself.** Move it to the main
   build once by hand: on its web page check for updates online and pick
   the main build in the "Build" list, or install `usp-mini-<version>-sdc2.bin`
-  (`-c2.bin`) from a file. After that it updates as usual. The main build
+  (`-c2.bin`, `-nmtv.bin`) from a file. After that it updates as usual. The main build
   has no voltage screen, no Shelly requests and no SvitloBot report by
   Shelly (choose another SvitloBot way on the web page). The Shelly
-  settings stay in the config file. The SmallTV-Ultra, NM-TV-154 and Pro
-  keep their Shelly build.
+  settings stay in the config file. The SmallTV-Ultra and Pro keep their
+  Shelly build.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
   an hour, the hours and the fuel, at each chain the panel has prices for.

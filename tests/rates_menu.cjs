@@ -5,7 +5,7 @@ const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML,'utf8');
 // Opens the page against a mock panel that keeps `state` and records every
 // settings write.
-async function openPanel(browser,width,state) {
+async function openPanel(browser,width,state,extraStatus={}) {
  const page=await browser.newPage({viewport:{width,height:880}});
  const errors=[],writes=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -20,7 +20,7 @@ async function openPanel(browser,width,state) {
    return route.fulfill({json:{ok:true,reboot:false}});
   }
   if(path==='/api/status')return route.fulfill({json:{fw:'USP Mini',mode:'sta',
-   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true}});
+   connected:true,version:'0.6.0-rc6',miniPowerEnabled:true,miniShelly:true,miniFuelError:'disabled',miniWorldClock:true,...extraStatus}});
   return route.abort();
  });
  page.setDefaultTimeout(4000);
@@ -127,7 +127,7 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="screenSettings"]').click();
  const order=()=>page.evaluate(()=>screenOrder());
  const shown=()=>page.locator('#screenOrder li:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
- const defaults=[0,11,1,10,3,5,6,7,4,8,9];
+ const defaults=[0,11,1,10,3,5,6,7,4,8,9,13];
  const step=(id,way)=>page.locator('#screenOrder li[data-page="'+id+'"] .move'+way);
  assert.deepEqual(await order(),defaults);
  assert.deepEqual(await shown(),[0,11,1,10,3,5,6,4,8,9]);
@@ -141,24 +141,25 @@ async function check(browser,width,lang,name,chip) {
   refreshOrder();
   document.querySelector('[data-page="10"] .moveDown').click();
  });
- assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9]);
+ assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9,13]);
  await page.evaluate(()=>{
   featureShown(['scrPowerBox','scrVoltageBox'],true);
   setScreenOrder([0,0,10,3,5,6,7,4,8,9]);
  });
  assert.deepEqual(await order(),defaults);
  await step(4,'Up').click();
- assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9]);
+ assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9,13]);
  await el('resetScreenOrder').click();
  assert.deepEqual(await order(),defaults);
  await step(0,'Down').click();
- const custom=[11,0,1,10,3,5,6,7,4,8,9];
+ const custom=[11,0,1,10,3,5,6,7,4,8,9,13];
  assert.deepEqual(await order(),custom);
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').uncheck();
  await el('miniAlertInRotation').check();
  await page.locator('nav [data-t="screenSettings"]').click();
- assert.deepEqual(await shown(),custom);
+ // The diagnostics row (13) stays hidden: this panel has no such screen.
+ assert.deepEqual(await shown(),custom.slice(0,-1));
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').check();
  await page.locator('nav [data-t="screenSettings"]').click();
@@ -259,13 +260,44 @@ async function noSvitlobot(browser) {
  console.log('PASS nopower build without SvitloBot');
  await page.close();
 }
+// A build without room for the average row (full SDC2 and C2) sends no
+// "miniFuelAverage": the row and its source line are hidden, but a saved
+// choice of it is kept when the chains are saved (a backup from another
+// build loses nothing).
+async function fuelAverageNotBuilt(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp32c2',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|512,miniFuel:64|1,miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state);
+ await el('navRates').click();
+ assert(await el('fuelChain0').isVisible());
+ assert(!await el('fuelAverageBox').isVisible() && !await el('fuelAverageHint').isVisible());
+ await el('fuelChain1').check();
+ await el('saveFuel').click();
+ await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniFuel,64|1|2);
+ // The kept row counts as one of the four, even with its box gone from
+ // the page (a page made without it).
+ await page.evaluate(()=>document.getElementById('fuelAverageBox')?.remove());
+ await el('fuelChain2').check();
+ await el('fuelChain3').click();        // a fifth row is not taken
+ assert(!await el('fuelChain3').isChecked());
+ assert.equal(await page.evaluate(()=>fuelList()),64|1|2|4);
+ // Only the kept row: the page sends it as it is, the panel shows its
+ // default chains (tests/test_fuel_average_off.cpp).
+ for(const id of ['fuelChain0','fuelChain1','fuelChain2'])await el(id).uncheck();
+ assert.equal(await page.evaluate(()=>fuelList()),64);
+ assert.deepEqual(errors,[]);
+ console.log('PASS fuel average row hidden when not built');
+ await page.close();
+}
 // "Save fuel" saves only the fuel chains and the fuel screen bit: unsaved
 // edits of the currency list, of other screens and of the screen order on
 // the same page are not sent and stay on the page (review of #58).
 async function fuelSaveOnly(browser) {
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
   clock:{lang:'en',miniScreens:1|2|32,miniCurrency:{source:0,list:3,crypto:7},miniRotateSec:5,
-   miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9]}};
+   miniFuel:1,miniScreenOrder:[0,11,1,10,3,5,6,7,4,8,9,13]}};
  const {page,writes,errors,el}=await openPanel(browser,390,state);
  // Unsaved order edit: the weather row is moved up, above the world clock.
  await page.locator('nav [data-t="screenSettings"]').click();
@@ -284,12 +316,33 @@ async function fuelSaveOnly(browser) {
  assert.equal(writes[0].clock.miniFuel,3);
  assert.equal(writes[0].clock.miniScreens,1|2|32|512);
  assert.deepEqual(state.clock.miniCurrency,{source:0,list:3,crypto:7});
- assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9]);
+ assert.deepEqual(state.clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13]);
  // The unsaved edits are still on the page.
  assert(!await el('curEUR').isChecked() && await el('scrCrypto').isChecked());
  assert.deepEqual(await page.evaluate(()=>screenOrder()),moved);
  assert.deepEqual(errors,[]);
  console.log('PASS fuel save sends only fuel');
+ await page.close();
+}
+// The average of Ukraine is a row of its own (bit 64): it loads, saves and
+// counts as one of the four rows like a chain.
+async function fuelAverage(browser) {
+ const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
+  clock:{lang:'en',miniScreens:1|512,miniFuel:64|1,miniRotateSec:5}};
+ const {page,writes,errors,el}=await openPanel(browser,390,state,{miniFuelAverage:true});
+ await el('navRates').click();
+ assert(await el('fuelAverageBox').isVisible() && await el('fuelAverageHint').isVisible());
+ assert(await el('fuelChain6').isChecked() && await el('fuelChain0').isChecked());
+ await el('fuelChain1').check();
+ await el('fuelChain2').check();
+ await el('fuelChain3').click();        // a fifth row is not taken
+ assert(!await el('fuelChain3').isChecked());
+ await el('saveFuel').click();
+ await page.waitForFunction(()=>!document.getElementById('saveFuel').disabled);
+ assert.equal(writes.length,1);
+ assert.equal(writes[0].clock.miniFuel,64|1|2|4);
+ assert.deepEqual(errors,[]);
+ console.log('PASS fuel average row');
  await page.close();
 }
 (async()=>{
@@ -308,7 +361,11 @@ async function fuelSaveOnly(browser) {
   await noSvitlobot(browser);
   // A page made for a build without fuel prices has no fuel card
   // (docs/WEB_PAGE_PARTS.md): nothing to save there.
-  if(html.includes('id="miniFuelCard"'))await fuelSaveOnly(browser);
+  if(html.includes('id="miniFuelCard"')){
+   await fuelSaveOnly(browser);
+   if(html.includes('id="fuelAverageBox"'))await fuelAverage(browser);
+   await fuelAverageNotBuilt(browser);
+  }
   else console.log('SKIP fuel save: this page has no fuel card');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

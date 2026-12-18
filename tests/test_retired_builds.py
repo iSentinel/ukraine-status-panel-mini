@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check the SDC2 and C2 builds that are no longer made (RETIRED_BUILDS).
 
-Since 0.6.1 the SDC2 and C2 have no Shelly build: the program slot had no
-room left (owner's choice of 17.12.2026, Shelly is dropped first). The
+Since 0.6.1 the SDC2, C2 and NM-TV-154 have no Shelly build: the program
+slot had no room left (owner's choice of 17.12.2026 for SDC2 and C2, the
+project rule that Shelly is dropped first for NM-TV-154). The
 owner chose to take them out of the update lists: a panel of the former
 Shelly build is offered nothing and moves to the main build once by hand.
 This test checks that:
@@ -34,6 +35,7 @@ from check_release_dir import (  # noqa: E402
     lists_for,
     release_files,
 )
+from test_release_test_version import write_images  # noqa: E402
 
 # The first release without the retired builds, and the one before it.
 NEW = "0.6.1"
@@ -49,8 +51,8 @@ def env_names():
 
 class RetiredBuildTests(unittest.TestCase):
     def test_retired_builds(self):
-        """Exactly the Shelly builds of SDC2 and C2 are retired."""
-        self.assertEqual(set(RETIRED_BUILDS), {"sdc2", "c2"})
+        """Exactly the Shelly builds of SDC2, C2 and NM-TV-154 are retired."""
+        self.assertEqual(set(RETIRED_BUILDS), {"sdc2", "c2", "nmtv"})
 
     def test_platformio_envs(self):
         """Step 1: no environment for a retired build, one for the main
@@ -70,8 +72,11 @@ class RetiredBuildTests(unittest.TestCase):
             set(board_images("c2")),
             {"usp_mini_c2_noshelly", "usp_mini_c2_nopower"},
         )
-        # The other boards keep all three builds.
-        self.assertEqual(len(board_images("nmtv")), 3)
+        self.assertEqual(
+            set(board_images("nmtv")),
+            {"usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower"},
+        )
+        # The Pro keeps all three builds.
         self.assertEqual(len(board_images("pro")), 3)
 
     def test_release_files(self):
@@ -94,19 +99,16 @@ class RetiredBuildTests(unittest.TestCase):
         """Step 4: the written lists have no entry for a retired build."""
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp)
-            images = {}
-            for builds in lists_for(NEW).values():
-                for build, suffix in builds.items():
-                    path = out / f"usp-mini-{NEW}{suffix}.bin"
-                    path.write_bytes(build.encode())
-                    images[build] = path
-            write_lists(NEW, images, out)
+            write_lists(NEW, write_images(NEW, out), out)
             sdc2 = json.loads((out / "latest.json").read_text())["files"]
             c2 = json.loads((out / "latest-c2.json").read_text())["files"]
             self.assertNotIn("sdc2", sdc2)
             self.assertIn("sdc2-noshelly", sdc2)
             self.assertNotIn("c2", c2)
             self.assertIn("c2-noshelly", c2)
+            nmtv = json.loads((out / "latest-nmtv.json").read_text())["files"]
+            self.assertNotIn("nmtv", nmtv)
+            self.assertIn("nmtv-noshelly", nmtv)
 
 
 if __name__ == "__main__":

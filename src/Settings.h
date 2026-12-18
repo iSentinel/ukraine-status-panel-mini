@@ -59,7 +59,7 @@ struct ClockSettings {
   uint8_t miniWeatherLayout; // 0 separate, 1 compact pair, 2 main + summary
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power)
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // eleven packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // twelve packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -95,7 +95,8 @@ struct ClockSettings {
   bool currencyFromJson(JsonVariantConst v);
   // Fuel screen (shown when bit 512 of miniScreens is on). JSON: "miniFuel",
   // the chosen chains as bits in the order of uspmini::kFuelChainList
-  // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans), one to four.
+  // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans, 64 the average
+  // of Ukraine), one to four.
   uint8_t miniFuelList;
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)

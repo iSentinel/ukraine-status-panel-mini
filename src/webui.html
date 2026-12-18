@@ -188,6 +188,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
      <li data-page="8" id="scrSvitlobotBox" hidden><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
      <li data-page="9" id="scrFuelBox"><button type="button" class="orderLink" onclick="openRateScreen('scrFuel')">Fuel prices / Ціни на пальне / Цены на топливо</button></li>
+     <li data-page="13" id="scrDiagBox" hidden><label><input id="scrDiag" type="checkbox">Diagnostics / Діагностика / Диагностика</label></li>
     </ol>
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -392,8 +393,18 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="fuelChain3" data-fuel-bit="8">BVS</label>
      <label><input type="checkbox" id="fuelChain4" data-fuel-bit="16">Marshal</label>
      <label><input type="checkbox" id="fuelChain5" data-fuel-bit="32">Autotrans</label>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL_AVERAGE-->
+     <label id="fuelAverageBox"><input type="checkbox" id="fuelChain6" data-fuel-bit="64">Average / Середня / Средняя</label>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL-->
     </div>
     <small class="hint">Average prices of the chains; one station can differ. / Середні ціни мереж; на окремій АЗС може відрізнятися. / Средние цены сетей; на отдельной АЗС может отличаться.</small>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL_AVERAGE-->
+    <small class="hint" id="fuelAverageHint">"Average": all stations of Ukraine, a day's average. Source: <a href="https://azs24.com.ua/vidkryti-dani/" target="_blank" rel="noopener">AZS24</a>, CC BY 4.0. / «Середня»: усі АЗС України, середня за день. Джерело: АЗС24, CC BY 4.0. / «Средняя»: все АЗС Украины, средняя за день. Источник: АЗС24, CC BY 4.0.</small>
+  <!--@endif-->
+  <!--@if USP_MINI_FUEL-->
     <button class="btn sec" id="saveFuel" type="button" onclick="saveRatesOnly(true)">Save fuel / Зберегти пальне / Сохранить топливо</button>
     <div id="genCalc">
      <h3>Cost of running a generator / Вартість роботи генератора / Стоимость работы генератора</h3>
@@ -1261,7 +1272,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9];
+var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1285,7 +1296,7 @@ function moveScreen(row,step){
  if(next)next.focus();
 }
 // Screen names of /api/screen by their number in the order list.
-var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world'};
+var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world',13:'diag'};
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
 function showOnPanel(query){
  j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
@@ -1429,7 +1440,7 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); svitlobotLoad(ck.miniSvitlobot||{}); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrDiag',scr&8192); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -1495,7 +1506,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrDiag')?8192:0); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); o.clock.miniPowerLayout=Number(gv('miniPowerLayout')); o.clock.miniPowerLargeCells=gc('miniPowerLargeCells'); o.clock.miniPowerShowProgress=gc('miniPowerShowProgress'); o.clock.miniPowerShowNote=gc('miniPowerShowNote');}}
  return o;
 }
 // The "miniPower" object sent to the panel. An operator without a group
@@ -1762,7 +1773,7 @@ try{powerLocation();shellySettings();if(hasSvitlobot())svitlobotSettings()}catch
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|8192))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;
@@ -1916,9 +1927,10 @@ function showStatus(s){
  featureShown(['miniShellyCard','scrVoltageBox','svitloShellyOpt'],s.miniShelly!==undefined);
  featureShown(['miniFuelCard','scrFuelBox'],s.miniFuelError!==undefined);
 //@if USP_MINI_FUEL
- genPrices=s.miniFuelPrices||null; generatorShow();
+ featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
+ featureShown(['scrDiagBox'],s.miniDiagScreen===true);
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
@@ -2014,7 +2026,8 @@ function fuelText(s){
 }
 //@endif
 // The chosen fuel chains as bits (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal,
-// 32 Autotrans). With none chosen the first four are taken.
+// 32 Autotrans, 64 the average of Ukraine). With none chosen the first
+// four are taken.
 // Lines of the weather screen as one number: the bits of the ticked boxes
 // (1 feels like, 2 humidity, 4 wind, 8 ice warning). A panel that sends no
 // number shows every line.
@@ -2025,18 +2038,24 @@ function weatherLinesLoad(lines){
  if(!Number.isInteger(lines))lines=15;
  weatherLineInputs().forEach(function(el){el.checked=!!(lines&Number(el.dataset.weatherBit))})}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
+// A row this firmware does not show (its box is hidden or left out of the
+// page) keeps the bit it had in the saved settings, whatever the page holds.
 // Without the fuel card (cut out of this build's page, see
 // docs/WEB_PAGE_PARTS.md) nothing is sent and the panel keeps its list.
+var fuelSaved=15;
 function fuelList(){
  if(!fuelInputs().length)return undefined;
- return fuelInputs().reduce(function(bits,el){return bits|(el.checked?Number(el.dataset.fuelBit):0)},0)||15}
+ var shown=fuelInputs().filter(function(el){return !el.closest('[hidden]')}),mask=0;
+ var bits=shown.reduce(function(b,el){mask|=Number(el.dataset.fuelBit);return b|(el.checked?Number(el.dataset.fuelBit):0)},0);
+ return (bits|(fuelSaved&~mask))||15}
 function fuelLoad(list){
- list=Number(list)||15;
+ list=fuelSaved=Number(list)||15;
  fuelInputs().forEach(function(el){el.checked=!!(list&Number(el.dataset.fuelBit))})}
 //@if USP_MINI_FUEL
-// The screen has four rows: a fifth chain is not taken.
+// The screen has four rows: a fifth chain is not taken. A kept row the
+// page does not show counts too, as the panel counts it.
 fuelInputs().forEach(function(el){el.addEventListener('change',function(){
- if(fuelInputs().filter(function(i){return i.checked}).length<=4)return;
+ if(fuelList().toString(2).split('1').length-1<=4)return;
  el.checked=false;
  toast(T('No more than four chains / Не більше чотирьох мереж / Не больше четырёх сетей'),true)})});
 

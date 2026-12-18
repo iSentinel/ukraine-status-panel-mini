@@ -20,7 +20,10 @@ class ManifestModelTests(unittest.TestCase):
                 self.assertEqual(doc["purpose"], "offline-size-model")
                 self.assertFalse(doc["install_authorized"])
                 self.assertEqual(doc["board"], board)
-                self.assertEqual(len(doc["files"]), 4 if board == "esp8266" else 3)
+                # ESP8266 also lists "esp8266-full"; the SDC2, C2 and
+                # NM-TV-154 have no Shelly build any more.
+                files = {"esp8266": 4, "sdc2": 2, "c2": 2, "nmtv": 2}.get(board, 3)
+                self.assertEqual(len(doc["files"]), files)
                 for variant, record in doc["files"].items():
                     self.assertEqual(variant.split("-")[0], board)
                     self.assertEqual(record["sha256"], "0" * 64)

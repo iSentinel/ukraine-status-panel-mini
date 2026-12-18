@@ -31,8 +31,22 @@ aliases. Do not publish any development or touch-test images there.
 
 ## Remaining gates
 
-Build the 15 standard variants from one pinned source, batch by chip to
+Build the 12 standard variants from one pinned source (the SDC2, C2 and
+NM-TV-154 have no Shelly build since 0.6.1, see RETIRED_BUILDS in
+tools/check_release_dir.py), batch by chip to
 reuse the SDK, preserve exact environment and source receipts. Distinguish
 offline verification from hardware qualification. Confirm recovery, TLS,
 heap/stack, alert behavior, LCD and button operation on each physical board.
 No release authorization is granted by this tool.
+
+## Older release candidates
+
+These tools (inventory, audit, catalog, asset plan, RC packaging, RC
+bundle audit and hardware receipts) know only the current set of 12
+builds (the NM-TV-154 Shelly build is also retired from 0.6.1). A release candidate made before 0.6.1 (0.6.0-rcN, with 15 builds
+including the SDC2 and C2 Shelly builds) is refused with an error instead
+of being checked against an incomplete set. Check the files of such a
+candidate with tools/check_app.py: its list tools/known_apps.json keeps
+their SHA-256 (see docs/HOST_VERIFICATION.md). The reference version of the
+catalog and the asset plan only sets the planned file names; the set of
+builds is always the current one.

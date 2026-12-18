@@ -1296,48 +1296,86 @@ void MiniClient::expireAir(uint32_t now) {
 
 #if USP_MINI_FUEL
 // ---- Fuel prices (MiniFuel.h) ----------------------------------------------
-// Switched off: the prices are forgotten. Switched on: the first request
-// starts as soon as a low priority one may run.
-void MiniClient::setFuel(bool enabled) {
-  if(enabled==fuelEnabled_)return;
-  fuelEnabled_=enabled;
-  if(fuelKnown_)++fuelRevision_;
-  fuelKnown_=false;
-  fuelTried_=false;
-  fuelStatus_=0;
-  fuelError_=enabled?"not checked":"disabled";
+// The rows of the screen come from two files: the chains (fuel.json) and
+// the average of Ukraine (fuel-average.json). A file is asked only while
+// one of its rows is chosen.
+
+// The time of the prices is that of the newest file read (0: none), and
+// the screen draws them again.
+void MiniClient::fuelNewest() {
+  fuel_.at=0;
+  for(const FuelFeed& feed:fuelFeeds_)if(feed.made>fuel_.at)fuel_.at=feed.made;
+  ++fuelRevision_;
 }
-// True when the prices file should be asked now: the screen is on, the
-// wait after the last request is over and a low priority request may run.
-bool MiniClient::fuelDue(uint32_t now) const {
-  if(!fuelEnabled_)return false;
-  if(fuelTried_&&uint32_t(now-fuelAt_)<fuelDelay_)return false;
-  return lowPriorityReady();
+// A file whose rows were switched on or off starts again: its prices are
+// forgotten, and when chosen its first request comes as soon as a low
+// priority one may run.
+void MiniClient::setFuel(uint8_t list) {
+  if(list==fuelList_)return;
+  for(int file=0;file<kFuelFileCount;file++) {
+    const uint8_t mask=kFuelFiles[file].mask;
+    const bool chosen=list&mask;
+    if(chosen==bool(fuelList_&mask))continue;
+    fuelFeeds_[file]=FuelFeed{};
+    fuelFeeds_[file].error=chosen?"not checked":"disabled";
+    // With one file nothing is shown once it is forgotten (fuel() needs
+    // a time), and the next good file fills every row anew: no rows to
+    // clear.
+    if(kFuelFileCount>1)forgetFuelRows(fuel_,mask);
+    fuelNewest();
+  }
+  fuelList_=list;
 }
-// Download the prices file once. Good prices replace the old ones; after a
-// failure the old ones stay, and the screen marks them as old by their age.
-USP_STEP void MiniClient::serviceFuel() {
+// The file whose error and HTTP code the status page shows: the first
+// chosen file that failed, else the first chosen file.
+int MiniClient::fuelShownFile() const {
+  int shown=-1;
+  for(int file=0;file<kFuelFileCount;file++) {
+    if(!(fuelList_&kFuelFiles[file].mask))continue;
+    if(fuelFeeds_[file].error[0])return file;
+    if(shown<0)shown=file;
+  }
+  return shown<0?0:shown;
+}
+// The file that should be asked now, or -1: its rows are chosen, the wait
+// after its last request is over and a low priority request may run.
+int MiniClient::fuelDue(uint32_t now) const {
+  for(int file=0;file<kFuelFileCount;file++) {
+    const FuelFeed& feed=fuelFeeds_[file];
+    if(!(fuelList_&kFuelFiles[file].mask))continue;
+    if(feed.tried&&uint32_t(now-feed.at)<feed.delay)continue;
+    return lowPriorityReady()?file:-1;
+  }
+  return -1;
+}
+// Download one file once. Good prices replace the old ones of its rows;
+// after a failure the old ones stay, and the screen marks them as old by
+// their age.
+USP_STEP void MiniClient::serviceFuel(int file) {
+  if(kFuelFileCount==1)file=0;   // lets a build with one file drop the table look-ups
+  FuelFeed& feed=fuelFeeds_[file];
   JsonDocument doc;
   SessionCache session;   // one request in three hours: no saved session
   FetchDiag diag;
   int status=0;
   bool tooLarge=false;
-  // The file is on the same server as the list of new versions.
-  FetchRequest rq{kFuelUrl,kWeatherRoots,fuelRx_,session};
+  // The files are on the same server as the list of new versions.
+  FetchRequest rq{kFuelFiles[file].url,kWeatherRoots,feed.rx,session};
   useShortDeadline(rq);
   rq.maxAgeSec=kFuelMaxAgeSec;
-  if(fetch(rq,doc,FetchReport{diag,fuelError_,status,tooLarge})) {
-    if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_)) {
-      fuelKnown_=true;
-      ++fuelRevision_;
-    } else fuelError_="invalid fuel data";
+  if(fetch(rq,doc,FetchReport{diag,feed.error,status,tooLarge})) {
+    if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_,
+                 kFuelFiles[file].mask)) {
+      feed.made=fuel_.at;   // parseFuel() set the time of this file
+      fuelNewest();
+    } else feed.error="invalid fuel data";
   }
-  fuelStatus_=int16_t(status);
-  fuelRx_=nextRx(fuelRx_,tooLarge);
-  fuelTried_=true;
-  fuelAt_=networkDone_=millis();
+  feed.status=int16_t(status);
+  feed.rx=nextRx(feed.rx,tooLarge);
+  feed.tried=true;
+  feed.at=networkDone_=millis();
   networkTried_=true;
-  fuelDelay_=fuelError_[0]?currencyDelay(false,status):kFuelPollMs;
+  feed.delay=feed.error[0]?currencyDelay(false,status):kFuelPollMs;
 }
 #endif  // USP_MINI_FUEL
 
@@ -1841,7 +1879,8 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(cryptoDue(now)){serviceCrypto();return;}
   if(airDue(now)){serviceAir();return;}
 #if USP_MINI_FUEL
-  if(fuelDue(now))serviceFuel();
+  const int fuelFile=fuelDue(now);
+  if(fuelFile>=0)serviceFuel(fuelFile);
 #endif
 }
 

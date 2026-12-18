@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from universal_inventory import inventory, matrix
+from universal_inventory import factory_count, inventory, matrix
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
 from test_board_identity import fixture
@@ -19,8 +19,15 @@ SOURCE = "a" * 64
 class InventoryTests(unittest.TestCase):
     def test_matrix(self):
         rows = matrix()
-        self.assertEqual(len(rows), 15)
-        self.assertEqual(len({r["environment"] for r in rows.values()}), 15)
+        # 5 boards x 3 variants, minus the retired SDC2, C2 and NM-TV-154
+        # Shelly builds.
+        self.assertEqual(len(rows), 12)
+        self.assertEqual(len({r["environment"] for r in rows.values()}), 12)
+        for retired in ("sdc2", "c2", "nmtv"):
+            self.assertNotIn(retired, rows)
+            self.assertIn(retired + "-noshelly", rows)
+            self.assertIn(retired + "-nopower", rows)
+        self.assertEqual(factory_count(), 9)
         self.assertTrue(all(not r["install_authorized"] for r in rows.values()))
         self.assertEqual(rows["pro"]["slot_bytes"], 2228224)
         self.assertEqual(rows["esp8266"]["environment"], "usp_mini_release")
@@ -44,7 +51,8 @@ class InventoryTests(unittest.TestCase):
             result = inventory(SOURCE, args)
             self.assertEqual(result["variants"]["pro-noshelly"]["status"], "OFFLINE_PASS")
             self.assertFalse(result["release_ready"])
-            for variant in ("pro", "nmtv-noshelly", "pro-noshelly-touch"):
+            for variant in ("pro", "nmtv-noshelly", "pro-noshelly-touch",
+                            "sdc2", "c2"):
                 with self.assertRaises(ValueError):
                     inventory(SOURCE, [(variant, path)])
             with self.assertRaises(ValueError):
