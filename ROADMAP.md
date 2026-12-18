@@ -98,14 +98,11 @@ the web page, the panel only adds its fuel prices to the status reply.
 
 A local `/api/widgets` for values from a home server: started, see
 "Show values from a home server" in [docs/LOCAL_API.md](docs/LOCAL_API.md).
-Room it takes, by the owner's choices of 17.12.2026: in the SDC2 and C2 builds (all without Shelly since
-PR 97) it replaces the Shelly and SvitloBot diagnostics (both do not fit
-under the 8 KB floor), and, by the owner's choice of 18.12.2026, the
-diagnostics screen of PR 96 (about 2.3 KB short with both screens) and
-the row "Average" of the fuel screen (PR 76, about 1 KB short) and
-today's power totals (PR 106, about 1.6 KB short). The NM-TV-154 builds
-leave out the diagnostics screen for it too (about 1.5 KB short after the
-Formula 1 screen, PR 75).
+Room, by the owner's choices of 18.12.2026: the main SDC2 and C2 builds
+do not have the screen (with it they keep less than the 8 KB floor free),
+their `-nopower` builds have it. The NM-TV-154 builds leave out the
+diagnostics screen of PR 96 for it (about 1.5 KB short after the Formula 1
+screen, PR 75).
 
 Other ideas, not started, also need room on NM-TV-154 first. In work: a
 second fuel source with daily average prices of Ukraine (AZS24 open data,

@@ -237,11 +237,12 @@ class Variants(unittest.TestCase):
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
                           "USP_MINI_POWER_TOTALS", "USP_MINI_SHELLY"})
+        # The main C2 build has no home server screen; its -nopower build
+        # and the touch build keep it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
-                         {"USP_MINI_SHELLY", "USP_MINI_HOME_DIAG", "USP_MINI_FUEL_AVERAGE",
-                          "USP_MINI_POWER_TOTALS"})
+                         {"USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
+        self.assertEqual(off["usp_mini_c2_nopower"], {"USP_MINI_SHELLY"})
         self.assertEqual(off["usp_mini_release_nopower"], {"USP_MINI_SHELLY"})
-        # The touch build keeps the home server screen (PR 77).
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
                          RealPage.FLAGS - {"USP_MINI_WIDGETS"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())

@@ -64,14 +64,11 @@ choice of 17.12.2026).
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. No published build uses it
-(the NM-TV-154 build with Shelly, which had no room for the screen, is
-retired since PR 109). In the SDC2 and C2 builds the screen took the
-place of the Shelly and SvitloBot diagnostics, the diagnostics screen and
-the fuel row "Average" (owner's choices of 17 and 18.12.2026); the shared flags of each board
-are in the sections `[usp_mini_sdc2_flags]`, `[usp_mini_c2_flags]` and
-`[usp_mini_nmtv_flags]` of platformio.ini. Panels without it keep its bit
-in the saved order, so the order stays the same after moving between
+there, and the web page hides the screen. The main SDC2 and C2 builds
+use it: with the screen they keep less than the required 8 KB of the
+program slot free (owner's choice of 18.12.2026, PR 77). Their `-nopower`
+builds and all other builds have the screen. Panels without it keep its
+bit in the saved order, so the order stays the same after moving between
 builds.
 
 The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
@@ -92,11 +89,9 @@ web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
 default chains are shown. Every NM-TV-154 build sets it together with
 `-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
-the fuel screen has the row, except the SDC2 and C2 builds: there it
-does not fit next to the home server screen (owner's choice of
-18.12.2026, PR 77). The full SDC2 and C2 builds with Shelly were built
-without it too (owner's choice of 17.12.2026, no room); those builds are
-no longer made (PR 97).
+the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
+built without it (owner's choice of 17.12.2026, no room); those builds
+are no longer made (PR 97).
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
@@ -111,10 +106,8 @@ Today's power totals on the "Plan vs actual" Power screen
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
 reading now, the panel does not send `miniPowerTotals` in `/api/status`,
 and the web page hides the hint about the totals. The NM-TV-154
-builds use it, because their program slot has no room for it, and so do
-the SDC2 and C2 builds, where it does not fit next to the home server
-screen (owner's choice of 18.12.2026, PR 77;
-`tests/test_power_totals_flag.py` checks this).
+builds use it, because their program slot has no room for it
+(`tests/test_power_totals_flag.py` checks this).
 
 The small weather picture and the temperature in the date line of the
 clock screen ("Чт 17.12.2026 ☁ -3°C", `src/MiniClockWeather.h`) can be left out of any
@@ -169,12 +162,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 sees (the check of the source) and what it delivered (the reports) are kept
 apart, so a lost report is never taken for a power outage. The ages are
 counted from the panel's own millisecond counter, so they are right only
-below about 49.7 days. NM-TV-154, C2 and SDC2 builds leave these
-diagnostics out (`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in
-the flash slot; in the C2 and SDC2 builds, all without Shelly since PR 97,
-the owner chose the home server screen instead, PR 77): their screens look
-as in 0.6.1 and the status has none of these fields.
-`tests/test_home_diag_boards.py` checks the list.
+below about 49.7 days. NM-TV-154 builds leave these diagnostics out
+(`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
+their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
 
 The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
 default) shows the panel's own state on one screen of the rotation: the
@@ -191,8 +181,8 @@ only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out (the C2, SDC2 and NM-TV-154 builds do: no room next to the home
-server screen, owner's choices, PR 77): it cannot be asked for by name, a rotation of only that screen
+it out (the NM-TV-154 builds do: no room next to the home server screen,
+owner's choice of 18.12.2026, PR 77): it cannot be asked for by name, a rotation of only that screen
 shows the clock, and the settings file and the web page keep the saved
 choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first

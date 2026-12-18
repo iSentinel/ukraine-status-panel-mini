@@ -15,9 +15,9 @@
   the line says "IP ESTIMATE" in place of "DATA". No new requests,
   nothing written to flash; the totals start again after a restart. On
   the two days a year when the clocks change, the whole day is unknown. Not
-  on NM-TV-154, SD PRO (SDC2) and SmallTV (ESP32-C2): their firmware has no
-  room for it (build flag `USP_MINI_POWER_TOTALS=0`), and their "Plan vs
-  actual" screen stays as before.
+  on NM-TV-154: its firmware has no room for it (build flag
+  `USP_MINI_POWER_TOTALS=0`), and its "Plan vs actual" screen stays as
+  before.
 - **The clock screen shows the weather in short.** While the main place
   has a fresh forecast, the date line also shows a small weather picture
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
@@ -74,9 +74,10 @@
   shown as current; a value that is not known is shown as a dash, never as
   0. A request with any mistake is refused as a whole, with the reason.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
-  kept, and the new screen goes to the end. Not in the full builds of
-  SDC2, C2 and NM-TV-154 (no room in their flash slot); their builds
-  without Shelly have it.
+  kept, and the new screen goes to the end. Not in the main files of
+  SD PRO (SDC2) and SmallTV (ESP32-C2), where the flash slot has no room
+  for it; their `-nopower` files have it. To make room for it, the
+  NM-TV-154 files have no diagnostics screen.
 - **World clock screen.** A new screen, off by default, shows the time of
   up to four cities as tiles, for example Warsaw, London, New York and
   Tokyo. Pick each city under Screens -> World clock: from the zone list

@@ -59,7 +59,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the main SD PRO and SmallTV (ESP32-C2) files (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
-| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not in the `-shelly` build of NM-TV-154 (no room) |
+| 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; on SDC2 and C2 only in the `-nopower` file (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.
@@ -145,12 +145,12 @@ What depends on the model:
 |---|:-:|:-:|:-:|:-:|:-:|
 | 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
-| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | — ⁷ | — ⁷ | — ⁴ | ✅ |
-| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
-| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | — ⁷ | — ⁷ | — ⁶ | ✅ |
-| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | — ⁵ | — ⁵ | — ⁴ | ✅ |
-| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 🏎️ Formula 1 screen | ✅ | ✅ ⁸ | ✅ ⁸ | ✅ | ✅ |
+| ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 📊 Today's power totals on the "Plan vs actual" Power screen | ✅ | ✅ | ✅ | — ⁵ | ✅ |
+| 🩻 Diagnostics screen: firmware, uptime, Wi-Fi, memory, age of the alerts, weather and Shelly data | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 🏠 Home server values (`/api/widgets`) | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ | ✅ |
+| 🏎️ Formula 1 screen | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
@@ -162,13 +162,9 @@ What depends on the model:
 
 ⁴ Not in any NM-TV-154 build: with it the board's 1.5 MB program slot keeps too little free room.
 
-⁵ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: the home server screen took the room of these diagnostics, they do not fit together (owner's choice).
+⁵ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
 
-⁶ Not in any build of this board (owner's decision, there is too little free room); the "Plan vs actual" screen works there as before, without the totals.
-
-⁷ Not in any SD PRO (SDC2) or SmallTV (ESP32-C2) file: no room next to the home server screen (owner's choice). The fuel screen then shows the chains; the "Plan vs actual" screen works without the totals.
-
-⁸ Only in the `-nopower` file: the main file of SD PRO and SmallTV (ESP32-C2) has no room for it.
+⁶ Only in the `-nopower` file: the main file of SD PRO and SmallTV (ESP32-C2) has no room for it.
 
 The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
 

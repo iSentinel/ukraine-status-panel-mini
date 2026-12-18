@@ -2,8 +2,8 @@
 """Which features each build of platformio.ini leaves out.
 
 The builds share their flags: a build can take the flags of another one
-(`extends`, `${env:...build_flags}`) or of a shared section
-(`${usp_mini_nmtv_flags.build_flags}`). A change there can make a build
+(`extends`, `${env:...build_flags}`) or of a shared section.
+A change there can make a build
 silently get back a feature it must leave out, or lose one it must keep.
 This test takes the final macros of every build from the shared resolver
 of tools/page_builds.py (the one the settings page uses; it refuses any
@@ -28,14 +28,10 @@ EXPECTED = {
     "usp_mini_release": set(),
     "usp_mini_release_noshelly": {"SHELLY"},
     "usp_mini_release_nopower": {"SHELLY", "POWER"},
-    "usp_mini_sdc2_noshelly": {"SHELLY", "HOME_DIAG", "DIAG_SCREEN", "FUEL_AVERAGE",
-                               "POWER_TOTALS", "SPORTS"},
-    "usp_mini_sdc2_nopower": {"SHELLY", "POWER", "HOME_DIAG", "DIAG_SCREEN", "FUEL_AVERAGE",
-                              "POWER_TOTALS"},
-    "usp_mini_c2_noshelly": {"SHELLY", "HOME_DIAG", "DIAG_SCREEN", "FUEL_AVERAGE",
-                             "POWER_TOTALS", "SPORTS"},
-    "usp_mini_c2_nopower": {"SHELLY", "POWER", "HOME_DIAG", "DIAG_SCREEN", "FUEL_AVERAGE",
-                            "POWER_TOTALS"},
+    "usp_mini_sdc2_noshelly": {"SHELLY", "SPORTS", "WIDGETS"},
+    "usp_mini_sdc2_nopower": {"SHELLY", "POWER"},
+    "usp_mini_c2_noshelly": {"SHELLY", "SPORTS", "WIDGETS"},
+    "usp_mini_c2_nopower": {"SHELLY", "POWER"},
     "usp_mini_nmtv_noshelly": {"SHELLY", "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "DIAG_SCREEN",
                                "POWER_TOTALS"},
     "usp_mini_nmtv_nopower": {"SHELLY", "POWER", "FUEL", "FUEL_AVERAGE", "HOME_DIAG",
