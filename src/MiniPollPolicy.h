@@ -69,9 +69,14 @@ inline uint32_t alertLateMs(uint32_t now, uint32_t lastAt, uint32_t delay) {
 }
 // The short pause after each download before the next one starts.
 constexpr uint32_t kNetworkGapMs = 2000UL;
-// The time a weather download usually takes (the TLS handshake included).
-// A weather download starts only when this much time is left before the
-// next alert check, so that it does not make the alert check late (#110).
+// The time a weather download usually takes (the TLS handshake included;
+// 1.7 s was measured on the Ultra in #110). A weather download starts only
+// when this much time is left before the next alert check (#110).
+// This is a usual time, not an upper limit: a slow or failing weather
+// server may take up to kHandshakeMs + kHttpMs (16 s, MiniClient.cpp), and
+// then the alert check still starts up to 16 s - 6 s = 10 s late. The upper
+// limit cannot be used here: it is longer than the 10 s between alert
+// checks, so the weather would never start.
 constexpr uint32_t kWeatherFitMs = 6000UL;
 /**
  * True when an alert check should start now.
