@@ -88,16 +88,6 @@ inline const char* mqttLinkName(MqttLink link) {
 /** Where the subscription stands (shown in /api/status as "mqttListen"). */
 enum class MqttListen : uint8_t { Off, Asking, On, Refused };
 
-/** Text of a MqttListen for /api/status. */
-inline const char* mqttListenName(MqttListen listen) {
-  switch (listen) {
-    case MqttListen::Asking: return "asking";
-    case MqttListen::On: return "on";
-    case MqttListen::Refused: return "refused";
-    default: return "off";
-  }
-}
-
 /** What became of the last message that came on the listened topic. */
 enum class MqttHeard : uint8_t {
   Nothing,    // none came yet
@@ -372,7 +362,7 @@ class MqttSession {
   // or is granted: MQTT lets the broker send messages before its SUBACK
   // (3.8.4), but none before SUBSCRIBE and none after a refusal.
   void onMessage(const MqttInputs& in, MqttPort& port) {
-    const MqttMessage& m = reader_.message();
+    const MqttMessage m = reader_.message();
     const bool listening = waitsForSubAck() || listen_ == MqttListen::On;
     if (listening && onTopic(m, in.listen)) {
       ++heard_;

@@ -638,19 +638,35 @@ static PGM_P mqttHeardText(const uspmini::MiniMqtt& m) {
   }
 }
 
+// Where the subscription stands, for "mqttListen". The texts stay in flash.
+static PGM_P mqttListenText(uspmini::MqttListen listen) {
+  using uspmini::MqttListen;
+  switch (listen) {
+    case MqttListen::Asking: return PSTR("asking");
+    case MqttListen::On: return PSTR("on");
+    case MqttListen::Refused: return PSTR("refused");
+    default: return PSTR("off");
+  }
+}
+
+// Writes one status member whose text value is kept in flash.
+static void memberFlashText(StatusOut& out, PGM_P key, PGM_P value) {
+  char text[64];
+  strncpy_P(text, value, sizeof(text) - 1);
+  text[sizeof(text) - 1] = 0;
+  const char* const shown = text;   // not the array: member() takes a const char* here
+  member(out, key, shown);
+}
+
 // The "Home server" topic (MiniMqtt.h): the subscription ("off",
 // "asking", "on" or "refused"), messages that came there since start,
 // seconds since the last one (-1: none yet) and why it is not shown.
 static void statusMqttListen(StatusOut& out) {
   const auto& m = uspmini::miniMqtt;
-  member(out, PSTR(",\"mqttListen\":"), uspmini::mqttListenName(m.listen()));
+  memberFlashText(out, PSTR(",\"mqttListen\":"), mqttListenText(m.listen()));
   member(out, PSTR(",\"mqttHeard\":"), m.heard());
   member(out, PSTR(",\"mqttHeardAgeSec\":"), m.heardAgeSec());
-  char reason[64];
-  strncpy_P(reason, mqttHeardText(m), sizeof(reason) - 1);
-  reason[sizeof(reason) - 1] = 0;
-  const char* const reasonText = reason;   // not the array: member() takes a const char* here
-  member(out, PSTR(",\"mqttHeardError\":"), reasonText);
+  memberFlashText(out, PSTR(",\"mqttHeardError\":"), mqttHeardText(m));
 }
 #endif  // USP_MINI_MQTT_WIDGETS
 

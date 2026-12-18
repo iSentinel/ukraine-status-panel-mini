@@ -761,6 +761,28 @@ int testListenReconnect() {
   return failed;
 }
 
+// After MQTT gave its memory to the alert checks (PR 118), the next
+// connection subscribes again.
+int testListenAfterYield() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  bringListening(s, port);
+  MqttInputs in = listening(2000);
+  in.alertsStarved = true;
+  s.service(in, port);
+  failed += check("alert checks short of memory: not listening, closed",
+                  s.listen() == MqttListen::Off && !port.up &&
+                  s.problem() == MqttProblem::AlertMemory);
+  const size_t before = port.sent.size();
+  bringListening(s, port, 2010 + kMqttYieldMs);
+  int subscribes = 0;
+  for (size_t i = before; i < port.sent.size(); ++i) subscribes += uint8_t(port.sent[i][0]) == kMqttSubscribe;
+  failed += check("after the pause: subscribed again, once, and listening",
+                  subscribes == 1 && s.listen() == MqttListen::On);
+  return failed;
+}
+
 int testClockWrap() {
   int failed = 0;
   MqttSession s;
@@ -855,7 +877,8 @@ int main() {
   int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
-               testListenReconnect() + testSubAckRules() + testMissingSubAck() +
+               testListenReconnect() + testListenAfterYield() + testSubAckRules() +
+               testMissingSubAck() +
                testAlertsFirst() + testAlertsFirstReset();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;

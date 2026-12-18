@@ -283,13 +283,25 @@ class MqttReader {
   /** Packet id and return code of the last SUBACK (0x80 = refused). */
   uint16_t subAckId() const { return subAckId_; }
   uint8_t subAckCode() const { return subAckCode_; }
-  /** The last message, after feed() gave MqttIn::Publish. */
-  const MqttMessage& message() const { return message_; }
-  /** Frees the buffer of the last message once it is handled. */
-  void dropMessage() {
-    kept_.reset();
-    message_ = MqttMessage();
+  /**
+   * The last message, right after feed() gave MqttIn::Publish (before the
+   * next byte is fed). It is worked out from the kept bytes each time, so
+   * the reader keeps no copy of it in memory between messages.
+   */
+  MqttMessage message() const {
+    MqttMessage m;
+    m.retained = type_ & 0x01;
+    m.noMemory = !kept_;
+    m.tooLarge = length_ > keptSize_;
+    if (m.noMemory || m.tooLarge) return m;
+    m.topicSize = size_t(kept_[0] << 8 | kept_[1]);   // checked by finishMessage()
+    m.topic = reinterpret_cast<const char*>(kept_.get()) + 2;
+    m.text = m.topic + m.topicSize;
+    m.textSize = length_ - 2 - m.topicSize;
+    return m;
   }
+  /** Frees the buffer of the last message once it is handled. */
+  void dropMessage() { kept_.reset(); }
 
  private:
   enum class Stage : uint8_t { Type, Length, Body };
@@ -344,20 +356,11 @@ class MqttReader {
     return kind == kMqttPublish ? finishMessage() : MqttIn::Other;
   }
 
-  // A whole message is in: checks its frame and fills message_.
+  // A whole message is in: checks its frame (message() then reads it).
   MqttIn finishMessage() {
     if (type_ & 0x06) return MqttIn::Error;   // QoS 1 or 2: see the QoS rule above
     const uint32_t topicSize = length_ >= 2 ? uint32_t(body_[0] << 8 | body_[1]) : 0;
     if (!topicSize || 2 + topicSize > length_) return MqttIn::Error;
-    message_ = MqttMessage();
-    message_.retained = type_ & 0x01;
-    message_.noMemory = !kept_;
-    message_.tooLarge = length_ > keptSize_;
-    if (message_.noMemory || message_.tooLarge) return MqttIn::Publish;
-    message_.topic = reinterpret_cast<const char*>(kept_.get()) + 2;
-    message_.topicSize = topicSize;
-    message_.text = message_.topic + topicSize;
-    message_.textSize = length_ - 2 - topicSize;
     return MqttIn::Publish;
   }
 
@@ -372,7 +375,6 @@ class MqttReader {
   uint16_t subAckId_ = 0;
   std::unique_ptr<uint8_t[]> kept_;   // the message being read, or nullptr
   uint32_t keptSize_ = 0;             // its size, at most kMqttMessageMax
-  MqttMessage message_;
 };
 
 }  // namespace uspmini
