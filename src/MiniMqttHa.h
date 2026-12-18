@@ -238,6 +238,7 @@ enum class MqttProblem : uint8_t {
   Lost,
   NoAnswer,
   Silent,
+  AlertMemory,      // closed: an alert check had too little memory
 };
 
 /** The problem for a CONNECT answer code (0 = accepted). */
@@ -268,6 +269,7 @@ inline void mqttProblemText(MqttProblem problem, char* out, size_t cap) {
     case MqttProblem::Lost: USP_MQTT_SAY("connection lost"); break;
     case MqttProblem::NoAnswer: USP_MQTT_SAY("no answer from broker"); break;
     case MqttProblem::Silent: USP_MQTT_SAY("broker stopped answering"); break;
+    case MqttProblem::AlertMemory: USP_MQTT_SAY("paused: alert checks need the memory"); break;
   }
 #undef USP_MQTT_SAY
 }

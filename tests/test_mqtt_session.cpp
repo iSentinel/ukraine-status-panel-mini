@@ -55,7 +55,8 @@ class FakePort final : public MqttPort {
   std::vector<std::string> sent;   // every packet taken, as bytes
 
   bool open() override { ++opens; ++steps; up = reachable; return up; }
-  void close() override { ++closes; ++steps; up = false; }
+  // Closing drops what the broker sent and was not read, as a real socket does.
+  void close() override { ++closes; ++steps; up = false; incoming.clear(); }
   bool connected() override { return up; }
   int read() override {
     if (!up || incoming.empty()) return -1;
@@ -545,12 +546,82 @@ int testClockWrap() {
                   states == 1 && pings == 1 && port.up);
   return failed;
 }
+
+// Runs the session once a second from `from` until it opens a connection
+// or `limitMs` pass. Returns the milliseconds waited.
+uint32_t msUntilOpen(MqttSession& s, FakePort& port, uint32_t from, uint32_t limitMs) {
+  const int opens = port.opens;
+  uint32_t waited = 0;
+  for (; waited <= limitMs && port.opens == opens; waited += 1000) {
+    MqttInputs in = healthy(from + waited);
+    s.service(in, port);
+  }
+  return waited - 1000;
+}
+
+// Starves the alert checks for one call at `now`, as when a check was not
+// sent for lack of memory.
+void starve(MqttSession& s, FakePort& port, uint32_t now) {
+  MqttInputs in = healthy(now);
+  in.alertsStarved = true;
+  s.service(in, port);
+}
+
+int testAlertsFirst() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  MqttInputs in = healthy(1000);
+  in.alertsStarved = true;
+  run(s, port, in, 1000, 60000);
+  failed += check("alert checks short of memory: no connection opened",
+                  port.opens == 0 && s.link() == MqttLink::Waiting);
+  port.accepts = true;
+  run(s, port, healthy(62000), 62000, 200);
+  failed += check("memory back: the connection opens", s.link() == MqttLink::Online);
+  const int closes = port.closes;
+  starve(s, port, 70000);
+  failed += check("short again: the open connection is closed at once",
+                  !port.up && port.closes == closes + 1 && s.problem() == MqttProblem::AlertMemory);
+  // Each close in a row doubles the wait: 5, 10, 20, 40, then 60 minutes.
+  const uint32_t minute = 60000;
+  const uint32_t expected[] = {5, 10, 20, 40, 60, 60};
+  uint32_t now = 70000;
+  bool doubling = true;
+  for (uint32_t want : expected) {
+    const uint32_t waited = msUntilOpen(s, port, now + 1000, 2 * 60 * minute);
+    doubling = doubling && waited + 1000 >= want * minute && waited <= want * minute;
+    now += 1000 + waited;
+    starve(s, port, now);
+  }
+  failed += check("waits after closes in a row: 5, 10, 20, 40, 60, 60 minutes", doubling);
+  return failed;
+}
+
+int testAlertsFirstReset() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  port.accepts = port.pongs = true;
+  run(s, port, healthy(1000), 1000, 200);
+  starve(s, port, 2000);
+  uint32_t now = 2000 + 1000 + msUntilOpen(s, port, 3000, 3600000);
+  starve(s, port, now);   // second close in a row: 10 minutes
+  now += 1000 + msUntilOpen(s, port, now + 1000, 3600000);
+  run(s, port, healthy(now), now, 1800000);   // 30 minutes online
+  now += 1800010;
+  starve(s, port, now);
+  const uint32_t waited = msUntilOpen(s, port, now + 1000, 3600000);
+  failed += check("after 30 minutes online the wait starts at 5 minutes again",
+                  waited + 1000 >= 300000 && waited <= 300000);
+  return failed;
+}
 }  // namespace
 
 int main() {
   int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
-               testClockWrap();
+               testClockWrap() + testAlertsFirst() + testAlertsFirstReset();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

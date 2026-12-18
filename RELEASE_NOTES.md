@@ -15,6 +15,13 @@
   stall for 5 seconds on it, alerts included. Multipart forms are
   not covered yet.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md).
+- **More memory for alert checks on the ESP8266 boards.** The panel
+  kept server addresses, log messages and text formats in RAM. They now
+  stay in flash, and a few shared tables are stored once. This gives back
+  about 1.7 KB of RAM on the SmallTV Ultra (static RAM 44,248 → 42,548 B),
+  a little more than the new features of this version took. Before this,
+  an alert check was sometimes skipped with "TLS heap after trust" while
+  the panel was idle. Nothing changes in what the panel shows or asks.
 - **MQTT and Home Assistant (first step).** The panel can report its own
   state to an MQTT broker in the home network: the alert state, Wi-Fi
   signal, free memory and uptime, once a minute, plus "online"/"offline".
@@ -25,6 +32,8 @@
   Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
   the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
+  When an alert check is short of memory, the MQTT connection steps
+  aside: it closes and tries again after 5 minutes, then up to an hour.
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the
@@ -148,6 +157,13 @@
   clock) looks in the page language and in Polish. "Browser language"
   keeps the old behaviour. A search still makes at most two requests. The
   choice is kept in this browser only; the panel stores nothing for it.
+- **Alert checks wait less for the weather.** An alert check that was
+  due could start more than 2 s late when a weather download had just
+  begun: it waited for the download and then for a 2 s pause after it.
+  Now a weather download starts only when at least 6 s are left before the
+  next alert check, and a due alert check skips that pause. A usual
+  weather download (about 2 s) no longer makes an alert check late. A slow
+  or failing weather server still can make it late.
 - **ESP8266: more stack room when settings are saved.** Saving settings
   from the web page kept a full spare copy of the settings on the 4 KB
   stack until the file was written (with the world clocks the lowest free

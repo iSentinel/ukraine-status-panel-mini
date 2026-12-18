@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 // Build switch: 1 (default) includes the Shelly voltage screen, 0 builds a
 // firmware without it (no requests, no screen, no status fields), for panels
@@ -54,7 +55,7 @@ inline bool shellyUrl(const char* host, ShellyType type, char* out, size_t size)
   static const char* const kMethods[kShellyTypeCount] = {
       "EM.GetStatus", "EM1.GetStatus", "PM1.GetStatus", "Switch.GetStatus"};
   const unsigned t = unsigned(type) < kShellyTypeCount ? unsigned(type) : 0;
-  const int n = snprintf(out, size, "http://%s/rpc/%s?id=0", host, kMethods[t]);
+  const int n = USP_SNPRINTF(out, size, "http://%s/rpc/%s?id=0", host, kMethods[t]);
   return n > 0 && size_t(n) < size;
 }
 

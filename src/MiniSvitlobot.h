@@ -124,16 +124,18 @@ inline bool validSvitlobotKey(const char* key) {
 inline bool svitlobotUrl(const char* key, bool off, uint32_t chipId,
                          const char* model, const char* version,
                          char* out, size_t size) {
-  static const char kBase[] = "http://api.svitlobot.in.ua/";
+  // The address and the formats stay in flash (USP_SNPRINTF).
+#define USP_SVITLOBOT_BASE "http://api.svitlobot.in.ua/"
   int n;
   if (off) {
-    n = snprintf(out, size, "%schannelPingOff?channel_key=%s", kBase, key);
+    n = USP_SNPRINTF(out, size, USP_SVITLOBOT_BASE "channelPingOff?channel_key=%s", key);
   } else {
-    n = snprintf(out, size,
-                 "%schannelPing?channel_key=%s&device=e-%08lx&model=%s"
-                 "&app=USP%%20Mini%%20%s",
-                 kBase, key, (unsigned long)chipId, model, version);
+    n = USP_SNPRINTF(out, size,
+                     USP_SVITLOBOT_BASE "channelPing?channel_key=%s&device=e-%08lx&model=%s"
+                     "&app=USP%%20Mini%%20%s",
+                     key, (unsigned long)chipId, model, version);
   }
+#undef USP_SVITLOBOT_BASE
   return n > 0 && size_t(n) < size;
 }
 

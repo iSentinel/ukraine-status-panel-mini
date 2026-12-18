@@ -29,6 +29,7 @@
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniCurrency.h"   // RatesAge
+#include "MiniFlashText.h"  // USP_FLASH: the file addresses stay in flash
 
 #ifndef USP_MINI_FUEL
 #define USP_MINI_FUEL 1
@@ -47,7 +48,8 @@
 #endif
 
 namespace uspmini {
-constexpr char kFuelUrl[] = USP_FUEL_URL;
+// The address stays in flash: it is read only by the request (MiniClient).
+constexpr char kFuelUrl[] USP_FLASH = USP_FUEL_URL;
 constexpr uint32_t kFuelPollMs = 3UL * 3600 * 1000;   // ask every 3 hours
 // GitHub keeps a copy of the file for some minutes; the collector writes a
 // new one every four hours, so a copy up to 10 minutes old is still good.
@@ -76,7 +78,9 @@ struct FuelChain {
   const char* key;
   const char* title;
 };
-constexpr FuelChain kFuelChainList[kFuelChains] = {
+// "inline": one copy for the whole firmware, not one in every source file
+// that includes this header (each copy takes RAM on the ESP8266).
+inline constexpr FuelChain kFuelChainList[kFuelChains] = {
     {"wog", "WOG"},       {"okko", "OKKO"},       {"klo", "KLO"},
     {"bvs", "BVS"},       {"marshal", "Marshal"}, {"autotrans", "Autotrans"},
 #if USP_MINI_FUEL_AVERAGE
@@ -84,7 +88,8 @@ constexpr FuelChain kFuelChainList[kFuelChains] = {
 #endif
 };
 // The fuels, in the order of the columns of the screen.
-constexpr const char* kFuelKeys[kFuelKinds] = {"a95", "dp", "lpg"};
+// One copy for the whole firmware, as kFuelChainList.
+inline constexpr const char* kFuelKeys[kFuelKinds] = {"a95", "dp", "lpg"};
 
 constexpr uint8_t kFuelAll = (1u << kFuelSettingRows) - 1;   // every bit of the setting
 constexpr uint8_t kFuelDefault = 15;   // WOG, OKKO, KLO, BVS
@@ -100,7 +105,7 @@ struct FuelFile {
   uint8_t mask;   // rows of the file, as bits of the "miniFuel" setting
 };
 #if USP_MINI_FUEL_AVERAGE
-constexpr char kFuelAverageUrl[] = USP_FUEL_AVERAGE_URL;
+constexpr char kFuelAverageUrl[] USP_FLASH = USP_FUEL_AVERAGE_URL;
 constexpr int kFuelFileCount = 2;
 constexpr FuelFile kFuelFiles[kFuelFileCount] = {
     {kFuelUrl, kFuelChainMask}, {kFuelAverageUrl, kFuelAverageMask}};

@@ -11,10 +11,11 @@
 # the history of the repository does not grow. Do not protect that branch
 # and do not keep anything else in it.
 #
-# When no chain can be read, nothing is published and the run fails; the
-# old file stays. GitHub runs scheduled jobs only from the main branch, and
-# pauses them in a repository without activity for 60 days (it sends an
-# e-mail first; the Actions tab has a button to switch the job back on).
+# When no chain can be read, the run fails and fuel.json stays as it is; a
+# fresh average is still published (fuel-average.json only). GitHub runs
+# scheduled jobs only from the main branch, and pauses them in a
+# repository without activity for 60 days (it sends an e-mail first; the
+# Actions tab has a button to switch the job back on).
 name: Fuel prices
 
 on:
