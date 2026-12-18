@@ -15,8 +15,11 @@ does the whole round:
   3. publishes the new files as the only commit of the branch "fuel-data"
      (each run replaces that commit, so the repository does not grow).
 
-When no chain can be read, nothing is published, even if the average was
-read: the round is for the chains first, the average comes along.
+When no chain can be read but the average was read now, only the
+average is renewed: fuel.json is published again exactly as it was (the
+panels keep ageing it), and the run still ends with exit code 1, so the
+failure of the chains is seen. When neither can be read, nothing is
+published.
 
 It is used in two places: by GitHub every four hours
 (.github/workflows/fuel-prices.yml) and, where a chain does not answer
@@ -167,6 +170,18 @@ def start_repository(folder):
     git(folder, "init", "--quiet", "--object-format=sha256", f"--initial-branch={BRANCH}")
 
 
+def keep_published_chains(folder, published):
+    """Put the published fuel.json back into `folder` unchanged.
+
+    Used when no chain could be read now: the file of the chains stays
+    exactly as it is (same prices, same times), so only the average is
+    renewed. `published` holds its records; when it has none (no branch
+    yet or a broken file) fuel.json is left out of the commit.
+    """
+    if published:
+        shutil.copyfile(folder / f"published-{FILE_NAME}", folder / FILE_NAME)
+
+
 def commit(folder, stamp):
     """Make the one commit of the repository `folder`: it holds the files
     of prices that are there (and nothing else, such as the copies of the
@@ -183,16 +198,21 @@ def prepare(folder, remote, fresh, average=None):
 
     The chains read now (`fresh`) and the average read now (`average`,
     may be None or {}) are merged with the files published at this
-    moment. The average file is left out when there is no usable average
-    at all. Returns the id of the published commit, which the push must
-    replace ("" when the branch does not exist yet).
+    moment. When `fresh` is empty, the published fuel.json is kept as it
+    is (see keep_published_chains). The average file is left out when
+    there is no usable average at all. Returns the id of the published
+    commit, which the push must replace ("" when the branch does not
+    exist yet).
     """
     start_repository(folder)
     expected, published = fetch_published(folder, remote)
     now = int(time.time())
     keep_sec = KEEP_HOURS * 3600
-    chains = merge_chains(list(CHAINS), fresh, published[FILE_NAME], now, keep_sec)
-    write_file(folder / FILE_NAME, file_text(chains, now))
+    if fresh:
+        chains = merge_chains(list(CHAINS), fresh, published[FILE_NAME], now, keep_sec)
+        write_file(folder / FILE_NAME, file_text(chains, now))
+    else:
+        keep_published_chains(folder, published[FILE_NAME])
     areas = merge_chains(list(AREAS), average or {}, published[AVERAGE_FILE_NAME],
                          now, keep_sec)
     if areas:
@@ -218,15 +238,19 @@ def utc_stamp():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
 
 
+def price_texts(folder):
+    """The text of each price file in `folder`, one after the other."""
+    return "".join((folder / name).read_text(encoding="utf-8")
+                   for name in PRICE_FILES if (folder / name).exists())
+
+
 def add_to_summary(folder):
     """On GitHub, show the published files on the page of the run."""
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary:
         return
     with open(summary, "a", encoding="utf-8") as page:
-        for name in PRICE_FILES:
-            if (folder / name).exists():
-                page.write((folder / name).read_text(encoding="utf-8"))
+        page.write(price_texts(folder))
 
 
 def parse_args(argv=None):
@@ -234,8 +258,9 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n")[0],
         epilog="See docs/FUEL_PRICES.md. The exit code is 0 after a "
-               "publication, 1 when no chain could be read (nothing is "
-               "published, the old file stays).")
+               "publication, 1 when no chain could be read (then only a "
+               "fresh average is published, fuel.json stays as it is; "
+               "without a fresh average nothing is published).")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"),
                         help="repository as owner/name (on GitHub taken from "
                              "GITHUB_REPOSITORY)")
@@ -252,20 +277,34 @@ def parse_args(argv=None):
 
 
 def publish(args, work):
-    """One round in the folder `work`; returns the exit code."""
-    fresh = collect(work)
-    if not fresh:
-        logger.error("nothing published: the old file stays")
-        return 1
+    """One round in the folder `work`; returns the exit code.
+
+    The code is 1 whenever no chain could be read, even when the average
+    alone was published: the failure of the chains must not go unseen.
+    """
+    fresh = collect(work) or {}
     average = collect_average(work)
+    if not fresh and not average:
+        logger.error("nothing published: the old files stay")
+        return 1
+    if not fresh:
+        logger.error("no chain could be read: only the average is renewed, "
+                     "fuel.json stays as it is")
+    code = push_round(args, work, fresh, average)
+    return code if fresh else 1
+
+
+def push_round(args, work, fresh, average):
+    """Make the commit and push it, trying again when the branch changed
+    in the meantime; returns the exit code."""
     remote = args.remote or remote_url(args.repo, os.environ.get("GITHUB_TOKEN"))
     refused = None   # the commit the last refused push wanted to replace
     for attempt in range(1, MAX_TRIES + 1):
         folder = work / f"try{attempt}"
         expected = prepare(folder, remote, fresh, average)
         if args.dry_run:
-            logger.info("dry run: not pushed. The file: {}",
-                        (folder / FILE_NAME).read_text().strip())
+            logger.info("dry run: not pushed. The files: {}",
+                        price_texts(folder).strip())
             return 0
         if expected == refused:
             # The branch did not change, so the push failed for another reason.
