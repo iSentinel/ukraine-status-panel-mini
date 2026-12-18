@@ -37,7 +37,8 @@ constexpr uint8_t kCurrencyAll = 7;
 constexpr uint8_t kCurrencyDefault = 3;   // USD and EUR
 constexpr bool validCurrencyList(int value) { return value > 0 && value <= kCurrencyAll; }
 // ISO 4217 letters and numbers of the currencies, in screen order.
-constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
+// "inline": one copy of the list for the whole firmware.
+inline constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
 constexpr int kCurrencyNumbers[kCurrencyCount] = {840, 978, 985};
 constexpr int kHryvniaNumber = 980;
 

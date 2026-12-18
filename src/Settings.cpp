@@ -755,7 +755,7 @@ bool settingsBegin() {
   } else if (hasLittleFsHeader()) {
     return false;
   }
-  Serial.println("[settings] first install: formatting the filesystem");
+  Serial.println(F("[settings] first install: formatting the filesystem"));
   if (!LittleFS.format() || !LittleFS.begin(false)) return false;
   g_firstInstall = true;
   return g_settingsMounted = true;
@@ -814,7 +814,7 @@ bool settingsBegin() {
   } else if(hasLittleFsHeader()) {
     return false;
   }
-  Serial.println("[settings] first install: formatting the filesystem");
+  Serial.println(F("[settings] first install: formatting the filesystem"));
   if(!LittleFS.format()||!LittleFS.begin())return false;
   g_firstInstall=true;
   return g_settingsMounted=true;
@@ -827,7 +827,7 @@ bool settingsBegin() {
 static void writeMarker() {
   if(LittleFS.exists(MARKER_PATH))return;
   File f=LittleFS.open(MARKER_PATH,"w");
-  if(!f||f.print("USP Mini\n")==0)Serial.println("[settings] marker not saved");
+  if(!f||f.print("USP Mini\n")==0)Serial.println(F("[settings] marker not saved"));
   f.close();
 }
 
@@ -851,7 +851,7 @@ static void upgradeOldHostname(Settings& s) {
   snprintf(old,sizeof(old),"smalltv-%lx",static_cast<unsigned long>(platformChipId()&0xffff));
   if(s.hostname!=old&&s.hostname!="smalltv")return;
   if(!uspmini::checkedText(s.hostname,DEFAULT_HOSTNAME,strlen(DEFAULT_HOSTNAME)))
-    Serial.println("[settings] network name not renamed");
+    Serial.println(F("[settings] network name not renamed"));
 }
 
 bool loadSettings(Settings& s) {

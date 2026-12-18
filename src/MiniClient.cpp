@@ -19,6 +19,7 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniHostPing.h"
+#include "MiniFlashText.h"   // USP_FLASH: server addresses stay in flash
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
 #endif
@@ -39,9 +40,11 @@ constexpr size_t kBodyMax = 2048;
 constexpr uint32_t kHandshakeMs = 10000;
 constexpr uint32_t kHttpMs = 6000;
 constexpr uint32_t kWeatherFreshMs = 2700000;
-constexpr char kAlertUrl[] = "https://kyiv.digital/open-api/air-alert/state";
-constexpr char kRegionalUrl[] = "https://neptun.in.ua/api/v1/alerts";
-constexpr char kPowerBase[] = "https://svitlopulse.andrewboyko.name/api/v1";
+// Server addresses stay in flash (USP_FLASH), so they take no RAM that the
+// secure requests need (#115). sendGet() copies the address it needs.
+constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
+constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
+constexpr char kPowerBase[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1";
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
 // After a watchdog or crash restart the first schedule request waits this
@@ -52,10 +55,12 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
 // Exchange rate sources (MiniCurrency.h), in CurrencySource order.
-constexpr const char* kCurrencyUrls[]={
-    "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11",
-    "https://api.monobank.ua/bank/currency",
-    "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json"};
+constexpr char kPrivatUrl[] USP_FLASH =
+    "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11";
+constexpr char kMonoUrl[] USP_FLASH = "https://api.monobank.ua/bank/currency";
+constexpr char kNbuUrl[] USP_FLASH =
+    "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json";
+constexpr const char* kCurrencyUrls[]={kPrivatUrl,kMonoUrl,kNbuUrl};
 // The National Bank's answer comes through a cache (Cloudflare): it may be
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
@@ -64,7 +69,7 @@ constexpr char kMonoTooLarge[]="monobank needs more memory than the ESP8266 has"
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
 // memory is short, and is asked at most every 90 seconds.
-constexpr char kTargetsUrl[]="https://neptun.in.ua/api/v1/threats";
+constexpr char kTargetsUrl[] USP_FLASH="https://neptun.in.ua/api/v1/threats";
 constexpr uint16_t kTargetsRx=4096;          // fixed: never grows like alertRx_
 constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
 constexpr uint32_t kUnplacedWaitMs=60000;    // how long a missile without a region counts
@@ -423,7 +428,7 @@ class BufferSink final : public BodySink {
 
 /** What one HTTPS request asks for (fetchBody()). */
 struct FetchRequest {
-  const char* url;
+  const char* url;              // address, in RAM or in flash (USP_FLASH)
   const char* trust;            // PEM list of trusted certificates
   uint16_t rx;                  // TLS receive buffer, bytes
   SessionCache& session;        // saved TLS session of this server
@@ -535,7 +540,9 @@ bool sendGet(HTTPClient& http,DeadlineClient& client,const FetchRequest& rq,
   http.useHTTP10(false);
   http.setReuse(false);
   http.setUserAgent("USP-Mini/" FW_VERSION);
-  if(!http.begin(client,rq.url)){out.error="HTTP begin";return false;}
+  // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
+  // String copy read both.
+  if(!http.begin(client,String(FPSTR(rq.url)))){out.error="HTTP begin";return false;}
   const char* headers[]={"Age","Transfer-Encoding","Content-Encoding"};
   http.collectHeaders(headers,3);
   http.addHeader("Accept","application/json");
@@ -1092,8 +1099,10 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
                                      bool& tooLarge) {
   std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
   if(!url){powerError_="allocation";return false;}
-  if(summary)snprintf(url.get(),160,"%s/summary",kPowerBase);
-  else snprintf(url.get(),160,"%s/groups/%s/%s",kPowerBase,p.op,p.group);
+  // The server address is in flash: copy it first, then add the path.
+  const size_t base=strlcpy_P(url.get(),kPowerBase,160);
+  if(summary)snprintf(url.get()+base,160-base,"/summary");
+  else snprintf(url.get()+base,160-base,"/groups/%s/%s",p.op,p.group);
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   p.admission.profile=p.trustPolicy.profile();
