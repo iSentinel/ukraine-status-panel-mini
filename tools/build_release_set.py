@@ -49,6 +49,7 @@ Examples:
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -60,6 +61,7 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     BUILD_VERSION,
     LIST_LIMIT,
@@ -194,6 +196,64 @@ def firmware_version():
     return version
 
 
+# Settings for a device check of the Formula 1 screen only (docs/SPORTS.md):
+# a test calendar address and a shorter wait. A release image never has them.
+TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
+# Text that only a build with its own calendar address or wait has
+# (USP_SPORTS_CUSTOM in src/MiniSports.h, written by src/WebPortal.cpp).
+CUSTOM_MARK = b"USP-SPORTS-CUSTOM-BUILD"
+
+
+def real_sports_url():
+    """The published calendar address, read from src/MiniSports.h, as it
+    sits in an image: the text and its closing zero byte."""
+    header = (ROOT / "src" / "MiniSports.h").read_text(encoding="utf-8")
+    found = re.search(r'#define USP_SPORTS_URL "([^"]+)"', header)
+    if not found:
+        sys.exit("src/MiniSports.h: the calendar address was not found")
+    return found.group(1).encode() + b"\0"
+
+
+# Extra flags PlatformIO takes from the environment for every build.
+FLAG_VARIABLES = ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FLAGS")
+
+
+def refuse_test_settings(environ):
+    """Stop when the environment adds a device-check flag to every build.
+
+    Args:
+        environ: the environment variables, for example os.environ.
+    """
+    for name in FLAG_VARIABLES:
+        found = [flag for flag in TEST_ONLY_FLAGS if flag in environ.get(name, "")]
+        if found:
+            sys.exit(f"{name} sets {', '.join(found)}: a device-check "
+                     "setting must not go into a release")
+
+
+def has_sports(env, ini):
+    """True when the PlatformIO environment builds the Formula 1 screen."""
+    if env == LOADER_ENV:
+        return False
+    return "USP_MINI_SPORTS=0" not in page_builds.effective_defines(ini, env)
+
+
+def check_sports_url(env, data, ini):
+    """Stop when an image was built with device-check calendar settings.
+
+    Such an image (its own USP_SPORTS_URL or USP_SPORTS_POLL_MIN) left in
+    .pio/build must not be taken into a release by --skip-build. It holds
+    CUSTOM_MARK; an image with the screen must also hold the exact
+    published address.
+    """
+    if CUSTOM_MARK in data:
+        sys.exit(f"{env}: the image was built with device-check calendar "
+                 "settings; build it again")
+    if has_sports(env, ini) and real_sports_url() not in data:
+        sys.exit(f"{env}: the image has not the published calendar "
+                 "address; build it again")
+
+
 def sha256_of(path):
     """Return the SHA-256 of a file as a hex string."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -236,8 +296,10 @@ def collect_image(env, name, out, check=verify):
     image = ROOT / ".pio" / "build" / env / "firmware.bin"
     if not image.is_file():
         sys.exit(f"image not found: {image}")
+    data = image.read_bytes()
+    check_sports_url(env, data, page_builds.read_ini())
     try:
-        report = check(image.read_bytes())
+        report = check(data)
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
@@ -377,6 +439,7 @@ def collect_set(envs, version, args):
 def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
+    refuse_test_settings(os.environ)
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)

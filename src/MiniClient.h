@@ -5,6 +5,7 @@
 #include "MiniData.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
+#include "MiniSports.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -166,6 +167,29 @@ class MiniClient {
   /** HTTP code of the last request of that same file (0: none yet). */
   int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
 #endif
+#if USP_MINI_SPORTS
+  /** Download the sports calendar file (MiniSports.h) while `enabled`. */
+  void setSports(bool enabled);
+  /** The last calendar read, or nullptr when there is none. How old it is
+   *  is told by its own time: see uspmini::sportsAge(). */
+  const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
+  /** Grows each time a new calendar comes or goes, so the screen redraws. */
+  uint32_t sportsRevision() const { return sportsRevision_; }
+  /** Why the last request failed ("" after a good one). */
+  const char* sportsError() const { return sportsError_; }
+  /** HTTP code of the last sports request (0: none yet). */
+  int sportsStatus() const { return sportsStatus_; }
+#if USP_SPORTS_CUSTOM
+  /** Device-check builds only (docs/SPORTS.md): calendar requests that
+   *  have ended so far, good or not (a request the memory check refused
+   *  counts too), and milliseconds since the last one ended. The second
+   *  means nothing while the first is 0. */
+  uint32_t sportsTries() const { return sportsTries_; }
+  uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
+  /** Certificates the next calendar request loads: "x1" or "full". */
+  const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
+#endif
+#endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -275,6 +299,10 @@ class MiniClient {
   int fuelShownFile() const;
   // The same; a build with one file needs no search.
   int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
+#endif
+#if USP_MINI_SPORTS
+  bool sportsDue(uint32_t now) const;
+  void serviceSports();
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
@@ -409,6 +437,19 @@ class MiniClient {
   FuelFeed fuelFeeds_[kFuelFileCount];    // in the order of uspmini::kFuelFiles
   uint8_t fuelList_ = 0;                  // the chosen rows; 0: switched off
   uint32_t fuelRevision_ = 0;
+#endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h).
+  SportsSchedule sports_;
+  bool sportsEnabled_ = false, sportsTried_ = false, sportsKnown_ = false;
+  int16_t sportsStatus_ = 0;              // HTTP code of the last request
+  uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
+  uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
+  const char* sportsError_ = "disabled";
+  DataFileTrustPolicy sportsTrust_;       // certificates to load (ESP8266)
+#if USP_SPORTS_CUSTOM
+  uint32_t sportsTries_ = 0;              // requests made (device check)
+#endif
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

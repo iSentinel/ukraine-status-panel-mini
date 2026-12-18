@@ -65,6 +65,17 @@ it: with the fuel screen and the generator cost of the web page its
 1.5 MB program slot keeps less than the required 8 KB free (owner's
 choice of 17.12.2026).
 
+The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
+calendar file is not downloaded, and the web page hides its row. A fork
+that collects its own calendar names its address with
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The main SDC2 and C2
+builds (`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) use that flag:
+their program slot has no room left for it (owner's choice of
+18.12.2026). Their `_nopower` builds keep the screen: they take the
+shared flags of the board (`[usp_mini_sdc2_flags]`,
+`[usp_mini_c2_flags]`), not those of the main build.
+
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the
