@@ -2,6 +2,8 @@
 
 > **Status: idea, not planned.** Kept for reference after the owner review of the 2026-12-15 audit. Nothing here is a commitment or confirmed support. Work starts only as a separate, agreed task. See the [proposals index](README.md).
 
+**Update 2026-12-17:** the first step (panel -> broker: state, availability, Home Assistant discovery; MQTT-01, MQTT-02 and MQTT-04 in part) is implemented, see [MQTT_HOME_ASSISTANT.md](../MQTT_HOME_ASSISTANT.md). Screens with Home Assistant data (MQTT-03), commands, TLS and the device measurements of section 9 are not done.
+
 Companion to [architecture and UX audit](../REVIEW_ARCHITECTURE_UX_ROADMAP_20261215.md), F09. The version labels in this document (0.6.2, 0.7.x) are historical, from the original review, and are not binding; the agreed order is in [ROADMAP.md](../../ROADMAP.md). This document specifies a proposed design, not an implemented or tested firmware feature.
 
 ## 1. Goals and non-goals

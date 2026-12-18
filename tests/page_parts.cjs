@@ -1,5 +1,5 @@
 // Offline Chromium test of the parts of the settings page that a build can
-// leave out (docs/WEB_PAGE_PARTS.md): fuel prices, world clocks, Shelly.
+// leave out (docs/WEB_PAGE_PARTS.md): fuel prices, world clocks, Shelly, MQTT.
 //
 // Run on the full page and on a page without those parts:
 //   python3 tools/run_web_tests.py
@@ -39,6 +39,9 @@ const PARTS = [
 const SCREENS = 1 | 2 | 16 | 512 | 2048 | 4096 | 32768;
 const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15];
 const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
+// MQTT settings are not inside "clock" and the page never gets the password.
+const MQTT = {enabled: true, host: '192.168.1.10', port: 1883, user: 'panel', topic: 'home/panel',
+  discovery: true, passSet: true};
 
 // Settings of the made-up panel.
 function storedConfig() {
@@ -47,7 +50,8 @@ function storedConfig() {
     miniScreenOrder: ORDER, miniPower: {operator: 'dtek-kem', group: '1.1'},
     miniSvitlobot: {...SVITLOBOT, keySet: true}};
   for (const part of PARTS) clock[part.key] = structuredClone(part.stored);
-  return {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0, apPassSet: true, clock};
+  return {mode: 'mini', brightness: 60, chip: 'esp32', rotation: 0, apPassSet: true, clock,
+    mqtt: structuredClone(MQTT)};
 }
 
 // Opens the page against the made-up panel; every settings write is kept.
@@ -57,6 +61,9 @@ const PLAIN_STATUS = {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.
   miniPowerEnabled: true};
 const FUEL_STATUS = {...PLAIN_STATUS, miniFuelError: '', miniFuelTime: 1797400000,
   miniFuelChains: 2, miniFuelPrices: {wog: {a95: 5899, dp: 5499}, okko: {a95: 6099, old: true}}};
+// A panel that reports MQTT, also to a page built without the MQTT tab.
+const MQTT_STATUS = {...PLAIN_STATUS, mqtt: 'waiting', mqttError: 'broker not reachable',
+  mqttConnects: 2, mqttSent: 14, mqttAgeSec: 75, mqttOpenMaxMs: 180};
 let statusReply = PLAIN_STATUS;   // null: the panel does not answer
 
 async function openPanel(browser) {
@@ -86,7 +93,7 @@ async function openPanel(browser) {
 // the fuel part the calculator's fields and functions are not on the page.
 async function statusTransitions(page, errors) {
   const fuelPart = html.includes('id="miniFuelCard"');
-  for (const reply of [FUEL_STATUS, null, PLAIN_STATUS, FUEL_STATUS]) {
+  for (const reply of [FUEL_STATUS, null, PLAIN_STATUS, MQTT_STATUS, FUEL_STATUS]) {
     statusReply = reply;
     await page.evaluate(() => loadStatus().catch(() => {}));
     // An error while the status is shown is caught by the page, which
@@ -96,6 +103,16 @@ async function statusTransitions(page, errors) {
       `status ${reply ? 'answer' : 'no answer'} shown as "${shown}"`);
   }
   assert.deepEqual(errors, []);
+  const mqtt = await page.evaluate(() => ({
+    fields: ['navMqtt', 'mqttSettings', 'mqttEnabled', 'mqttPass']
+      .filter(id => document.getElementById(id)).length,
+    code: ['mqttFeature', 'mqttLoad', 'mqttSettings']
+      .filter(name => typeof window[name] === 'function').length,
+  }));
+  const mqttPart = html.includes('id="mqttCard"');
+  assert.deepEqual(mqtt, mqttPart ? {fields: 4, code: 3} : {fields: 0, code: 0});
+  console.log('PASS status with MQTT values: no page error;',
+    mqttPart ? 'MQTT tab on the page' : 'no MQTT tab or code on the page');
   const calculator = await page.evaluate(() => ({
     fields: ['genCalc', 'genLph', 'genHours', 'genFuel', 'genCost']
       .filter(id => document.getElementById(id)).length,
@@ -124,6 +141,14 @@ async function statusTransitions(page, errors) {
         assert.equal(part.key in sent, false, part.key);
         console.log('PASS', part.key, 'left out of the page: not sent');
       }
+    }
+    if (html.includes('id="mqttCard"')) {
+      const {passSet, ...kept} = MQTT;
+      assert.deepEqual(writes[0].mqtt, kept, 'mqtt');
+      console.log('PASS mqtt on the page: stored value sent back, no password');
+    } else {
+      assert.equal('mqtt' in writes[0], false, 'mqtt');
+      console.log('PASS mqtt left out of the page: not sent');
     }
     assert.equal(sent.miniScreens, SCREENS, 'stored screens changed');
     assert.deepEqual(sent.miniScreenOrder, ORDER, 'stored screen order changed');

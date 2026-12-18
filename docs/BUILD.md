@@ -52,6 +52,10 @@ The nearest target can be left out of any build with the flag
 `-D USP_MINI_NEAREST=0` (it is on wherever the target list is read). The
 kinds of targets in the region stay.
 
+The MQTT / Home Assistant report (`docs/MQTT_HOME_ASSISTANT.md`) can be
+left out of any build with the flag `-D USP_MINI_MQTT=0`: no MQTT code, no
+"mqtt" settings, and the web page hides the MQTT tab.
+
 The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
 build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
 the prices file is not downloaded, and the web page hides the fuel

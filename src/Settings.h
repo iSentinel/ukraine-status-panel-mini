@@ -14,6 +14,7 @@
 #include "MiniFuel.h"               // fuel screen choices
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
+#include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -223,6 +224,9 @@ struct Settings {
   ClockSettings   clock;
   DisplaySettings display;   // panel colour correction
   AuthSettings    auth;      // optional web UI password
+#if USP_MINI_MQTT
+  MqttSettings    mqtt;      // optional MQTT / Home Assistant report
+#endif
 
   void setDefaults();
 };

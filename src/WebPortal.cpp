@@ -44,6 +44,7 @@
 #include "MiniScreenOrder.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
+#include "MiniMqtt.h"
 #include "TlsGate.h"
 #include "Net.h"
 #include "Gfx.h"
@@ -618,6 +619,28 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #endif  // USP_MINI_POWER
 }
 
+// MQTT / Home Assistant report (MiniMqtt.h): "off", "waiting",
+// "connecting" or "online", the last problem ("" when none), accepted
+// connections and messages sent since start, and the seconds since the
+// last message (-1: none yet), and the longest a connection attempt took
+// in milliseconds. Nothing in a build without MQTT.
+__attribute__((noinline)) static void statusMqtt(StatusOut& out) {
+#if USP_MINI_MQTT
+  const auto& m = uspmini::miniMqtt;
+  member(out, PSTR(",\"mqtt\":"), uspmini::mqttLinkName(m.link()));
+  char problem[48];
+  m.errorText(problem, sizeof(problem));
+  const char* const problemText = problem;   // not the array: member() takes a const char* here
+  member(out, PSTR(",\"mqttError\":"), problemText);
+  member(out, PSTR(",\"mqttConnects\":"), unsigned(m.connects()));
+  member(out, PSTR(",\"mqttSent\":"), m.sent());
+  member(out, PSTR(",\"mqttAgeSec\":"), m.lastSentAgeSec());
+  member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
+#else
+  (void)out;
+#endif
+}
+
 // Crypto prices, bank rates and fuel prices: last error ("" after a good
 // answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
@@ -720,6 +743,7 @@ static void handleStatus() {
   statusAlert(out);
   statusWeather(out);
   statusHome(out);
+  statusMqtt(out);
   statusRates(out);
   statusFlash(out);
   statusReadings(out);
@@ -870,13 +894,29 @@ static bool validMiniObjects(JsonObjectConst clock) {
   return true;
 }
 
+// The MQTT settings come as one object; a wrong one is refused here, so
+// the page never says "saved" for settings that were left out. A build
+// without MQTT has no page for these settings and does not store them: a
+// save that brings them is refused. A restored backup may bring them (it
+// can come from a build with MQTT); they are then left out.
+static bool validMqtt(const JsonDocument& doc,bool restoring) {
+  if(doc["mqtt"].isUnbound())return true;
+#if USP_MINI_MQTT
+  (void)restoring;
+  if(MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))return true;
+#else
+  if(restoring)return true;
+#endif
+  return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid MQTT settings"})"));
+}
+
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc["clock"].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
-         validMiniObjects(clock);
+         validMiniObjects(clock)&&validMqtt(doc,restoring);
 }
 
 // Largest settings text the panel takes, in bytes. The page and a full
