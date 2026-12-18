@@ -106,10 +106,22 @@ static void testLargest() {
         text.size() - std::string("{\"fw\":\"USP Mini\"}").size() <= 400);
 }
 
+// The average of Ukraine is not a chain: it is never sent with the
+// chains, even when the panel has it.
+static void testAverageLeftOut() {
+  FuelPrices prices = sample();
+  prices.chainAt[kFuelAverage] = kFileAt;
+  prices.price[kFuelAverage][0] = 8165;
+  const JsonDocument doc = reply(prices, kNow);
+  check("the average is not sent as a chain",
+        doc["miniFuelPrices"].size() == 2 && !doc["miniFuelPrices"]["ua"].is<JsonObjectConst>());
+}
+
 int main() {
   testFresh();
   testAge();
   testLargest();
+  testAverageLeftOut();
   std::printf("%s\n", failed ? "FAILED" : "all passed");
   return failed ? 1 : 0;
 }

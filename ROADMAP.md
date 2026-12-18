@@ -97,10 +97,11 @@ Cost of running a generator from the fuel price (F08): a calculator on
 the web page, the panel only adds its fuel prices to the status reply.
 
 Other ideas, not started, also need room on NM-TV-154 first: a local
-`/api/widgets` for values from a home server; a second fuel source with
-daily average prices (AZS24 open data, CC BY 4.0) as a separate file
-beside `fuel.json`, never mixed into it, because an average over stations
-is not the price of a chain.
+`/api/widgets` for values from a home server. In work: a second fuel
+source with daily average prices of Ukraine (AZS24 open data, CC BY 4.0)
+as a separate file `fuel-average.json` beside `fuel.json`, never mixed
+into it, because an average over stations is not the price of a chain; on
+the screen it is the row "Average" (docs/FUEL_PRICES.md).
 
 ## Postponed work, in order of priority
 

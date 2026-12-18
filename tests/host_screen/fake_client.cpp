@@ -106,9 +106,11 @@ void MiniClient::setCrypto(bool enabled, uint32_t mask) {
   cryptoRevision_ = world.revision;
 }
 
-void MiniClient::setFuel(bool enabled) {
-  fuelKnown_ = enabled && world.fuelKnown;
-  fuel_ = world.fuel;
+// The chosen rows `list` (0: the screen is off). Without prices the time
+// stays 0, so fuel() gives nothing, as in src/MiniClient.cpp.
+void MiniClient::setFuel(uint8_t list) {
+  fuelList_ = list;
+  fuel_ = list && world.fuelKnown ? world.fuel : FuelPrices{};
   fuelRevision_ = world.revision;
 }
 

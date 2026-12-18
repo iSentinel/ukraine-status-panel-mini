@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_fuel_boards import read_envs  # noqa: E402
 
-SPORTS_OFF = "-D USP_MINI_SPORTS=0"
+SPORTS_OFF = "USP_MINI_SPORTS=0"   # read_envs() gives "NAME=VALUE" macros
 # The only builds without the screen.
 WITHOUT = {"usp_mini_nmtv"}
 # Settings for a check on a device only: a published build keeps the
@@ -37,7 +37,8 @@ def main():
     ini_text = (Path(__file__).resolve().parents[1] / "platformio.ini").read_text()
     errors += [f"platformio.ini sets {word}" for word in TEST_ONLY if word in ini_text]
     errors += [f"{name}: sets {word}" for name, flags in envs.items()
-               for word in TEST_ONLY if word in flags]
+               for word in TEST_ONLY
+               if any(flag.split("=")[0] == word for flag in flags)]
     for error in errors:
         print("FAILED:", error)
     print("all passed" if not errors else "FAILED")

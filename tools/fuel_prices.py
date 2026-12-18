@@ -374,15 +374,19 @@ def collect(names, pages, previous, now, keep_sec):
     return merge_chains(names, chains, previous, now, keep_sec), len(chains)
 
 
-def file_text(chains, now):
+def file_text(chains, now, source=None):
     """The text of the file for these chains.
 
     The time of the file is `now`, or the time of its newest chain when
     that is later: the panel skips a chain that is newer than its file.
+    `source`, when given, is written as "src": where the numbers come
+    from, for anyone who reads the file (the panel does not use it).
     """
     stamp = max([now] + [record["t"] for record in chains.values()])
-    return json.dumps({"v": FORMAT_VERSION, "t": stamp, "n": chains},
-                      separators=(",", ":"), sort_keys=True) + "\n"
+    data = {"v": FORMAT_VERSION, "t": stamp, "n": chains}
+    if source:
+        data["src"] = source
+    return json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n"
 
 
 def write_file(out, text):
