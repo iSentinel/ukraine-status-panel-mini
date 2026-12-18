@@ -156,6 +156,13 @@
   clock) looks in the page language and in Polish. "Browser language"
   keeps the old behaviour. A search still makes at most two requests. The
   choice is kept in this browser only; the panel stores nothing for it.
+- **Alert checks wait less for the weather.** An alert check that was
+  due could start more than 2 s late when a weather download had just
+  begun: it waited for the download and then for a 2 s pause after it.
+  Now a weather download starts only when at least 6 s are left before the
+  next alert check, and a due alert check skips that pause. A usual
+  weather download (about 2 s) no longer makes an alert check late. A slow
+  or failing weather server still can make it late.
 - **ESP8266: more stack room when settings are saved.** Saving settings
   from the web page kept a full spare copy of the settings on the 4 KB
   stack until the file was written (with the world clocks the lowest free
