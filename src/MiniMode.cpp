@@ -2240,14 +2240,14 @@ uspmini::RatesAge fuelRowAge(int chain) {
 }
 // Changes whenever the fuel rows have to be drawn again: new prices,
 // another age class of the file or of one chosen chain, or another choice
-// of chains. Bits: 0-5 the choice, 6-17 two bits of age per chain, 18-19
-// the age of the file, from 20 up the number of the download.
+// of rows. Bits: 0-6 the choice, 7-20 two bits of age per row, 21-22 the
+// age of the newest file, from 23 up the number of the download.
 uint32_t fuelDrawKey(const ClockSettings& clock) {
+  const uint8_t list=uspmini::shownFuelList(clock.miniFuelList);
   uint32_t rows=0;
   for(int chain=0;chain<uspmini::kFuelChains;chain++)
-    if(clock.miniFuelList&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
-  return (miniClient.fuelRevision()<<20)|(uint32_t(fuelShownAge())<<18)|(rows<<6)|
-      clock.miniFuelList;
+    if(list&(1u<<chain))rows|=uint32_t(fuelRowAge(chain))<<(2*chain);
+  return (miniClient.fuelRevision()<<23)|(uint32_t(fuelShownAge())<<21)|(rows<<7)|list;
 }
 void fuelTitle(Language lang,uint16_t bg) {
   char title[24];
@@ -2286,15 +2286,25 @@ int fuelPrice(uint16_t kopecks,int right,int top,uint16_t color,uint16_t bg) {
   return x;
 }
 // One row: the chain, then its three prices. A long chain name is cut
-// where the first price begins.
-void fuelRow(int chain,const uint16_t* prices,int top,uint16_t color,uint16_t bg) {
+// where the first price begins. The row of the average of Ukraine has a
+// translated name, in grey: it is not a chain. The name is short so that it
+// fits before the prices whole (the full word would be cut).
+void fuelRow(Language lang,int chain,const uint16_t* prices,int top,uint16_t color,
+             uint16_t bg) {
   using namespace uspmini;
   int left=240;
   for(int kind=kFuelKinds-1;kind>=0;kind--)
     left=fuelPrice(prices?prices[kind]:0,kFuelRight[kind],top,color,bg);
-  char name[16];
-  fitText(kSmoothSmall,kFuelChainList[chain].title,name,left-kFuelNameX-4);
-  smoothText(kSmoothSmall,name,kFuelNameX,top+3,accent(),bg);
+  // Always false in a build without the average: the compiler drops it.
+  const bool average=USP_MINI_FUEL_AVERAGE&&chain==kFuelAverage;
+  char title[24]="";
+#if USP_MINI_FUEL_AVERAGE
+  if(average)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Серед."),
+      MINI_LABEL_LITERAL("Средн."),MINI_LABEL_LITERAL("Average")));
+#endif
+  char name[24];
+  fitText(kSmoothSmall,average?title:kFuelChainList[chain].title,name,left-kFuelNameX-4);
+  smoothText(kSmoothSmall,name,kFuelNameX,top+3,average?muted():accent(),bg);
 }
 // Column names, rows and the bottom line; redrawn when fuelDrawKey() changes.
 // Each row has the colour of its own age: a chain the collector could not
@@ -2307,10 +2317,11 @@ void drawFuel(Language lang,const ClockSettings& clock,uint16_t bg) {
   gfxDev()->fillRect(kScreenEdge,kFuelHeadTop,240-2*kScreenEdge,kRateAgeTop-kFuelHeadTop,bg);
   fuelHeads(lang,bg);
   int top=kFuelRowTop;
+  const uint8_t list=shownFuelList(clock.miniFuelList);
   for(int chain=0;chain<kFuelChains;chain++) {
-    if(!(clock.miniFuelList&(1u<<chain)))continue;
+    if(!(list&(1u<<chain)))continue;
     const RatesAge rowAge=fuel?fuelRowAge(chain):RatesAge::Expired;
-    fuelRow(chain,rowAge==RatesAge::Expired?nullptr:fuel->price[chain],top,
+    fuelRow(lang,chain,rowAge==RatesAge::Expired?nullptr:fuel->price[chain],top,
             rowAge==RatesAge::Fresh?ink():muted(),bg);
     top+=kFuelRowStep;
   }
@@ -2647,7 +2658,8 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
 #if USP_MINI_FUEL
-  miniClient.setFuel(screens&uspmini::kFuelPageMask);
+  miniClient.setFuel((screens&uspmini::kFuelPageMask)?
+                     uspmini::shownFuelList(settings.clock.miniFuelList):0);
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.

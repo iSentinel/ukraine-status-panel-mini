@@ -69,17 +69,25 @@ CryptoRates coinPrices() {
   return c;
 }
 
-/** Prices of all six chains, collected three hours ago, in kopecks. */
+/** Prices of all six chains, collected three hours ago, and the average
+ *  price of Ukraine of today (its time is the start of the day, as in
+ *  fuel-average.json), in kopecks. */
 FuelPrices fuelPrices(time_t now) {
-  static const uint16_t kPrices[kFuelChains][kFuelKinds] = {
+  constexpr int kChains = 6;   // the chains, without the average row
+  static const uint16_t kPrices[kChains][kFuelKinds] = {
       {6299, 5899, 3599}, {6349, 5949, 3649}, {6199, 5799, 3499},
       {6099, 5699, 3399}, {6249, 5849, 0},    {6149, 5749, 3449}};
   FuelPrices f;
   f.at = uint32_t(now - 3 * 3600);
-  for (int chain = 0; chain < kFuelChains; ++chain) {
+  for (int chain = 0; chain < kChains; ++chain) {
     f.chainAt[chain] = f.at;
     std::memcpy(f.price[chain], kPrices[chain], sizeof(kPrices[chain]));
   }
+#if USP_MINI_FUEL_AVERAGE
+  static const uint16_t kAverage[kFuelKinds] = {6235, 5835, 3525};
+  f.chainAt[kFuelAverage] = uint32_t(now - now % 86400);
+  std::memcpy(f.price[kFuelAverage], kAverage, sizeof(kAverage));
+#endif
   return f;
 }
 
@@ -175,3 +183,12 @@ bool clockSunToday(const ClockSettings& c, SunTimes& out) {
 // ---- src/Net.h ----------------------------------------------------------
 bool netConnected() { return world.wifi; }
 uint32_t netIPv4() { return world.wifi ? world.ip : 0; }
+int netRSSI() { return world.wifi ? -60 : 0; }   // a good signal; 0 without Wi-Fi
+
+// ---- src/Platform.h -----------------------------------------------------
+// The lowest free memory since the start, for the diagnostics screen: a
+// fixed value, so its picture is the same on every run.
+void platformLows(uint32_t& heap, uint32_t& blk) {
+  heap = 30000;
+  blk = 20000;
+}
