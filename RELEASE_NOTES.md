@@ -1,16 +1,14 @@
 # Next version (not released yet)
 
-- **More memory for alert checks on the SmallTV Ultra.** The names of the
-  settings and of the values in downloaded answers (JSON keys) now stay
-  in flash on the ESP8266, not in RAM. Nothing changes in how the panel
-  works or in its settings files.
 - **More memory for alert checks on the ESP8266 boards.** The panel
   kept server addresses, log messages and text formats in RAM. They now
   stay in flash, and a few shared tables are stored once. This gives back
   about 1.7 KB of RAM on the SmallTV Ultra (static RAM 44,248 → 42,548 B),
   a little more than the new features of this version took. Before this,
   an alert check was sometimes skipped with "TLS heap after trust" while
-  the panel was idle. Nothing changes in what the panel shows or asks.
+  the panel was idle. The names of the settings and of the values in
+  downloaded answers (JSON keys) stay in flash as well. Nothing changes in
+  what the panel shows or asks, or in its settings files.
 - **MQTT and Home Assistant (first step).** The panel can report its own
   state to an MQTT broker in the home network: the alert state, Wi-Fi
   signal, free memory and uptime, once a minute, plus "online"/"offline".
