@@ -93,7 +93,23 @@ connected; restart the panel before each run so the value starts at 0.
   clock, a status answer in every round, no more than 30 s between
   rounds, the alert check count was valid in every answer, never went
   down and grew, every answer sent the alert error as text (`""` when
-  none), and both alert check times are valid and on time. Only a run
+  none), and both alert check times are valid and on time. From pass
+  rules version 3 two more checks follow (issue #86):
+  * `alert_answers_grew`: the count of valid alert answers
+    (`miniAlertGoodChecks`) was valid in every answer, never went down
+    and grew;
+  * `alert_answers_fresh`: in every sample the last valid alert answer
+    was younger than 60 s (`miniAlertGoodAgeSec`, the same limit as in
+    `tools/weather2_rate_check.py`). Checks that start on time but fail,
+    for example with "TLS heap after trust", make the age grow, so such a
+    run does not qualify even when it recovers before the end. A missing
+    or broken age fails too (alerts off, or an answer of a burst without
+    it). Only right after a restart, while the panel has no valid answer
+    yet (`miniAlertGoodChecks` 0) and runs less than 180 s
+    (`FIRST_ANSWER_SECONDS`), may the age be missing.
+
+  The age is read only at the samples, every round. A shorter gap between
+  two samples can stay unseen. Only a run
   with `"passed": true` there counts as a timing qualification; a shorter
   or broken run is at most a test of the tool. Logs made before `mono`
   was kept cannot qualify.
@@ -126,9 +142,12 @@ connected; restart the panel before each run so the value starts at 0.
   windows; there only an uptime that goes down counts.
 * `miniAlertChecks` counts alert checks that **started**, not answers that
   worked. Whether the alert source answered is shown by `alert_ok` and
-  `alert_source_errors`; from the next version on the panel also sends
-  `miniAlertGoodChecks` and `miniAlertGoodAgeSec` (see the table above).
-  `panel_stress.py` does not use them yet.
+  `alert_source_errors`. The panel also sends `miniAlertGoodChecks` and
+  `miniAlertGoodAgeSec` (see the table above). The summary shows how many
+  checks started (`alert_checks_started`) and how many got a valid answer
+  (`alert_answers_good`) during the run, and the oldest the last valid
+  answer was at a sample (`alert_good_age_max_s`). A count is null when
+  it went down (a restart) or fewer than two samples have it.
 * Each round asks the status several times at once (`--burst`). The log
   keeps, from all these answers, the largest valid timing numbers, the
   smallest free memory and uptime, safe mode or a source error when any

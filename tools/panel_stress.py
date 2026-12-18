@@ -33,7 +33,12 @@ miniAlertLateNowMs, from 0.6.1 on). A log without these numbers shows
 least QUALIFY_SECONDS of run, a status answer in every round, no more than
 QUALIFY_GAP_SECONDS between rounds, and the alert check count
 (miniAlertChecks) must grow, so that alert checks really ran, and every
-answer must send the alert error as text ("" when none). Failed and slow requests to
+answer must send the alert error as text ("" when none). The count of
+valid alert answers (miniAlertGoodChecks) must grow too, and the last
+valid answer must stay younger than ALERT_GOOD_AGE_LIMIT_S (60 s) in every
+sample (miniAlertGoodAgeSec): checks that start on time but all fail do
+not qualify. Only in the first FIRST_ANSWER_SECONDS after a restart, before
+the first valid answer, may the age be missing. Failed and slow requests to
 the panel are counted and shown, but do not fail the run by themselves:
 while the panel downloads data it answers late. Each request waits up to
 TIMEOUT for its answer, longer than the panel can be busy with one of its
@@ -71,6 +76,7 @@ from pathlib import Path
 from loguru import logger
 
 from panel_soak import HOST_RE, read_limited, read_status, require
+from weather2_rate_check import ALERT_GOOD_AGE_LIMIT_S
 
 # Screens asked in turn. A screen that is switched off is simply not shown.
 SCREENS = ("time", "weather", "power", "voltage", "currency", "crypto",
@@ -105,7 +111,9 @@ MAX_PAGE = 384 * 1024
 SLOW_REQUEST_MS = 4000
 # Version of the pass rules, written to every log row and the summary.
 # 2: waits of TIMEOUT and REQUEST_SECONDS, restarts found by boot time.
-CRITERIA_VERSION = 2
+# 3: a qualification also needs valid alert answers that keep coming
+#    (miniAlertGoodChecks grows, miniAlertGoodAgeSec stays young).
+CRITERIA_VERSION = 3
 NOTICE_EVERY = 10  # a message every 10th round
 ALERT_EVERY = 7    # the test alert every 7th round
 # Numbers copied from the status into the log (no names, no addresses).
@@ -126,6 +134,15 @@ ALERT_LATE_LIMIT_MS = 22000
 # Alert checks started since boot (firmware 0.6.1 and later): it must grow
 # during a qualification run, or no alert check was seen at all.
 ALERT_CHECKS = "miniAlertChecks"
+# Alert checks that got a valid answer since boot, and the age in seconds
+# of the last valid answer (firmware 0.6.1 and later). The panel leaves the
+# age out while alerts are off or before the first valid answer.
+ALERT_GOOD = "miniAlertGoodChecks"
+ALERT_GOOD_AGE = "miniAlertGoodAgeSec"
+# After a restart the panel needs Wi-Fi, the exact time and one alert check
+# before its first valid answer. Until then, and only during the first
+# FIRST_ANSWER_SECONDS of uptime, a missing age is accepted.
+FIRST_ANSWER_SECONDS = 180
 # The alert check times every timing check needs (--strict-timing).
 ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
 # Groups of evidence numbers, each with its own flag in the log that tells
@@ -133,7 +150,9 @@ ALERT_TIMES = ("miniAlertLateMaxMs", "miniAlertLateNowMs")
 # of TIMINGS are only shown: a build without the power schedule
 # (USP_MINI_POWER 0) never sends the power times, and that is fine.
 EVIDENCE = {"alert_times_complete": ALERT_TIMES,
-            "alert_checks_complete": (ALERT_CHECKS,)}
+            "alert_checks_complete": (ALERT_CHECKS,),
+            "alert_good_complete": (ALERT_GOOD,),
+            "alert_age_complete": (ALERT_GOOD_AGE,)}
 # Spare seconds on each side of a boot time window (boot_window): the two
 # clocks and the rounding of the times in the log.
 BOOT_SLACK_SECONDS = 0.5
@@ -236,15 +255,15 @@ def common_boot(windows):
 
 
 def merged_evidence(answers):
-    """The times (TIMINGS) and the alert check count of one burst.
+    """The times (TIMINGS) and the alert numbers of one burst.
 
     Each number is the largest valid value of the answers (timing_value),
-    so a larger delay seen by any answer is never lost, also when another
-    answer lacks it. For each group of EVIDENCE a flag tells separately
+    so a larger delay or an older alert answer seen by any answer is never
+    lost, also when another answer lacks it. For each group of EVIDENCE a flag tells separately
     whether every answer had every number of the group valid.
     """
     merged = {}
-    for name in TIMINGS + (ALERT_CHECKS,):
+    for name in TIMINGS + (ALERT_CHECKS, ALERT_GOOD, ALERT_GOOD_AGE):
         valid = [a.get(name) for a in answers if timing_value(a.get(name))]
         merged[name] = max(valid) if valid else None
     for flag, names in EVIDENCE.items():
@@ -523,20 +542,64 @@ def largest_gap(times):
     return max((b - a for a, b in zip(times, times[1:])), default=0)
 
 
-def alert_checks_grew(samples):
-    """True when the alert check count is valid in every sample, never goes
+def count_grew(samples, name, flag):
+    """True when the count `name` is valid in every sample, never goes
     down and grew from the first to the last sample.
 
-    It counts alert checks that started, not answers that worked: whether
-    the alert source answered is shown by "alert_ok" and the source errors.
+    `flag` is the EVIDENCE flag that tells whether every answer of a burst
+    had the count. Used for miniAlertChecks (alert checks that started)
+    and for miniAlertGoodChecks (alert checks with a valid answer).
     """
-    counts = [s.get(ALERT_CHECKS) for s in samples]
+    counts = [s.get(name) for s in samples]
     if not counts or not all(timing_value(c) for c in counts):
         return False
-    if not all(s.get("alert_checks_complete") is True for s in samples):
+    if not all(s.get(flag) is True for s in samples):
         return False   # an answer of a burst lacked the count
     steady = all(b >= a for a, b in zip(counts, counts[1:]))
     return steady and counts[-1] > counts[0]
+
+
+def count_change(samples, name):
+    """How much the count `name` grew from the first to the last sample
+    that has it, or None when fewer than two samples have it or it went
+    down somewhere (a restart or a reset of the count)."""
+    counts = [s[name] for s in samples if timing_value(s.get(name))]
+    if len(counts) < 2 or any(b < a for a, b in zip(counts, counts[1:])):
+        return None
+    return counts[-1] - counts[0]
+
+
+def before_first_answer(sample):
+    """True when a sample may lack the alert answer age: the panel had no
+    valid alert answer yet (count 0) and runs less than
+    FIRST_ANSWER_SECONDS."""
+    uptime = sample.get("uptime")
+    return sample.get(ALERT_GOOD) == 0 and type(uptime) is int and \
+        uptime < FIRST_ANSWER_SECONDS
+
+
+def alert_answers_fresh(samples):
+    """True when the last valid alert answer was younger than
+    ALERT_GOOD_AGE_LIMIT_S in every sample.
+
+    The age counts from the last answer that worked, so it grows while
+    checks start on time but fail (for example "TLS heap after trust").
+    A sample without a valid age from every answer of its burst fails,
+    except right after a restart, before the first valid answer
+    (before_first_answer). So alerts that are off, a broken number or a
+    long time without any valid answer never pass.
+    """
+    if not samples:
+        return False
+    for sample in samples:
+        age = sample.get(ALERT_GOOD_AGE)
+        known = timing_value(age) and \
+            sample.get("alert_age_complete") is True
+        if known and age >= ALERT_GOOD_AGE_LIMIT_S:
+            return False
+        if not known and not before_first_answer(sample):
+            return False
+    return True
 
 
 def qualification(rows, report, healthy):
@@ -566,7 +629,11 @@ def qualification(rows, report, healthy):
         # keeps the verdict of its own rules and is no qualification now.
         "criteria_current": all(
             row.get("criteria") == CRITERIA_VERSION for row in rows),
-        "alert_checks_started": alert_checks_grew(samples),
+        "alert_checks_started": count_grew(samples, ALERT_CHECKS,
+                                           "alert_checks_complete"),
+        "alert_answers_grew": count_grew(samples, ALERT_GOOD,
+                                         "alert_good_complete"),
+        "alert_answers_fresh": alert_answers_fresh(samples),
         "alert_error_reported": all(
             s.get("alert_error_reported") is True for s in samples),
         "timing_complete": report["alert_timing_complete"],
@@ -574,6 +641,25 @@ def qualification(rows, report, healthy):
     }
     return {"checks": checks, "largest_gap_seconds": gap,
             "passed": all(checks.values())}
+
+
+def alert_summary(samples, strict):
+    """The alert part of the summary.
+
+    How late the alert checks were (alert_lateness, alert_verdict), how
+    many alert checks started and how many got a valid answer during the
+    run (None after a restart), and the oldest the last valid alert answer
+    was at a sample (None when the panel never sent the age).
+    """
+    late_ms, known = alert_lateness(samples)
+    return {
+        "alert_late_max_ms": late_ms,
+        "alert_timing_complete": known,
+        "alert_checks_on_time": alert_verdict(late_ms, known, strict),
+        "alert_checks_started": count_change(samples, ALERT_CHECKS),
+        "alert_answers_good": count_change(samples, ALERT_GOOD),
+        "alert_good_age_max_s": highest(samples, ALERT_GOOD_AGE),
+    }
 
 
 def summarize(rows, strict=False, qualify=False):
@@ -603,10 +689,7 @@ def summarize(rows, strict=False, qualify=False):
         "slowest": {name: highest(samples, name) for name in TIMINGS},
         "answered_at_the_end": last is not None,
     }
-    late_ms, known = alert_lateness(samples)
-    report["alert_late_max_ms"] = late_ms
-    report["alert_timing_complete"] = known
-    report["alert_checks_on_time"] = alert_verdict(late_ms, known, strict)
+    report.update(alert_summary(samples, strict))
     report["passed"] = bool(
         last and not restarts and not report["safe_mode_seen"]
         and last["alert_ok"] and report["alert_checks_on_time"] is not False)
