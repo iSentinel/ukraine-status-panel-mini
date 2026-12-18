@@ -5,6 +5,7 @@
 #include "MiniSetup.h"
 #include "MiniSetupReason.h"
 #include "MiniDisplayInit.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <new>
 #include <Arduino_GFX_Library.h>
 #include <SPI.h>
@@ -258,7 +259,7 @@ void gfxApInfo(const char* ssid, const char* pass, const char* ip,
   if (!gfx) return;
   gfx->fillScreen(C_BLACK);
   if(uspmini::setupQrMatches(ssid,pass)){
-    char url[24];snprintf(url,sizeof(url),"http://%s",ip?ip:"-");
+    char url[24];USP_SNPRINTF(url,sizeof(url),"http://%s",ip?ip:"-");
     // Only the reason and its code when the whole text is too wide.
     const char* reason=uspmini::setupReasonLine(why);
     const bool failed=reason[0]!=0;

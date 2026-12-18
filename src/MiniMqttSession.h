@@ -19,7 +19,13 @@
 //     port never waits: it takes the whole packet at once or refuses it.
 //     Online, one call sends at most one packet;
 //   - reading takes only bytes that have already arrived;
-//   - a call that closes the connection does not open a new one.
+//   - a call that closes the connection does not open a new one;
+//   - memory goes to the alert checks first. When an alert check was not
+//     sent for lack of memory (MqttInputs::alertsStarved), an open
+//     connection is closed at once, and no new one is opened while that
+//     lasts. After such a close the report waits 5, 10, 20, 40, then 60
+//     minutes (kMqttYieldMs) before it tries again, so a panel without
+//     enough memory for both loses at most one alert check per try.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -48,6 +54,9 @@ constexpr uint32_t kMqttPingWaitMs = 10000;
 constexpr uint32_t kMqttConnAckWaitMs = 5000;    // the broker answers CONNECT within this
 constexpr uint32_t kMqttStateEveryMs = 60000;    // one state message a minute
 constexpr uint32_t kMqttRefusedRetryMs = 300000; // wrong password: try again in 5 minutes
+constexpr uint32_t kMqttYieldMs = 300000;        // first wait after giving memory to alerts
+constexpr uint32_t kMqttYieldMaxMs = 3600000;    // longest such wait: one hour
+constexpr uint32_t kMqttYieldResetMs = 1800000;  // online this long: earlier yields are forgotten
 // Free memory needed to open a connection or build a message, and below
 // which an open connection is given up (the caller adds WifiReserve.h).
 constexpr uint32_t kMqttConnectHeap = 12000;
@@ -107,6 +116,7 @@ struct MqttInputs {
   uint32_t dropHeap = 0;      // give an open connection up below this
   bool wifi = false;          // the panel has its network
   bool connectFits = false;   // kMqttConnectWorstMs are free before the alert check
+  bool alertsStarved = false; // the last alert check was not sent for lack of memory
   bool sendFits = false;      // kMqttSendWorstMs are free before the alert check
   bool enabled = false;       // the report is switched on and has a broker address
   bool hostSet = false;
@@ -141,6 +151,7 @@ class MqttSession {
       return;
     }
     if (!open_) { startConnect(in, port); return; }
+    if (in.alertsStarved) { yieldToAlerts(in, port); return; }
     readBroker(in, port);
     if (open_ && link_ == MqttLink::Online) serviceOnline(in, port);
   }
@@ -197,11 +208,23 @@ class MqttSession {
     link_ = MqttLink::Waiting;
   }
 
+  // An alert check had too little memory while the connection was open:
+  // the connection gives its memory back at once and stays closed for a
+  // while that grows with every such close in a row (see the top).
+  void yieldToAlerts(const MqttInputs& in, MqttPort& port) {
+    if (link_ == MqttLink::Online && in.now - onlineAt_ >= kMqttYieldResetMs) yields_ = 0;
+    uint32_t wait = kMqttYieldMs;
+    for (uint8_t i = 0; i < yields_ && wait < kMqttYieldMaxMs; ++i) wait *= 2;
+    if (wait > kMqttYieldMaxMs) wait = kMqttYieldMaxMs;
+    if (yields_ < 255) ++yields_;
+    fail(in, port, MqttProblem::AlertMemory, wait);
+  }
+
   // Opens the connection and sends CONNECT, when the wait is over, memory
   // allows it and it fits before the next alert check.
   void startConnect(const MqttInputs& in, MqttPort& port) {
     link_ = MqttLink::Waiting;
-    if (int32_t(in.now - retryAt_) < 0) return;
+    if (int32_t(in.now - retryAt_) < 0 || in.alertsStarved) return;
     if (in.heap < kMqttConnectHeap) { fail(in, port, MqttProblem::NoMemory); return; }
     if (!in.connectFits) return;
     strncpy(base_, in.base, sizeof(base_) - 1);
@@ -235,6 +258,7 @@ class MqttSession {
     link_ = MqttLink::Online;
     problem_ = MqttProblem::None;
     ++connects_;
+    onlineAt_ = in.now;
     availabilityDue_ = true;
     pendingDiscovery_ = 0;
     stateAt_ = in.now - kMqttStateEveryMs;   // send the state right away
@@ -376,6 +400,8 @@ class MqttSession {
   bool pingOut_ = false;          // a ping waits for its answer
   bool blocked_ = false;          // the port refused the last packet
   uint8_t failures_ = 0;          // failed attempts in a row
+  uint8_t yields_ = 0;            // closes for the alert checks in a row
+  uint32_t onlineAt_ = 0;         // time the broker accepted the connection
   uint8_t pendingDiscovery_ = 0;  // next discovery message to send
   uint16_t revision_ = 0;         // settings revision the connection was made for
   uint16_t connects_ = 0;

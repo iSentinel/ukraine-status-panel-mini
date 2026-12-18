@@ -19,6 +19,7 @@
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
 #include "Platform.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <Arduino_GFX_Library.h>
 #include <new>
 
@@ -284,9 +285,9 @@ void threatIcon(int x,int y,uint8_t bits,uint16_t fg,uint16_t bg) {
 void regionalRegionLine(int y,uint16_t color) {
   char region[72]="NEPTUN ";
   if(miniClient.alertDistrict()[0])
-    snprintf(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
+    USP_SNPRINTF(region,sizeof(region),"NEPTUN %s р-н",miniClient.alertDistrictName());
   else if(!uspmini::regionName(miniClient.alertRegion(),region+7,sizeof(region)-7))
-    snprintf(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
+    USP_SNPRINTF(region,sizeof(region),"NEPTUN / %u",unsigned(miniClient.alertRegion()));
   miniUaCentered(region,y,1,color);
 }
 void regionalWarningLine(Language lang,int y,uint16_t color,int scale=2) {
@@ -483,7 +484,7 @@ void footerPlace(Language lang,int agoMinutes) {
       MINI_LABEL_LITERAL("Ч НАЗАД"),MINI_LABEL_LITERAL("H AGO")));
   else uspmini::copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("ХВ ТОМУ"),
       MINI_LABEL_LITERAL("МИН НАЗАД"),MINI_LABEL_LITERAL("MIN AGO")));
-  snprintf(line,sizeof(line),"%s %d %s",head,value,unit);
+  USP_SNPRINTF(line,sizeof(line),"%s %d %s",head,value,unit);
   label(lang,line,line,line,kFooterLastY,1,muted());
 }
 // Changes only when the text of footerPlace() changes.
@@ -602,8 +603,8 @@ void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int p
   const int second=valid?now.tm_hour*3600+now.tm_min*60+now.tm_sec:-1;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    snprintf(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    snprintf(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
+    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
   }
   int main=page==Page::Alert?3:2;
   int tail=main==3?2:1;
@@ -671,8 +672,8 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   using namespace uspmini;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    snprintf(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    snprintf(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
+    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
   }
   const ClockInks k=clockInks(clock,bg);
   const uint8_t format=clock.miniTimeFormat;
@@ -756,8 +757,8 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   if(valid&&clockNowIn(clock.clock2Posix,there)) {
     const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
     char mark[8]="";
-    if(day)snprintf(mark,sizeof(mark)," %+d",day);
-    snprintf(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
+    if(day)USP_SNPRINTF(mark,sizeof(mark)," %+d",day);
+    USP_SNPRINTF(time,sizeof(time),"%02u:%02u%s",unsigned(there.tm_hour)%24,
              unsigned(there.tm_min)%60,mark);
   }
   const int gap=name[0]?8:0;
@@ -778,7 +779,7 @@ void drawPanelIP(uint32_t ip,const char* update,uint16_t bg) {
   textAt(line,kPanelIPX,kPanelIPY,1,muted(),bg);
   if(!update[0])return;
   char mark[kUpdateVersionMax+1];
-  snprintf(mark,sizeof(mark),"\x18%s",update);   // character 0x18 is an up arrow
+  USP_SNPRINTF(mark,sizeof(mark),"\x18%s",update);   // character 0x18 is an up arrow
   const int x=kPanelIPX+kCharWidth*int(strlen(line)+1);
   if(x+kCharWidth*int(strlen(mark))>kPanelIPClearWidth)mark[1]=0;   // the arrow alone
   textAt(mark,x,kPanelIPY,1,accent(),bg);
@@ -803,9 +804,9 @@ void drawForecast(const uspmini::Weather& w) {
     gfxDev()->fillRoundRect(x,140,width,57,6,tile());
     cardText(w.days[i].date,x,width,144,1,muted());
     char v[16];
-    snprintf(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
+    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].high));
     cardText(v,x,width,155,3,ink());
-    snprintf(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
+    USP_SNPRINTF(v,sizeof(v),"%+.0f",uspmini::shownDegrees(w.days[i].low));
     cardText(v,x,width,179,2,accent());
   }
 }
@@ -945,7 +946,7 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y)
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
   char shown[sizeof(name)];
-  if(!name[0])snprintf(name,sizeof(name),"%.3f, %.3f",lat,lon);
+  if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
   fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
 }
@@ -978,7 +979,7 @@ void drawSunTimes(const ClockSettings& place,uint16_t bg) {
   int x=(240-2*(kIcon+kText)-kGap)/2;
   for(int i=0;i<2;++i) {
     char part[12];   // 6 characters; room so the compiler sees no cut
-    snprintf(part,sizeof(part),"%c%02d:%02d",i?0x19:0x18,times[i]/60,times[i]%60);
+    USP_SNPRINTF(part,sizeof(part),"%c%02d:%02d",i?0x19:0x18,times[i]/60,times[i]%60);
     sunHorizonIcon(x,kTop+13,bg);
     textAt(part,x+kIcon,kTop,kScale,accent(),bg);
     x+=kIcon+kText+kGap;
@@ -1220,7 +1221,7 @@ void powerFrame(Language lang,const ClockSettings& settings,
       MINI_LABEL_LITERAL("Электрика"),MINI_LABEL_LITERAL("Power")));
   else copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("План"),
       MINI_LABEL_LITERAL("План"),MINI_LABEL_LITERAL("Plan")));
-  snprintf(line,sizeof(line),"%s · %s",title,settings.miniPowerGroup[0]?settings.miniPowerGroup:"--");
+  USP_SNPRINTF(line,sizeof(line),"%s · %s",title,settings.miniPowerGroup[0]?settings.miniPowerGroup:"--");
   screenTitle(line,powerGold(),bg);
   gfxDev()->fillRoundRect(8,kPowerCardY,224,g.cardH,8,tile());
   if(powerChartBg(bg)!=bg){   // alert colours: dark card under the bands
@@ -1319,8 +1320,8 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   const int restore=title==PowerTitle::EmergencyUntil?powerRestoreMinute(*s,epoch):-1;
   const bool digits=b.valid||restore>=0;
   char cd[10]="--:--";
-  if(restore>=0)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(restore/60),unsigned(restore%60));
-  else if(b.valid)snprintf(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
+  if(restore>=0)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(restore/60),unsigned(restore%60));
+  else if(b.valid)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
   // "--:--" is narrower than digits, so the old text is cleared first.
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
@@ -1339,8 +1340,8 @@ void powerClock(const tm& now,bool valid,bool minute,bool colon,const uspmini::P
   if(minute){
     char hh[3]="--",mm[3]="--";
     if(valid){
-      snprintf(hh,sizeof(hh),"%02u",unsigned(now.tm_hour)%24);
-      snprintf(mm,sizeof(mm),"%02u",unsigned(now.tm_min)%60);
+      USP_SNPRINTF(hh,sizeof(hh),"%02u",unsigned(now.tm_hour)%24);
+      USP_SNPRINTF(mm,sizeof(mm),"%02u",unsigned(now.tm_min)%60);
     }
     textAt(hh,x,y,2,muted(),tile());
     textAt(mm,x+36,y,2,muted(),tile());
@@ -1369,7 +1370,7 @@ void paintSlots(const uspmini::PowerDay& day,int from,int span,int x0,int y,int 
 void powerBandHours(int half,int y,uint16_t bg){
   for(int i=0;i<=4;++i){
     char t[4];
-    snprintf(t,sizeof(t),"%02d",half*12+i*3);
+    USP_SNPRINTF(t,sizeof(t),"%02d",half*12+i*3);
     const int x=powerBandX(half*kPowerHalfDay+i*180,half*kPowerHalfDay)-12;
     textAt(t,x<8?8:x>208?208:x,y,2,muted(),bg);
   }
@@ -1412,7 +1413,7 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   d->fillRect(7,y,226,40,bg);
   for(int i=0;i<5;++i){
     char hour[4];
-    snprintf(hour,sizeof(hour),"%02d",12*half+3*i);
+    USP_SNPRINTF(hour,sizeof(hour),"%02d",12*half+3*i);
     const int x=compareX+i*compareWidth/4;
     textAt(hour,i==4?208:i==0?compareX:x-12,y,2,muted(),bg);
   }
@@ -1477,14 +1478,14 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
   if(host&&miniClient.svitlobotMode()==SvitlobotMode::Host&&miniClient.hostChecked()&&
      !miniClient.hostStartError()){
     fact=hostEstimate(miniClient.hostReply(),miniClient.svitlobotMains(),netConnected());
-    snprintf(value,sizeof(value),"%s",fact==MeterSample::On?"IP ON":"IP OFF");
+    USP_SNPRINTF(value,sizeof(value),"%s",fact==MeterSample::On?"IP ON":"IP OFF");
   }
 #if USP_MINI_SHELLY
   if(!host&&miniClient.shellyView()==ShellyView::Reported&&!miniClient.shellyError()[0]){
     const auto& s=miniClient.shelly();
     const float volts=s.volts[s.count==3?settings.miniShellyPhase:0];
     fact=measuredPower(true,volts);
-    snprintf(value,sizeof(value),"%ld V",lroundf(volts));
+    USP_SNPRINTF(value,sizeof(value),"%ld V",lroundf(volts));
   }
 #endif
   if(fact==MeterSample::Empty||fact==MeterSample::NoReply){
@@ -1549,7 +1550,7 @@ void svitlobotLength(Language lang,char* out,size_t size){
   copyFlashLabel(more,SV_TEXT("БІЛЬШЕ","БОЛЬШЕ","OVER"));
   const auto& since=miniClient.mainsSince();
   formatMainsLength(length,sizeof(length),since.minutes(),hour,minute);
-  if(since.exact())snprintf(out,size,"%s",length);
+  if(since.exact())USP_SNPRINTF(out,size,"%s",length);
   else snprintf_P(out,size,PSTR("%s %s"),more,length);
 }
 // Card 1: the mains state and its length.
@@ -1740,9 +1741,9 @@ void powerDuration(Language lang,unsigned minutes,char (&out)[N]){
   char h[8],m[8];
   copyFlashLabel(h,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
   copyFlashLabel(m,pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
-  if(minutes<60)snprintf(out,N,"%u %s",minutes,m);
-  else if(minutes%60==0)snprintf(out,N,"%u %s",minutes/60,h);
-  else snprintf(out,N,"%u %s %u %s",minutes/60,h,minutes%60,m);
+  if(minutes<60)USP_SNPRINTF(out,N,"%u %s",minutes,m);
+  else if(minutes%60==0)USP_SNPRINTF(out,N,"%u %s",minutes/60,h);
+  else USP_SNPRINTF(out,N,"%u %s %u %s",minutes/60,h,minutes%60,m);
 }
 
 /**
@@ -1765,7 +1766,7 @@ void powerEventRow(Language lang,const uspmini::PowerEvent& e,int y,uint16_t car
   char span[16],length[32];
   // An outage that goes on after midnight ends at a time of the next day.
   const unsigned end=e.end>1440?e.end-1440:e.end;
-  snprintf(span,sizeof(span),"%02u:%02u-%02u:%02u",unsigned(e.start/60),unsigned(e.start%60),
+  USP_SNPRINTF(span,sizeof(span),"%02u:%02u-%02u:%02u",unsigned(e.start/60),unsigned(e.start%60),
            end/60,end%60);
   // A possible outage is written in gray, a planned one in white.
   x=smoothText(kSmoothText,span,x,y+2,e.kind==PowerSlot::Off?ink():muted(),card);
@@ -1811,7 +1812,7 @@ void powerListRows(Language lang,const uspmini::PowerEventList& list,uint16_t ca
   if(!list.more)return;
   copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("ще відключень:"),
       MINI_LABEL_LITERAL("ещё отключений:"),MINI_LABEL_LITERAL("more outages:")));
-  snprintf(text,sizeof(text),"%s %u",word,unsigned(list.more));
+  USP_SNPRINTF(text,sizeof(text),"%s %u",word,unsigned(list.more));
   powerNoteRow(text,kPowerRowY+int(list.shown)*kPowerRowStep,card);
 }
 
@@ -1845,7 +1846,7 @@ void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
   d->fillRect(at.x,at.y,kPowerCellW,g.cellH,powerColor(uspmini::PowerSlot::Unknown));
   if(day)paintSlots(*day,hour*60,60,at.x,at.y,kPowerCellW,g.cellH);
   char number[4];
-  snprintf(number,sizeof(number),"%02d",hour);
+  USP_SNPRINTF(number,sizeof(number),"%02d",hour);
   // One colour only: the number is drawn over the cell colours, no box.
   // The digits are 14 points high; they stay in the middle of the cell.
   d->setTextSize(2);
@@ -1926,7 +1927,7 @@ void voltageTitle(Language lang,const ClockSettings& clock,uint16_t bg) {
   copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Напруга"),
       MINI_LABEL_LITERAL("Напряжение"),MINI_LABEL_LITERAL("Voltage")));
   if(ShellyType(clock.miniShellyType)==ShellyType::ThreePhase)
-    snprintf(line,sizeof(line),"%s · %s%u",title,lang==Language::En?"L":"Ф",
+    USP_SNPRINTF(line,sizeof(line),"%s · %s%u",title,lang==Language::En?"L":"Ф",
              unsigned(clock.miniShellyPhase%3)+1);
   else strlcpy(line,title,sizeof(line));
   screenTitle(line,ink(),bg);
@@ -1964,7 +1965,7 @@ void voltagePhases(const uspmini::ShellyStatus& s,uint8_t shown,bool fresh,uint1
   char part[3][12];
   int width=0;
   for(unsigned i=0;i<3;++i) {
-    snprintf(part[i],sizeof(part[i]),"%c %ld%s",char('A'+i),lroundf(s.volts[i]),i<2?"   ":"");
+    USP_SNPRINTF(part[i],sizeof(part[i]),"%c %ld%s",char('A'+i),lroundf(s.volts[i]),i<2?"   ":"");
     width+=smoothWidth(kSmoothSmall,part[i]);
   }
   int x=(240-width)/2;
@@ -1979,7 +1980,7 @@ void drawVoltage(Language lang,const ClockSettings& clock,uspmini::ShellyView vi
   const uint8_t phase=three?clock.miniShellyPhase%3:0;
   const bool fresh=view==ShellyView::Reported;
   char number[8]="---",line[48];
-  if(s.count)snprintf(number,sizeof(number),"%ld",lroundf(s.volts[phase]));
+  if(s.count)USP_SNPRINTF(number,sizeof(number),"%ld",lroundf(s.volts[phase]));
   const auto level=levelText(voltageLevel(s.volts[phase]));
   voltageValue(lang,number,fresh?ink():muted(),bg);
   if(fresh)copyFlashLabel(line,pick(lang,level.uk,level.ru,level.en));
@@ -2009,9 +2010,9 @@ void voltageAge(Language lang,uint16_t bg) {
   copyFlashLabel(failWord,pick(lang,MINI_LABEL_LITERAL("збоїв"),MINI_LABEL_LITERAL("сбоев"),MINI_LABEL_LITERAL("fails")));
   // Only after the first good reading there is an age to show.
   if(s.count)formatShortAge(age,sizeof(age),uint32_t(millis()-s.goodAt)/1000,units);
-  if(s.count&&fails)snprintf(line,sizeof(line),"%s %s · %s %u",age,ago,failWord,fails);
-  else if(s.count)snprintf(line,sizeof(line),"%s %s",age,ago);
-  else if(fails)snprintf(line,sizeof(line),"%s %u",failWord,fails);
+  if(s.count&&fails)USP_SNPRINTF(line,sizeof(line),"%s %s · %s %u",age,ago,failWord,fails);
+  else if(s.count)USP_SNPRINTF(line,sizeof(line),"%s %s",age,ago);
+  else if(fails)USP_SNPRINTF(line,sizeof(line),"%s %u",failWord,fails);
   gfxDev()->fillRect(kScreenEdge,kVoltageAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   if(line[0])smoothCentered(kSmoothSmall,line,kVoltageAgeTop,fails?powerGold():muted(),bg);
 }
@@ -2147,7 +2148,7 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
   if(official)strlcpy(when,date,sizeof(when));
   else if(known&&secondOfDay>=0) {
     const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
-    snprintf(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
+    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
   }
   if(!known)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("немає даних"),
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
@@ -2544,7 +2545,7 @@ void drawWorldFrame(Language lang,const ClockSettings& clock,uint16_t bg) {
 void worldTime(const char* time,int day,bool known,const uspmini::WorldTile& at) {
   using namespace uspmini;
   char mark[8]="";
-  if(day)snprintf(mark,sizeof(mark),"%+d",day);
+  if(day)USP_SNPRINTF(mark,sizeof(mark),"%+d",day);
   const int gap=mark[0]?4:0;
   const int width=smoothWidth(kSmoothMid,time)+gap+smoothWidth(kSmoothSmall,mark);
   const int top=at.y+kWorldTimeTop;
@@ -2564,7 +2565,7 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
     tm there{};
     char time[6]="--:--";
     const bool known=valid&&clockNowIn(w.posix,there);
-    if(known)snprintf(time,sizeof(time),"%02u:%02u",unsigned(there.tm_hour)%24,
+    if(known)USP_SNPRINTF(time,sizeof(time),"%02u:%02u",unsigned(there.tm_hour)%24,
                       unsigned(there.tm_min)%60);
     worldTime(time,known?dayShift(home,there):0,known,worldTile(index++,count));
   }

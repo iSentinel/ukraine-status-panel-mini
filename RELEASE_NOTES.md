@@ -1,5 +1,12 @@
 # Next version (not released yet)
 
+- **More memory for alert checks on the ESP8266 boards.** The panel
+  kept server addresses, log messages and text formats in RAM. They now
+  stay in flash, and a few shared tables are stored once. This gives back
+  about 1.7 KB of RAM on the SmallTV Ultra (static RAM 44,248 → 42,548 B),
+  a little more than the new features of this version took. Before this,
+  an alert check was sometimes skipped with "TLS heap after trust" while
+  the panel was idle. Nothing changes in what the panel shows or asks.
 - **MQTT and Home Assistant (first step).** The panel can report its own
   state to an MQTT broker in the home network: the alert state, Wi-Fi
   signal, free memory and uptime, once a minute, plus "online"/"offline".
@@ -10,6 +17,8 @@
   Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
   the NoPower builds have it: the other builds have no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
+  When an alert check is short of memory, the MQTT connection steps
+  aside: it closes and tries again after 5 minutes, then up to an hour.
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
   (SvitloBot)", the bottom line now takes turns every 8 seconds: the

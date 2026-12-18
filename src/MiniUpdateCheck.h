@@ -35,9 +35,13 @@
 #define USP_UPDATE_LIST "latest.json"
 #endif
 
+// The folder of the update lists.
+#define USP_UPDATE_FOLDER \
+  "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/"
+
 namespace uspmini {
-constexpr char kUpdateUrl[] =
-    "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/" USP_UPDATE_LIST;
+// The address stays in flash (USP_FLASH): only the request reads it.
+constexpr char kUpdateUrl[] USP_FLASH = USP_UPDATE_FOLDER USP_UPDATE_LIST;
 constexpr uint32_t kUpdateFirstMs = 600000;    // first check 10 minutes after start
 constexpr uint32_t kUpdatePollMs = 43200000;   // then every 12 hours
 constexpr uint32_t kUpdateRetryMs = 3600000;   // after a failed check: in 1 hour
@@ -232,13 +236,12 @@ inline bool newerFirmware(JsonVariantConst list, const char* variant, const char
 }
 
 // Write the address of the test list for the board of `variant` into `out`:
-// the folder of kUpdateUrl, then "beta-<board>.json", where the board is
-// the part of the build name before the first "-" ("esp8266" for
-// "esp8266-noshelly"). False when the address does not fit.
+// the folder of kUpdateUrl (USP_UPDATE_FOLDER), then "beta-<board>.json",
+// where the board is the part of the build name before the first "-"
+// ("esp8266" for "esp8266-noshelly"). False when the address does not fit.
 inline bool betaListUrl(const char* variant, char* out, size_t capacity) {
-  const int folder = int(strrchr(kUpdateUrl, '/') - kUpdateUrl) + 1;
   const int board = int(strcspn(variant, "-"));
-  const int n = USP_SNPRINTF(out, capacity, "%.*sbeta-%.*s.json", folder, kUpdateUrl, board, variant);
+  const int n = USP_SNPRINTF(out, capacity, USP_UPDATE_FOLDER "beta-%.*s.json", board, variant);
   return board > 0 && n > 0 && size_t(n) < capacity;
 }
 }  // namespace uspmini

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MiniCurrency.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include "MiniCoinCatalog.h"
 
 namespace uspmini {
@@ -92,7 +93,7 @@ inline RatesAge tickerAge(uint32_t elapsed) {
 }
 
 inline void formatUsd(uint32_t cents, char (&out)[12]) {
-  snprintf(out, sizeof(out), "%lu.%02lu", (unsigned long)(cents / 100),
+  USP_SNPRINTF(out, sizeof(out), "%lu.%02lu", (unsigned long)(cents / 100),
            (unsigned long)(cents % 100));
 }
 
@@ -100,7 +101,7 @@ inline void formatCoinUsd(const CryptoRates& rates,uint8_t slot,char (&out)[12])
   if(slot>=kCoinSlots){strcpy(out,"-");return;}
   const uint32_t units=rates.units[slot];
   if(rates.decimals[slot]==2){formatUsd(units,out);return;}
-  snprintf(out,sizeof(out),"%lu.%08lu",(unsigned long)(units/100000000UL),
+  USP_SNPRINTF(out,sizeof(out),"%lu.%08lu",(unsigned long)(units/100000000UL),
            (unsigned long)(units%100000000UL));
   size_t n=strlen(out);
   while(n>4&&out[n-1]=='0')out[--n]=0;

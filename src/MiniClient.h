@@ -105,6 +105,8 @@ class MiniClient {
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   bool alertsEnabled() const { return alertsEnabled_; }
+  /** True when the last alert check was not sent for lack of memory. */
+  bool alertStarved() const { return alertMemorySkips_ > 0; }
   /**
    * True when a home network step that takes at most `worstMs` (even when
    * the other side hangs) ends before the next alert check. Used by the

@@ -20,6 +20,7 @@
 #include "MiniMqtt.h"
 #include "Clock.h"
 #include "SunTimes.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
@@ -145,12 +146,12 @@ static void loadSettingsOrRescue() {
     loadSettings(g_settings);
     return;
   }
-  Serial.println("[boot] restart loop: rescue mode");
+  Serial.println(F("[boot] restart loop: rescue mode"));
   g_safeMode = true;              // no screens, no data downloads
   g_settings.setDefaults();       // in memory only: the file system stays unmounted
   // Hardware random number, mixed with the start-up time for good measure.
   char pass[16];
-  snprintf(pass, sizeof(pass), "usp-%08lx",
+  USP_SNPRINTF(pass, sizeof(pass), "usp-%08lx",
            static_cast<unsigned long>(platformRandom() ^ micros()));
   uspmini::assignApCredential(g_settings, pass, strlen(pass));
 }
@@ -186,7 +187,7 @@ static void leaveIdleRescue() {
   if (!g_rescue) return;
   if (netApClients() > 0) lastUsed = millis();
   if (millis() - lastUsed < kRescueIdleMs) return;
-  Serial.println("[rescue] idle, restarting normally");
+  Serial.println(F("[rescue] idle, restarting normally"));
   platformQuickBootClear();
   delay(100);
   ESP.restart();
@@ -206,7 +207,7 @@ void setup() {
   // ESP8266 we also keep the crash PC (epc1) for addr2line decoding.
   PlatformReset pr = platformResetInfo();
   platformCrashRecordBegin();   // keep the registers/uptime of an abnormal reset in RTC memory
-  Serial.print("[boot] reset reason: ");
+  Serial.print(F("[boot] reset reason: "));
   Serial.println(pr.reason);
 
   if (pr.wasCrash) {
@@ -214,36 +215,36 @@ void setup() {
     strlcpy(g_epcStr,  pr.epc,  sizeof(g_epcStr));
     strlcpy(g_addrStr, pr.addr, sizeof(g_addrStr));
     char rich[80];
-    snprintf(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
+    USP_SNPRINTF(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
              g_epcStr[0] ? g_epcStr : "-", g_addrStr[0] ? g_addrStr : "-");
     g_resetReason = rich;
   } else {
     g_resetReason = pr.reason;
   }
 
-  Serial.println("[boot] settings");
+  Serial.println(F("[boot] settings"));
   loadSettingsOrRescue();
 
-  Serial.println("[boot] display");
+  Serial.println(F("[boot] display"));
   gfxBegin(g_settings);
   if(!gfxDev()){
     // A reported display failure must not enter normal rendering.
     g_safeMode=true;
-    Serial.println("[boot] display init failed; safe mode");
+    Serial.println(F("[boot] display init failed; safe mode"));
   }
   gfxBoot(g_rescue ? "Rescue" : g_safeMode ? "Crashed" : FW_NAME, FW_VERSION_FULL);
 
-  Serial.println("[boot] net");
+  Serial.println(F("[boot] net"));
   netAllowRetry(!g_safeMode);   // a retry's reboot would clear the crash flag
   netBegin(g_settings, bootProgress);
   // Start time sync now that Wi-Fi is up. Skipped after a crash, so a fault
   // here cannot cause a restart loop before the web page is available.
   if (!g_safeMode) clockReapply(g_settings);
 
-  Serial.println("[boot] web");
+  Serial.println(F("[boot] web"));
   webPortalBegin(g_settings);
 
-  Serial.println("[boot] done");
+  Serial.println(F("[boot] done"));
 
   if (netMode() == NET_AP) {
     showSetupNetwork();
