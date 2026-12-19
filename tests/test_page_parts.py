@@ -169,7 +169,7 @@ class RealPage(unittest.TestCase):
     def test_cut_page_header(self):
         """Each flag off makes a smaller header with the same array name;
         the page with every part is the one in src/webui.h."""
-        full = len(gzip.compress(generator.source("webui.html"), 9, mtime=0))
+        full = len(generator.compress(generator.source("webui.html")))
         with tempfile.TemporaryDirectory() as tmp:
             for flag in sorted(self.FLAGS):
                 with self.subTest(flag=flag):
