@@ -49,3 +49,21 @@ struct TlsGateStats {
   uint16_t skipped = 0;
 };
 const TlsGateStats& tlsGateStats();
+
+// DIAGNOSTIC BUILD ONLY (issue #131, branch claude/diag-131-skips, not for
+// merge): what the gate saw at each of the last few skips, and what the web
+// page was doing at that moment.
+struct TlsSkip {
+  uint32_t ms = 0;        // millis() at the skip
+  uint32_t free = 0;      // free heap the gate saw
+  uint32_t block = 0;     // largest block the gate saw
+  uint16_t webBytes = 0;  // bytes the open web connection had not read yet
+  uint8_t webFlags = 0;   // see webPortalState()
+};
+constexpr uint8_t kTlsSkipSlots = 8;
+// The ring and the index of the next slot to write.
+const TlsSkip* tlsSkips(uint8_t& next);
+// Implemented in WebPortal.cpp: bit 0 an open client, bit 1 a waiting
+// connection not yet accepted, bit 2 data waiting on a not yet accepted
+// connection, bits 4-5 the server state (0 none, 1 wait read, 2 wait close).
+uint8_t webPortalState(uint16_t& unreadBytes);

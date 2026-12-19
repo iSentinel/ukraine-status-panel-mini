@@ -88,6 +88,17 @@ class PortalServer : public WebServerClass {
   // Frees the memory of the request body once the page has read it
   // (BodyRelease.h, issue #131). Only the ESP8266 core keeps the body until
   // the next request; on the ESP32 this does nothing.
+  // Diagnostic (TlsGate.h webPortalState, issue #131).
+  uint8_t diagState(uint16_t& unread) {
+    const int avail = _currentClient.available();
+    unread = avail > 0 ? (avail > 0xFFFF ? 0xFFFF : uint16_t(avail)) : 0;
+    uint8_t flags = _currentClient.connected() ? 1 : 0;
+#if defined(ARDUINO_ARCH_ESP8266)
+    if (_server.hasClient()) flags |= 2;
+    if (_server.hasClientData()) flags |= 4;
+#endif
+    return flags | uint8_t((uint8_t(_currentStatus) & 3) << 4);
+  }
   void releaseBody() {
 #if defined(ARDUINO_ARCH_ESP8266)
     bodyrelease::releasePlain(_currentArgs, _currentArgCount, _currentArgsHavePlain);
@@ -400,7 +411,32 @@ constexpr uint32_t StatusSendTimeoutMs = 1500;
 __attribute__((noinline)) static void statusTls(smalltv::PieceWriter<128>& out) {
   const TlsGateStats& g = tlsGateStats();
   smalltv::writeStatusTls(out, g.free, g.block, g.skipped);
+  // Diagnostic: the last skips, oldest first, as [ageMs,free,block,webBytes,webFlags].
+  uint8_t next = 0;
+  const TlsSkip* ring = tlsSkips(next);
+  const uint32_t now = millis();
+  jsonout::raw(out, PSTR(",\"tlsSkips\":["));
+  bool first = true;
+  for (uint8_t i = 0; i < kTlsSkipSlots; ++i) {
+    const TlsSkip& k = ring[(next + i) % kTlsSkipSlots];
+    if (!k.ms) continue;
+    jsonout::raw(out, first ? PSTR("[") : PSTR(",["));
+    jsonout::number(out, now - k.ms);
+    jsonout::raw(out, PSTR(","));
+    jsonout::number(out, k.free);
+    jsonout::raw(out, PSTR(","));
+    jsonout::number(out, k.block);
+    jsonout::raw(out, PSTR(","));
+    jsonout::number(out, k.webBytes);
+    jsonout::raw(out, PSTR(","));
+    jsonout::number(out, k.webFlags);
+    jsonout::raw(out, PSTR("]"));
+    first = false;
+  }
+  jsonout::raw(out, PSTR("]"));
 }
+
+uint8_t webPortalState(uint16_t& unreadBytes) { return server.diagState(unreadBytes); }
 // The heap readings (lows since boot; heap and block at the last install's
 // validation); a sibling for the same reason as statusFetch. Reads only.
 __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& out) {
