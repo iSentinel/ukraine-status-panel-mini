@@ -3,6 +3,11 @@
 // slow body kept the panel reading, an alert check was 2,648 ms late on an
 // Ultra).
 // Build and run: python3 tools/run_host_tests.py (or g++ -std=c++17 -I src).
+// Exercise the optional diagnostic as part of the regular host suite.
+// A separate build with -DUSP_MINI_PORTAL_DIAG=0 covers the release path.
+#ifndef USP_MINI_PORTAL_DIAG
+#define USP_MINI_PORTAL_DIAG 1
+#endif
 #include "RequestIntake.h"
 #include <cassert>
 #include <cstdio>
@@ -552,6 +557,69 @@ static void testCloseAfterAnswer() {
   assert(!intake::closeAfterAnswer(true, true));
 }
 
+#if USP_MINI_PORTAL_DIAG
+// #141: a 2.5 s client pause can complete because one 900 ms feed gap
+// contributes only 100 ms to the header deadline.
+static void testHeaderDiagnostic() {
+  Intake in;
+  FakeClient client;
+  client.arrive("GET /api/status HTTP/1.1\r\n");
+  assert(feed(in, client, 0) == Step::Wait);
+  assert(feed(in, client, 100) == Step::Wait);
+  assert(feed(in, client, 1000) == Step::Wait);
+  for (uint32_t now = 1100; now < 2500; now += 100)
+    assert(feed(in, client, now) == Step::Wait);
+  client.arrive("\r\n");
+  assert(feed(in, client, 2500) == Step::Ready);
+  const auto timing = in.headerTiming();
+  assert(timing.elapsedMs == 2500 && timing.discountedMs == 800);
+  assert(timing.elapsedMs - timing.discountedMs < reqrules::kHeaderMs);
+  in.release();
+  assert(in.headerTiming().elapsedMs == 0 && in.headerTiming().discountedMs == 0);
+  client.arrive("GET / HTTP/1.1\r\n");
+  assert(feed(in, client, 3000) == Step::Wait);
+  for (uint32_t now = 3100; now < 3000 + reqrules::kHeaderMs; now += 100)
+    assert(feed(in, client, now) == Step::Wait);
+  assert(feed(in, client, 3000 + reqrules::kHeaderMs) == Step::Refused);
+  assert(in.refusal() == Verdict::SlowRequest);
+  assert(in.headerTiming().elapsedMs == reqrules::kHeaderMs);
+  assert(in.headerTiming().discountedMs == 0);
+}
+
+// Header time must cross millis() wrap and not include body time.
+static void testHeaderDiagnosticWrapAndBody() {
+  Intake in;
+  FakeClient client;
+  const uint32_t start = 0xFFFFFF00u;
+  client.arrive("POST /api/config HTTP/1.1\r\n");
+  assert(feed(in, client, start) == Step::Wait);
+  client.arrive("Content-Length: 10\r\n\r\n");
+  assert(feed(in, client, start + 500) == Step::Wait);
+  assert(in.headerTiming().elapsedMs == 500);
+  assert(in.headerTiming().discountedMs == 400);
+  assert(in.declaredBodyBytes() == 10);
+  client.arrive("text=hello");
+  assert(feed(in, client, start + 1500) == Step::Ready);
+  assert(in.headerTiming().elapsedMs == 500);
+  assert(in.headerTiming().discountedMs == 400);
+  in.release();
+  assert(in.declaredBodyBytes() == 0);
+}
+
+static void testDiagnosticRefusedBodyLength() {
+  Intake in;
+  FakeClient client;
+  client.arrive("POST /api/config HTTP/1.1\r\nContent-Length: 8192\r\n\r\n");
+  const Step step = in.feed(client, 0, anyAddress, [] { return portalbody::Room{20000, 9000}; });
+  assert(step == Step::Refused && in.refusal() == Verdict::NoMemory);
+  assert(in.declaredBodyBytes() == 8192);
+  in.release();
+  client.arrive("POST /api/config HTTP/1.1\r\nContent-Length: 8\r\nContent-Length: 8\r\n\r\n");
+  assert(feed(in, client, 1) == Step::Ready);
+  assert(in.declaredBodyBytes() == 0);
+}
+#endif
+
 int main() {
   testCloseAfterAnswer();
   testNothingYet();
@@ -581,6 +649,11 @@ int main() {
   testArrivingBody();
   testNoRoomForBody();
   testClockWrap();
+#if USP_MINI_PORTAL_DIAG
+  testHeaderDiagnostic();
+  testHeaderDiagnosticWrapAndBody();
+  testDiagnosticRefusedBodyLength();
+#endif
   std::puts("test_request_intake: OK");
   return 0;
 }
