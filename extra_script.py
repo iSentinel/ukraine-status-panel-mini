@@ -101,6 +101,9 @@ def _with_build_page(node_env, node):
     if not off:
         return node
     print("Settings page without " + ", ".join(sorted(off)))
+    if gzip_webui.zopfli_gzip is None:
+        # The page still works; only its compressed bytes are larger
+        print(gzip_webui.NO_ZOPFLI_NOTE)
     file_env = node_env.Clone()
     file_env.Append(CPPDEFINES=[("USP_WEBUI_CUT", 1)])
     file_env.Prepend(CPPPATH=[folder])

@@ -90,7 +90,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru
+          pip install --quiet loguru zopfli==0.4.3
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
@@ -179,7 +179,7 @@ jobs:
 
       - name: Build ${{ matrix.variant }}
         run: |
-          pip install --quiet platformio
+          pip install --quiet platformio zopfli==0.4.3
           pio run -e "${{ matrix.variant }}" | tee build.log
 
       # The program must leave at least 8 KB of its flash slot free (the

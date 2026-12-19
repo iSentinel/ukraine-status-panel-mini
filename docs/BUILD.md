@@ -728,6 +728,9 @@ they have no data lines on the USB socket.
 After editing `src/webui.html` run `python tools/gzip_webui.py`. A build
 that sets a feature flag to 0 gets a smaller page without that feature's
 parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
+Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
+smaller than zlib, and CI uses it too. Without it the script and the build
+use zlib, say so in their output, and the page takes that much more flash.
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 
