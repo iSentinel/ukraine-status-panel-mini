@@ -19,7 +19,10 @@ namespace bodyrelease {
 //   args       the arguments of the request in hand (may be nullptr)
 //   count      how many arguments came from the address line and the form;
 //              the core keeps "plain" just after them, at args[count]
-//   havePlain  not 0 when the request has a "plain" argument
+//   havePlain  not 0 when the request has a "plain" argument. It must
+//              belong to the request in hand: the core never clears its
+//              own flag, so the caller clears it before each request
+//              (PortalServer::answerRequest() in WebPortal.cpp).
 // The argument itself stays, with an empty text, so the core finds it as
 // before and frees it with the others at the next request.
 template <class Arg>
