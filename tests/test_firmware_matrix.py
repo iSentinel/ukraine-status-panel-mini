@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Check the tables of docs/FIRMWARE_MATRIX.md (tools/firmware_matrix.py).
+
+The page must always describe the current firmware, so CI (the host
+tests) fails when:
+1. the tables in the page differ from what the script makes now, for
+   example after a change of the version, of an update list or of the
+   build flags of a release build;
+2. the script would accept a page without its marker lines.
+It also checks how features are worked out: a flag set to 0 turns its
+feature off, a part that needs the outage schedule goes with it, and
+monobank is never on the ESP8266.
+
+Run: python3 tests/test_firmware_matrix.py (no device, no network, no
+build). Needs: loguru (pip install loguru).
+"""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import firmware_matrix as matrix  # noqa: E402
+
+matrix.logger.remove()   # the checks need no log lines
+
+
+class FirmwareMatrixTests(unittest.TestCase):
+    """tools/firmware_matrix.py and the page it keeps."""
+
+    def test_page_is_current(self):
+        self.assertEqual(matrix.main(["--check"]), 0,
+                         "run python3 tools/firmware_matrix.py")
+
+    def test_markers_are_needed(self):
+        with self.assertRaises(ValueError):
+            matrix.updated_page("no tables here")
+        one = matrix.marker("lists") + "\n" + matrix.marker("lists", True)
+        with self.assertRaises(ValueError):
+            matrix.updated_page(one)   # the builds table is missing
+
+    def test_features_of_flags(self):
+        all_on = set(matrix.FEATURES.values())
+        self.assertEqual(matrix.features_on([]), all_on)
+        self.assertNotIn("USP_MINI_FUEL",
+                         matrix.features_on(["USP_MINI_FUEL=0"]))
+        # Without the outage schedule its parts are off too.
+        self.assertEqual(matrix.features_on(["USP_MINI_POWER=0"]),
+                         all_on - {"USP_MINI_POWER"} - set(matrix.NEEDS))
+
+    def test_rows_of_the_real_builds(self):
+        rows = matrix.build_rows(matrix.page_builds.read_ini())
+        self.assertEqual(len(rows), len(matrix.release_builds()))
+        monobank = 2 + list(matrix.FEATURES).index("MQTT out")
+        for row in rows:
+            with self.subTest(variant=row[0]):
+                on_esp8266 = row[0].startswith("`esp8266")
+                self.assertEqual(row[monobank] == "—", on_esp8266)
+
+    def test_version_is_shown(self):
+        self.assertIn(f"`{matrix.source_version()}`", matrix.builds_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
