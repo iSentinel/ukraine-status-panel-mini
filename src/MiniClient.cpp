@@ -27,6 +27,13 @@
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
+#if USP_MINI_MONO_IRAM
+#include <umm_malloc/umm_malloc.h>
+#include <umm_malloc/umm_heap_select.h>
+#ifndef UMM_HEAP_IRAM
+#error "Enable PIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED"
+#endif
+#endif
 #endif
 #include <memory>
 #include <new>
@@ -152,7 +159,23 @@ struct SessionCache {
 SessionCache alertSession, weatherSession, tickerSession;
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
+#if USP_MINI_MONO_IRAM
+// Never log, allocate or yield with the alternate heap selected.
+uint32_t monoIramFree() {
+  HeapSelectIram select;
+  return umm_get_current_heap_id() == UMM_HEAP_IRAM ? ESP.getFreeHeap() : 0;
+}
+bool monoHasRoom(uint16_t rx) {
+  HeapSelectIram select;
+  monoiram::lastBlock=umm_get_current_heap_id()==UMM_HEAP_IRAM
+      ? ESP.getMaxFreeBlockSize() : 0;
+  return monoiram::fits(rx,monoiram::lastBlock);
+}
+#endif
 struct DeadlineState {
+#if USP_MINI_MONO_IRAM
+  uint16_t monoRx=0;
+#endif
   uint32_t start=millis();
   uint32_t budget=kHandshakeMs;
   uint32_t handshakeMs=0;
@@ -217,7 +240,17 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
     if (expired()) return 0;
     setTimeout(state_.budget);
     const uint32_t started=millis();
+#if USP_MINI_MONO_IRAM
+    // HTTPClient clones this client. Check again on the clone immediately
+    // before BearSSL allocates and sample while the connection is live.
+    const uint16_t rx=state_.monoRx;
+    if (rx && !monoHasRoom(rx)) return 0;
+    const uint32_t before=rx ? monoIramFree() : 0;
+#endif
     const int ok=WiFiClientSecure::connect(host,port);
+#if USP_MINI_MONO_IRAM
+    if (rx) monoiram::lastUsed=monoiram::usedDuringConnect(before,monoIramFree());
+#endif
     state_.handshakeMs=millis()-started;
     if (!ok || expired()) return 0;
     state_.start=millis();
@@ -455,7 +488,18 @@ struct FetchReport {
  */
 bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   // Trust objects use heap too: they are built after a first, stricter check.
-  const uint32_t rx=rq.rx;
+  uint32_t rx=rq.rx;
+#if USP_MINI_MONO_IRAM
+  if (rq.url == kMonoUrl) {
+    // Keep the normal 4 KiB DRAM allowance, both trust checks and the
+    // Wi-Fi reserve. Charge the full large record separately to IRAM.
+    if (!monoHasRoom(rq.rx)) {
+      error=PSTR("monobank IRAM before trust");
+      return false;
+    }
+    rx=4096;
+  }
+#endif
   const uint32_t blockNeed=max(uint32_t(TLS_LARGEST_BLOCK),rx+1024);
   const uint32_t reserve=TLS_HANDSHAKE_COST+WifiReserveFreeHeap;
   const bool preReady=tlsHeapReady(rx+4096,blockNeed);
@@ -477,6 +521,12 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
     rq.admission->after(g.free,g.block,rx+2048+reserve,count);
   }
   if(!postReady){error=PSTR("TLS heap after trust");return false;}
+#if USP_MINI_MONO_IRAM
+  if (rq.url == kMonoUrl && !monoHasRoom(rq.rx)) {
+    error=PSTR("monobank IRAM after trust");
+    return false;
+  }
+#endif
 #else
   (void)roots;
 #endif
@@ -589,6 +639,9 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,size_t& size,const FetchRep
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error))return false;
   DeadlineState deadline;
+#if USP_MINI_MONO_IRAM
+  if (rq.url == kMonoUrl) deadline.monoRx=rq.rx;
+#endif
   deadline.budget=rq.handshakeMs;
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
@@ -1475,7 +1528,8 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   if(chosen!=currencySource_) {
     // Another source: its rates must not be shown under the new name.
     currencySource_=chosen;
-    currencyRx_=4096;   // a larger buffer grown for the old source is not needed
+    currencyRx_=monoiram::enabled && chosen==CurrencySource::Mono
+        ? monoiram::initialRx : 4096;
     ratesKnown_=false;
     currencyDiag_=FetchDiag{};
     ++currencyRevision_;
@@ -1499,6 +1553,9 @@ void MiniClient::serviceCurrency() {
   SessionCache session;   // one request an hour: no saved session
   int status=0;size_t size=0;bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
+#if USP_MINI_MONO_IRAM
+  monoiram::lastBlock=monoiram::lastUsed=0;
+#endif
   const uint32_t started=millis();
   CurrencyRates fresh;
   FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,session};
@@ -1515,7 +1572,8 @@ void MiniClient::serviceCurrency() {
     } else currencyError_=PSTR("no rates in the answer");
   }
   currencyDiag_.elapsedMs=millis()-started;
-  currencyRx_=nextRx(currencyRx_,tooLarge);
+  currencyRx_=monoiram::enabled && currencySource_==CurrencySource::Mono
+      ? monoiram::next(currencyRx_,tooLarge) : nextRx(currencyRx_,tooLarge);
   currencyTried_=true;
   currencyAt_=networkDone_=millis();
   networkTried_=true;
@@ -1531,16 +1589,10 @@ void MiniClient::expireRates(uint32_t now) {
   if(age==RatesAge::Expired)ratesKnown_=false;
   ++currencyRevision_;
 }
-// True when monobank is chosen on the ESP8266. Its server sends TLS records
-// larger than 4 KB, and the 8 KB buffer they need does not fit in the free
-// memory next to the other sources (seen on a SmallTV Ultra: 30.5 KB free,
-// 31 KB needed). So it is not asked there at all.
+// Same capability as the settings validator and the rates screen.
 bool MiniClient::monoTooLarge() const {
-#if defined(ARDUINO_ARCH_ESP8266)
-  return currencySource_==CurrencySource::Mono;
-#else
-  return false;
-#endif
+  return currencySource_==CurrencySource::Mono &&
+         !currencySupported(currencySource_, kCurrencyOnEsp8266);
 }
 
 // True between the two power schedule requests (summary, then group).

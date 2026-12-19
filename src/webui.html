@@ -354,7 +354,7 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
      <label><input type="checkbox" id="curEUR" checked>EUR</label>
      <label><input type="checkbox" id="curPLN">PLN</label>
     </div>
-    <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate and needs ESP32. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN і потребує ESP32. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN и требует ESP32.</small>
+    <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate and needs ESP32 or Ultra IRAM beta. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN і потребує ESP32 або Ultra IRAM beta. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN и требует ESP32 или Ultra IRAM beta.</small>
    </div>
    <div class="card">
     <h2>Crypto · USD / Криптовалюти · USD / Криптовалюты · USD</h2>
@@ -1489,8 +1489,12 @@ function loadConfig(){
  $('otaControls').hidden=c.manualOta===false;
  $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
- // monobank's answer needs more memory than the ESP8266 has free.
- var mono=document.querySelector('#miniCurrencySource option[value="1"]'); if(mono)mono.disabled=c.chip==='esp8266';
+ // The experimental Ultra image advertises its second heap explicitly.
+ var mono=document.querySelector('#miniCurrencySource option[value="1"]');
+ if(mono){
+   mono.disabled=c.chip==='esp8266'&&c.monoIram!==true;
+   mono.textContent=c.monoIram===true?'monobank (IRAM beta)':'monobank';
+ }
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
