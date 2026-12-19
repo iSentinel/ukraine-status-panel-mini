@@ -419,7 +419,7 @@ def esp8266_only_cases(panel):
     More than 64 header lines, or more than 4 KB of headers in all: 431;
     Content-Length twice or not plain digits: 400; a multipart form to an
     address other than the firmware upload: 415; a body slower than 3 s in
-    all: 408; and the cases of no_body_cases().
+    all: 408; and the cases of no_body_cases() and announced_only_cases().
     """
     plain = "Content-Type: text/plain"
     form = "Content-Type: multipart/form-data; boundary=probe"
@@ -447,7 +447,23 @@ def esp8266_only_cases(panel):
         ("body of 8 bytes, one a second",
          lambda: slow_body(panel),
          lambda s, _x, t: s == 408 and t < BODY_TOTAL + QUICK_SECONDS),
-    ] + no_body_cases(panel)
+    ] + no_body_cases(panel) + announced_only_cases(panel)
+
+
+def announced_only_cases(panel):
+    """A body over the limit of its address, announced but never sent.
+
+    The panel must refuse it from the headers alone (413), without waiting
+    for the body (issue #79). Before, it kept room for up to 8 KB at any
+    address and waited 3 s for the bytes, then answered 408.
+    """
+    plain = "Content-Type: text/plain"
+    limits = (("/api/reboot", 64), ("/api/screen", SCREEN_LIMIT), ("/api/notify", NOTIFY_LIMIT))
+    return [(f"{limit + 1} bytes announced to {path}, none sent",
+             lambda path=path, limit=limit: request(
+                 panel, "POST", path, [f"Content-Length: {limit + 1}", plain]),
+             lambda s, _x, t: s == 413 and t < QUICK_SECONDS)
+            for path, limit in limits]
 
 
 def no_body_cases(panel):

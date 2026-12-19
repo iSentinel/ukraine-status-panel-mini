@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <string>
 
 namespace {
@@ -40,11 +41,15 @@ struct FakeClient {
 
 constexpr uint32_t kMaxBody = 8192;   // the settings limit of the web page
 
+// Every address takes the settings limit: for the tests that are not about
+// the limits of the addresses.
+uint32_t anyAddress(const reqrules::Target&) { return kMaxBody; }
+
 // Plenty of free memory.
 portalbody::Room plenty() { return {100000, 100000}; }
 
 Step feed(Intake& in, FakeClient& client, uint32_t now) {
-  return in.feed(client, now, kMaxBody, plenty);
+  return in.feed(client, now, anyAddress, plenty);
 }
 
 // The request line and the headers as the web server will read them.
@@ -177,13 +182,119 @@ static void testNoBodyMethodsAreReadyAfterHead() {
       const std::string head = std::string(method) + " /api/status HTTP/1.1\r\n" +
                                "Content-Length: " + length + "\r\n\r\n";
       client.arrive(head);   // the headers only: no byte of a body yet
-      assert(in.feed(client, 0, kMaxBody, noRoom) == Step::Ready);
+      assert(in.feed(client, 0, anyAddress, noRoom) == Step::Ready);
       assert(in.arrivingBody() == 0 && bodyOf(in).empty());
       assert(headOf(in) == head);
       client.arrive("hello");   // a body sent later is left on the connection
-      assert(in.feed(client, 1, kMaxBody, noRoom) == Step::Ready);
+      assert(in.feed(client, 1, anyAddress, noRoom) == Step::Ready);
       assert(client.left() == "hello");
     }
+  }
+}
+
+// The receive limits of the web page by address, as kRoutes in
+// src/WebPortal.cpp has them (buttons 64, screen 128, message 512,
+// settings 8192); `asked` counts how often the intake asked.
+struct Addresses {
+  int asked = 0;
+  uint32_t operator()(const reqrules::Target& target) {
+    ++asked;
+    if (std::string(target.method, target.methodLen) != "POST") return 0;
+    const std::string path(target.path, target.pathLen);
+    if (path == "/api/reboot") return 64;
+    if (path == "/api/screen") return 128;
+    if (path == "/api/notify") return 512;
+    if (path == "/api/config") return 8192;
+    return 0;
+  }
+};
+
+// The head of a POST to `path` that announces `length` bytes.
+static std::string postHead(const std::string& path, uint32_t length) {
+  return "POST " + path + " HTTP/1.1\r\nContent-Length: " + std::to_string(length) +
+         "\r\n\r\n";
+}
+
+// Issue #79: a body longer than the limit of its own address gets no
+// memory and is not waited for, even when it is far below the 8 KB the
+// settings take. Before, every address kept up to 8 KB while it arrived and
+// the limit of the address was only looked at afterwards. Checked one byte
+// over each limit, with the headers only and with no free memory: the
+// request is handed on at once (the page then answers 413).
+static void testOverTheAddressLimitIsNotKept() {
+  const std::pair<const char*, uint32_t> limits[] = {
+      {"/api/reboot", 64}, {"/api/screen", 128}, {"/api/notify", 512},
+      {"/api/config", 8192}, {"/api/unknown", 0}, {"/api/notify?x=1", 512}};
+  for (const auto& [path, limit] : limits) {
+    Intake in;
+    FakeClient client;
+    Addresses addresses;
+    client.arrive(postHead(path, limit + 1));   // no byte of the body yet
+    assert(in.feed(client, 0, std::ref(addresses), noRoom) == Step::Ready);
+    assert(addresses.asked == 1);
+    assert(in.arrivingBody() == 0 && bodyOf(in).empty());
+    client.arrive("body");
+    assert(in.feed(client, 1, std::ref(addresses), noRoom) == Step::Ready);
+    assert(client.left() == "body");   // nothing of the body was taken
+  }
+}
+
+// A body of exactly the limit of its address is kept, as before; and with
+// no free memory it is still refused with 503, not handed on.
+static void testAtTheAddressLimitIsKept() {
+  const std::pair<const char*, uint32_t> limits[] = {
+      {"/api/reboot", 64}, {"/api/screen", 128}, {"/api/notify", 512}, {"/api/config", 8192}};
+  for (const auto& [path, limit] : limits) {
+    Intake in;
+    FakeClient client;
+    Addresses addresses;
+    client.arrive(postHead(path, limit));
+    assert(in.feed(client, 0, std::ref(addresses), plenty) == Step::Wait);
+    assert(in.arrivingBody() == limit);
+    client.arrive(std::string(limit, 'x'));
+    assert(in.feed(client, 1, std::ref(addresses), plenty) == Step::Ready);
+    assert(bodyOf(in).size() == limit);
+
+    Intake full;
+    FakeClient other;
+    other.arrive(postHead(path, limit));
+    assert(full.feed(other, 0, std::ref(addresses), noRoom) == Step::Refused);
+    assert(full.refusal() == Verdict::NoMemory);
+  }
+}
+
+// A request without a body never asks for a limit; a request line the web
+// server cannot read (no second space) takes no body either.
+static void testLimitIsAskedOnlyForABody() {
+  Addresses addresses;
+  Intake get;
+  FakeClient client;
+  client.arrive("GET /api/config HTTP/1.1\r\nContent-Length: 5\r\n\r\n");
+  assert(get.feed(client, 0, std::ref(addresses), plenty) == Step::Ready);
+  Intake none;
+  FakeClient plain;
+  plain.arrive("POST /api/config HTTP/1.1\r\n\r\n");
+  assert(none.feed(plain, 0, std::ref(addresses), plenty) == Step::Ready);
+  assert(addresses.asked == 0);
+  Intake odd;
+  FakeClient broken;
+  broken.arrive("POST /api/config\r\nContent-Length: 5\r\n\r\n");
+  assert(odd.feed(broken, 0, std::ref(addresses), plenty) == Step::Ready);
+  assert(addresses.asked == 0 && bodyOf(odd).empty());
+}
+
+// The method word and the address of a request line, as the core cuts them.
+static void testSplitRequestLine() {
+  reqrules::Target t;
+  const std::string line = "POST /api/notify?sec=5&x=a%20b HTTP/1.1";
+  assert(reqrules::splitRequestLine(line.data(), line.size(), t));
+  assert(std::string(t.method, t.methodLen) == "POST");
+  assert(std::string(t.path, t.pathLen) == "/api/notify");
+  const std::string root = "GET / HTTP/1.1";
+  assert(reqrules::splitRequestLine(root.data(), root.size(), t));
+  assert(std::string(t.path, t.pathLen) == "/");
+  for (const std::string bad : {"", "POST", "POST /api/notify", "POST "}) {
+    assert(!reqrules::splitRequestLine(bad.data(), bad.size(), t));
   }
 }
 
@@ -414,7 +525,7 @@ static void testNoRoomForBody() {
   Intake in;
   FakeClient client;
   client.arrive("POST /api/config HTTP/1.1\r\nContent-Length: 8192\r\n\r\nbody");
-  const Step step = in.feed(client, 0, kMaxBody, [] { return portalbody::Room{20000, 9000}; });
+  const Step step = in.feed(client, 0, anyAddress, [] { return portalbody::Room{20000, 9000}; });
   assert(step == Step::Refused && in.refusal() == Verdict::NoMemory);
   assert(client.left() == "body");
 }
@@ -452,6 +563,10 @@ int main() {
   testBodyThatIsNotKept();
   testNoBodyMethodsAreReadyAfterHead();
   testMethodTakesBody();
+  testOverTheAddressLimitIsNotKept();
+  testAtTheAddressLimitIsKept();
+  testLimitIsAskedOnlyForABody();
+  testSplitRequestLine();
   testNoBodyMethodKeepsEarlierRefusals();
   testLargestBody();
   testHeadEndsAsTheCoreDoes();
