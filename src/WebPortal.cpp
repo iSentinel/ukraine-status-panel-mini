@@ -90,7 +90,9 @@ class PortalServer : public WebServerClass {
   // (BodyRelease.h, issue #131). Only the ESP8266 core keeps the body until
   // the next request; on the ESP32 this does nothing.
   void releaseBody() {
-#if defined(ARDUINO_ARCH_ESP8266)
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+    // Only with the receive limits: answerRequest() then clears the core's
+    // "plain" flag before every request, so the flag is never left over.
     bodyrelease::releasePlain(_currentArgs, _currentArgCount, _currentArgsHavePlain);
 #endif
   }
@@ -1811,6 +1813,12 @@ void PortalServer::makeRoom() {
 // handleClient() does. Returns true to keep the connection.
 bool PortalServer::answerRequest() {
   bool keep = false;
+  // The core sets this flag when a request has a "plain" body and never
+  // clears it. After a multipart form (the firmware upload) it would still
+  // say 1 while the argument list has no slot for "plain", and
+  // releaseBody() would write past the end of that list (heap damage and a
+  // crash on the Ultra, issue #131). Cleared before every request.
+  _currentArgsHavePlain = 0;
   const ClientFuture next = _parseRequest(_currentClient);
   _request.release();   // the core has its own copy: free ours before the page works
   switch (next) {
@@ -1820,7 +1828,11 @@ bool PortalServer::answerRequest() {
       _handleRequest();
       /* fallthrough */
     case CLIENT_REQUEST_IS_HANDLED:
-      if (_currentClient.connected() || _currentClient.available()) {
+      if (intake::closeAfterAnswer(_keepAlive, _currentClient.available() > 0)) {
+        // Close now instead of waiting for the client to do it: the open
+        // connection holds memory an alert check needs (issue #131).
+        _currentClient.stop();
+      } else if (_currentClient.connected() || _currentClient.available()) {
         _currentStatus = HC_WAIT_CLOSE;
         _statusChange = millis();
         keep = true;

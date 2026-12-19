@@ -8,7 +8,11 @@ places, and this test reads the source and checks both:
     bodyrelease::ReleaseOnExit on its first line, so every way out of it
     frees the body, the parse error and the 413 included;
   - requireAuth() frees the body when it refuses a request (no login, a
-    refused Host or Origin), which happens before the body is read.
+    refused Host or Origin), which happens before the body is read;
+  - PortalServer::answerRequest() clears the core's "plain" flag before
+    every request. The core never clears it, so after a firmware upload
+    form the release would write past the end of the argument list (a
+    heap crash on the Ultra, issue #131).
 
 Run: python3 tests/test_body_release_routes.py (no device, no network).
 """
@@ -19,6 +23,8 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "WebPortal.cpp"
 GUARD = "bodyrelease::ReleaseOnExit<PortalServer> release(server);"
 RELEASE = "server.releaseBody();"
+CLEAR_FLAG = "_currentArgsHavePlain = 0;"
+PARSE = "const ClientFuture next = _parseRequest(_currentClient);"
 
 
 def function_body(text, signature):
@@ -39,6 +45,10 @@ def check(text):
     auth = function_body(text, "static bool requireAuth()")
     if not auth or auth[-2:] != [RELEASE, "return false;"]:
         errors.append("requireAuth: a refused request does not free its body")
+    answer = function_body(text, "bool PortalServer::answerRequest()")
+    if (not answer or CLEAR_FLAG not in answer or PARSE not in answer
+            or answer.index(CLEAR_FLAG) > answer.index(PARSE)):
+        errors.append("answerRequest: the plain flag is not cleared before the parse")
     return errors
 
 
@@ -47,7 +57,7 @@ def self_test():
     late = ("static bool readSettingsBody(JsonDocument& doc) {\n"
             "  if (!x) return false;\n  " + GUARD + "\n}\n"
             "static bool requireAuth() {\n  return false;\n}\n")
-    assert len(check(late)) == 2
+    assert len(check(late)) == 3
 
 
 def main():
