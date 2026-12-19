@@ -31,7 +31,7 @@ class MiniMode {
   /** Show the alert screen marked "TEST" for `seconds`. */
   void showTestAlert(uint8_t seconds);
   /** Show a short message on the whole screen for `seconds`. */
-  void showNotice(const char* text,uint8_t seconds);
+  bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
 #if USP_MINI_WIDGETS
   /**

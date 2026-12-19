@@ -3118,11 +3118,13 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
-// A message from /api/notify. It replaces the update reminder, if that
-// is on the screen.
-void MiniMode::showNotice(const char* text,uint8_t seconds) {
-  startNotice(text,seconds);
+// A message from /api/notify or MQTT (MiniNotice.h). It replaces the
+// update reminder, if that is on the screen. False when there was no
+// memory for the text: nothing is shown then.
+bool MiniMode::showNotice(const char* text,uint8_t seconds) {
+  const bool shown=startNotice(text,seconds);
   noticeUpdate_=false;
+  return shown;
 }
 
 // The text is kept only while it is shown, so a panel that never gets a

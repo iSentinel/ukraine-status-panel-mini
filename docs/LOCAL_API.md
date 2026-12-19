@@ -69,6 +69,10 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert
 removes the message at once.
 
+The same message can also come over MQTT, on the topic for the Home server
+screen, with a limit on repeats and on how often
+([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+
 Home Assistant example (`configuration.yaml`):
 
 ```yaml
