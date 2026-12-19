@@ -110,6 +110,16 @@ enum class WidgetError : uint8_t {
 };
 
 /**
+ * True when `text` has a digit 1 to 9. Written as a loop: a text constant
+ * such as "123456789" would take RAM on the ESP8266.
+ */
+inline bool hasNonZeroDigit(const char* text) {
+  for (; *text; ++text)
+    if (*text >= '1' && *text <= '9') return true;
+  return false;
+}
+
+/**
  * Write the number `v` as it is shown.
  *
  * @param digits digits after the point: 0 to 2 exactly ("d" of the item),
@@ -128,7 +138,7 @@ inline bool formatWidgetNumber(double v, char* out, size_t size, int digits = -1
     if (*end == '.') *end = 0;            // "92." -> "92"
   }
   // -0.001 is shown as 0 (and as 0.0 with one digit): no minus before a zero.
-  if (out[0] == '-' && !strpbrk(out, "123456789")) memmove(out, out + 1, strlen(out));
+  if (out[0] == '-' && !hasNonZeroDigit(out)) memmove(out, out + 1, strlen(out));
   return true;
 }
 

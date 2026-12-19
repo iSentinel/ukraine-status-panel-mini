@@ -2633,6 +2633,15 @@ void widgetRow(const uspmini::WidgetItem& item,int top,bool old,uint16_t bg) {
   fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
   smoothText(kSmoothSmall,name,kWidgetNameX,top+3,old?muted():accent(),bg);
 }
+// True when `value` has only characters of the 38 px digits
+// ("0".."9", "+", "-", ":", "." and space).
+bool widgetDigitsOnly(const char* value) {
+  for(;*value;++value) {
+    const char c=*value;
+    if(!(c>='0'&&c<='9')&&c!='+'&&c!='-'&&c!=':'&&c!='.'&&c!=' ')return false;
+  }
+  return true;
+}
 // How a large value is drawn: its font, and whether its unit fits on the
 // same line or goes on its own line under it.
 struct WidgetBigLook { const SmoothFont* font; bool unitBeside; };
@@ -2656,14 +2665,14 @@ int widgetBigWidth(const uspmini::WidgetItem& item,const char* value,
 // the unit beside the value, then with the unit on its own line. The
 // 38 px digits only for values that have no other characters. The last
 // try always fits: 16 bytes in the 13 px letters are at most 224 points.
+// No table or text constants here: on the ESP8266 they would sit in RAM.
 WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bool mark) {
   using namespace uspmini;
-  static const SmoothFont* const kFonts[]={&kSmoothBig,&kSmoothCity,&kSmoothText,&kSmoothSmall};
-  const bool digits=strspn(value,"0123456789+-:. ")==strlen(value);
-  for(const bool beside:{true,false})
-    for(const SmoothFont* font:kFonts) {
-      if(font==&kSmoothBig&&!digits)continue;
-      if(widgetBigWidth(item,value,*font,mark,beside)<=240-2*kScreenEdge)return {font,beside};
+  for(int beside=1;beside>=0;--beside)
+    for(int size=0;size<4;++size) {
+      const SmoothFont& font=size==0?kSmoothBig:size==1?kSmoothCity:size==2?kSmoothText:kSmoothSmall;
+      if(size==0&&!widgetDigitsOnly(value))continue;
+      if(widgetBigWidth(item,value,font,mark,beside)<=240-2*kScreenEdge)return {&font,beside==1};
     }
   return {&kSmoothSmall,false};
 }
