@@ -62,20 +62,20 @@ published only by the owner's decision.
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
 Version in the source: `0.6.1-dev2`.
 
-| Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | F1 |
-|---|---|---|---|---|---|---|---|---|---|
-| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes |
-| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes |
-| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes |
-| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — |
-| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes |
-| `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — |
-| `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes |
-| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | Yes |
-| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes |
-| `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes |
-| `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes |
+| Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
+| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
+| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes |
+| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
+| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
+| `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
+| `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
+| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes |
+| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes | — | Yes |
+| `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes |
 <!-- END builds: tools/firmware_matrix.py -->
 
 **All builds in the table** include Kyiv or regional alerts, threat details and nearest targets where available,
@@ -87,8 +87,10 @@ English, backup and web update. Device diagnostics are optional and separate fro
 - **Power + bot** includes schedules, SvitloBot panel or ping reporting and comparison with an IP estimate. An unreachable host alone cannot prove an outage. Shelly adds voltage, meter comparison and reporting by meter. Totals are estimates for today and keep unknown time separate.
 - **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. Select NBU for PLN on Ultra. On ESP32 monobank also offers PLN as a cross rate.
-- **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker. Displaying incoming values depends on [#77](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) and [#114](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114). Until they are merged, the panel only sends.
-- **F1** shows the next race weekend and session countdown. On SDC2 and C2 choose NoPower for MQTT or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
+- **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
+- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra and Pro profiles support it. On NM-TV only NoPower includes it.
+- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra and Pro. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **F1** shows the next race weekend and session countdown. On SDC2 and C2 choose NoPower for MQTT output or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
 
 ### What happens when RAM is low?
 
@@ -96,14 +98,6 @@ On ESP8266, [#118](https://github.com/iSentinel/ukraine-status-panel-mini/pull/1
 is skipped for lack of memory. Reconnection backs off from 5 to 60 minutes.
 An enabled MQTT build can therefore show an offline panel while alerts recover.
 The combined Ultra test with an active meter is tracked in [#122](https://github.com/iSentinel/ukraine-status-panel-mini/issues/122).
-
-| Proposed feature | ESP8266 family and Pro | SDC2 and C2 | NM-TV-154 |
-|---|---|---|---|
-| [Local home server values](https://github.com/iSentinel/ukraine-status-panel-mini/pull/77) at `fe790aa` | All three profiles | None | NoPower only, replacing the diagnostics screen |
-| [Incoming MQTT values](https://github.com/iSentinel/ukraine-status-panel-mini/pull/114) at `5b6492a` | All three profiles | None | None |
-
-These two rows describe proposals only. An outgoing MQTT connection does not imply
-a subscription. Recheck both rows after integration and before publishing any files.
 
 ### Before changing profiles
 
@@ -123,5 +117,5 @@ and the build flags of each one in [platformio.ini](../platformio.ini),
 with the defaults of the source headers. After a change of any of them run
 `python3 tools/firmware_matrix.py`. CI runs it with `--check` and fails
 when the page is out of date (`tests/test_firmware_matrix.py`).
-The text outside the tables (boards, notes, proposals) is kept by hand.
+The text outside the tables (boards and notes) is kept by hand.
 See the [resource measurements and proposed automated checks](OPTIMIZATION_PLAN.md).
