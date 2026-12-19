@@ -31,7 +31,7 @@ enum class Verdict : uint8_t {
   NoMemory,    // the body fits the limit, but not into free memory now: 503
   // Rules for the request line and the headers (RequestRules.h):
   HeadersTooLarge,  // a line over 1 KB, or too many header lines: 431
-  SlowRequest,      // the headers took too long to arrive: 408
+  SlowRequest,      // the headers, or the whole body, took too long: 408
   FormRefused,      // a multipart form outside the firmware upload: 415
 };
 

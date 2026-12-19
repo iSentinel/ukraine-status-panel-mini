@@ -17,23 +17,39 @@
 
 namespace bodycopy {
 
+// Why a copy stopped.
+enum class End : uint8_t {
+  Done,    // all `len` bytes were copied
+  Quiet,   // no byte arrived for `idleMs`: the client went quiet
+  Late,    // the whole body took longer than `totalMs` (issue #95)
+  Full,    // `to` took less than it was given: no free memory
+};
+
 // Copies `len` bytes from `from` to `to` and returns how many were copied.
 //   from      has available() (bytes ready now, <= 0 for none) and
 //             read(uint8_t*, size_t) (bytes read, <= 0 for none).
 //   to        has write(const uint8_t*, size_t), which returns how many
 //             bytes it took.
-//   timeoutMs the longest wait without any byte arriving, as the core's.
-//   full      set to true when `to` took less than it was given.
+//   idleMs    the longest wait without any byte arriving, as the core's.
+//   totalMs   the longest time for the whole body. Without it a client
+//             that sends one byte every few seconds could keep the panel
+//             reading (and not checking alerts) for as long as it likes.
+//   end       set to why the copy stopped (End above).
 //   now       returns the time in milliseconds (millis()).
 //   wait      waits a moment and lets the network run (delay(1)).
 template <class From, class To, class Now, class Wait>
-size_t copyBody(From& from, To& to, size_t len, uint32_t timeoutMs, bool& full,
-                Now now, Wait wait) {
+size_t copyBody(From& from, To& to, size_t len, uint32_t idleMs, uint32_t totalMs,
+                End& end, Now now, Wait wait) {
   uint8_t piece[128];
   size_t done = 0;
-  uint32_t lastData = now();
-  full = false;
+  const uint32_t start = now();
+  uint32_t lastData = start;
+  end = End::Done;
   while (done < len) {
+    if (now() - start >= totalMs) {   // checked before every try: no way round it
+      end = End::Late;
+      break;
+    }
     const int ready = from.available();
     int got = 0;
     if (ready > 0) {
@@ -42,18 +58,20 @@ size_t copyBody(From& from, To& to, size_t len, uint32_t timeoutMs, bool& full,
       if (wanted > sizeof(piece)) wanted = sizeof(piece);
       got = from.read(piece, wanted);
     }
-    // Nothing arrived: either nothing was ready, or the client said bytes
-    // were ready but gave none. Both count toward the same idle timeout,
-    // and both let the network run, so the loop can never spin.
+    // Nothing arrived (none ready, or ready but read() gave none): count
+    // toward the idle timeout and let the network run, so it never spins.
     if (got <= 0) {
-      if (now() - lastData >= timeoutMs) break;   // the client went quiet
+      if (now() - lastData >= idleMs) {   // the client went quiet
+        end = End::Quiet;
+        break;
+      }
       wait();
       continue;
     }
     const size_t taken = to.write(piece, size_t(got));
     done += taken;
     if (taken < size_t(got)) {   // no free memory: stop now, not after 5 s
-      full = true;
+      end = End::Full;
       break;
     }
     lastData = now();

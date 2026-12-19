@@ -7,6 +7,11 @@
   malformed Content-Length gets `400`, and a multipart form is taken only
   by the firmware upload (`415` elsewhere). See
   [docs/LOCAL_API.md](docs/LOCAL_API.md).
+- **Time limit for a request body (Ultra, ESP8266).** The web page now
+  gives the whole body of a request at most 3 s; a slower one gets
+  `408`. Before, only a pause of 5 s ended the read, so a client sending
+  a byte every few seconds held the panel, alerts included, for as long
+  as it liked. The firmware upload is not affected (issue #95).
 - **Request line and headers of the web page (SDC2, C2, NM-TV, Pro;
   ESP32).** The limits of the ESP32 web server are now as strict as on
   the Ultra: lines of at most 1 KB (`414` for the request line, `431`

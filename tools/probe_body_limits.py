@@ -81,6 +81,7 @@ import base64
 import getpass
 import json
 import os
+import select
 import socket
 import statistics
 import sys
@@ -93,6 +94,8 @@ TIMEOUT = 15            # seconds to wait for one answer
 QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
 SLOW_PAUSE = 2.5        # the pause inside the headers of the slow case;
                         # the panel allows 2 s for all headers
+BODY_STEP = 1.0         # one byte of the slow body every so many seconds;
+BODY_TOTAL = 3.0        # the panel (ESP8266) allows 3 s for a whole body
 SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
 NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
@@ -383,12 +386,39 @@ def slow_request(panel):
     return status_of(answer), answer.decode("latin-1"), time.monotonic() - start
 
 
-def esp8266_header_cases(panel):
-    """Header rules that only ESP8266 panels have (issue #95).
+def slow_body(panel, length=8):
+    """A message whose body comes one byte every BODY_STEP seconds.
+
+    Returns as request(). No pause is long enough for the 5 s idle timeout,
+    so only the 3 s limit for the whole body can stop it (issue #95). The
+    probe stops sending as soon as the panel answers: a byte sent after the
+    panel closed could make the connection reset and lose the answer. The
+    marker header lets the stand-in panel of the host tests know this case.
+    """
+    lines = ["POST /api/notify HTTP/1.1", f"Host: {panel.host}", "Connection: close",
+             "Content-Type: text/plain", f"Content-Length: {length}",
+             "X-Probe-Slow-Body: 1"]
+    head = "\r\n".join(lines) + "\r\n\r\n"
+    start = time.monotonic()
+    with socket.create_connection((panel.host, panel.port), timeout=TIMEOUT) as conn:
+        conn.sendall(head.encode())
+        for _ in range(length):
+            if select.select([conn], [], [], BODY_STEP)[0]:
+                break                  # the panel has answered: stop sending
+            try:
+                conn.sendall(b"x")
+            except OSError:
+                break                  # the panel has closed already
+        answer = read_answer(conn)
+    return status_of(answer), answer.decode("latin-1"), time.monotonic() - start
+
+
+def esp8266_only_cases(panel):
+    """Rules that only ESP8266 panels have (issue #95).
 
     More than 64 header lines: 431; Content-Length twice or not plain
     digits: 400; a multipart form to an address other than the firmware
-    upload: 415.
+    upload: 415; a body slower than 3 s in all: 408.
     """
     plain = "Content-Type: text/plain"
     form = "Content-Type: multipart/form-data; boundary=probe"
@@ -409,6 +439,9 @@ def esp8266_header_cases(panel):
          lambda: request(panel, "POST", "/api/notify", ["Content-Length: 5", form],
                          b"hello"),
          lambda s, _x, t: s == 415 and t < QUICK_SECONDS),
+        ("body of 8 bytes, one a second",
+         lambda: slow_body(panel),
+         lambda s, _x, t: s == 408 and t < BODY_TOTAL + QUICK_SECONDS),
     ]
 
 
@@ -417,7 +450,7 @@ def header_cases(panel, variant):
 
     Every panel: a header line over 1 KB gets 431 and headers slower than
     2 s get 408. ESP8266 panels (their `variant` starts with "esp8266")
-    also get the checks of esp8266_header_cases(). The web server of the
+    also get the checks of esp8266_only_cases(). The web server of the
     ESP32 panels has no such checks; there the size of a multipart form
     is limited instead (docs/LOCAL_API.md).
     """
@@ -430,7 +463,7 @@ def header_cases(panel, variant):
          lambda s, _x, t: s == 408 and t < SLOW_PAUSE + QUICK_SECONDS),
     ]
     if str(variant or "").startswith("esp8266"):
-        return cases + esp8266_header_cases(panel)
+        return cases + esp8266_only_cases(panel)
     logger.info(f"variant {variant!r}: the ESP8266-only header checks are skipped")
     return cases
 
