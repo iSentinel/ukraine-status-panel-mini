@@ -1,0 +1,313 @@
+// Host test of RequestIntake.h: a request to the ESP8266 web page is taken
+// in piece by piece and feed() never waits for the client (issue #95: a
+// slow body kept the panel reading, an alert check was 2,648 ms late on an
+// Ultra).
+// Build and run: python3 tools/run_host_tests.py (or g++ -std=c++17 -I src).
+#include "RequestIntake.h"
+#include <cassert>
+#include <cstdio>
+#include <deque>
+#include <string>
+
+namespace {
+
+using intake::Intake;
+using intake::Step;
+using portalbody::Verdict;
+
+// A connection whose bytes arrive in pieces, like network packets: only
+// the first piece can be looked at, as on the panel.
+struct FakeClient {
+  std::deque<std::string> pieces;
+  size_t peeks = 0;   // how often the test asked for bytes
+  void arrive(const std::string& bytes) { pieces.push_back(bytes); }
+  size_t peekAvailable() {
+    ++peeks;
+    return pieces.empty() ? 0 : pieces.front().size();
+  }
+  const char* peekBuffer() { return pieces.front().data(); }
+  void peekConsume(size_t count) {
+    pieces.front().erase(0, count);
+    if (pieces.front().empty()) pieces.pop_front();
+  }
+  // All bytes that have arrived and were not taken.
+  std::string left() const {
+    std::string all;
+    for (const std::string& piece : pieces) all += piece;
+    return all;
+  }
+};
+
+constexpr uint32_t kMaxBody = 8192;   // the settings limit of the web page
+
+// Plenty of free memory.
+portalbody::Room plenty() { return {100000, 100000}; }
+
+Step feed(Intake& in, FakeClient& client, uint32_t now) {
+  return in.feed(client, now, kMaxBody, plenty);
+}
+
+// The request line and the headers as the web server will read them.
+std::string headOf(Intake& in) {
+  std::string head;
+  for (int c = in.readHeadByte(); c >= 0; c = in.readHeadByte()) head += char(c);
+  return head;
+}
+
+// The body kept in memory ("" when none is kept).
+std::string bodyOf(const Intake& in) {
+  const uint8_t* data = nullptr;
+  size_t len = 0;
+  if (!in.body(data, len)) return "";
+  return std::string(reinterpret_cast<const char*>(data), len);
+}
+
+const char kGet[] = "GET /api/status HTTP/1.1\r\nHost: panel\r\n\r\n";
+const char kPostHead[] =
+    "POST /api/notify HTTP/1.1\r\nHost: panel\r\nContent-Length: 10\r\n\r\n";
+
+}  // namespace
+
+// Nothing has arrived: feed() says Wait and no request has started.
+static void testNothingYet() {
+  Intake in;
+  FakeClient client;
+  assert(feed(in, client, 0) == Step::Wait);
+  assert(!in.started());
+}
+
+// A request without a body in one packet is ready at once, byte for byte.
+static void testGetInOnePiece() {
+  Intake in;
+  FakeClient client;
+  client.arrive(kGet);
+  assert(feed(in, client, 5) == Step::Ready);
+  assert(headOf(in) == kGet);
+  assert(bodyOf(in).empty());
+  assert(client.left().empty());
+}
+
+// Headers and body arrive byte by byte: every feed() returns without a
+// wait, and the request is ready when the last byte is in.
+static void testByteByByte() {
+  Intake in;
+  FakeClient client;
+  const std::string all = std::string(kPostHead) + "text=hello";
+  for (size_t i = 0; i < all.size(); ++i) {
+    client.arrive(all.substr(i, 1));
+    const Step step = feed(in, client, uint32_t(i));
+    assert(step == (i + 1 == all.size() ? Step::Ready : Step::Wait));
+  }
+  assert(headOf(in) == kPostHead);
+  assert(bodyOf(in) == "text=hello");
+}
+
+// feed() looks at the connection a bounded number of times even when the
+// client has sent nothing more: it cannot keep the panel busy.
+static void testNeverSpins() {
+  Intake in;
+  FakeClient client;
+  client.arrive("POST /api/notify HTTP/1.1\r\nHost:");
+  assert(feed(in, client, 0) == Step::Wait);
+  assert(client.peeks == 2);   // the piece, then "nothing more"
+}
+
+// Only the body the headers announce is taken: what follows it (the next
+// request on the same connection) stays on the connection.
+static void testStopsAfterBody() {
+  Intake in;
+  FakeClient client;
+  client.arrive(std::string(kPostHead) + "text=hello" + kGet);
+  assert(feed(in, client, 0) == Step::Ready);
+  assert(bodyOf(in) == "text=hello");
+  assert(client.left() == kGet);
+  in.release();   // the next request is taken in the same way
+  assert(feed(in, client, 1) == Step::Ready);
+  assert(headOf(in) == kGet);
+}
+
+// The firmware upload is a multipart form: only its headers are taken, the
+// web server reads the image from the connection in small pieces.
+static void testUploadIsNotKept() {
+  Intake in;
+  FakeClient client;
+  const std::string head =
+      "POST /update HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=x\r\n"
+      "Content-Length: 900000\r\n\r\n";
+  client.arrive(head + "--x\r\nimage bytes");
+  assert(feed(in, client, 0) == Step::Ready);
+  assert(headOf(in) == head);
+  assert(bodyOf(in).empty());
+  assert(client.left() == "--x\r\nimage bytes");
+}
+
+// A body over the limit, a Content-Length sent twice and one that is not a
+// number are not kept: the web page refuses them without reading them.
+static void testBodyThatIsNotKept() {
+  const char* heads[] = {
+      "POST /api/config HTTP/1.1\r\nContent-Length: 8193\r\n\r\n",
+      "POST /api/config HTTP/1.1\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\n",
+      "POST /api/config HTTP/1.1\r\nContent-Length: 5abc\r\n\r\n",
+      "POST /api/config HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n",
+  };
+  for (const char* head : heads) {
+    Intake in;
+    FakeClient client;
+    client.arrive(std::string(head) + "body");
+    assert(feed(in, client, 0) == Step::Ready);
+    assert(bodyOf(in).empty());
+    assert(client.left() == "body");
+  }
+}
+
+// The largest body the page takes is kept whole.
+static void testLargestBody() {
+  Intake in;
+  FakeClient client;
+  client.arrive("POST /api/config HTTP/1.1\r\ncontent-length:  8192 \r\n\r\n");
+  for (int i = 0; i < 16; ++i) client.arrive(std::string(512, char('a' + i)));
+  assert(feed(in, client, 0) == Step::Ready);
+  const std::string body = bodyOf(in);
+  assert(body.size() == 8192 && body[0] == 'a' && body[8191] == 'p');
+}
+
+// The headers end as the web server of the core ends them: at a line
+// without a colon too, and a line is the text before its first '\r'.
+static void testHeadEndsAsTheCoreDoes() {
+  Intake in;
+  FakeClient client;
+  const std::string head = "POST /x HTTP/1.1\r\nContent-Length: 2\r\nno colon here\r\n";
+  client.arrive(head + "okrest");
+  assert(feed(in, client, 0) == Step::Ready);
+  assert(headOf(in) == head);
+  assert(bodyOf(in) == "ok");
+  assert(client.left() == "rest");
+}
+
+// More than kMaxHeadBytes of headers: refused with 431, and no more than
+// that was copied into memory.
+static void testHeadTooLarge() {
+  Intake in;
+  FakeClient client;
+  client.arrive("GET / HTTP/1.1\r\n");
+  for (int i = 0; i < 10; ++i) client.arrive("X-Filler: " + std::string(500, 'f') + "\r\n");
+  assert(feed(in, client, 0) == Step::Refused);
+  assert(in.refusal() == Verdict::HeadersTooLarge);
+  assert(headOf(in).size() == intake::kMaxHeadBytes);
+}
+
+// Headers that take longer than kHeaderMs: 408, on the first feed() after
+// the limit, however regularly the bytes keep coming.
+static void testSlowHead() {
+  Intake in;
+  FakeClient client;
+  const std::string head = kGet;
+  uint32_t now = 0;
+  Step step = Step::Wait;
+  for (size_t i = 0; i < head.size() && step == Step::Wait; ++i, now += 90) {
+    client.arrive(head.substr(i, 1));
+    step = feed(in, client, now);
+  }
+  assert(step == Step::Refused && in.refusal() == Verdict::SlowRequest);
+  assert(now - 90 >= reqrules::kHeaderMs && now - 90 < reqrules::kHeaderMs + 90);
+}
+
+// The case of the Ultra run: a body of 8 bytes, one a second. It is
+// refused when the whole body has taken kBodyTotalMs, and every feed()
+// before that returned at once.
+static void testSlowBody() {
+  Intake in;
+  FakeClient client;
+  client.arrive("POST /api/notify HTTP/1.1\r\nContent-Length: 8\r\n\r\n");
+  assert(feed(in, client, 0) == Step::Wait);
+  Step step = Step::Wait;
+  uint32_t now = 0;
+  for (; step == Step::Wait; now += 50) {
+    if (now % 1000 == 0) client.arrive("x");
+    step = feed(in, client, now);
+  }
+  assert(step == Step::Refused && in.refusal() == Verdict::SlowRequest);
+  assert(now - 50 == intake::kBodyTotalMs);
+}
+
+// A body that is complete is never refused for being late: the bytes at
+// hand are taken before the clock is checked.
+static void testCompleteIsNotLate() {
+  Intake in;
+  FakeClient client;
+  client.arrive(kPostHead);
+  for (uint32_t now = 0; now < 2900; now += 100) assert(feed(in, client, now) == Step::Wait);
+  client.arrive("text=hello");
+  assert(feed(in, client, 2990) == Step::Ready);
+}
+
+// The panel was busy for 4 s between two rounds (a secure request): that
+// time is not counted against the client, whose body was waiting.
+static void testBusyPanelIsNotTheClientsFault() {
+  Intake in;
+  FakeClient client;
+  client.arrive(std::string(kPostHead) + "text=");
+  assert(feed(in, client, 0) == Step::Wait);
+  assert(feed(in, client, 4000) == Step::Wait);   // nothing new, not refused
+  client.arrive("hello");
+  assert(feed(in, client, 4050) == Step::Ready);
+}
+
+// A main loop that is always slow (a round every 500 ms) does not switch
+// the limit off: every pause still counts as kAwayMs.
+static void testSlowLoopStillHasALimit() {
+  Intake in;
+  FakeClient client;
+  client.arrive(kPostHead);
+  Step step = Step::Wait;
+  uint32_t rounds = 0;
+  for (; step == Step::Wait; ++rounds) step = feed(in, client, rounds * 500);
+  assert(in.refusal() == Verdict::SlowRequest);
+  assert(rounds - 1 == intake::kBodyTotalMs / intake::kAwayMs);
+}
+
+// Not enough free memory for the body: 503 before any of it is taken, by
+// the same rule as before (PortalBodyLimit.h: twice the body and a spare).
+static void testNoRoomForBody() {
+  Intake in;
+  FakeClient client;
+  client.arrive("POST /api/config HTTP/1.1\r\nContent-Length: 8192\r\n\r\nbody");
+  const Step step = in.feed(client, 0, kMaxBody, [] { return portalbody::Room{20000, 9000}; });
+  assert(step == Step::Refused && in.refusal() == Verdict::NoMemory);
+  assert(client.left() == "body");
+}
+
+// The clock works across the wrap of millis() (49.7 days).
+static void testClockWrap() {
+  Intake in;
+  FakeClient client;
+  client.arrive(kPostHead);
+  const uint32_t start = 0xFFFFFF00u;
+  assert(feed(in, client, start) == Step::Wait);
+  Step step = Step::Wait;
+  uint32_t passed = 0;
+  for (; step == Step::Wait; passed += 50) step = feed(in, client, start + passed);
+  assert(in.refusal() == Verdict::SlowRequest && passed - 50 == intake::kBodyTotalMs);
+}
+
+int main() {
+  testNothingYet();
+  testGetInOnePiece();
+  testByteByByte();
+  testNeverSpins();
+  testStopsAfterBody();
+  testUploadIsNotKept();
+  testBodyThatIsNotKept();
+  testLargestBody();
+  testHeadEndsAsTheCoreDoes();
+  testHeadTooLarge();
+  testSlowHead();
+  testSlowBody();
+  testCompleteIsNotLate();
+  testBusyPanelIsNotTheClientsFault();
+  testSlowLoopStillHasALimit();
+  testNoRoomForBody();
+  testClockWrap();
+  std::puts("test_request_intake: OK");
+  return 0;
+}

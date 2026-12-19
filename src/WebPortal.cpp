@@ -52,6 +52,7 @@
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
 #include "BodyReadWatch.h"
 #include "LineReadWatch.h"
+#include "RequestIntake.h"
 #endif
 #include "Net.h"
 #include "Gfx.h"
@@ -93,6 +94,26 @@ class PortalServer : public WebServerClass {
     bodyrelease::releasePlain(_currentArgs, _currentArgCount, _currentArgsHavePlain);
 #endif
   }
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  // One round of the web server, in place of the core's handleClient().
+  // The core starts to read a request as soon as its first byte is there
+  // and then waits for the rest, and the panel does nothing else in that
+  // time. Here the request is first taken in without waiting
+  // (RequestIntake.h); the core reads it only when all of it has arrived.
+  // The steps follow handleClient() of the pinned core 3.1.2
+  // (ESP8266WebServer-impl.h).
+  void serve();
+  // The request that is arriving or being answered.
+  intake::Intake& request() { return _request; }
+
+ private:
+  bool takeNextClient();
+  bool readRound();
+  bool closeRound();
+  bool answerRequest();
+  void refuseRequest();
+  intake::Intake _request;
+#endif
 };
 static PortalServer     server(80);
 static Settings*        S = nullptr;
@@ -1468,7 +1489,11 @@ static void handleUpdateUpload() {
 static void handleVerifiedOtaVisit(){
   g_updateLatch.abort();
   g_updateHadFile = false;
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  server.serve();
+#else
   server.handleClient();
+#endif
   if (g_started) cancelUpload();  // truncated multipart request without final handler
 }
 
@@ -1572,10 +1597,14 @@ constexpr uint32_t kDrainIdleMs = 50;
 // The verdict for the request in hand, whose body is `contentLength` bytes
 // long by its headers. Runs after the headers have arrived and before the
 // body is read, so the free memory is the memory the body would get.
-static portalbody::Verdict bodyVerdict(int64_t contentLength) {
+// `inMemory` is true when the body has already arrived and waits in memory
+// (ESP8266, RequestIntake.h): its memory was checked when it was taken in.
+static portalbody::Verdict bodyVerdict(int64_t contentLength, bool inMemory = false) {
   PortalRoute route;
   const uint32_t limit = findRoute(route) ? route.maxBody : 0;
-  const portalbody::Room room = {platformFreeHeap(), platformMaxFreeBlock()};
+  const portalbody::Room room = inMemory
+      ? portalbody::kAnyRoom
+      : portalbody::Room{platformFreeHeap(), platformMaxFreeBlock()};
   return portalbody::check(contentLength, server.hasHeader(F("Transfer-Encoding")), limit, room);
 }
 
@@ -1646,24 +1675,39 @@ class BodyGate : public RequestHandler {
 // when a request starts; it asks BodyReadWatch to run checkBodyRead() just
 // before the body of that request is read. A request without a body, or a
 // multipart form, never reads one that way, and the watch is ended after
-// every round of handleClient() (webPortalLoop). A refused request without
+// every round of the web server (webPortalLoop). A refused request without
 // a body (Transfer-Encoding and no Content-Length) still reaches
 // handleRequest(), which then does nothing.
+
+// The body of the request in hand, when it waits in memory.
+static bool keptBody(const uint8_t*& data, size_t& len) {
+  return server.request().body(data, len);
+}
+
+// Hands that body to the core (bodyread::Body) and frees the memory of the
+// request: the core keeps its own copy, and it has read the headers by now.
+static size_t handOverBody(Print& to, size_t len) {
+  const uint8_t* data = nullptr;
+  size_t kept = 0;
+  const size_t done = keptBody(data, kept) && kept == len ? to.write(data, len) : 0;
+  server.request().release();
+  return done;
+}
+
 static bool checkBodyRead(Stream& client, int length) {
   if (g_bodyRefused) return false;   // its headers were refused already
-  const portalbody::Verdict verdict = bodyVerdict(length);
+  const uint8_t* data = nullptr;
+  size_t kept = 0;
+  const portalbody::Verdict verdict = bodyVerdict(length, keptBody(data, kept));
   if (verdict == portalbody::Verdict::Accept) return true;
   refuseBody(static_cast<Client&>(client), verdict);
   return false;
 }
 
-// BodyReadWatch cut a body short. Out of memory halfway: the same 503 as a
-// body refused for memory before the read. Longer than kBodyTotalMs in
-// all: 408, as for headers that are too slow (issue #95).
-static void bodyStopped(Stream& client, bodycopy::End why) {
-  refuseBody(static_cast<Client&>(client), why == bodycopy::End::Late
-                                               ? portalbody::Verdict::SlowRequest
-                                               : portalbody::Verdict::NoMemory);
+// The core could not take the body that was handed to it: no free memory.
+// The same 503 as a body refused for memory before it was taken in.
+static void bodyStopped(Stream& client) {
+  refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
 }
 
 // The headers of a request have all arrived (LineReadWatch.h): a request
@@ -1684,7 +1728,7 @@ static bool checkHeaders(Stream& client, const reqrules::Headers& headers) {
 }
 
 // A line of a request broke a rule of RequestRules.h (too long, too many
-// header lines, headers too slow): answer and close it.
+// header lines): answer and close it.
 static void refuseLine(Stream& client, portalbody::Verdict verdict) {
   refuseBody(static_cast<Client&>(client), verdict);
 }
@@ -1693,8 +1737,118 @@ static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
                                                 WiFiClient* client,
                                                 ESP8266WebServer::ContentTypeFunction) {
   g_bodyRefused = false;   // a new request starts here
-  bodyread::watch(client, checkBodyRead, bodyStopped);
+  bodyread::watch(client, checkBodyRead, handOverBody, bodyStopped);
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
+}
+
+// The next byte of the request line and the headers of the request in
+// hand, which wait in memory (lineread::HeadByte).
+static int keptHeadByte() {
+  return server.request().readHeadByte();
+}
+
+// ---- one round of the web server (PortalServer::serve) ---------------------
+// The longest body kept in memory while it arrives: the largest receive
+// limit of kRoutes.
+constexpr uint32_t kMaxKeptBody = kMaxSettingsBytes;
+#if USP_MINI_WIDGETS
+static_assert(uspmini::kWidgetMaxBytes <= kMaxKeptBody, "a route takes more than is kept");
+#endif
+
+// Takes the next waiting connection. False when there is none.
+bool PortalServer::takeNextClient() {
+  WiFiClient client = _server.accept();
+  if (!client) return false;
+  _currentClient = client;
+  _currentStatus = HC_WAIT_READ;
+  _statusChange = millis();
+  return true;
+}
+
+// Answers a request that broke a rule while it was taken in (too slow, too
+// many headers, no free memory) and closes it. The core has not read it,
+// so the reply is set up here: HTTP/1.1, "Connection: close".
+void PortalServer::refuseRequest() {
+  _currentVersion = 1;
+  _keepAlive = false;
+  _chunked = false;
+  refuseBody(_currentClient, _request.refusal());
+}
+
+// Lets the core read the request, which is complete, and answer it, as
+// handleClient() does. Returns true to keep the connection.
+bool PortalServer::answerRequest() {
+  bool keep = false;
+  const ClientFuture next = _parseRequest(_currentClient);
+  _request.release();   // the core has its own copy: free ours before the page works
+  switch (next) {
+    case CLIENT_REQUEST_CAN_CONTINUE:
+      _currentClient.setTimeout(HTTP_MAX_SEND_WAIT);
+      _contentLength = CONTENT_LENGTH_NOT_SET;
+      _handleRequest();
+      /* fallthrough */
+    case CLIENT_REQUEST_IS_HANDLED:
+      if (_currentClient.connected() || _currentClient.available()) {
+        _currentStatus = HC_WAIT_CLOSE;
+        _statusChange = millis();
+        keep = true;
+      }
+      break;
+    case CLIENT_MUST_STOP:
+      _currentClient.stop();
+      break;
+    case CLIENT_IS_GIVEN:
+      break;
+  }
+  return keep;
+}
+
+// A request is arriving: takes in what is there, without waiting. Returns
+// true to keep the connection.
+bool PortalServer::readRound() {
+  const intake::Step step = _request.feed(_currentClient, millis(), kMaxKeptBody, [] {
+    return portalbody::Room{platformFreeHeap(), platformMaxFreeBlock()};
+  });
+  bool keep = false;
+  if (step == intake::Step::Ready) {
+    keep = answerRequest();
+  } else if (step == intake::Step::Refused) {
+    refuseRequest();
+  } else if (_request.started()) {
+    return _currentClient.connected();   // the rest is on its way
+  } else {
+    // Nothing has arrived yet: wait as long as the core does, and less
+    // when another connection is waiting.
+    const bool othersWait = _server.hasClientData() || _server.hasMaxPendingClients();
+    const uint32_t limit = othersWait ? HTTP_MAX_DATA_AVAILABLE_WAIT : HTTP_MAX_DATA_WAIT;
+    return _currentClient.connected() && millis() - _statusChange <= limit;
+  }
+  _request.release();
+  return keep;
+}
+
+// The request was answered: waits for the client to close the connection
+// or to send its next request on it. Returns true to keep the connection.
+bool PortalServer::closeRound() {
+  const bool mayWait = !_server.hasClient() && millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT;
+  if (_currentClient.available() && (_keepAlive || mayWait)) {
+    _currentStatus = HC_WAIT_READ;   // the next request on this connection
+    _statusChange = millis();
+    return readRound();
+  }
+  return mayWait && _currentClient.connected();
+}
+
+void PortalServer::serve() {
+  if (_currentStatus == HC_NONE && !takeNextClient()) return;
+  const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
+  if (!keep) {
+    _request.release();
+    _currentClient = WiFiClient();
+    _currentStatus = HC_NONE;
+    _currentUpload.reset();
+  }
+  yield();
 }
 #endif
 #endif  // USP_MINI_BODY_LIMIT
@@ -1723,7 +1877,7 @@ void webPortalBegin(Settings& settings) {
   // The lines of every request (request line, headers, form lines) are read
   // under the rules of RequestRules.h. The connection object stays the same
   // for every request.
-  lineread::watch(&server.client(), checkHeaders, refuseLine);
+  lineread::watch(&server.client(), keptHeadByte, checkHeaders, refuseLine);
 #endif
 
   // Headers the guard and the receive limits read; the server drops all
@@ -1756,7 +1910,7 @@ void webPortalLoop() {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   // The watch of watchBody() never outlives its request (BodyReadWatch.h),
   // and the next line read starts a new request (LineReadWatch.h).
-  bodyread::watch(nullptr, nullptr, nullptr);
+  bodyread::watch(nullptr, nullptr, nullptr, nullptr);
   lineread::nextRequest();
 #endif
 }

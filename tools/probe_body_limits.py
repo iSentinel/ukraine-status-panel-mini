@@ -416,16 +416,20 @@ def slow_body(panel, length=8):
 def esp8266_only_cases(panel):
     """Rules that only ESP8266 panels have (issue #95).
 
-    More than 64 header lines: 431; Content-Length twice or not plain
-    digits: 400; a multipart form to an address other than the firmware
+    More than 64 header lines, or more than 4 KB of headers in all: 431;
+    Content-Length twice or not plain digits: 400; a multipart form to an address other than the firmware
     upload: 415; a body slower than 3 s in all: 408.
     """
     plain = "Content-Type: text/plain"
     form = "Content-Type: multipart/form-data; boundary=probe"
     many = [f"X-Probe-{n}: 1" for n in range(70)]
+    large = [f"X-Probe-{n}: " + "a" * 900 for n in range(6)]
     return [
         ("70 header lines",
          lambda: request(panel, "GET", "/api/status", many),
+         lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
+        ("6 header lines of 900 bytes",
+         lambda: request(panel, "GET", "/api/status", large),
          lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
         ("Content-Length twice",
          lambda: request(panel, "POST", "/api/notify",

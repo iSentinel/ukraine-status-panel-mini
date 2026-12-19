@@ -77,6 +77,8 @@ def line_verdict(lines):
     """
     if any(len(line) > 1024 for line in lines) or len(lines) - 1 > 64:
         return 431
+    if sum(len(line) + 2 for line in lines) > 4096:
+        return 431
     if "X-Probe-Slow: 1" in lines or "X-Probe-Slow-Body: 1" in lines:
         return 408
     if lines[0].startswith("GET"):
@@ -192,7 +194,7 @@ class ProbeTest(unittest.TestCase):
         that their web server has (line length and slow headers)."""
         panel = probe.Panel("127.0.0.1")
         names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
-        self.assertEqual(len(names), 7)
+        self.assertEqual(len(names), 8)
         self.assertIn("body of 8 bytes, one a second", names)
         for variant in ("c2", "sdc2-noshelly", "pro", None):
             short = [name for name, _send, _ok in probe.header_cases(panel, variant)]
