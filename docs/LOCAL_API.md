@@ -107,6 +107,27 @@ curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
 | `u` | the unit after the value, up to 12 bytes; may be left out |
 | `schema` | may be left out; when given it must be 1 |
 
+Optional fields for the look of the screen (all may be left out; a text
+without them is shown as before):
+
+| Field | Meaning |
+|---|---|
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows |
+| `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
+| `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
+| `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
+| `d` (item) | digits after the point, 0 to 2: `21.456` with `"d":1` is `21.5`, `92` with `"d":1` is `92.0`. Left out: at most two, without trailing zeros |
+| `lo`, `hi` (item) | numbers; a number value below `lo` or above `hi` is shown in yellow with `!` before it. Either may be left out; `lo` may not be above `hi`. A text or `null` value has no colour |
+| `st` (item) | `ok` (green), `warn` (yellow, with `!`) or `bad` (red, with `!`); wins over `lo` and `hi` |
+
+On a screen coloured by an alert the values keep the usual colour (the
+`!` stays). Example, a UPS on battery:
+
+```
+{"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
+ "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
+```
+
 Other fields are left alone. The same text can also come over MQTT, on
 the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
 Pro). Texts may
@@ -148,9 +169,11 @@ curl http://PANEL/api/widgets
  "items":[{"name":"Battery","v":"92","u":"%"},{"name":"Load","v":null,"u":"%"}]}
 ```
 
-While there are no fresh values the answer is only `{"fresh":false}`:
-before the first values came and after `ttl` ran out, because old values
-are dropped. The values are sent as the panel shows them, as texts. They
+While there are no values the answer is only `{"fresh":false}`: before
+the first values came and after `ttl` (and `keep`) ran out, because old
+values are dropped. Old values still on the screen because of `keep` come
+with `"fresh":false,"old":true`. An item with a colour has `st` (`ok`,
+`warn` or `bad`), also when the colour came from `lo` or `hi`. The values are sent as the panel shows them, as texts. They
 are kept in memory only: after a restart the screen waits for new values.
 
 Home Assistant example (`configuration.yaml`), sent every minute by an

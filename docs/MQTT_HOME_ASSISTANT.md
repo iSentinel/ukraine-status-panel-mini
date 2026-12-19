@@ -95,7 +95,9 @@ mosquitto_pub -h 192.168.1.10 -u ha -P secret -t home/panel/screen \
 ```
 
 The text is checked exactly like one sent to `/api/widgets` (at most 512
-bytes, 1 to 4 values, `null` for a value that is not known). A text with a
+bytes, 1 to 4 values, `null` for a value that is not known), with the same
+optional layouts, colours, rounding, `keep` and `sec`
+([LOCAL_API.md](LOCAL_API.md#show-values-from-a-home-server)). A text with a
 mistake is refused as a whole and the screen keeps the values it has. The
 Status tab shows a line **MQTT Home server topic**: `asking` (waiting for
 the broker to accept the subscription), `on`, or `refused` (the broker's

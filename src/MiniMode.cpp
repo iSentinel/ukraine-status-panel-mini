@@ -2577,43 +2577,132 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
-// Home server page, 240 x 240 (values sent to /api/widgets, MiniWidget.h):
+// Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
+// MiniWidget.h):
 //   y   2..22   the title sent with the values (left) and status dots (right)
 //   y  32..48   small clock, as on the voltage page
+//   y  54..70   only for old values ("keep"): "Застаріло: 7 хв", grey
+//   "rows" (the usual layout):
 //   y  76..184  one row per value (up to four): name on the left, value and
 //               unit on the right ("Батарея        92 %")
+//   "single" and "status":
+//   y  80..100  the name of the first value, centred
+//   y 104..149  the value, large, with its unit after it
+//   y 160..180  "status" only: the status text, centred, in the value colour
+// A yellow or red value also gets a "!" before it, so its meaning does not
+// rest on the colour alone. Old values are all grey.
 // ---------------------------------------------------------------------------
+constexpr int kWidgetTop=52,kWidgetBottom=190;   // the part drawn again
+constexpr int kWidgetOldTop=54;
 constexpr int kWidgetRowTop=76,kWidgetRowStep=27;
 constexpr int kWidgetNameX=8,kWidgetRight=232;
+constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigStatus=160;
 
+// Colour of a value. On an alert background, and for old values, only the
+// usual colours: another colour would be hard to read there.
+uint16_t widgetInk(uspmini::WidgetTone tone,bool known,bool old) {
+  using uspmini::WidgetTone;
+  if(!known||old)return muted();
+  if(s_alarmScreen||tone==WidgetTone::Plain)return ink();
+  return tone==WidgetTone::Ok?C_GREEN:tone==WidgetTone::Warn?gfxTint(0xFE40):C_RED;
+}
+// True for a value that needs a look: yellow or red.
+bool widgetAlarming(uspmini::WidgetTone tone) {
+  return tone==uspmini::WidgetTone::Warn||tone==uspmini::WidgetTone::Bad;
+}
 // One row. A value that is not known (null) is a grey dash, never zero.
 // A long name is cut where the value begins.
-void widgetRow(const uspmini::WidgetItem& item,int top,uint16_t bg) {
+void widgetRow(const uspmini::WidgetItem& item,int top,bool old,uint16_t bg) {
   using namespace uspmini;
   const bool known=item.value[0]!=0;
+  const uint16_t color=widgetInk(item.tone,known,old);
   const int unitW=item.unit[0]?smoothWidth(kSmoothSmall,item.unit)+4:0;
   const int valueRight=kWidgetRight-unitW;
   const char* value=known?item.value:"-";
-  const int valueX=valueRight-smoothWidth(kSmoothText,value);
-  smoothText(kSmoothText,value,valueX,top,known?ink():muted(),bg);
+  int valueX=valueRight-smoothWidth(kSmoothText,value);
+  smoothText(kSmoothText,value,valueX,top,color,bg);
+  if(known&&widgetAlarming(item.tone)) {
+    valueX-=smoothWidth(kSmoothText,"!")+2;
+    smoothText(kSmoothText,"!",valueX,top,color,bg);
+  }
   if(item.unit[0])smoothText(kSmoothSmall,item.unit,valueRight+4,top+4,muted(),bg);
   char name[sizeof(item.name)];
   fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
-  smoothText(kSmoothSmall,name,kWidgetNameX,top+3,accent(),bg);
+  smoothText(kSmoothSmall,name,kWidgetNameX,top+3,old?muted():accent(),bg);
 }
-// Changes whenever new values come: the screen draws them again.
-uint32_t widgetsKey() { return g_miniMode.widgets().revision(); }
-// Title and rows; drawn with the whole screen and again whenever new
-// values come. The screen is in
-// the rotation only while the values are fresh (activeScreens()).
-void drawWidgets(uint16_t bg) {
+// The font for a large value: the 38 px digits when the value has only
+// characters they have and fits, otherwise the 24 px letters.
+const SmoothFont& widgetBigFont(const char* value,int room) {
   using namespace uspmini;
-  const WidgetSnapshot* w=g_miniMode.widgets().fresh(millis());
+  const bool digits=strspn(value,"0123456789+-:. ")==strlen(value);
+  return digits&&smoothWidth(kSmoothBig,value)<=room?kSmoothBig:kSmoothCity;
+}
+// The first value large in the middle ("single" and "status" layouts):
+// "!" (when yellow or red), the value and its unit, centred as one line.
+void widgetBigValue(const uspmini::WidgetItem& item,bool old,uint16_t bg) {
+  using namespace uspmini;
+  const bool known=item.value[0]!=0;
+  const uint16_t color=widgetInk(item.tone,known,old);
+  const bool mark=known&&widgetAlarming(item.tone);
+  const int markW=mark?smoothWidth(kSmoothCity,"!")+4:0;
+  const int unitW=item.unit[0]?smoothWidth(kSmoothText,item.unit)+6:0;
+  const int room=240-2*kWidgetNameX-markW-unitW;
+  char value[sizeof(item.value)];
+  const SmoothFont& font=widgetBigFont(known?item.value:"-",room);
+  fitText(font,known?item.value:"-",value,room);
+  const int valueW=smoothWidth(font,value);
+  int x=(240-markW-valueW-unitW)/2;
+  // Smaller letters sit lower, so all of them end on the same line.
+  const int top=kWidgetBigValue+(&font==&kSmoothBig?0:10);
+  if(mark)x=smoothText(kSmoothCity,"!",x,kWidgetBigValue+10,color,bg)+4;
+  x=smoothText(font,value,x,top,color,bg);
+  if(item.unit[0])smoothText(kSmoothText,item.unit,x+6,kWidgetBigValue+18,muted(),bg);
+}
+// The "single" and "status" layouts: name, large value, status text.
+void widgetSingle(const uspmini::WidgetSnapshot& w,bool old,uint16_t bg) {
+  using namespace uspmini;
+  const WidgetItem& item=w.items[0];
+  fitCentered(item.name,kWidgetBigName,old?muted():accent(),bg);
+  widgetBigValue(item,old,bg);
+  if(w.layout==WidgetLayout::Status&&w.status[0])
+    fitCentered(w.status,kWidgetBigStatus,widgetInk(item.tone,true,old),bg);
+}
+// The line over old values: "Застаріло: 7 хв" (minutes since they came).
+void widgetOldLine(Language lang,uint32_t ageSec,uint16_t bg) {
+  using namespace uspmini;
+  char word[24],unit[12],line[48];
+  copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("Застаріло"),
+      MINI_LABEL_LITERAL("Устарело"),MINI_LABEL_LITERAL("Old")));
+  copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("хв"),
+      MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
+  USP_SNPRINTF(line,sizeof(line),"%s: %lu %s",word,(unsigned long)(ageSec/60),unit);
+  smoothCentered(kSmoothSmall,line,kWidgetOldTop,muted(),bg);
+}
+// Changes whenever the screen must be drawn again: new values, and old
+// values every minute (WidgetStore::drawKey).
+uint32_t widgetsKey() { return g_miniMode.widgets().drawKey(millis()); }
+// Seconds the screen stays in each turn, sent with its values ("sec");
+// 0 = as long as the other screens.
+uint16_t widgetsTurnSec() {
+  const uspmini::WidgetSnapshot* w=g_miniMode.widgets().shown(millis());
+  return w?w->sec:0;
+}
+// Title and values; drawn with the whole screen and again whenever
+// widgetsKey() changes. The screen is in the rotation only while the
+// values may be shown (activeScreens()).
+void drawWidgets(Language lang,uint16_t bg) {
+  using namespace uspmini;
+  WidgetStore& store=g_miniMode.widgets();
+  const uint32_t now=millis();
+  const WidgetSnapshot* w=store.shown(now);
   gfxDev()->fillRect(0,0,kStatusDotX-kStatusDotR-3,26,bg);
-  gfxDev()->fillRect(kScreenEdge,kWidgetRowTop,240-2*kScreenEdge,kWidgetItems*kWidgetRowStep,bg);
+  gfxDev()->fillRect(kScreenEdge,kWidgetTop,240-2*kScreenEdge,kWidgetBottom-kWidgetTop,bg);
   if(!w)return;
-  screenTitle(w->title,ink(),bg);
-  for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,bg);
+  const bool old=store.stale(now);
+  screenTitle(w->title,old?muted():ink(),bg);
+  if(old)widgetOldLine(lang,store.ageSec(now),bg);
+  if(w->layout!=WidgetLayout::Rows){widgetSingle(*w,old,bg);return;}
+  for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
 #if USP_MINI_DIAG_SCREEN
@@ -2838,14 +2927,15 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(!USP_MINI_POWER||!powerSet)mask&=~uspmini::kPowerPageMask;
   if(!USP_MINI_SHELLY||!clock.miniShellyHost[0])mask&=~uspmini::kVoltagePageMask;
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
-  // The home server screen only while its values are fresh.
+  // The home server screen only while its values may be shown: fresh, or
+  // old but within the "keep" seconds sent with them.
 #if USP_MINI_WIDGETS
   // A switched off screen keeps no values and no memory for them.
   if(!(clock.miniScreens&uspmini::kWidgetsPageMask))g_miniMode.widgets().clear();
   // Alerts come first: when an alert check was not sent for lack of memory,
   // the values are dropped and their memory goes to the alert checks.
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());
-  if(!g_miniMode.widgets().fresh(millis()))mask&=~uspmini::kWidgetsPageMask;
+  if(!g_miniMode.widgets().shown(millis()))mask&=~uspmini::kWidgetsPageMask;
 #endif
   // Screens this build leaves out (Formula 1 and others): visibleScreens().
   return uspmini::visibleScreens(mask);
@@ -3025,8 +3115,14 @@ void MiniMode::readPage(View& v) {
   const ClockSettings& c=*v.clock;
   const uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
+#if USP_MINI_WIDGETS
+  const uint16_t widgetsSec=widgetsTurnSec();
+#else
+  const uint16_t widgetsSec=0;
+#endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
-      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder);
+      uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
+      widgetsSec);
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
   applyWebRequests(v,screens);
@@ -3175,7 +3271,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_WIDGETS
-  else if(v.page==Page::Widgets)drawWidgets(v.bg);
+  else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
 #endif
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
@@ -3426,7 +3522,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   lastDiagTick_=tick;
 #if USP_MINI_WIDGETS
   if(v.page==Page::Widgets&&!repaint&&v.currencyRevision!=lastCurrencyRevision_) {
-    drawWidgets(v.bg);
+    drawWidgets(v.lang,v.bg);
     if(v.frame)drawAlertFrame(v.frame);   // the title strip covers its top edge
   }
 #endif

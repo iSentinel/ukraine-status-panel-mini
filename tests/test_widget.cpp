@@ -1,5 +1,6 @@
-// Values from a home server: the reader of the JSON text and the store
-// with its freshness rules (src/MiniWidget.h).
+// Values from a home server: the reader of the JSON text, the layouts and
+// colours of issue 108 (phase 2), and the store with its freshness rules
+// (src/MiniWidget.h).
 // Build: g++ -std=c++17 -I src -I <ArduinoJson folder> tests/test_widget.cpp
 #include <ArduinoJson.h>
 #include <cstdio>
@@ -122,6 +123,149 @@ static void testRefused() {
   }
   check("text of 512 bytes is still read",
         parse(oneValue("1") + std::string(512 - oneValue("1").size(), ' ')) == WidgetError::None);
+}
+
+// A text with one item: `item` holds the fields after "name" and "v":1.
+static std::string oneItem(const std::string& item, const std::string& screen = "") {
+  return "{\"title\":\"T\"" + screen + ",\"items\":[{\"name\":\"N\",\"v\":1" + item + "}]}";
+}
+
+static void testDigits() {
+  char out[17];
+  struct { double v; int digits; const char* shown; } cases[] = {
+      {21.456, 0, "21"}, {21.456, 1, "21.5"}, {21.4, 2, "21.40"}, {92, 1, "92.0"},
+      {-0.04, 1, "0.0"}, {-0.4, 0, "0"}, {-1.5, 0, "-2"}, {0.5, 0, "0"}};
+  for (const auto& c : cases) {
+    const bool ok = formatWidgetNumber(c.v, out, sizeof(out), c.digits) && !strcmp(out, c.shown);
+    const std::string what = std::string("rounded with \"d\": ") + c.shown;
+    check(what.c_str(), ok);
+  }
+  WidgetSnapshot w;
+  check("\"d\" is used for a number",
+        parse("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":3.14159,\"d\":1}]}", w) ==
+            WidgetError::None && !strcmp(w.items[0].value, "3.1"));
+  check("\"d\" leaves a text value alone",
+        parse("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":\"on\",\"d\":0}]}", w) ==
+            WidgetError::None && !strcmp(w.items[0].value, "on"));
+}
+
+static void testLayouts() {
+  WidgetSnapshot w;
+  check("no layout: rows", parse(oneItem(""), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Rows && !w.status[0] && !w.keep && !w.sec);
+  check("\"single\"", parse(oneItem("", ",\"layout\":\"single\""), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Single);
+  check("\"status\" with its text",
+        parse(oneItem("", ",\"layout\":\"status\",\"status\":\"Мережа\""), w) ==
+            WidgetError::None && w.layout == WidgetLayout::Status &&
+        !strcmp(w.status, "Мережа"));
+  check("an unknown layout is shown as rows",
+        parse(oneItem("", ",\"layout\":\"battery\""), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Rows);
+  check("a layout that is not a text is shown as rows",
+        parse(oneItem("", ",\"layout\":3"), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Rows);
+  check("\"keep\" and \"sec\"", parse(oneItem("", ",\"keep\":600,\"sec\":20"), w) ==
+        WidgetError::None && w.keep == 600 && w.sec == 20);
+}
+
+static void testTones() {
+  struct { const char* what; std::string item; WidgetTone tone; } cases[] = {
+      {"no colour fields", "", WidgetTone::Plain},
+      {"\"st\":\"ok\"", ",\"st\":\"ok\"", WidgetTone::Ok},
+      {"\"st\":\"warn\"", ",\"st\":\"warn\"", WidgetTone::Warn},
+      {"\"st\":\"bad\"", ",\"st\":\"bad\"", WidgetTone::Bad},
+      {"inside lo..hi", ",\"lo\":0,\"hi\":2", WidgetTone::Plain},
+      {"on the edge lo", ",\"lo\":1", WidgetTone::Plain},
+      {"below lo", ",\"lo\":1.5", WidgetTone::Warn},
+      {"above hi", ",\"hi\":0.5", WidgetTone::Warn},
+      {"\"st\" wins over hi", ",\"hi\":0.5,\"st\":\"bad\"", WidgetTone::Bad},
+  };
+  for (const auto& c : cases) {
+    WidgetSnapshot w;
+    const std::string what = std::string("colour: ") + c.what;
+    check(what.c_str(), parse(oneItem(c.item), w) == WidgetError::None &&
+          w.items[0].tone == c.tone);
+  }
+  WidgetSnapshot w;
+  check("limits leave a not known value alone",
+        parse("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":null,\"lo\":5}]}", w) ==
+            WidgetError::None && w.items[0].tone == WidgetTone::Plain);
+  check("limits leave a text value alone",
+        parse("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":\"on\",\"hi\":0}]}", w) ==
+            WidgetError::None && w.items[0].tone == WidgetTone::Plain);
+}
+
+static void testRefusedTemplates() {
+  struct { const char* what; std::string text; WidgetError error; } cases[] = {
+      {"keep -1", oneItem("", ",\"keep\":-1"), WidgetError::Keep},
+      {"keep 3601", oneItem("", ",\"keep\":3601"), WidgetError::Keep},
+      {"keep as text", oneItem("", ",\"keep\":\"60\""), WidgetError::Keep},
+      {"sec 4", oneItem("", ",\"sec\":4"), WidgetError::Sec},
+      {"sec 301", oneItem("", ",\"sec\":301"), WidgetError::Sec},
+      {"status of 33 bytes", oneItem("", ",\"status\":\"" + std::string(33, 's') + "\""),
+       WidgetError::Status},
+      {"status a number", oneItem("", ",\"status\":5"), WidgetError::Status},
+      {"d 3", oneItem(",\"d\":3"), WidgetError::Digits},
+      {"d -1", oneItem(",\"d\":-1"), WidgetError::Digits},
+      {"d 1.5", oneItem(",\"d\":1.5"), WidgetError::Digits},
+      {"lo as text", oneItem(",\"lo\":\"5\""), WidgetError::Limits},
+      {"hi true", oneItem(",\"hi\":true"), WidgetError::Limits},
+      {"lo above hi", oneItem(",\"lo\":5,\"hi\":4"), WidgetError::Limits},
+      {"unknown st", oneItem(",\"st\":\"red\""), WidgetError::Tone},
+      {"st a number", oneItem(",\"st\":1"), WidgetError::Tone},
+  };
+  for (const auto& c : cases) {
+    const std::string what = std::string("refused: ") + c.what;
+    check(what.c_str(), parse(c.text) == c.error);
+  }
+}
+
+// "keep": old values stay on the screen, grey, and then go.
+static void testKeepOldValues() {
+  WidgetStore store;
+  const std::string text = oneItem("", ",\"ttl\":10,\"keep\":120");
+  check("taken with keep", store.put(text.c_str(), text.size(), 1000) == WidgetError::None);
+  const uint32_t fresh = store.drawKey(5000);
+  check("fresh before ttl", store.fresh(10999) && !store.stale(10999));
+  check("old after ttl, but still shown",
+        !store.fresh(11000) && store.stale(11000) && store.shown(11000));
+  check("the screen is drawn again when the values get old", store.drawKey(11000) != fresh);
+  check("and again every minute", store.drawKey(11000) == store.drawKey(60999) &&
+        store.drawKey(61000) != store.drawKey(60999));
+  check("still shown just before ttl + keep", store.shown(130999) != nullptr);
+  check("dropped after ttl + keep", !store.shown(131000) && !store.stale(131000));
+  check("and not back again", !store.shown(1000));
+  check("new values are fresh again",
+        store.put(text.c_str(), text.size(), 200000) == WidgetError::None &&
+        store.fresh(200000) && !store.stale(200000));
+}
+
+// "keep" across the wrap of millis(): ttl + keep is at most two hours.
+static void testKeepMillisWrap() {
+  WidgetStore store;
+  const std::string text = oneItem("", ",\"ttl\":3600,\"keep\":3600");
+  store.put(text.c_str(), text.size(), 0xFFFFF000u);
+  check("old across the wrap", store.stale(0xFFFFF000u + 3600000u) &&
+        store.shown(0xFFFFF000u + 7199999u));
+  check("dropped across the wrap", !store.shown(0xFFFFF000u + 7200000u));
+}
+
+// "sec": the home server screen stays as long as its values ask.
+static void testOwnScreenTime() {
+  Rotation r;
+  const uint16_t mask = kTimePageMask | kWidgetsPageMask;
+  const ScreenOrder order = kDefaultScreenOrder;
+  r.update(0, mask, 10, false, ScreenAction::None, order, 30);
+  check("the other screens keep the usual time",
+        r.update(10000, mask, 10, false, ScreenAction::None, order, 30) == Page::Widgets);
+  check("the home server screen stays its own 30 s",
+        r.update(39999, mask, 10, false, ScreenAction::None, order, 30) == Page::Widgets);
+  check("and then the next screen comes",
+        r.update(40000, mask, 10, false, ScreenAction::None, order, 30) == Page::Time);
+  check("a shorter own time works as well",
+        r.update(50000, mask, 10, false, ScreenAction::None, order, 5) == Page::Widgets &&
+        r.update(55000, mask, 10, false, ScreenAction::None, order, 5) == Page::Time);
 }
 
 static void testStore() {
@@ -250,6 +394,13 @@ int main() {
   testNoMemoryToRead();
   testMillisWrap();
   testAlertPriority();
+  testDigits();
+  testLayouts();
+  testTones();
+  testRefusedTemplates();
+  testKeepOldValues();
+  testKeepMillisWrap();
+  testOwnScreenTime();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }

@@ -1191,6 +1191,12 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
     case WidgetError::Unit: return PSTR("u: up to 12 bytes of text");
     case WidgetError::NoMemory: return PSTR("no memory, try again");
     case WidgetError::Paused: return PSTR("paused: alert checks need the memory");
+    case WidgetError::Keep: return PSTR("keep: whole seconds, 0 to 3600");
+    case WidgetError::Sec: return PSTR("sec: whole seconds, 5 to 300");
+    case WidgetError::Status: return PSTR("status: up to 32 bytes of text");
+    case WidgetError::Digits: return PSTR("d: 0, 1 or 2");
+    case WidgetError::Limits: return PSTR("lo, hi: numbers, lo not above hi");
+    case WidgetError::Tone: return PSTR("st: ok, warn or bad");
     default: return PSTR("not a JSON object");
   }
 }
@@ -1221,9 +1227,31 @@ static void handleWidgetsPost() {
   server.send(code, "application/json", answer);
 }
 
+// The colour of one value in the answer of GET /api/widgets ("st"), as it
+// was sent or worked out from "lo" and "hi". Left out for the usual colour.
+static void widgetToneJson(JsonObject item, uspmini::WidgetTone tone) {
+  using uspmini::WidgetTone;
+  if (tone == WidgetTone::Ok) item[USP_KEY("st")] = USP_KEY("ok");
+  else if (tone == WidgetTone::Warn) item[USP_KEY("st")] = USP_KEY("warn");
+  else if (tone == WidgetTone::Bad) item[USP_KEY("st")] = USP_KEY("bad");
+}
+
+// The values of GET /api/widgets, as the screen shows them.
+static void widgetItemsJson(const uspmini::WidgetSnapshot& w, JsonArray items) {
+  for (int i = 0; i < w.count; ++i) {
+    JsonObject item = items.add<JsonObject>();
+    item[USP_KEY("name")] = w.items[i].name;
+    if (w.items[i].value[0]) item[USP_KEY("v")] = w.items[i].value;
+    else item[USP_KEY("v")] = nullptr;   // not known
+    item[USP_KEY("u")] = w.items[i].unit;
+    widgetToneJson(item, w.items[i].tone);
+  }
+}
+
 // GET /api/widgets: the values on the screen, as it shows them.
 // {"fresh":false} while there are none: before the first values and after
-// their ttl ran out (old values are dropped).
+// their ttl (and "keep", when sent) ran out: old values are dropped. Old
+// values still shown because of "keep" come with "fresh":false, "old":true.
 static void handleWidgetsGet() {
   if (!requireAuth()) return;
   const uint32_t now = millis();
@@ -1231,20 +1259,15 @@ static void handleWidgetsGet() {
   // A switched off screen keeps no values, also before the display notices.
   if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
   JsonDocument doc;
-  const uspmini::WidgetSnapshot* w = store.fresh(now);
-  doc[USP_KEY("fresh")] = w != nullptr;
+  const uspmini::WidgetSnapshot* w = store.shown(now);
+  const bool old = store.stale(now);
+  doc[USP_KEY("fresh")] = w != nullptr && !old;
   if (w) {
+    if (old) doc[USP_KEY("old")] = true;
     doc[USP_KEY("ageSec")] = store.ageSec(now);
     doc[USP_KEY("ttl")] = w->ttl;
     doc[USP_KEY("title")] = w->title;
-    JsonArray items = doc[USP_KEY("items")].to<JsonArray>();
-    for (int i = 0; i < w->count; ++i) {
-      JsonObject item = items.add<JsonObject>();
-      item[USP_KEY("name")] = w->items[i].name;
-      if (w->items[i].value[0]) item[USP_KEY("v")] = w->items[i].value;
-      else item[USP_KEY("v")] = nullptr;   // not known
-      item[USP_KEY("u")] = w->items[i].unit;
-    }
+    widgetItemsJson(*w, doc[USP_KEY("items")].to<JsonArray>());
   }
   sendJson(doc);
 }

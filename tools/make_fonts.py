@@ -32,6 +32,9 @@ DEFAULT_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 MAX_ADVANCE = 48
 
 DIGITS = "0123456789:-+ "
+# The 38 px digits also show large values of the home server screen, such
+# as "21.5" (src/MiniMode.cpp, widgetBigFont()), so they have a point too.
+BIG_DIGITS = DIGITS + "."
 # The largest clock needs no "+" or space (they would be too wide).
 CLOCK_DIGITS = "0123456789:-"
 # Latin, Ukrainian and Russian letters, digits and common signs.
@@ -49,7 +52,7 @@ FONTS = [
         CLOCK_DIGITS,
     ),  # main clock HH:MM without a second clock
     ("kSmoothClock", 56, DIGITS),  # main clock HH:MM
-    ("kSmoothBig", 38, DIGITS),  # HH:MM:SS clock, power countdown
+    ("kSmoothBig", 38, BIG_DIGITS),  # HH:MM:SS clock, power countdown, values
     ("kSmoothMid", 24, DIGITS),  # seconds, second clock time
     ("kSmoothCity", 24, TEXT),  # city name without a second clock
     ("kSmoothText", 17, TEXT),  # date, titles
