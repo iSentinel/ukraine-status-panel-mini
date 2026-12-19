@@ -138,13 +138,16 @@ server of the ESP32 core has limits of its own. The panel sets them as
 strict as the rules above (`[esp32_request_limits]` in `platformio.ini`):
 
 - `414` a request line longer than 1024 bytes;
-- `431` a header line, or a header line of a form, longer than 1024
-  bytes;
+- `431` a header line of the request longer than 1024 bytes;
 - `408` one line took longer than 2 s, or the request line and the
   headers together took longer than 2 s;
-- a multipart form keeps at most 8 text fields of at most 1024 bytes a
-  line; a longer field ends the form. A file in a form is dropped, except
-  at the firmware upload.
+- a multipart form: at most 8 text fields, each line of a field at most
+  1024 bytes, each header line of a form part at most 1024 bytes. A
+  form that breaks one of these limits (a ninth field, a longer line, a
+  line slower than 2 s) is dropped: the panel closes the connection
+  without an answer. A text field of many lines has no total limit yet
+  (issue #95). A file in a form is dropped, except at the firmware
+  upload.
 
 These boards do not count the header lines and do not check the
 Content-Length for doubles or letters: the ESP32 core does not let the

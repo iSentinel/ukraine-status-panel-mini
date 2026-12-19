@@ -11,7 +11,9 @@
   ESP32).** The limits of the ESP32 web server are now as strict as on
   the Ultra: lines of at most 1 KB (`414` for the request line, `431`
   for a header), 2 s for all the headers (`408`, was 10 s), and a
-  multipart form of at most 8 text fields of 1 KB (was 32 of 16 KB).
+  multipart form of at most 8 text fields with lines of at most 1 KB
+  (was 32 fields with lines of 16 KB). A form over these limits is
+  dropped without an answer.
   These boards do not count header lines and do not check the
   Content-Length for doubles (issue #95).
 - **Receive limits of the web page** (plain request bodies only; partial
