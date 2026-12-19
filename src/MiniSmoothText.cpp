@@ -1,4 +1,5 @@
 #include "MiniSmoothText.h"
+#include "MiniGlyphPixels.h"
 #include "MiniFont.h"   // nextGlyph(): read one UTF-8 character
 #include "Gfx.h"
 #include <string.h>
@@ -30,24 +31,21 @@ uint16_t mix(uint16_t fg, uint16_t bg, unsigned level) {
   return uint16_t((r << 11) | (g << 5) | b);
 }
 
-// Brightness level (0..15) of point (col, row) of the glyph's ink box.
-unsigned level(const SmoothFont& font, const SmoothGlyph& g, int col, int row) {
-  const uint32_t index = uint32_t(row) * g.w + uint32_t(col);
-  const uint8_t byte = pgm_read_byte(font.bits + g.offset + index / 2);
-  return index % 2 ? byte & 15 : byte >> 4;
-}
-
 // Draw one character cell at (x, y): its full width, but only the rows of
 // the line that the font's characters can touch (inkTop..inkBottom).
 void drawCell(const SmoothFont& font, const SmoothGlyph& g, int x, int y,
               const uint16_t (&palette)[16]) {
   uint16_t row[kMaxAdvance];
+  const auto read = [&font](uint32_t offset) {
+    return pgm_read_byte(font.bits + offset);
+  };
+  GlyphPixels<decltype(read)> pixels(read, g.offset);
   gfxWindowBegin(x, y + font.inkTop, g.advance, font.inkBottom - font.inkTop);
   for (int r = font.inkTop; r < font.inkBottom; r++) {
     for (int c = 0; c < g.advance; c++) {
       const int col = c - g.dx, line = r - g.dy;
       const bool ink = col >= 0 && col < g.w && line >= 0 && line < g.h;
-      row[c] = palette[ink ? level(font, g, col, line) : 0];
+      row[c] = palette[ink ? pixels.at(uint32_t(line) * g.w + uint32_t(col)) : 0];
     }
     gfxWindowRow(row, g.advance);
   }
