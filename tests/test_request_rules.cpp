@@ -123,19 +123,19 @@ static void testLineNoMemory() {
 // letter case of the name are fine.
 static void testContentLength() {
   using reqrules::HeadersVerdict;
-  assert(reqrules::checkHeaders(headersOf({"Content-Length: 12"}), false) ==
+  assert(reqrules::checkHeaders(headersOf({"Content-Length: 12"}), true, false) ==
          HeadersVerdict::Accept);
-  assert(reqrules::checkHeaders(headersOf({"content-length:7  "}), false) ==
+  assert(reqrules::checkHeaders(headersOf({"content-length:7  "}), true, false) ==
          HeadersVerdict::Accept);
-  assert(reqrules::checkHeaders(headersOf({}), false) == HeadersVerdict::Accept);
+  assert(reqrules::checkHeaders(headersOf({}), true, false) == HeadersVerdict::Accept);
   for (const char* bad : {"Content-Length: 12abc", "Content-Length: -5",
                           "Content-Length: ", "Content-Length: +3",
                           "Content-Length: 12345678901", "Content-Length: 1 2"}) {
-    assert(reqrules::checkHeaders(headersOf({bad}), false) == HeadersVerdict::BadLength);
+    assert(reqrules::checkHeaders(headersOf({bad}), true, false) == HeadersVerdict::BadLength);
   }
   // Twice, even with the same number: the core would take the last one.
   assert(reqrules::checkHeaders(headersOf({"Content-Length: 5", "Content-Length: 5"}),
-                                false) == HeadersVerdict::BadLength);
+                                true, false) == HeadersVerdict::BadLength);
 }
 
 // A multipart form only for the firmware upload; other types pass.
@@ -143,14 +143,41 @@ static void testMultipart() {
   using reqrules::HeadersVerdict;
   const auto form = headersOf({"Content-Type: multipart/form-data; boundary=x",
                                "Content-Length: 100"});
-  assert(reqrules::checkHeaders(form, true) == HeadersVerdict::Accept);
-  assert(reqrules::checkHeaders(form, false) == HeadersVerdict::FormRefused);
-  assert(reqrules::checkHeaders(headersOf({"CONTENT-TYPE: Multipart/mixed"}), false) ==
+  assert(reqrules::checkHeaders(form, true, true) == HeadersVerdict::Accept);
+  assert(reqrules::checkHeaders(form, true, false) == HeadersVerdict::FormRefused);
+  assert(reqrules::checkHeaders(headersOf({"CONTENT-TYPE: Multipart/mixed"}), true, false) ==
          HeadersVerdict::FormRefused);
-  assert(reqrules::checkHeaders(headersOf({"Content-Type: application/json"}), false) ==
+  assert(reqrules::checkHeaders(headersOf({"Content-Type: application/json"}), true, false) ==
          HeadersVerdict::Accept);
   // Not a Content-Type header, only a value that looks like one.
-  assert(reqrules::checkHeaders(headersOf({"X-Note: multipart/form-data"}), false) ==
+  assert(reqrules::checkHeaders(headersOf({"X-Note: multipart/form-data"}), true, false) ==
+         HeadersVerdict::Accept);
+}
+
+// A request without a body (GET, HEAD, OPTIONS) must not announce one: the
+// web server reads no body after it, so the bytes would be taken as the
+// next request (issue #95). Content-Length 0 and no length at all pass.
+static void testNoBodyRequest() {
+  using reqrules::HeadersVerdict;
+  const auto get = [](std::initializer_list<const char*> lines) {
+    return reqrules::checkHeaders(headersOf(lines), false, false);
+  };
+  assert(get({}) == HeadersVerdict::Accept);
+  assert(get({"Content-Length: 0"}) == HeadersVerdict::Accept);
+  assert(get({"Content-Length: 000"}) == HeadersVerdict::Accept);
+  assert(get({"Content-Length: 5"}) == HeadersVerdict::BodyNotTaken);
+  assert(get({"Content-Length: 0010"}) == HeadersVerdict::BodyNotTaken);
+  assert(get({"Content-Length: 5abc"}) == HeadersVerdict::BadLength);
+  assert(get({"Content-Length: 0", "Content-Length: 0"}) == HeadersVerdict::BadLength);
+  assert(get({"Transfer-Encoding: chunked"}) == HeadersVerdict::PiecesNotTaken);
+  assert(get({"transfer-encoding:identity", "Content-Length: 0"}) ==
+         HeadersVerdict::PiecesNotTaken);
+  // A form type alone announces no body: a browser may send it on a GET.
+  assert(get({"Content-Type: multipart/form-data; boundary=x"}) == HeadersVerdict::Accept);
+  // With a body, the length and the pieces are judged later (PortalBodyLimit.h).
+  assert(reqrules::checkHeaders(headersOf({"Content-Length: 5"}), true, false) ==
+         HeadersVerdict::Accept);
+  assert(reqrules::checkHeaders(headersOf({"Transfer-Encoding: chunked"}), true, false) ==
          HeadersVerdict::Accept);
 }
 
@@ -169,6 +196,7 @@ int main() {
   testLineNoMemory();
   testContentLength();
   testMultipart();
+  testNoBodyRequest();
   testCount();
   std::puts("test_request_rules: OK");
   return 0;

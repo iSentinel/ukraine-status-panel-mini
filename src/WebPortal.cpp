@@ -1718,20 +1718,29 @@ static void bodyStopped(Stream& client) {
   refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
 }
 
-// The headers of a request have all arrived (LineReadWatch.h): a request
-// with a body must have one plain Content-Length, and only the firmware
-// upload takes a multipart form (RequestRules.h). Requests without a body
-// (GET and the like) pass.
+// The answer to headers that broke a rule of RequestRules.h.
+static portalbody::Verdict refusalOf(reqrules::HeadersVerdict verdict) {
+  switch (verdict) {
+    case reqrules::HeadersVerdict::BadLength:      return portalbody::Verdict::BadLength;
+    case reqrules::HeadersVerdict::FormRefused:    return portalbody::Verdict::FormRefused;
+    case reqrules::HeadersVerdict::BodyNotTaken:   return portalbody::Verdict::TooLarge;
+    case reqrules::HeadersVerdict::PiecesNotTaken: return portalbody::Verdict::BadFraming;
+    default:                                       return portalbody::Verdict::Accept;
+  }
+}
+
+// The headers of a request have all arrived (LineReadWatch.h): a
+// Content-Length must be there once and be plain digits, and only the
+// firmware upload takes a multipart form. A request without a body (GET,
+// HEAD, OPTIONS: the web server reads none after them) must not announce
+// one either. Rules in RequestRules.h.
 static bool checkHeaders(Stream& client, const reqrules::Headers& headers) {
   const HTTPMethod method = server.method();
-  if (method == HTTP_GET || method == HTTP_HEAD || method == HTTP_OPTIONS) return true;
+  const bool takesBody = method != HTTP_GET && method != HTTP_HEAD && method != HTTP_OPTIONS;
   const reqrules::HeadersVerdict verdict =
-      reqrules::checkHeaders(headers, server.uri() == F("/update"));
+      reqrules::checkHeaders(headers, takesBody, server.uri() == F("/update"));
   if (verdict == reqrules::HeadersVerdict::Accept) return true;
-  refuseBody(static_cast<Client&>(client),
-             verdict == reqrules::HeadersVerdict::BadLength
-                 ? portalbody::Verdict::BadLength
-                 : portalbody::Verdict::FormRefused);
+  refuseBody(static_cast<Client&>(client), refusalOf(verdict));
   return false;
 }
 

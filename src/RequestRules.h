@@ -13,6 +13,11 @@
 //   all header lines   within kHeaderMs of the request line      else 408
 //   Content-Length     once, digits only                         else 400
 //   multipart form     only for the firmware upload (/update)    else 415
+//   a request without a body (GET, HEAD, OPTIONS):
+//     Content-Length   as above, and no more than 0              else 413
+//     Transfer-Encoding  not taken                               else 501
+// The web server does not read a body after such a request. Bytes sent as
+// its body would stay on the connection and be read as the next request.
 //
 // Pure functions and a template, no Arduino types, so that
 // tests/test_request_rules.cpp builds them on a computer.
@@ -94,6 +99,8 @@ struct Headers {
   uint8_t count = 0;         // header lines so far
   uint8_t lengths = 0;       // Content-Length lines so far
   bool lengthBad = false;    // a Content-Length that is not plain digits
+  bool lengthNonZero = false;  // a Content-Length above 0
+  bool chunked = false;      // a Transfer-Encoding line (a body in pieces)
   bool multipart = false;    // Content-Type: multipart/...
 };
 
@@ -132,6 +139,14 @@ inline bool plainNumber(const char* value, size_t len) {
   return true;
 }
 
+// True when the plain number `value` is 0 ("0", "000").
+inline bool allZeros(const char* value, size_t len) {
+  for (size_t i = 0; i < len; ++i) {
+    if (value[i] != '0') return false;
+  }
+  return true;
+}
+
 // Notes one header line (without its line end) in `h`.
 inline void addHeader(Headers& h, const char* line, size_t len) {
   if (h.count < 255) ++h.count;
@@ -141,6 +156,9 @@ inline void addHeader(Headers& h, const char* line, size_t len) {
     if (h.lengths < 255) ++h.lengths;
     headerValue(line, len, 14, value, valueLen);
     if (!plainNumber(value, valueLen)) h.lengthBad = true;
+    else if (!allZeros(value, valueLen)) h.lengthNonZero = true;
+  } else if (startsWithWord(line, len, REQRULES_WORD("transfer-encoding:"))) {
+    h.chunked = true;
   } else if (startsWithWord(line, len, REQRULES_WORD("content-type:"))) {
     headerValue(line, len, 12, value, valueLen);
     if (startsWithWord(value, valueLen, REQRULES_WORD("multipart/"))) h.multipart = true;
@@ -152,13 +170,24 @@ enum class HeadersVerdict : uint8_t {
   Accept,
   BadLength,       // Content-Length twice, or not plain digits: 400
   FormRefused,     // a multipart form outside the firmware upload: 415
+  BodyNotTaken,    // a body announced where none is read (GET): 413
+  PiecesNotTaken,  // Transfer-Encoding where no body is read (GET): 501
 };
 
-// The verdict for the headers `h` of a request with a body (POST and the
-// like). `uploadAddress` is true for the firmware upload (/update), the one
-// address that reads a multipart form.
-inline HeadersVerdict checkHeaders(const Headers& h, bool uploadAddress) {
+// The verdict for the headers `h` of a request.
+//   takesBody      true for a request whose body the web server reads
+//                  (POST and the like), false for GET, HEAD and OPTIONS.
+//   uploadAddress  true for the firmware upload (/update), the one
+//                  address that reads a multipart form.
+// With a body, its length against the limit of the address and
+// Transfer-Encoding are judged later (PortalBodyLimit.h). Without one,
+// nothing judges them later, so they are judged here.
+inline HeadersVerdict checkHeaders(const Headers& h, bool takesBody, bool uploadAddress) {
   if (h.lengths > 1 || h.lengthBad) return HeadersVerdict::BadLength;
+  if (!takesBody) {
+    if (h.chunked) return HeadersVerdict::PiecesNotTaken;
+    return h.lengthNonZero ? HeadersVerdict::BodyNotTaken : HeadersVerdict::Accept;
+  }
   if (h.multipart && !uploadAddress) return HeadersVerdict::FormRefused;
   return HeadersVerdict::Accept;
 }

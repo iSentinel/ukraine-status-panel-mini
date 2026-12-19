@@ -417,8 +417,9 @@ def esp8266_only_cases(panel):
     """Rules that only ESP8266 panels have (issue #95).
 
     More than 64 header lines, or more than 4 KB of headers in all: 431;
-    Content-Length twice or not plain digits: 400; a multipart form to an address other than the firmware
-    upload: 415; a body slower than 3 s in all: 408.
+    Content-Length twice or not plain digits: 400; a multipart form to an
+    address other than the firmware upload: 415; a body slower than 3 s in
+    all: 408; and the cases of no_body_cases().
     """
     plain = "Content-Type: text/plain"
     form = "Content-Type: multipart/form-data; boundary=probe"
@@ -446,6 +447,29 @@ def esp8266_only_cases(panel):
         ("body of 8 bytes, one a second",
          lambda: slow_body(panel),
          lambda s, _x, t: s == 408 and t < BODY_TOTAL + QUICK_SECONDS),
+    ] + no_body_cases(panel)
+
+
+def no_body_cases(panel):
+    """A GET must not announce a body (ESP8266 panels, issue #95).
+
+    The panel reads no body after a GET, so bytes sent as one would be
+    taken as the next request. Content-Length above 0: 413; twice or not
+    plain digits: 400; Transfer-Encoding: 501; Content-Length 0 passes.
+    """
+    def get(headers, body=b""):
+        return lambda: request(panel, "GET", "/api/status", headers, body)
+
+    def refused(code):
+        return lambda s, _x, t: s == code and t < QUICK_SECONDS
+    return [
+        ("GET with Content-Length 5", get(["Content-Length: 5"], b"hello"), refused(413)),
+        ("GET with Content-Length twice",
+         get(["Content-Length: 0", "Content-Length: 0"]), refused(400)),
+        ("GET with Content-Length 5abc", get(["Content-Length: 5abc"]), refused(400)),
+        ("GET with Transfer-Encoding",
+         get(["Transfer-Encoding: chunked"], b"0\r\n\r\n"), refused(501)),
+        ("GET with Content-Length 0", get(["Content-Length: 0"]), refused(200)),
     ]
 
 
