@@ -63,31 +63,30 @@ void writeFuelPrices(Out& out, const FuelPrices& prices, int64_t now) {
 template <class Out>
 void writeFuelAverageReceipt(Out& out, const FuelAverageReceipt& r,
                              int64_t now, bool clockReady) {
-  using namespace smalltv::jsonout;
-  raw(out, PSTR(",\"miniFuelAverageReceipt\":{\"selected\":"));
-  raw(out, r.selected ? PSTR("true") : PSTR("false"));
-  raw(out, PSTR(",\"tried\":"));
-  raw(out, r.tried ? PSTR("true") : PSTR("false"));
-  raw(out, PSTR(",\"lastOk\":"));
-  raw(out, r.lastOk ? PSTR("true") : PSTR("false"));
-  raw(out, PSTR(",\"http\":"));
-  value(out, int(r.http));
-  raw(out, PSTR(",\"fileTime\":"));
-  number(out, r.fileAt);
-  raw(out, PSTR(",\"dataTime\":"));
-  number(out, r.dataAt);
-  raw(out, PSTR(",\"age\":"));
-  if (!r.selected) raw(out, PSTR("\"disabled\""));
-  else if (!r.dataAt) raw(out, PSTR("\"missing\""));
-  else if (!clockReady) raw(out, PSTR("\"unknown\""));
+  smalltv::jsonout::raw(out, PSTR(",\"miniFuelAverageReceipt\":{\"selected\":"));
+  smalltv::jsonout::raw(out, r.selected ? PSTR("true") : PSTR("false"));
+  smalltv::jsonout::raw(out, PSTR(",\"tried\":"));
+  smalltv::jsonout::raw(out, r.tried ? PSTR("true") : PSTR("false"));
+  smalltv::jsonout::raw(out, PSTR(",\"lastOk\":"));
+  smalltv::jsonout::raw(out, r.lastOk ? PSTR("true") : PSTR("false"));
+  smalltv::jsonout::raw(out, PSTR(",\"http\":"));
+  smalltv::jsonout::value(out, int(r.http));
+  smalltv::jsonout::raw(out, PSTR(",\"fileTime\":"));
+  smalltv::jsonout::number(out, r.fileAt);
+  smalltv::jsonout::raw(out, PSTR(",\"dataTime\":"));
+  smalltv::jsonout::number(out, r.dataAt);
+  smalltv::jsonout::raw(out, PSTR(",\"age\":"));
+  if (!r.selected) smalltv::jsonout::raw(out, PSTR("\"disabled\""));
+  else if (!r.dataAt) smalltv::jsonout::raw(out, PSTR("\"missing\""));
+  else if (!clockReady) smalltv::jsonout::raw(out, PSTR("\"unknown\""));
   else {
     switch (fuelAge(now, r.dataAt)) {
-      case RatesAge::Fresh: raw(out, PSTR("\"fresh\"")); break;
-      case RatesAge::Stale: raw(out, PSTR("\"stale\"")); break;
-      default: raw(out, PSTR("\"expired\"")); break;
+      case RatesAge::Fresh: smalltv::jsonout::raw(out, PSTR("\"fresh\"")); break;
+      case RatesAge::Stale: smalltv::jsonout::raw(out, PSTR("\"stale\"")); break;
+      default: smalltv::jsonout::raw(out, PSTR("\"expired\"")); break;
     }
   }
-  raw(out, PSTR("}"));
+  smalltv::jsonout::raw(out, PSTR("}"));
 }
 #endif
 }  // namespace uspmini
