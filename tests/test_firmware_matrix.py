@@ -9,7 +9,8 @@ tests) fails when:
 2. the script would accept a page without its marker lines.
 It also checks how features are worked out: a flag set to 0 turns its
 feature off, a part that needs the outage schedule goes with it, and
-monobank is never on the ESP8266.
+MQTT input requires both MQTT and Widgets. Standard ESP8266 builds omit
+monobank.
 
 Run: python3 tests/test_firmware_matrix.py (no device, no network, no
 build). Needs: loguru (pip install loguru).
@@ -48,14 +49,33 @@ class FirmwareMatrixTests(unittest.TestCase):
         self.assertEqual(matrix.features_on(["USP_MINI_POWER=0"]),
                          all_on - {"USP_MINI_POWER"} - set(matrix.NEEDS))
 
+    def test_mqtt_input_requires_both_features(self):
+        for flag in ("USP_MINI_MQTT", "USP_MINI_WIDGETS", "USP_MINI_MQTT_WIDGETS"):
+            with self.subTest(flag=flag):
+                on = matrix.features_on([flag + "=0"])
+                self.assertNotIn("USP_MINI_MQTT_WIDGETS", on)
+                for other in ("USP_MINI_MQTT", "USP_MINI_WIDGETS"):
+                    self.assertEqual(other in on, other != flag)
+
     def test_rows_of_the_real_builds(self):
         rows = matrix.build_rows(matrix.page_builds.read_ini())
         self.assertEqual(len(rows), len(matrix.release_builds()))
-        monobank = 2 + list(matrix.FEATURES).index("MQTT out")
+        header = next(line for line in matrix.builds_text().splitlines()
+                      if line.startswith("| Status variant"))
+        columns = [cell.strip() for cell in header.strip("|").split("|")]
         for row in rows:
             with self.subTest(variant=row[0]):
                 on_esp8266 = row[0].startswith("`esp8266")
-                self.assertEqual(row[monobank] == "—", on_esp8266)
+                self.assertEqual(len(row), len(columns))
+                cells = dict(zip(columns, row))
+                self.assertEqual(cells["monobank"] == "—", on_esp8266)
+                variant = row[0].strip("`")
+                listens = variant.startswith(("esp8266", "pro"))
+                widgets = listens or variant == "nmtv-nopower"
+                publishes = listens or variant.endswith("-nopower")
+                self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")
+                self.assertEqual(cells["MQTT in"], "Yes" if listens else "—")
+                self.assertEqual(cells["MQTT out"], "Yes" if publishes else "—")
 
     def test_version_is_shown(self):
         self.assertIn(f"`{matrix.source_version()}`", matrix.builds_text())

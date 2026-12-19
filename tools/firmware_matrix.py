@@ -14,8 +14,8 @@ A feature is on when its flag is not set to 0 by the build and its
 default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
 A part that needs the outage schedule (the Shelly meter, today's totals,
 the home diagnostics) is off whenever the schedule is off (NEEDS): their
-code is built only with the schedule. monobank is never asked on the ESP8266
-(src/MiniCurrency.h).
+code is built only with the schedule. MQTT input needs both MQTT and Widgets.
+Standard ESP8266 release builds do not enable monobank.
 
 Each table sits between its own marker lines in the page (marker()).
 
@@ -55,6 +55,8 @@ FEATURES = {
     "Home diagnostics": "USP_MINI_HOME_DIAG",
     "Fuel": "USP_MINI_FUEL",
     "MQTT out": "USP_MINI_MQTT",
+    "Widgets": "USP_MINI_WIDGETS",
+    "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
 }
 # The board whose panels never ask monobank (MiniClient::monoTooLarge).
@@ -84,6 +86,9 @@ def features_on(defines):
     values = dict(d.partition("=")[::2] for d in defines)
     on = {flag for flag in FEATURES.values()
           if values.get(flag, str(header_default(flag))) != "0"}
+    # An MQTT subscription delivers values to the same store as /api/widgets.
+    if not {"USP_MINI_MQTT", "USP_MINI_WIDGETS"} <= on:
+        on.discard("USP_MINI_MQTT_WIDGETS")
     # A part that needs a flag that is off is off too.
     return {flag for flag in on if NEEDS.get(flag, flag) in on}
 
