@@ -42,8 +42,10 @@ extern "C" size_t __wrap__ZN6Stream11sendGenericEP5Printiij(
       const size_t done = bodycopy::copyBody(
           *self, *to, size_t(len), timeoutMs, bodyread::kBodyTotalMs, end,
           [] { return uint32_t(millis()); }, [] { delay(1); });
-      // Cut short by the panel: answer it. A client that went quiet gets no
-      // answer, as before: the core sees a short body and drops it.
+      // Cut short by the panel: answer it. The total limit (3 s) is shorter
+      // than the core's idle timeout (5 s), so a client that goes quiet
+      // ends as Late too. Quiet could only happen with a shorter idle
+      // timeout; then the core sees a short body and drops it, as before.
       const bool cut = end == bodycopy::End::Full || end == bodycopy::End::Late;
       if (cut && onStop) onStop(*self, end);
       return done;

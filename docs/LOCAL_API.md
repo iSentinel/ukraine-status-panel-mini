@@ -207,11 +207,12 @@ then the panel closes the connection):
   runs out (on the Ultra) and the answer is the same `503`. Before, the
   panel waited 5 s for nothing in that case, showing alerts late;
 - `408` (Ultra and the other ESP8266 boards) the whole body took longer
-  than 3 s to arrive, however steadily its bytes kept coming. A client
-  that stops sending for 5 s gets no answer, as before. Before, a client
-  that sent one byte every few seconds kept the panel reading for as
-  long as it liked, alert checks included (issue #95). The firmware
-  upload is not affected: it is read in a different way.
+  than 3 s to arrive, whether its bytes kept coming slowly or stopped
+  halfway. The 3 s are the time of reading the body alone, not of the
+  whole answer. Before, a client that sent one byte every few seconds
+  kept the panel reading for as long as it liked, alert checks included
+  (issue #95). The firmware upload is not affected: it is read in a
+  different way.
 
 The limit is checked before the password: with a web password set, a
 request that is too large gets `413`, not `401`. That way a client without
