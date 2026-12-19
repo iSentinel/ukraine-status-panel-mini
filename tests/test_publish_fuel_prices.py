@@ -19,6 +19,22 @@ import publish_fuel_prices as publisher
 publisher.logger.remove()   # the checks need no log lines
 
 
+class SummaryTests(unittest.TestCase):
+    def test_warning_only_when_published_average_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            summary = folder / "summary"
+            for present in (False, True):
+                if present:
+                    (folder / publisher.AVERAGE_FILE_NAME).write_text("{}", encoding="utf-8")
+                summary.write_text("", encoding="utf-8")
+                with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                        mock.patch("builtins.print") as output:
+                    publisher.add_to_summary(folder)
+                self.assertEqual(output.called, not present)
+                self.assertEqual("Warning" in summary.read_text(encoding="utf-8"), not present)
+
+
 class AddressTests(unittest.TestCase):
     def test_push_address(self):
         self.assertEqual(publisher.remote_url("owner/name", None),

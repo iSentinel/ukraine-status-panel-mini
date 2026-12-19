@@ -190,6 +190,11 @@ published.
 Every build with the fuel screen offers the row; NM-TV-154 has no fuel
 screen at all (docs/BUILD.md).
 
+The collector accepts the AZS24 CSV with or without a UTF-8 byte order mark.
+If the published files contain no usable average after the fallback check,
+GitHub Actions shows a warning in the log and the run summary. Chain prices
+can still be published independently.
+
 The panel downloads `fuel-average.json` only while the row "Average" is
 chosen, about every three hours, as a separate request after the file of
 the chains (each in its own free moment between the alert checks). The
