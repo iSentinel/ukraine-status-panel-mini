@@ -182,6 +182,19 @@ def keep_published_chains(folder, published):
         shutil.copyfile(folder / f"published-{FILE_NAME}", folder / FILE_NAME)
 
 
+def publisher_provenance():
+    """Identify the publisher and its checkout without exposing a host or token."""
+    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    origin = "github-actions" if in_actions else "local"
+    try:
+        revision = git(Path(__file__).resolve().parent, "rev-parse", "HEAD")
+    except GitError:
+        revision = "unknown"
+    if len(revision) not in (40, 64) or any(c not in "0123456789abcdef" for c in revision):
+        revision = "unknown"
+    return f"Publisher: {origin}\nCheckout: {revision}"
+
+
 def commit(folder, stamp):
     """Make the one commit of the repository `folder`: it holds the files
     of prices that are there (and nothing else, such as the copies of the
@@ -190,7 +203,8 @@ def commit(folder, stamp):
     files = [file for file in PRICE_FILES if (folder / file).exists()]
     git(folder, "add", *files)
     git(folder, "-c", f"user.name={name}", "-c", f"user.email={email}",
-        "commit", "--quiet", "-m", f"Fuel prices of {stamp}")
+        "commit", "--quiet", "-m", f"Fuel prices of {stamp}",
+        "-m", publisher_provenance())
 
 
 def prepare(folder, remote, fresh, average=None):
@@ -313,9 +327,12 @@ def push_round(args, work, fresh, average):
         if expected == refused:
             # The branch did not change, so the push failed for another reason.
             raise GitError("git push failed")
+        commit_id = git(folder, "rev-parse", "HEAD")
+        files = git(folder, "ls-tree", "--name-only", "HEAD").splitlines()
         if push(folder, remote, expected):
             add_to_summary(folder)
-            logger.success("published to the branch {} of {}", BRANCH, args.repo)
+            logger.success("published to the branch {} of {}: commit {}, files {}",
+                           BRANCH, args.repo, commit_id, ", ".join(files))
             return 0
         logger.warning("the push was not accepted (try {} of {})", attempt, MAX_TRIES)
         refused = expected
