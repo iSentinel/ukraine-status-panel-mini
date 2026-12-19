@@ -1,0 +1,64 @@
+# Exact-candidate alert-day observation (ESP8266)
+
+Issue #83 tracks **hardware qualification**. The new read-only
+`panel_soak.py --kind alert-day` is an additional evidence gate, not a
+replacement for matched normal/slow-TLS qualification or the legacy
+0.6.0 service/power observation. It uses the current firmware's
+`/api/status` identity and actual alert counters.
+
+Install the same Python dependencies as the existing panel soak.
+Record the exact candidate BIN SHA-256 (from the actual install
+artifact), the clean source commit, board/profile, settings and
+observer source commit/hash in the acceptance record. Do not flash
+or change settings with this tool.
+
+Start on an already configured panel after a fresh boot, once at least
+one valid alert answer is present (within 600 seconds of boot). Use
+the actual candidate values; the following shell variables are inputs,
+not fixed release values:
+
+```sh
+python3 tools/panel_soak.py --kind alert-day --host "$PANEL" \
+  --variant esp8266 --version "$VERSION" --build "$BUILD_COMMIT" \
+  --bin-sha256 "$BIN_SHA256" --scenario normal \
+  --max-alert-late-ms "$LATE_LIMIT_MS" --max-alert-age-sec "$AGE_LIMIT_SEC" \
+  --output normal.jsonl
+```
+
+Review offline by replacing `--host "$PANEL" --output normal.jsonl`
+with `--review normal.jsonl`, retaining all other arguments. Repeat
+independently for `--scenario slow` only on an authorized isolated
+network fixture. The scenario label is operator evidence, not proof
+that network shaping was applied. Choose and document lateness/age
+limits against the configured alert provider's contract before
+collecting data, then use identical limits for reference and candidate.
+
+The observer captures 1,441 samples over 24 hours, checks exact source
+identity and target marker at each read, and records only selected
+numeric and boolean status fields. It rejects unknown, dirty,
+unchecked or mismatched source identifiers. The supplied BIN hash
+is retained with each sample but **the device does not attest it**.
+
+Observed gates:
+
+- Complete 24-hour coverage with 45–75 s spacing, continuous uptime
+  and monotonically increasing alert counters (including maximum late).
+- No observed safe mode, disconnected Wi-Fi, unsynced clock, display
+  failure or alert transport error.
+- Continuation stack >= 900 B and firmware low heap >= 5,120 B;
+  report the low largest block as evidence.
+- Actual started and successful alert counter deltas both advance
+  and match. An in-flight request crossing an observation boundary
+  can make this conservative gate incomplete; inspect the raw
+  evidence rather than overriding it.
+- Maximum sampled/boot-wide alert start lateness and last-good age
+  stay within the explicitly recorded limits.
+
+Exit 0: ALERT_GATES_PASS, 1: invalid evidence or failed read,
+2: incomplete observed gates (including partial logs).
+Missing telemetry fails closed. `hardware_qualified`,
+`running_bin_verified` and `install_authorized` remain false.
+The tool cannot prove physical alert rendering, sub-sample heap/stack
+minima, provider refresh behaviour outside alerts, settings-import
+reboots or a controlled TLS scenario. These remain separate #83
+acceptance items. No changes to legacy version whitelists.
