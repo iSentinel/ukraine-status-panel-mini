@@ -740,6 +740,7 @@ static PGM_P mqttListenText(uspmini::MqttListen listen) {
     case MqttListen::Asking: return PSTR("asking");
     case MqttListen::On: return PSTR("on");
     case MqttListen::Refused: return PSTR("refused");
+    case MqttListen::Clash: return PSTR("same topic as the Home server screen");
     default: return PSTR("off");
   }
 }

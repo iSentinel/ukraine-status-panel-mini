@@ -83,17 +83,22 @@ user usp_livingroom
 topic write usp-mini/ultra-d85812/availability
 topic write usp-mini/ultra-d85812/state
 topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
-```
-
-With commands on, the panel also writes the discovery messages of the
-controls and reads its command topic. Only Home Assistant may write to
-that topic, so nobody else on the network can command the panel:
-
-```text
-user usp_livingroom
 topic write homeassistant/number/usp_ultra_ec64c9d85812/+/config
 topic write homeassistant/select/usp_ultra_ec64c9d85812/+/config
 topic write homeassistant/notify/usp_ultra_ec64c9d85812/+/config
+```
+
+The last three lines are for the controls of the commands (Ultra and
+Pro builds). Keep them also while commands are off: after every
+connection the panel sends an empty message there, which removes
+controls announced earlier from Home Assistant.
+
+With commands on, the panel also reads its command topic. Only Home
+Assistant may write to that topic, so nobody else on the network can
+command the panel:
+
+```text
+user usp_livingroom
 topic read usp-mini/ultra-d85812/set
 
 user homeassistant
@@ -102,7 +107,9 @@ topic write usp-mini/ultra-d85812/set
 
 The panel must not be allowed to write `<topic>/set` itself, and no other
 user should be. When the broker refuses the subscription, the panel stays
-online and the Status tab shows `MQTT commands: refused`.
+online and the Status tab shows `MQTT commands: refused`. The controls
+are announced before that answer comes, so they stay visible in Home
+Assistant but do nothing: allow the subscription, or switch commands off.
 
 ## Values on the Home server screen
 
@@ -290,6 +297,10 @@ Rules:
 - **Alerts come first.** During an alert the backlight still goes up to at
   least 35 %, whatever was asked; a screen asked for gives way to an
   alert; a message is not taken during an alert or the test alert.
+- **Never on the screen topic.** When the topic for the Home server
+  screen is `<topic>/set` itself, the panel takes no commands and
+  announces no controls; the Status tab shows `MQTT commands: same topic
+  as the Home server screen`. Choose another topic for one of them.
 - **Separate from the screen topic.** The commands have their own
   subscription and their own status line (`mqttCommands...` in
   `/api/status`), so values for the Home server screen and commands do
@@ -412,8 +423,9 @@ status keys, and the web page hides the tab. A settings file with an
   large, refused and split messages. For the commands: two SUBSCRIBE
   packets (ids 1 and 2), each message given with its topic, a retained
   command never carried out, a refused command subscription that leaves
-  the screen topic working, a missing answer for it, and the controls
-  announced only with commands on.
+  the screen topic working, a missing answer for it, the controls
+  announced only with commands on, and a Home server topic equal to
+  `<topic>/set` (no commands taken, no controls).
 - `tests/test_mqtt_command.cpp`: the command list: each command, refused
   extra fields, two commands in one message, wrong values, the screen
   names for Home Assistant.

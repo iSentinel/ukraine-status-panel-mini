@@ -35,7 +35,8 @@ namespace uspmini {
 #if USP_MINI_MQTT_WIDGETS
 static_assert(kMqttListenTextMax == kWidgetMaxBytes, "an MQTT message holds one widget text");
 static_assert(uint8_t(WidgetError::None) == 0, "0 = taken (MqttPort::message)");
-static_assert(uint8_t(MqttCommandError::Screen) < kMqttScreenOff, "reasons must not share a number");
+static_assert(uint8_t(MqttCommandError::Screen) < kMqttScreenOff,
+              "reasons must not share a number");
 #endif
 namespace {
 // An open connection is given up below this much free memory.

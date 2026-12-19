@@ -16,7 +16,8 @@
 // that topic to the port and stays connected when a message is too large,
 // has no memory, is refused or is old (retained). With commands on, it
 // subscribes to "<base>/set" as well and tells the port which topic each
-// message came on. Every check
+// message came on, and takes no commands when the screen topic is
+// "<base>/set" itself. Every check
 // prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstdlib>
@@ -893,6 +894,38 @@ int testCommandSubAckMissing() {
   return failed;
 }
 
+// The "Home server" topic is "<base>/set" too: commands are not taken,
+// so a value text never runs as a command and a command never goes to
+// the screen (review of PR 155).
+int testCommandTopicClash() {
+  int failed = 0;
+  MqttSession s;
+  FakePort port;
+  MqttInputs in = commanded(1000);
+  in.listen = kCommands;
+  run(s, port, in, 1000, 20);
+  port.say({0x20, 2, 0, 0});
+  run(s, port, in, 1030, 200);
+  port.say({0x90, 3, 0, 1, 0});
+  run(s, port, in, 1240, 20);
+  int subscribes = 0;
+  for (const std::string& p : port.sent) subscribes += uint8_t(p[0]) == kMqttSubscribe;
+  failed += check("same topic for screen and commands: one SUBSCRIBE (screen)",
+                  subscribes == 1 && port.sent[2][3] == 1 &&
+                  s.listen(MqttTopicKind::Screen) == MqttListen::On &&
+                  s.listen(MqttTopicKind::Commands) == MqttListen::Clash);
+  bool removed = true;   // the controls are removed, not announced
+  for (size_t i = kMqttSensorCount; i < kMqttDiscoveryCount; ++i)
+    removed = removed && port.retained(3 + i) && !port.published(3 + i, "cmd_t");
+  failed += check("same topic: the controls are not announced", removed);
+  port.say(incoming(kCommands, "{\"brightness\":40}"));
+  run(s, port, in, 1270, 20);
+  failed += check("same topic: a message goes to the screen only",
+                  port.kinds.size() == 1 && port.kinds[0] == MqttTopicKind::Screen &&
+                  s.heard(MqttTopicKind::Commands) == 0 && port.up);
+  return failed;
+}
+
 int testClockWrap() {
   int failed = 0;
   MqttSession s;
@@ -989,7 +1022,7 @@ int main() {
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
                testListenReconnect() + testListenAfterYield() + testSubAckRules() +
                testMissingSubAck() + testCommandSubscribe() + testCommandMessages() +
-               testCommandSubAckMissing() +
+               testCommandSubAckMissing() + testCommandTopicClash() +
                testAlertsFirst() + testAlertsFirstReset();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;

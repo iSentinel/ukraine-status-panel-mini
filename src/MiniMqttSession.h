@@ -93,7 +93,16 @@ inline const char* mqttLinkName(MqttLink link) {
 }
 
 /** Where the subscription stands (shown in /api/status as "mqttListen"). */
-enum class MqttListen : uint8_t { Off, Asking, On, Refused };
+enum class MqttListen : uint8_t {
+  Off,
+  Asking,
+  On,
+  Refused,
+  // Commands only: "<base>/set" is also the "Home server" topic. The
+  // panel could not tell values from commands there, so it does not
+  // take commands (and announces no controls) until one topic changes.
+  Clash,
+};
 
 /** What became of the last message that came on the listened topic. */
 enum class MqttHeard : uint8_t {
@@ -342,7 +351,9 @@ class MqttSession {
     onlineAt_ = in.now;
     availabilityDue_ = true;
     askFor(MqttTopicKind::Screen, in.listen[0] != 0);
-    askFor(MqttTopicKind::Commands, in.commands);
+    const bool clash = in.commands && topicsClash(in);
+    askFor(MqttTopicKind::Commands, in.commands && !clash);
+    if (clash) topics_[uint8_t(MqttTopicKind::Commands)].state = MqttListen::Clash;
     pendingDiscovery_ = 0;
     stateAt_ = in.now - kMqttStateEveryMs;   // send the state right away
   }
@@ -375,6 +386,12 @@ class MqttSession {
     Listened& t = topics_[uint8_t(kind)];
     t.due = kMqttListenBuilt && wanted;
     t.state = t.due ? MqttListen::Asking : MqttListen::Off;
+  }
+
+  // True when the command topic "<base>/set" is the "Home server" topic too.
+  bool topicsClash(const MqttInputs& in) const {
+    char name[kMqttListenTopicMax + 1];
+    return topicName(in, MqttTopicKind::Commands, name) && !strcmp(name, in.listen);
   }
 
   // True when SUBSCRIBE for topic `kind` went out and its answer has not
@@ -587,12 +604,14 @@ class MqttSession {
   }
 
   // Discovery message number `index`: its config, or, with discovery off
-  // (and for a control, with commands off), an empty retained message that
+  // (and for a control, with commands off or clashing), an empty retained message that
   // removes a config announced earlier.
   MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
+    const bool controls =
+        in.commands && topic(MqttTopicKind::Commands).state != MqttListen::Clash;
     char topic[kMqttTopicMax];
     if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
-    const bool announce = in.discovery && (!mqttIsControl(index) || in.commands);
+    const bool announce = in.discovery && (!mqttIsControl(index) || controls);
     const size_t room = mqttPublishRoom(topic);
     const size_t cap = announce ? kMqttPayloadMax : 1;
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
