@@ -52,7 +52,7 @@ static void boundaries() {
   check(std::numeric_limits<int32_t>::max());
   check(int16_t(-32768)); check(uint16_t(65535));
   check(int8_t(-128)); check(uint8_t(255));
-  check(char('a')); check(char(0));
+  check(long(-123)); check(static_cast<unsigned long>(123));
   check(int64_t(-9223372036854775807LL - 1));
   check(uint64_t(18446744073709551615ULL));
   check(1.25f); check(-1.5); check(std::numeric_limits<double>::infinity());
