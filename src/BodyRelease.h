@@ -1,0 +1,33 @@
+// BodyRelease.h - gives the memory of a request body back as soon as the
+// page has read it (ESP8266 web page, issue #131).
+//
+// Why: the ESP8266 core 3.1.2 keeps the body of a request as the "plain"
+// argument of the server (Parsing-impl.h). That text stays in memory after
+// the answer has gone out, until the next request arrives and the core
+// parses its arguments. After 8 KB of settings, those 8 KB stayed taken
+// while the next alert check came, and the check was skipped for lack of
+// memory ("TLS heap before trust"). The page now empties that text as soon
+// as it has read it.
+//
+// A template without Arduino types, so that tests/test_body_release.cpp
+// builds it on a computer.
+#pragma once
+
+namespace bodyrelease {
+
+// Empties the text of the "plain" argument and frees its memory.
+//   args       the arguments of the request in hand (may be nullptr)
+//   count      how many arguments came from the address line and the form;
+//              the core keeps "plain" just after them, at args[count]
+//   havePlain  not 0 when the request has a "plain" argument
+// The argument itself stays, with an empty text, so the core finds it as
+// before and frees it with the others at the next request.
+template <class Arg>
+void releasePlain(Arg* args, int count, int havePlain) {
+  if (!args || !havePlain || count < 0) return;
+  // Assigning a new empty text frees the old buffer at once. Emptying the
+  // text in place (clear()) would keep the buffer.
+  args[count].value = decltype(args[count].value)();
+}
+
+}  // namespace bodyrelease

@@ -48,6 +48,7 @@
 #include "MiniMqtt.h"
 #include "TlsGate.h"
 #include "PortalBodyLimit.h"
+#include "BodyRelease.h"
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
 #include "BodyReadWatch.h"
 #include "LineReadWatch.h"
@@ -84,6 +85,14 @@ class PortalServer : public WebServerClass {
   // the number of bytes it is about to read (receive limits, BodyGate).
   int requestContentLength() const { return _clientContentLength; }
 #endif
+  // Frees the memory of the request body once the page has read it
+  // (BodyRelease.h, issue #131). Only the ESP8266 core keeps the body until
+  // the next request; on the ESP32 this does nothing.
+  void releaseBody() {
+#if defined(ARDUINO_ARCH_ESP8266)
+    bodyrelease::releasePlain(_currentArgs, _currentArgCount, _currentArgsHavePlain);
+#endif
+  }
 };
 static PortalServer     server(80);
 static Settings*        S = nullptr;
@@ -939,7 +948,7 @@ constexpr size_t kMaxSettingsBytes = 8192;
 // Reads the JSON text of a settings request into `doc`. Answers 400 when
 // there is no text, 503 when the text was lost for lack of memory, 413 when
 // it is longer than kMaxSettingsBytes, or the reading error, and returns
-// false then.
+// false then. Once read, the body text is freed (BodyRelease.h).
 static bool readSettingsBody(JsonDocument& doc) {
   if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
   const String& body = server.arg("plain");
@@ -950,7 +959,11 @@ static bool readSettingsBody(JsonDocument& doc) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
+  const DeserializationError err = deserializeJson(doc, body);
+  // The document holds its own copy of every text now, so the body is
+  // freed here: the save and the next alert check need that memory.
+  server.releaseBody();
+  if (err) { sendParseError(err); return false; }
   return true;
 }
 
