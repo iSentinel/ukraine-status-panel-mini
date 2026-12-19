@@ -107,6 +107,8 @@
   the screen leaves the rotation when they get old, so old numbers are not
   shown as current; a value that is not known is shown as a dash, never as
   0. A request with any mistake is refused as a whole, with the reason.
+  Alerts come first: when an alert check is short of memory, the panel
+  drops these values and takes none for five minutes.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
   kept, and the new screen goes to the end. Not in the files of
   SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for

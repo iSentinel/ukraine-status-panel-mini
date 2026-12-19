@@ -1074,6 +1074,7 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
     case WidgetError::Value: return PSTR("v: a number, 1 to 16 bytes of text, or null");
     case WidgetError::Unit: return PSTR("u: up to 12 bytes of text");
     case WidgetError::NoMemory: return PSTR("no memory, try again");
+    case WidgetError::Paused: return PSTR("paused: alert checks need the memory");
     default: return PSTR("not a JSON object");
   }
 }
@@ -1099,7 +1100,8 @@ static void handleWidgetsPost() {
   answer += FPSTR(widgetErrorText(error));
   answer += F("\"}");
   const int code = error == uspmini::WidgetError::TooLarge ? 413 :
-                   error == uspmini::WidgetError::NoMemory ? 503 : 400;
+                   error == uspmini::WidgetError::NoMemory ||
+                   error == uspmini::WidgetError::Paused ? 503 : 400;
   server.send(code, "application/json", answer);
 }
 

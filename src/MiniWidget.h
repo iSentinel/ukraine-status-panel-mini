@@ -46,6 +46,9 @@ constexpr int kWidgetItems = 4;              // values on the screen
 constexpr uint16_t kWidgetTtlMin = 10;       // seconds
 constexpr uint16_t kWidgetTtlMax = 3600;     // one hour
 constexpr uint16_t kWidgetTtlDefault = 300;  // when "ttl" is left out
+// How long no values are taken after their memory was given to the alert
+// checks (WidgetStore::yieldToAlerts).
+constexpr uint32_t kWidgetYieldMs = 300000;  // five minutes
 
 /** One value: its name, the value as it is shown, and its unit. */
 struct WidgetItem {
@@ -67,7 +70,8 @@ struct WidgetSnapshot {
  * /api/widgets names the reason (WebPortal.cpp, docs/LOCAL_API.md).
  */
 enum class WidgetError : uint8_t {
-  None, TooLarge, NotJson, Schema, Title, Ttl, Items, Name, Value, Unit, NoMemory
+  None, TooLarge, NotJson, Schema, Title, Ttl, Items, Name, Value, Unit, NoMemory,
+  Paused   // the memory is left to the alert checks for a while
 };
 
 /**
@@ -179,6 +183,7 @@ class WidgetStore {
    */
   WidgetError put(const char* json, size_t len, uint32_t now) {
     if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
+    if (paused(now)) return WidgetError::Paused;
     std::unique_ptr<WidgetSnapshot> next(new (std::nothrow) WidgetSnapshot());
     if (!next) return WidgetError::NoMemory;
     const WidgetError error = parseWidget(json, len, *next);
@@ -200,6 +205,22 @@ class WidgetStore {
     if (snapshot_ && now - at_ >= uint32_t(snapshot_->ttl) * 1000u) snapshot_.reset();
     return snapshot_.get();
   }
+  /**
+   * Alerts come first: call this when an alert check could not be sent for
+   * lack of memory. The values are dropped at once, their memory is freed
+   * and the screen leaves the rotation. New values are refused (Paused)
+   * until kWidgetYieldMs have passed since the last call.
+   */
+  void yieldToAlerts(uint32_t now) {
+    snapshot_.reset();
+    yieldedAt_ = now;
+    yielded_ = true;
+  }
+  /** True while new values are refused after yieldToAlerts(). */
+  bool paused(uint32_t now) {
+    if (yielded_ && now - yieldedAt_ >= kWidgetYieldMs) yielded_ = false;
+    return yielded_;
+  }
   /** Seconds since the values came; only meaningful while they are fresh. */
   uint32_t ageSec(uint32_t now) const { return (now - at_) / 1000u; }
   /** Grows with every new text: the screen draws its rows again. */
@@ -209,6 +230,8 @@ class WidgetStore {
   std::unique_ptr<WidgetSnapshot> snapshot_;
   uint32_t at_ = 0;
   uint32_t revision_ = 0;
+  uint32_t yieldedAt_ = 0;   // time of the last yieldToAlerts()
+  bool yielded_ = false;     // yieldToAlerts() was called and its pause is not over
 };
 
 }  // namespace uspmini
