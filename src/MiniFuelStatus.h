@@ -56,4 +56,38 @@ void writeFuelPrices(Out& out, const FuelPrices& prices, int64_t now) {
   }
   smalltv::jsonout::raw(out, PSTR("}"));
 }
+#if USP_MINI_FUEL_AVERAGE
+// Stream the average feed's own evidence: no copy of the error text,
+// price rows or extra JSON document. The legacy aggregated status and
+// miniFuelPrices keep their previous meaning.
+template <class Out>
+void writeFuelAverageReceipt(Out& out, const FuelAverageReceipt& r,
+                             int64_t now, bool clockReady) {
+  using namespace smalltv::jsonout;
+  raw(out, PSTR(",\"miniFuelAverageReceipt\":{\"selected\":"));
+  raw(out, r.selected ? PSTR("true") : PSTR("false"));
+  raw(out, PSTR(",\"tried\":"));
+  raw(out, r.tried ? PSTR("true") : PSTR("false"));
+  raw(out, PSTR(",\"lastOk\":"));
+  raw(out, r.lastOk ? PSTR("true") : PSTR("false"));
+  raw(out, PSTR(",\"http\":"));
+  value(out, int(r.http));
+  raw(out, PSTR(",\"fileTime\":"));
+  number(out, r.fileAt);
+  raw(out, PSTR(",\"dataTime\":"));
+  number(out, r.dataAt);
+  raw(out, PSTR(",\"age\":"));
+  if (!r.selected) raw(out, PSTR("\"disabled\""));
+  else if (!r.dataAt) raw(out, PSTR("\"missing\""));
+  else if (!clockReady) raw(out, PSTR("\"unknown\""));
+  else {
+    switch (fuelAge(now, r.dataAt)) {
+      case RatesAge::Fresh: raw(out, PSTR("\"fresh\"")); break;
+      case RatesAge::Stale: raw(out, PSTR("\"stale\"")); break;
+      default: raw(out, PSTR("\"expired\"")); break;
+    }
+  }
+  raw(out, PSTR("}"));
+}
+#endif
 }  // namespace uspmini

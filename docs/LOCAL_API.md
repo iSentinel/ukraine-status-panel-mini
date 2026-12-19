@@ -29,6 +29,7 @@ Returns JSON. Useful fields:
 | `miniAirHttp`, `miniAirTls`, `miniAirBytes`, `miniAirMs`, `miniAirHandshakeMs` | the last air quality request: HTTP code, TLS error code, size of the answer in bytes, time taken and time of the secure connection setup, in milliseconds |
 | `miniAirTime` | the hour the last air quality answer was about, as the service wrote it (`2026-12-15T13:00`, UTC), also when its values were refused; empty before the first answer |
 | `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
+| `miniFuelAverageReceipt` | Independent average-file evidence, only on builds supporting the average row: see below |
 | `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
 | `miniFuelPrices` | the prices themselves, for the generator cost on the web page: `{"wog":{"old":false,"a95":8190,"dp":9490,"lpg":5990}}`, whole kopecks per litre. A chain older than a week is left out, `old` is true after 36 hours (by the panel's clock), a fuel without a price is left out. Left out while the panel has no prices |
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
@@ -39,6 +40,31 @@ Returns JSON. Useful fields:
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
+
+### Average fuel file
+
+The boolean `miniFuelAverage` advertises support, not a successful
+download. `miniFuelHttp` and `miniFuelError` are the legacy combined
+diagnostics. For issue #130, use the additive object
+`miniFuelAverageReceipt` (only when both fuel and average are compiled):
+
+```json
+{"selected":true,"tried":true,"lastOk":true,"http":200,"fileTime":1797720426,"dataTime":1797638400,"age":"fresh"}
+```
+
+- `selected`: the average row is currently chosen and downloadable.
+- `tried`, `lastOk`, `http`: whether attempted, whether the last
+  download **and parse** succeeded, and the last HTTP/transport code.
+  HTTP 200 alone does not prove valid prices.
+- `fileTime`: publication timestamp of the last accepted average file;
+  `dataTime`: timestamp of the underlying average record. Both are
+  Unix seconds, or 0 when none. They are independent of chain prices.
+- `age`: `disabled`, `missing`, `unknown` (clock not synced),
+  `fresh`, `stale` (at least 36 h) or `expired` (at least 7 days).
+  A failed refresh can leave previously accepted data in memory.
+
+No average prices are inserted into `miniFuelPrices`, and no extra
+request or configuration change is performed by this status receipt.
 
 ## Show a screen now
 

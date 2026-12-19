@@ -848,6 +848,8 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
 #if USP_MINI_FUEL_AVERAGE
   member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+  uspmini::writeFuelAverageReceipt(out, c.fuelAverageReceipt(),
+                                  int64_t(time(nullptr)), clockSynced());
 #endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
