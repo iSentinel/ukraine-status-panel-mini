@@ -20,6 +20,7 @@
 // held in memory. Only plain C++ and ArduinoJson here, so the host tests
 // can check it (tests/test_currency.cpp).
 #include <ArduinoJson.h>
+#include "MiniMonoIram.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -93,13 +94,12 @@ constexpr bool kCurrencyOnEsp8266 = false;
 // The currencies a source can give, as bits of "miniCurrency.list"
 // (review CUR-01):
 //   PrivatBank card rates: USD and EUR only, its list has no PLN.
-//   monobank: all three, but not on the ESP8266. Its answer needs more
-//     memory than that chip has, so the panel does not ask it there
-//     (MiniClient::monoTooLarge).
+//   monobank: all three on ESP32 and on the experimental Ultra build.
+//     A regular ESP8266 lacks room for the large TLS record.
 //   National Bank: all three.
 constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
   return source == CurrencySource::Privat ? uint8_t(3)
-         : source == CurrencySource::Mono ? (esp8266 ? uint8_t(0) : kCurrencyAll)
+         : source == CurrencySource::Mono ? (esp8266 && !monoiram::enabled ? uint8_t(0) : kCurrencyAll)
                                           : kCurrencyAll;
 }
 // The rows the currency screen shows: chosen by the user and given by the

@@ -389,6 +389,9 @@ static void handleGetConfig() {
   root[USP_KEY("chip")] = "esp32";
 #else
   root[USP_KEY("chip")] = "esp8266";
+#if USP_MINI_MONO_IRAM
+  root[USP_KEY("monoIram")] = true;
+#endif
 #endif
   sendJson(doc);
 }
@@ -769,6 +772,12 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
                           PSTR(",\"miniCurrencyHandshakeMs\":")};
   statusDiag(out, currency, c.currencyDiag());
+#if USP_MINI_MONO_IRAM
+  member(out, PSTR(",\"miniCurrencyRx\":"), uint32_t(c.currencyDiag().rx));
+  member(out, PSTR(",\"miniMonoIramBlock\":"), uspmini::monoiram::lastBlock);
+  member(out, PSTR(",\"miniMonoIramUsed\":"), uspmini::monoiram::lastUsed);
+  member(out, PSTR(",\"miniCurrencyDramMin\":"), uspmini::monoiram::lastDramMin);
+#endif
 #if USP_MINI_WORLD_CLOCK
   member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings
 #endif
