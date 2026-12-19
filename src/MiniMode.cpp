@@ -2840,6 +2840,8 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(!USP_MINI_FUEL)mask&=~uspmini::kFuelPageMask;
   // The home server screen only while its values are fresh.
 #if USP_MINI_WIDGETS
+  // A switched off screen keeps no values and no memory for them.
+  if(!(clock.miniScreens&uspmini::kWidgetsPageMask))g_miniMode.widgets().clear();
   // Alerts come first: when an alert check was not sent for lack of memory,
   // the values are dropped and their memory goes to the alert checks.
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());

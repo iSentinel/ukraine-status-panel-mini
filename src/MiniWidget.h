@@ -145,13 +145,18 @@ inline bool readWidgetTtl(JsonVariantConst v, uint16_t& ttl) {
  * Read the JSON text `json` (`len` bytes) into `out`. Unknown fields are
  * left alone. On failure `out` may be half written: read into a spare
  * snapshot and keep the old one until this returns None (WidgetStore).
+ *
+ * @param doc the work memory for reading the text. When it has no memory
+ *            left for a good text, the answer is NoMemory and not NotJson:
+ *            the sender may try again, its text is not at fault.
  */
-inline WidgetError parseWidget(const char* json, size_t len, WidgetSnapshot& out) {
+inline WidgetError parseWidget(JsonDocument& doc, const char* json, size_t len,
+                               WidgetSnapshot& out) {
   if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
-  JsonDocument doc;
-  if (deserializeJson(doc, json, len, DeserializationOption::NestingLimit(3)) ||
-      !doc.is<JsonObjectConst>())
-    return WidgetError::NotJson;
+  const DeserializationError failure =
+      deserializeJson(doc, json, len, DeserializationOption::NestingLimit(3));
+  if (failure == DeserializationError::NoMemory) return WidgetError::NoMemory;
+  if (failure || !doc.is<JsonObjectConst>()) return WidgetError::NotJson;
   const JsonObjectConst root = doc.as<JsonObjectConst>();
   if (!root[USP_KEY("schema")].isNull() && root[USP_KEY("schema")] != 1) return WidgetError::Schema;
   if (!readWidgetText(out.title, root[USP_KEY("title")], false)) return WidgetError::Title;
@@ -168,6 +173,12 @@ inline WidgetError parseWidget(const char* json, size_t len, WidgetSnapshot& out
   return WidgetError::None;
 }
 
+/** The same with its own work memory, freed when this returns. */
+inline WidgetError parseWidget(const char* json, size_t len, WidgetSnapshot& out) {
+  JsonDocument doc;
+  return parseWidget(doc, json, len, out);
+}
+
 /**
  * The values on the panel, from any source. The memory for them is taken
  * only when the first values come, so a panel that never gets any keeps
@@ -182,11 +193,16 @@ class WidgetStore {
    * @param now millis() when the text came.
    */
   WidgetError put(const char* json, size_t len, uint32_t now) {
+    JsonDocument doc;
+    return put(doc, json, len, now);
+  }
+  /** The same, reading the text with the work memory `doc` (parseWidget). */
+  WidgetError put(JsonDocument& doc, const char* json, size_t len, uint32_t now) {
     if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
     if (paused(now)) return WidgetError::Paused;
     std::unique_ptr<WidgetSnapshot> next(new (std::nothrow) WidgetSnapshot());
     if (!next) return WidgetError::NoMemory;
-    const WidgetError error = parseWidget(json, len, *next);
+    const WidgetError error = parseWidget(doc, json, len, *next);
     if (error != WidgetError::None) return error;
     snapshot_ = std::move(next);
     at_ = now;
@@ -216,6 +232,12 @@ class WidgetStore {
     yieldedAt_ = now;
     yielded_ = true;
   }
+  /**
+   * The screen was switched off: drop the values and free their memory.
+   * Switching it on again shows nothing until new values come. A pause
+   * started by yieldToAlerts() goes on.
+   */
+  void clear() { snapshot_.reset(); }
   /** True while new values are refused after yieldToAlerts(). */
   bool paused(uint32_t now) {
     if (yielded_ && now - yieldedAt_ >= kWidgetYieldMs) yielded_ = false;

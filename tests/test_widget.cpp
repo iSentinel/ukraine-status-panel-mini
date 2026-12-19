@@ -168,6 +168,45 @@ static void testYieldToAlerts() {
         wrap.paused(0x1000u) && !wrap.paused(0xFFFFF000u + kWidgetYieldMs));
 }
 
+// Switching the screen off frees the values; an alert pause goes on.
+static void testClearOnScreenOff() {
+  WidgetStore store;
+  const std::string text = "{\"title\":\"A\",\"ttl\":3600,\"items\":[{\"name\":\"N\",\"v\":1}]}";
+  store.put(text.c_str(), text.size(), 1000);
+  store.clear();
+  check("a switched off screen keeps no values", !store.fresh(1001));
+  check("nothing comes back when the screen is on again", !store.fresh(2000));
+  check("the next text is taken as usual",
+        store.put(text.c_str(), text.size(), 3000) == WidgetError::None && store.fresh(3000));
+  store.yieldToAlerts(4000);
+  store.clear();
+  check("switching off does not end the alert pause",
+        store.put(text.c_str(), text.size(), 5000) == WidgetError::Paused);
+}
+
+// A memory for reading the text that has no room at all.
+class NoRoom : public ArduinoJson::Allocator {
+ public:
+  void* allocate(size_t) override { return nullptr; }
+  void deallocate(void*) override {}
+  void* reallocate(void*, size_t) override { return nullptr; }
+};
+
+// No memory to read a good text is the panel's trouble, not a bad text.
+static void testNoMemoryToRead() {
+  NoRoom noRoom;
+  WidgetStore store;
+  const std::string text = "{\"title\":\"A\",\"ttl\":60,\"items\":[{\"name\":\"N\",\"v\":1}]}";
+  store.put(text.c_str(), text.size(), 1000);
+  const std::string next = "{\"title\":\"B\",\"ttl\":60,\"items\":[{\"name\":\"N\",\"v\":2}]}";
+  JsonDocument full(&noRoom);
+  check("no memory to read a good text is NoMemory, not NotJson",
+        store.put(full, next.c_str(), next.size(), 5000) == WidgetError::NoMemory);
+  check("the old values and their age stay",
+        !strcmp(store.fresh(5000)->title, "A") && store.revision() == 1 && store.ageSec(5000) == 4);
+  check("a broken text is still NotJson", parse("{\"title\":") == WidgetError::NotJson);
+}
+
 // millis() starts again from 0 after about 49.7 days.
 static void testMillisWrap() {
   WidgetStore store;
@@ -207,6 +246,8 @@ int main() {
   testRefused();
   testStore();
   testYieldToAlerts();
+  testClearOnScreenOff();
+  testNoMemoryToRead();
   testMillisWrap();
   testAlertPriority();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
