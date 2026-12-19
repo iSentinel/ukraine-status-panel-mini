@@ -1,5 +1,6 @@
 #pragma once
 #include <ArduinoJson.h>
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include <stdint.h>
 #include <math.h>
 #include "MiniThreat.h"
@@ -37,12 +38,12 @@ inline bool code(JsonVariantConst v, uint8_t& out) {
 }
 
 inline bool parseAlert(JsonVariantConst root, bool& active, uint8_t& threats) {
-  const auto c = root["current"].as<JsonObjectConst>();
-  if (c.isNull() || !c["state"].is<int>() ||
-      !c["created_at"].is<const char*>() ||
-      !c["causes"].is<JsonArrayConst>()) return false;
-  const int state = c["state"].as<int>();
-  const auto causes = c["causes"].as<JsonArrayConst>();
+  const auto c = root[USP_KEY("current")].as<JsonObjectConst>();
+  if (c.isNull() || !c[USP_KEY("state")].is<int>() ||
+      !c[USP_KEY("created_at")].is<const char*>() ||
+      !c[USP_KEY("causes")].is<JsonArrayConst>()) return false;
+  const int state = c[USP_KEY("state")].as<int>();
+  const auto causes = c[USP_KEY("causes")].as<JsonArrayConst>();
   if (state != 0 && state != 1) return false;
   if (state == 0 && causes.size() != 0) return false;
   uint8_t bits=0;
@@ -81,20 +82,20 @@ inline bool iceRisk(const Weather& w) {
 }
 inline bool parseWeather(JsonVariantConst root, Weather& out,int days=0) {
   if(!validForecastDays(days))return false;
-  const auto c = root["current"].as<JsonObjectConst>();
-  const auto d = root["daily"].as<JsonObjectConst>();
+  const auto c = root[USP_KEY("current")].as<JsonObjectConst>();
+  const auto d = root[USP_KEY("daily")].as<JsonObjectConst>();
   Weather next;
-  if (!number(c["temperature_2m"], -90, 70, next.temp) ||
-      !number(c["apparent_temperature"], -100, 90, next.feels) ||
-      !number(c["relative_humidity_2m"], 0, 100, next.humidity) ||
-      !code(c["weather_code"], next.code)) return false;
+  if (!number(c[USP_KEY("temperature_2m")], -90, 70, next.temp) ||
+      !number(c[USP_KEY("apparent_temperature")], -100, 90, next.feels) ||
+      !number(c[USP_KEY("relative_humidity_2m")], 0, 100, next.humidity) ||
+      !code(c[USP_KEY("weather_code")], next.code)) return false;
   // The wind is an extra: weather without it is still shown.
-  if (!number(c["wind_speed_10m"], 0, 120, next.wind)) next.wind = -1;
+  if (!number(c[USP_KEY("wind_speed_10m")], 0, 120, next.wind)) next.wind = -1;
   if(days==0){out=next;return true;}
-  const auto hi = d["temperature_2m_max"].as<JsonArrayConst>();
-  const auto lo = d["temperature_2m_min"].as<JsonArrayConst>();
-  const auto codes = d["weather_code"].as<JsonArrayConst>();
-  const auto dates = d["time"].as<JsonArrayConst>();
+  const auto hi = d[USP_KEY("temperature_2m_max")].as<JsonArrayConst>();
+  const auto lo = d[USP_KEY("temperature_2m_min")].as<JsonArrayConst>();
+  const auto codes = d[USP_KEY("weather_code")].as<JsonArrayConst>();
+  const auto dates = d[USP_KEY("time")].as<JsonArrayConst>();
   if (hi.size()!=unsigned(days) || lo.size()!=unsigned(days) || codes.size()!=unsigned(days) || dates.size()!=unsigned(days))
     return false;
   next.forecastDays=uint8_t(days);

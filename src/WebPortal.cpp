@@ -1,4 +1,5 @@
 #include "WebPortal.h"
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "config.h"
 #include "MiniApPolicy.h"
 #include "MiniNetworkIdentity.h"
@@ -332,15 +333,15 @@ static void handleGetConfig() {
   JsonObject root = doc.to<JsonObject>();
   settingsToJson(*S, root, /*includeSecrets=*/false);
   // Which chip this build runs on (the UI warns about per-chip limitations).
-  root["board"] = FW_BOARD;
-  root["effectiveHostname"] = netHostname();
-  root["manualOta"] = true;
+  root[USP_KEY("board")] = FW_BOARD;
+  root[USP_KEY("effectiveHostname")] = netHostname();
+  root[USP_KEY("manualOta")] = true;
 #if defined(USP_BOARD_C2) || defined(USP_BOARD_SDC2)
-  root["chip"] = "esp32c2";
+  root[USP_KEY("chip")] = "esp32c2";
 #elif defined(ARDUINO_ARCH_ESP32)
-  root["chip"] = "esp32";
+  root[USP_KEY("chip")] = "esp32";
 #else
-  root["chip"] = "esp8266";
+  root[USP_KEY("chip")] = "esp8266";
 #endif
   sendJson(doc);
 }
@@ -796,7 +797,7 @@ static bool validRegionNumber(int id) {
 // The panel's name in the network and the hotspot password. `restoring` is
 // true for a backup: its name is taken as it was saved, even a reserved one.
 static bool validMiniNames(const JsonDocument& doc,bool restoring) {
-  const auto hostname=doc["hostname"];
+  const auto hostname=doc[USP_KEY("hostname")];
   if(!hostname.isUnbound()){
     const char* h=hostname.as<const char*>();
     if(!h || (h[0] && !uspmini::validHostname(h))){
@@ -807,7 +808,7 @@ static bool validMiniNames(const JsonDocument& doc,bool restoring) {
     if(!restoring&&!uspmini::acceptedHostname(h,S->hostname.c_str()))
       return rejectSettings(PSTR(R"({"ok":false,"error":"Hostname reserved for the automatic name; leave it empty"})"));
   }
-  const auto ap=doc["apPass"];
+  const auto ap=doc[USP_KEY("apPass")];
   if((!ap.isUnbound()&&!settingsValidApPassword(ap))||
      (ap.isUnbound()&&!uspmini::apCredentialUsable(*S)))
     return rejectSettings(PSTR(R"({"ok":false,"error":"AP password must be empty or 8-63 bytes"})"));
@@ -819,16 +820,16 @@ static bool validMiniNames(const JsonDocument& doc,bool restoring) {
 // of the compact seconds (0 as before, 1 upper right, 2 lower right).
 static bool validMiniLooks(JsonObjectConst clock) {
   uspmini::ScreenOrder order;
-  if(!clock["miniScreenOrder"].isUnbound()&&
-     !uspmini::readScreenOrder(clock["miniScreenOrder"],order))
+  if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
+     !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
-  if(!validNumber(clock["miniForecastDays"],uspmini::validForecastDays))
+  if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
-  if(!validNumber(clock["miniWeatherLines"],uspmini::validWeatherLines))
+  if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
-  if(!validNumber(clock["miniPowerLayout"],uspmini::validPowerLayout))
+  if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
-  if(!validNumber(clock["miniSecondsPosition"],uspmini::validSecondsPosition))
+  if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
   return true;
 }
@@ -840,11 +841,11 @@ static bool validMiniLooks(JsonObjectConst clock) {
 // request are the saved ones.
 static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
-  const auto currency=clock["miniCurrency"];
+  const auto currency=clock[USP_KEY("miniCurrency")];
   if(currency.isUnbound())return true;
-  const int screens=clock["miniScreens"]|int(stored.miniScreens);
-  const auto source=uspmini::CurrencySource(currency["source"]|int(stored.miniCurrencySource));
-  const uint8_t list=uint8_t(currency["list"]|int(stored.miniCurrencyList));
+  const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
+  const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
+  const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));
   return uspmini::currencySaveAllowed(restoring,screens&uspmini::kCurrencyPageMask,source,list,
                                       uspmini::kCurrencyOnEsp8266);
 }
@@ -853,23 +854,23 @@ static bool currencyGiven(JsonObjectConst clock,bool restoring) {
 // list of 1..7, MiniCurrency.h), fuel chains (one to four, MiniFuel.h),
 // alert region and weather place.
 static bool validMiniSources(JsonObjectConst clock,bool restoring) {
-  if(!clock["miniPower"].isUnbound()&&!ClockSettings::validPowerLocation(clock["miniPower"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("miniPower")].isUnbound()&&!ClockSettings::validPowerLocation(clock[USP_KEY("miniPower")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power operator/group"})"));
-  if(!clock["miniCurrency"].isUnbound()&&!ClockSettings::validCurrency(clock["miniCurrency"]))
+  if(!clock[USP_KEY("miniCurrency")].isUnbound()&&!ClockSettings::validCurrency(clock[USP_KEY("miniCurrency")]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid currency settings"})"));
   if(!currencyGiven(clock,restoring))
     return rejectSettings(PSTR(R"({"ok":false,"error":"The source has none of the chosen currencies"})"));
-  if(!validNumber(clock["miniFuel"],[](int list){return uspmini::validFuelList(list);}))
+  if(!validNumber(clock[USP_KEY("miniFuel")],[](int list){return uspmini::validFuelList(list);}))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid fuel chains"})"));
-  if(!validNumber(clock["miniAlertRegion"],validRegionNumber))
+  if(!validNumber(clock[USP_KEY("miniAlertRegion")],validRegionNumber))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert region"})"));
-  if(!clock["weatherLocation"].isUnbound()&&
-     !ClockSettings::validWeatherLocation(clock["weatherLocation"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("weatherLocation")].isUnbound()&&
+     !ClockSettings::validWeatherLocation(clock[USP_KEY("weatherLocation")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather location"})"));
-  if(!validNumber(clock["miniWeatherLayout"],[](int mode){return mode>=0&&mode<=2;}))
+  if(!validNumber(clock[USP_KEY("miniWeatherLayout")],[](int mode){return mode>=0&&mode<=2;}))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather layout"})"));
-  if(!clock["weather2Location"].isUnbound()&&
-     !ClockSettings::validWeather2Location(clock["weather2Location"]))
+  if(!clock[USP_KEY("weather2Location")].isUnbound()&&
+     !ClockSettings::validWeather2Location(clock[USP_KEY("weather2Location")]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second weather location"})"));
   return true;
 }
@@ -880,21 +881,21 @@ static bool validMiniSources(JsonObjectConst clock,bool restoring) {
 // page would still say "saved".
 static bool validMiniObjects(JsonObjectConst clock) {
   const ClockSettings& stored=S->clock;
-  if(!clock["clock2"].isUnbound()&&!stored.validClock2(clock["clock2"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("clock2")].isUnbound()&&!stored.validClock2(clock[USP_KEY("clock2")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid second clock"})"));
 #if USP_MINI_WORLD_CLOCK
-  if(!clock["worldClocks"].isUnbound()&&!stored.validWorldClocks(clock["worldClocks"]))
+  if(!clock[USP_KEY("worldClocks")].isUnbound()&&!stored.validWorldClocks(clock[USP_KEY("worldClocks")]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid world clocks"})"));
 #endif
-  if(!clock["miniDistrict"].isUnbound()&&
-     !stored.validDistrict(clock["miniDistrict"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("miniDistrict")].isUnbound()&&
+     !stored.validDistrict(clock[USP_KEY("miniDistrict")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
-  if(!clock["miniShelly"].isUnbound()&&
-     !ClockSettings::validShelly(clock["miniShelly"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("miniShelly")].isUnbound()&&
+     !ClockSettings::validShelly(clock[USP_KEY("miniShelly")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));
 #if USP_MINI_POWER
-  if(!clock["miniSvitlobot"].isUnbound()&&
-     !ClockSettings::validSvitlobot(clock["miniSvitlobot"].as<JsonObjectConst>()))
+  if(!clock[USP_KEY("miniSvitlobot")].isUnbound()&&
+     !ClockSettings::validSvitlobot(clock[USP_KEY("miniSvitlobot")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid SvitloBot settings"})"));
 #endif  // USP_MINI_POWER
   return true;
@@ -906,10 +907,10 @@ static bool validMiniObjects(JsonObjectConst clock) {
 // save that brings them is refused. A restored backup may bring them (it
 // can come from a build with MQTT); they are then left out.
 static bool validMqtt(const JsonDocument& doc,bool restoring) {
-  if(doc["mqtt"].isUnbound())return true;
+  if(doc[USP_KEY("mqtt")].isUnbound())return true;
 #if USP_MINI_MQTT
   (void)restoring;
-  if(MqttSettings::valid(doc["mqtt"].as<JsonObjectConst>()))return true;
+  if(MqttSettings::valid(doc[USP_KEY("mqtt")].as<JsonObjectConst>()))return true;
 #else
   if(restoring)return true;
 #endif
@@ -920,7 +921,7 @@ static bool validMqtt(const JsonDocument& doc,bool restoring) {
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   if(!validMiniNames(doc,restoring))return false;
-  const auto clock = doc["clock"].as<JsonObjectConst>();
+  const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
          validMiniObjects(clock)&&validMqtt(doc,restoring);
 }
@@ -993,9 +994,9 @@ static void handleScan() {
   JsonArray arr = doc.to<JsonArray>();
   for (int i = 0; i < n && i < 25; i++) {
     JsonObject o = arr.add<JsonObject>();
-    o["ssid"] = WiFi.SSID(i);
-    o["rssi"] = WiFi.RSSI(i);
-    o["enc"] = !platformScanIsOpen(i);
+    o[USP_KEY("ssid")] = WiFi.SSID(i);
+    o[USP_KEY("rssi")] = WiFi.RSSI(i);
+    o[USP_KEY("enc")] = !platformScanIsOpen(i);
   }
   WiFi.scanDelete();
   sendJson(doc);

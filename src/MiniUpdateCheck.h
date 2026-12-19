@@ -200,14 +200,14 @@ inline bool sha256Text(const char* s) {
 // `build`: the exact file name of that build and version (so the other
 // board's file never fits), a SHA-256 and a whole size the board takes.
 inline bool validUpdateFile(JsonVariantConst file, const char* version, const UpdateBuild& build) {
-  const char* name = file["name"] | "";
+  const char* name = file[USP_KEY("name")] | "";
   // Room for the longest name: "usp-mini-", a version of 20 characters, the
   // longest build ending (13 characters), ".bin" and the end mark.
   char expected[48];
   snprintf(expected, sizeof(expected), "usp-mini-%s%s.bin", version, build.suffix);
-  if (strcmp(name, expected) || !sha256Text(file["sha256"] | "")) return false;
-  if (!file["size"].is<uint32_t>()) return false;
-  const uint32_t size = file["size"].as<uint32_t>();
+  if (strcmp(name, expected) || !sha256Text(file[USP_KEY("sha256")] | "")) return false;
+  if (!file[USP_KEY("size")].is<uint32_t>()) return false;
+  const uint32_t size = file[USP_KEY("size")].as<uint32_t>();
   return size > 0 && size <= build.maxSize;
 }
 
@@ -221,11 +221,11 @@ inline bool validUpdateFile(JsonVariantConst file, const char* version, const Up
 inline bool newerFirmware(JsonVariantConst list, const char* variant, const char* current,
                           char (&out)[kUpdateVersionMax], bool beta = false) {
   out[0] = 0;
-  const char* version = list["version"] | "";
+  const char* version = list[USP_KEY("version")] | "";
   const bool usable = plainVersion(version) ||
                       (beta && testVersion(version) && strlen(version) < sizeof(out));
-  if (!usable || !list["files"].is<JsonObjectConst>()) return false;
-  JsonVariantConst file = list["files"][variant];
+  if (!usable || !list[USP_KEY("files")].is<JsonObjectConst>()) return false;
+  JsonVariantConst file = list[USP_KEY("files")][variant];
   const UpdateBuild* build = updateBuild(variant);
   if (file.isNull() || !build) return true;   // nothing for this build
   if (!validUpdateFile(file, version, *build)) return false;

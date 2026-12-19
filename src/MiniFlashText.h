@@ -13,6 +13,11 @@
 // (`constexpr char kUrl[] USP_FLASH = "https://...";`). Such a text must
 // only be read with the *_P functions or through FPSTR(), never with
 // strlen(), strcmp() and the like. On a computer it changes nothing.
+//
+// USP_KEY("name") is a JSON key for ArduinoJson (`doc[USP_KEY("tz")]`).
+// On the ESP8266 the key stays in flash (F()), so it takes no RAM all the
+// time; ArduinoJson reads it from there. Elsewhere (the ESP32 boards and
+// the host tests) it is the usual text, as RAM and flash are the same there.
 #pragma once
 #include <stdio.h>
 #include <string.h>
@@ -25,4 +30,11 @@
 #define USP_SNPRINTF(out, size, format, ...) snprintf(out, size, format, __VA_ARGS__)
 #define USP_TEXT_IS(text, word) (strcmp(text, word) == 0)
 #define USP_FLASH
+#endif
+
+#if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
+#include <WString.h>   // F()
+#define USP_KEY(name) F(name)
+#else
+#define USP_KEY(name) name
 #endif
