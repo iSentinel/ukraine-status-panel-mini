@@ -1167,6 +1167,8 @@ static void handleWidgetsGet() {
   if (!requireAuth()) return;
   const uint32_t now = millis();
   uspmini::WidgetStore& store = g_miniMode.widgets();
+  // A switched off screen keeps no values, also before the display notices.
+  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.fresh(now);
   doc[USP_KEY("fresh")] = w != nullptr;

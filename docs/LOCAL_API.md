@@ -86,7 +86,8 @@ The screen "Home server values" shows a title and up to four values that
 a smart home or a script sends, for example the charge of a UPS or the
 temperature in the house. Switch it on first: Screens -> Screen rotation
 -> "Home server values". While it is off the panel answers 409 and keeps
-no memory for the values.
+no memory for the values: switching it off drops the values it had, and
+switching it on again shows nothing until new values come.
 
 ```
 curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
