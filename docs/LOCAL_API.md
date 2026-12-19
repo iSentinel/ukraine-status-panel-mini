@@ -112,7 +112,7 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
 | `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |

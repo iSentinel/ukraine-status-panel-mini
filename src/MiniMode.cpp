@@ -2587,8 +2587,11 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 //               unit on the right ("Батарея        92 %")
 //   "single" and "status":
 //   y  80..100  the name of the first value, centred
-//   y 104..149  the value, large, with its unit after it
-//   y 160..180  "status" only: the status text, centred, in the value colour
+//   y 104..149  the value, large, with its unit after it. A value too wide
+//               for that is drawn in smaller letters, never cut; when even
+//               the smallest are too wide with the unit, the unit goes on
+//               its own line (y 146..162)
+//   y 166..186  "status" only: the status text, centred, in the value colour
 // A yellow or red value also gets a "!" before it, so its meaning does not
 // rest on the colour alone. Old values are all grey.
 // ---------------------------------------------------------------------------
@@ -2596,7 +2599,7 @@ constexpr int kWidgetTop=52,kWidgetBottom=190;   // the part drawn again
 constexpr int kWidgetOldTop=54;
 constexpr int kWidgetRowTop=76,kWidgetRowStep=27;
 constexpr int kWidgetNameX=8,kWidgetRight=232;
-constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigStatus=160;
+constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigUnit=146,kWidgetBigStatus=166;
 
 // Colour of a value. On an alert background, and for old values, only the
 // usual colours: another colour would be hard to read there.
@@ -2630,33 +2633,60 @@ void widgetRow(const uspmini::WidgetItem& item,int top,bool old,uint16_t bg) {
   fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
   smoothText(kSmoothSmall,name,kWidgetNameX,top+3,old?muted():accent(),bg);
 }
-// The font for a large value: the 38 px digits when the value has only
-// characters they have and fits, otherwise the 24 px letters.
-const SmoothFont& widgetBigFont(const char* value,int room) {
+// How a large value is drawn: its font, and whether its unit fits on the
+// same line or goes on its own line under it.
+struct WidgetBigLook { const SmoothFont* font; bool unitBeside; };
+// The font of the "!" before a yellow or red value: the 38 px digits have
+// no "!", so the 24 px letters stand in for them.
+const SmoothFont& widgetMarkFont(const SmoothFont& font) {
+  return &font==&kSmoothBig?kSmoothCity:font;
+}
+// Width of the line "!", value and unit with `font`; the unit is left out
+// when it goes on its own line.
+int widgetBigWidth(const uspmini::WidgetItem& item,const char* value,
+                   const SmoothFont& font,bool mark,bool unitBeside) {
   using namespace uspmini;
+  int width=smoothWidth(font,value);
+  if(mark)width+=smoothWidth(widgetMarkFont(font),"!")+4;
+  if(unitBeside&&item.unit[0])width+=smoothWidth(kSmoothText,item.unit)+6;
+  return width;
+}
+// The largest font in which the whole value fits: never cut, because a
+// cut number ("1234567" of "12345678") would be a wrong number. First with
+// the unit beside the value, then with the unit on its own line. The
+// 38 px digits only for values that have no other characters. The last
+// try always fits: 16 bytes in the 13 px letters are at most 224 points.
+WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bool mark) {
+  using namespace uspmini;
+  static const SmoothFont* const kFonts[]={&kSmoothBig,&kSmoothCity,&kSmoothText,&kSmoothSmall};
   const bool digits=strspn(value,"0123456789+-:. ")==strlen(value);
-  return digits&&smoothWidth(kSmoothBig,value)<=room?kSmoothBig:kSmoothCity;
+  for(const bool beside:{true,false})
+    for(const SmoothFont* font:kFonts) {
+      if(font==&kSmoothBig&&!digits)continue;
+      if(widgetBigWidth(item,value,*font,mark,beside)<=240-2*kScreenEdge)return {font,beside};
+    }
+  return {&kSmoothSmall,false};
 }
 // The first value large in the middle ("single" and "status" layouts):
 // "!" (when yellow or red), the value and its unit, centred as one line.
+// All fonts end on the same line; a unit that does not fit beside the
+// value is centred under it.
 void widgetBigValue(const uspmini::WidgetItem& item,bool old,uint16_t bg) {
   using namespace uspmini;
   const bool known=item.value[0]!=0;
+  const char* value=known?item.value:"-";
   const uint16_t color=widgetInk(item.tone,known,old);
   const bool mark=known&&widgetAlarming(item.tone);
-  const int markW=mark?smoothWidth(kSmoothCity,"!")+4:0;
-  const int unitW=item.unit[0]?smoothWidth(kSmoothText,item.unit)+6:0;
-  const int room=240-2*kWidgetNameX-markW-unitW;
-  char value[sizeof(item.value)];
-  const SmoothFont& font=widgetBigFont(known?item.value:"-",room);
-  fitText(font,known?item.value:"-",value,room);
-  const int valueW=smoothWidth(font,value);
-  int x=(240-markW-valueW-unitW)/2;
-  // Smaller letters sit lower, so all of them end on the same line.
-  const int top=kWidgetBigValue+(&font==&kSmoothBig?0:10);
-  if(mark)x=smoothText(kSmoothCity,"!",x,kWidgetBigValue+10,color,bg)+4;
-  x=smoothText(font,value,x,top,color,bg);
-  if(item.unit[0])smoothText(kSmoothText,item.unit,x+6,kWidgetBigValue+18,muted(),bg);
+  const WidgetBigLook look=widgetBigLook(item,value,mark);
+  const SmoothFont& font=*look.font;
+  const SmoothFont& markFont=widgetMarkFont(font);
+  const int bottom=kWidgetBigValue+kSmoothBig.inkBottom;   // where the letters end
+  int x=(240-widgetBigWidth(item,value,font,mark,look.unitBeside))/2;
+  if(mark)x=smoothText(markFont,"!",x,bottom-markFont.inkBottom,color,bg)+4;
+  x=smoothText(font,value,x,bottom-font.inkBottom,color,bg);
+  if(!item.unit[0])return;
+  if(look.unitBeside)smoothText(kSmoothText,item.unit,x+6,bottom-kSmoothText.inkBottom,muted(),bg);
+  else smoothCentered(kSmoothSmall,item.unit,kWidgetBigUnit,muted(),bg);
 }
 // The "single" and "status" layouts: name, large value, status text.
 void widgetSingle(const uspmini::WidgetSnapshot& w,bool old,uint16_t bg) {

@@ -345,6 +345,20 @@ const Case kCases[] = {
        widgetsScreen("{\"title\":\"Сервер\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Усе гаразд\","
                      "\"items\":[{\"name\":\"Proxmox\",\"v\":\"працює\",\"st\":\"ok\"}]}");
      }},
+    // Wide values are never cut (review of PR 149): all eight digits stay,
+    // in smaller letters, and the unit goes on its own line.
+    {"widgets-single-wide-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Network\",\"ttl\":600,\"layout\":\"single\",\"items\":["
+                     "{\"name\":\"RX\",\"v\":12345678,\"u\":\"bytes/sec\"}]}");
+     }},
+    // The widest value there is: 16 of the widest letter, with "!" and a unit.
+    {"widgets-status-widest-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Тест\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Перевірка\","
+                     "\"items\":[{\"name\":\"N\",\"v\":\"WWWWWWWWWWWWWWWW\",\"u\":\"units\","
+                     "\"st\":\"warn\"}]}");
+     }},
     // Sent with "ttl":30 and "keep":600: a minute later they are old.
     {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {
