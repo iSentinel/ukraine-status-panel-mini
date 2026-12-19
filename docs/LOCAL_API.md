@@ -39,6 +39,41 @@ Returns JSON. Useful fields:
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
+
+### Ultra receive diagnostics (#141)
+
+For a validation image only, build with `-DUSP_MINI_PORTAL_DIAG=1`
+and the ESP8266 receive limits on. The default is off; ESP32 and normal
+release images omit all of these fields. The repository's Ultra portal
+diagnostic workflow builds and checks both modes without publishing images.
+The extra status fields are
+numeric snapshots held in RAM until reset, not logs of request content.
+
+| Field | Meaning |
+|---|---|
+| `portalDiagHeaderSeq` | increments on a terminal intake with at least 2000 ms observed header time |
+| `portalDiagHeaderMs`, `portalDiagHeaderAwayMs` | that intake's observed time and the time discounted by the existing busy-loop rule (ms); subtract to get counted header time |
+| `portalDiagMemorySeq` | increments on a recorded memory refusal |
+| `portalDiagMemoryReason` | 0 none, 1 intake allocation/admission, 2 body yielded for alert, 3 empty plain copy, 4 JSON NoMemory |
+| `portalDiagMemoryBodyBytes` | valid declared request body length, or 0 if unknown |
+| `portalDiagMemoryHeap`, `portalDiagMemoryBlock` | free heap and largest block at the refusal, before sending the response and freeing the request |
+
+Read status before and after a single controlled probe, compare the sequence
+numbers, and correlate a changed record with the HTTP result. Ordinary short
+status reads do not replace a slow-header record. An intervening qualifying
+request can overwrite a record; run one probe at a time. Counters reset at
+boot and do not prove an exact event if more than one occurred. The snapshot
+does not diagnose already-disconnected requests or whether a provider is
+responsible for the feed gap. No header timing, receive threshold, authentication,
+OTA, response text or alert policy is changed.
+
+Pair this image with the host reply diagnostics from #151. Compare the
+standard and diagnostic builds from the same commit on the Ultra, with an
+authenticated valid save and read-back, invalid 8192-byte payload and separate
+8193-byte 413 check. Record flash/RAM, alert counters, heap/block before,
+immediately after and after idle; do not declare the issue resolved from
+host tests alone. This diagnostic build is not a release candidate.
+
 ## Show a screen now
 
 ```
