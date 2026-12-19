@@ -144,9 +144,7 @@ int main() {
   // screen, which is last; each has its own name.
   assert(screenAt(kTimePageMask|kDiagPageMask,1)==Page::Diag);
   assert(pageByName("diag",named)&&named==Page::Diag&&pageBit(Page::Diag)==kDiagPageMask);
-  // A saved sports bit is kept as it is, also by a build without the
-  // screen (it hides the screen elsewhere), so a settings export and
-  // import between builds keeps the owner's choice.
+  // A build with the sports screen shows a saved sports bit as it is.
   assert(visibleScreens(kSportsPageMask|kTimePageMask)==(kSportsPageMask|kTimePageMask));
   // In a new panel the sports screen comes after the diagnostics screen,
   // and the home server screen is last; each has its own name.

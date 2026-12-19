@@ -2847,7 +2847,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());
   if(!g_miniMode.widgets().fresh(millis()))mask&=~uspmini::kWidgetsPageMask;
 #endif
-  if(!USP_MINI_SPORTS)mask&=~uspmini::kSportsPageMask;
+  // Screens this build leaves out (Formula 1 and others): visibleScreens().
   return uspmini::visibleScreens(mask);
 }
 } // namespace
