@@ -7,7 +7,7 @@ or change to the settings file format is required.
 ## Build on a clean checkout
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DUSP_MINI_MONO_IRAM=1 -DPIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED -DUMM_STATS_FULL" \
+PLATFORMIO_BUILD_FLAGS="-DUSP_MINI_MONO_IRAM=1 -DPIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED -DUMM_STATS_FULL -DUMM_INFO" \
   pio run -e usp_mini_release
 ```
 
@@ -47,7 +47,9 @@ low-water marks have been verified under load.
 
 `UMM_STATS_FULL` (about 132 B of IRAM) makes the core keep the lowest
 free heap. The panel resets it before each rates request and reports the
-low point of that request as `miniCurrencyDramMin`.
+low point of that request as `miniCurrencyDramMin`. Setting any heap
+statistics flag turns off the core's default `UMM_INFO`, which
+`ESP.getMaxFreeBlockSize()` needs, so `-DUMM_INFO` is given as well.
 
 ## Qualification
 

@@ -36,6 +36,11 @@
 #ifndef UMM_STATS_FULL
 #error "Enable UMM_STATS_FULL: it records the lowest free DRAM"
 #endif
+#ifndef UMM_INFO
+// UMM_STATS_FULL turns off the core's default UMM_INFO. Without it the
+// core has no ESP.getMaxFreeBlockSize() and the build stops later on.
+#error "Enable UMM_INFO together with UMM_STATS_FULL"
+#endif
 #endif
 #endif
 #include <memory>
