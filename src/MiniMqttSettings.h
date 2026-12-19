@@ -8,6 +8,7 @@
 // checked on a computer (tests/test_mqtt_settings.cpp).
 #pragma once
 #include <ArduinoJson.h>
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include <string.h>
 #include "MiniJsonText.h"
 #include "MiniMqttHa.h"
@@ -46,16 +47,16 @@ struct MqttSettings {
 
   /** Writes the settings; the password only with `includeSecrets`. */
   void toJson(JsonObject o, bool includeSecrets) const {
-    o["enabled"] = enabled;
-    o["host"] = host;
-    o["port"] = port;
-    o["user"] = user;
-    o["passSet"] = pass[0] != 0;
-    if (includeSecrets) o["pass"] = pass;
-    o["topic"] = topic;
-    o["discovery"] = discovery;
+    o[USP_KEY("enabled")] = enabled;
+    o[USP_KEY("host")] = host;
+    o[USP_KEY("port")] = port;
+    o[USP_KEY("user")] = user;
+    o[USP_KEY("passSet")] = pass[0] != 0;
+    if (includeSecrets) o[USP_KEY("pass")] = pass;
+    o[USP_KEY("topic")] = topic;
+    o[USP_KEY("discovery")] = discovery;
 #if USP_MINI_MQTT_WIDGETS
-    o["widgetTopic"] = widgetTopic;
+    o[USP_KEY("widgetTopic")] = widgetTopic;
 #endif
   }
 
@@ -68,16 +69,16 @@ struct MqttSettings {
     if (o.isNull()) return false;
     for (const char* k : {"enabled", "discovery", "removePass"})
       if (!o[k].isUnbound() && !o[k].is<bool>()) return false;
-    if (!o["port"].isUnbound() &&
-        !(o["port"].is<long>() && uspmini::mqttValidPort(o["port"].as<long>()))) return false;
-    return textOk(o["host"], [](const char* s) { return !s[0] || uspmini::mqttValidHost(s); }) &&
-           textOk(o["user"], [](const char* s) {
+    if (!o[USP_KEY("port")].isUnbound() &&
+        !(o[USP_KEY("port")].is<long>() && uspmini::mqttValidPort(o[USP_KEY("port")].as<long>()))) return false;
+    return textOk(o[USP_KEY("host")], [](const char* s) { return !s[0] || uspmini::mqttValidHost(s); }) &&
+           textOk(o[USP_KEY("user")], [](const char* s) {
              return uspmini::mqttValidCredential(s, uspmini::kMqttUserSize); }) &&
-           textOk(o["pass"], [](const char* s) {
+           textOk(o[USP_KEY("pass")], [](const char* s) {
              return uspmini::mqttValidCredential(s, uspmini::kMqttPassSize); }) &&
-           textOk(o["topic"], uspmini::mqttValidTopic) &&
+           textOk(o[USP_KEY("topic")], uspmini::mqttValidTopic) &&
            // A build without the Home server topic ignores this key.
-           (!USP_MINI_MQTT_WIDGETS || textOk(o["widgetTopic"], uspmini::mqttValidTopic));
+           (!USP_MINI_MQTT_WIDGETS || textOk(o[USP_KEY("widgetTopic")], uspmini::mqttValidTopic));
   }
 
   /**
@@ -88,18 +89,18 @@ struct MqttSettings {
   bool fromJson(JsonObjectConst o) {
     if (!valid(o)) return false;
     const MqttSettings before = *this;
-    enabled = o["enabled"] | enabled;
-    discovery = o["discovery"] | discovery;
-    port = uint16_t(o["port"] | long(port));
-    if (o["host"].is<const char*>()) uspmini::copyText(host, o["host"]);
-    if (o["user"].is<const char*>()) uspmini::copyText(user, o["user"]);
-    if (o["topic"].is<const char*>()) uspmini::copyText(topic, o["topic"]);
+    enabled = o[USP_KEY("enabled")] | enabled;
+    discovery = o[USP_KEY("discovery")] | discovery;
+    port = uint16_t(o[USP_KEY("port")] | long(port));
+    if (o[USP_KEY("host")].is<const char*>()) uspmini::copyText(host, o[USP_KEY("host")]);
+    if (o[USP_KEY("user")].is<const char*>()) uspmini::copyText(user, o[USP_KEY("user")]);
+    if (o[USP_KEY("topic")].is<const char*>()) uspmini::copyText(topic, o[USP_KEY("topic")]);
 #if USP_MINI_MQTT_WIDGETS
-    if (o["widgetTopic"].is<const char*>()) uspmini::copyText(widgetTopic, o["widgetTopic"]);
+    if (o[USP_KEY("widgetTopic")].is<const char*>()) uspmini::copyText(widgetTopic, o[USP_KEY("widgetTopic")]);
 #endif
-    const char* newPass = o["pass"] | "";
-    if (newPass[0]) uspmini::copyText(pass, o["pass"]);
-    else if (o["removePass"] | false) pass[0] = 0;
+    const char* newPass = o[USP_KEY("pass")] | "";
+    if (newPass[0]) uspmini::copyText(pass, o[USP_KEY("pass")]);
+    else if (o[USP_KEY("removePass")] | false) pass[0] = 0;
     // The page sends all settings with every save: only a real change
     // opens the broker connection again.
     if (!same(before)) ++revision;

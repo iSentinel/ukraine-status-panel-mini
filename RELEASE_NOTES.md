@@ -21,7 +21,9 @@
   about 1.7 KB of RAM on the SmallTV Ultra (static RAM 44,248 → 42,548 B),
   a little more than the new features of this version took. Before this,
   an alert check was sometimes skipped with "TLS heap after trust" while
-  the panel was idle. Nothing changes in what the panel shows or asks.
+  the panel was idle. The names of the settings and of the values in
+  downloaded answers (JSON keys) stay in flash as well. Nothing changes in
+  what the panel shows or asks, or in its settings files.
 - **MQTT and Home Assistant (first step).** The panel can report its own
   state to an MQTT broker in the home network: the alert state, Wi-Fi
   signal, free memory and uptime, once a minute, plus "online"/"offline".
@@ -116,6 +118,8 @@
   the screen leaves the rotation when they get old, so old numbers are not
   shown as current; a value that is not known is shown as a dash, never as
   0. A request with any mistake is refused as a whole, with the reason.
+  Alerts come first: when an alert check is short of memory, the panel
+  drops these values and takes none for five minutes.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
   kept, and the new screen goes to the end. Not in the files of
   SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for

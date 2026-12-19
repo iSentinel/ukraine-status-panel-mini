@@ -158,37 +158,37 @@ enum class ItemResult : uint8_t { Skipped, Taken, Invalid };
 
 // One PrivatBank item. Pairs other than "currency to hryvnias" are skipped.
 inline ItemResult privatItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByCode(item["ccy"].as<const char*>());
-  const char* base = item["base_ccy"].as<const char*>();
+  index = currencyByCode(item[USP_KEY("ccy")].as<const char*>());
+  const char* base = item[USP_KEY("base_ccy")].as<const char*>();
   if (index < 0 || !base || strcmp(base, "UAH")) return ItemResult::Skipped;
   CurrencyRow& row = out.rows[index];
-  if (!rateFromText(item["buy"].as<const char*>(), row.buy) ||
-      !rateFromText(item["sale"].as<const char*>(), row.sell)) return ItemResult::Invalid;
+  if (!rateFromText(item[USP_KEY("buy")].as<const char*>(), row.buy) ||
+      !rateFromText(item[USP_KEY("sale")].as<const char*>(), row.sell)) return ItemResult::Invalid;
   row.kind = RateKind::BuySell;
   return ItemResult::Taken;
 }
 // One monobank item. Only "currency to hryvnias" pairs are taken: buy and
 // sell when both are given, otherwise the cross rate.
 inline ItemResult monoItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByNumber(item["currencyCodeA"] | 0);
-  if (index < 0 || (item["currencyCodeB"] | 0) != kHryvniaNumber) return ItemResult::Skipped;
+  index = currencyByNumber(item[USP_KEY("currencyCodeA")] | 0);
+  if (index < 0 || (item[USP_KEY("currencyCodeB")] | 0) != kHryvniaNumber) return ItemResult::Skipped;
   CurrencyRow& row = out.rows[index];
-  if (!item["rateBuy"].isNull() || !item["rateSell"].isNull()) {
-    if (!rateFromNumber(item["rateBuy"], row.buy) ||
-        !rateFromNumber(item["rateSell"], row.sell)) return ItemResult::Invalid;
+  if (!item[USP_KEY("rateBuy")].isNull() || !item[USP_KEY("rateSell")].isNull()) {
+    if (!rateFromNumber(item[USP_KEY("rateBuy")], row.buy) ||
+        !rateFromNumber(item[USP_KEY("rateSell")], row.sell)) return ItemResult::Invalid;
     row.kind = RateKind::BuySell;
     return ItemResult::Taken;
   }
-  if (!rateFromNumber(item["rateCross"], row.buy)) return ItemResult::Invalid;
+  if (!rateFromNumber(item[USP_KEY("rateCross")], row.buy)) return ItemResult::Invalid;
   row.kind = RateKind::Cross;
   return ItemResult::Taken;
 }
 // One NBU item: the official rate and the day it is for ("dd.mm.yyyy").
 inline ItemResult nbuItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByCode(item["cc"].as<const char*>());
+  index = currencyByCode(item[USP_KEY("cc")].as<const char*>());
   if (index < 0) return ItemResult::Skipped;
-  const char* date = item["exchangedate"].as<const char*>();
-  if (!rateFromNumber(item["rate"], out.rows[index].buy) || !date ||
+  const char* date = item[USP_KEY("exchangedate")].as<const char*>();
+  if (!rateFromNumber(item[USP_KEY("rate")], out.rows[index].buy) || !date ||
       strlen(date) != 10) return ItemResult::Invalid;
   // All rates of one answer must be for the same day.
   if (out.date[0] && strcmp(out.date, date)) return ItemResult::Invalid;

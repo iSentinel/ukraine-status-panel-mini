@@ -152,12 +152,12 @@ inline bool parseSportsSession(JsonVariantConst item, uint32_t fileAt,
 inline bool parseSportsWeekend(JsonObjectConst item, uint32_t fileAt,
                                SportsWeekend& out) {
   SportsWeekend next;
-  const char* name = item["n"].as<const char*>();
-  const JsonVariantConst round = item["r"];   // looked up once: smaller code
+  const char* name = item[USP_KEY("n")].as<const char*>();
+  const JsonVariantConst round = item[USP_KEY("r")];   // looked up once: smaller code
   if (!validSportsName(name) || !round.is<uint8_t>()) return false;
   next.round = round.as<uint8_t>();
   if (next.round < 1 || next.round > kSportsMaxRound) return false;
-  const JsonArrayConst sessions = item["s"].as<JsonArrayConst>();
+  const JsonArrayConst sessions = item[USP_KEY("s")].as<JsonArrayConst>();
   if (sessions.size() < 1 || sessions.size() > size_t(kSportsSessions)) return false;
   uint8_t seen = 0;   // one bit per kind already read
   for (JsonVariantConst session : sessions) {
@@ -189,13 +189,13 @@ inline uint32_t sportsRaceStart(const SportsWeekend& weekend) {
  */
 inline bool parseSports(JsonVariantConst root, int64_t now, SportsSchedule& out) {
   // Each key is looked up once: smaller code on the panel.
-  const JsonVariantConst version = root["v"], made = root["t"];
+  const JsonVariantConst version = root[USP_KEY("v")], made = root[USP_KEY("t")];
   if (!version.is<int>() || version.as<int>() != 1) return false;
   if (!made.is<uint32_t>()) return false;
   SportsSchedule next;
   next.at = made.as<uint32_t>();
   if (!next.at || int64_t(next.at) > now + 86400) return false;
-  const JsonArrayConst weekends = root["f1"].as<JsonArrayConst>();
+  const JsonArrayConst weekends = root[USP_KEY("f1")].as<JsonArrayConst>();
   if (weekends.isNull() || weekends.size() > size_t(kSportsWeekends)) return false;
   for (JsonVariantConst item : weekends) {
     SportsWeekend& weekend = next.weekend[next.count];

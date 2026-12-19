@@ -145,6 +145,29 @@ static void testStore() {
         store.put(next.c_str(), kWidgetMaxBytes + 1, 0) == WidgetError::TooLarge);
 }
 
+// Alerts come first: the store gives its memory back when an alert check
+// was short of memory, and takes no new values for kWidgetYieldMs.
+static void testYieldToAlerts() {
+  WidgetStore store;
+  const std::string text = "{\"title\":\"A\",\"ttl\":3600,\"items\":[{\"name\":\"N\",\"v\":1}]}";
+  store.put(text.c_str(), text.size(), 1000);
+  store.yieldToAlerts(2000);
+  check("the values are dropped at once", !store.fresh(2000));
+  check("new values are refused during the pause",
+        store.put(text.c_str(), text.size(), 2000 + kWidgetYieldMs - 1) == WidgetError::Paused &&
+        !store.fresh(2000 + kWidgetYieldMs - 1));
+  store.yieldToAlerts(60000);
+  check("another short alert check starts the pause again",
+        store.put(text.c_str(), text.size(), 2000 + kWidgetYieldMs) == WidgetError::Paused);
+  check("values are taken again after the pause",
+        store.put(text.c_str(), text.size(), 60000 + kWidgetYieldMs) == WidgetError::None &&
+        store.fresh(60000 + kWidgetYieldMs) != nullptr);
+  WidgetStore wrap;
+  wrap.yieldToAlerts(0xFFFFF000u);
+  check("the pause ends across the wrap of millis()",
+        wrap.paused(0x1000u) && !wrap.paused(0xFFFFF000u + kWidgetYieldMs));
+}
+
 // millis() starts again from 0 after about 49.7 days.
 static void testMillisWrap() {
   WidgetStore store;
@@ -183,6 +206,7 @@ int main() {
   testNumbers();
   testRefused();
   testStore();
+  testYieldToAlerts();
   testMillisWrap();
   testAlertPriority();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);

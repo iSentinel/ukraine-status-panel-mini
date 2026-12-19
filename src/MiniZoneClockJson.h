@@ -10,6 +10,7 @@
 // (tests/test_world_clock.cpp).
 #pragma once
 #include <ArduinoJson.h>
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "MiniJsonText.h"
 #include "MiniWorldClock.h"
 #include "MiniZoneOffset.h"
@@ -29,17 +30,17 @@ inline bool quarterHourRuleText(const char* text, size_t size) {
 template <size_t A, size_t B, size_t C>
 bool validZone(const char (&tz)[A], const char (&posix)[B], const char (&label)[C],
                JsonObjectConst o) {
-  return !o.isNull() && fitsChecked(tz, o["tz"], printableAscii) &&
-         fitsChecked(posix, o["tzPosix"], quarterHourRuleText) &&
-         fitsChecked(label, o["label"], validUtf8Text);
+  return !o.isNull() && fitsChecked(tz, o[USP_KEY("tz")], printableAscii) &&
+         fitsChecked(posix, o[USP_KEY("tzPosix")], quarterHourRuleText) &&
+         fitsChecked(label, o[USP_KEY("label")], validUtf8Text);
 }
 
 /** Copy a clock that validZone() has accepted. */
 template <size_t A, size_t B, size_t C>
 void copyZone(char (&tz)[A], char (&posix)[B], char (&label)[C], JsonObjectConst o) {
-  copyText(tz, o["tz"]);
-  copyText(posix, o["tzPosix"]);
-  copyText(label, o["label"]);
+  copyText(tz, o[USP_KEY("tz")]);
+  copyText(posix, o[USP_KEY("tzPosix")]);
+  copyText(label, o[USP_KEY("label")]);
 }
 
 /** True when `v` is a list of at most four valid clocks (see validZone()). */

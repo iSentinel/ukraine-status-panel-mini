@@ -126,6 +126,15 @@ on the screen stay as they were. Answers:
 | 409 | the "Home server values" screen is switched off |
 | 413 | the text is longer than 512 bytes |
 | 503 | the panel has no memory for the values just now; try again |
+| 503 | `paused: alert checks need the memory`: an alert check was short of memory, so the panel dropped the values and takes none for five minutes |
+
+Alerts come first. On the Ultra the memory is tight: when an alert check
+cannot be sent for lack of memory, the panel drops the values of this
+screen at once, the screen leaves the rotation, and new values are refused
+with 503 for five minutes after the last such check. Keep sending: the
+values are taken again when the pause is over. While the values are held,
+the fuel prices may not be updated on the Ultra (seen on the device: the
+values take about 350 bytes of the memory a secure request needs).
 
 Read what the panel has:
 
