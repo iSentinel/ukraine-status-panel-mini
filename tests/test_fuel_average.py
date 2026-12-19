@@ -45,6 +45,18 @@ def prices(newest):
 
 
 class LatestAveragesTests(unittest.TestCase):
+    def test_azs24_utf8_bom(self):
+        # Header and first A-95 row from AZS24 on 2026-12-19 (CC BY 4.0).
+        sample = "\ufeff" + HEADER + "2026-09-05,a95,А-95,75.99,81.97,85.99,2869,36\n"
+        day = date(2026, 9, 5)
+        self.assertEqual(average.latest_averages(sample, day), {"a95": (day, 81.97)})
+        self.assertEqual(average.latest_averages("\ufeff" + TWO_DAYS, TODAY),
+                         average.latest_averages(TWO_DAYS, TODAY))
+
+    def test_unexpected_markup(self):
+        with self.assertRaisesRegex(average.PageError, "received markup"):
+            average.latest_averages("\ufeff  <html>unavailable</html>", TODAY)
+
     def test_newest_day_of_each_fuel(self):
         newest = average.latest_averages(TWO_DAYS, TODAY)
         self.assertEqual(prices(newest), {"a95": 81.65, "dp": 91.10, "lpg": 42.90})

@@ -102,6 +102,12 @@ def latest_averages(text, today):
     {fuel: (day, price in UAH)}. Raises PageError when the file has not
     the expected columns.
     """
+    # AZS24 may prefix the first field with a UTF-8 byte order mark.
+    # Strip it before CSV parsing so a quoted first field also works.
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    if text.lstrip().startswith("<"):
+        raise PageError("expected AZS24 CSV, received markup")
     reader = csv.DictReader(io.StringIO(text))
     missing = [name for name in COLUMNS if name not in (reader.fieldnames or [])]
     if missing:

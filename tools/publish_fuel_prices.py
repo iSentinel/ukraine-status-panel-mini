@@ -250,6 +250,10 @@ def add_to_summary(folder):
     if not summary:
         return
     with open(summary, "a", encoding="utf-8") as page:
+        if not (folder / AVERAGE_FILE_NAME).is_file():
+            message = "No usable fuel-average.json. Check the AZS24 collector."
+            print(f"::warning::{message}")
+            page.write(f"**Warning** {message}\n\n")
         page.write(price_texts(folder))
 
 
