@@ -186,13 +186,16 @@ int testIncoming() {
 int testIncomingLimits() {
   int failed = 0;
   MqttReader r;
-  const std::string topic(48, 't');
+  const std::string topic(kMqttListenTopicMax, 't');   // 52: "<48-byte base>/set"
   const std::string fits(kMqttListenTextMax, 'x');
-  failed += check("512-byte text on a 48-byte topic is kept",
+  failed += check("512-byte text on a 52-byte topic is kept",
                   feedAll(r, incoming(topic, fits)) == MqttIn::Publish && heard(r, topic.c_str(), fits));
   failed += check("one byte more is too large, not kept",
                   feedAll(r, incoming(topic, fits + "x")) == MqttIn::Publish && r.message().tooLarge &&
                   !r.message().text);
+  failed += check("a too large message still tells its topic",
+                  r.message().topic && r.message().topicSize == topic.size() &&
+                  !std::memcmp(r.message().topic, topic.data(), topic.size()));
   failed += check("large message (16 KB) is skipped, not an error",
                   feedAll(r, incoming("a/b", std::string(kMqttSkipMax - 5, 'z'))) == MqttIn::Publish &&
                   r.message().tooLarge);

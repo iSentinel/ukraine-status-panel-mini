@@ -54,17 +54,19 @@ constexpr uint8_t kMqttDisconnect = 0xE0;
 constexpr uint32_t kMqttMaxIncoming = 256;
 // Incoming messages (PUBLISH). The panel keeps at most kMqttMessageMax
 // bytes of one: the topic length (2), the longest topic the panel
-// subscribes to (48) and the longest text the "Home server" screen takes
+// subscribes to (52: a base topic of 48 and "/set", the command topic of
+// MiniMqttSession.h) and the longest text the "Home server" screen takes
 // (512, kWidgetMaxBytes in MiniWidget.h). A longer message, up to
 // kMqttSkipMax, is still read to its end, so the connection stays usable,
 // but it is not kept: the bytes past this limit are counted and skipped.
 // A message longer than kMqttSkipMax means a wrong sender or a broken
 // line, and the connection is closed.
-constexpr size_t kMqttListenTopicMax = 48;
+constexpr size_t kMqttListenTopicMax = 52;
 constexpr size_t kMqttListenTextMax = 512;
 constexpr uint32_t kMqttMessageMax = 2 + kMqttListenTopicMax + kMqttListenTextMax;
 constexpr uint32_t kMqttSkipMax = 16384;
-// Packet id of the one SUBSCRIBE the panel sends per connection.
+// Packet id of the first SUBSCRIBE the panel sends per connection (the
+// "Home server" topic); the command topic has the next one.
 constexpr uint16_t kMqttSubscribeId = 1;
 
 // The two fixed two-byte packets.
@@ -293,9 +295,14 @@ class MqttReader {
     m.retained = type_ & 0x01;
     m.noMemory = !kept_;
     m.tooLarge = length_ > keptSize_;
-    if (m.noMemory || m.tooLarge) return m;
-    m.topicSize = size_t(kept_[0] << 8 | kept_[1]);   // checked by finishMessage()
+    if (m.noMemory) return m;
+    const size_t topicSize = size_t(kept_[0] << 8 | kept_[1]);   // checked by finishMessage()
+    // The topic of a message that is too large is still known when it was
+    // kept, so the panel can tell which of its topics the message came on.
+    if (2 + topicSize > keptSize_) return m;
+    m.topicSize = topicSize;
     m.topic = reinterpret_cast<const char*>(kept_.get()) + 2;
+    if (m.tooLarge) return m;
     m.text = m.topic + m.topicSize;
     m.textSize = length_ - 2 - m.topicSize;
     return m;

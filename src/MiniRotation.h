@@ -161,12 +161,13 @@ inline const char* pageName(Page page) {
   }
 }
 /**
- * Find a rotation screen by the name pageName() gives it ("time",
- * "weather", ...). The alert screen is not a screen to ask for.
+ * The rotation screens of this build that have a name to ask for, one by
+ * one: `index` 0, 1, 2 and so on. The alert screen is not a screen to ask
+ * for.
  *
- * @return true and the page in `out` when the name is known.
+ * @return false past the last one.
  */
-inline bool pageByName(const char* name,Page& out) {
+inline bool namedPage(uint8_t index,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
                                   Page::Currency,Page::Crypto,
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
@@ -183,7 +184,19 @@ inline bool pageByName(const char* name,Page& out) {
                                   Page::Widgets,
 #endif
                                   };
-  for(const Page page:kPages) {
+  if(index>=sizeof(kPages)/sizeof(kPages[0]))return false;
+  out=kPages[index];
+  return true;
+}
+/**
+ * Find a rotation screen by the name pageName() gives it ("time",
+ * "weather", ...). The alert screen is not a screen to ask for.
+ *
+ * @return true and the page in `out` when the name is known.
+ */
+inline bool pageByName(const char* name,Page& out) {
+  Page page;
+  for(uint8_t i=0;namedPage(i,page);++i) {
     const char* a=name;const char* b=pageName(page);
     while(*a&&*a==*b){++a;++b;}
     if(!*a&&!*b){out=page;return true;}
