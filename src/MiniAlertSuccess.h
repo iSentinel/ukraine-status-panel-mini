@@ -13,6 +13,7 @@
 // Only plain C++ here, so the host test can check it
 // (tests/test_alert_success.cpp).
 #include <stdint.h>
+#include "MiniFlashText.h"   // textEmpty(): the reason may be in flash
 
 namespace uspmini {
 
@@ -38,8 +39,9 @@ struct AlertSuccess {
   // answer was read and understood). Only such an answer counts; a failed
   // request, a broken or conflicting answer, or a check not sent for lack
   // of memory leaves the time of the last valid answer as it was.
+  // `error` may be in flash (MiniFlashText.h).
   void finish(uint32_t now, const char* error) {
-    if (!(error && error[0])) note(now);
+    if (textEmpty(error)) note(now);
   }
   // The alert place changed or alerts were switched on again: an answer
   // about the old place says nothing about the new one. The count stays.

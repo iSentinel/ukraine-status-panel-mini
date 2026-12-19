@@ -392,6 +392,7 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
 }
 using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;
+using smalltv::statusout::memberReason;
 
 // JSON keys of one request's details (uspmini::FetchDiag) in /api/status.
 // Each key is a PSTR literal with its comma and quotes; nullptr leaves the
@@ -473,7 +474,7 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
-  member(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
+  memberReason(out, PSTR(",\"miniUpdateError\":"), uspmini::miniClient.updateError());
 }
 
 // Power schedule. A build without it (USP_MINI_POWER 0) sends none of
@@ -487,7 +488,7 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
-  member(out, PSTR(",\"miniPowerError\":"), c.powerError());
+  memberReason(out, PSTR(",\"miniPowerError\":"), c.powerError());
   // Emergency outages reported for the group: the hourly plan is off.
   const auto* plan = c.power();
   member(out, PSTR(",\"miniPowerEmergency\":"),
@@ -513,7 +514,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertType\":"), c.alert() == uspmini::Alert::Clear ? "none" : uspmini::threatName(c.threats()));
 #if USP_MINI_TARGETS
   // NEPTUN target list (regional alerts): last error, "" after a good read.
-  member(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
+  memberReason(out, PSTR(",\"miniAlertTargetsError\":"), c.targetsError());
 #endif
 #if USP_MINI_NEAREST
   // The nearest target NEPTUN tracks at a known point (MiniNearest.h), sent
@@ -527,7 +528,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
     member(out, PSTR(",\"miniNearestApproaching\":"), target->approaching);
   }
 #endif
-  member(out, PSTR(",\"miniAlertError\":"), c.alertError());
+  memberReason(out, PSTR(",\"miniAlertError\":"), c.alertError());
   const DiagKeys keys{PSTR(",\"miniAlertStatus\":"), PSTR(",\"miniAlertTls\":"),
                       PSTR(",\"miniAlertBodyResult\":"), PSTR(",\"miniAlertBodyBytes\":"),
                       PSTR(",\"miniAlertRx\":"), PSTR(",\"miniAlertElapsedMs\":"),
@@ -548,7 +549,7 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   const auto& c = uspmini::miniClient;
   member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
   member(out, PSTR(",\"miniWeatherFresh\":"), c.weatherFresh());
-  member(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
+  memberReason(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
   member(out, PSTR(",\"miniWeatherSeen\":"), c.weatherSeen());
   member(out, PSTR(",\"miniWeatherAgeSec\":"), c.weatherAgeSec());
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -568,7 +569,7 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
     member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
-    member(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
+    memberReason(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
     member(out, PSTR(",\"miniWeather2Requests\":"), c.weather2Requests());
@@ -576,7 +577,7 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   // Air quality line (MiniAir.h): "disabled" when off, "" after a good
   // answer, the details of the last request and the hour its answer was
   // about. The values are sent only while the screen shows them.
-  member(out, PSTR(",\"miniAirError\":"), c.airError());
+  memberReason(out, PSTR(",\"miniAirError\":"), c.airError());
   const DiagKeys air{PSTR(",\"miniAirHttp\":"), PSTR(",\"miniAirTls\":"), nullptr,
                      PSTR(",\"miniAirBytes\":"), nullptr, PSTR(",\"miniAirMs\":"),
                      PSTR(",\"miniAirHandshakeMs\":")};
@@ -598,7 +599,7 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   const auto& shelly = c.shelly();
   member(out, PSTR(",\"miniShelly\":"), kShellyViews[unsigned(c.shellyView()) & 3]);
   member(out, PSTR(",\"miniShellyVoltage\":"), shelly.count ? shelly.volts[S->clock.miniShellyType == 0 ? S->clock.miniShellyPhase % 3 : 0] : 0.0f);
-  member(out, PSTR(",\"miniShellyError\":"), c.shellyError());
+  memberReason(out, PSTR(",\"miniShellyError\":"), c.shellyError());
 #if USP_MINI_HOME_DIAG
   // Diagnostics: seconds since the last good reading (only after one) and
   // the failed readings in a row.
@@ -615,7 +616,7 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
   member(out, PSTR(",\"miniMainsExact\":"), c.mainsSince().exact());
   member(out, PSTR(",\"miniSvitlobotLast\":"), uspmini::svitlobotSendName(c.svitlobotLast()));
   member(out, PSTR(",\"miniSvitlobotHttp\":"), c.svitlobotStatus());
-  member(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
+  memberReason(out, PSTR(",\"miniSvitlobotError\":"), c.svitlobotError());
 #if USP_MINI_HOME_DIAG
   // Diagnostics, each age only when known: seconds since the last check of
   // the mains source (Shelly or ping), seconds since the service last took
@@ -656,13 +657,13 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 // answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
   const auto& c = uspmini::miniClient;
-  member(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
+  memberReason(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
   member(out, PSTR(",\"miniCryptoAgeSec\":"), c.cryptoAgeSec());
   const DiagKeys crypto{PSTR(",\"miniCryptoHttp\":"), PSTR(",\"miniCryptoTls\":"), nullptr,
                         PSTR(",\"miniCryptoBytes\":"), nullptr, PSTR(",\"miniCryptoMs\":"),
                         PSTR(",\"miniCryptoHandshakeMs\":")};
   statusDiag(out, crypto, c.cryptoDiag());
-  member(out, PSTR(",\"miniCurrencyError\":"), c.currencyError());
+  memberReason(out, PSTR(",\"miniCurrencyError\":"), c.currencyError());
   member(out, PSTR(",\"miniCurrencyAgeSec\":"), c.currencyAgeSec());
   const DiagKeys currency{PSTR(",\"miniCurrencyHttp\":"), PSTR(",\"miniCurrencyTls\":"), nullptr,
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
@@ -681,7 +682,7 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
   // a good answer; the time the file was made, how many chains it has and
   // their prices (MiniFuelStatus.h).
-  member(out, PSTR(",\"miniFuelError\":"), c.fuelError());
+  memberReason(out, PSTR(",\"miniFuelError\":"), c.fuelError());
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
 #if USP_MINI_FUEL_AVERAGE
   member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
@@ -697,7 +698,7 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #if USP_MINI_SPORTS
   // Sports calendar (MiniSports.h): "disabled" while the screen is off, ""
   // after a good answer; the time the file was made and its race weekends.
-  member(out, PSTR(",\"miniSportsError\":"), c.sportsError());
+  memberReason(out, PSTR(",\"miniSportsError\":"), c.sportsError());
   member(out, PSTR(",\"miniSportsHttp\":"), c.sportsStatus());
 #if USP_SPORTS_CUSTOM
   // A device-check build (its own calendar address or wait). The release
