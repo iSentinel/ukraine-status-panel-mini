@@ -127,6 +127,41 @@ static Settings*        S = nullptr;
 static bool             g_reboot = false;
 static uint32_t         g_rebootAt = 0;
 
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+// Only the latest qualifying event of each kind, never request text or headers.
+enum class PortalMemReason : uint8_t {
+  Intake = 1, AlertRoom, EmptyPlain, JsonNoMemory,
+};
+struct PortalDiag {
+  intake::HeaderTiming head;
+  uint32_t headSeq = 0;
+  uint32_t memSeq = 0;
+  uint32_t bodyBytes = 0;
+  uint32_t heap = 0;
+  uint32_t block = 0;
+  PortalMemReason reason = PortalMemReason(0);
+};
+static PortalDiag g_portalDiag;
+static uint32_t g_portalBodyBytes = 0;
+
+static void recordPortalMemory(PortalMemReason reason, uint32_t bytes) {
+  // Capture before sending the error or releasing the body.
+  ++g_portalDiag.memSeq;
+  g_portalDiag.reason = reason;
+  g_portalDiag.bodyBytes = bytes;
+  g_portalDiag.heap = platformFreeHeap();
+  g_portalDiag.block = platformMaxFreeBlock();
+}
+
+static void recordPortalHeader(const intake::Intake& request) {
+  const auto t = request.headerTiming();
+  // Usual status polling must not overwrite the slow-header probe.
+  if (t.elapsedMs < reqrules::kHeaderMs) return;
+  ++g_portalDiag.headSeq;
+  g_portalDiag.head = t;
+}
+#endif
+
 static void scheduleReboot(uint32_t inMs) {
   g_reboot = true;
   g_rebootAt = millis() + inMs;
@@ -442,6 +477,19 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
 using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;
 using smalltv::statusout::memberReason;
+
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+__attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
+  member(out, PSTR(",\"portalDiagHeaderSeq\":"), g_portalDiag.headSeq);
+  member(out, PSTR(",\"portalDiagHeaderMs\":"), g_portalDiag.head.elapsedMs);
+  member(out, PSTR(",\"portalDiagHeaderAwayMs\":"), g_portalDiag.head.discountedMs);
+  member(out, PSTR(",\"portalDiagMemorySeq\":"), g_portalDiag.memSeq);
+  member(out, PSTR(",\"portalDiagMemoryReason\":"), unsigned(g_portalDiag.reason));
+  member(out, PSTR(",\"portalDiagMemoryBodyBytes\":"), g_portalDiag.bodyBytes);
+  member(out, PSTR(",\"portalDiagMemoryHeap\":"), g_portalDiag.heap);
+  member(out, PSTR(",\"portalDiagMemoryBlock\":"), g_portalDiag.block);
+}
+#endif
 
 // JSON keys of one request's details (uspmini::FetchDiag) in /api/status.
 // Each key is a PSTR literal with its comma and quotes; nullptr leaves the
@@ -868,6 +916,9 @@ static void handleStatus() {
   statusRates(out);
   statusFlash(out);
   statusReadings(out);
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+  statusPortalDiag(out);
+#endif
   smalltv::writeStatusEnd(out);
   // A piece the client did not take ended the reply and gave the connection
   // up; otherwise the web server writes the last chunk (a chunked reply only:
@@ -1059,12 +1110,25 @@ static bool readSettingsBody(JsonDocument& doc) {
   const String& body = server.arg("plain");
   // The core adds "plain" only for a request with a body, so an empty one
   // means its copy found no free memory (seen on an Ultra with 8 KB).
-  if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
+  if (!body.length()) {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+    recordPortalMemory(PortalMemReason::EmptyPlain, g_portalBodyBytes);
+#endif
+    sendParseError(DeserializationError::NoMemory);
+    return false;
+  }
   if (body.length() > kMaxSettingsBytes) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
+  if (DeserializationError err = deserializeJson(doc, body)) {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+    if (err == DeserializationError::NoMemory)
+      recordPortalMemory(PortalMemReason::JsonNoMemory, g_portalBodyBytes);
+#endif
+    sendParseError(err);
+    return false;
+  }
   return true;
 }
 
@@ -1873,6 +1937,9 @@ bool PortalServer::takingLargeBody() const {
 
 void PortalServer::makeRoom() {
   if (!takingLargeBody()) return;
+#if USP_MINI_PORTAL_DIAG
+  recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
+#endif
   refuseRequest(portalbody::Verdict::NoMemory);
   dropClient();
 }
@@ -1887,6 +1954,9 @@ bool PortalServer::answerRequest() {
   // releaseBody() would write past the end of that list (heap damage and a
   // crash on the Ultra, issue #131). Cleared before every request.
   _currentArgsHavePlain = 0;
+#if USP_MINI_PORTAL_DIAG
+  g_portalBodyBytes = _request.declaredBodyBytes();
+#endif
   const ClientFuture next = _parseRequest(_currentClient);
   _request.release();   // the core has its own copy: free ours before the page works
   switch (next) {
@@ -1921,6 +1991,11 @@ bool PortalServer::readRound() {
   const intake::Step step = _request.feed(_currentClient, millis(), routeLimit, [] {
     return portalbody::Room{platformFreeHeap(), platformMaxFreeBlock()};
   });
+#if USP_MINI_PORTAL_DIAG
+  if (step != intake::Step::Wait) recordPortalHeader(_request);
+  if (step == intake::Step::Refused && _request.refusal() == portalbody::Verdict::NoMemory)
+    recordPortalMemory(PortalMemReason::Intake, _request.declaredBodyBytes());
+#endif
   bool keep = false;
   if (step == intake::Step::Ready) {
     keep = answerRequest();
