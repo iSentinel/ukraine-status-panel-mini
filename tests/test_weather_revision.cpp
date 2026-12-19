@@ -22,4 +22,14 @@ int main() {
   assert(revisions.forView(true, false) == 2);
   assert(revisions.forView(false, true) == 3);
   assert(revisions.all() == 3);
+
+  // The fake screen service supplies explicit revisions; counters wrap
+  // naturally, and a change still invalidates the combined view.
+  uspmini::WeatherRevisions wrap(UINT32_MAX, 4);
+  assert(wrap.forView(false, false) == UINT32_MAX);
+  assert(wrap.forView(false, true) == 3);
+  wrap.primaryChanged();
+  assert(wrap.forView(false, false) == 0);
+  assert(wrap.forView(true, false) == 4);
+  assert(wrap.forView(false, true) == 4);
 }

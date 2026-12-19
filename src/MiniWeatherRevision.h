@@ -7,6 +7,8 @@ namespace uspmini {
 // Only invalidate the views that display the changed data.
 class WeatherRevisions {
 public:
+  constexpr WeatherRevisions(uint32_t primary = 0, uint32_t secondary = 0)
+      : primary_(primary), secondary_(secondary) {}
   void primaryChanged() { ++primary_; }
   void secondaryChanged() { ++secondary_; }
   uint32_t all() const { return primary_ + secondary_; }
