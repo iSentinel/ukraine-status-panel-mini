@@ -1,5 +1,22 @@
 # Next version (not released yet)
 
+- **Commands from Home Assistant** (issue 108, phase 4). Off by default:
+  with "Take commands from Home Assistant" on the MQTT tab, the panel
+  listens to `<topic>/set` and takes only three commands: brightness
+  (until the settings are saved or the panel restarts), which screen to
+  show now, and a short message. Home Assistant gets them as the controls
+  "Brightness", "Show screen" and "Message" by discovery. Retained commands
+  are never carried out, anything not on the list is refused, and alerts
+  come first. The state message now has `brightness`. Ultra and Pro builds.
+  See [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant).
+- **Short messages over MQTT** (issue 108, phase 3). A JSON text with
+  the key `notice` (and no `items`) on the topic for the Home server screen is shown on the
+  whole screen like `/api/notify` (`sec` 3 to 60, optional `id`). A repeat
+  of the last message is not shown within five minutes, at most one message is
+  shown every 10 seconds, retained messages are never shown, and alerts
+  come first. The test alert now also removes a message on the screen,
+  from MQTT or from `/api/notify`. Ultra and Pro builds. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 - **Layouts and colours on the "Home server" screen** (issue 108, phase 2).
   The JSON text of `/api/widgets` and of the MQTT topic may now choose
   `"layout":"single"` (one large value) or `"status"` (a large value with

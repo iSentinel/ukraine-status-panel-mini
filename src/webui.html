@@ -589,6 +589,8 @@ THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
     <label for="mqttWidgetTopic">Topic for the Home server screen / Тема для екрана «Домашній сервер» / Тема для экрана «Домашний сервер»</label>
     <input id="mqttWidgetTopic" type="text" maxlength="48" autocomplete="off" placeholder="home/panel/screen">
     <small class="hint">Leave empty to take no values over MQTT. The panel shows on the Home server screen the JSON text sent to this one topic, the same as for /api/widgets. Send it again before its ttl runs out: an old retained message is not shown. The screen must be on in the screen list. / Залиште порожнім, щоб не брати значення через MQTT. Панель показує на екрані «Домашній сервер» JSON-текст, надісланий у цю тему, так само як для /api/widgets. Надсилайте його знову до кінця ttl: старе збережене (retained) повідомлення не показується. Екран має бути увімкнений у списку екранів. / Оставьте пустым, чтобы не брать значения через MQTT. Панель показывает на экране «Домашний сервер» JSON-текст, отправленный в эту тему, так же как для /api/widgets. Отправляйте его снова до конца ttl: старое сохранённое (retained) сообщение не показывается. Экран должен быть включён в списке экранов.</small>
+    <div class="chk"><input id="mqttCommands" type="checkbox"><label for="mqttCommands">Take commands from Home Assistant: brightness, screen, message / Приймати команди з Home Assistant: яскравість, екран, повідомлення / Принимать команды из Home Assistant: яркость, экран, сообщение</label></div>
+    <small class="hint">Off by default. The panel then listens to the topic &lt;topic&gt;/set and takes only these three commands: never a restart, an update or a settings change. Allow only Home Assistant to write to this topic on the broker. / Типово вимкнено. Тоді панель слухає тему &lt;тема&gt;/set і бере лише ці три команди: ніколи перезапуск, оновлення чи зміну налаштувань. Дозвольте запис у цю тему на брокері лише для Home Assistant. / По умолчанию выключено. Тогда панель слушает тему &lt;тема&gt;/set и берёт только эти три команды: никогда перезапуск, обновление или изменение настроек. Разрешите запись в эту тему на брокере только для Home Assistant.</small>
     <!--@endif-->
     <!--@if USP_MINI_MQTT-->
     <small class="hint">The connection is not encrypted: use only a broker in your home network, with a user of its own for the panel. / З'єднання не шифрується: використовуйте лише брокер у домашній мережі й окремого користувача для панелі. / Соединение не шифруется: используйте только брокер в домашней сети и отдельного пользователя для панели.</small>
@@ -1832,7 +1834,7 @@ var mqttPassSet=false;
 function mqttLoad(m){
  sc('mqttEnabled',m.enabled);sv('mqttHost',m.host||'');sv('mqttPort',m.port||1883);sv('mqttUser',m.user||'');
  sv('mqttTopic',m.topic||'');sc('mqttDiscovery',m.discovery!==false);sc('mqttRemovePass',false);
- sv('mqttWidgetTopic',m.widgetTopic||'');
+ sv('mqttWidgetTopic',m.widgetTopic||'');sc('mqttCommands',m.commands===true);
  mqttPassSet=!!m.passSet;
  var p=$('mqttPass');if(p){p.value='';p.placeholder=mqttPassSet?'(unchanged)':''}
  var r=$('mqttRemovePassBox');if(r)r.hidden=!mqttPassSet;
@@ -1849,9 +1851,10 @@ function mqttSettings(){
  else if([topic,widgetTopic].some(function(t){return t&&!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(t)}))msg='Invalid topic / Невірна тема / Неверная тема';
  else if(new TextEncoder().encode(user).length>32||new TextEncoder().encode(pass).length>64)msg='User name or password too long / Задовге ім\'я або пароль / Слишком длинное имя или пароль';
  if(msg){fieldError('mqttStatus',msg);throw Error(msg)}
- // widgetTopic is undefined on a page without its field: the key is then
- // not sent and the panel keeps the stored topic.
- var o={enabled:on,host:host,port:port,user:user,topic:topic,discovery:gc('mqttDiscovery'),widgetTopic:widgetTopic};
+ // widgetTopic and commands are undefined on a page without their fields:
+ // the keys are then not sent and the panel keeps the stored values.
+ var cm=$('mqttCommands');
+ var o={enabled:on,host:host,port:port,user:user,topic:topic,discovery:gc('mqttDiscovery'),widgetTopic:widgetTopic,commands:cm?cm.checked:undefined};
  if(pass)o.pass=pass;else if(gc('mqttRemovePass'))o.removePass=true;
  return o;
 }
@@ -2089,6 +2092,7 @@ function showStatus(s){
   //@if USP_MINI_MQTT
   (s.mqtt&&s.mqtt!=='off'?kv('MQTT',s.mqtt+(s.mqttError?' / '+s.mqttError:'')+(s.mqttSent?' / sent '+s.mqttSent:'')):'')+
   (s.mqttListen&&s.mqttListen!=='off'?kv('MQTT Home server topic',s.mqttListen+(s.mqttHeard?' / received '+s.mqttHeard:'')+(s.mqttHeardError?' / '+s.mqttHeardError:'')):'')+
+  (s.mqttCommands&&s.mqttCommands!=='off'?kv('MQTT commands',s.mqttCommands+(s.mqttCommandsHeard?' / received '+s.mqttCommandsHeard:'')+(s.mqttCommandsError?' / '+s.mqttCommandsError:'')):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+

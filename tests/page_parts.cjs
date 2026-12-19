@@ -49,7 +49,7 @@ const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15];
 const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
 // MQTT settings are not inside "clock" and the page never gets the password.
 const MQTT = {enabled: true, host: '192.168.1.10', port: 1883, user: 'panel', topic: 'home/panel',
-  discovery: true, passSet: true, widgetTopic: 'home/ups'};
+  discovery: true, passSet: true, widgetTopic: 'home/ups', commands: false};
 
 // Settings of the made-up panel.
 function storedConfig() {
@@ -152,8 +152,12 @@ async function statusTransitions(page, errors) {
     }
     if (html.includes('id="mqttCard"')) {
       const {passSet, ...kept} = MQTT;
-      // Without the Home server topic field: that key is not sent at all.
-      if (!html.includes('id="mqttWidgetTopic"')) delete kept.widgetTopic;
+      // Without the Home server topic field and the commands box (the same
+      // part): those keys are not sent at all.
+      if (!html.includes('id="mqttWidgetTopic"')) {
+        delete kept.widgetTopic;
+        delete kept.commands;
+      }
       assert.deepEqual(writes[0].mqtt, kept, 'mqtt');
       console.log('PASS mqtt on the page: stored value sent back, no password');
     } else {

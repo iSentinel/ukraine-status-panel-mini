@@ -136,14 +136,16 @@ int testState() {
   st.heap = 29000;
   st.uptime = 86400;
   st.alertLateMs = 120;
+  st.brightness = 60;
   st.version = "0.6.1";
   char json[192];
   mqttStateJson(st, json, sizeof(json));
   failed += check("state message", !std::strcmp(json,
       "{\"alert\":\"clear\",\"rssi\":-52,\"heap\":29000,\"uptime\":86400,"
-      "\"alert_late_ms\":120,\"fw\":\"0.6.1\"}"));
+      "\"alert_late_ms\":120,\"brightness\":60,\"fw\":\"0.6.1\"}"));
   st.alert = "stale-active";
   st.heap = st.uptime = st.alertLateMs = 4294967295u;
+  st.brightness = 100;
   st.version = "0.6.10-dev10";
   failed += check("largest state message fits", mqttStateJson(st, json, sizeof(json)) > 0);
   bool keys = true;   // every announced sensor is in the state message
@@ -153,6 +155,60 @@ int testState() {
   }
   failed += check("state has every announced sensor", keys);
   failed += check("too small buffer gives 0", mqttStateJson(st, json, 20) == 0);
+  return failed;
+}
+
+// The controls of issue 108, phase 4: topics and configs (MiniMqttHa.h).
+int testControls() {
+  int failed = 0;
+  const char* id = "usp_ultra_ec64c9d85812";
+  char topic[kMqttTopicMax];
+  failed += check("controls follow the sensors",
+                  kMqttDiscoveryCount == kMqttSensorCount + 3 && !mqttIsControl(kMqttSensorCount - 1) &&
+                  mqttIsControl(kMqttSensorCount) && !mqttIsControl(kMqttDiscoveryCount));
+  failed += check("brightness topic",
+                  mqttDiscoveryTopic(id, kMqttSensorCount, topic, sizeof(topic)) &&
+                  !std::strcmp(topic, "homeassistant/number/usp_ultra_ec64c9d85812/brightness/config"));
+  failed += check("screen topic",
+                  mqttDiscoveryTopic(id, kMqttSensorCount + 1, topic, sizeof(topic)) &&
+                  !std::strcmp(topic, "homeassistant/select/usp_ultra_ec64c9d85812/screen/config"));
+  failed += check("message topic",
+                  mqttDiscoveryTopic(id, kMqttSensorCount + 2, topic, sizeof(topic)) &&
+                  !std::strcmp(topic, "homeassistant/notify/usp_ultra_ec64c9d85812/notice/config"));
+  failed += check("no topic past the last",
+                  !mqttDiscoveryTopic(id, kMqttDiscoveryCount, topic, sizeof(topic)));
+  // The longest settings: a base topic of 48 characters, a long name and
+  // version, and every screen name.
+  const std::string base(48, 'b');
+  const MqttDevice d{id, "usp-ultra-d85812-livingroom-xx", "esp8266-noshelly-nopower",
+                     "0.6.10-dev10", "http://255.255.255.255/"};
+  const char* options = "\"time\",\"weather\",\"power\",\"voltage\",\"currency\",\"crypto\","
+                        "\"svitlobot\",\"fuel\",\"weather2\",\"world\",\"sports\",\"diag\",\"widgets\"";
+  char json[kMqttPayloadMax];
+  bool fit = true;
+  for (size_t i = kMqttSensorCount; i < kMqttDiscoveryCount; ++i)
+    fit = fit && mqttControlJson(i, d, base.c_str(), options, json, sizeof(json)) > 0;
+  failed += check("largest control configs fit", fit);
+  mqttControlJson(kMqttSensorCount, d, "usp-mini/x", options, json, sizeof(json));
+  failed += check("brightness config",
+                  !std::strcmp(json,
+                      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_ec64c9d85812_ctl0\","
+                      "\"cmd_t\":\"~/set\",\"avty_t\":\"~/availability\",\"name\":\"Brightness\","
+                      "\"cmd_tpl\":\"{\\\"brightness\\\":{{value|int}}}\",\"stat_t\":\"~/state\","
+                      "\"val_tpl\":\"{{value_json.brightness}}\",\"min\":0,\"max\":100,"
+                      "\"unit_of_meas\":\"%\",\"dev\":{\"ids\":[\"usp_ultra_ec64c9d85812\"]}}"));
+  mqttControlJson(kMqttSensorCount + 1, d, "usp-mini/x", "\"time\",\"diag\"", json, sizeof(json));
+  failed += check("screen config has the options and template",
+                  std::strstr(json, "\"options\":[\"time\",\"diag\"]") &&
+                  std::strstr(json, "\"cmd_tpl\":\"{\\\"screen\\\":\\\"{{value}}\\\"}\""));
+  mqttControlJson(kMqttSensorCount + 2, d, "usp-mini/x", options, json, sizeof(json));
+  failed += check("message config sends JSON-safe text",
+                  std::strstr(json, "\"cmd_tpl\":\"{\\\"notice\\\":{{value|tojson}}}\"") &&
+                  std::strstr(json, "\"name\":\"Message\""));
+  failed += check("a sensor index is not a control",
+                  mqttControlJson(0, d, "usp-mini/x", options, json, sizeof(json)) == 0);
+  failed += check("too small buffer gives 0",
+                  mqttControlJson(kMqttSensorCount, d, "usp-mini/x", options, json, 100) == 0);
   return failed;
 }
 
@@ -188,7 +244,7 @@ int testRetry() {
 
 int main() {
   int failed = testHosts() + testTopics() + testNames() + testDiscovery() + testState() +
-               testProblems() + testRetry();
+               testControls() + testProblems() + testRetry();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

@@ -29,6 +29,10 @@ static bool     g_rescue = false;     // restart loop: factory settings, hotspot
 static char     g_epcStr[16] = "";
 static char     g_addrStr[16] = "";
 static int g_lastBr = -1;        // last effective brightness written (-1 = none yet)
+// Backlight level from Home Assistant (MQTT command), 0..100 %, used
+// instead of the saved level until the settings are saved again or the
+// panel restarts. -1: none, the saved level counts.
+static int8_t g_askedBr = -1;
 #if HAS_LDR
 static uint32_t g_lastAutoBr = 0;
 static uint8_t  g_ldrCache   = DEFAULT_BRIGHTNESS;   // last LDR reading (2 s cadence)
@@ -39,13 +43,19 @@ static uint8_t  g_ldrCache   = DEFAULT_BRIGHTNESS;   // last LDR reading (2 s ca
 // The order is in resolveBrightness() (SunTimes.cpp), which the native tests
 // cover. The result is in backlight steps (0..255) so the sun fade can move as
 // finely as the PWM allows.
+// Backlight level asked for, 0..100 %: from Home Assistant when it sent
+// one (MiniMqttCommand.h), otherwise the saved one.
+uint8_t appBrightnessPct() {
+  return g_askedBr >= 0 ? uint8_t(g_askedBr) : g_settings.brightness;
+}
+
 static uint8_t appEffectiveBrightness() {
   BrightnessInputs in = {};
-  in.sliderPct = g_settings.brightness;
+  in.sliderPct = appBrightnessPct();
   in.nightActive = clockNightActive();
   in.nightPct = g_settings.clock.nightLevel;
   in.overlap = g_settings.clock.sunOverlap;
-  in.sunValid = clockSunSteps(g_settings, brightnessSteps(g_settings.brightness), in.sunSteps);
+  in.sunValid = clockSunSteps(g_settings, brightnessSteps(in.sliderPct), in.sunSteps);
 #if HAS_LDR
   if (g_settings.autoBrightness) {
     if (millis() - g_lastAutoBr > 2000) {
@@ -75,6 +85,14 @@ void appApplyBrightness() {
   gfxSetBrightnessSteps(t, g_settings.backlightInverted);
 }
 
+// A backlight level from Home Assistant (MQTT command "brightness"). Night
+// mode and the light sensor still decide as for the saved level, and an
+// alert still raises it (appEffectiveBrightness()).
+void appSetBrightnessPct(uint8_t pct) {
+  g_askedBr = int8_t(pct > 100 ? 100 : pct);
+  appApplyBrightness();
+}
+
 // Exposed to the web portal (/api/status) so the last reset reason is visible.
 const char* appResetReason() { return g_resetReason.c_str(); }
 bool appMiniSafeMode() { return g_safeMode; }
@@ -91,6 +109,7 @@ void appInvalidate() {
 bool appApplyMiniSettings() {
   if (g_safeMode) return false;
   clockReapply(g_settings);
+  g_askedBr = -1;   // saved settings win over a level from Home Assistant
   appApplyBrightness();
   gfxApplyColors(g_settings);
   appInvalidate();

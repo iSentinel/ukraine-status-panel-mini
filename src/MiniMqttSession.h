@@ -27,12 +27,19 @@
 //     minutes (kMqttYieldMs) before it tries again, so a panel without
 //     enough memory for both loses at most one alert check per try.
 //
-// Listening (optional, MqttInputs::listen): online, the session subscribes
-// to one exact topic and gives each message that comes there to the port
-// (MqttPort::message). Freshness rule: a retained message the broker sends
-// because the panel just subscribed is skipped, as it may be hours old.
-// Only messages sent while the panel is connected are taken; the sender
-// must send them again before their "ttl" runs out.
+// Listening (optional): online, the session subscribes to up to two exact
+// topics and gives each message that comes there to the port
+// (MqttPort::message):
+//   - MqttTopicKind::Screen: the topic of the "Home server" screen
+//     (MqttInputs::listen), with values and short messages;
+//   - MqttTopicKind::Commands: "<base>/set" (MqttInputs::commands), with
+//     the few commands Home Assistant may give (MiniMqttCommand.h).
+// Each topic has its own SUBSCRIBE packet (packet id 1 and 2), answer and
+// counters. Freshness rule: a retained message the broker sends because
+// the panel just subscribed is skipped, as it may be hours old. Only
+// messages sent while the panel is connected are taken; the sender must
+// send them again before their "ttl" runs out, and an old command is
+// never carried out.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -86,7 +93,16 @@ inline const char* mqttLinkName(MqttLink link) {
 }
 
 /** Where the subscription stands (shown in /api/status as "mqttListen"). */
-enum class MqttListen : uint8_t { Off, Asking, On, Refused };
+enum class MqttListen : uint8_t {
+  Off,
+  Asking,
+  On,
+  Refused,
+  // Commands only: "<base>/set" is also the "Home server" topic. The
+  // panel could not tell values from commands there, so it does not
+  // take commands (and announces no controls) until one topic changes.
+  Clash,
+};
 
 /** What became of the last message that came on the listened topic. */
 enum class MqttHeard : uint8_t {
@@ -97,6 +113,12 @@ enum class MqttHeard : uint8_t {
   NoMemory,   // no memory to keep it: skipped
   Retained,   // an old stored message: skipped (freshness rule above)
 };
+
+/** The topics the panel listens to; also the index of their state. */
+enum class MqttTopicKind : uint8_t { Screen = 0, Commands = 1 };
+constexpr uint8_t kMqttTopicKinds = 2;
+// Last part of the command topic: "<base>/set".
+constexpr const char* kMqttCommandLeaf = "set";
 
 /** What became of a message that was due. */
 enum class MqttSent : uint8_t {
@@ -128,13 +150,13 @@ class MqttPort {
   virtual size_t discoveryJson(size_t index, const char* base, const char* id,
                                char* out, size_t cap) = 0;
   /**
-   * Takes a message from the listened topic (`size` bytes, not ended with
-   * a zero byte). Must not wait.
+   * Takes a message from the listened topic `kind` (`size` bytes, not
+   * ended with a zero byte). Must not wait.
    *
    * @return 0 when it was taken, otherwise a reason of the port's own,
    *         kept for the status (MqttSession::refusal()).
    */
-  virtual uint8_t message(const char* text, size_t size) = 0;
+  virtual uint8_t message(MqttTopicKind kind, const char* text, size_t size) = 0;
 };
 
 /** What the session is told on every call. Texts must stay valid during it. */
@@ -155,9 +177,11 @@ struct MqttInputs {
   const char* pass = "";
   const char* base = "";      // base topic for these settings
   const char* id = "";        // panel id (mqttPanelId)
-  // Exact topic to subscribe to, "" for none. A change must come with a
-  // new `revision`, so the connection is made again.
+  // Exact topic of the "Home server" screen, "" for none. A change must
+  // come with a new `revision`, so the connection is made again.
   const char* listen = "";
+  // Take commands on "<base>/set" (the same rule for a change).
+  bool commands = false;
 };
 
 /** The MQTT report as a state machine; see the top of this file. */
@@ -200,22 +224,47 @@ class MqttSession {
   int32_t lastSentAgeSec(uint32_t now) const {
     return sent_ ? int32_t((now - sentAt_) / 1000) : -1;
   }
-  MqttListen listen() const { return listen_; }
-  uint32_t heard() const { return heard_; }         // messages on the topic since start
-  MqttHeard lastHeard() const { return lastHeard_; }
-  uint8_t refusal() const { return refusal_; }      // port's reason, for MqttHeard::Refused
+  // Where the subscription to topic `kind` stands, and its messages.
+  MqttListen listen(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return topic(kind).state;
+  }
+  /** Messages on the topic since start. */
+  uint32_t heard(MqttTopicKind kind = MqttTopicKind::Screen) const { return topic(kind).heard; }
+  MqttHeard lastHeard(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return topic(kind).last;
+  }
+  /** The port's reason, for MqttHeard::Refused. */
+  uint8_t refusal(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return topic(kind).refusal;
+  }
   /** Seconds since the last message came on the topic, -1 before the first. */
-  int32_t heardAgeSec(uint32_t now) const {
-    return heard_ ? int32_t((now - heardAt_) / 1000) : -1;
+  int32_t heardAgeSec(uint32_t now, MqttTopicKind kind = MqttTopicKind::Screen) const {
+    const Listened& t = topic(kind);
+    return t.heard ? int32_t((now - t.heardAt) / 1000) : -1;
   }
 
  private:
+  /** One listened topic: its subscription and what came there. */
+  struct Listened {
+    MqttListen state = MqttListen::Off;
+    bool due = false;               // SUBSCRIBE still to send on this connection
+    MqttHeard last = MqttHeard::Nothing;
+    uint8_t refusal = 0;            // port's reason for the last refused message
+    uint32_t askedAt = 0;           // time SUBSCRIBE was sent
+    uint32_t heard = 0;             // messages since start
+    uint32_t heardAt = 0;           // time of the last one
+  };
+  const Listened& topic(MqttTopicKind kind) const { return topics_[uint8_t(kind)]; }
+
   // Closes without a word.
   void drop(MqttPort& port) {
     if (open_) port.close();
     open_ = false;
-    pingOut_ = blocked_ = subscribeDue_ = false;
-    listen_ = MqttListen::Off;
+    pingOut_ = blocked_ = false;
+    for (Listened& t : topics_) {
+      t.due = false;
+      t.state = MqttListen::Off;
+    }
     reader_.reset();
   }
 
@@ -301,8 +350,10 @@ class MqttSession {
     ++connects_;
     onlineAt_ = in.now;
     availabilityDue_ = true;
-    subscribeDue_ = kMqttListenBuilt && in.listen[0] != 0;
-    listen_ = subscribeDue_ ? MqttListen::Asking : MqttListen::Off;
+    askFor(MqttTopicKind::Screen, in.listen[0] != 0);
+    const bool clash = in.commands && topicsClash(in);
+    askFor(MqttTopicKind::Commands, in.commands && !clash);
+    if (clash) topics_[uint8_t(MqttTopicKind::Commands)].state = MqttListen::Clash;
     pendingDiscovery_ = 0;
     stateAt_ = in.now - kMqttStateEveryMs;   // send the state right away
   }
@@ -326,82 +377,150 @@ class MqttSession {
       fail(in, port, MqttProblem::NoAnswer);
     else if (pingOut_ && in.now - stepAt_ >= kMqttPingWaitMs)
       fail(in, port, MqttProblem::Silent);
-    else if (waitsForSubAck() && in.now - askedAt_ >= kMqttSubAckWaitMs)
+    else if (anyWaitsTooLong(in.now))
       fail(in, port, MqttProblem::NoAnswer);   // no SUBACK: connect again later
   }
 
-  // True when SUBSCRIBE went out and its answer has not come yet.
-  bool waitsForSubAck() const {
-    return kMqttListenBuilt && listen_ == MqttListen::Asking && !subscribeDue_;
+  // Plans SUBSCRIBE for topic `kind` on a new connection when `wanted`.
+  void askFor(MqttTopicKind kind, bool wanted) {
+    Listened& t = topics_[uint8_t(kind)];
+    t.due = kMqttListenBuilt && wanted;
+    t.state = t.due ? MqttListen::Asking : MqttListen::Off;
   }
 
-  // The broker answered SUBSCRIBE. An answer to another packet id is not
-  // for this panel's one subscription and is left alone. Code 0 grants the
-  // QoS 0 the panel asked for, 0x80 refuses (for example by the broker's
-  // access rules). Any other code breaks MQTT: a broker may not grant more
-  // than was asked (MQTT 3.1.1, 3.9.3), so the connection is closed.
+  // True when the command topic "<base>/set" is the "Home server" topic too.
+  bool topicsClash(const MqttInputs& in) const {
+    char name[kMqttListenTopicMax + 1];
+    return topicName(in, MqttTopicKind::Commands, name) && !strcmp(name, in.listen);
+  }
+
+  // True when SUBSCRIBE for topic `kind` went out and its answer has not
+  // come yet.
+  bool waitsForSubAck(MqttTopicKind kind) const {
+    const Listened& t = topic(kind);
+    return kMqttListenBuilt && t.state == MqttListen::Asking && !t.due;
+  }
+  bool waitsForSubAck() const {
+    return waitsForSubAck(MqttTopicKind::Screen) || waitsForSubAck(MqttTopicKind::Commands);
+  }
+  // True when a SUBSCRIBE has waited longer than kMqttSubAckWaitMs.
+  bool anyWaitsTooLong(uint32_t now) const {
+    for (uint8_t i = 0; i < kMqttTopicKinds; ++i)
+      if (waitsForSubAck(MqttTopicKind(i)) && now - topics_[i].askedAt >= kMqttSubAckWaitMs)
+        return true;
+    return false;
+  }
+
+  // The broker answered SUBSCRIBE. The packet id says which topic: 1 for
+  // the screen, 2 for the commands; an answer to another id is not for
+  // this panel and is left alone. Code 0 grants the QoS 0 the panel asked
+  // for, 0x80 refuses (for example by the broker's access rules). Any
+  // other code breaks MQTT: a broker may not grant more than was asked
+  // (MQTT 3.1.1, 3.9.3), so the connection is closed.
   void onSubAck(const MqttInputs& in, MqttPort& port) {
-    if (!waitsForSubAck() || reader_.subAckId() != kMqttSubscribeId) return;
+    const uint16_t id = reader_.subAckId();
+    if (id < kMqttSubscribeId || id >= kMqttSubscribeId + kMqttTopicKinds) return;
+    const MqttTopicKind kind = MqttTopicKind(id - kMqttSubscribeId);
+    if (!waitsForSubAck(kind)) return;
     const uint8_t code = reader_.subAckCode();
-    if (code == 0) listen_ = MqttListen::On;
-    else if (code == 0x80) listen_ = MqttListen::Refused;
+    Listened& t = topics_[uint8_t(kind)];
+    if (code == 0) t.state = MqttListen::On;
+    else if (code == 0x80) t.state = MqttListen::Refused;
     else fail(in, port, MqttProblem::BadAnswer);
   }
 
-  // True when `m` came on the topic `listen`. A message whose topic was
-  // not kept (too large, no memory) is taken as one: the panel subscribes
-  // to one exact topic only, so the broker sends no other.
-  static bool onTopic(const MqttMessage& m, const char* listen) {
-    if (!m.topic) return true;
-    return m.topicSize == strlen(listen) && !memcmp(m.topic, listen, m.topicSize);
+  // The exact topic of `kind`; false when there is none or it does not fit.
+  bool topicName(const MqttInputs& in, MqttTopicKind kind,
+                 char (&out)[kMqttListenTopicMax + 1]) const {
+    if (kind == MqttTopicKind::Commands)
+      return mqttTopic(base_, kMqttCommandLeaf, out, sizeof(out));
+    if (strlen(in.listen) >= sizeof(out)) return false;
+    strcpy(out, in.listen);
+    return out[0] != 0;
   }
 
-  // A message came. One on the listened topic is given to the port, unless
-  // it cannot be (see MqttHeard); its buffer is freed right after. It is
-  // taken only once SUBSCRIBE has gone out, while it waits for its answer
-  // or is granted: MQTT lets the broker send messages before its SUBACK
-  // (3.8.4), but none before SUBSCRIBE and none after a refusal.
+  // True while messages on topic `kind` are taken: once SUBSCRIBE has gone
+  // out, while it waits for its answer or is granted. MQTT lets the broker
+  // send messages before its SUBACK (3.8.4), but none before SUBSCRIBE and
+  // none after a refusal.
+  bool listening(MqttTopicKind kind) const {
+    return waitsForSubAck(kind) || topic(kind).state == MqttListen::On;
+  }
+
+  // Which listened topic `m` came on; false for none. A message whose
+  // topic was not kept (no memory, or a topic longer than any the panel
+  // listens to) is counted on the screen topic while the panel listens
+  // there, else on the command topic.
+  bool whichTopic(const MqttInputs& in, const MqttMessage& m, MqttTopicKind& kind) const {
+    for (uint8_t i = 0; i < kMqttTopicKinds; ++i) {
+      kind = MqttTopicKind(i);
+      if (!listening(kind)) continue;
+      if (!m.topic) return true;
+      char name[kMqttListenTopicMax + 1];
+      if (topicName(in, kind, name) && m.topicSize == strlen(name) &&
+          !memcmp(m.topic, name, m.topicSize))
+        return true;
+    }
+    return false;
+  }
+
+  // A message came. One on a listened topic is given to the port, unless
+  // it cannot be (see MqttHeard); its buffer is freed right after.
   void onMessage(const MqttInputs& in, MqttPort& port) {
     const MqttMessage m = reader_.message();
-    const bool listening = waitsForSubAck() || listen_ == MqttListen::On;
-    if (listening && onTopic(m, in.listen)) {
-      ++heard_;
-      heardAt_ = in.now;
-      if (m.noMemory) lastHeard_ = MqttHeard::NoMemory;
-      else if (m.tooLarge) lastHeard_ = MqttHeard::TooLarge;
-      else if (m.retained) lastHeard_ = MqttHeard::Retained;
+    MqttTopicKind kind = MqttTopicKind::Screen;
+    if (whichTopic(in, m, kind)) {
+      Listened& t = topics_[uint8_t(kind)];
+      ++t.heard;
+      t.heardAt = in.now;
+      if (m.noMemory) t.last = MqttHeard::NoMemory;
+      else if (m.tooLarge) t.last = MqttHeard::TooLarge;
+      else if (m.retained) t.last = MqttHeard::Retained;
       else {
-        refusal_ = port.message(m.text, m.textSize);
-        lastHeard_ = refusal_ ? MqttHeard::Refused : MqttHeard::Taken;
+        t.refusal = port.message(kind, m.text, m.textSize);
+        t.last = t.refusal ? MqttHeard::Refused : MqttHeard::Taken;
       }
     }
     reader_.dropMessage();
   }
 
-  // Sends SUBSCRIBE for the listened topic.
-  static_assert(kMqttListenTopicMax + 1 == kMqttTopicSize, "listened topic = a settings topic");
-  MqttSent subscribe(const MqttInputs& in, MqttPort& port) {
+  // Sends SUBSCRIBE for topic `kind` (packet id 1 or 2).
+  MqttSent subscribe(const MqttInputs& in, MqttPort& port, MqttTopicKind kind) {
+    char name[kMqttListenTopicMax + 1];
+    if (!topicName(in, kind, name)) return MqttSent::TooLong;   // never with checked settings
     uint8_t packet[2 + 2 + 2 + kMqttListenTopicMax + 1];
-    const size_t size = mqttSubscribePacket(in.listen, kMqttSubscribeId, packet, sizeof(packet));
-    if (!size) return MqttSent::TooLong;   // never with checked settings
+    const uint16_t id = uint16_t(kMqttSubscribeId + uint8_t(kind));
+    const size_t size = mqttSubscribePacket(name, id, packet, sizeof(packet));
+    if (!size) return MqttSent::TooLong;
     return taken(port.send(packet, size));
   }
 
-  // One packet while online: "online", the subscription, then the discovery
+  // The first topic whose SUBSCRIBE is still to send; false for none.
+  bool subscribeDue(MqttTopicKind& kind) const {
+    for (uint8_t i = 0; i < kMqttTopicKinds; ++i) {
+      kind = MqttTopicKind(i);
+      if (kMqttListenBuilt && topics_[i].due) return true;
+    }
+    return false;
+  }
+
+  // One packet while online: "online", the subscriptions, then the discovery
   // messages one by one, then the state once a minute and a ping when the
   // line was quiet.
   void serviceOnline(const MqttInputs& in, MqttPort& port) {
     if (in.heap < in.dropHeap) { fail(in, port, MqttProblem::NoMemory); return; }
     if (!in.sendFits) return;
     MqttSent got;
+    MqttTopicKind kind = MqttTopicKind::Screen;
     if (availabilityDue_) {
       got = taken(publishText(port, "availability", "online", true));
       availabilityDue_ = got != MqttSent::Yes;
-    } else if (kMqttListenBuilt && subscribeDue_) {
-      got = subscribe(in, port);
-      subscribeDue_ = got != MqttSent::Yes;
-      askedAt_ = in.now;
-    } else if (pendingDiscovery_ < kMqttSensorCount) {
+    } else if (subscribeDue(kind)) {
+      Listened& t = topics_[uint8_t(kind)];
+      got = subscribe(in, port, kind);
+      t.due = got != MqttSent::Yes;
+      t.askedAt = in.now;
+    } else if (pendingDiscovery_ < kMqttDiscoveryCount) {
       got = in.heap < kMqttConnectHeap ? MqttSent::NoMemory
                                        : publishDiscovery(in, port, pendingDiscovery_);
       if (got == MqttSent::Yes) ++pendingDiscovery_;
@@ -484,17 +603,21 @@ class MqttSession {
     return taken(sendFrame(port, topic, frame.get(), size, false));
   }
 
-  // Discovery message number `index`: its config, or, with discovery off,
-  // an empty retained message that removes a config announced earlier.
+  // Discovery message number `index`: its config, or, with discovery off
+  // (and for a control, with commands off or clashing), an empty retained message that
+  // removes a config announced earlier.
   MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
+    const bool controls =
+        in.commands && topic(MqttTopicKind::Commands).state != MqttListen::Clash;
     char topic[kMqttTopicMax];
     if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
+    const bool announce = in.discovery && (!mqttIsControl(index) || controls);
     const size_t room = mqttPublishRoom(topic);
-    const size_t cap = in.discovery ? kMqttPayloadMax : 1;
+    const size_t cap = announce ? kMqttPayloadMax : 1;
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
     if (!frame) return MqttSent::NoMemory;
     size_t size = 0;
-    if (in.discovery) {
+    if (announce) {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
       if (!size) return MqttSent::TooLong;   // never with checked settings
     }
@@ -509,13 +632,7 @@ class MqttSession {
   bool availabilityDue_ = false;
   bool pingOut_ = false;          // a ping waits for its answer
   bool blocked_ = false;          // the port refused the last packet
-  bool subscribeDue_ = false;     // SUBSCRIBE still to send on this connection
-  MqttListen listen_ = MqttListen::Off;
-  MqttHeard lastHeard_ = MqttHeard::Nothing;
-  uint8_t refusal_ = 0;           // port's reason for the last refused message
-  uint32_t heard_ = 0;            // messages on the listened topic since start
-  uint32_t heardAt_ = 0;          // time of the last one
-  uint32_t askedAt_ = 0;          // time SUBSCRIBE was sent
+  Listened topics_[kMqttTopicKinds];   // the screen topic and the command topic
   uint8_t failures_ = 0;          // failed attempts in a row
   uint8_t yields_ = 0;            // closes for the alert checks in a row
   uint32_t onlineAt_ = 0;         // time the broker accepted the connection

@@ -34,11 +34,19 @@ page of a build with every feature). A build that sets the flag to 0
 extra_script.py makes it with page_header() while the firmware is built
 (docs/WEB_PAGE_PARTS.md). Parts cannot be nested.
 
-Python 3 stdlib only. Output is deterministic (gzip header mtime=0), so
-re-running without changes leaves the headers untouched on the same machine.
-Another zlib build (zlib-ng, say) can compress to other bytes, so CI runs
-`python tools/gzip_webui.py --check`, which compares what each header
-decompresses to with its source instead.
+Pages are compressed with Zopfli when the Python package "zopfli" is
+installed (pip install zopfli). Zopfli writes ordinary gzip that every
+browser reads, about 3 KB (4%) smaller than zlib at its best level, so the
+firmware has more free flash (issue #86). Without the package the script
+falls back to zlib from the Python standard library and says so; the page
+works the same, only its bytes are larger. CI installs the package, so
+the images it builds and measures use Zopfli.
+
+Output is deterministic (gzip header mtime=0), so re-running without
+changes leaves the headers untouched on the same machine. Another
+compressor (zlib instead of Zopfli, or zlib-ng) gives other bytes, so CI
+runs `python tools/gzip_webui.py --check`, which compares what each
+header decompresses to with its source instead.
 """
 
 import argparse
@@ -47,6 +55,12 @@ import hashlib
 import pathlib
 import re
 import sys
+
+try:
+    # Optional: smaller gzip bytes, see compress()
+    import zopfli.gzip as zopfli_gzip
+except ImportError:
+    zopfli_gzip = None
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -125,6 +139,30 @@ HEADER = """\
 
 static const uint8_t {name}[] PROGMEM = {{
 """
+
+
+# Zopfli rounds of work per page. More rounds take longer and save only
+# a few more bytes: on the settings page 15 rounds take about 1 s and
+# 100 rounds save 34 B more in about 2.5 s.
+ZOPFLI_ITERATIONS = 15
+# What compress() uses, for the messages of this script and extra_script.py
+COMPRESSOR = "zopfli" if zopfli_gzip else "zlib"
+NO_ZOPFLI_NOTE = (
+    "zopfli is not installed: the settings page is compressed with zlib "
+    "and takes about 3 KB more flash (pip install zopfli)"
+)
+
+
+def compress(raw: bytes) -> bytes:
+    """The gzip bytes of one page, the same on every run.
+
+    Uses Zopfli when it is installed, otherwise zlib at its best level.
+    Both write the gzip header with time 0, so an unchanged page gives
+    unchanged bytes.
+    """
+    if zopfli_gzip is None:
+        return gzip.compress(raw, compresslevel=9, mtime=0)
+    return zopfli_gzip.compress(raw, numiterations=ZOPFLI_ITERATIONS)
 
 
 def read_lf(path: pathlib.Path) -> bytes:
@@ -285,7 +323,7 @@ def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
 
     `raw` is the page as it is served (see source()).
     """
-    blob = gzip.compress(raw, compresslevel=9, mtime=0)
+    blob = compress(raw)
     lines = [HEADER.format(src=src, what=what, name=name)]
     for i in range(0, len(blob), 16):
         chunk = blob[i : i + 16]
@@ -336,13 +374,15 @@ def build_page(defines, folder: pathlib.Path) -> set:
 
 def main() -> None:
     """Write every generated header from its source."""
+    if zopfli_gzip is None:
+        print(NO_ZOPFLI_NOTE)
     for src, out, name, what in FILES:
         raw = source(src)
         text, blob = header_text(src, name, what, raw)
         (ROOT / "src" / out).write_text(text, encoding="utf-8", newline="\n")
         print(
             f"{src}: {len(raw)} B -> gzip {len(blob)} B "
-            f"({100 * len(blob) / len(raw):.1f}%) -> {out}"
+            f"({100 * len(blob) / len(raw):.1f}%, {COMPRESSOR}) -> {out}"
         )
 
 
@@ -356,9 +396,9 @@ def show_saving(off) -> int:
     if unknown:
         print(f"{src} has no parts of: {', '.join(sorted(unknown))}")
         return 1
-    full = len(gzip.compress(source(src), compresslevel=9, mtime=0))
-    cut = len(gzip.compress(source(src, off), compresslevel=9, mtime=0))
-    print(f"{src}: gzip {full} B, without {', '.join(sorted(off))}: "
+    full = len(compress(source(src)))
+    cut = len(compress(source(src, off)))
+    print(f"{src} ({COMPRESSOR}): gzip {full} B, without {', '.join(sorted(off))}: "
           f"{cut} B, saves {full - cut} B")
     return 0
 

@@ -135,6 +135,8 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
      call with the same flag.
 
 3. Run `python3 tools/gzip_webui.py` (writes `src/webui.h`, the full page).
+   Have `zopfli` installed (`pip install zopfli`), as CI does: without it
+   the page is packed with zlib and is about 3 KB larger.
 
 4. Add the flag to the table above and to `FLAGS` in
    `tests/test_page_parts.py`. If the part has settings, add it to

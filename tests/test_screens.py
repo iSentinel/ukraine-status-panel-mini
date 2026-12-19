@@ -43,6 +43,13 @@ ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
 REFERENCES = TESTS / "screens"   # the reference pictures: <case>.png
 WIDTH = HEIGHT = 240             # the panel's size in points
+# Cases that must look exactly like another case, so they have no picture
+# of their own: a message on the screen must give way to an alert at once,
+# leaving no trace (issue 108, phase 3).
+SAME_AS = {
+    "notice-then-test-alert": "alert-test-uk",
+    "notice-then-alert": "alert-kyiv-ballistic-uk",
+}
 
 # The cases, the stand-ins and the firmware code they draw with.
 SOURCES = [
@@ -221,7 +228,7 @@ def compare(name, folder):
     True when they are equal. When they differ, <case>.diff.png is
     written to `folder` to look at.
     """
-    reference_path = REFERENCES / f"{name}.png"
+    reference_path = REFERENCES / f"{SAME_AS.get(name, name)}.png"
     if not reference_path.is_file():
         logger.error("{}: no reference picture; make it with --update", name)
         return False
@@ -285,6 +292,8 @@ def update(names, folder, all_cases):
     """
     REFERENCES.mkdir(exist_ok=True)
     for name in names:
+        if name in SAME_AS:
+            continue   # checked against the picture of the other case
         picture = read_ppm(folder / f"{name}.ppm")
         write_png(REFERENCES / f"{name}.png", picture)
     for path in stale_references(names) if all_cases else []:

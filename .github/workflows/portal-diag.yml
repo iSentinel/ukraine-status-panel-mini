@@ -40,7 +40,7 @@ jobs:
 
       - name: Build and check the standard and diagnostic images
         run: |
-          pip install --quiet platformio loguru
+          pip install --quiet platformio loguru zopfli==0.4.3
           variant=usp_mini_release
           image=".pio/build/$variant/firmware.bin"
           pio run -e "$variant" | tee normal.log
