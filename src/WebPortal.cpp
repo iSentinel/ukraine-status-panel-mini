@@ -971,6 +971,8 @@ static bool persistWebSettings(const Settings& settings){
   return saveSettings(settings);
 }
 static void handlePostConfig() {
+  // Frees the body on every way out, also after a refused login (#131).
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!requireAuth()) return;
   JsonDocument doc;
   if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
@@ -1191,6 +1193,8 @@ static void handleExport() {
 
 // Restore a backup: apply everything, persist, reboot (WiFi/hostname may change).
 static void handleImport() {
+  // Frees the body on every way out, also after a refused login (#131).
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!requireAuth()) return;
   JsonDocument doc;
   if (!readSettingsBody(doc) || !validMiniPlace(doc,true)) return;

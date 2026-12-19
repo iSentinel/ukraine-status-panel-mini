@@ -30,4 +30,21 @@ void releasePlain(Arg* args, int count, int havePlain) {
   args[count].value = decltype(args[count].value)();
 }
 
+// Frees the body when a page handler ends, whichever way it ends: also when
+// it answers early (no login, a refused request) before it reads the body.
+//   server  has releaseBody() (PortalServer in WebPortal.cpp)
+// Put it on the first line of a handler that takes a body:
+//   bodyrelease::ReleaseOnExit<PortalServer> release(server);
+template <class Server>
+class ReleaseOnExit {
+ public:
+  explicit ReleaseOnExit(Server& server) : server_(server) {}
+  ~ReleaseOnExit() { server_.releaseBody(); }
+  ReleaseOnExit(const ReleaseOnExit&) = delete;
+  ReleaseOnExit& operator=(const ReleaseOnExit&) = delete;
+
+ private:
+  Server& server_;
+};
+
 }  // namespace bodyrelease

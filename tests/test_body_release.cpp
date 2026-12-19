@@ -78,7 +78,32 @@ static void testTwice() {
   assert(args[0].value.data.empty() && g_buffers == left);
 }
 
+// A server that counts how often the page freed its body.
+struct FakeServer {
+  int released = 0;
+  void releaseBody() { ++released; }
+};
+
+// A handler shaped like handlePostConfig(): it answers early when the login
+// is refused, before it reads the body.
+static int handler(FakeServer& server, bool loginOk) {
+  bodyrelease::ReleaseOnExit<FakeServer> release(server);
+  if (!loginOk) return 401;   // early answer: the body must still be freed
+  return 200;
+}
+
+// The body is freed once on the early answer and once on the normal one,
+// and the answer itself stays as it was.
+static void testReleaseOnExit() {
+  FakeServer server;
+  assert(handler(server, false) == 401);
+  assert(server.released == 1);
+  assert(handler(server, true) == 200);
+  assert(server.released == 2);
+}
+
 int main() {
+  testReleaseOnExit();
   testFreesPlain();
   testNoPlain();
   testNothingToFree();
