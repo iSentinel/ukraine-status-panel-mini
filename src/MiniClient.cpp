@@ -14,6 +14,7 @@
 #include "Clock.h"
 #include "Net.h"
 #include "TlsGate.h"
+#include "WebPortal.h"   // webPortalMakeRoom(): memory for an alert check
 #include "Platform.h"
 #include "MiniCurrentStack.h"
 #include "MiniPowerBudget.h"
@@ -1989,6 +1990,7 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   }
   ++alertChecks_;
   alertTried_=true;
+  webPortalMakeRoom();   // alerts first: a large web request gives way
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
 }

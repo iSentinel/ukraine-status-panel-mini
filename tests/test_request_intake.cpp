@@ -324,6 +324,22 @@ static void testSlowLoopStillHasALimit() {
   assert(rounds - 1 == intake::kBodyTotalMs / intake::kAwayMs);
 }
 
+// arrivingBody() names a body only while its memory is held and the
+// request is not complete: that is what gives way to an alert check.
+static void testArrivingBody() {
+  Intake in;
+  FakeClient client;
+  assert(in.arrivingBody() == 0);
+  client.arrive("POST /api/config HTTP/1.1\r\nContent-Length: 5000\r\n");
+  assert(feed(in, client, 0) == Step::Wait && in.arrivingBody() == 0);
+  client.arrive("\r\n" + std::string(4000, 'a'));
+  assert(feed(in, client, 1) == Step::Wait && in.arrivingBody() == 5000);
+  client.arrive(std::string(1000, 'b'));
+  assert(feed(in, client, 2) == Step::Ready && in.arrivingBody() == 0);
+  in.release();
+  assert(in.arrivingBody() == 0);
+}
+
 // Not enough free memory for the body: 503 before any of it is taken, by
 // the same rule as before (PortalBodyLimit.h: twice the body and a spare).
 static void testNoRoomForBody() {
@@ -366,6 +382,7 @@ int main() {
   testBodyClockStartsAfterHead();
   testBusyPanelIsNotTheClientsFault();
   testSlowLoopStillHasALimit();
+  testArrivingBody();
   testNoRoomForBody();
   testClockWrap();
   std::puts("test_request_intake: OK");

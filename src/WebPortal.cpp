@@ -105,13 +105,16 @@ class PortalServer : public WebServerClass {
   void serve();
   // The request that is arriving or being answered.
   intake::Intake& request() { return _request; }
+  // Refuses a large body that is still arriving (webPortalMakeRoom()).
+  void makeRoom();
 
  private:
   bool takeNextClient();
   bool readRound();
   bool closeRound();
   bool answerRequest();
-  void refuseRequest();
+  void refuseRequest(portalbody::Verdict verdict);
+  void dropClient();
   intake::Intake _request;
 #endif
 };
@@ -1765,14 +1768,36 @@ bool PortalServer::takeNextClient() {
   return true;
 }
 
-// Answers a request that broke a rule while it was taken in (too slow, too
+// Answers a request that is refused while it is taken in (too slow, too
 // many headers, no free memory) and closes it. The core has not read it,
 // so the reply is set up here: HTTP/1.1, "Connection: close".
-void PortalServer::refuseRequest() {
+void PortalServer::refuseRequest(portalbody::Verdict verdict) {
   _currentVersion = 1;
   _keepAlive = false;
   _chunked = false;
-  refuseBody(_currentClient, _request.refusal());
+  refuseBody(_currentClient, verdict);
+}
+
+// Lets go of the connection and of the memory of its request.
+void PortalServer::dropClient() {
+  _request.release();
+  _currentClient = WiFiClient();
+  _currentStatus = HC_NONE;
+  _currentUpload.reset();
+}
+
+// A body this small may stay in memory while an alert check runs.
+constexpr size_t kSmallBodyBytes = 1024;
+
+// An alert check is about to start. A larger body that is still arriving
+// holds memory the check needs: with it the check would be skipped and
+// tried again 3 s later (TlsGate.h, MiniPollPolicy.h). The request is
+// refused instead (503, the client may send it again), so a client that
+// sends a large body slowly cannot make alert checks late.
+void PortalServer::makeRoom() {
+  if (_currentStatus != HC_WAIT_READ || _request.arrivingBody() <= kSmallBodyBytes) return;
+  refuseRequest(portalbody::Verdict::NoMemory);
+  dropClient();
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -1813,7 +1838,7 @@ bool PortalServer::readRound() {
   if (step == intake::Step::Ready) {
     keep = answerRequest();
   } else if (step == intake::Step::Refused) {
-    refuseRequest();
+    refuseRequest(_request.refusal());
   } else if (_request.started()) {
     return _currentClient.connected();   // the rest is on its way
   } else {
@@ -1842,12 +1867,7 @@ bool PortalServer::closeRound() {
 void PortalServer::serve() {
   if (_currentStatus == HC_NONE && !takeNextClient()) return;
   const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
-  if (!keep) {
-    _request.release();
-    _currentClient = WiFiClient();
-    _currentStatus = HC_NONE;
-    _currentUpload.reset();
-  }
+  if (!keep) dropClient();
   yield();
 }
 #endif
@@ -1912,6 +1932,12 @@ void webPortalLoop() {
   // and the next line read starts a new request (LineReadWatch.h).
   bodyread::watch(nullptr, nullptr, nullptr, nullptr);
   lineread::nextRequest();
+#endif
+}
+
+void webPortalMakeRoom() {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  server.makeRoom();
 #endif
 }
 

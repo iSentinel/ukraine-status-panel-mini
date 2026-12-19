@@ -119,6 +119,10 @@ class Intake {
     return step();
   }
 
+  // The length of a body that is still arriving, in bytes: its memory is
+  // taken, but the request is not complete. 0 at any other time.
+  size_t arrivingBody() const { return phase_ == Phase::Body ? bodyLen_ : 0; }
+
   // Why the request was refused (after feed() returned Refused).
   portalbody::Verdict refusal() const { return refusal_; }
 
