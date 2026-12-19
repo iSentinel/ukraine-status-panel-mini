@@ -1777,12 +1777,36 @@ static int keptHeadByte() {
 }
 
 // ---- one round of the web server (PortalServer::serve) ---------------------
-// The longest body kept in memory while it arrives: the largest receive
-// limit of kRoutes.
-constexpr uint32_t kMaxKeptBody = kMaxSettingsBytes;
-#if USP_MINI_WIDGETS
-static_assert(uspmini::kWidgetMaxBytes <= kMaxKeptBody, "a route takes more than is kept");
-#endif
+// True when the method word of `target` is `method`. Only the four methods
+// the web server reads a body after are told apart: no other is asked for.
+static bool sameMethod(HTTPMethod method, const reqrules::Target& target) {
+  const char* word = nullptr;
+  switch (method) {
+    case HTTP_POST:   word = PSTR("POST"); break;
+    case HTTP_PUT:    word = PSTR("PUT"); break;
+    case HTTP_PATCH:  word = PSTR("PATCH"); break;
+    case HTTP_DELETE: word = PSTR("DELETE"); break;
+    default:          return false;
+  }
+  return reqrules::sameWord(target.method, target.methodLen, word);
+}
+
+// The receive limit (maxBody in kRoutes) of the address in a request line
+// that has just arrived, 0 for an address that is not in the table. The
+// same match as findRoute(), made before the web server has read the
+// request: a body is kept in memory while it arrives only when its own
+// address takes it (issue #79).
+static uint32_t routeLimit(const reqrules::Target& target) {
+  PortalRoute row;
+  for (const PortalRoute& entry : kRoutes) {
+    memcpy_P(&row, &entry, sizeof(row));   // the table is in flash
+    if (strlen(row.path) == target.pathLen &&
+        memcmp(row.path, target.path, target.pathLen) == 0 && sameMethod(row.method, target)) {
+      return row.maxBody;
+    }
+  }
+  return 0;
+}
 
 // Takes the next waiting connection. False when there is none.
 bool PortalServer::takeNextClient() {
@@ -1871,7 +1895,7 @@ bool PortalServer::answerRequest() {
 // A request is arriving: takes in what is there, without waiting. Returns
 // true to keep the connection.
 bool PortalServer::readRound() {
-  const intake::Step step = _request.feed(_currentClient, millis(), kMaxKeptBody, [] {
+  const intake::Step step = _request.feed(_currentClient, millis(), routeLimit, [] {
     return portalbody::Room{platformFreeHeap(), platformMaxFreeBlock()};
   });
   bool keep = false;

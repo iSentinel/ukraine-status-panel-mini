@@ -16,14 +16,16 @@
 // What is kept in memory, and for how long:
 //   request line and headers   at most kMaxHeadBytes        else 431
 //                              within reqrules::kHeaderMs    else 408
-//   body                       at most `maxBody` bytes, and only when the
-//                              memory check of PortalBodyLimit.h passes
+//   body                       at most the receive limit of its address
+//                              (`limitOf`), and only when the memory
+//                              check of PortalBodyLimit.h passes
 //                                                            else 503
 //                              within kBodyTotalMs           else 408
 // A multipart form (the firmware upload) is not kept: feed() stops right
 // after its headers and the web server reads the rest from the connection,
-// as before. The same holds for a body that is longer than `maxBody` or has
-// no usable Content-Length: the web page refuses it without reading it.
+// as before. The same holds for a body that is longer than the limit of its
+// address or has no usable Content-Length: no memory is taken for it and
+// none of it is waited for, and the web page refuses it at once (issue #79).
 // And for a request the web server reads no body after (GET, HEAD,
 // OPTIONS): whatever its Content-Length says, no memory is taken and no
 // body is waited for, so the web page can refuse it at once (413).
@@ -80,6 +82,7 @@ class Intake {
     headLen_ = headRoom_ = lineStart_ = readAt_ = 0;
     bodyLen_ = bodyGot_ = 0;
     length_ = 0;
+    requestLineLen_ = 0;
     takesBody_ = false;
     headers_ = reqrules::Headers();
     phase_ = Phase::Idle;
@@ -93,11 +96,14 @@ class Intake {
   //            looked at now, peekBuffer() points at them and
   //            peekConsume(n) removes the first n of them.
   //   now      the time in milliseconds (millis()).
-  //   maxBody  the longest body kept in memory, in bytes.
+  //   limitOf  returns the longest body the address of the request takes,
+  //            in bytes, for a reqrules::Target (method word and address);
+  //            0 for an address that takes none. Asked once, when the
+  //            headers end, and only for a request that may have a body.
   //   room     returns the free memory now (portalbody::Room); asked once,
   //            when the headers end.
-  template <class From, class RoomFn>
-  Step feed(From& from, uint32_t now, uint32_t maxBody, RoomFn room) {
+  template <class From, class LimitFn, class RoomFn>
+  Step feed(From& from, uint32_t now, LimitFn limitOf, RoomFn room) {
     skipTimeAway(now);
     // Checked before any byte is taken: bytes that come after the limit
     // do not complete a request. The time the panel was busy is already
@@ -116,7 +122,7 @@ class Intake {
         used = takeBody(data, ready);
       } else {
         used = takeHead(data, ready);
-        if (headEnded_) endHead(now, maxBody, room());
+        if (headEnded_) endHead(now, limitOf, room());
       }
       from.peekConsume(used);
     }
@@ -223,6 +229,7 @@ class Intake {
     lineStart_ = headLen_;
     if (requestLine) {
       takesBody_ = reqrules::methodTakesBody(line, len);
+      requestLineLen_ = len;
       return false;
     }
     if (len == 0 || !memchr(line, ':', len)) return true;
@@ -243,13 +250,25 @@ class Intake {
     for (size_t i = 0; i < valueLen; ++i) length_ = length_ * 10 + uint64_t(value[i] - '0');
   }
 
-  // The headers are complete: is there a body to keep in memory?
-  void endHead(uint32_t now, uint32_t maxBody, portalbody::Room room) {
+  // The receive limit of the address in the request line, 0 when the line
+  // cannot be read.
+  template <class LimitFn>
+  uint32_t addressLimit(LimitFn limitOf) const {
+    reqrules::Target target;
+    const char* line = reinterpret_cast<const char*>(head_);
+    return reqrules::splitRequestLine(line, requestLineLen_, target) ? limitOf(target) : 0;
+  }
+
+  // The headers are complete: is there a body to keep in memory? Only one
+  // that its own address takes: a body over that limit must not get memory
+  // here that the page then refuses (issue #79).
+  template <class LimitFn>
+  void endHead(uint32_t now, LimitFn limitOf, portalbody::Room room) {
     headEnded_ = false;
     const bool lengthKnown = headers_.lengths == 1 && !headers_.lengthBad;
-    const bool keep = takesBody_ && !headers_.multipart && lengthKnown && length_ > 0 &&
-                      length_ <= maxBody;
-    if (!keep) {   // the web server reads, or refuses, what follows
+    const bool mayKeep = takesBody_ && !headers_.multipart && lengthKnown && length_ > 0;
+    if (!mayKeep || length_ > addressLimit(limitOf)) {
+      // The web server reads, or refuses, what follows.
       phase_ = Phase::Ready;
       return;
     }
@@ -280,6 +299,7 @@ class Intake {
   size_t headLen_ = 0;          // bytes in head_
   size_t headRoom_ = 0;         // bytes head_ can hold
   size_t lineStart_ = 0;        // where the line that is arriving starts
+  size_t requestLineLen_ = 0;   // the length of the request line in head_
   size_t readAt_ = 0;           // the next byte readHeadByte() gives
   size_t bodyLen_ = 0;          // the length of the body
   size_t bodyGot_ = 0;          // bytes of it that have arrived

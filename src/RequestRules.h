@@ -141,6 +141,32 @@ inline bool methodTakesBody(const char* line, size_t len) {
          sameWord(line, word, REQRULES_WORD("DELETE"));
 }
 
+// The method word and the address of a request line, as the web server of
+// the core takes them: the method is the text before the first space, the
+// address the text between the first and the second space, up to a '?'.
+struct Target {
+  const char* method = nullptr;
+  size_t methodLen = 0;
+  const char* path = nullptr;
+  size_t pathLen = 0;
+};
+
+// Fills `out` from the request line `line` (without its line end). False
+// for a line without two spaces: the core refuses such a request.
+inline bool splitRequestLine(const char* line, size_t len, Target& out) {
+  size_t first = 0;
+  while (first < len && line[first] != ' ') ++first;
+  size_t second = first + 1;
+  while (second < len && line[second] != ' ') ++second;
+  if (second >= len) return false;
+  out.method = line;
+  out.methodLen = first;
+  out.path = line + first + 1;
+  out.pathLen = 0;
+  while (first + 1 + out.pathLen < second && out.path[out.pathLen] != '?') ++out.pathLen;
+  return true;
+}
+
 // The value of a header line after `name` and the colon, without the
 // spaces around it: sets `value` and `valueLen`.
 inline void headerValue(const char* line, size_t len, size_t nameLen,
