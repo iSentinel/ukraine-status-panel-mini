@@ -210,11 +210,23 @@ then the panel closes the connection):
   panel waited 5 s for nothing in that case, showing alerts late;
 - `408` (Ultra and the other ESP8266 boards) the whole body took longer
   than 3 s to arrive, whether its bytes kept coming slowly or stopped
-  halfway. The 3 s are the time of reading the body alone, not of the
-  whole answer. Before, a client that sent one byte every few seconds
-  kept the panel reading for as long as it liked, alert checks included
-  (issue #95). The firmware upload is not affected: it is read in a
-  different way.
+  halfway. The 3 s are the time of the body alone, not of the whole
+  answer, and time in which the panel itself was busy is not counted.
+  The firmware upload is not affected: it is read in a different way.
+
+On the Ultra and the other ESP8266 boards the panel does not wait for a
+request any more. It takes in what has arrived, goes on with its other
+work (alert checks included) and comes back for the rest; the web page
+code runs when the whole request is in memory (`src/RequestIntake.h`).
+Before, the panel waited for a slow client: for as long as the client
+liked at first, then for up to 3 s per request (issue #95). The firmware
+upload is still read while the panel waits, piece by piece.
+
+Alerts come first: when an alert check is due while a body of more than
+1 KB is still arriving, the panel answers that request with `503` and
+frees its memory for the check. Send the request again. On a home
+network a body arrives within a few milliseconds, so this is rare; a
+client that sends a large body slowly gets it at every alert check.
 
 The limit is checked before the password: with a web password set, a
 request that is too large gets `413`, not `401`. That way a client without
@@ -230,8 +242,10 @@ web server of the ESP8266 core reads the request line, the headers and
 the text lines of a form without any length limit. The panel reads them
 itself under these rules (`src/RequestRules.h`, issue #95):
 
-- `431` a line longer than 1024 bytes, or more than 64 header lines;
-- `408` the headers took longer than 2 s from the request line;
+- `431` a line longer than 1024 bytes, more than 64 header lines, or a
+  request line and headers of more than 4096 bytes together;
+- `408` the headers took longer than 2 s from the first byte of the
+  request (time in which the panel itself was busy is not counted);
 - `400` the Content-Length appears twice, or is not plain digits
   (`5abc`, `-1`, an empty value);
 - `415` a multipart form (`multipart/form-data`) sent to any address

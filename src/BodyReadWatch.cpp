@@ -7,13 +7,15 @@ namespace {
 
 Stream* g_client = nullptr;           // the connection being watched
 bodyread::Check g_check = nullptr;    // what to run before its body is read
-bodyread::Stop g_stop = nullptr;      // what to run when a body is cut short
+bodyread::Body g_body = nullptr;      // hands over the body kept in memory
+bodyread::Stop g_stop = nullptr;      // what to run when the core cannot take it
 
 }  // namespace
 
-void bodyread::watch(Stream* client, Check check, Stop stop) {
+void bodyread::watch(Stream* client, Check check, Body body, Stop stop) {
   g_client = client;
   g_check = check;
+  g_body = body;
   g_stop = stop;
 }
 
@@ -33,21 +35,14 @@ extern "C" size_t __wrap__ZN6Stream11sendGenericEP5Printiij(
   // the watch ends before the check runs.
   if (self == g_client && g_check) {
     const bodyread::Check check = g_check;
-    const bodyread::Stop onStop = g_stop;
-    bodyread::watch(nullptr, nullptr, nullptr);
+    const bodyread::Body body = g_body;
+    const bodyread::Stop stop = g_stop;
+    bodyread::watch(nullptr, nullptr, nullptr, nullptr);
     if (!check(*self, len)) return 0;
     // The body read of the web server: a known length, no end mark.
     if (len > 0 && readUntilChar < 0 && to) {
-      bodycopy::End end = bodycopy::End::Done;
-      const size_t done = bodycopy::copyBody(
-          *self, *to, size_t(len), timeoutMs, bodyread::kBodyTotalMs, end,
-          [] { return uint32_t(millis()); }, [] { delay(1); });
-      // Cut short by the panel: answer it. The total limit (3 s) is shorter
-      // than the core's idle timeout (5 s), so a client that goes quiet
-      // ends as Late too. Quiet could only happen with a shorter idle
-      // timeout; then the core sees a short body and drops it, as before.
-      const bool cut = end == bodycopy::End::Full || end == bodycopy::End::Late;
-      if (cut && onStop) onStop(*self, end);
+      const size_t done = body ? body(*to, size_t(len)) : 0;
+      if (done < size_t(len) && stop) stop(*self);
       return done;
     }
   }

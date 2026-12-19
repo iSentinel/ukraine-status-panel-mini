@@ -14,11 +14,11 @@ enum class Phase : uint8_t {
 };
 
 Stream* g_client = nullptr;              // the web server's connection
+lineread::HeadByte g_head = nullptr;     // gives the headers kept in memory
 lineread::HeadersDone g_done = nullptr;  // asked when the headers end
 lineread::Refuse g_refuse = nullptr;     // answers a refused request
 Phase g_phase = Phase::RequestLine;
 reqrules::Headers g_headers;             // what the header lines said so far
-uint32_t g_deadline = 0;                 // by when the headers must be in
 
 // Answers the request with `verdict`, once, and ignores the rest of it.
 void refuse(Stream& client, portalbody::Verdict verdict) {
@@ -43,12 +43,21 @@ void noteHeaderLine(Stream& client, const String& line) {
 
 // The answer for a line read that broke a rule.
 portalbody::Verdict refusalOf(reqrules::LineEnd end) {
-  switch (end) {
-    case reqrules::LineEnd::TooLong:  return portalbody::Verdict::HeadersTooLarge;
-    case reqrules::LineEnd::Late:     return portalbody::Verdict::SlowRequest;
-    default:                          return portalbody::Verdict::NoMemory;
-  }
+  return end == reqrules::LineEnd::TooLong ? portalbody::Verdict::HeadersTooLarge
+                                           : portalbody::Verdict::NoMemory;
 }
+
+// Where the bytes of a line come from: first the request line and the
+// headers, which wait in memory, and after them, for a form only, the
+// connection.
+struct LineSource {
+  Stream& client;
+  bool form;   // the headers are over: the lines of a multipart form
+  int read() {
+    const int kept = g_head();
+    return kept >= 0 || !form ? kept : client.read();
+  }
+};
 
 // Reads one line of the watched connection under the rules of
 // RequestRules.h. `mark` is the byte the core reads up to ('\r' for a line,
@@ -57,15 +66,16 @@ String readWatchedLine(Stream& client, char mark) {
   String line;
   if (g_phase == Phase::Refused) return line;
   const bool requestLine = g_phase == Phase::RequestLine && mark == '\r';
-  if (requestLine) {   // a new request: the clock for its headers starts
+  if (requestLine) {   // a new request
     g_headers = reqrules::Headers();
-    g_deadline = uint32_t(millis()) + reqrules::kHeaderMs;
-    if (!g_deadline) g_deadline = 1;   // 0 means "no deadline"
     g_phase = Phase::Headers;
   }
-  const uint32_t deadline = g_phase == Phase::Headers ? g_deadline : 0;
+  // The request line and the headers never wait: with no idle time a line
+  // that is cut short ends at once. Only a form line waits for the client.
+  LineSource source{client, g_phase == Phase::Body};
+  const uint32_t idleMs = source.form ? client.getTimeout() : 0;
   const reqrules::LineEnd end = reqrules::readLine(
-      client, mark, reqrules::kMaxLine, client.getTimeout(), deadline, line,
+      source, mark, reqrules::kMaxLine, idleMs, 0, line,
       [] { return uint32_t(millis()); }, [] { yield(); });
   if (end != reqrules::LineEnd::Found && end != reqrules::LineEnd::Quiet) {
     refuse(client, refusalOf(end));
@@ -81,8 +91,9 @@ String readWatchedLine(Stream& client, char mark) {
 
 }  // namespace
 
-void lineread::watch(Stream* client, HeadersDone done, Refuse refuse) {
+void lineread::watch(Stream* client, HeadByte head, HeadersDone done, Refuse refuse) {
   g_client = client;
+  g_head = head;
   g_done = done;
   g_refuse = refuse;
   g_phase = Phase::RequestLine;
@@ -99,7 +110,7 @@ void lineread::nextRequest() {
 extern "C" String __real__ZN6Stream15readStringUntilEc(Stream* self, char mark);
 
 extern "C" String __wrap__ZN6Stream15readStringUntilEc(Stream* self, char mark) {
-  if (self != g_client || !g_done || !g_refuse) {
+  if (self != g_client || !g_head || !g_done || !g_refuse) {
     return __real__ZN6Stream15readStringUntilEc(self, mark);
   }
   return readWatchedLine(*self, mark);
