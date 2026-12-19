@@ -324,3 +324,15 @@ ahead), because the panel skips a chain that is newer than its file.
 The page readers follow the ones of
 [ukraine-fuel-prices](https://github.com/serg-ill/ukraine-fuel-prices)
 (MIT licence), see `THIRD_PARTY_NOTICES.md`.
+
+### AZS24 collector diagnostic evidence
+
+Every successfully parsed average CSV is described by a single bounded
+`AZS24 evidence:` log line: UTC reference date, SHA-256 of the decoded
+text re-encoded as UTF-8, total rows, unsupported fuel rows, malformed
+tracked rows and fixed per-fuel counts of eligible, insufficient sample,
+stale and future rows. Rejection counts may overlap. The newest valid
+row date and maximum station-price count on that day are also recorded.
+No CSV text or credentials are written. This makes repeated downloads
+and rejected data windows distinguishable without weakening the existing
+100-price and two-day rules, changing the published schema or the fallback.
