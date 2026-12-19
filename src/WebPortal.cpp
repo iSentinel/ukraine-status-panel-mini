@@ -1581,10 +1581,13 @@ static bool checkBodyRead(Stream& client, int length) {
   return false;
 }
 
-// The body ran out of memory halfway (BodyReadWatch stopped the read at
-// once): the same 503 as a body refused for memory before the read.
-static void bodyMemoryFull(Stream& client) {
-  refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
+// BodyReadWatch cut a body short. Out of memory halfway: the same 503 as a
+// body refused for memory before the read. Longer than kBodyTotalMs in
+// all: 408, as for headers that are too slow (issue #95).
+static void bodyStopped(Stream& client, bodycopy::End why) {
+  refuseBody(static_cast<Client&>(client), why == bodycopy::End::Late
+                                               ? portalbody::Verdict::SlowRequest
+                                               : portalbody::Verdict::NoMemory);
 }
 
 // The headers of a request have all arrived (LineReadWatch.h): a request
@@ -1614,7 +1617,7 @@ static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
                                                 WiFiClient* client,
                                                 ESP8266WebServer::ContentTypeFunction) {
   g_bodyRefused = false;   // a new request starts here
-  bodyread::watch(client, checkBodyRead, bodyMemoryFull);
+  bodyread::watch(client, checkBodyRead, bodyStopped);
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
 }
 #endif

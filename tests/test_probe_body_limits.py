@@ -12,6 +12,7 @@ that comes from running the probe on a panel.
 import socket
 import sys
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -76,7 +77,7 @@ def line_verdict(lines):
     """
     if any(len(line) > 1024 for line in lines) or len(lines) - 1 > 64:
         return 431
-    if "X-Probe-Slow: 1" in lines:
+    if "X-Probe-Slow: 1" in lines or "X-Probe-Slow-Body: 1" in lines:
         return 408
     if lines[0].startswith("GET"):
         return 0
@@ -187,11 +188,12 @@ class ProbeTest(unittest.TestCase):
         self.assertNotEqual(body[:1], b"\xe9")      # not the start of an image
 
     def test_header_cases_follow_the_variant(self):
-        """ESP8266 panels get all six header checks; ESP32 panels only the
-        two that their web server has (line length and slow headers)."""
+        """ESP8266 panels get all seven checks; ESP32 panels only the two
+        that their web server has (line length and slow headers)."""
         panel = probe.Panel("127.0.0.1")
         names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
-        self.assertEqual(len(names), 6)
+        self.assertEqual(len(names), 7)
+        self.assertIn("body of 8 bytes, one a second", names)
         for variant in ("c2", "sdc2-noshelly", "pro", None):
             short = [name for name, _send, _ok in probe.header_cases(panel, variant)]
             self.assertEqual(short, ["header line of 2000 bytes",
@@ -201,9 +203,40 @@ class ProbeTest(unittest.TestCase):
         """An ESP32 stand-in panel that only has the core's line rules
         passes: the ESP8266-only header checks are not sent to it."""
         status = STATUS.replace(b'"esp8266"', b'"c2"')
-        with patch.object(probe, "esp8266_header_cases",
+        with patch.object(probe, "esp8266_only_cases",
                           side_effect=AssertionError("sent to an ESP32 panel")):
             self.assertEqual(self.run_probe(gate=True, status=status), 0)
+
+    def test_slow_body_stops_at_the_answer(self):
+        """The slow body sends a byte at a time and stops sending once the
+        panel answers, so the answer is not lost to a reset."""
+        server = socket.socket()
+        server.bind(("127.0.0.1", 0))
+        server.listen(1)
+        got = []
+
+        def panel_side():
+            conn, _ = server.accept()
+            with conn:
+                read_head(conn)
+                got.append(conn.recv(1) + conn.recv(1) + conn.recv(1))
+                conn.sendall(b"HTTP/1.1 408 X\r\nContent-Length: 0\r\n\r\n")
+                time.sleep(0.3)        # the probe must not send while waiting
+                conn.setblocking(False)
+                try:
+                    got.append(conn.recv(100))
+                except BlockingIOError:
+                    got.append(b"")
+
+        thread = threading.Thread(target=panel_side, daemon=True)
+        thread.start()
+        with patch.object(probe, "BODY_STEP", 0.2):
+            status, _text, _seconds = probe.slow_body(
+                probe.Panel("127.0.0.1", server.getsockname()[1]))
+        thread.join(2)
+        server.close()
+        self.assertEqual(status, 408)
+        self.assertEqual(got, [b"xxx", b""])
 
     def test_password_panel_without_login_fails(self):
         """Without --user a panel with a password stops the run (exit 1)."""
