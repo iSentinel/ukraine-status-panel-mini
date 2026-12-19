@@ -168,6 +168,18 @@ static void testYieldToAlerts() {
         wrap.paused(0x1000u) && !wrap.paused(0xFFFFF000u + kWidgetYieldMs));
 }
 
+// The Home server screen switched off: the values are dropped, and new
+// ones are taken at once (no pause as after yieldToAlerts()).
+static void testForget() {
+  WidgetStore store;
+  const std::string text = "{\"title\":\"F\",\"ttl\":3600,\"items\":[{\"name\":\"N\",\"v\":1}]}";
+  store.put(text.c_str(), text.size(), 1000);
+  store.forget();
+  check("forgotten values are gone", !store.fresh(1001));
+  check("fresh values are taken right after",
+        store.put(text.c_str(), text.size(), 1002) == WidgetError::None && store.fresh(1002));
+}
+
 // millis() starts again from 0 after about 49.7 days.
 static void testMillisWrap() {
   WidgetStore store;
@@ -207,6 +219,7 @@ int main() {
   testRefused();
   testStore();
   testYieldToAlerts();
+  testForget();
   testMillisWrap();
   testAlertPriority();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
