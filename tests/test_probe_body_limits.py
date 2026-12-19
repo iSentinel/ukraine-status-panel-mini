@@ -346,6 +346,43 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(len(probe.sized("/api/config", length)), length)
 
 
+class DiagnosticTest(unittest.TestCase):
+    def test_only_known_refusal_labels_are_logged(self):
+        head = "HTTP/1.1 503 X\r\nX-Private: secret\r\n\r\n"
+        for reason in ("not enough memory", "request body refused", "secret"):
+            text = head + '{"error":"' + reason + '"}'
+            expected = reason if reason != "secret" else "unknown"
+            self.assertEqual(probe.refusal_detail(503, text), ", reason=" + expected)
+            self.assertEqual(probe.refusal_detail(413, text), "")
+        self.assertEqual(probe.refusal_detail(503, head + "secret"), ", reason=unknown")
+
+    def test_receive_end(self):
+        for last, end in ((b"", "FIN"), (ConnectionResetError(), "RST"),
+                          (socket.timeout(), "timeout"), (OSError(5, "x"), "errno=5")):
+            with patch("socket.socket") as conn:
+                conn.recv.side_effect = [b"partial", last]
+                self.assertEqual(probe.receive_reply(conn), (b"partial", end))
+
+    def test_incomplete_status_reports_wire_length_without_body(self):
+        head = "HTTP/1.1 200 OK\r\n"
+        for tail in ("X-Private: secret", "\r\n{", "Content-Length: 7\r\n\r\n{}",
+                     "Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n",
+                     "Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n"):
+            text = head + tail
+            with patch.object(probe, "request_with_end", return_value=(200, text, 3, "RST")):
+                with self.assertRaises(ValueError) as raised:
+                    probe.read_status(None)
+                self.assertIn(f"{len(text)} wire bytes, RST", str(raised.exception))
+                self.assertNotIn("secret", str(raised.exception))
+
+    def test_complete_status_after_reset_is_still_usable(self):
+        text = 'HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{"heap":7}'
+        with patch.object(probe, "request_with_end", return_value=(200, text, 1, "RST")), \
+                patch.object(probe.logger, "warning") as warning:
+            self.assertEqual(probe.read_status(None, ("heap",)), {"heap": 7})
+            self.assertIn("RST", warning.call_args[0][0])
+
+
 class ChunkedStatusTest(unittest.TestCase):
     """/api/status sent in pieces, with a piece border inside a UTF-8 letter
     (Ultra run of PR 93: 12 of 30 reads failed with int('', 16))."""

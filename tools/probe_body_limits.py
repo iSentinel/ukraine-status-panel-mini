@@ -132,7 +132,12 @@ def basic_login(user, password):
 
 
 def request(panel, method, path, headers, body=b"", login=True):
-    """Send one request on a new connection; return (status, text, seconds).
+    """Return HTTP status, wire text and seconds for one request."""
+    return request_with_end(panel, method, path, headers, body, login)[:3]
+
+
+def request_with_end(panel, method, path, headers, body=b"", login=True):
+    """Also return how the socket read ended, for the Ultra probe (#141).
 
     `panel` is a Panel. `headers` is a list of "Name: value" lines, sent
     as given, so that odd headers can be tested; `body` may be shorter
@@ -151,26 +156,34 @@ def request(panel, method, path, headers, body=b"", login=True):
             conn.sendall(payload)
         except OSError:
             pass                       # the panel may close before all is sent
-        answer = read_answer(conn)
+        answer, end = receive_reply(conn)
     # Latin-1 turns every byte into one letter and back, so read_status()
     # gets the exact bytes again: a UTF-8 letter split between two pieces
     # of a chunked answer stays whole, and the piece lengths stay right.
     return status_of(answer), answer.decode("latin-1"), \
-        time.monotonic() - start
+        time.monotonic() - start, end
 
 
 def read_answer(conn):
     """Everything the panel sends until it closes the connection."""
+    return receive_reply(conn)[0]
+
+
+def receive_reply(conn):
+    """Keep partial replies and distinguish EOF from reset and timeout."""
     data = b""
     try:
         while True:
             part = conn.recv(4096)
             if not part:
-                break
+                return data, "FIN"
             data += part
-    except OSError:
-        pass                           # a reset after the answer is fine
-    return data
+    except ConnectionResetError:
+        return data, "RST"
+    except socket.timeout:
+        return data, "timeout"
+    except OSError as exc:
+        return data, f"errno={exc.errno}"
 
 
 def status_of(answer):
@@ -181,15 +194,18 @@ def status_of(answer):
 
 def read_status(panel, fields=STATUS_NUMBERS):
     """The `fields` of /api/status (memory and alert timing by default)."""
-    status, text, _ = request(panel, "GET", "/api/status", [])
+    status, text, seconds, end = request_with_end(panel, "GET", "/api/status", [])
+    evidence = f"/api/status answered {status}, {len(text)} wire bytes, {end}, {seconds:.2f} s"
     if status != 200:
-        raise OSError(f"/api/status answered {status}")
-    body = text.encode("latin-1").split(b"\r\n\r\n", 1)[1]
-    if b"\r\n" in body[:8]:            # chunked answer: join the pieces
-        body = unchunk(body)
-    data = json.loads(body)
+        raise OSError(evidence)
+    try:
+        data = json.loads(reply_body(text))
+    except ValueError:
+        raise ValueError(f"{evidence}, incomplete or invalid response") from None
     if not isinstance(data, dict):
-        raise ValueError("/api/status is not a JSON object")
+        raise ValueError(f"{evidence}, expected a JSON object")
+    if end != "FIN":
+        logger.warning(evidence)
     return {name: data.get(name) for name in fields}
 
 
@@ -245,17 +261,39 @@ def summary(samples):
     return result
 
 
+def reply_body(text):
+    """Decode the wire response without exposing its contents in diagnostics."""
+    head, separator, body = text.encode("latin-1").partition(b"\r\n\r\n")
+    if not separator:
+        raise ValueError("incomplete headers")
+    headers = {}
+    for line in head.split(b"\r\n")[1:]:
+        key, _, value = line.partition(b":")
+        headers[key.lower()] = value.strip().lower()
+    if headers.get(b"transfer-encoding") == b"chunked":
+        return unchunk(body)
+    if b"content-length" in headers and len(body) != int(headers[b"content-length"]):
+        raise ValueError("wrong body length")
+    return body
+
+
 def unchunk(body):
     """Joins an answer sent in pieces (Transfer-Encoding: chunked)."""
     out = b""
     while body:
-        size_text, _, rest = body.partition(b"\r\n")
+        size_text, separator, rest = body.partition(b"\r\n")
         size = int(size_text.split(b";")[0], 16)
+        if not separator or size < 0:
+            raise ValueError("invalid chunk header")
         if size == 0:
-            break
+            if b"\r\n\r\n" not in b"\r\n" + rest:
+                raise ValueError("incomplete chunk trailer")
+            return out
+        if rest[size:size + 2] != b"\r\n":
+            raise ValueError("incomplete chunk")
         out += rest[:size]
         body = rest[size + 2:]
-    return out
+    raise ValueError("missing final chunk")
 
 
 def sized(path, length):
@@ -518,8 +556,23 @@ def alert_delay(panel):
     """The largest alert delay the panel reports now (ms), None if unknown."""
     try:
         return read_status(panel, ("miniAlertLateMaxMs",))["miniAlertLateMaxMs"]
-    except (OSError, ValueError):
+    except (OSError, ValueError) as error:
+        logger.warning(f"alert delay unavailable: {error}")
         return None
+
+
+def refusal_detail(status, text):
+    """Only log known error labels, never headers, credentials or settings."""
+    if status != 503:
+        return ""
+    try:
+        data = json.loads(reply_body(text))
+    except ValueError:
+        data = None
+    reason = data.get("error") if isinstance(data, dict) else None
+    if reason in ("request body refused", "not enough memory"):
+        return f", reason={reason}"
+    return ", reason=unknown"
 
 
 def run_checks(cases, panel=None):
@@ -540,7 +593,8 @@ def run_checks(cases, panel=None):
         failed += 0 if ok else 1
         log = logger.info if ok else logger.error
         late = f", alert delay {alert_delay(panel)} ms" if panel else ""
-        log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s{late}")
+        detail = refusal_detail(status, text)
+        log(f"{'PASS' if ok else 'FAIL'} {name}: status {status}, {seconds:.2f} s{late}{detail}")
         time.sleep(0.5)                # let the panel finish the request
     return failed
 
