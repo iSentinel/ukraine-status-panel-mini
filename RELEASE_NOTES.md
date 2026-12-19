@@ -108,6 +108,22 @@
   minutes without a fresh answer the screen says that the weather is old.
   It is off until a place is chosen; old settings and saved screen orders
   are kept, and the new screen goes right after the weather screen.
+- **Values from a home server.** A new screen, off by default, shows a
+  title and up to four values that a smart home or a script sends to the
+  panel with `POST /api/widgets`, for example the charge, runtime and load
+  of a UPS. Switch it on under Screens -> Screen rotation -> "Home server
+  values". The values stay on the screen for `ttl` seconds (10 to 3600) and
+  the screen leaves the rotation when they get old, so old numbers are not
+  shown as current; a value that is not known is shown as a dash, never as
+  0. A request with any mistake is refused as a whole, with the reason.
+  Alerts come first: when an alert check is short of memory, the panel
+  drops these values and takes none for five minutes.
+  See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
+  kept, and the new screen goes to the end. Not in the files of
+  SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for
+  it next to MQTT (owner's choice of 18.12.2026). On NM-TV-154
+  only the `-nopower` file has it (the main file has no room), and that
+  file has no diagnostics screen to make room for it.
 - **World clock screen.** A new screen, off by default, shows the time of
   up to four cities as tiles, for example Warsaw, London, New York and
   Tokyo. Pick each city under Screens -> World clock: from the zone list

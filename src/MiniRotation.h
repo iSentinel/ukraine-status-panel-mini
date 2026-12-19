@@ -9,10 +9,11 @@ namespace uspmini {
 // the weather of the second place (ClockSettings::weather2Name). World
 // is the screen of up to four clocks of other cities (MiniWorldClock.h).
 // Sports is the next Formula 1 weekend (MiniSports.h). Diag is the
-// diagnostics screen (MiniDiagScreen.h). Numbers 14 and 15 are kept for
-// screens being made in other tasks.
+// diagnostics screen (MiniDiagScreen.h). Widgets shows the values from a
+// home server (MiniWidget.h). Number 14 is kept for a screen being made
+// in another task.
 enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Sports=12, Diag=13, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, Widgets=15, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -28,9 +29,11 @@ constexpr uint16_t kWeather2PageMask=1024;  // weather of the second place (off 
 constexpr uint16_t kWorldPageMask=2048;     // clocks of other cities (off by default)
 constexpr uint16_t kSportsPageMask=4096;    // next Formula 1 weekend (off by default)
 constexpr uint16_t kDiagPageMask=8192;      // the panel's own diagnostics (off by default)
+constexpr uint16_t kWidgetsPageMask=32768;  // values from a home server (off by default)
 constexpr uint16_t kPageMask=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask|
                              kCurrencyPageMask|kCryptoPageMask|kSvitlobotPageMask|kFuelPageMask|
-                             kWeather2PageMask|kWorldPageMask|kSportsPageMask|kDiagPageMask;
+                             kWeather2PageMask|kWorldPageMask|kSportsPageMask|kDiagPageMask|
+                             kWidgetsPageMask;
 // Screens switched on in a new panel (as before the currency screen).
 // A temperature as the screens show it, in whole degrees. Values from
 // -0.4 to 0 become 0, so the screen never says "-0".
@@ -49,12 +52,12 @@ constexpr uint16_t weatherRotationMask(uint16_t mask,uint8_t layout) {
 constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask|kVoltagePageMask;
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating
-// alert, Shelly, SvitloBot, fuel, diagnostics, sports. Thirteen slots
-// need 52 bits, so the order is a 64-bit number. Screens added over time
-// and how older saved orders get them: MiniScreenOrder.h.
+// alert, Shelly, SvitloBot, fuel, diagnostics, sports, home server values.
+// Fourteen slots need 56 bits, so the order is a 64-bit number. Screens
+// added over time and how older saved orders get them: MiniScreenOrder.h.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0xCD9847653A1B0ull;
-constexpr uint8_t kOrderSize=13;
+constexpr ScreenOrder kDefaultScreenOrder=0xFCD9847653A1B0ull;
+constexpr uint8_t kOrderSize=14;
 constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
@@ -78,8 +81,9 @@ constexpr uint16_t pageBit(Page page) {
 /**
  * The screens to keep in the settings file: every known screen, also one
  * this build leaves out (the diagnostics screen of a build with
- * USP_MINI_DIAG_SCREEN=0), so that an update to another build still has
- * the owner's choice. Leaving out happens only while the panel runs, in
+ * USP_MINI_DIAG_SCREEN=0, the home server screen of a build with
+ * USP_MINI_WIDGETS=0), so that an update to another build still has the
+ * owner's choice. Leaving out happens only while the panel runs, in
  * visibleScreens(). With no screen left, the clock is kept.
  */
 inline uint16_t savedScreens(uint16_t mask) {
@@ -98,6 +102,9 @@ inline uint16_t visibleScreens(uint16_t mask) {
 #endif
 #if defined(USP_MINI_DIAG_SCREEN) && !USP_MINI_DIAG_SCREEN
   mask&=~kDiagPageMask;
+#endif
+#if defined(USP_MINI_WIDGETS) && !USP_MINI_WIDGETS
+  mask&=~kWidgetsPageMask;
 #endif
   return mask?mask:kTimePageMask;
 }
@@ -142,6 +149,9 @@ inline const char* pageName(Page page) {
 #if !defined(USP_MINI_DIAG_SCREEN) || USP_MINI_DIAG_SCREEN
     case Page::Diag:return "diag";
 #endif
+#if !defined(USP_MINI_WIDGETS) || USP_MINI_WIDGETS
+    case Page::Widgets:return "widgets";
+#endif
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -164,6 +174,9 @@ inline bool pageByName(const char* name,Page& out) {
 #endif
 #if !defined(USP_MINI_DIAG_SCREEN) || USP_MINI_DIAG_SCREEN
                                   Page::Diag,
+#endif
+#if !defined(USP_MINI_WIDGETS) || USP_MINI_WIDGETS
+                                  Page::Widgets,
 #endif
                                   };
   for(const Page page:kPages) {

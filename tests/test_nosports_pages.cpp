@@ -20,6 +20,6 @@ int main() {
   // The bit and the id stay as they are in the saved settings.
   assert(visibleScreens(kSportsPageMask | kTimePageMask) ==
          (kSportsPageMask | kTimePageMask));
-  assert(kOrderSize == 13 && screenId(kDefaultScreenOrder, 12) == 12);
+  assert(kOrderSize == 14 && screenId(kDefaultScreenOrder, 12) == 12);
   std::puts("PASS: no sports build: name unknown, saved bit and order slot kept");
 }

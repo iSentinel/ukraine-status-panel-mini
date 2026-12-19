@@ -14,7 +14,8 @@ namespace uspmini {
 //   - second weather (10): right after the weather screen;
 //   - world clocks (11): right after the clock screen;
 //   - diagnostics (13): at the end;
-//   - sports (12): at the end.
+//   - sports (12): at the end;
+//   - home server values (15): at the end.
 
 /** A screen added after the first eight, and where an older list gets it. */
 struct AddedScreen {
@@ -27,7 +28,7 @@ constexpr uint8_t kAtEnd=255;
 // length, so screens made at the same time in other branches may be added
 // in any order.
 // "inline": one copy of the table for the whole firmware.
-inline constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd}};
+inline constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd},{15,kAtEnd}};
 constexpr unsigned kAddedCount=sizeof(kAddedScreens)/sizeof(kAddedScreens[0]);
 
 /** Put `id` into `ids` (holding `count` entries) right after `after`. */

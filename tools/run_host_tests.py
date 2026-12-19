@@ -67,9 +67,20 @@ HOST_INCLUDE_TESTS = (
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
     "test_settings",
+    "test_settings_reduced",
     "test_settings_average_off",
     "test_settings_diag_off",
     "test_settings_no_mqtt",
+)
+
+# One settings file handed between builds: written by the full settings
+# test, saved again by the one without optional screens, checked by the
+# full one (fileStep in tests/test_settings.cpp). So an update to a build
+# without a screen and back keeps the owner's choice of screens.
+SETTINGS_CHAIN = (
+    ("test_settings", "write"),
+    ("test_settings_reduced", "resave"),
+    ("test_settings", "check"),
 )
 
 
@@ -111,6 +122,30 @@ def run_cpp(source, out_dir, arduinojson, images):
         logger.error("{} failed:\n{}", source.name, result.stdout[-3000:])
         return False
     logger.info("{}: passed", source.name)
+    return True
+
+
+def run_settings_chain(out_dir):
+    """Hand one settings file between the two settings test builds.
+
+    Runs after run_cpp() built them into `out_dir`. True when every
+    step passed.
+    """
+    path = Path(out_dir) / "settings_chain.json"
+    for test, step in SETTINGS_CHAIN:
+        binary = Path(out_dir) / test
+        if not binary.is_file():
+            logger.error("settings file chain: {} was not built", test)
+            return False
+        result = subprocess.run(
+            [str(binary), step, str(path)], capture_output=True, text=True
+        )
+        if result.returncode:
+            logger.error(
+                "settings file chain, {} {}:\n{}", test, step, result.stdout[-2000:]
+            )
+            return False
+    logger.info("settings file chain (full -> reduced -> full): passed")
     return True
 
 
@@ -161,6 +196,7 @@ def main():
     images = image_files(args.images)
     with tempfile.TemporaryDirectory() as out_dir:
         results = [run_cpp(s, out_dir, args.arduinojson, images) for s in cpp]
+        results.append(run_settings_chain(out_dir))
     results += [run_python(s, args.arduinojson) for s in py]
     failed = results.count(False)
     if failed:

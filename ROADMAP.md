@@ -143,9 +143,16 @@ F01, F02, F03, F05 and F08, planned here before, are already in `main`
 (see 0.6.1 above), and so is the second fuel source with the average
 prices of Ukraine (docs/FUEL_PRICES.md).
 
-In work: a "Home server" screen with values from the home network, from
-the local `/api/widgets` (PR #77) or from one MQTT topic (PR #114,
-issue #108). Like the rest, it needs room on NM-TV-154 first.
+A "Home server" screen with values from the home network: the local
+`/api/widgets` part is started, see "Show values from a home server" in
+[docs/LOCAL_API.md](docs/LOCAL_API.md); values from one MQTT topic are in
+work (PR #114, issue #108).
+Room, by the owner's choices of 18.12.2026: the SDC2 and C2 builds do
+not have the screen (the main builds keep less than the 8 KB floor free
+with it, the `-nopower` builds do next to MQTT, PR 74). The main NM-TV-154
+build does not have it either (192 B over the floor, no room for PR 93);
+its `-nopower` builds have it and leave out the diagnostics screen of
+PR 96 instead.
 
 ## Postponed work, in order of priority
 

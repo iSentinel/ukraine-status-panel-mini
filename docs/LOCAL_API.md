@@ -45,7 +45,7 @@ curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
-`currency`, `crypto`, `svitlobot`, `fuel`, `sports`. The screen is shown for one full turn, then the usual
+`currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `widgets`. The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen
@@ -79,6 +79,101 @@ rest_command:
     payload: "text={{ text | urlencode }}&sec=15"
 ```
 
+## Show values from a home server
+
+The screen "Home server values" shows a title and up to four values that
+a smart home or a script sends, for example the charge of a UPS or the
+temperature in the house. Switch it on first: Screens -> Screen rotation
+-> "Home server values". While it is off the panel answers 409 and keeps
+no memory for the values: switching it off drops the values it had, and
+switching it on again shows nothing until new values come.
+
+```
+curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
+  -d '{"title":"UPS","ttl":120,"items":[
+        {"name":"Battery","v":92,"u":"%"},
+        {"name":"Runtime","v":102,"u":"min"},
+        {"name":"Load","v":null,"u":"%"}]}'
+```
+
+| Field | Meaning |
+|---|---|
+| `title` | the screen title, 1 to 32 bytes (about 16 Cyrillic or 32 Latin letters) |
+| `ttl` | how many seconds the values stay fresh, 10 to 3600; 300 when left out |
+| `items` | a list of 1 to 4 values, shown from the top |
+| `name` | the name of a value, 1 to 24 bytes |
+| `v` | a number (shown with at most two digits after the point, less than one billion), a text of 1 to 16 bytes (`"on"`, `"open"`), or `null` when the value is not known: it is shown as a dash, never as 0. Every item needs `v`: an item without it is refused, so a misspelt field is not taken for "not known" |
+| `u` | the unit after the value, up to 12 bytes; may be left out |
+| `schema` | may be left out; when given it must be 1 |
+
+Other fields are left alone, so the same text as for MQTT
+(`docs/proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md`) can be sent. Texts may
+not have line breaks or other control characters. The whole request is at
+most 512 bytes: a longer one is refused before the panel reads it (see
+"Receive limits" below).
+
+The screen joins the rotation when the first values come and leaves it
+`ttl` seconds after the last ones came, so old numbers are never shown as
+if they were current. Send the values again before `ttl` runs out to keep
+the screen. A text with any mistake is refused as a whole and the values
+on the screen stay as they were. Answers:
+
+| Code | When |
+|---|---|
+| 200 | `{"ok":true}`: the values are on the panel |
+| 400 | `{"ok":false,"error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
+| 409 | the "Home server values" screen is switched off |
+| 413 | the text is longer than 512 bytes |
+| 503 | the panel has no memory for the values just now; try again |
+| 503 | `paused: alert checks need the memory`: an alert check was short of memory, so the panel dropped the values and takes none for five minutes |
+
+Alerts come first. On the Ultra the memory is tight: when an alert check
+cannot be sent for lack of memory, the panel drops the values of this
+screen at once, the screen leaves the rotation, and new values are refused
+with 503 for five minutes after the last such check. Keep sending: the
+values are taken again when the pause is over. While the values are held,
+the fuel prices may not be updated on the Ultra (seen on the device: the
+values take about 350 bytes of the memory a secure request needs).
+
+Read what the panel has:
+
+```
+curl http://PANEL/api/widgets
+```
+
+```json
+{"fresh":true,"ageSec":12,"ttl":120,"title":"UPS",
+ "items":[{"name":"Battery","v":"92","u":"%"},{"name":"Load","v":null,"u":"%"}]}
+```
+
+While there are no fresh values the answer is only `{"fresh":false}`:
+before the first values came and after `ttl` ran out, because old values
+are dropped. The values are sent as the panel shows them, as texts. They
+are kept in memory only: after a restart the screen waits for new values.
+
+Home Assistant example (`configuration.yaml`), sent every minute by an
+automation:
+
+```yaml
+rest_command:
+  panel_widgets:
+    url: "http://PANEL/api/widgets"
+    method: post
+    content_type: "application/json"
+    payload: >-
+      {"title":"UPS","ttl":180,"items":[
+       {"name":"Battery","v":{{ states('sensor.ups_battery') | float(none) | tojson }},"u":"%"}]}
+```
+
+`float(none) | tojson` sends `null` while the sensor has no number, so the
+panel shows a dash instead of 0.
+
+Every published build has this screen, except the files of SDC2 and C2
+and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+`-nopower` file has it). Any
+build made with `-D USP_MINI_WIDGETS=0` has no
+such screen (docs/BUILD.md).
+
 ## Receive limits
 
 **Where they apply.** Only to plain request bodies (not multipart forms),
@@ -92,7 +187,7 @@ the memory the panel needs for its alerts:
 | Address | Largest body |
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
-| `/api/notify` | 512 bytes |
+| `/api/notify`, `/api/widgets` | 512 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
 | any other address | no body |

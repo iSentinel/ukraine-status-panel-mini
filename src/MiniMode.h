@@ -8,6 +8,7 @@
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
+#include "MiniWidget.h"
 #include <memory>
 
 /**
@@ -32,6 +33,14 @@ class MiniMode {
   /** Show a short message on the whole screen for `seconds`. */
   void showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
+#if USP_MINI_WIDGETS
+  /**
+   * Values from a home server (/api/widgets, later MQTT). Every source
+   * gives its JSON text to widgets().put(); the "Home server" screen shows
+   * the values while they are fresh.
+   */
+  uspmini::WidgetStore& widgets() { return widgets_; }
+#endif
   /** Settings changed: redraw the whole screen on the next service(). */
   void invalidate(const Settings&) { drawn_=false; }
   bool alertAttention() const;
@@ -120,5 +129,8 @@ class MiniMode {
   uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
+#if USP_MINI_WIDGETS
+  uspmini::WidgetStore widgets_;   // values for the home server screen
+#endif
 };
 extern MiniMode g_miniMode;

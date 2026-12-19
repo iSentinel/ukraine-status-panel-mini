@@ -674,6 +674,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
 #if USP_MINI_DIAG_SCREEN
   member(out, PSTR(",\"miniDiagScreen\":"), true);   // the page offers the screen
 #endif
+#if USP_MINI_WIDGETS
+  member(out, PSTR(",\"miniWidgets\":"), true);   // the page shows the screen
+#endif
 #if USP_MINI_FUEL
   // Fuel prices (MiniFuel.h): "disabled" while the screen is off, "" after
   // a good answer; the time the file was made, how many chains it has and
@@ -1017,7 +1020,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports
+//        fuel|sports|widgets
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -1058,6 +1061,80 @@ static void handleNotify() {
   g_miniMode.showNotice(text.c_str(), requestSeconds());
   server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
 }
+
+#if USP_MINI_WIDGETS
+// Reason of a refused /api/widgets text, kept in flash (docs/LOCAL_API.md).
+static PGM_P widgetErrorText(uspmini::WidgetError error) {
+  using uspmini::WidgetError;
+  switch (error) {
+    case WidgetError::TooLarge: return PSTR("text longer than 512 bytes");
+    case WidgetError::Schema: return PSTR("schema: only 1 is known");
+    case WidgetError::Title: return PSTR("title: 1 to 32 bytes of text");
+    case WidgetError::Ttl: return PSTR("ttl: whole seconds, 10 to 3600");
+    case WidgetError::Items: return PSTR("items: a list of 1 to 4 values");
+    case WidgetError::Name: return PSTR("name: 1 to 24 bytes of text");
+    case WidgetError::Value: return PSTR("v: a number, 1 to 16 bytes of text, or null");
+    case WidgetError::Unit: return PSTR("u: up to 12 bytes of text");
+    case WidgetError::NoMemory: return PSTR("no memory, try again");
+    case WidgetError::Paused: return PSTR("paused: alert checks need the memory");
+    default: return PSTR("not a JSON object");
+  }
+}
+
+// POST /api/widgets: a JSON text with a title and up to four values for
+// the "Home server" screen (MiniWidget.h, docs/LOCAL_API.md). Answers 409
+// while that screen is switched off: the panel then keeps no memory for it.
+// A request longer than kWidgetMaxBytes is refused before its text is read
+// (maxBody in kRoutes, receive limits below); put() checks the length again.
+static void handleWidgetsPost() {
+  if (!requireAuth()) return;
+  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+    server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
+    return;
+  }
+  const String& body = server.arg("plain");
+  const auto error = g_miniMode.widgets().put(body.c_str(), body.length(), millis());
+  if (error == uspmini::WidgetError::None) {
+    server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+    return;
+  }
+  String answer = F("{\"ok\":false,\"error\":\"");
+  answer += FPSTR(widgetErrorText(error));
+  answer += F("\"}");
+  const int code = error == uspmini::WidgetError::TooLarge ? 413 :
+                   error == uspmini::WidgetError::NoMemory ||
+                   error == uspmini::WidgetError::Paused ? 503 : 400;
+  server.send(code, "application/json", answer);
+}
+
+// GET /api/widgets: the values on the screen, as it shows them.
+// {"fresh":false} while there are none: before the first values and after
+// their ttl ran out (old values are dropped).
+static void handleWidgetsGet() {
+  if (!requireAuth()) return;
+  const uint32_t now = millis();
+  uspmini::WidgetStore& store = g_miniMode.widgets();
+  // A switched off screen keeps no values, also before the display notices.
+  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
+  JsonDocument doc;
+  const uspmini::WidgetSnapshot* w = store.fresh(now);
+  doc[USP_KEY("fresh")] = w != nullptr;
+  if (w) {
+    doc[USP_KEY("ageSec")] = store.ageSec(now);
+    doc[USP_KEY("ttl")] = w->ttl;
+    doc[USP_KEY("title")] = w->title;
+    JsonArray items = doc[USP_KEY("items")].to<JsonArray>();
+    for (int i = 0; i < w->count; ++i) {
+      JsonObject item = items.add<JsonObject>();
+      item[USP_KEY("name")] = w->items[i].name;
+      if (w->items[i].value[0]) item[USP_KEY("v")] = w->items[i].value;
+      else item[USP_KEY("v")] = nullptr;   // not known
+      item[USP_KEY("u")] = w->items[i].unit;
+    }
+  }
+  sendJson(doc);
+}
+#endif  // USP_MINI_WIDGETS
 
 static void handleCrashClear() {
   if (!requireAuth()) return;
@@ -1365,6 +1442,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
     {"/api/crash/clear", HTTP_POST, handleCrashClear, kMaxButtonBytes},
     {"/api/screen", HTTP_POST, handleScreen, kMaxScreenBytes},
     {"/api/notify", HTTP_POST, handleNotify, kMaxNotifyBytes},
+#if USP_MINI_WIDGETS
+    {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
+    {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
 };
