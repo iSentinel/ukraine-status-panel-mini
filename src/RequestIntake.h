@@ -284,4 +284,17 @@ class Intake {
   portalbody::Verdict refusal_ = portalbody::Verdict::Accept;
 };
 
+// After an answer: may the panel close the connection at once?
+//   keepAlive  the client asked to keep the connection ("keep-alive")
+//   moreData   the client has already sent more bytes on it
+// Yes when the client did not ask to keep it and sent nothing more. The
+// answer then said "Connection: close" anyway. The core's handleClient()
+// instead waits up to 2 s for the client to close first, and a client that
+// waits for the panel to close (as most scripts do) holds the connection,
+// and about 5.5 KB of memory, for those 2 s. An alert check in that time
+// was skipped for lack of memory (Ultra, issue #131).
+inline bool closeAfterAnswer(bool keepAlive, bool moreData) {
+  return !keepAlive && !moreData;
+}
+
 }  // namespace intake

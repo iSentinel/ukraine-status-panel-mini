@@ -364,7 +364,17 @@ static void testClockWrap() {
   assert(in.refusal() == Verdict::SlowRequest && passed - 50 == intake::kBodyTotalMs);
 }
 
+// After an answer the connection is closed at once only when the client
+// did not ask to keep it and has sent nothing more (issue #131).
+static void testCloseAfterAnswer() {
+  assert(intake::closeAfterAnswer(false, false));
+  assert(!intake::closeAfterAnswer(true, false));    // keep-alive: wait for more
+  assert(!intake::closeAfterAnswer(false, true));    // more bytes: read them first
+  assert(!intake::closeAfterAnswer(true, true));
+}
+
 int main() {
+  testCloseAfterAnswer();
   testNothingYet();
   testGetInOnePiece();
   testByteByByte();

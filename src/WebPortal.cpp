@@ -1820,7 +1820,11 @@ bool PortalServer::answerRequest() {
       _handleRequest();
       /* fallthrough */
     case CLIENT_REQUEST_IS_HANDLED:
-      if (_currentClient.connected() || _currentClient.available()) {
+      if (intake::closeAfterAnswer(_keepAlive, _currentClient.available() > 0)) {
+        // Close now instead of waiting for the client to do it: the open
+        // connection holds memory an alert check needs (issue #131).
+        _currentClient.stop();
+      } else if (_currentClient.connected() || _currentClient.available()) {
         _currentStatus = HC_WAIT_CLOSE;
         _statusChange = millis();
         keep = true;
