@@ -107,6 +107,8 @@ class PortalServer : public WebServerClass {
   intake::Intake& request() { return _request; }
   // Refuses a large body that is still arriving (webPortalMakeRoom()).
   void makeRoom();
+  // True while a large body is arriving (webPortalTakingLargeBody()).
+  bool takingLargeBody() const;
 
  private:
   bool takeNextClient();
@@ -1794,8 +1796,12 @@ constexpr size_t kSmallBodyBytes = 1024;
 // tried again 3 s later (TlsGate.h, MiniPollPolicy.h). The request is
 // refused instead (503, the client may send it again), so a client that
 // sends a large body slowly cannot make alert checks late.
+bool PortalServer::takingLargeBody() const {
+  return _currentStatus == HC_WAIT_READ && _request.arrivingBody() > kSmallBodyBytes;
+}
+
 void PortalServer::makeRoom() {
-  if (_currentStatus != HC_WAIT_READ || _request.arrivingBody() <= kSmallBodyBytes) return;
+  if (!takingLargeBody()) return;
   refuseRequest(portalbody::Verdict::NoMemory);
   dropClient();
 }
@@ -1938,6 +1944,14 @@ void webPortalLoop() {
 void webPortalMakeRoom() {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
   server.makeRoom();
+#endif
+}
+
+bool webPortalTakingLargeBody() {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  return server.takingLargeBody();
+#else
+  return false;
 #endif
 }
 

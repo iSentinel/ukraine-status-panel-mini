@@ -2013,6 +2013,9 @@ void MiniClient::service() {
   // schedule) are not fetched, so nothing has to be kept free for them.
   const bool synced=clockSynced();
   const bool alertDue=synced&&alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
+  // Every other download waits while the web page takes in a large body
+  // (at most 3 s): the page needs the memory in one piece to read it.
+  if (!alertDue && webPortalTakingLargeBody()) return;
   // A due alert check does not wait for the pause after the last download.
   if (networkGapHolds(alertDue,networkTried_,now,networkDone_)) return;
   if (!synced) { serviceLan(now,false); return; }
