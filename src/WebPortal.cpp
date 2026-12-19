@@ -1821,6 +1821,10 @@ void PortalServer::makeRoom() {
   dropClient();
 }
 
+// The longest wait for the client to acknowledge an answer before the
+// connection is closed early (answerRequest()); the core's own default.
+constexpr unsigned int kAnswerAckMs = 300;
+
 // Lets the core read the request, which is complete, and answer it, as
 // handleClient() does. Returns true to keep the connection.
 bool PortalServer::answerRequest() {
@@ -1840,11 +1844,20 @@ bool PortalServer::answerRequest() {
       _handleRequest();
       /* fallthrough */
     case CLIENT_REQUEST_IS_HANDLED:
-      if (intake::closeAfterAnswer(_keepAlive, _currentClient.available() > 0)) {
-        // Close now instead of waiting for the client to do it: the open
-        // connection holds memory an alert check needs (issue #131).
-        _currentClient.stop();
-      } else if (_currentClient.connected() || _currentClient.available()) {
+      // Close now instead of waiting for the client to do it: the open
+      // connection holds memory an alert check needs (issue #131). Only
+      // once the whole answer is acknowledged (flush() waits at most
+      // kAnswerAckMs without progress), so the close never cuts it short.
+      {
+        const bool quiet = _currentClient.available() == 0;
+        // flush() only for a connection that may close: it waits.
+        const bool delivered = !_keepAlive && quiet && _currentClient.flush(kAnswerAckMs);
+        if (intake::closeAfterAnswer(_keepAlive, !quiet, delivered)) {
+          _currentClient.stop();
+          break;
+        }
+      }
+      if (_currentClient.connected() || _currentClient.available()) {
         _currentStatus = HC_WAIT_CLOSE;
         _statusChange = millis();
         keep = true;

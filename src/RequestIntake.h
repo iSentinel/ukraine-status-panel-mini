@@ -296,14 +296,18 @@ class Intake {
 // After an answer: may the panel close the connection at once?
 //   keepAlive  the client asked to keep the connection ("keep-alive")
 //   moreData   the client has already sent more bytes on it
-// Yes when the client did not ask to keep it and sent nothing more. The
-// answer then said "Connection: close" anyway. The core's handleClient()
-// instead waits up to 2 s for the client to close first, and a client that
-// waits for the panel to close (as most scripts do) holds the connection,
-// and about 5.5 KB of memory, for those 2 s. An alert check in that time
-// was skipped for lack of memory (Ultra, issue #131).
-inline bool closeAfterAnswer(bool keepAlive, bool moreData) {
-  return !keepAlive && !moreData;
+//   delivered  the client has acknowledged every byte of the answer
+// Yes when the client did not ask to keep it, sent nothing more, and has
+// the whole answer. The answer then said "Connection: close" anyway. The
+// core's handleClient() instead waits up to 2 s for the client to close
+// first, and a client that waits for the panel to close (as most scripts
+// do) holds the connection, and about 5.5 KB of memory, for those 2 s. An
+// alert check in that time was skipped for lack of memory (Ultra, issue
+// #131). An answer that is not yet acknowledged (a weak Wi-Fi link sends
+// lost packets again after 1 to 3 s) keeps the old wait: closing then can
+// cut the answer short (a cut /api/status on the Ultra, issue #141).
+inline bool closeAfterAnswer(bool keepAlive, bool moreData, bool delivered) {
+  return !keepAlive && !moreData && delivered;
 }
 
 }  // namespace intake

@@ -433,12 +433,14 @@ static void testClockWrap() {
 }
 
 // After an answer the connection is closed at once only when the client
-// did not ask to keep it and has sent nothing more (issue #131).
+// did not ask to keep it, has sent nothing more and has acknowledged the
+// whole answer (issues #131 and #141).
 static void testCloseAfterAnswer() {
-  assert(intake::closeAfterAnswer(false, false));
-  assert(!intake::closeAfterAnswer(true, false));    // keep-alive: wait for more
-  assert(!intake::closeAfterAnswer(false, true));    // more bytes: read them first
-  assert(!intake::closeAfterAnswer(true, true));
+  assert(intake::closeAfterAnswer(false, false, true));
+  assert(!intake::closeAfterAnswer(true, false, true));    // keep-alive: wait for more
+  assert(!intake::closeAfterAnswer(false, true, true));    // more bytes: read them first
+  assert(!intake::closeAfterAnswer(false, false, false));  // answer not acknowledged yet
+  assert(!intake::closeAfterAnswer(true, true, false));
 }
 
 int main() {
