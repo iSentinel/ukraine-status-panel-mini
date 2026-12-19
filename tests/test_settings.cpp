@@ -26,6 +26,7 @@
 
 #include "Settings.cpp"
 #include "MiniWidget.h"   // USP_MINI_WIDGETS: is the home server screen built
+#include "MiniSports.h"   // USP_MINI_SPORTS: is the Formula 1 screen built
 
 // The objects the Arduino core gives to the firmware.
 HostSerial Serial;
@@ -634,25 +635,29 @@ void firstInstall() {
 }  // namespace
 
 // Screens that a build can leave out: the home server screen (bit 32768,
-// USP_MINI_WIDGETS) and the SvitloBot screen (bit 256, USP_MINI_POWER).
-// The settings file keeps them chosen in every build; only the running
-// panel skips what it lacks, and shows the clock when nothing is left.
-// tests/test_settings_reduced.cpp runs these checks with both flags at 0.
-constexpr uint16_t kOptional = uspmini::kWidgetsPageMask | uspmini::kSvitlobotPageMask;
+// USP_MINI_WIDGETS), the Formula 1 screen (bit 4096, USP_MINI_SPORTS) and
+// the SvitloBot screen (bit 256, USP_MINI_POWER). The settings file keeps
+// them chosen in every build; only the running panel skips what it lacks,
+// and shows the clock when nothing is left.
+// tests/test_settings_reduced.cpp runs these checks with all three flags at 0.
+constexpr uint16_t kOptional =
+    uspmini::kWidgetsPageMask | uspmini::kSportsPageMask | uspmini::kSvitlobotPageMask;
 // What the running panel keeps of `kOptional` in this build.
 constexpr uint16_t kOptionalShown =
     (USP_MINI_WIDGETS ? uspmini::kWidgetsPageMask : 0) |
+    (USP_MINI_SPORTS ? uspmini::kSportsPageMask : 0) |
     (USP_MINI_POWER ? uspmini::kSvitlobotPageMask : 0);
-// Clock, power, SvitloBot, home server; first the home server, then SvitloBot
-// (the diagnostics and sports screens, 13 and 12, are last and switched off).
-const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":33033,
-    "miniScreenOrder":[15,8,0,11,1,10,3,5,6,7,4,9,13,12]}})";
+// Clock, power, SvitloBot, Formula 1, home server (37129); first Formula 1,
+// then the home server, then SvitloBot (the diagnostics screen, 13, is last
+// and switched off).
+const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":37129,
+    "miniScreenOrder":[12,15,8,0,11,1,10,3,5,6,7,4,9,13]}})";
 
-// True when `s` has the screens and the order of kChosen.
+// True when `s` has the screens and the whole order of kChosen.
 bool hasChosen(const Settings& s) {
   // The order of kChosen packed four bits per screen, first screen lowest.
-  constexpr uspmini::ScreenOrder kChosenOrder = 0xCD947653A1B08Full;
-  return s.clock.miniScreens == 33033 && s.clock.miniScreenOrder == kChosenOrder;
+  constexpr uspmini::ScreenOrder kChosenOrder = 0xD947653A1B08FCull;
+  return s.clock.miniScreens == 37129 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
 // Chosen screens survive a file, a save of something else and a restart.
@@ -670,14 +675,15 @@ void optionalScreensKept() {
          hasChosen(c) && c.clock.miniScreenOrder == a.clock.miniScreenOrder);
   expect("the running panel shows only the screens this build has",
          uspmini::visibleScreens(c.clock.miniScreens) ==
-             ((33033 & ~kOptional) | kOptionalShown));
+             ((37129 & ~kOptional) | kOptionalShown));
 }
 
 // Only screens this build lacks, unknown and retired bits.
 void optionalScreensOnly() {
   Settings s = fresh();
-  apply(s, R"({"clock":{"miniScreens":33024}})");   // home server and SvitloBot only
-  expect("only optional screens are kept in the file", s.clock.miniScreens == 33024);
+  // Home server, Formula 1 and SvitloBot only.
+  apply(s, R"({"clock":{"miniScreens":37120}})");
+  expect("only optional screens are kept in the file", s.clock.miniScreens == 37120);
   expect("a build without them shows the clock",
          uspmini::visibleScreens(s.clock.miniScreens) ==
              (kOptionalShown ? kOptionalShown : uspmini::kTimePageMask));
@@ -690,6 +696,8 @@ void optionalScreensOnly() {
          uspmini::pageByName("widgets", page) == bool(USP_MINI_WIDGETS));
   expect("show now finds the SvitloBot screen only when it is built",
          uspmini::pageByName("svitlobot", page) == bool(USP_MINI_POWER));
+  expect("show now finds the Formula 1 screen only when it is built",
+         uspmini::pageByName("sports", page) == bool(USP_MINI_SPORTS));
 }
 
 // An order saved by older firmware gets the diagnostics, sports and home

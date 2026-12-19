@@ -1,7 +1,8 @@
 // A build without the Formula 1 screen (-D USP_MINI_SPORTS=0, the
 // main SDC2 and C2 builds): the local API does not know the name
-// "sports", but a saved sports bit is kept, so the owner's choice comes
-// back after an update to a build that has the screen.
+// "sports" and the running panel leaves the screen out, but a saved sports
+// bit is kept, so the owner's choice comes back after an update to a build
+// that has the screen.
 // test_screen_order.cpp checks the same with the screen built in.
 #define USP_MINI_SPORTS 0
 #include <cassert>
@@ -18,8 +19,12 @@ int main() {
   assert(pageByName("fuel", page) && page == Page::Fuel);
   assert(pageByName("world", page) && page == Page::World);
   // The bit and the id stay as they are in the saved settings.
-  assert(visibleScreens(kSportsPageMask | kTimePageMask) ==
+  assert(savedScreens(kSportsPageMask | kTimePageMask) ==
          (kSportsPageMask | kTimePageMask));
+  // The running panel leaves the screen out; with nothing else it shows
+  // the clock.
+  assert(visibleScreens(kSportsPageMask | kWeatherPageMask) == kWeatherPageMask);
+  assert(visibleScreens(kSportsPageMask) == kTimePageMask);
   assert(kOrderSize == 14 && screenId(kDefaultScreenOrder, 12) == 12);
-  std::puts("PASS: no sports build: name unknown, saved bit and order slot kept");
+  std::puts("PASS: no sports build: name unknown, screen hidden, saved bit and order slot kept");
 }
