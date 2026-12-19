@@ -118,6 +118,29 @@ inline bool startsWithWord(const char* text, size_t len, const char* word) {
   }
 }
 
+// True when the first `len` bytes of `text` are exactly `word` (same
+// letter case). `word` is made with REQRULES_WORD().
+inline bool sameWord(const char* text, size_t len, const char* word) {
+  for (size_t i = 0;; ++i) {
+    const char b = char(REQRULES_BYTE(word + i));
+    if (!b) return i == len;
+    if (i >= len || text[i] != b) return false;
+  }
+}
+
+// True when the web server reads a body after the request line `line`:
+// only after POST, PUT, PATCH and DELETE, written exactly so. The core
+// treats every other method word as a GET and reads no body after it
+// (ESP8266 core 3.1.2, Parsing-impl.h).
+inline bool methodTakesBody(const char* line, size_t len) {
+  size_t word = 0;
+  while (word < len && line[word] != ' ') ++word;
+  return sameWord(line, word, REQRULES_WORD("POST")) ||
+         sameWord(line, word, REQRULES_WORD("PUT")) ||
+         sameWord(line, word, REQRULES_WORD("PATCH")) ||
+         sameWord(line, word, REQRULES_WORD("DELETE"));
+}
+
 // The value of a header line after `name` and the colon, without the
 // spaces around it: sets `value` and `valueLen`.
 inline void headerValue(const char* line, size_t len, size_t nameLen,
@@ -176,7 +199,7 @@ enum class HeadersVerdict : uint8_t {
 
 // The verdict for the headers `h` of a request.
 //   takesBody      true for a request whose body the web server reads
-//                  (POST and the like), false for GET, HEAD and OPTIONS.
+//                  (methodTakesBody()), false for GET, HEAD and OPTIONS.
 //   uploadAddress  true for the firmware upload (/update), the one
 //                  address that reads a multipart form.
 // With a body, its length against the limit of the address and

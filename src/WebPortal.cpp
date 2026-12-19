@@ -1736,7 +1736,10 @@ static portalbody::Verdict refusalOf(reqrules::HeadersVerdict verdict) {
 // one either. Rules in RequestRules.h.
 static bool checkHeaders(Stream& client, const reqrules::Headers& headers) {
   const HTTPMethod method = server.method();
-  const bool takesBody = method != HTTP_GET && method != HTTP_HEAD && method != HTTP_OPTIONS;
+  // The same four methods as reqrules::methodTakesBody(): the core reads a
+  // body after these only, and takes any unknown method for a GET.
+  const bool takesBody = method == HTTP_POST || method == HTTP_PUT ||
+                         method == HTTP_PATCH || method == HTTP_DELETE;
   const reqrules::HeadersVerdict verdict =
       reqrules::checkHeaders(headers, takesBody, server.uri() == F("/update"));
   if (verdict == reqrules::HeadersVerdict::Accept) return true;

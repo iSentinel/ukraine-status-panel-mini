@@ -208,7 +208,7 @@ class ProbeTest(unittest.TestCase):
         their web server has (line length and slow headers)."""
         panel = probe.Panel("127.0.0.1")
         names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
-        self.assertEqual(len(names), 13)
+        self.assertEqual(len(names), 14)
         self.assertIn("body of 8 bytes, one a second", names)
         self.assertIn("GET with Content-Length 5", names)
         for variant in ("c2", "sdc2-noshelly", "pro", None):

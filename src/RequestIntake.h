@@ -24,6 +24,9 @@
 // after its headers and the web server reads the rest from the connection,
 // as before. The same holds for a body that is longer than `maxBody` or has
 // no usable Content-Length: the web page refuses it without reading it.
+// And for a request the web server reads no body after (GET, HEAD,
+// OPTIONS): whatever its Content-Length says, no memory is taken and no
+// body is waited for, so the web page can refuse it at once (413).
 //
 // No Arduino types, so that tests/test_request_intake.cpp builds it on a
 // computer.
@@ -77,6 +80,7 @@ class Intake {
     headLen_ = headRoom_ = lineStart_ = readAt_ = 0;
     bodyLen_ = bodyGot_ = 0;
     length_ = 0;
+    takesBody_ = false;
     headers_ = reqrules::Headers();
     phase_ = Phase::Idle;
   }
@@ -217,7 +221,10 @@ class Intake {
     if (cr) len = size_t(static_cast<const char*>(cr) - line);
     const bool requestLine = lineStart_ == 0;
     lineStart_ = headLen_;
-    if (requestLine) return false;
+    if (requestLine) {
+      takesBody_ = reqrules::methodTakesBody(line, len);
+      return false;
+    }
     if (len == 0 || !memchr(line, ':', len)) return true;
     noteHeader(line, len);
     return false;
@@ -240,7 +247,8 @@ class Intake {
   void endHead(uint32_t now, uint32_t maxBody, portalbody::Room room) {
     headEnded_ = false;
     const bool lengthKnown = headers_.lengths == 1 && !headers_.lengthBad;
-    const bool keep = !headers_.multipart && lengthKnown && length_ > 0 && length_ <= maxBody;
+    const bool keep = takesBody_ && !headers_.multipart && lengthKnown && length_ > 0 &&
+                      length_ <= maxBody;
     if (!keep) {   // the web server reads, or refuses, what follows
       phase_ = Phase::Ready;
       return;
@@ -280,6 +288,7 @@ class Intake {
   uint32_t lastFeed_ = 0;       // when feed() ran last
   reqrules::Headers headers_;   // what the header lines said
   Phase phase_ = Phase::Idle;
+  bool takesBody_ = false;      // the web server reads a body after this method
   bool headEnded_ = false;      // takeHead() just saw the end of the headers
   portalbody::Verdict refusal_ = portalbody::Verdict::Accept;
 };

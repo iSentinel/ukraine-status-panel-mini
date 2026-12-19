@@ -160,6 +160,74 @@ static void testBodyThatIsNotKept() {
   }
 }
 
+// No free memory at all.
+static portalbody::Room noRoom() { return {0, 0}; }
+
+// The web server reads no body after GET, HEAD and OPTIONS (and takes any
+// method word it does not know for a GET). Whatever such a request says
+// about a body, it is ready as soon as its headers are in: no memory is
+// taken and no body is waited for, so the web page can refuse it at once
+// (reviewer's case on PR 142: before, a GET with Content-Length 5 waited
+// for 5 bytes and got 408, or 503 with no free memory, instead of 413).
+static void testNoBodyMethodsAreReadyAfterHead() {
+  for (const char* method : {"GET", "HEAD", "OPTIONS", "BREW", "post"}) {
+    for (const char* length : {"5", "0", "8192", "5abc"}) {
+      Intake in;
+      FakeClient client;
+      const std::string head = std::string(method) + " /api/status HTTP/1.1\r\n" +
+                               "Content-Length: " + length + "\r\n\r\n";
+      client.arrive(head);   // the headers only: no byte of a body yet
+      assert(in.feed(client, 0, kMaxBody, noRoom) == Step::Ready);
+      assert(in.arrivingBody() == 0 && bodyOf(in).empty());
+      assert(headOf(in) == head);
+      client.arrive("hello");   // a body sent later is left on the connection
+      assert(in.feed(client, 1, kMaxBody, noRoom) == Step::Ready);
+      assert(client.left() == "hello");
+    }
+  }
+}
+
+// The four methods with a body are told by their exact word.
+static void testMethodTakesBody() {
+  for (const char* yes : {"POST /a HTTP/1.1", "PUT /a HTTP/1.1", "PATCH /a HTTP/1.1",
+                          "DELETE /a HTTP/1.1", "POST"}) {
+    assert(reqrules::methodTakesBody(yes, strlen(yes)));
+  }
+  for (const char* no : {"GET /a HTTP/1.1", "HEAD /a HTTP/1.1", "OPTIONS /a HTTP/1.1",
+                         "post /a HTTP/1.1", "POSTS /a HTTP/1.1", "POS /a HTTP/1.1",
+                         "", " POST /a HTTP/1.1"}) {
+    assert(!reqrules::methodTakesBody(no, strlen(no)));
+  }
+}
+
+// The earlier refusals still come first for a request without a body:
+// headers over 4 KB get 431 and slow headers get 408, before any length
+// is looked at. A POST still waits for its body.
+static void testNoBodyMethodKeepsEarlierRefusals() {
+  Intake large;
+  FakeClient client;
+  client.arrive("GET /api/status HTTP/1.1\r\nContent-Length: 5\r\nX-Pad: " +
+                std::string(intake::kMaxHeadBytes, 'a') + "\r\n\r\n");
+  assert(feed(large, client, 0) == Step::Refused);
+  assert(large.refusal() == Verdict::HeadersTooLarge);
+
+  Intake slow;
+  FakeClient slowClient;
+  slowClient.arrive("GET /api/status HTTP/1.1\r\nContent-Length: 5\r\n");
+  assert(feed(slow, slowClient, 0) == Step::Wait);
+  Step step = Step::Wait;
+  for (uint32_t now = 50; step == Step::Wait && now < 10000; now += 50) {
+    step = feed(slow, slowClient, now);
+  }
+  assert(step == Step::Refused && slow.refusal() == Verdict::SlowRequest);
+
+  Intake post;
+  FakeClient postClient;
+  postClient.arrive(kPostHead);
+  assert(feed(post, postClient, 0) == Step::Wait);
+  assert(post.arrivingBody() == 10);
+}
+
 // The largest body the page takes is kept whole.
 static void testLargestBody() {
   Intake in;
@@ -382,6 +450,9 @@ int main() {
   testStopsAfterBody();
   testUploadIsNotKept();
   testBodyThatIsNotKept();
+  testNoBodyMethodsAreReadyAfterHead();
+  testMethodTakesBody();
+  testNoBodyMethodKeepsEarlierRefusals();
   testLargestBody();
   testHeadEndsAsTheCoreDoes();
   testHeadTooLarge();

@@ -464,6 +464,8 @@ def no_body_cases(panel):
         return lambda s, _x, t: s == code and t < QUICK_SECONDS
     return [
         ("GET with Content-Length 5", get(["Content-Length: 5"], b"hello"), refused(413)),
+        # No byte of the body is sent: the panel must not wait for it.
+        ("GET with Content-Length 5, no body sent", get(["Content-Length: 5"]), refused(413)),
         ("GET with Content-Length twice",
          get(["Content-Length: 0", "Content-Length: 0"]), refused(400)),
         ("GET with Content-Length 5abc", get(["Content-Length: 5abc"]), refused(400)),
