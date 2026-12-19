@@ -51,6 +51,22 @@ inline int coinSlot(uint32_t mask,uint8_t index) {
   for(uint8_t i=0;i<index;++i)if(mask&(1UL<<i))++slot;
   return slot<kCoinSlots?slot:-1;
 }
+// Match a response key among the selected coins. Compare just the key in
+// flash and keep the slot while scanning; no full CoinEntry copy or second
+// catalog scan. The caller has already checked validCoinMask().
+inline uint32_t selectedCoinKey(uint32_t mask,const char* key,uint8_t& slot) {
+  slot=0;
+  for(uint8_t i=0; mask&&i<kCoinCount; ++i,mask>>=1){
+    if(!(mask&1))continue;
+#ifdef ARDUINO
+    if(!strcmp_P(key,kCoinCatalog[i].key))return uint32_t(1)<<i;
+#else
+    if(!strcmp(key,kCoinCatalog[i].key))return uint32_t(1)<<i;
+#endif
+    ++slot;
+  }
+  return 0;
+}
 constexpr size_t kTickerUrlCapacity=80;
 inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
   if(!validCoinMask(mask))return false;

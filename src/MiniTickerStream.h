@@ -73,17 +73,13 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
     uint32_t seen = 0;
     do {
       if (!key()) return false;
-      uint8_t i = 0;
-      while(i<kCoinCount){
-        if((rates.mask&(1UL<<i))&&!strcmp(token_,coinAt(i).key))break;
-        ++i;
-      }
-      if (i == kCoinCount) {
+      uint8_t slot = 0;
+      const uint32_t bit = selectedCoinKey(rates.mask, token_, slot);
+      if (!bit) {
         if (!skipValue()) return false;
       } else {
-        const int slot=coinSlot(rates.mask,i);
-        if(slot<0||(seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
-        seen|=1UL<<i;
+        if(slot>=kCoinSlots||(seen&bit)||!pair(rates.units[slot],rates.decimals[slot]))return false;
+        seen|=bit;
       }
     } while (take(','));
     return seen == rates.mask && take('}');
