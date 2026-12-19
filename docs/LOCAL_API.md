@@ -228,9 +228,26 @@ itself under these rules (`src/RequestRules.h`, issue #95):
 - `415` a multipart form (`multipart/form-data`) sent to any address
   other than the firmware upload.
 
-On the SDC2, C2, NM-TV and Pro boards (ESP32) the web server has limits
-of its own for lines and form fields; the rules above are not applied
-there yet (issue #95).
+**Request line and headers (SDC2, C2, NM-TV and Pro, ESP32).** The web
+server of the ESP32 core has limits of its own. The panel sets them as
+strict as the rules above (`[esp32_request_limits]` in `platformio.ini`):
+
+- `414` a request line longer than 1024 bytes;
+- `431` a header line of the request longer than 1024 bytes;
+- `408` one line took longer than 2 s, or the request line and the
+  headers together took longer than 2 s;
+- a multipart form: at most 8 text fields, each line of a field at most
+  1024 bytes, each header line of a form part at most 1024 bytes. A
+  form that breaks one of these limits (a ninth field, a longer line, a
+  line slower than 2 s) is dropped: the panel closes the connection
+  without an answer. A text field of many lines has no total limit yet
+  (issue #95). A file in a form is dropped, except at the firmware
+  upload.
+
+These boards do not count the header lines and do not check the
+Content-Length for doubles or letters: the ESP32 core does not let the
+panel see those. The many header lines still have to arrive within the
+same 2 s, and the panel keeps only the few headers it uses.
 
 The firmware upload (`/update`) is not limited this way: the panel reads
 it in small pieces and checks the image itself.

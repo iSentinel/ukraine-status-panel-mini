@@ -5,8 +5,17 @@
   byte at a time. A line over 1 KB or more than 64 header lines gets
   `431`, headers that take longer than 2 s get `408`, a doubled or
   malformed Content-Length gets `400`, and a multipart form is taken only
-  by the firmware upload (`415` elsewhere). The ESP32 boards follow later
-  (issue #95). See [docs/LOCAL_API.md](docs/LOCAL_API.md).
+  by the firmware upload (`415` elsewhere). See
+  [docs/LOCAL_API.md](docs/LOCAL_API.md).
+- **Request line and headers of the web page (SDC2, C2, NM-TV, Pro;
+  ESP32).** The limits of the ESP32 web server are now as strict as on
+  the Ultra: lines of at most 1 KB (`414` for the request line, `431`
+  for a header), 2 s for all the headers (`408`, was 10 s), and a
+  multipart form of at most 8 text fields with lines of at most 1 KB
+  (was 32 fields with lines of 16 KB). A form over these limits is
+  dropped without an answer.
+  These boards do not count header lines and do not check the
+  Content-Length for doubles (issue #95).
 - **Receive limits of the web page** (plain request bodies only; partial
   protection, the rest in issue #95).
   Every address of the web page and

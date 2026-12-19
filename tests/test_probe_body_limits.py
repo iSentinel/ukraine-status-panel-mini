@@ -186,6 +186,25 @@ class ProbeTest(unittest.TestCase):
         self.assertLess(len(body), 2048)
         self.assertNotEqual(body[:1], b"\xe9")      # not the start of an image
 
+    def test_header_cases_follow_the_variant(self):
+        """ESP8266 panels get all six header checks; ESP32 panels only the
+        two that their web server has (line length and slow headers)."""
+        panel = probe.Panel("127.0.0.1")
+        names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
+        self.assertEqual(len(names), 6)
+        for variant in ("c2", "sdc2-noshelly", "pro", None):
+            short = [name for name, _send, _ok in probe.header_cases(panel, variant)]
+            self.assertEqual(short, ["header line of 2000 bytes",
+                                     "headers paused for 2.5 s"])
+
+    def test_esp32_panel_passes_without_esp8266_rules(self):
+        """An ESP32 stand-in panel that only has the core's line rules
+        passes: the ESP8266-only header checks are not sent to it."""
+        status = STATUS.replace(b'"esp8266"', b'"c2"')
+        with patch.object(probe, "esp8266_header_cases",
+                          side_effect=AssertionError("sent to an ESP32 panel")):
+            self.assertEqual(self.run_probe(gate=True, status=status), 0)
+
     def test_password_panel_without_login_fails(self):
         """Without --user a panel with a password stops the run (exit 1)."""
         self.assertEqual(self.run_probe(gate=True, login=LOGIN), 1)

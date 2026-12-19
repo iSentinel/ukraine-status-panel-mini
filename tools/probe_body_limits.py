@@ -383,20 +383,17 @@ def slow_request(panel):
     return status_of(answer), answer.decode("latin-1"), time.monotonic() - start
 
 
-def header_cases(panel):
-    """Rules for the request line and the headers (issue #95, ESP8266).
+def esp8266_header_cases(panel):
+    """Header rules that only ESP8266 panels have (issue #95).
 
-    A line over 1 KB or more than 64 header lines: 431; Content-Length
-    twice or not plain digits: 400; a multipart form to an address other
-    than the firmware upload: 415; headers slower than 2 s: 408.
+    More than 64 header lines: 431; Content-Length twice or not plain
+    digits: 400; a multipart form to an address other than the firmware
+    upload: 415.
     """
     plain = "Content-Type: text/plain"
     form = "Content-Type: multipart/form-data; boundary=probe"
     many = [f"X-Probe-{n}: 1" for n in range(70)]
     return [
-        ("header line of 2000 bytes",
-         lambda: request(panel, "GET", "/api/status", ["X-Probe: " + "a" * 2000]),
-         lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
         ("70 header lines",
          lambda: request(panel, "GET", "/api/status", many),
          lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
@@ -412,10 +409,30 @@ def header_cases(panel):
          lambda: request(panel, "POST", "/api/notify", ["Content-Length: 5", form],
                          b"hello"),
          lambda s, _x, t: s == 415 and t < QUICK_SECONDS),
+    ]
+
+
+def header_cases(panel, variant):
+    """Rules for the request line and the headers (issue #95).
+
+    Every panel: a header line over 1 KB gets 431 and headers slower than
+    2 s get 408. ESP8266 panels (their `variant` starts with "esp8266")
+    also get the checks of esp8266_header_cases(). The web server of the
+    ESP32 panels has no such checks; there the size of a multipart form
+    is limited instead (docs/LOCAL_API.md).
+    """
+    cases = [
+        ("header line of 2000 bytes",
+         lambda: request(panel, "GET", "/api/status", ["X-Probe: " + "a" * 2000]),
+         lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
         ("headers paused for 2.5 s",
          lambda: slow_request(panel),
          lambda s, _x, t: s == 408 and t < SLOW_PAUSE + QUICK_SECONDS),
     ]
+    if str(variant or "").startswith("esp8266"):
+        return cases + esp8266_header_cases(panel)
+    logger.info(f"variant {variant!r}: the ESP8266-only header checks are skipped")
+    return cases
 
 
 def alert_delay(panel):
@@ -510,7 +527,7 @@ def main():
     try:
         if not check_image(panel, args.expect_build):
             return 1
-        build = read_status(panel, ("build",))["build"]
+        image = read_status(panel, ("build", "variant"))
         time.sleep(args.settle)
         before = summary(read_samples(panel))
     except (OSError, ValueError) as error:
@@ -519,8 +536,8 @@ def main():
     edges = edge_cases(panel, SCREEN_LIMIT, "/api/screen") + \
         edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
         edge_cases(panel, CONFIG_LIMIT, "/api/config")
-    cases = edges * max(1, args.repeat) + odd_cases(panel) + header_cases(panel) + \
-        valid_cases(panel)
+    cases = edges * max(1, args.repeat) + odd_cases(panel) + \
+        header_cases(panel, image["variant"]) + valid_cases(panel)
     failed = run_checks(cases, panel if args.track_alerts else None)
     time.sleep(args.settle)
     try:
@@ -530,7 +547,7 @@ def main():
         return 2
     failed += 0 if memory_back(before, after, args.heap_slack) else 1
     # The panel must still run the same image: nothing was installed.
-    failed += 0 if check_image(panel, build) else 1
+    failed += 0 if check_image(panel, image["build"]) else 1
     logger.info(f"{len(cases) + 2 - failed} of {len(cases) + 2} checks passed")
     return 0 if failed == 0 else 2
 
