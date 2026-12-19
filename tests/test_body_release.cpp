@@ -84,11 +84,11 @@ struct FakeServer {
   void releaseBody() { ++released; }
 };
 
-// A handler shaped like handlePostConfig(): it answers early when the login
-// is refused, before it reads the body.
-static int handler(FakeServer& server, bool loginOk) {
+// A function shaped like readSettingsBody(): it answers early on a bad
+// body, and the body must be freed on that way out too.
+static int handler(FakeServer& server, bool bodyOk) {
   bodyrelease::ReleaseOnExit<FakeServer> release(server);
-  if (!loginOk) return 401;   // early answer: the body must still be freed
+  if (!bodyOk) return 400;   // early answer: the body must still be freed
   return 200;
 }
 
@@ -96,7 +96,7 @@ static int handler(FakeServer& server, bool loginOk) {
 // and the answer itself stays as it was.
 static void testReleaseOnExit() {
   FakeServer server;
-  assert(handler(server, false) == 401);
+  assert(handler(server, false) == 400);
   assert(server.released == 1);
   assert(handler(server, true) == 200);
   assert(server.released == 2);

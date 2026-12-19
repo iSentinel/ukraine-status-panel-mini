@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Check that the settings pages free the request body on every way out.
+"""Check that the web page frees a settings body on every way out.
 
 The ESP8266 core keeps a request body in memory until the next request
-arrives (src/BodyRelease.h, issue #131). The two pages that take settings,
-handlePostConfig() (/api/config) and handleImport() (/api/import), must
-set up bodyrelease::ReleaseOnExit before their first early answer (the
-login check), so that a refused login also frees the body. This test reads
-src/WebPortal.cpp and checks that order.
+arrives (src/BodyRelease.h, issue #131). WebPortal.cpp frees it in two
+places, and this test reads the source and checks both:
+  - readSettingsBody() (used by /api/config and /api/import) sets up
+    bodyrelease::ReleaseOnExit on its first line, so every way out of it
+    frees the body, the parse error and the 413 included;
+  - requireAuth() frees the body when it refuses a request (no login, a
+    refused Host or Origin), which happens before the body is read.
 
 Run: python3 tests/test_body_release_routes.py (no device, no network).
 """
@@ -15,35 +17,37 @@ import sys
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "WebPortal.cpp"
-HANDLERS = ("handlePostConfig", "handleImport")
 GUARD = "bodyrelease::ReleaseOnExit<PortalServer> release(server);"
-LOGIN = "if (!requireAuth()) return;"
+RELEASE = "server.releaseBody();"
 
 
-def handler_body(text, name):
-    """Return the code of `name` up to its first closing brace line."""
-    match = re.search(rf"static void {name}\(\) {{\n(.*?)\n}}\n", text, re.S)
-    return match.group(1) if match else None
+def function_body(text, signature):
+    """Return the code lines of the function `signature`, without comments."""
+    match = re.search(re.escape(signature) + r" \{\n(.*?)\n\}\n", text, re.S)
+    if not match:
+        return None
+    lines = (line.strip() for line in match.group(1).splitlines())
+    return [line for line in lines if line and not line.startswith("//")]
 
 
 def check(text):
-    """Return a problem for each handler that can leave its body behind."""
+    """Return a problem for each place that can leave a body behind."""
     errors = []
-    for name in HANDLERS:
-        body = handler_body(text, name)
-        if body is None:
-            errors.append(f"{name}: not found")
-        elif GUARD not in body or LOGIN not in body:
-            errors.append(f"{name}: no body release or no login check")
-        elif body.index(GUARD) > body.index(LOGIN):
-            errors.append(f"{name}: body release comes after the login check")
+    read = function_body(text, "static bool readSettingsBody(JsonDocument& doc)")
+    if not read or read[0] != GUARD:
+        errors.append("readSettingsBody: the body release is not its first line")
+    auth = function_body(text, "static bool requireAuth()")
+    if not auth or auth[-2:] != [RELEASE, "return false;"]:
+        errors.append("requireAuth: a refused request does not free its body")
     return errors
 
 
 def self_test():
-    """The check finds a release that comes too late."""
-    late = f"static void handleImport() {{\n  {LOGIN}\n  {GUARD}\n}}\n"
-    assert any("after the login" in e for e in check(late))
+    """The check finds a release that is missing or comes too late."""
+    late = ("static bool readSettingsBody(JsonDocument& doc) {\n"
+            "  if (!x) return false;\n  " + GUARD + "\n}\n"
+            "static bool requireAuth() {\n  return false;\n}\n")
+    assert len(check(late)) == 2
 
 
 def main():
@@ -52,7 +56,7 @@ def main():
     errors = check(SOURCE.read_text(encoding="utf-8"))
     for error in errors:
         print("FAILED:", error)
-    print("FAILED" if errors else "all passed: both settings pages free the body")
+    print("FAILED" if errors else "all passed: a settings body is always freed")
     return 1 if errors else 0
 
 

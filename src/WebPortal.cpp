@@ -273,13 +273,22 @@ static void __attribute__((noinline)) sendChallenge(bool stale) {
   server.send_P(401, "text/html", PSTR("Authentication required"));
 }
 
-// Returns true when the request may proceed; on false it has already answered.
-static bool requireAuth() {
-  if (!guardRequest()) return false;
+// True when no password is stored or the login is good; otherwise sends
+// the login challenge and returns false.
+static bool loginPassed() {
   if (!S->auth.pass.length()) return true;   // a stored password is the lock
   bool stale = false;
   if (loginValid(&stale)) return true;
   sendChallenge(stale);
+  return false;
+}
+
+// Returns true when the request may proceed; on false it has already answered.
+static bool requireAuth() {
+  if (guardRequest() && loginPassed()) return true;
+  // The refused request is not read any further: free its body now, not
+  // at the next request (BodyRelease.h, #131).
+  server.releaseBody();
   return false;
 }
 
@@ -950,6 +959,10 @@ constexpr size_t kMaxSettingsBytes = 8192;
 // it is longer than kMaxSettingsBytes, or the reading error, and returns
 // false then. Once read, the body text is freed (BodyRelease.h).
 static bool readSettingsBody(JsonDocument& doc) {
+  // Frees the body on every way out of here: the document holds its own
+  // copy of every text, and the save and the next alert check need that
+  // memory (BodyRelease.h, #131).
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
   const String& body = server.arg("plain");
   // The core adds "plain" only for a request with a body, so an empty one
@@ -959,11 +972,7 @@ static bool readSettingsBody(JsonDocument& doc) {
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  const DeserializationError err = deserializeJson(doc, body);
-  // The document holds its own copy of every text now, so the body is
-  // freed here: the save and the next alert check need that memory.
-  server.releaseBody();
-  if (err) { sendParseError(err); return false; }
+  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
   return true;
 }
 
@@ -971,8 +980,6 @@ static bool persistWebSettings(const Settings& settings){
   return saveSettings(settings);
 }
 static void handlePostConfig() {
-  // Frees the body on every way out, also after a refused login (#131).
-  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!requireAuth()) return;
   JsonDocument doc;
   if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
@@ -1193,8 +1200,6 @@ static void handleExport() {
 
 // Restore a backup: apply everything, persist, reboot (WiFi/hostname may change).
 static void handleImport() {
-  // Frees the body on every way out, also after a refused login (#131).
-  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!requireAuth()) return;
   JsonDocument doc;
   if (!readSettingsBody(doc) || !validMiniPlace(doc,true)) return;
