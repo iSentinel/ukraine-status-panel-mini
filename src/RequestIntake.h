@@ -40,6 +40,11 @@
 #include "PortalBodyLimit.h"
 #include "RequestRules.h"
 
+// Opt-in Ultra diagnostic for issue #141. Disabled in normal images.
+#ifndef USP_MINI_PORTAL_DIAG
+#define USP_MINI_PORTAL_DIAG 0
+#endif
+
 namespace intake {
 
 // The most bytes kept for the request line and all header lines together.
@@ -56,6 +61,13 @@ constexpr uint32_t kBodyTotalMs = 3000;
 // was busy (a secure request, a slow screen): the time over it is not
 // counted against the client.
 constexpr uint32_t kAwayMs = 100;
+
+#if USP_MINI_PORTAL_DIAG
+struct HeaderTiming {
+  uint32_t elapsedMs = 0;
+  uint32_t discountedMs = 0;
+};
+#endif
 
 // What feed() says about the request.
 enum class Step : uint8_t {
@@ -86,6 +98,9 @@ class Intake {
     takesBody_ = false;
     headers_ = reqrules::Headers();
     phase_ = Phase::Idle;
+#if USP_MINI_PORTAL_DIAG
+    headerTiming_ = {};
+#endif
   }
 
   // True once the first byte of a request has arrived.
@@ -136,6 +151,16 @@ class Intake {
   // Why the request was refused (after feed() returned Refused).
   portalbody::Verdict refusal() const { return refusal_; }
 
+#if USP_MINI_PORTAL_DIAG
+  // Only header time; freezes when intake moves on to the body or ends.
+  HeaderTiming headerTiming() const { return headerTiming_; }
+  // The valid declared length, including a body refused before allocation.
+  uint32_t declaredBodyBytes() const {
+    return takesBody_ && headers_.lengths == 1 && !headers_.lengthBad &&
+           length_ <= UINT32_MAX ? uint32_t(length_) : 0;
+  }
+#endif
+
   // The next byte of the request line and the headers, or -1 when they
   // have all been read. For the web server, after feed() returned Ready.
   int readHeadByte() { return readAt_ < headLen_ ? head_[readAt_++] : -1; }
@@ -174,6 +199,12 @@ class Intake {
   // still counts as kAwayMs, so the limits hold on a slow main loop too.
   void skipTimeAway(uint32_t now) {
     const uint32_t away = now - lastFeed_;
+#if USP_MINI_PORTAL_DIAG
+    if (phase_ == Phase::Head) {
+      headerTiming_.elapsedMs += away;
+      if (away > kAwayMs) headerTiming_.discountedMs += away - kAwayMs;
+    }
+#endif
     if (started() && away > kAwayMs) start_ += away - kAwayMs;
     lastFeed_ = now;
   }
@@ -306,6 +337,9 @@ class Intake {
   uint64_t length_ = 0;         // what Content-Length said
   uint32_t start_ = 0;          // when the part that is arriving began
   uint32_t lastFeed_ = 0;       // when feed() ran last
+#if USP_MINI_PORTAL_DIAG
+  HeaderTiming headerTiming_;
+#endif
   reqrules::Headers headers_;   // what the header lines said
   Phase phase_ = Phase::Idle;
   bool takesBody_ = false;      // the web server reads a body after this method
