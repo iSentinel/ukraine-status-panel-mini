@@ -230,15 +230,73 @@ static void testSlowBody() {
   assert(now - 50 == intake::kBodyTotalMs);
 }
 
-// A body that is complete is never refused for being late: the bytes at
-// hand are taken before the clock is checked.
-static void testCompleteIsNotLate() {
+// Feeds the head of a message at 0 ms, nothing until `lastMs`, and then
+// the last piece of its body. Returns what that last feed() said.
+static Step lastBodyPieceAt(uint32_t lastMs) {
   Intake in;
   FakeClient client;
-  client.arrive(kPostHead);
-  for (uint32_t now = 0; now < 2900; now += 100) assert(feed(in, client, now) == Step::Wait);
+  client.arrive(std::string(kPostHead) + "text=");
+  const uint32_t quiet = lastMs < intake::kBodyTotalMs ? lastMs : intake::kBodyTotalMs;
+  for (uint32_t now = 0; now < quiet; now += 100) assert(feed(in, client, now) == Step::Wait);
+  client.arrive("hello");
+  const Step step = feed(in, client, lastMs);
+  if (step == Step::Refused) {
+    assert(in.refusal() == Verdict::SlowRequest);
+    assert(client.left() == "hello");   // the late piece was not taken
+  }
+  return step;
+}
+
+// The limit of the body is exact: the last piece 1 ms before it completes
+// the request, the last piece at the limit or after it gets 408.
+static void testBodyLimitIsExact() {
+  assert(lastBodyPieceAt(intake::kBodyTotalMs - 1) == Step::Ready);
+  assert(lastBodyPieceAt(intake::kBodyTotalMs) == Step::Refused);
+  assert(lastBodyPieceAt(intake::kBodyTotalMs + 40) == Step::Refused);
+}
+
+// As lastBodyPieceAt(), for the last piece of the headers of `request`.
+static Step lastHeadPieceAt(uint32_t lastMs, const std::string& request) {
+  Intake in;
+  FakeClient client;
+  client.arrive(request.substr(0, 10));
+  const uint32_t quiet = lastMs < reqrules::kHeaderMs ? lastMs : reqrules::kHeaderMs;
+  for (uint32_t now = 0; now < quiet; now += 100) assert(feed(in, client, now) == Step::Wait);
+  client.arrive(request.substr(10));
+  const Step step = feed(in, client, lastMs);
+  if (step == Step::Refused) assert(in.refusal() == Verdict::SlowRequest);
+  return step;
+}
+
+// The limit of the headers is exact too, for a request without a body and
+// for one whose body comes in the same piece: late headers cannot slip
+// through by starting the body.
+static void testHeadLimitIsExact() {
+  const std::string post = std::string(kPostHead) + "text=hello";
+  for (const std::string& request : {std::string(kGet), post}) {
+    assert(lastHeadPieceAt(reqrules::kHeaderMs - 1, request) == Step::Ready);
+    assert(lastHeadPieceAt(reqrules::kHeaderMs, request) == Step::Refused);
+    assert(lastHeadPieceAt(reqrules::kHeaderMs + 40, request) == Step::Refused);
+  }
+}
+
+// The body has its own full time after headers that came just in time.
+static void testBodyClockStartsAfterHead() {
+  Intake in;
+  FakeClient client;
+  const std::string head = kPostHead;
+  client.arrive(head.substr(0, 10));
+  const uint32_t headEnd = reqrules::kHeaderMs - 1;
+  uint32_t now = 0;
+  for (; now < headEnd; now += 100) assert(feed(in, client, now) == Step::Wait);
+  client.arrive(head.substr(10));
+  assert(feed(in, client, headEnd) == Step::Wait);   // headers in, body awaited
+  for (now = headEnd + 50; now < headEnd + intake::kBodyTotalMs; now += 100) {
+    assert(feed(in, client, now) == Step::Wait);
+  }
   client.arrive("text=hello");
-  assert(feed(in, client, 2990) == Step::Ready);
+  assert(feed(in, client, headEnd + intake::kBodyTotalMs) == Step::Refused);
+  assert(in.refusal() == Verdict::SlowRequest);
 }
 
 // The panel was busy for 4 s between two rounds (a secure request): that
@@ -303,7 +361,9 @@ int main() {
   testHeadTooLarge();
   testSlowHead();
   testSlowBody();
-  testCompleteIsNotLate();
+  testBodyLimitIsExact();
+  testHeadLimitIsExact();
+  testBodyClockStartsAfterHead();
   testBusyPanelIsNotTheClientsFault();
   testSlowLoopStillHasALimit();
   testNoRoomForBody();

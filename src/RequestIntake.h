@@ -95,6 +95,10 @@ class Intake {
   template <class From, class RoomFn>
   Step feed(From& from, uint32_t now, uint32_t maxBody, RoomFn room) {
     skipTimeAway(now);
+    // Checked before any byte is taken: bytes that come after the limit
+    // do not complete a request. The time the panel was busy is already
+    // taken off (skipTimeAway), so a client is not refused for that.
+    if (isLate(now)) refuse(portalbody::Verdict::SlowRequest);
     while (phase_ != Phase::Ready && phase_ != Phase::Refused) {
       const size_t ready = from.peekAvailable();
       if (!ready) break;
@@ -112,9 +116,6 @@ class Intake {
       }
       from.peekConsume(used);
     }
-    // Checked after the bytes at hand were taken: a request that is
-    // complete is never refused for being late.
-    if (isLate(now)) refuse(portalbody::Verdict::SlowRequest);
     return step();
   }
 
