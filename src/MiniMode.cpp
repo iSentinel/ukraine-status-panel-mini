@@ -19,7 +19,7 @@
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
 #include "Platform.h"
-#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
+#include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
 #include <new>
 
@@ -1481,7 +1481,7 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
     USP_SNPRINTF(value,sizeof(value),"%s",fact==MeterSample::On?"IP ON":"IP OFF");
   }
 #if USP_MINI_SHELLY
-  if(!host&&miniClient.shellyView()==ShellyView::Reported&&!miniClient.shellyError()[0]){
+  if(!host&&miniClient.shellyView()==ShellyView::Reported&&uspmini::textEmpty(miniClient.shellyError())){
     const auto& s=miniClient.shelly();
     const float volts=s.volts[s.count==3?settings.miniShellyPhase:0];
     fact=measuredPower(true,volts);
@@ -1532,7 +1532,7 @@ const char* svitlobotProblem(Language lang){
   if(mode==SvitlobotMode::Host&&miniClient.hostStartError())
     return SV_TEXT("ПОМИЛКА PING","ОШИБКА PING","PING ERROR");
 #if USP_MINI_SHELLY
-  if(mode==SvitlobotMode::Shelly&&miniClient.shellyError()[0]&&
+  if(mode==SvitlobotMode::Shelly&&!uspmini::textEmpty(miniClient.shellyError())&&
      miniClient.svitlobotMains()==Mains::Unknown)
     return SV_TEXT("SHELLY МОВЧИТЬ","SHELLY МОЛЧИТ","SHELLY SILENT");
 #endif
@@ -2681,13 +2681,13 @@ uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
     // "stale" there too.
     const Alert state=miniClient.alert();
     s.fresh=state!=Alert::Unknown&&state!=Alert::StaleActive;
-    s.failing=miniClient.alertError()[0]!=0;
+    s.failing=!uspmini::textEmpty(miniClient.alertError());
   } else if(row==DiagRow::Weather) {
     s.on=validCity(c.weatherCity)||c.weatherName[0];
     s.known=miniClient.weatherSeen();
     s.ageSec=miniClient.weatherAgeSec();
     s.fresh=miniClient.weatherFresh();
-    s.failing=miniClient.weatherError()[0]!=0;
+    s.failing=!uspmini::textEmpty(miniClient.weatherError());
   }
 #if USP_MINI_SHELLY
   else if(row==DiagRow::Shelly) {

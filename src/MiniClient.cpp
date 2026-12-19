@@ -19,7 +19,7 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniHostPing.h"
-#include "MiniFlashText.h"   // USP_FLASH: server addresses stay in flash
+#include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
 #include "MiniShellyCompactReader.h"
 #endif
@@ -64,7 +64,7 @@ constexpr const char* kCurrencyUrls[]={kPrivatUrl,kMonoUrl,kNbuUrl};
 // The National Bank's answer comes through a cache (Cloudflare): it may be
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
-constexpr char kMonoTooLarge[]="monobank needs more memory than the ESP8266 has";
+constexpr char kMonoTooLarge[] USP_FLASH="monobank needs more memory than the ESP8266 has";
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -313,7 +313,7 @@ class BodySink {
 class SummarySink final : public BodySink {
  public:
   explicit SummarySink(PowerSummary& out)
-      : BodySink("summary incomplete or invalid"), out_(out) {}
+      : BodySink(PSTR("summary incomplete or invalid")), out_(out) {}
   size_t limit() const override { return kSummaryMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     BodyReader reader(client);
@@ -367,14 +367,14 @@ class ParserSink final : public BodySink {
 class TickerSink final : public BodySink {
  public:
   explicit TickerSink(CryptoRates& out)
-      : BodySink("ticker incomplete or invalid"),out_(out) {}
+      : BodySink(PSTR("ticker incomplete or invalid")),out_(out) {}
   size_t limit() const override { return kBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     using Stream=TickerStream<DeadlineClient>;
     static_assert(sizeof(Stream)<=384,"ticker memory budget exceeded");
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
-    if(!data){failure_="ticker allocation";return -1;}
+    if(!data){failure_=PSTR("ticker allocation");return -1;}
     const bool ok=data->read(out_);
     seen_=data->bytes();
     return ok?int(seen_):-1;
@@ -387,7 +387,7 @@ class TickerSink final : public BodySink {
 class CurrencySink final : public BodySink {
  public:
   explicit CurrencySink(CurrencyScan& scan)
-      : BodySink("rates incomplete or invalid"),scan_(scan) {}
+      : BodySink(PSTR("rates incomplete or invalid")),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     BodyReader reader(client);
@@ -409,13 +409,13 @@ class CurrencySink final : public BodySink {
 class BufferSink final : public BodySink {
  public:
   explicit BufferSink(std::unique_ptr<char[]>& body)
-      : BodySink("body incomplete"),body_(body) {}
+      : BodySink(PSTR("body incomplete")),body_(body) {}
   size_t limit() const override { return kBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     const size_t capacity=httpBodyCapacity(expected,chunked,kBodyMax);
-    if(!capacity){failure_="body framing";return -1;}
+    if(!capacity){failure_=PSTR("body framing");return -1;}
     body_.reset(new(std::nothrow) char[capacity+1]);
-    if(!body_){failure_="body allocation";return -1;}
+    if(!body_){failure_=PSTR("body allocation");return -1;}
     BodyReader reader(client);
     const int bytes=readHttpBody(reader,expected,chunked,body_.get(),capacity);
     seen_=bytes>0?uint32_t(bytes):0;
@@ -462,20 +462,20 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
     const auto& g=tlsGateStats();
     rq.admission->before(g.free,g.block,rx+4096+reserve,blockNeed);
   }
-  if(!preReady){error="TLS heap before trust";return false;}
+  if(!preReady){error=PSTR("TLS heap before trust");return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
   const auto count=roots.load(rq.trust);
   if(!count){
     if(rq.admission)rq.admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
                                         rx+2048+reserve,0);
-    error="trust anchors unavailable";return false;
+    error=PSTR("trust anchors unavailable");return false;
   }
   const bool postReady=tlsHeapReady(rx+2048,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
     rq.admission->after(g.free,g.block,rx+2048+reserve,count);
   }
-  if(!postReady){error="TLS heap after trust";return false;}
+  if(!postReady){error=PSTR("TLS heap after trust");return false;}
 #else
   (void)roots;
 #endif
@@ -513,24 +513,24 @@ bool checkHeaders(HTTPClient& http,const FetchRequest& rq,size_t limit,
   // A cached answer older than maxAgeSec seconds is refused.
   if((http.hasHeader("Age")&&!ageAcceptable(http.header("Age").c_str(),rq.maxAgeSec))||
      expected>int(limit)){
-    error="stale or oversized";return false;
+    error=PSTR("stale or oversized");return false;
   }
   const String transfer=http.header("Transfer-Encoding");
   const String encoding=http.header("Content-Encoding");
   chunked=transfer.equalsIgnoreCase("chunked");
   if((!encoding.isEmpty()&&!encoding.equalsIgnoreCase("identity"))||
      (!transfer.isEmpty()&&!chunked)||(chunked?expected>=0:expected<=0)){
-    error="unsupported body framing";return false;
+    error=PSTR("unsupported body framing");return false;
   }
   return true;
 }
 
 /** Short English reason for a failed GET (HTTP code or transport). */
 const char* getError(int status,bool expired) {
-  if(status==429)return "rate limited";
-  if(status==403)return "access denied";
-  if(expired)return "request deadline";
-  return status<0?"HTTP transport":"HTTP status";
+  if(status==429)return PSTR("rate limited");
+  if(status==403)return PSTR("access denied");
+  if(expired)return PSTR("request deadline");
+  return status<0?PSTR("HTTP transport"):PSTR("HTTP status");
 }
 
 /** Send the GET request; true when the answer is HTTP 200 in time. */
@@ -542,7 +542,7 @@ bool sendGet(HTTPClient& http,DeadlineClient& client,const FetchRequest& rq,
   http.setUserAgent("USP-Mini/" FW_VERSION);
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
-  if(!http.begin(client,String(FPSTR(rq.url)))){out.error="HTTP begin";return false;}
+  if(!http.begin(client,String(FPSTR(rq.url)))){out.error=PSTR("HTTP begin");return false;}
   const char* headers[]={"Age","Transfer-Encoding","Content-Encoding"};
   http.collectHeaders(headers,3);
   http.addHeader("Accept","application/json");
@@ -584,7 +584,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
 bool fetchBody(const FetchRequest& rq,BodySink& sink,size_t& size,const FetchReport& out) {
   out.status=0;
   out.tooLarge=false;
-  if(!netConnected()||!clockSynced()){out.error="wifi or NTP";return false;}
+  if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
   TlsRoots roots;
   if(!admitTls(rq,roots,out.error))return false;
   DeadlineState deadline;
@@ -620,16 +620,16 @@ static inline __attribute__((always_inline)) bool parseShellyBody(
     const char*& error) {
   ShellyCompactReader<WiFiClient,ShellyTiming> reader(
       client,length,kShellyTimeoutMs);
-  if(!reader.valid()){error="body framing";return false;}
+  if(!reader.valid()){error=PSTR("body framing");return false;}
   JsonDocument filter,doc;
   const uint8_t phases=type==ShellyType::ThreePhase?3:1;
   for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
   if(deserializeJson(doc,reader,DeserializationOption::Filter(filter))
-      ||!reader.finish()){error="body incomplete";return false;}
+      ||!reader.finish()){error=PSTR("body incomplete");return false;}
   for(uint8_t i=0;i<phases;++i){
     const auto v=doc[shellyField(type,i)];
     if(!v.is<float>()||!plausibleVoltage(v.as<float>())){
-      error="no voltage in the answer";return false;
+      error=PSTR("no voltage in the answer");return false;
     }
     out.volts[i]=v.as<float>();
   }
@@ -655,15 +655,15 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
-  if(!http.begin(client,url)){error="HTTP begin";return false;}
+  if(!http.begin(client,url)){error=PSTR("HTTP begin");return false;}
   const int status=http.GET();
   if(status!=HTTP_CODE_OK){
-    error=status==401?"Shelly asks for a password":status<0?"Shelly not reachable":"HTTP status";
+    error=status==401?PSTR("Shelly asks for a password"):status<0?PSTR("Shelly not reachable"):PSTR("HTTP status");
     http.end();return false;
   }
-  if(http.getSize()>int(kShellyBodyMax)){error="answer too large";http.end();return false;}
+  if(http.getSize()>int(kShellyBodyMax)){error=PSTR("answer too large");http.end();return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!http.identityBody()){error="body framing";http.end();return false;}
+  if(!http.identityBody()){error=PSTR("body framing");http.end();return false;}
   const bool ok=parseShellyBody(http.getStream(),http.getSize(),type,out,error);
   http.end();
   return ok;
@@ -673,10 +673,10 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
   for(uint8_t i=0;i<phases;++i)filter[shellyField(type,i)]=true;
   const auto result=deserializeJson(doc,http.getStream(),DeserializationOption::Filter(filter));
   http.end();
-  if(result){error="invalid JSON";return false;}
+  if(result){error=PSTR("invalid JSON");return false;}
   for(uint8_t i=0;i<phases;++i){
     const auto v=doc[shellyField(type,i)];
-    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error="no voltage in the answer";return false;}
+    if(!v.is<float>()||!plausibleVoltage(v.as<float>())){error=PSTR("no voltage in the answer");return false;}
     out.volts[i]=v.as<float>();
   }
   out.count=phases;
@@ -708,13 +708,13 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
 #if defined(ARDUINO_ARCH_ESP32)
   http.setConnectTimeout(kSvitlobotTimeoutMs);   // the ESP32 waits 5 s by default
 #endif
-  if(!http.begin(client,url)){status=0;error="HTTP begin";return false;}
+  if(!http.begin(client,url)){status=0;error=PSTR("HTTP begin");return false;}
   status=http.GET();
   http.end();   // the answer itself is not needed
   if(status==HTTP_CODE_OK){error="";return true;}
-  error=status==429?"too many requests (another device pings this channel?)":
-        status==400||status==403||status==404?"rejected: check the channel key":
-        status<0?"SvitloBot not reachable":"HTTP status";
+  error=status==429?PSTR("too many requests (another device pings this channel?)"):
+        status==400||status==403||status==404?PSTR("rejected: check the channel key"):
+        status<0?PSTR("SvitloBot not reachable"):PSTR("HTTP status");
   return false;
 }
 
@@ -741,7 +741,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const bool ok=fetchBody(rq,sink,size,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){rq.session.clear();return false;}
-  if(deserializeJson(result,body.get(),size)){out.error="invalid JSON";return false;}
+  if(deserializeJson(result,body.get(),size)){out.error=PSTR("invalid JSON");return false;}
   out.error="";
   return true;
 }
@@ -815,7 +815,7 @@ const char* alertName(Alert state) {
 
 void MiniClient::setAlertRegion(uint16_t region) {
   if(region==alertRegion() || !regional_.select(region))return;
-  resetAlerts("region changed");
+  resetAlerts(PSTR("region changed"));
 }
 void MiniClient::setAlertDistrict(const char* key,const char* name) {
   if(!key)key="";
@@ -823,14 +823,14 @@ void MiniClient::setAlertDistrict(const char* key,const char* name) {
   if(!strcmp(key,alertDistrict_))return;
   strlcpy(alertDistrict_,key,sizeof(alertDistrict_));
   regional_.clear();   // reports about the old place no longer count
-  resetAlerts("district changed");
+  resetAlerts(PSTR("district changed"));
 }
 void MiniClient::setAlertsEnabled(bool enabled) {
   // When alerts come back on, an old alert from before must not flash on
   // the screen, so everything known about alerts is forgotten.
   if(enabled && !alertsEnabled_) {
     regional_.clear();
-    resetAlerts("alerts switched on");
+    resetAlerts(PSTR("alerts switched on"));
   }
   alertsEnabled_=enabled;
 }
@@ -933,9 +933,9 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherSeen_=false;
     weatherExpired_=false;
     weatherTried_=false;
-    weatherError_="city changed";
+    weatherError_=PSTR("city changed");
     weatherDiag_=FetchDiag{};
-    if(airEnabled_)forgetAir("city changed");
+    if(airEnabled_)forgetAir(PSTR("city changed"));
 #if defined(ARDUINO_ARCH_ESP8266)
     weatherAdmission_=WeatherAdmission{};
 #endif
@@ -948,7 +948,7 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   enabled=USP_MINI_POWER&&enabled&&safeId(op,false)&&safeId(group,true);
   if(!enabled){
     if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;++powerRevision_;}
-    powerEnabled_=false;powerAllocationTried_=false;powerError_="disabled";return;
+    powerEnabled_=false;powerAllocationTried_=false;powerError_=PSTR("disabled");return;
   }
   if(powerRuntime_&&!strcmp(op,powerRuntime_->op)&&!strcmp(group,powerRuntime_->group))return;
   if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;powerAllocationTried_=false;++powerRevision_;}
@@ -958,10 +958,10 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   powerAllocationTried_=true;powerAllocationAt_=now;
   if(ESP.getFreeHeap()>=kPowerHeapGate+sizeof(PowerRuntime)&&
      platformMaxFreeBlock()>=8192)powerRuntime_=new(std::nothrow) PowerRuntime;
-  if(!powerRuntime_){powerError_="Power allocation gate";return;}
+  if(!powerRuntime_){powerError_=PSTR("Power allocation gate");return;}
   strcpy(powerRuntime_->op,op);strcpy(powerRuntime_->group,group);
   powerRuntime_->poll.reset(now);
-  powerError_="not checked";++powerRevision_;
+  powerError_=PSTR("not checked");++powerRevision_;
 }
 #if USP_MINI_SHELLY
 void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase) {
@@ -979,7 +979,7 @@ void MiniClient::setShelly(bool enabled,const char* host,uint8_t type,uint8_t ph
   if(svitloMode_!=SvitlobotMode::Host)mains_.reset();
 #endif
   shellyFails_=0;shellyDelay_=0;shellyAt_=millis();
-  shellyError_=host[0]?"not checked":"disabled";
+  shellyError_=host[0]?PSTR("not checked"):PSTR("disabled");
   ++shellyRevision_;
 }
 ShellyView MiniClient::shellyView() const {
@@ -995,7 +995,7 @@ void MiniClient::serviceShelly() {
   char url[kShellyUrlCapacity];
   ShellyStatus reading;
   bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
-  if(!ok)shellyError_="Shelly address";
+  if(!ok)shellyError_=PSTR("Shelly address");
   else ok=fetchShelly(url,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
@@ -1052,16 +1052,16 @@ const char* MiniClient::powerBlockReason() {
   // clock and enough stack and heap left.
   if(!clockTrusted()||currentStack()<kPowerStackGate||
      ESP.getFreeHeap()<kPowerHeapGate||platformMaxFreeBlock()<8192)
-    return "resource or clock gate";
+    return PSTR("resource or clock gate");
   // Alerts come first: while an alert is on, the schedule is fetched only
   // when the panel has no current one (for example after a restart during
   // the alert). The caller already makes sure the request ends before the
   // next alert check.
   const Alert current=alert();
   if((current==Alert::Active||current==Alert::StaleActive)&&
-     powerState()==PowerViewState::Reported)return "paused during alert";
+     powerState()==PowerViewState::Reported)return PSTR("paused during alert");
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)
-    return "paused after fault restart";
+    return PSTR("paused after fault restart");
   return nullptr;
 }
 
@@ -1077,7 +1077,7 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
   // The TLS connection is closed by now; parsing needs its own memory.
   if(currentStack()<kPowerStackGate||ESP.getFreeHeap()<12000||
      platformMaxFreeBlock()<6144){
-    powerError_="parser resource gate";return false;
+    powerError_=PSTR("parser resource gate");return false;
   }
   if(summary){p.summary=streamed;powerError_="";return true;}
   const bool parsed=spanGroup(body,size,p.op,p.group,int64_t(time(nullptr)),
@@ -1085,8 +1085,8 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
   const bool valid=parsed&&p.snapshot.matchingSummary&&p.snapshot.fresh;
   ++powerRevision_;
   // Say exactly which check failed, for /api/status.
-  powerError_=valid?"":!parsed?"invalid group data":
-      !p.snapshot.matchingSummary?"snapshot mismatch":"stale group data";
+  powerError_=valid?"":!parsed?PSTR("invalid group data"):
+      !p.snapshot.matchingSummary?PSTR("snapshot mismatch"):PSTR("stale group data");
   return valid;
 }
 
@@ -1098,7 +1098,7 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
 USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
                                      bool& tooLarge) {
   std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
-  if(!url){powerError_="allocation";return false;}
+  if(!url){powerError_=PSTR("allocation");return false;}
   // The server address is in flash: copy it first, then add the path.
   strncpy_P(url.get(),kPowerBase,159);
   url[159]=0;
@@ -1177,7 +1177,7 @@ void MiniClient::setBetaUpdates(bool enabled) {
   betaUpdates_=enabled;
   showUpdate("");
   updateChecked_=false;
-  updateError_="not checked";
+  updateError_=PSTR("not checked");
   updateAt_=millis();
   updateDelay_=kUpdateFirstMs;
 }
@@ -1199,11 +1199,11 @@ void MiniClient::serviceUpdate() {
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
-    updateError_="update URL";
+    updateError_=PSTR("update URL");
   else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
-    updateError_="invalid update list";
-  if(received && !updateError_[0]) {
+    updateError_=PSTR("invalid update list");
+  if(received && textEmpty(updateError_)) {
     updateGood_=millis();
     updateChecked_=true;
     showUpdate(found);
@@ -1211,7 +1211,7 @@ void MiniClient::serviceUpdate() {
   updateRx_=nextRx(updateRx_,tooLarge);
   updateAt_=networkDone_=millis();
   networkTried_=true;
-  updateDelay_=updateError_[0]?kUpdateRetryMs:kUpdatePollMs;
+  updateDelay_=textEmpty(updateError_)?kUpdatePollMs:kUpdateRetryMs;
 }
 // Hide the found new version when no update check has worked for 2 days:
 // it may be old by now. Called on every service() pass, so the notice goes
@@ -1228,7 +1228,7 @@ void MiniClient::setCrypto(bool enabled,uint32_t mask) {
   tickerSession.clear();
   cryptoDelay_=0;
   cryptoAge_ = RatesAge::Expired;
-  cryptoError_ = enabled ? "not checked" : "disabled";
+  cryptoError_ = enabled ? PSTR("not checked") : PSTR("disabled");
   cryptoDiag_ = FetchDiag{};
   ++cryptoRevision_;
 }
@@ -1280,7 +1280,7 @@ void MiniClient::expireCrypto(uint32_t now) {
 void MiniClient::setAir(bool enabled) {
   if(enabled==airEnabled_)return;
   airEnabled_=enabled;
-  forgetAir(enabled?"not checked":"disabled");
+  forgetAir(enabled?PSTR("not checked"):PSTR("disabled"));
 }
 // Forget the air values (another place, or switched off or on) and note
 // why; the next request then starts as soon as a low priority one may run.
@@ -1318,12 +1318,12 @@ USP_STEP void MiniClient::serviceAir() {
   rq.maxAgeSec=kAirMaxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
-    airError_="air URL";
+    airError_=PSTR("air URL");
   } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
-    if(!airError_[0]) {
+    if(textEmpty(airError_)) {
       airKnown_=true;
       airGood_=millis();
       ++revision_;   // the weather screen draws the new values
@@ -1336,7 +1336,7 @@ USP_STEP void MiniClient::serviceAir() {
   airTried_=true;
   airAt_=networkDone_=millis();
   networkTried_=true;
-  airDelay_=currencyDelay(!airError_[0],status);
+  airDelay_=currencyDelay(textEmpty(airError_),status);
 }
 // Stop showing air values when no request has worked for 3 hours. Called
 // on every service() pass, so they also go away while the panel is offline.
@@ -1369,7 +1369,7 @@ void MiniClient::setFuel(uint8_t list) {
     const bool chosen=list&mask;
     if(chosen==bool(fuelList_&mask))continue;
     fuelFeeds_[file]=FuelFeed{};
-    fuelFeeds_[file].error=chosen?"not checked":"disabled";
+    fuelFeeds_[file].error=chosen?PSTR("not checked"):PSTR("disabled");
     // With one file nothing is shown once it is forgotten (fuel() needs
     // a time), and the next good file fills every row anew: no rows to
     // clear.
@@ -1384,7 +1384,7 @@ int MiniClient::fuelShownFile() const {
   int shown=-1;
   for(int file=0;file<kFuelFileCount;file++) {
     if(!(fuelList_&kFuelFiles[file].mask))continue;
-    if(fuelFeeds_[file].error[0])return file;
+    if(!textEmpty(fuelFeeds_[file].error))return file;
     if(shown<0)shown=file;
   }
   return shown<0?0:shown;
@@ -1413,13 +1413,13 @@ USP_STEP void MiniClient::serviceFuel(int file) {
                  kFuelFiles[file].mask)) {
       feed.made=fuel_.at;   // parseFuel() set the time of this file
       fuelNewest();
-    } else feed.error="invalid fuel data";
+    } else feed.error=PSTR("invalid fuel data");
   }
   feed.status=int16_t(status);
   feed.tried=true;
   feed.at=networkDone_=millis();
   networkTried_=true;
-  feed.delay=feed.error[0]?currencyDelay(false,status):kFuelPollMs;
+  feed.delay=textEmpty(feed.error)?kFuelPollMs:currencyDelay(false,status);
 }
 #endif  // USP_MINI_FUEL
 
@@ -1434,7 +1434,7 @@ void MiniClient::setSports(bool enabled) {
   sportsKnown_=false;
   sportsTried_=false;
   sportsStatus_=0;
-  sportsError_=enabled?"not checked":"disabled";
+  sportsError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // True when the calendar file should be asked now: the screen is on, the
 // wait after the last request is over and a low priority request may run.
@@ -1454,7 +1454,7 @@ USP_STEP void MiniClient::serviceSports() {
     if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
       sportsKnown_=true;
       ++sportsRevision_;
-    } else sportsError_="invalid sports data";
+    } else sportsError_=PSTR("invalid sports data");
   }
   sportsStatus_=int16_t(status);
 #if USP_SPORTS_CUSTOM
@@ -1463,7 +1463,7 @@ USP_STEP void MiniClient::serviceSports() {
   sportsTried_=true;
   sportsAt_=networkDone_=millis();
   networkTried_=true;
-  sportsDelay_=sportsError_[0]?currencyDelay(false,status):kSportsPollMs;
+  sportsDelay_=textEmpty(sportsError_)?kSportsPollMs:currencyDelay(false,status);
 }
 #endif  // USP_MINI_SPORTS
 
@@ -1481,7 +1481,7 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   }
   currencyEnabled_=enabled;
   currencyTried_=false;   // a new source or switched on again: ask soon
-  currencyError_=!enabled?"disabled":monoTooLarge()?kMonoTooLarge:"not checked";
+  currencyError_=!enabled?PSTR("disabled"):monoTooLarge()?kMonoTooLarge:PSTR("not checked");
 }
 // True when the rates should be asked now: the screen is on, the wait after
 // the last request is over and a low priority request may run.
@@ -1503,7 +1503,7 @@ void MiniClient::serviceCurrency() {
   FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,session};
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
-  if(!scan)currencyError_="allocation";
+  if(!scan)currencyError_=PSTR("allocation");
   else if(CurrencySink sink(*scan);
           fetchBody(rq,sink,size,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
     if(scan->finish(fresh)) {
@@ -1511,14 +1511,14 @@ void MiniClient::serviceCurrency() {
       ratesShownAge_=RatesAge::Fresh;
       ++currencyRevision_;
       currencyError_="";
-    } else currencyError_="no rates in the answer";
+    } else currencyError_=PSTR("no rates in the answer");
   }
   currencyDiag_.elapsedMs=millis()-started;
   currencyRx_=nextRx(currencyRx_,tooLarge);
   currencyTried_=true;
   currencyAt_=networkDone_=millis();
   networkTried_=true;
-  currencyDelay_=currencyDelay(!currencyError_[0],status);
+  currencyDelay_=currencyDelay(textEmpty(currencyError_),status);
 }
 // Tell the screen when the rates become old, and forget them after a day
 // (they then stay forgotten until a new answer, even when millis() wraps).
@@ -1600,7 +1600,7 @@ void MiniClient::setSvitlobot(uint8_t mode,const char* key,uint16_t offSec,const
   svitloMode_=m;svitloOffMs_=offMs;
   svitlo_.reset(sameKey);
   svitloStatus_=0;
-  svitloError_=m==SvitlobotMode::Off?"disabled":"not sent";
+  svitloError_=m==SvitlobotMode::Off?PSTR("disabled"):PSTR("not sent");
 }
 
 Mains MiniClient::svitlobotMains() const {
@@ -1688,7 +1688,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   const bool off=what==SvitlobotSend::PingOff;
   bool ok=svitlobotUrl(svitloKey_,off,platformChipId(),kSvitlobotModel,
                        FW_VERSION,url,sizeof(url));
-  if(!ok){svitloStatus_=0;svitloError_="SvitloBot address";}
+  if(!ok){svitloStatus_=0;svitloError_=PSTR("SvitloBot address");}
   else ok=fetchSvitlobot(url,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
   ++statusRevision_;
@@ -1705,7 +1705,7 @@ void MiniClient::forgetTargets() {
   nearest_=NearestTarget{};
 #endif
   targetsKnown_=targetsTried_=false;
-  targetsError_="not checked";
+  targetsError_=PSTR("not checked");
 }
 // True when the target list should be read now: during a reported regional
 // alert (red or yellow level), not more often than planned, only when the
@@ -1799,7 +1799,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
     if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
-    else alertError_="regional conflicting frame";
+    else alertError_=PSTR("regional conflicting frame");
   } else alertSession.clear();
   finishAlert(status,tooLarge);
 }
@@ -1816,7 +1816,7 @@ USP_STEP void MiniClient::serviceKyivAlert() {
     uint8_t threats=0;
     if (parseAlert(doc.as<JsonVariantConst>(),active,threats)) {
       alerts_.accept(active,millis(),threats);
-    } else alertError_="invalid alert";
+    } else alertError_=PSTR("invalid alert");
   }
   finishAlert(status,tooLarge);
 }
@@ -1852,10 +1852,10 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   if(job.shortDeadline)useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),320,forecastDays_)) {
     job.diag=FetchDiag{};
-    job.error="weather URL";
+    job.error=PSTR("weather URL");
   } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
-    if(!ok)job.error="invalid weather";
+    if(!ok)job.error=PSTR("invalid weather");
   }
 #if defined(ARDUINO_ARCH_ESP8266)
   // fetch() already clears the session on every transport failure.
@@ -1884,7 +1884,7 @@ USP_STEP void MiniClient::serviceWeather() {
     ++revision_;
   }
   weatherAt_=networkDone_;
-  weatherDelay_=retryDelay(status,false,!weatherError_[0]);
+  weatherDelay_=retryDelay(status,false,textEmpty(weatherError_));
 }
 
 // ---- Second weather place ---------------------------------------------------
@@ -1946,7 +1946,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.at=networkDone_;
   weather2Asked_=true;
   weather2AskedAt_=networkDone_;
-  w.delay=retryDelay(status,false,!w.error[0]);
+  w.delay=retryDelay(status,false,textEmpty(w.error));
 }
 
 /**

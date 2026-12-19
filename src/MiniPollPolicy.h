@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "MiniFlashText.h"   // textEmpty(), textStartsWith(): reasons may be in flash
 namespace uspmini {
 inline uint32_t retryDelay(int status, bool alert, bool ok) {
   if (status==403 || status==429) return 120000UL;
@@ -44,15 +45,16 @@ constexpr uint8_t kQuickAlertRetries = 5;
 constexpr uint32_t kQuickAlertRetryMs = 3000UL;
 // True when `error` says that the request was not sent for lack of memory
 // (the two "TLS heap ..." reasons of the memory check before a request).
+// `error` may be in flash (MiniFlashText.h).
 inline bool skippedForMemory(const char* error) {
-  return error && strncmp(error, "TLS heap", 8) == 0;
+  return textStartsWith(error, "TLS heap");
 }
 // The pause before the next alert check. `skips` counts the checks in a row
 // that were not sent for lack of memory; any other outcome clears it.
 inline uint32_t alertRetryDelay(int status, const char* error, uint8_t& skips) {
   if (!skippedForMemory(error)) {
     skips = 0;
-    return retryDelay(status, true, !(error && error[0]));
+    return retryDelay(status, true, textEmpty(error));
   }
   if (skips >= kQuickAlertRetries) return retryDelay(status, true, false);
   ++skips;

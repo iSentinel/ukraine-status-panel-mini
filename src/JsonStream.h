@@ -113,6 +113,18 @@ template <class Out> void text(Out& out, const char* value) {
   doc.set(JsonString(value, true));
   serializeJson(doc, out);
 }
+// An error reason that may be in flash or in RAM (MiniFlashText.h), with
+// escapes. On the ESP8266 ArduinoJson copies it into the document first
+// (a few dozen bytes of heap, for the moment of the call).
+template <class Out> void reason(Out& out, const char* value) {
+#if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
+  JsonDocument doc;
+  doc.set(reinterpret_cast<const __FlashStringHelper*>(value));
+  serializeJson(doc, out);
+#else
+  text(out, value);
+#endif
+}
 // Any other single value (number, bool) as ArduinoJson writes it. The
 // value sits in the document itself, so this takes no heap either.
 template <class Out, class T> void value(Out& out, T v) {

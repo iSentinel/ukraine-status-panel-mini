@@ -60,6 +60,7 @@ HOST_INCLUDE_TESTS = (
     "test_power_day_stats",
     "test_digest_auth",
     "test_fuel_status",
+    "test_flash_text",
 )
 
 # Tests that build the real settings code (Settings.cpp) need fuller
