@@ -41,6 +41,15 @@ void noteHeaderLine(Stream& client, const String& line) {
   }
 }
 
+// The answer for a line read that broke a rule.
+portalbody::Verdict refusalOf(reqrules::LineEnd end) {
+  switch (end) {
+    case reqrules::LineEnd::TooLong:  return portalbody::Verdict::HeadersTooLarge;
+    case reqrules::LineEnd::Late:     return portalbody::Verdict::SlowRequest;
+    default:                          return portalbody::Verdict::NoMemory;
+  }
+}
+
 // Reads one line of the watched connection under the rules of
 // RequestRules.h. `mark` is the byte the core reads up to ('\r' for a line,
 // '\n' for the rest of its line end).
@@ -58,10 +67,8 @@ String readWatchedLine(Stream& client, char mark) {
   const reqrules::LineEnd end = reqrules::readLine(
       client, mark, reqrules::kMaxLine, client.getTimeout(), deadline, line,
       [] { return uint32_t(millis()); }, [] { yield(); });
-  if (end == reqrules::LineEnd::TooLong || end == reqrules::LineEnd::Late) {
-    refuse(client, end == reqrules::LineEnd::TooLong
-                       ? portalbody::Verdict::HeadersTooLarge
-                       : portalbody::Verdict::SlowRequest);
+  if (end != reqrules::LineEnd::Found && end != reqrules::LineEnd::Quiet) {
+    refuse(client, refusalOf(end));
     return String();
   }
   // Header lines are read up to '\r'; the request line is not a header.

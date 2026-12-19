@@ -37,6 +37,18 @@ reqrules::LineEnd readOne(FakeClient& client, std::string& out, Clock& clock,
                             [&] { return clock.ms; }, [&] { ++clock.ms; });
 }
 
+// A text that stops growing after `room` bytes, like a String without free
+// memory: the byte that does not fit is dropped.
+struct ShortText {
+  size_t room;
+  std::string data;
+  ShortText& operator+=(char c) {
+    if (data.size() < room) data += c;
+    return *this;
+  }
+  size_t length() const { return data.size(); }
+};
+
 reqrules::Headers headersOf(std::initializer_list<const char*> lines) {
   reqrules::Headers h;
   for (const char* line : lines) reqrules::addHeader(h, line, strlen(line));
@@ -94,6 +106,19 @@ static void testLineLate() {
   assert(line == "Hos");
 }
 
+// The line cannot grow (no free memory) after 3 bytes: the read says so,
+// instead of passing the 3 bytes as a complete line (reviewer's case on
+// PR 129).
+static void testLineNoMemory() {
+  FakeClient client{"Hello\r"};
+  Clock clock;
+  ShortText line{3, {}};
+  const auto end = reqrules::readLine(client, '\r', reqrules::kMaxLine, 1000, 0, line,
+                                      [&] { return clock.ms; }, [&] { ++clock.ms; });
+  assert(end == reqrules::LineEnd::NoMemory);
+  assert(line.data == "Hel");
+}
+
 // Content-Length: once and plain digits; spaces around the value and any
 // letter case of the name are fine.
 static void testContentLength() {
@@ -141,6 +166,7 @@ int main() {
   testLineTooLong();
   testLineQuiet();
   testLineLate();
+  testLineNoMemory();
   testContentLength();
   testMultipart();
   testCount();

@@ -51,9 +51,11 @@ enum class LineEnd : uint8_t {
   Quiet,     // nothing arrived for the idle time: the line is cut short,
              // as the core's own read does
   Late,      // the deadline passed: refuse (408)
+  NoMemory,  // the line could not grow (no free memory): refuse (503)
 };
 
-// Reads one line from `from` into `out` (bytes are added with out += c),
+// Reads one line from `from` into `out` (bytes are added with out += c,
+// and out.length() must grow by one each time, else NoMemory),
 // up to the byte `mark`, which is read but not added.
 //   maxLen    the most bytes taken (kMaxLine)
 //   idleMs    the longest wait for the next byte (the stream's timeout)
@@ -77,7 +79,11 @@ LineEnd readLine(From& from, char mark, size_t maxLen, uint32_t idleMs,
     }
     if (char(c) == mark) return LineEnd::Found;
     if (taken >= maxLen) return LineEnd::TooLong;
+    const size_t before = out.length();
     out += char(c);
+    // A text that cannot grow keeps its old length: the line would be
+    // short, so it must not pass as complete.
+    if (out.length() != before + 1) return LineEnd::NoMemory;
     ++taken;
     lastData = now();
   }
