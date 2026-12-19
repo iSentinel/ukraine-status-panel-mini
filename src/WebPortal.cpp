@@ -630,6 +630,57 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #endif  // USP_MINI_POWER
 }
 
+#if USP_MINI_MQTT_WIDGETS
+static PGM_P widgetErrorText(uspmini::WidgetError error);
+
+// Why the last message on the "Home server" topic is not on the screen,
+// "" when it is (or none came yet). The texts stay in flash.
+static PGM_P mqttHeardText(const uspmini::MiniMqtt& m) {
+  using uspmini::MqttHeard;
+  using uspmini::WidgetError;
+  switch (m.lastHeard()) {
+    case MqttHeard::Refused:
+      return m.refusal() == uspmini::kMqttScreenOff ? PSTR("the Home server screen is off")
+                                                    : widgetErrorText(WidgetError(m.refusal()));
+    case MqttHeard::TooLarge: return widgetErrorText(WidgetError::TooLarge);
+    case MqttHeard::NoMemory: return widgetErrorText(WidgetError::NoMemory);
+    case MqttHeard::Retained: return PSTR("old retained message skipped, send a new one");
+    default: return PSTR("");
+  }
+}
+
+// Where the subscription stands, for "mqttListen". The texts stay in flash.
+static PGM_P mqttListenText(uspmini::MqttListen listen) {
+  using uspmini::MqttListen;
+  switch (listen) {
+    case MqttListen::Asking: return PSTR("asking");
+    case MqttListen::On: return PSTR("on");
+    case MqttListen::Refused: return PSTR("refused");
+    default: return PSTR("off");
+  }
+}
+
+// Writes one status member whose text value is kept in flash.
+static void memberFlashText(StatusOut& out, PGM_P key, PGM_P value) {
+  char text[64];
+  strncpy_P(text, value, sizeof(text) - 1);
+  text[sizeof(text) - 1] = 0;
+  const char* const shown = text;   // not the array: member() takes a const char* here
+  member(out, key, shown);
+}
+
+// The "Home server" topic (MiniMqtt.h): the subscription ("off",
+// "asking", "on" or "refused"), messages that came there since start,
+// seconds since the last one (-1: none yet) and why it is not shown.
+static void statusMqttListen(StatusOut& out) {
+  const auto& m = uspmini::miniMqtt;
+  memberFlashText(out, PSTR(",\"mqttListen\":"), mqttListenText(m.listen()));
+  member(out, PSTR(",\"mqttHeard\":"), m.heard());
+  member(out, PSTR(",\"mqttHeardAgeSec\":"), m.heardAgeSec());
+  memberFlashText(out, PSTR(",\"mqttHeardError\":"), mqttHeardText(m));
+}
+#endif  // USP_MINI_MQTT_WIDGETS
+
 // MQTT / Home Assistant report (MiniMqtt.h): "off", "waiting",
 // "connecting" or "online", the last problem ("" when none), accepted
 // connections and messages sent since start, and the seconds since the
@@ -647,6 +698,9 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
   member(out, PSTR(",\"mqttSent\":"), m.sent());
   member(out, PSTR(",\"mqttAgeSec\":"), m.lastSentAgeSec());
   member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
+#if USP_MINI_MQTT_WIDGETS
+  statusMqttListen(out);
+#endif
 #else
   (void)out;
 #endif

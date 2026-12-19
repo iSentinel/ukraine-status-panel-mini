@@ -136,7 +136,7 @@ class CutParts(unittest.TestCase):
 
 class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-             "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
+             "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page without the outage schedule leaves out too.
     POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
@@ -256,8 +256,8 @@ class Variants(unittest.TestCase):
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
-                          "USP_MINI_MQTT", "USP_MINI_POWER_TOTALS", "USP_MINI_SHELLY",
-                          "USP_MINI_WIDGETS"})
+                          "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_POWER_TOTALS",
+                          "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
         # MQTT is off only next to the outage schedule: the NoPower builds
         # of the small boards do not set the flag.
         for board in ("sdc2", "c2", "nmtv"):
@@ -269,9 +269,14 @@ class Variants(unittest.TestCase):
         # The C2 builds have no home server screen; the touch build keeps
         # it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
-                         {"USP_MINI_MQTT", "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
+                         {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
+                          "USP_MINI_WIDGETS"})
+        # Home server values over MQTT only on Ultra and Pro (issue 108).
         self.assertEqual(off["usp_mini_c2_nopower"],
-                         RealPage.POWER_PARTS | {"USP_MINI_WIDGETS"})
+                         RealPage.POWER_PARTS | {"USP_MINI_MQTT_WIDGETS", "USP_MINI_WIDGETS"})
+        for name in off:
+            if "_release" in name or "_pro" in name:
+                self.assertNotIn("USP_MINI_MQTT_WIDGETS", off[name], name)
         for board in ("release", "sdc2", "c2", "nmtv", "pro"):
             self.assertLessEqual(RealPage.POWER_PARTS, off[f"usp_mini_{board}_nopower"])
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])

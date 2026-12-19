@@ -13,11 +13,23 @@
 #include "Settings.h"
 #include "WifiReserve.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
+#if USP_MINI_MQTT_WIDGETS
+#include "MiniMode.h"
+#include "MiniRotation.h"
+#endif
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>
 #endif
 
+#if USP_MINI_MQTT_WIDGETS && !USP_MINI_WIDGETS
+#error "USP_MINI_MQTT_WIDGETS needs USP_MINI_WIDGETS: set -D USP_MINI_MQTT_WIDGETS=0"
+#endif
+
 namespace uspmini {
+#if USP_MINI_MQTT_WIDGETS
+static_assert(kMqttListenTextMax == kWidgetMaxBytes, "an MQTT message holds one widget text");
+static_assert(uint8_t(WidgetError::None) == 0, "0 = taken (MqttPort::message)");
+#endif
 namespace {
 // An open connection is given up below this much free memory.
 constexpr uint32_t kDropHeap = WifiReserveFreeHeap + 2048;
@@ -28,7 +40,7 @@ constexpr uint32_t kDropHeap = WifiReserveFreeHeap + 2048;
  */
 class PanelPort final : public MqttPort {
  public:
-  explicit PanelPort(const MqttSettings& settings) : settings_(settings) {}
+  explicit PanelPort(const Settings& all) : settings_(all.mqtt), clock_(all.clock) {}
 
   // A TCP connect to an IPv4 address: no name lookup. Both cores stop the
   // attempt themselves after the time given (ESP8266: setTimeout, ESP32:
@@ -101,8 +113,22 @@ class PanelPort final : public MqttPort {
     return mqttDiscoveryJson(index, device, base, out, cap);
   }
 
+  // Values for the "Home server" screen; kept only while that screen is
+  // switched on (as for /api/widgets, which then answers 409).
+  uint8_t message(const char* text, size_t size) override {
+#if USP_MINI_MQTT_WIDGETS
+    if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
+    return uint8_t(g_miniMode.widgets().put(text, size, millis()));
+#else
+    (void)text;
+    (void)size;
+    return 0;   // never called: this build does not subscribe
+#endif
+  }
+
  private:
   const MqttSettings& settings_;
+  const ClockSettings& clock_;
   // One connection for the firmware; it outlives the port object, which
   // is made anew for every step.
   static NetClient* client_;
@@ -113,6 +139,7 @@ NetClient* PanelPort::client_ = nullptr;
 MiniMqtt miniMqtt;
 
 int32_t MiniMqtt::lastSentAgeSec() const { return session_.lastSentAgeSec(millis()); }
+int32_t MiniMqtt::heardAgeSec() const { return session_.heardAgeSec(millis()); }
 
 // The panel id and the base topic for the current settings.
 void MiniMqtt::makeNames(const MqttSettings& m) {
@@ -146,7 +173,10 @@ void MiniMqtt::service(const Settings& settings) {
   in.pass = m.pass;
   in.base = base_;
   in.id = id_;
-  PanelPort port(m);
+#if USP_MINI_MQTT_WIDGETS
+  in.listen = m.widgetTopic;
+#endif
+  PanelPort port(settings);
   session_.service(in, port);
 }
 

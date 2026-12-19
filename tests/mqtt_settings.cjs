@@ -18,15 +18,22 @@
 //      address), port or topic is refused in the page, with a note in the
 //      page language, and nothing is sent;
 //   6. switching the report on without a broker address is refused;
-//   7. the Status tab shows the MQTT line only while the report is on.
+//   7. the Status tab shows the MQTT line only while the report is on;
+//   8. the topic for the Home server screen (issue 108) is shown, sent
+//      and checked like the other topic, and its status line is shown
+//      while the panel listens; on a page without that field (builds with
+//      -D USP_MINI_MQTT_WIDGETS=0) the key is not sent at all, so the
+//      panel keeps the stored topic.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
+// The page has the field for the Home server topic (not cut out).
+const widgetField = html.includes('id="mqttWidgetTopic"');
 
 // MQTT settings as the panel sends them: the password is never in them.
 const SAVED = {enabled: true, host: '192.168.1.10', port: 1884, user: 'panel',
-  passSet: true, topic: 'home/panel_1', discovery: false};
+  passSet: true, topic: 'home/panel_1', discovery: false, widgetTopic: 'home/ups'};
 
 // Notes of the page for a refused value, by page language.
 const NOTE = {
@@ -102,8 +109,10 @@ async function checkPassword(browser) {
   assert.equal(await page.locator('#mqttDiscovery').isChecked(), false);
   assert.equal(await page.locator('#mqttPass').inputValue(), '', 'no password in the page');
   await save(page);
-  assert.deepEqual(writes[0].mqtt, {enabled: true, host: '192.168.1.10',
-    port: 1884, user: 'panel', topic: 'home/panel_1', discovery: false});
+  const sent = {enabled: true, host: '192.168.1.10', port: 1884, user: 'panel',
+    topic: 'home/panel_1', discovery: false};
+  if (widgetField) sent.widgetTopic = 'home/ups';
+  assert.deepEqual(writes[0].mqtt, sent);
   await page.locator('#mqttPass').fill('secret');
   await save(page);
   assert.equal(writes[1].mqtt.pass, 'secret', 'typed password sent');
@@ -128,6 +137,10 @@ async function checkRefused(browser, lang) {
     ['#mqttTopic', 'home/#', NOTE[lang].topic],
     ['#mqttTopic', '/home', NOTE[lang].topic],
   ];
+  if (widgetField) {
+    cases.push(['#mqttWidgetTopic', 'home/+/ups', NOTE[lang].topic],
+        ['#mqttWidgetTopic', 'home/ups/', NOTE[lang].topic]);
+  }
   for (const [field, value, note] of cases) {
     const before = await page.locator(field).inputValue();
     await page.locator(field).evaluate((e, v) => { e.value = v; }, value);
@@ -156,6 +169,34 @@ async function checkStatus(browser) {
   await off.page.close();
 }
 
+// 8. The Home server topic: shown, changed, cleared; its status line.
+async function checkWidgetTopic(browser) {
+  const {page, writes, errors} = await openPanel(browser, 'en', SAVED,
+    {mqtt: 'online', mqttListen: 'on', mqttHeard: 3,
+      mqttHeardError: 'old retained message skipped, send a new one'});
+  await page.locator('#navMqtt').click();
+  if (!widgetField) {
+    await save(page);
+    assert.equal('widgetTopic' in writes[0].mqtt, false, 'no field: stored topic kept');
+    assert.deepEqual(errors, []);
+    await page.close();
+    return;
+  }
+  assert.equal(await page.locator('#mqttWidgetTopic').inputValue(), 'home/ups');
+  await page.locator('#mqttWidgetTopic').fill('  lab/server_1 ');
+  await save(page);
+  assert.equal(writes[0].mqtt.widgetTopic, 'lab/server_1', 'trimmed topic sent');
+  await page.locator('#mqttWidgetTopic').fill('');
+  await save(page);
+  assert.equal(writes[1].mqtt.widgetTopic, '', 'empty: no values over MQTT');
+  await page.waitForFunction(
+    () => document.getElementById('status').textContent.includes('received 3'));
+  const text = await page.locator('#status').textContent();
+  assert.ok(text.includes('old retained message skipped'), text);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({headless: true});
   try {
@@ -163,6 +204,7 @@ async function checkStatus(browser) {
     await checkPassword(browser);
     for (const lang of ['en', 'uk', 'ru']) await checkRefused(browser, lang);
     await checkStatus(browser);
+    await checkWidgetTopic(browser);
     console.log('PASS: MQTT tab');
   } finally {
     await browser.close();

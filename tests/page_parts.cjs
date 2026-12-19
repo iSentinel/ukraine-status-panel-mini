@@ -49,7 +49,7 @@ const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15];
 const SVITLOBOT = {mode: 2, offSec: 120, host: ''};
 // MQTT settings are not inside "clock" and the page never gets the password.
 const MQTT = {enabled: true, host: '192.168.1.10', port: 1883, user: 'panel', topic: 'home/panel',
-  discovery: true, passSet: true};
+  discovery: true, passSet: true, widgetTopic: 'home/ups'};
 
 // Settings of the made-up panel.
 function storedConfig() {
@@ -70,7 +70,8 @@ const FUEL_STATUS = {...PLAIN_STATUS, miniFuelError: '', miniFuelTime: 179740000
   miniFuelChains: 2, miniFuelPrices: {wog: {a95: 5899, dp: 5499}, okko: {a95: 6099, old: true}}};
 // A panel that reports MQTT, also to a page built without the MQTT tab.
 const MQTT_STATUS = {...PLAIN_STATUS, mqtt: 'waiting', mqttError: 'broker not reachable',
-  mqttConnects: 2, mqttSent: 14, mqttAgeSec: 75, mqttOpenMaxMs: 180};
+  mqttConnects: 2, mqttSent: 14, mqttAgeSec: 75, mqttOpenMaxMs: 180,
+  mqttListen: 'asking', mqttHeard: 0, mqttHeardAgeSec: -1, mqttHeardError: ''};
 let statusReply = PLAIN_STATUS;   // null: the panel does not answer
 
 async function openPanel(browser) {
@@ -151,6 +152,8 @@ async function statusTransitions(page, errors) {
     }
     if (html.includes('id="mqttCard"')) {
       const {passSet, ...kept} = MQTT;
+      // Without the Home server topic field: that key is not sent at all.
+      if (!html.includes('id="mqttWidgetTopic"')) delete kept.widgetTopic;
       assert.deepEqual(writes[0].mqtt, kept, 'mqtt');
       console.log('PASS mqtt on the page: stored value sent back, no password');
     } else {

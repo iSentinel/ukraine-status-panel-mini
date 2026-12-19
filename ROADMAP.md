@@ -178,7 +178,9 @@ its own pull request, resource check and test on hardware. Details are in
    off by default. Still to do: the memory check on a device; it stays
    off by default until free memory on the ESP8266 is shown to stay above
    the limits of `WifiReserve.h` with it running. Showing MQTT values on
-   the panel is issue #108 (PR #114).
+   the panel is issue #108 (PR #114): phase 1, the "Home server"
+   screen from one MQTT topic (Ultra and Pro); templates, notifications
+   and Home Assistant discovery of these screens are later steps.
 5. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
    after the size report per build (0.6.2), so each step shows its cost.
    Splitting large source files (A14) goes only in small steps together

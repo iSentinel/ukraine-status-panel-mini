@@ -2,7 +2,7 @@
 // JSON form.
 //
 // JSON: "mqtt", {"enabled", "host", "port", "user", "pass", "topic",
-// "discovery"}. Like the other secrets, the password reaches the config
+// "discovery", "widgetTopic"}. Like the other secrets, the password reaches the config
 // file and the full settings copy, never the web API or the usual export
 // (those only say "passSet"). Uses only ArduinoJson, so the rules are
 // checked on a computer (tests/test_mqtt_settings.cpp).
@@ -12,9 +12,12 @@
 #include <string.h>
 #include "MiniJsonText.h"
 #include "MiniMqttHa.h"
+#include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 
 // Off by default. When on, the panel connects to a broker in the home
 // network and reports its own state there (MiniMqtt.h).
+
+// The flag USP_MINI_MQTT_WIDGETS (the "Home server" topic): MiniMqttPacket.h.
 
 struct MqttSettings {
   bool     enabled;
@@ -24,6 +27,10 @@ struct MqttSettings {
   char     user[uspmini::kMqttUserSize];    // "" = no user name
   char     pass[uspmini::kMqttPassSize];
   char     topic[uspmini::kMqttTopicSize];  // "" = automatic base topic
+#if USP_MINI_MQTT_WIDGETS
+  // Exact topic with the values of the "Home server" screen; "" = none.
+  char     widgetTopic[uspmini::kMqttTopicSize];
+#endif
   // Changes with every accepted change, so the connection is opened again
   // with the new values. Not saved.
   uint16_t revision = 0;
@@ -33,6 +40,9 @@ struct MqttSettings {
     discovery = true;
     port = uspmini::kMqttDefaultPort;
     host[0] = user[0] = pass[0] = topic[0] = 0;
+#if USP_MINI_MQTT_WIDGETS
+    widgetTopic[0] = 0;
+#endif
   }
 
   /** Writes the settings; the password only with `includeSecrets`. */
@@ -45,6 +55,9 @@ struct MqttSettings {
     if (includeSecrets) o[USP_KEY("pass")] = pass;
     o[USP_KEY("topic")] = topic;
     o[USP_KEY("discovery")] = discovery;
+#if USP_MINI_MQTT_WIDGETS
+    o[USP_KEY("widgetTopic")] = widgetTopic;
+#endif
   }
 
   /**
@@ -63,7 +76,9 @@ struct MqttSettings {
              return uspmini::mqttValidCredential(s, uspmini::kMqttUserSize); }) &&
            textOk(o[USP_KEY("pass")], [](const char* s) {
              return uspmini::mqttValidCredential(s, uspmini::kMqttPassSize); }) &&
-           textOk(o[USP_KEY("topic")], uspmini::mqttValidTopic);
+           textOk(o[USP_KEY("topic")], uspmini::mqttValidTopic) &&
+           // A build without the Home server topic ignores this key.
+           (!USP_MINI_MQTT_WIDGETS || textOk(o[USP_KEY("widgetTopic")], uspmini::mqttValidTopic));
   }
 
   /**
@@ -80,6 +95,9 @@ struct MqttSettings {
     if (o[USP_KEY("host")].is<const char*>()) uspmini::copyText(host, o[USP_KEY("host")]);
     if (o[USP_KEY("user")].is<const char*>()) uspmini::copyText(user, o[USP_KEY("user")]);
     if (o[USP_KEY("topic")].is<const char*>()) uspmini::copyText(topic, o[USP_KEY("topic")]);
+#if USP_MINI_MQTT_WIDGETS
+    if (o[USP_KEY("widgetTopic")].is<const char*>()) uspmini::copyText(widgetTopic, o[USP_KEY("widgetTopic")]);
+#endif
     const char* newPass = o[USP_KEY("pass")] | "";
     if (newPass[0]) uspmini::copyText(pass, o[USP_KEY("pass")]);
     else if (o[USP_KEY("removePass")] | false) pass[0] = 0;
@@ -93,7 +111,11 @@ struct MqttSettings {
   bool same(const MqttSettings& b) const {
     return enabled == b.enabled && discovery == b.discovery && port == b.port &&
            !strcmp(host, b.host) && !strcmp(user, b.user) &&
-           !strcmp(pass, b.pass) && !strcmp(topic, b.topic);
+           !strcmp(pass, b.pass) && !strcmp(topic, b.topic)
+#if USP_MINI_MQTT_WIDGETS
+           && !strcmp(widgetTopic, b.widgetTopic)
+#endif
+           ;
   }
 
  private:
