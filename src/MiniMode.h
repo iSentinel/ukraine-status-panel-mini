@@ -30,6 +30,8 @@ class MiniMode {
   void showPage(uspmini::Page page) { wantedPage_=page; pageWanted_=true; }
   /** Show the alert screen marked "TEST" for `seconds`. */
   void showTestAlert(uint8_t seconds);
+  /** True while the test alert of the web page is on the screen. */
+  bool testAlertOn() const { return testAlert_&&uint32_t(millis()-testAlertAt_)<testAlertMs_; }
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end

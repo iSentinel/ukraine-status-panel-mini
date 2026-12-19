@@ -189,7 +189,9 @@ setting.
 
 The topic for the Home server screen can also carry a short message, as
 `/api/notify` shows it ([LOCAL_API.md](LOCAL_API.md#show-a-message)): a
-JSON text with the key `notice` (issue 108, phase 3). The "Home server"
+JSON text with the key `notice` and without `items` (issue 108, phase 3).
+A text with `items` is always values, also when it has a `notice` field:
+values have always ignored fields they do not know. The "Home server"
 screen itself does not have to be switched on for this; the topic does.
 
 ```text
@@ -212,13 +214,14 @@ Rules:
 - **At most one message every 10 seconds.** One that comes sooner is
   dropped, not kept for later.
 - **Fresh only.** A retained message is never shown, as for the values.
-- **Alerts come first.** During an alert a message is not taken, and an
-  alert that begins while a message is on the screen removes it at once.
+- **Alerts come first.** During an alert, or the test alert of the web
+  page, a message is not taken, and an alert or test alert that begins
+  while a message is on the screen removes it at once.
 
 The Status tab and `mqttHeardError` say why the last message is not on
 the screen, for example `the same notice within 5 minutes, skipped`,
 `notice less than 10 s after the last one, skipped` or
-`alert on: notice not shown`.
+`alert on: notice not shown` (also during the test alert).
 
 Home Assistant example (`automations.yaml`):
 
@@ -336,7 +339,7 @@ status keys, and the web page hides the tab. A settings file with an
   0x80, a missing SUBACK (closed after 10 s, growing wait), retained, too
   large, refused and split messages.
 - `tests/test_notice.cpp`: short messages: reading, telling them from
-  screen values, refusals, no repeats within five minutes, one message
+  screen values (also values with a `notice` field), refusals, no repeats within five minutes, one message
   per 10 seconds, the wrap of the millisecond clock.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the

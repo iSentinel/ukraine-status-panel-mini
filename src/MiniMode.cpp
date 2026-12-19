@@ -3485,7 +3485,8 @@ bool MiniMode::drawNotice(const View& v) {
   if(!notice_)return false;
   const bool stale=noticeUpdate_&&!updateReminder_.keep(reminderQuiet(v),
       miniClient.updateVersion()[0]!=0,miniClient.updateRevision());
-  if(v.alarm||stale||uint32_t(millis()-noticeAt_)>=noticeMs_) {
+  // The test alert comes first as well: it shows what an alert looks like.
+  if(v.alarm||v.test||stale||uint32_t(millis()-noticeAt_)>=noticeMs_) {
     notice_.reset();
     drawn_=false;   // draw the usual screen again
     return false;

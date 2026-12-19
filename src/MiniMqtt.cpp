@@ -120,16 +120,13 @@ class PanelPort final : public MqttPort {
   // a short message does not need that screen.
   uint8_t message(const char* text, size_t size) override {
 #if USP_MINI_MQTT_WIDGETS
-    if (size > kWidgetMaxBytes) return uint8_t(WidgetError::TooLarge);
-    JsonDocument doc;
-    const DeserializationError failure =
-        deserializeJson(doc, text, size, DeserializationOption::NestingLimit(3));
-    if (failure == DeserializationError::NoMemory) return uint8_t(WidgetError::NoMemory);
-    if (!failure && doc.is<JsonObjectConst>() && isNotice(doc.as<JsonObjectConst>()))
-      return uint8_t(showNotice(doc.as<JsonObjectConst>()));
-    doc.clear();   // its memory is free again before the values take theirs
+    JsonDocument doc;   // the text is read once, for either use
+    const WidgetError read = readWidgetJson(doc, text, size);
+    if (read != WidgetError::None) return uint8_t(read);
+    const JsonObjectConst root = doc.as<JsonObjectConst>();
+    if (isNotice(root)) return uint8_t(showNotice(root));
     if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
-    return uint8_t(g_miniMode.widgets().put(doc, text, size, millis()));   // reads it anew
+    return uint8_t(g_miniMode.widgets().put(root, millis()));
 #else
     (void)text;
     (void)size;
@@ -138,13 +135,14 @@ class PanelPort final : public MqttPort {
   }
 
 #if USP_MINI_MQTT_WIDGETS
-  // Show a short message (MiniNotice.h) unless it is broken, an alert is
-  // on, or it is a repeat or comes too soon after the last one.
+  // Show a short message (MiniNotice.h) unless it is broken, an alert or
+  // the test alert is on, or it is a repeat or comes too soon after the
+  // last one.
   static NoticeError showNotice(JsonObjectConst root) {
     Notice notice;
     const NoticeError error = readNotice(root, notice);
     if (error != NoticeError::None) return error;
-    if (alarmVisible(miniClient.alert())) return NoticeError::Alert;
+    if (alarmVisible(miniClient.alert()) || g_miniMode.testAlertOn()) return NoticeError::Alert;
     const uint32_t now = millis();
     const uint32_t key = noticeKey(notice);
     const NoticeError gate = miniMqtt.notices().check(key, now);

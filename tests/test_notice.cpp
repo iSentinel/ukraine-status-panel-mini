@@ -57,6 +57,30 @@ static void testNotNotice() {
   check("the word \"notice\" in a value is not a message", !isOne);
   read("{\"notice\":null}", n, isOne);
   check("\"notice\":null is a message (and refused below)", isOne);
+  // Values with an extra "notice" field: before messages existed the
+  // values ignored it, so they must stay values (review of PR 154).
+  read("{\"title\":\"UPS\",\"items\":[{\"name\":\"Battery\",\"v\":92}],"
+       "\"notice\":\"Battery low\"}", n, isOne);
+  check("values with a \"notice\" field stay values", !isOne);
+  read("{\"title\":\"UPS\",\"items\":[{\"name\":\"Battery\",\"v\":92}],\"notice\":null}",
+       n, isOne);
+  check("values with \"notice\":null stay values", !isOne);
+  read("{\"notice\":\"a\",\"items\":5}", n, isOne);
+  check("any \"items\" makes it values (refused there if wrong)", !isOne);
+}
+
+// The values path reads the same object the message check looked at:
+// values with a "notice" field are taken whole (src/MiniWidget.h).
+static void testValuesWithNoticeField() {
+  JsonDocument doc;
+  const std::string text = "{\"title\":\"UPS\",\"items\":[{\"name\":\"Battery\",\"v\":92}],"
+                           "\"notice\":\"Battery low\"}";
+  check("read once", readWidgetJson(doc, text.c_str(), text.size()) == WidgetError::None);
+  WidgetStore store;
+  check("taken as values from the object read once",
+        !isNotice(doc.as<JsonObjectConst>()) &&
+        store.put(doc.as<JsonObjectConst>(), 1000) == WidgetError::None &&
+        !strcmp(store.fresh(1000)->items[0].value, "92"));
 }
 
 static void testRefused() {
@@ -95,6 +119,10 @@ static void testKeys() {
         noticeKey(make("Door open")) != noticeKey(make("Door closed")));
   check("with an id the text does not count",
         noticeKey(make("Door open 1", "door")) == noticeKey(make("Door open 2", "door")));
+  check("the id \"door\" is not the text \"door\"",
+        noticeKey(make("other", "door")) != noticeKey(make("door")));
+  check("different ids give different keys",
+        noticeKey(make("Same", "a")) != noticeKey(make("Same", "b")));
 }
 
 // Show `key` at `now` when the gate lets it; returns the gate's answer.
@@ -139,6 +167,7 @@ static void testMillisWrap() {
 int main() {
   testGood();
   testNotNotice();
+  testValuesWithNoticeField();
   testRefused();
   testKeys();
   testGate();

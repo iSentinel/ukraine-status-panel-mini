@@ -419,6 +419,21 @@ const Case kCases[] = {
      [](MiniMode& m, const Settings&) {
        m.showNotice("Перевірка: повідомлення з веб-сторінки панелі", 120);
      }},
+    // A message gives way to the test alert and to a real alert at once:
+    // both pictures must be exactly those of the alert cases (SAME_AS in
+    // tests/test_screens.py).
+    {"notice-then-test-alert", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings& s) {
+       m.showNotice("Прання завершено", 120);
+       m.service(s);   // the message is on the screen
+       m.showTestAlert(120);
+     }},
+    {"notice-then-alert", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings& s) {
+       m.showNotice("Прання завершено", 120);
+       m.service(s);   // the message is on the screen
+       kyivAlert(Ballistic);   // and the alert begins
+     }},
     {"update-reminder-en", [](Settings& s) {
        show(s, kTimePageMask, "en");
        world.updateVersion = "0.9.1";

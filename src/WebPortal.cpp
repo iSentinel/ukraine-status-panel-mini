@@ -1181,7 +1181,7 @@ static bool validNotice(const String& text) {
 
 // POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
 // Shows the message on the whole screen, for example from Home Assistant.
-// An alert removes it at once.
+// An alert, and the test alert, remove it at once.
 static void handleNotify() {
   if (!requireAuth()) return;
   const String text = server.arg(F("text"));

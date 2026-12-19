@@ -21,9 +21,9 @@
 //     dropped (NoticeError::TooSoon), not kept for later;
 //   - a retained message is never shown: the session skips it before it
 //     reaches this code (MiniMqttSession.h);
-//   - during an alert a message is not taken (NoticeError::Alert), and an
-//     alert that begins later removes the message at once
-//     (MiniMode::drawNotice()).
+//   - during an alert, or the test alert of the web page, a message is not
+//     taken (NoticeError::Alert), and an alert or test alert that begins
+//     later removes the message at once (MiniMode::drawNotice()).
 //
 // Plain C++ without the chip: tested on a computer (tests/test_notice.cpp).
 #pragma once
@@ -53,7 +53,7 @@ enum class NoticeError : uint8_t {
   Id,         // "id": not up to 16 bytes of text
   Repeat,     // the same message within five minutes
   TooSoon,    // less than 10 s after the last message shown
-  Alert,      // an alert is on: alerts come first
+  Alert,      // an alert or the test alert is on: alerts come first
   NoMemory    // no memory for the text just now
 };
 static_assert(uint8_t(WidgetError::Tone) < uint8_t(NoticeError::Text),
@@ -67,11 +67,14 @@ struct Notice {
 };
 
 /**
- * True when the JSON object `root` is a message: it has the key "notice".
- * Anything else on the topic is taken as values for the screen.
+ * True when the JSON object `root` is a message: it has the key "notice"
+ * and no "items". Anything else on the topic is taken as values for the
+ * screen. A text with "items" stays values even with a "notice" in it:
+ * the values have always ignored fields they do not know, so such a text
+ * sent before messages existed still updates the screen as it did.
  */
 inline bool isNotice(JsonObjectConst root) {
-  return !root[USP_KEY("notice")].isUnbound();
+  return !root[USP_KEY("notice")].isUnbound() && root[USP_KEY("items")].isUnbound();
 }
 
 /** Read the object `root` (isNotice() is true) into `out`. */
@@ -86,11 +89,15 @@ inline NoticeError readNotice(JsonObjectConst root, Notice& out) {
 
 /**
  * A short number for "the same message": FNV-1a of the "id", or of the
- * text when there is no "id". Two different messages get the same number
- * only by a rare chance; then the second one waits five minutes.
+ * text when there is no "id". The first byte says which of the two it is,
+ * so the id "door" and the text "door" are not the same message. Two
+ * different messages get the same number only by a rare chance; then the
+ * second one waits five minutes.
  */
 inline uint32_t noticeKey(const Notice& n) {
   uint32_t hash = 2166136261u;
+  hash ^= uint8_t(n.id[0] ? 'I' : 'T');   // id or text
+  hash *= 16777619u;
   for (const char* c = n.id[0] ? n.id : n.text; *c; ++c) {
     hash ^= uint8_t(*c);
     hash *= 16777619u;
