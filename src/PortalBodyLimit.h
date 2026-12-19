@@ -29,6 +29,10 @@ enum class Verdict : uint8_t {
   BadLength,   // Content-Length is below zero: 400
   BadFraming,  // the body is sent in pieces (Transfer-Encoding): 501
   NoMemory,    // the body fits the limit, but not into free memory now: 503
+  // Rules for the request line and the headers (RequestRules.h):
+  HeadersTooLarge,  // a line over 1 KB, or too many header lines: 431
+  SlowRequest,      // the headers took too long to arrive: 408
+  FormRefused,      // a multipart form outside the firmware upload: 415
 };
 
 // Free memory of the panel when a body is about to be read.
@@ -89,6 +93,9 @@ inline uint16_t statusCode(Verdict verdict) {
     case Verdict::BadLength:  return 400;
     case Verdict::BadFraming: return 501;
     case Verdict::NoMemory:   return 503;
+    case Verdict::HeadersTooLarge: return 431;
+    case Verdict::SlowRequest:     return 408;
+    case Verdict::FormRefused:     return 415;
     default:                  return 0;
   }
 }

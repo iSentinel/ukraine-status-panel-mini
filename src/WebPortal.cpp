@@ -50,6 +50,7 @@
 #include "PortalBodyLimit.h"
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
 #include "BodyReadWatch.h"
+#include "LineReadWatch.h"
 #endif
 #include "Net.h"
 #include "Gfx.h"
@@ -1492,6 +1493,7 @@ class BodyGate : public RequestHandler {
 // a body (Transfer-Encoding and no Content-Length) still reaches
 // handleRequest(), which then does nothing.
 static bool checkBodyRead(Stream& client, int length) {
+  if (g_bodyRefused) return false;   // its headers were refused already
   const portalbody::Verdict verdict = bodyVerdict(length);
   if (verdict == portalbody::Verdict::Accept) return true;
   refuseBody(static_cast<Client&>(client), verdict);
@@ -1502,6 +1504,29 @@ static bool checkBodyRead(Stream& client, int length) {
 // once): the same 503 as a body refused for memory before the read.
 static void bodyMemoryFull(Stream& client) {
   refuseBody(static_cast<Client&>(client), portalbody::Verdict::NoMemory);
+}
+
+// The headers of a request have all arrived (LineReadWatch.h): a request
+// with a body must have one plain Content-Length, and only the firmware
+// upload takes a multipart form (RequestRules.h). Requests without a body
+// (GET and the like) pass.
+static bool checkHeaders(Stream& client, const reqrules::Headers& headers) {
+  const HTTPMethod method = server.method();
+  if (method == HTTP_GET || method == HTTP_HEAD || method == HTTP_OPTIONS) return true;
+  const reqrules::HeadersVerdict verdict =
+      reqrules::checkHeaders(headers, server.uri() == F("/update"));
+  if (verdict == reqrules::HeadersVerdict::Accept) return true;
+  refuseBody(static_cast<Client&>(client),
+             verdict == reqrules::HeadersVerdict::BadLength
+                 ? portalbody::Verdict::BadLength
+                 : portalbody::Verdict::FormRefused);
+  return false;
+}
+
+// A line of a request broke a rule of RequestRules.h (too long, too many
+// header lines, headers too slow): answer and close it.
+static void refuseLine(Stream& client, portalbody::Verdict verdict) {
+  refuseBody(static_cast<Client&>(client), verdict);
 }
 
 static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
@@ -1535,6 +1560,10 @@ void webPortalBegin(Settings& settings) {
 #else
   server.addHook(watchBody);
   server.onNotFound(handleRequest);
+  // The lines of every request (request line, headers, form lines) are read
+  // under the rules of RequestRules.h. The connection object stays the same
+  // for every request.
+  lineread::watch(&server.client(), checkHeaders, refuseLine);
 #endif
 
   // Headers the guard and the receive limits read; the server drops all
@@ -1565,8 +1594,10 @@ void webPortalLoop() {
   // through without a login. So it is closed before every call.
   handleVerifiedOtaVisit();
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
-  // The watch of watchBody() never outlives its request (BodyReadWatch.h).
+  // The watch of watchBody() never outlives its request (BodyReadWatch.h),
+  // and the next line read starts a new request (LineReadWatch.h).
   bodyread::watch(nullptr, nullptr, nullptr);
+  lineread::nextRequest();
 #endif
 }
 

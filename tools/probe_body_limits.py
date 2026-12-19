@@ -18,6 +18,10 @@ plain connection and checks the answers:
                        at once, not after a long wait
     below zero         Content-Length: -1: 400
     in pieces          Transfer-Encoding: chunked: 501
+    headers            a 2000-byte header line or 70 header lines: 431;
+                       Content-Length twice or "5abc": 400; a multipart
+                       form to /api/notify: 415; headers that pause for
+                       2.5 s: 408 (ESP8266 boards; issue #95)
     unknown address    one byte to /no-such-page: 413
     no login           with --user: the settings and a small firmware
                        upload (1 KB, not a firmware image) without the
@@ -87,6 +91,8 @@ from loguru import logger
 
 TIMEOUT = 15            # seconds to wait for one answer
 QUICK_SECONDS = 3.0     # a refusal of a short body must come sooner
+SLOW_PAUSE = 2.5        # the pause inside the headers of the slow case;
+                        # the panel allows 2 s for all headers
 SCREEN_LIMIT = 128      # receive limits of src/WebPortal.cpp (kRoutes)
 NOTIFY_LIMIT = 512
 CONFIG_LIMIT = 8192
@@ -356,6 +362,62 @@ def odd_cases(panel):
     ]
 
 
+def slow_request(panel):
+    """A request whose headers stop for SLOW_PAUSE seconds in the middle.
+
+    Returns as request(). The panel must not wait: it answers 408 once its
+    2 s for the headers are over. The marker header lets the stand-in panel
+    of the host tests know which request this is.
+    """
+    first = f"GET /api/status HTTP/1.1\r\nHost: {panel.host}\r\nX-Probe-Slow: 1\r\n"
+    rest = "Connection: close\r\n\r\n"
+    start = time.monotonic()
+    with socket.create_connection((panel.host, panel.port), timeout=TIMEOUT) as conn:
+        conn.sendall(first.encode())
+        time.sleep(SLOW_PAUSE)
+        try:
+            conn.sendall(rest.encode())
+        except OSError:
+            pass                       # the panel may have closed already
+        answer = read_answer(conn)
+    return status_of(answer), answer.decode("latin-1"), time.monotonic() - start
+
+
+def header_cases(panel):
+    """Rules for the request line and the headers (issue #95, ESP8266).
+
+    A line over 1 KB or more than 64 header lines: 431; Content-Length
+    twice or not plain digits: 400; a multipart form to an address other
+    than the firmware upload: 415; headers slower than 2 s: 408.
+    """
+    plain = "Content-Type: text/plain"
+    form = "Content-Type: multipart/form-data; boundary=probe"
+    many = [f"X-Probe-{n}: 1" for n in range(70)]
+    return [
+        ("header line of 2000 bytes",
+         lambda: request(panel, "GET", "/api/status", ["X-Probe: " + "a" * 2000]),
+         lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
+        ("70 header lines",
+         lambda: request(panel, "GET", "/api/status", many),
+         lambda s, _x, t: s == 431 and t < QUICK_SECONDS),
+        ("Content-Length twice",
+         lambda: request(panel, "POST", "/api/notify",
+                         ["Content-Length: 5", "Content-Length: 5", plain], b"hello"),
+         lambda s, _x, t: s == 400 and t < QUICK_SECONDS),
+        ("Content-Length 5abc",
+         lambda: request(panel, "POST", "/api/notify", ["Content-Length: 5abc", plain],
+                         b"hello"),
+         lambda s, _x, t: s == 400 and t < QUICK_SECONDS),
+        ("multipart form to /api/notify",
+         lambda: request(panel, "POST", "/api/notify", ["Content-Length: 5", form],
+                         b"hello"),
+         lambda s, _x, t: s == 415 and t < QUICK_SECONDS),
+        ("headers paused for 2.5 s",
+         lambda: slow_request(panel),
+         lambda s, _x, t: s == 408 and t < SLOW_PAUSE + QUICK_SECONDS),
+    ]
+
+
 def alert_delay(panel):
     """The largest alert delay the panel reports now (ms), None if unknown."""
     try:
@@ -457,7 +519,8 @@ def main():
     edges = edge_cases(panel, SCREEN_LIMIT, "/api/screen") + \
         edge_cases(panel, NOTIFY_LIMIT, "/api/notify") + \
         edge_cases(panel, CONFIG_LIMIT, "/api/config")
-    cases = edges * max(1, args.repeat) + odd_cases(panel) + valid_cases(panel)
+    cases = edges * max(1, args.repeat) + odd_cases(panel) + header_cases(panel) + \
+        valid_cases(panel)
     failed = run_checks(cases, panel if args.track_alerts else None)
     time.sleep(args.settle)
     try:
