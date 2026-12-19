@@ -23,7 +23,11 @@
 //      and checked like the other topic, and its status line is shown
 //      while the panel listens; on a page without that field (builds with
 //      -D USP_MINI_MQTT_WIDGETS=0) the key is not sent at all, so the
-//      panel keeps the stored topic.
+//      panel keeps the stored topic;
+//   9. the "commands" box (issue 108, phase 4) is off for settings
+//      without the key, is sent as true or false, and the status line of
+//      the command topic is shown while the panel listens there; on a page
+//      without the box the key is not sent.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -111,7 +115,7 @@ async function checkPassword(browser) {
   await save(page);
   const sent = {enabled: true, host: '192.168.1.10', port: 1884, user: 'panel',
     topic: 'home/panel_1', discovery: false};
-  if (widgetField) sent.widgetTopic = 'home/ups';
+  if (widgetField) Object.assign(sent, {widgetTopic: 'home/ups', commands: false});
   assert.deepEqual(writes[0].mqtt, sent);
   await page.locator('#mqttPass').fill('secret');
   await save(page);
@@ -197,6 +201,30 @@ async function checkWidgetTopic(browser) {
   await page.close();
 }
 
+// 9. The commands box and the status line of the command topic.
+async function checkCommands(browser) {
+  const {page, writes, errors} = await openPanel(browser, 'en', {...SAVED, commands: true},
+    {mqtt: 'online', mqttCommands: 'refused', mqttCommandsHeard: 0});
+  await page.locator('#navMqtt').click();
+  if (!widgetField) {
+    await save(page);
+    assert.equal('commands' in writes[0].mqtt, false, 'no box: stored value kept');
+    assert.deepEqual(errors, []);
+    await page.close();
+    return;
+  }
+  assert.equal(await page.locator('#mqttCommands').isChecked(), true);
+  await page.locator('#mqttCommands').uncheck();
+  await save(page);
+  assert.equal(writes[0].mqtt.commands, false, 'unchecked: false sent');
+  await page.waitForFunction(
+    () => document.getElementById('status').textContent.includes('MQTT commands'));
+  const text = await page.locator('#status').textContent();
+  assert.ok(text.includes('refused'), text);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({headless: true});
   try {
@@ -205,6 +233,7 @@ async function checkWidgetTopic(browser) {
     for (const lang of ['en', 'uk', 'ru']) await checkRefused(browser, lang);
     await checkStatus(browser);
     await checkWidgetTopic(browser);
+    await checkCommands(browser);
     console.log('PASS: MQTT tab');
   } finally {
     await browser.close();

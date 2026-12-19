@@ -19,10 +19,15 @@
 // screen instead (MiniNotice.h). Old retained messages are not shown
 // (freshness rule: MiniMqttSession.h).
 //
+// With "commands" on (off by default), the panel also listens to
+// "<base>/set" for a few commands from a fixed list: brightness, which
+// screen to show and a short message (MiniMqttCommand.h). Never a restart,
+// an update or a settings change.
+//
 // Alerts always come first: the connection is opened and a packet is sent
 // only when that surely ends before the next alert check, the same rule as
 // for the Shelly and SvitloBot requests. An alert also covers the "Home
-// server" screen like any other. The panel never takes commands over MQTT.
+// server" screen like any other.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
@@ -39,7 +44,8 @@ namespace uspmini {
 
 #if USP_MINI_MQTT
 // Reason of a message refused because the "Home server" screen is off;
-// other reasons are the WidgetError values (MqttSession::refusal()).
+// other reasons are the WidgetError, NoticeError and MqttCommandError
+// values (MqttSession::refusal()).
 constexpr uint8_t kMqttScreenOff = 255;
 
 /**
@@ -57,12 +63,19 @@ class MiniMqtt {
   uint16_t connects() const { return session_.connects(); }
   uint32_t sent() const { return session_.sent(); }
   int32_t lastSentAgeSec() const;
-  // The "Home server" topic: subscription, messages and the last result.
-  MqttListen listen() const { return session_.listen(); }
-  uint32_t heard() const { return session_.heard(); }
-  MqttHeard lastHeard() const { return session_.lastHeard(); }
-  uint8_t refusal() const { return session_.refusal(); }
-  int32_t heardAgeSec() const;
+  // A listened topic ("Home server" screen or commands): subscription,
+  // messages and the last result.
+  MqttListen listen(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return session_.listen(kind);
+  }
+  uint32_t heard(MqttTopicKind kind = MqttTopicKind::Screen) const { return session_.heard(kind); }
+  MqttHeard lastHeard(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return session_.lastHeard(kind);
+  }
+  uint8_t refusal(MqttTopicKind kind = MqttTopicKind::Screen) const {
+    return session_.refusal(kind);
+  }
+  int32_t heardAgeSec(MqttTopicKind kind = MqttTopicKind::Screen) const;
   /** Longest a connection attempt took, in milliseconds (0: none yet). */
   uint16_t openMaxMs() const { return openMaxMs_; }
   void noteOpenMs(uint32_t ms) { if (ms > openMaxMs_) openMaxMs_ = ms > 65535 ? 65535 : uint16_t(ms); }

@@ -13,7 +13,8 @@
 // for a settings file saved before it existed, one exact topic without
 // wildcards, and a change of it opens the connection again. With
 // -D USP_MINI_MQTT_WIDGETS=0 (tests/test_mqtt_settings_no_widgets.cpp)
-// the setting is not kept at all. Every check prints PASS
+// the setting is not kept at all. The same for "commands" (phase 4): off
+// by default, true or false only. Every check prints PASS
 // or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstring>
@@ -181,8 +182,37 @@ int testWidgetTopic() {
 }
 #endif
 
+#if USP_MINI_MQTT_WIDGETS
+int testCommands() {
+  int failed = 0;
+  MqttSettings m = saved();
+  failed += check("commands: off in an older settings file", !m.commands);
+  const uint16_t start = m.revision;
+  failed += check("commands switched on: reconnect", apply(m, R"({"commands":true})") &&
+                  m.commands && m.revision == uint16_t(start + 1));
+  failed += check("commands in the export",
+                  dump(m, false).find("\"commands\":true") != std::string::npos);
+  failed += check("commands kept when the key is not sent", apply(m, R"({"port":1883})") && m.commands);
+  const MqttSettings before = m;
+  failed += check("commands: not true or false, refused",
+                  !apply(m, R"({"commands":1})") && m.same(before));
+  return failed;
+}
+#else
+int testCommands() {
+  MqttSettings m = saved();
+  const bool taken = apply(m, R"({"commands":true})");
+  const MqttSettings before = m;
+  return check("no commands in this build: not kept, not written",
+               taken && dump(m, true).find("commands") == std::string::npos) +
+         check("no commands in this build: a wrong value is still refused",
+               !apply(m, R"({"commands":"yes"})") && m.same(before));
+}
+#endif
+
 int main() {
-  int failed = testDefaults() + testSecrets() + testRefused() + testRevision() + testWidgetTopic();
+  int failed = testDefaults() + testSecrets() + testRefused() + testRevision() + testWidgetTopic() +
+               testCommands();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

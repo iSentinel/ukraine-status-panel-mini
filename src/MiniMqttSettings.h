@@ -2,7 +2,7 @@
 // JSON form.
 //
 // JSON: "mqtt", {"enabled", "host", "port", "user", "pass", "topic",
-// "discovery", "widgetTopic"}. Like the other secrets, the password reaches the config
+// "discovery", "widgetTopic", "commands"}. Like the other secrets, the password reaches the config
 // file and the full settings copy, never the web API or the usual export
 // (those only say "passSet"). Uses only ArduinoJson, so the rules are
 // checked on a computer (tests/test_mqtt_settings.cpp).
@@ -30,6 +30,8 @@ struct MqttSettings {
 #if USP_MINI_MQTT_WIDGETS
   // Exact topic with the values of the "Home server" screen; "" = none.
   char     widgetTopic[uspmini::kMqttTopicSize];
+  // Take the commands of MiniMqttCommand.h on "<base>/set" (off by default).
+  bool     commands;
 #endif
   // Changes with every accepted change, so the connection is opened again
   // with the new values. Not saved.
@@ -42,6 +44,7 @@ struct MqttSettings {
     host[0] = user[0] = pass[0] = topic[0] = 0;
 #if USP_MINI_MQTT_WIDGETS
     widgetTopic[0] = 0;
+    commands = false;
 #endif
   }
 
@@ -57,6 +60,7 @@ struct MqttSettings {
     o[USP_KEY("discovery")] = discovery;
 #if USP_MINI_MQTT_WIDGETS
     o[USP_KEY("widgetTopic")] = widgetTopic;
+    o[USP_KEY("commands")] = commands;
 #endif
   }
 
@@ -67,7 +71,8 @@ struct MqttSettings {
    */
   static bool valid(JsonObjectConst o) {
     if (o.isNull()) return false;
-    for (const char* k : {"enabled", "discovery", "removePass"})
+    // "commands" is checked in every build: one without commands ignores it.
+    for (const char* k : {"enabled", "discovery", "removePass", "commands"})
       if (!o[k].isUnbound() && !o[k].is<bool>()) return false;
     if (!o[USP_KEY("port")].isUnbound() &&
         !(o[USP_KEY("port")].is<long>() && uspmini::mqttValidPort(o[USP_KEY("port")].as<long>()))) return false;
@@ -97,6 +102,7 @@ struct MqttSettings {
     if (o[USP_KEY("topic")].is<const char*>()) uspmini::copyText(topic, o[USP_KEY("topic")]);
 #if USP_MINI_MQTT_WIDGETS
     if (o[USP_KEY("widgetTopic")].is<const char*>()) uspmini::copyText(widgetTopic, o[USP_KEY("widgetTopic")]);
+    commands = o[USP_KEY("commands")] | commands;
 #endif
     const char* newPass = o[USP_KEY("pass")] | "";
     if (newPass[0]) uspmini::copyText(pass, o[USP_KEY("pass")]);
@@ -113,7 +119,7 @@ struct MqttSettings {
            !strcmp(host, b.host) && !strcmp(user, b.user) &&
            !strcmp(pass, b.pass) && !strcmp(topic, b.topic)
 #if USP_MINI_MQTT_WIDGETS
-           && !strcmp(widgetTopic, b.widgetTopic)
+           && !strcmp(widgetTopic, b.widgetTopic) && commands == b.commands
 #endif
            ;
   }

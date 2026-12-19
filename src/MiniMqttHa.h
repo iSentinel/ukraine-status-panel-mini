@@ -8,7 +8,10 @@
 //   <base>/state         a small JSON with the panel's own readings
 // and, when Home Assistant discovery is on, one retained config message per
 // reading under "homeassistant/sensor/<panel id>/<reading>/config", so Home
-// Assistant adds the panel as a device by itself.
+// Assistant adds the panel as a device by itself. With commands switched on
+// (issue 108, phase 4) it also announces three controls that send to
+// <base>/set: the brightness (a number), the screen to show (a select) and
+// a short message (a notify entity); see MiniMqttCommand.h.
 //
 // No Arduino dependency: tested on a computer (tests/test_mqtt_ha.cpp).
 #pragma once
@@ -18,6 +21,7 @@
 #include <string.h>
 #include "MiniFlashText.h"   // USP_SNPRINTF: format texts kept in flash
 #include "MiniShelly.h"      // validShellyHost(): the IPv4 address check
+#include "MiniMqttPacket.h"  // kMqttListenBuilt: builds that can take commands
 
 namespace uspmini {
 
@@ -129,11 +133,34 @@ struct MqttDevice {
   const char* url;      // settings page, e.g. "http://192.168.1.50/"
 };
 
-/** Topic of the discovery config message of sensor number `index`. */
+// The controls (issue 108, phase 4) follow the sensors in the list of
+// discovery messages: brightness, screen and message. Builds that cannot
+// take commands (no USP_MINI_MQTT_WIDGETS) announce none of them.
+constexpr size_t kMqttControlCount = 3;
+constexpr size_t kMqttDiscoveryCount =
+    kMqttSensorCount + (kMqttListenBuilt ? kMqttControlCount : 0);
+
+/** True when discovery message `index` is one of the controls. */
+constexpr bool mqttIsControl(size_t index) {
+  return index >= kMqttSensorCount && index < kMqttDiscoveryCount;
+}
+
+/**
+ * Topic of discovery message number `index`: a sensor, or a control. The
+ * texts of the controls are in the format strings, so on the ESP8266 they
+ * stay in flash and take no RAM.
+ */
 inline bool mqttDiscoveryTopic(const char* id, size_t index, char* out, size_t cap) {
-  if (index >= kMqttSensorCount) return false;
-  const int n = USP_SNPRINTF(out, cap, "%s/sensor/%s/%s/config", kMqttDiscoveryPrefix, id,
-                             kMqttSensorKeys[index]);
+  int n = -1;
+  if (index < kMqttSensorCount)
+    n = USP_SNPRINTF(out, cap, "%s/sensor/%s/%s/config", kMqttDiscoveryPrefix, id,
+                     kMqttSensorKeys[index]);
+  else if (index == kMqttSensorCount && mqttIsControl(index))
+    n = USP_SNPRINTF(out, cap, "%s/number/%s/brightness/config", kMqttDiscoveryPrefix, id);
+  else if (index == kMqttSensorCount + 1 && mqttIsControl(index))
+    n = USP_SNPRINTF(out, cap, "%s/select/%s/screen/config", kMqttDiscoveryPrefix, id);
+  else if (index == kMqttSensorCount + 2 && mqttIsControl(index))
+    n = USP_SNPRINTF(out, cap, "%s/notify/%s/notice/config", kMqttDiscoveryPrefix, id);
   return n > 0 && size_t(n) < cap;
 }
 
@@ -162,6 +189,31 @@ inline int mqttSensorFields(size_t index, const char* end, char* out, size_t cap
 }
 
 /**
+ * Writes the device part that ends every discovery config, with the
+ * closing brace of the whole message.
+ *
+ * @return what snprintf returns (the length the text needs).
+ */
+inline int mqttDeviceJson(const MqttDevice& d, char* out, size_t cap) {
+  return USP_SNPRINTF(out, cap,
+      "\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"USP Mini\",\"mdl\":\"%s\","
+      "\"sw\":\"%s\",\"cu\":\"%s\"}}",
+      d.id, d.hostname, d.model, d.version, d.url);
+}
+
+/**
+ * Adds a part written by snprintf (`n` is what it returned) to the `used`
+ * bytes of a buffer of `cap` bytes.
+ *
+ * @return false when it did not fit.
+ */
+inline bool mqttAdded(int n, size_t cap, size_t& used) {
+  if (n <= 0 || size_t(n) >= cap - used) return false;
+  used += size_t(n);
+  return true;
+}
+
+/**
  * Writes the discovery config of sensor number `index` (Home Assistant
  * MQTT discovery, short key names) in three parts: the topics, the sensor
  * fields and the device. Texts come from the firmware and the checked
@@ -174,20 +226,68 @@ inline size_t mqttDiscoveryJson(size_t index, const MqttDevice& d, const char* b
                                 char* out, size_t cap) {
   if (index >= kMqttSensorCount) return 0;
   const char* key = kMqttSensorKeys[index];
-  int n = USP_SNPRINTF(out, cap,
-      "{\"~\":\"%s\",\"uniq_id\":\"%s_%s\",\"stat_t\":\"~/state\","
-      "\"val_tpl\":\"{{value_json.%s}}\",\"avty_t\":\"~/availability\",",
-      base, d.id, key, key);
-  if (n <= 0 || size_t(n) >= cap) return 0;
-  size_t used = size_t(n);
-  n = mqttSensorFields(index, ",", out + used, cap - used);
-  if (n <= 0 || size_t(n) >= cap - used) return 0;
-  used += size_t(n);
-  n = USP_SNPRINTF(out + used, cap - used,
-      "\"dev\":{\"ids\":[\"%s\"],\"name\":\"%s\",\"mf\":\"USP Mini\",\"mdl\":\"%s\","
-      "\"sw\":\"%s\",\"cu\":\"%s\"}}",
-      d.id, d.hostname, d.model, d.version, d.url);
-  return n > 0 && size_t(n) < cap - used ? used + size_t(n) : 0;
+  size_t used = 0;
+  const bool fits =
+      mqttAdded(USP_SNPRINTF(out, cap,
+          "{\"~\":\"%s\",\"uniq_id\":\"%s_%s\",\"stat_t\":\"~/state\","
+          "\"val_tpl\":\"{{value_json.%s}}\",\"avty_t\":\"~/availability\",",
+          base, d.id, key, key), cap, used) &&
+      mqttAdded(mqttSensorFields(index, ",", out + used, cap - used), cap, used) &&
+      mqttAdded(mqttDeviceJson(d, out + used, cap - used), cap, used);
+  return fits ? used : 0;
+}
+
+/**
+ * Writes the part of a control's config that differs per control: name,
+ * command template and, for the brightness, its range and state.
+ * `options` is the JSON list of screen names for the screen control, for
+ * example "\"time\",\"weather\"".
+ *
+ * @return what snprintf returns (the length the text needs).
+ */
+inline int mqttControlFields(size_t control, const char* options, char* out, size_t cap) {
+  switch (control) {
+    case 0:
+      return USP_SNPRINTF(out, cap,
+          "\"name\":\"Brightness\",\"cmd_tpl\":\"{\\\"brightness\\\":{{value|int}}}\","
+          "\"stat_t\":\"~/state\",\"val_tpl\":\"{{value_json.brightness}}\","
+          "\"min\":0,\"max\":100,\"unit_of_meas\":\"%%\",%s", "");
+    case 1:
+      return USP_SNPRINTF(out, cap,
+          "\"name\":\"Show screen\",\"cmd_tpl\":\"{\\\"screen\\\":\\\"{{value}}\\\"}\","
+          "\"options\":[%s],", options);
+    case 2:
+      return USP_SNPRINTF(out, cap,
+          "\"name\":\"Message\",\"cmd_tpl\":\"{\\\"notice\\\":{{value|tojson}}}\",%s", "");
+    default:
+      return -1;
+  }
+}
+
+/**
+ * Writes the discovery config of discovery message `index` when it is a
+ * control (mqttIsControl()): the command topic, the control fields and
+ * the device id. Home Assistant sends the command as a small JSON text to
+ * <base>/set (MiniMqttCommand.h).
+ *
+ * @return the JSON length, or 0 when it does not fit into `cap` bytes.
+ */
+inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* base,
+                              const char* options, char* out, size_t cap) {
+  if (!mqttIsControl(index)) return 0;
+  const size_t control = index - kMqttSensorCount;
+  size_t used = 0;
+  const bool fits =
+      mqttAdded(USP_SNPRINTF(out, cap,
+          "{\"~\":\"%s\",\"uniq_id\":\"%s_ctl%u\",\"cmd_t\":\"~/set\","
+          "\"avty_t\":\"~/availability\",",
+          base, d.id, unsigned(control)), cap, used) &&
+      mqttAdded(mqttControlFields(control, options, out + used, cap - used), cap, used) &&
+      // Only the device id: Home Assistant joins the control to the device
+      // the sensors already describe in full, and the message stays short.
+      mqttAdded(USP_SNPRINTF(out + used, cap - used, "\"dev\":{\"ids\":[\"%s\"]}}", d.id),
+                cap, used);
+  return fits ? used : 0;
 }
 
 /** The panel readings sent in the state message. */
@@ -197,23 +297,25 @@ struct MqttState {
   uint32_t heap = 0;               // free memory, bytes
   uint32_t uptime = 0;             // seconds since start
   uint32_t alertLateMs = 0;        // largest delay of an alert check
+  uint8_t brightness = 0;          // backlight level asked for, 0..100 %
   const char* version = "";
 };
 
 /**
  * Writes the state message, for example
  * {"alert":"clear","rssi":-52,"heap":29000,"uptime":86400,
- *  "alert_late_ms":120,"fw":"0.6.1"}.
+ *  "alert_late_ms":120,"brightness":60,"fw":"0.6.1"}.
+ * "brightness" is the state of the "Brightness" control (MiniMqttCommand.h).
  *
  * @return the JSON length, or 0 when it does not fit into `cap` bytes.
  */
 inline size_t mqttStateJson(const MqttState& s, char* out, size_t cap) {
   const int n = USP_SNPRINTF(out, cap,
       "{\"alert\":\"%s\",\"rssi\":%d,\"heap\":%lu,\"uptime\":%lu,"
-      "\"alert_late_ms\":%lu,\"fw\":\"%s\"}",
+      "\"alert_late_ms\":%lu,\"brightness\":%u,\"fw\":\"%s\"}",
       s.alert, s.rssi, static_cast<unsigned long>(s.heap),
       static_cast<unsigned long>(s.uptime), static_cast<unsigned long>(s.alertLateMs),
-      s.version);
+      unsigned(s.brightness), s.version);
   return n > 0 && size_t(n) < cap ? size_t(n) : 0;
 }
 

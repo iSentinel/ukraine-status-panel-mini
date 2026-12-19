@@ -11,7 +11,10 @@ MQTT topic of your choice on the "Home server" screen (issue 108, see
 [Values on the Home server screen](#values-on-the-home-server-screen)),
 and short messages sent to the same topic
 ([Short messages](#short-messages-on-the-whole-screen)).
-It takes no commands over MQTT.
+With **commands** switched on (off by default), Home Assistant can also
+set the brightness, show a screen and send a short message
+([Commands from Home Assistant](#commands-from-home-assistant)). Nothing
+else: never a restart, an update or a settings change.
 
 ## Turning it on
 
@@ -26,6 +29,7 @@ Web page -> **MQTT** tab:
 | Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-d85812` |
 | Add the panel to Home Assistant by itself | sends Home Assistant "MQTT discovery" messages (on by default) |
 | Topic for the Home server screen | one exact topic with values for the "Home server" screen; empty (the default) means none. Ultra and Pro builds only, see below |
+| Take commands from Home Assistant | listen to `<topic>/set` for the three commands below; off by default. Ultra and Pro builds only |
 
 The Status tab then shows a line **MQTT**: `waiting`, `connecting` or
 `online`, and the reason when the broker cannot be reached.
@@ -40,6 +44,7 @@ home network, and give the panel a broker user of its own.
 | `<topic>/availability` | `online` after connecting; `offline` when the report is switched off, and by the broker itself (last will) when the panel vanishes | yes |
 | `<topic>/state` | JSON, once a minute (below) | no |
 | `homeassistant/sensor/<panel id>/<key>/config` | discovery message of one sensor, after every connection | yes |
+| `homeassistant/number/<panel id>/brightness/config`, `homeassistant/select/<panel id>/screen/config`, `homeassistant/notify/<panel id>/notice/config` | discovery messages of the three controls, only with commands on (an empty message removes them when commands are off) | yes |
 
 The panel id is `usp_<model>_<12 characters of the Wi-Fi MAC>`, for example
 `usp_ultra_ec64c9d85812`. It does not change when the panel is renamed.
@@ -47,7 +52,7 @@ The panel id is `usp_<model>_<12 characters of the Wi-Fi MAC>`, for example
 State message:
 
 ```json
-{"alert":"clear","rssi":-52,"heap":29000,"uptime":86400,"alert_late_ms":120,"fw":"0.6.1"}
+{"alert":"clear","rssi":-52,"heap":29000,"uptime":86400,"alert_late_ms":120,"brightness":60,"fw":"0.6.1"}
 ```
 
 | Key | Sensor in Home Assistant | Meaning |
@@ -57,6 +62,7 @@ State message:
 | `heap` | Free memory | bytes |
 | `uptime` | Uptime | seconds since the panel started |
 | `alert_late_ms` | Longest alert check delay | the longest an alert check started late since the panel started, in milliseconds |
+| `brightness` | Brightness (control) | backlight level asked for, 0 to 100 %: from Home Assistant when it sent one, otherwise the saved one |
 | `fw` | (device card) | firmware version |
 
 The alert sensor repeats what the panel shows. It is **not** an official
@@ -74,9 +80,36 @@ One broker user per panel, allowed to write only its own topics:
 
 ```text
 user usp_livingroom
-topic write usp-mini/ultra-d85812/#
+topic write usp-mini/ultra-d85812/availability
+topic write usp-mini/ultra-d85812/state
 topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
+topic write homeassistant/number/usp_ultra_ec64c9d85812/+/config
+topic write homeassistant/select/usp_ultra_ec64c9d85812/+/config
+topic write homeassistant/notify/usp_ultra_ec64c9d85812/+/config
 ```
+
+The last three lines are for the controls of the commands (Ultra and
+Pro builds). Keep them also while commands are off: after every
+connection the panel sends an empty message there, which removes
+controls announced earlier from Home Assistant.
+
+With commands on, the panel also reads its command topic. Only Home
+Assistant may write to that topic, so nobody else on the network can
+command the panel:
+
+```text
+user usp_livingroom
+topic read usp-mini/ultra-d85812/set
+
+user homeassistant
+topic write usp-mini/ultra-d85812/set
+```
+
+The panel must not be allowed to write `<topic>/set` itself, and no other
+user should be. When the broker refuses the subscription, the panel stays
+online and the Status tab shows `MQTT commands: refused`. The controls
+are announced before that answer comes, so they stay visible in Home
+Assistant but do nothing: allow the subscription, or switch commands off.
 
 ## Values on the Home server screen
 
@@ -238,13 +271,61 @@ Home Assistant example (`automations.yaml`):
         payload: '{"notice":"Прання завершено","sec":20,"id":"washer"}'
 ```
 
+## Commands from Home Assistant
+
+Issue 108, phase 4. Off by default: switch on **Take commands from Home
+Assistant** on the MQTT tab (setting `commands`). The panel then
+subscribes to one more exact topic, `<topic>/set`, for example
+`usp-mini/ultra-d85812/set`, and with discovery on Home Assistant gets
+three controls on the panel's device card:
+
+| Control | Command sent to `<topic>/set` | What the panel does |
+|---|---|---|
+| Brightness (number, 0-100 %) | `{"brightness":40}` | sets the backlight until the settings are saved again or the panel restarts; the saved level is not changed. Night mode and the light sensor still decide as for the saved level |
+| Show screen (select) | `{"screen":"weather"}` | shows that screen now for one turn, as `/api/screen?page=weather`; the screen must be switched on |
+| Message (notify) | `{"notice":"Text","sec":15,"id":"x"}` | a short message, with exactly the rules of [Short messages](#short-messages-on-the-whole-screen) (no repeats, one per 10 s) |
+
+Rules:
+
+- **A fixed list.** One message holds exactly one command; `sec` and `id`
+  belong only to `notice`. A text with any other field, or with two
+  commands, is refused as a whole, so a typing mistake is never half
+  carried out. There is no command for a restart, an update, the settings
+  or Wi-Fi, and none will be added on this topic.
+- **Fresh only.** A retained message on `<topic>/set` is never carried
+  out: an old command must not come back after a reconnect.
+- **Alerts come first.** During an alert the backlight still goes up to at
+  least 35 %, whatever was asked; a screen asked for gives way to an
+  alert; a message is not taken during an alert or the test alert.
+- **Never on the screen topic.** When the topic for the Home server
+  screen is `<topic>/set` itself, the panel takes no commands and
+  announces no controls; the Status tab shows `MQTT commands: same topic
+  as the Home server screen`. Choose another topic for one of them.
+- **Separate from the screen topic.** The commands have their own
+  subscription and their own status line (`mqttCommands...` in
+  `/api/status`), so values for the Home server screen and commands do
+  not mix. Use the access list above so only Home Assistant can write
+  there.
+
+The Status tab and `mqttCommandsError` say why the last command was not
+carried out, for example `one command: brightness, screen or notice`,
+`brightness: whole number, 0 to 100` or `screen: unknown screen name`.
+
+From the command line:
+
+```text
+mosquitto_pub -h 192.168.1.10 -u homeassistant -P secret \
+  -t usp-mini/ultra-d85812/set -m '{"brightness":20}'
+```
+
 ## Limits and how alerts stay first
 
 The steps are in `src/MiniMqttSession.h`; the network side is in
 `src/MiniMqtt.cpp`.
 
-- One connection, MQTT 3.1.1, QoS 0, at most one subscription (the
-  Home server topic, when it is set).
+- One connection, MQTT 3.1.1, QoS 0, at most two subscriptions (the
+  Home server topic, when it is set, and `<topic>/set` with commands on),
+  each with its own SUBSCRIBE packet and answer.
 - **Only opening the connection can wait**, at most 2 s: a TCP connect to
   an IPv4 address, no name lookup. It starts only with 3 s left before the
   next alert check (the rule of the Shelly and SvitloBot requests). The
@@ -287,7 +368,9 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   disconnects, and connects again with the new settings on a later pass.
 - Status keys: `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`,
   `mqttAgeSec`, `mqttOpenMaxMs`, and for the Home server topic
-  `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` in `/api/status`
+  `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError`, and
+  for the command topic `mqttCommands`, `mqttCommandsHeard`,
+  `mqttCommandsAgeSec`, `mqttCommandsError` in `/api/status`
   ([LOCAL_API.md](LOCAL_API.md)).
 
 ## Which builds have MQTT
@@ -337,17 +420,25 @@ status keys, and the web page hides the tab. A settings file with an
   subscription (no message taken after it, nor before SUBSCRIBE went
   out), SUBACK codes other than 0 and
   0x80, a missing SUBACK (closed after 10 s, growing wait), retained, too
-  large, refused and split messages.
+  large, refused and split messages. For the commands: two SUBSCRIBE
+  packets (ids 1 and 2), each message given with its topic, a retained
+  command never carried out, a refused command subscription that leaves
+  the screen topic working, a missing answer for it, the controls
+  announced only with commands on, and a Home server topic equal to
+  `<topic>/set` (no commands taken, no controls).
+- `tests/test_mqtt_command.cpp`: the command list: each command, refused
+  extra fields, two commands in one message, wrong values, the screen
+  names for Home Assistant.
 - `tests/test_notice.cpp`: short messages: reading, telling them from
   screen values (also values with a `notice` field), refusals, no repeats within five minutes, one message
   per 10 seconds, the wrap of the millisecond clock.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the
-  Home server topic (also in an older settings file);
+  Home server topic and `commands` (also in an older settings file);
   `tests/test_mqtt_settings_no_widgets.cpp`: the same in a build without
   the Home server topic.
 - `tests/mqtt_settings.cjs`: the MQTT tab of the web page, also the Home
-  server topic field and its status line.
+  server topic field, the commands box and their status lines.
 
 Not checked by these tests: the TCP calls of the two chips in
 `src/MiniMqtt.cpp`, a real broker and a real Home Assistant, a 24-hour

@@ -15,6 +15,7 @@
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMode.h"
+#include "MiniMqttCommand.h"
 #include "MiniRotation.h"
 #endif
 #if defined(ARDUINO_ARCH_ESP32)
@@ -25,10 +26,17 @@
 #error "USP_MINI_MQTT_WIDGETS needs USP_MINI_WIDGETS: set -D USP_MINI_MQTT_WIDGETS=0"
 #endif
 
+// main.cpp: the backlight level asked for, and a level from Home
+// Assistant that holds until the settings are saved again.
+uint8_t appBrightnessPct();
+void appSetBrightnessPct(uint8_t pct);
+
 namespace uspmini {
 #if USP_MINI_MQTT_WIDGETS
 static_assert(kMqttListenTextMax == kWidgetMaxBytes, "an MQTT message holds one widget text");
 static_assert(uint8_t(WidgetError::None) == 0, "0 = taken (MqttPort::message)");
+static_assert(uint8_t(MqttCommandError::Screen) < kMqttScreenOff,
+              "reasons must not share a number");
 #endif
 namespace {
 // An open connection is given up below this much free memory.
@@ -101,6 +109,7 @@ class PanelPort final : public MqttPort {
     st.heap = ESP.getFreeHeap();
     st.uptime = millis() / 1000;
     st.alertLateMs = miniClient.alertLateMaxMs();
+    st.brightness = appBrightnessPct();
     st.version = FW_VERSION_FULL;
     return mqttStateJson(st, out, cap);
   }
@@ -110,24 +119,38 @@ class PanelPort final : public MqttPort {
     char url[24];
     USP_SNPRINTF(url, sizeof(url), "http://%s/", netIP().c_str());
     const MqttDevice device{id, netHostname(), FW_VARIANT, FW_VERSION_FULL, url};
+#if USP_MINI_MQTT_WIDGETS
+    if (mqttIsControl(index)) {
+      char options[160];   // the screen names of this build (about 110 bytes)
+      if (!mqttScreenOptions(options, sizeof(options))) return 0;
+      return mqttControlJson(index, device, base, options, out, cap);
+    }
+#endif
     return mqttDiscoveryJson(index, device, base, out, cap);
   }
 
-  // A message on the "Home server" topic: a short message for the whole
-  // screen when it has the key "notice" (MiniNotice.h), otherwise values
-  // for the "Home server" screen. The values are kept only while that
-  // screen is switched on (as for /api/widgets, which then answers 409);
-  // a short message does not need that screen.
-  uint8_t message(const char* text, size_t size) override {
+  // A message on a listened topic. On the command topic: one command
+  // (MiniMqttCommand.h). On the "Home server" topic: a short message for
+  // the whole screen when it has the key "notice" (MiniNotice.h),
+  // otherwise values for the "Home server" screen. The values are kept
+  // only while that screen is switched on (as for /api/widgets, which
+  // then answers 409); a short message does not need that screen.
+  uint8_t message(MqttTopicKind kind, const char* text, size_t size) override {
 #if USP_MINI_MQTT_WIDGETS
-    JsonDocument doc;   // the text is read once, for either use
+    JsonDocument doc;   // the text is read once, for any use
     const WidgetError read = readWidgetJson(doc, text, size);
     if (read != WidgetError::None) return uint8_t(read);
     const JsonObjectConst root = doc.as<JsonObjectConst>();
-    if (isNotice(root)) return uint8_t(showNotice(root));
+    if (kind == MqttTopicKind::Commands) return command(root);
+    if (isNotice(root)) {
+      Notice notice;
+      const NoticeError error = readNotice(root, notice);
+      return uint8_t(error != NoticeError::None ? error : showNotice(notice));
+    }
     if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
     return uint8_t(g_miniMode.widgets().put(root, millis()));
 #else
+    (void)kind;
     (void)text;
     (void)size;
     return 0;   // never called: this build does not subscribe
@@ -135,13 +158,23 @@ class PanelPort final : public MqttPort {
   }
 
 #if USP_MINI_MQTT_WIDGETS
-  // Show a short message (MiniNotice.h) unless it is broken, an alert or
-  // the test alert is on, or it is a repeat or comes too soon after the
-  // last one.
-  static NoticeError showNotice(JsonObjectConst root) {
-    Notice notice;
-    const NoticeError error = readNotice(root, notice);
-    if (error != NoticeError::None) return error;
+  // Carry out one command from Home Assistant, or tell why not. The
+  // backlight still goes up during an alert (main.cpp), and a screen asked
+  // for gives way to an alert, as on the web page.
+  static uint8_t command(JsonObjectConst root) {
+    MqttCommand c;
+    const uint8_t error = readMqttCommand(root, c);
+    if (error) return error;
+    switch (c.kind) {
+      case MqttCommandKind::Brightness: appSetBrightnessPct(c.brightness); return 0;
+      case MqttCommandKind::Screen: g_miniMode.showPage(c.page); return 0;
+      default: return uint8_t(showNotice(c.notice));
+    }
+  }
+
+  // Show a short message (MiniNotice.h) unless an alert or the test alert
+  // is on, or it is a repeat or comes too soon after the last one.
+  static NoticeError showNotice(const Notice& notice) {
     if (alarmVisible(miniClient.alert()) || g_miniMode.testAlertOn()) return NoticeError::Alert;
     const uint32_t now = millis();
     const uint32_t key = noticeKey(notice);
@@ -166,7 +199,9 @@ NetClient* PanelPort::client_ = nullptr;
 MiniMqtt miniMqtt;
 
 int32_t MiniMqtt::lastSentAgeSec() const { return session_.lastSentAgeSec(millis()); }
-int32_t MiniMqtt::heardAgeSec() const { return session_.heardAgeSec(millis()); }
+int32_t MiniMqtt::heardAgeSec(MqttTopicKind kind) const {
+  return session_.heardAgeSec(millis(), kind);
+}
 
 // The panel id and the base topic for the current settings.
 void MiniMqtt::makeNames(const MqttSettings& m) {
@@ -205,6 +240,7 @@ void MiniMqtt::service(const Settings& settings) {
   in.id = id_;
 #if USP_MINI_MQTT_WIDGETS
   in.listen = m.widgetTopic;
+  in.commands = m.commands;
 #endif
   PanelPort port(settings);
   session_.service(in, port);

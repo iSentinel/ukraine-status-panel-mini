@@ -46,6 +46,9 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#if USP_MINI_MQTT_WIDGETS
+#include "MiniMqttCommand.h"   // reasons of refused commands in the status
+#endif
 #include "TlsGate.h"
 #include "PortalBodyLimit.h"
 #include "BodyRelease.h"
@@ -698,17 +701,31 @@ static PGM_P noticeErrorText(uspmini::NoticeError error) {
   }
 }
 
-// Why the last message on the "Home server" topic is not on the screen,
-// "" when it is (or none came yet). The texts stay in flash.
-static PGM_P mqttHeardText(const uspmini::MiniMqtt& m) {
+// Why a command from Home Assistant was refused (MiniMqttCommand.h). The
+// texts stay in flash.
+static PGM_P commandErrorText(uspmini::MqttCommandError error) {
+  using uspmini::MqttCommandError;
+  switch (error) {
+    case MqttCommandError::Brightness: return PSTR("brightness: whole number, 0 to 100");
+    case MqttCommandError::Screen: return PSTR("screen: unknown screen name");
+    default: return PSTR("one command: brightness, screen or notice");
+  }
+}
+
+// Why the last message on a listened topic was not carried out, "" when
+// it was (or none came yet). The texts stay in flash.
+static PGM_P mqttHeardText(const uspmini::MiniMqtt& m, uspmini::MqttTopicKind kind) {
   using uspmini::MqttHeard;
   using uspmini::WidgetError;
-  switch (m.lastHeard()) {
+  const uint8_t refusal = m.refusal(kind);
+  switch (m.lastHeard(kind)) {
     case MqttHeard::Refused:
-      if (m.refusal() == uspmini::kMqttScreenOff) return PSTR("the Home server screen is off");
-      if (m.refusal() >= uint8_t(uspmini::NoticeError::Text))
-        return noticeErrorText(uspmini::NoticeError(m.refusal()));
-      return widgetErrorText(WidgetError(m.refusal()));
+      if (refusal == uspmini::kMqttScreenOff) return PSTR("the Home server screen is off");
+      if (refusal >= uint8_t(uspmini::MqttCommandError::Unknown))
+        return commandErrorText(uspmini::MqttCommandError(refusal));
+      if (refusal >= uint8_t(uspmini::NoticeError::Text))
+        return noticeErrorText(uspmini::NoticeError(refusal));
+      return widgetErrorText(WidgetError(refusal));
     case MqttHeard::TooLarge: return widgetErrorText(WidgetError::TooLarge);
     case MqttHeard::NoMemory: return widgetErrorText(WidgetError::NoMemory);
     case MqttHeard::Retained: return PSTR("old retained message skipped, send a new one");
@@ -723,6 +740,7 @@ static PGM_P mqttListenText(uspmini::MqttListen listen) {
     case MqttListen::Asking: return PSTR("asking");
     case MqttListen::On: return PSTR("on");
     case MqttListen::Refused: return PSTR("refused");
+    case MqttListen::Clash: return PSTR("same topic as the Home server screen");
     default: return PSTR("off");
   }
 }
@@ -736,15 +754,33 @@ static void memberFlashText(StatusOut& out, PGM_P key, PGM_P value) {
   member(out, key, shown);
 }
 
-// The "Home server" topic (MiniMqtt.h): the subscription ("off",
-// "asking", "on" or "refused"), messages that came there since start,
-// seconds since the last one (-1: none yet) and why it is not shown.
-static void statusMqttListen(StatusOut& out) {
+// The status keys of one listened topic, in flash.
+struct MqttTopicKeys {
+  PGM_P listen;   // the subscription: "off", "asking", "on" or "refused"
+  PGM_P heard;    // messages that came there since start
+  PGM_P age;      // seconds since the last one (-1: none yet)
+  PGM_P error;    // why the last one was not carried out ("" when it was)
+};
+
+// Writes the status of one listened topic (MiniMqtt.h).
+static void statusMqttTopic(StatusOut& out, uspmini::MqttTopicKind kind,
+                            const MqttTopicKeys& keys) {
   const auto& m = uspmini::miniMqtt;
-  memberFlashText(out, PSTR(",\"mqttListen\":"), mqttListenText(m.listen()));
-  member(out, PSTR(",\"mqttHeard\":"), m.heard());
-  member(out, PSTR(",\"mqttHeardAgeSec\":"), m.heardAgeSec());
-  memberFlashText(out, PSTR(",\"mqttHeardError\":"), mqttHeardText(m));
+  memberFlashText(out, keys.listen, mqttListenText(m.listen(kind)));
+  member(out, keys.heard, m.heard(kind));
+  member(out, keys.age, m.heardAgeSec(kind));
+  memberFlashText(out, keys.error, mqttHeardText(m, kind));
+}
+
+// The "Home server" topic ("mqttListen", ...) and the command topic
+// ("mqttCommands", ...).
+static void statusMqttListen(StatusOut& out) {
+  statusMqttTopic(out, uspmini::MqttTopicKind::Screen,
+                  {PSTR(",\"mqttListen\":"), PSTR(",\"mqttHeard\":"),
+                   PSTR(",\"mqttHeardAgeSec\":"), PSTR(",\"mqttHeardError\":")});
+  statusMqttTopic(out, uspmini::MqttTopicKind::Commands,
+                  {PSTR(",\"mqttCommands\":"), PSTR(",\"mqttCommandsHeard\":"),
+                   PSTR(",\"mqttCommandsAgeSec\":"), PSTR(",\"mqttCommandsError\":")});
 }
 #endif  // USP_MINI_MQTT_WIDGETS
 
