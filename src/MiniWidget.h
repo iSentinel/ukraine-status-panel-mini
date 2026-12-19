@@ -216,12 +216,6 @@ class WidgetStore {
     yieldedAt_ = now;
     yielded_ = true;
   }
-  /**
-   * Drops the values and frees their memory, for example when the Home
-   * server screen is switched off. Unlike yieldToAlerts() new values are
-   * taken again at once, so the screen waits for fresh ones.
-   */
-  void forget() { snapshot_.reset(); }
   /** True while new values are refused after yieldToAlerts(). */
   bool paused(uint32_t now) {
     if (yielded_ && now - yieldedAt_ >= kWidgetYieldMs) yielded_ = false;

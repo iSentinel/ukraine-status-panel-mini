@@ -2843,9 +2843,6 @@ uint16_t activeScreens(const ClockSettings& clock) {
   // Alerts come first: when an alert check was not sent for lack of memory,
   // the values are dropped and their memory goes to the alert checks.
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());
-  // A screen switched off forgets its values: switched on again, it waits
-  // for new ones (from /api/widgets or MQTT) instead of showing old ones.
-  if(!(clock.miniScreens&uspmini::kWidgetsPageMask))g_miniMode.widgets().forget();
   if(!g_miniMode.widgets().fresh(millis()))mask&=~uspmini::kWidgetsPageMask;
 #endif
   if(!USP_MINI_SPORTS)mask&=~uspmini::kSportsPageMask;
