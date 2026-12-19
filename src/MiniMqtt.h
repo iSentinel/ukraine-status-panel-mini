@@ -14,8 +14,10 @@
 //
 // With a topic set for the "Home server" screen ("widgetTopic"), the panel
 // also subscribes to that one topic and shows the values sent there on that
-// screen, exactly as if they came over /api/widgets (MiniWidget.h). Old
-// retained values are not shown (freshness rule: MiniMqttSession.h).
+// screen, exactly as if they came over /api/widgets (MiniWidget.h). A text
+// with the key "notice" on that topic is a short message for the whole
+// screen instead (MiniNotice.h). Old retained messages are not shown
+// (freshness rule: MiniMqttSession.h).
 //
 // Alerts always come first: the connection is opened and a packet is sent
 // only when that surely ends before the next alert check, the same rule as
@@ -26,6 +28,9 @@
 #include <stdint.h>
 #include "config.h"
 #include "MiniMqttSession.h"
+#if USP_MINI_MQTT_WIDGETS
+#include "MiniNotice.h"
+#endif
 
 struct Settings;
 struct MqttSettings;
@@ -61,12 +66,19 @@ class MiniMqtt {
   /** Longest a connection attempt took, in milliseconds (0: none yet). */
   uint16_t openMaxMs() const { return openMaxMs_; }
   void noteOpenMs(uint32_t ms) { if (ms > openMaxMs_) openMaxMs_ = ms > 65535 ? 65535 : uint16_t(ms); }
+#if USP_MINI_MQTT_WIDGETS
+  /** Duplicate and rate limit of the messages for the whole screen. */
+  NoticeGate& notices() { return notices_; }
+#endif
 
  private:
   void makeNames(const MqttSettings& m);
 
   MqttSession session_;
   uint16_t openMaxMs_ = 0;
+#if USP_MINI_MQTT_WIDGETS
+  NoticeGate notices_;
+#endif
   bool named_ = false;              // id_ and base_ are made
   uint16_t namesFor_ = 0;           // settings revision they were made for
   char base_[kMqttTopicSize] = "";  // base topic for the current settings

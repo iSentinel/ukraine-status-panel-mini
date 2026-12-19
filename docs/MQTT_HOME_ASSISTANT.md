@@ -8,7 +8,9 @@ you turn it on, and the panel works the same without it.
 This is the first step of the [proposal](proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md):
 the panel **sends** its state. It can also **show values** sent to one
 MQTT topic of your choice on the "Home server" screen (issue 108, see
-[Values on the Home server screen](#values-on-the-home-server-screen)).
+[Values on the Home server screen](#values-on-the-home-server-screen)),
+and short messages sent to the same topic
+([Short messages](#short-messages-on-the-whole-screen)).
 It takes no commands over MQTT.
 
 ## Turning it on
@@ -183,6 +185,59 @@ their flash slot is nearly full, so it waits for a measurement there.
 Such a build has no field for it on the web page and does not keep the
 setting.
 
+## Short messages on the whole screen
+
+The topic for the Home server screen can also carry a short message, as
+`/api/notify` shows it ([LOCAL_API.md](LOCAL_API.md#show-a-message)): a
+JSON text with the key `notice` and without `items` (issue 108, phase 3).
+A text with `items` is always values, also when it has a `notice` field:
+values have always ignored fields they do not know. The "Home server"
+screen itself does not have to be switched on for this; the topic does.
+
+```text
+mosquitto_pub -h 192.168.1.10 -u ha -P secret -t home/panel/screen \
+  -m '{"notice":"Прання завершено","sec":15,"id":"washer"}'
+```
+
+| Field | Meaning |
+|---|---|
+| `notice` | the text, 1 to 96 bytes (about 48 Cyrillic letters), without line breaks; the card wraps it to at most four lines |
+| `sec` | seconds on the screen, 3 to 60; 10 when left out |
+| `id` | optional name of the message, up to 16 bytes |
+
+Rules:
+
+- **No repeats.** A message that is the same as the last one shown (the
+  same `id`, or the same text when there is no `id`) is not shown again
+  within five minutes of it. Give a message a new `id` (for example with a
+  time in it) when it must be shown again sooner.
+- **At most one message every 10 seconds.** One that comes sooner is
+  dropped, not kept for later.
+- **Fresh only.** A retained message is never shown, as for the values.
+- **Alerts come first.** During an alert, or the test alert of the web
+  page, a message is not taken, and an alert or test alert that begins
+  while a message is on the screen removes it at once.
+
+The Status tab and `mqttHeardError` say why the last message is not on
+the screen, for example `the same notice within 5 minutes, skipped`,
+`notice less than 10 s after the last one, skipped` or
+`alert on: notice not shown` (also during the test alert).
+
+Home Assistant example (`automations.yaml`):
+
+```yaml
+- alias: "Panel: washing done"
+  triggers:
+    - trigger: state
+      entity_id: sensor.washer_state
+      to: "finished"
+  actions:
+    - action: mqtt.publish
+      data:
+        topic: home/panel/screen
+        payload: '{"notice":"Прання завершено","sec":20,"id":"washer"}'
+```
+
 ## Limits and how alerts stay first
 
 The steps are in `src/MiniMqttSession.h`; the network side is in
@@ -283,6 +338,9 @@ status keys, and the web page hides the tab. A settings file with an
   out), SUBACK codes other than 0 and
   0x80, a missing SUBACK (closed after 10 s, growing wait), retained, too
   large, refused and split messages.
+- `tests/test_notice.cpp`: short messages: reading, telling them from
+  screen values (also values with a `notice` field), refusals, no repeats within five minutes, one message
+  per 10 seconds, the wrap of the millisecond clock.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the
   Home server topic (also in an older settings file);

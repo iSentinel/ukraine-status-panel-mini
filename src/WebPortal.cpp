@@ -683,6 +683,21 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #if USP_MINI_MQTT_WIDGETS
 static PGM_P widgetErrorText(uspmini::WidgetError error);
 
+// Why a short message on the "Home server" topic is not on the screen
+// (MiniNotice.h). The texts stay in flash.
+static PGM_P noticeErrorText(uspmini::NoticeError error) {
+  using uspmini::NoticeError;
+  switch (error) {
+    case NoticeError::Text: return PSTR("notice: 1 to 96 bytes of text");
+    case NoticeError::Sec: return PSTR("sec: whole seconds, 3 to 60");
+    case NoticeError::Id: return PSTR("id: up to 16 bytes of text");
+    case NoticeError::Repeat: return PSTR("the same notice within 5 minutes, skipped");
+    case NoticeError::TooSoon: return PSTR("notice less than 10 s after the last one, skipped");
+    case NoticeError::Alert: return PSTR("alert on: notice not shown");
+    default: return PSTR("no memory, try again");
+  }
+}
+
 // Why the last message on the "Home server" topic is not on the screen,
 // "" when it is (or none came yet). The texts stay in flash.
 static PGM_P mqttHeardText(const uspmini::MiniMqtt& m) {
@@ -690,8 +705,10 @@ static PGM_P mqttHeardText(const uspmini::MiniMqtt& m) {
   using uspmini::WidgetError;
   switch (m.lastHeard()) {
     case MqttHeard::Refused:
-      return m.refusal() == uspmini::kMqttScreenOff ? PSTR("the Home server screen is off")
-                                                    : widgetErrorText(WidgetError(m.refusal()));
+      if (m.refusal() == uspmini::kMqttScreenOff) return PSTR("the Home server screen is off");
+      if (m.refusal() >= uint8_t(uspmini::NoticeError::Text))
+        return noticeErrorText(uspmini::NoticeError(m.refusal()));
+      return widgetErrorText(WidgetError(m.refusal()));
     case MqttHeard::TooLarge: return widgetErrorText(WidgetError::TooLarge);
     case MqttHeard::NoMemory: return widgetErrorText(WidgetError::NoMemory);
     case MqttHeard::Retained: return PSTR("old retained message skipped, send a new one");
@@ -1164,7 +1181,7 @@ static bool validNotice(const String& text) {
 
 // POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
 // Shows the message on the whole screen, for example from Home Assistant.
-// An alert removes it at once.
+// An alert, and the test alert, remove it at once.
 static void handleNotify() {
   if (!requireAuth()) return;
   const String text = server.arg(F("text"));

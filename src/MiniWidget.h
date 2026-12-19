@@ -255,22 +255,30 @@ inline WidgetError readWidgetScreen(JsonObjectConst root, WidgetSnapshot& out) {
 }
 
 /**
- * Read the JSON text `json` (`len` bytes) into `out`. Unknown fields are
- * left alone. On failure `out` may be half written: read into a spare
- * snapshot and keep the old one until this returns None (WidgetStore).
+ * Read the JSON text `json` (`len` bytes) into `doc`: the first step of
+ * parseWidget(), also used by the MQTT code, which then decides whether
+ * the text is values or a short message (MiniNotice.h) without reading it
+ * twice.
  *
- * @param doc the work memory for reading the text. When it has no memory
- *            left for a good text, the answer is NoMemory and not NotJson:
- *            the sender may try again, its text is not at fault.
+ * @return None when `doc` holds a JSON object. NoMemory (and not NotJson)
+ *         when the work memory ran out for a good text: the sender may try
+ *         again, its text is not at fault.
  */
-inline WidgetError parseWidget(JsonDocument& doc, const char* json, size_t len,
-                               WidgetSnapshot& out) {
+inline WidgetError readWidgetJson(JsonDocument& doc, const char* json, size_t len) {
   if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
   const DeserializationError failure =
       deserializeJson(doc, json, len, DeserializationOption::NestingLimit(3));
   if (failure == DeserializationError::NoMemory) return WidgetError::NoMemory;
   if (failure || !doc.is<JsonObjectConst>()) return WidgetError::NotJson;
-  const JsonObjectConst root = doc.as<JsonObjectConst>();
+  return WidgetError::None;
+}
+
+/**
+ * Read the JSON object `root` into `out`. Unknown fields are left alone.
+ * On failure `out` may be half written: read into a spare snapshot and
+ * keep the old one until this returns None (WidgetStore).
+ */
+inline WidgetError readWidget(JsonObjectConst root, WidgetSnapshot& out) {
   const WidgetError screen = readWidgetScreen(root, out);
   if (screen != WidgetError::None) return screen;
   const JsonArrayConst items = root[USP_KEY("items")];
@@ -283,6 +291,13 @@ inline WidgetError parseWidget(JsonDocument& doc, const char* json, size_t len,
     ++out.count;
   }
   return WidgetError::None;
+}
+
+/** Read the JSON text `json` (`len` bytes) into `out`, using `doc`. */
+inline WidgetError parseWidget(JsonDocument& doc, const char* json, size_t len,
+                               WidgetSnapshot& out) {
+  const WidgetError error = readWidgetJson(doc, json, len);
+  return error != WidgetError::None ? error : readWidget(doc.as<JsonObjectConst>(), out);
 }
 
 /** The same with its own work memory, freed when this returns. */
@@ -308,13 +323,19 @@ class WidgetStore {
     JsonDocument doc;
     return put(doc, json, len, now);
   }
-  /** The same, reading the text with the work memory `doc` (parseWidget). */
+  /** The same, reading the text with the work memory `doc` (readWidgetJson). */
   WidgetError put(JsonDocument& doc, const char* json, size_t len, uint32_t now) {
     if (len > kWidgetMaxBytes) return WidgetError::TooLarge;
     if (paused(now)) return WidgetError::Paused;
+    const WidgetError error = readWidgetJson(doc, json, len);
+    return error != WidgetError::None ? error : put(doc.as<JsonObjectConst>(), now);
+  }
+  /** The same for a text already read into the JSON object `root`. */
+  WidgetError put(JsonObjectConst root, uint32_t now) {
+    if (paused(now)) return WidgetError::Paused;
     std::unique_ptr<WidgetSnapshot> next(new (std::nothrow) WidgetSnapshot());
     if (!next) return WidgetError::NoMemory;
-    const WidgetError error = parseWidget(doc, json, len, *next);
+    const WidgetError error = readWidget(root, *next);
     if (error != WidgetError::None) return error;
     snapshot_ = std::move(next);
     at_ = now;

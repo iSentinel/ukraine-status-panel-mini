@@ -1,5 +1,13 @@
 # Next version (not released yet)
 
+- **Short messages over MQTT** (issue 108, phase 3). A JSON text with
+  the key `notice` (and no `items`) on the topic for the Home server screen is shown on the
+  whole screen like `/api/notify` (`sec` 3 to 60, optional `id`). A repeat
+  of the last message is not shown within five minutes, at most one message is
+  shown every 10 seconds, retained messages are never shown, and alerts
+  come first. The test alert now also removes a message on the screen,
+  from MQTT or from `/api/notify`. Ultra and Pro builds. See
+  [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 - **Layouts and colours on the "Home server" screen** (issue 108, phase 2).
   The JSON text of `/api/widgets` and of the MQTT topic may now choose
   `"layout":"single"` (one large value) or `"status"` (a large value with

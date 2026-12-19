@@ -113,18 +113,45 @@ class PanelPort final : public MqttPort {
     return mqttDiscoveryJson(index, device, base, out, cap);
   }
 
-  // Values for the "Home server" screen; kept only while that screen is
-  // switched on (as for /api/widgets, which then answers 409).
+  // A message on the "Home server" topic: a short message for the whole
+  // screen when it has the key "notice" (MiniNotice.h), otherwise values
+  // for the "Home server" screen. The values are kept only while that
+  // screen is switched on (as for /api/widgets, which then answers 409);
+  // a short message does not need that screen.
   uint8_t message(const char* text, size_t size) override {
 #if USP_MINI_MQTT_WIDGETS
+    JsonDocument doc;   // the text is read once, for either use
+    const WidgetError read = readWidgetJson(doc, text, size);
+    if (read != WidgetError::None) return uint8_t(read);
+    const JsonObjectConst root = doc.as<JsonObjectConst>();
+    if (isNotice(root)) return uint8_t(showNotice(root));
     if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
-    return uint8_t(g_miniMode.widgets().put(text, size, millis()));
+    return uint8_t(g_miniMode.widgets().put(root, millis()));
 #else
     (void)text;
     (void)size;
     return 0;   // never called: this build does not subscribe
 #endif
   }
+
+#if USP_MINI_MQTT_WIDGETS
+  // Show a short message (MiniNotice.h) unless it is broken, an alert or
+  // the test alert is on, or it is a repeat or comes too soon after the
+  // last one.
+  static NoticeError showNotice(JsonObjectConst root) {
+    Notice notice;
+    const NoticeError error = readNotice(root, notice);
+    if (error != NoticeError::None) return error;
+    if (alarmVisible(miniClient.alert()) || g_miniMode.testAlertOn()) return NoticeError::Alert;
+    const uint32_t now = millis();
+    const uint32_t key = noticeKey(notice);
+    const NoticeError gate = miniMqtt.notices().check(key, now);
+    if (gate != NoticeError::None) return gate;
+    if (!g_miniMode.showNotice(notice.text, notice.sec)) return NoticeError::NoMemory;
+    miniMqtt.notices().shown(key, now);
+    return NoticeError::None;
+  }
+#endif
 
  private:
   const MqttSettings& settings_;
@@ -154,6 +181,9 @@ void MiniMqtt::makeNames(const MqttSettings& m) {
 
 void MiniMqtt::service(const Settings& settings) {
   const MqttSettings& m = settings.mqtt;
+#if USP_MINI_MQTT_WIDGETS
+  notices_.forget(millis());   // also while switched off: see NoticeGate::forget()
+#endif
   if (!m.enabled && session_.idle(m.revision)) return;   // switched off: nothing to do
   if (!named_ || namesFor_ != m.revision) makeNames(m);
   MqttInputs in;
