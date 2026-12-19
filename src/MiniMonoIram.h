@@ -31,10 +31,20 @@ constexpr uint16_t next(uint16_t rx, bool tooLarge) {
 constexpr uint32_t usedDuringConnect(uint32_t before, uint32_t after) {
   return before > after ? before - after : 0;
 }
+// True when free IRAM went down by at least the receive buffer, so that
+// buffer really sits in IRAM. If IRAM was short, the core quietly puts it
+// in normal memory (DRAM) instead, and only the small send buffer is in IRAM.
+constexpr bool placedInIram(uint16_t rx, uint32_t used) {
+  return used >= rx;
+}
 #if USP_MINI_MONO_IRAM
 // Last monobank attempt. The difference includes TX and allocator overhead.
 inline uint32_t lastBlock = 0;
 inline uint32_t lastUsed = 0;
+// Lowest free DRAM during the last rates request (0: not measured yet).
+inline uint32_t lastDramMin = 0;
+// The last connection was closed because its buffer was not in IRAM.
+inline bool misplaced = false;
 #endif
 }  // namespace monoiram
 }  // namespace uspmini

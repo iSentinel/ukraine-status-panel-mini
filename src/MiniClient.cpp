@@ -33,6 +33,9 @@
 #ifndef UMM_HEAP_IRAM
 #error "Enable PIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED"
 #endif
+#ifndef UMM_STATS_FULL
+#error "Enable UMM_STATS_FULL: it records the lowest free DRAM"
+#endif
 #endif
 #endif
 #include <memory>
@@ -171,6 +174,20 @@ bool monoHasRoom(uint16_t rx) {
       ? ESP.getMaxFreeBlockSize() : 0;
   return monoiram::fits(rx,monoiram::lastBlock);
 }
+// Start a fresh record of the lowest free DRAM for one rates request.
+void monoWatchStart() {
+  HeapSelectDram select;
+  monoiram::lastBlock=monoiram::lastUsed=0;
+  monoiram::misplaced=false;
+  umm_free_heap_size_min_reset();
+}
+// Save the lowest free DRAM seen since monoWatchStart() and name the
+// reason when the connection was closed for a buffer outside IRAM.
+void monoWatchEnd(const char*& error) {
+  HeapSelectDram select;
+  monoiram::lastDramMin=umm_free_heap_size_min();
+  if (monoiram::misplaced) error=PSTR("monobank RX not in IRAM");
+}
 #endif
 struct DeadlineState {
 #if USP_MINI_MONO_IRAM
@@ -249,7 +266,16 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
 #endif
     const int ok=WiFiClientSecure::connect(host,port);
 #if USP_MINI_MONO_IRAM
-    if (rx) monoiram::lastUsed=monoiram::usedDuringConnect(before,monoIramFree());
+    if (rx) {
+      monoiram::lastUsed=monoiram::usedDuringConnect(before,monoIramFree());
+      // The large buffer landed in DRAM and eats the Wi-Fi reserve.
+      // Close at once so it is held only for the handshake, not the body.
+      if (ok && !monoiram::placedInIram(rx,monoiram::lastUsed)) {
+        monoiram::misplaced=true;
+        stop();
+        return 0;
+      }
+    }
 #endif
     state_.handshakeMs=millis()-started;
     if (!ok || expired()) return 0;
@@ -1554,7 +1580,7 @@ void MiniClient::serviceCurrency() {
   int status=0;size_t size=0;bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
 #if USP_MINI_MONO_IRAM
-  monoiram::lastBlock=monoiram::lastUsed=0;
+  monoWatchStart();
 #endif
   const uint32_t started=millis();
   CurrencyRates fresh;
@@ -1571,6 +1597,9 @@ void MiniClient::serviceCurrency() {
       currencyError_="";
     } else currencyError_=PSTR("no rates in the answer");
   }
+#if USP_MINI_MONO_IRAM
+  monoWatchEnd(currencyError_);
+#endif
   currencyDiag_.elapsedMs=millis()-started;
   currencyRx_=monoiram::enabled && currencySource_==CurrencySource::Mono
       ? monoiram::next(currencyRx_,tooLarge) : nextRx(currencyRx_,tooLarge);

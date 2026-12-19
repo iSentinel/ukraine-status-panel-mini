@@ -776,6 +776,7 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniCurrencyRx\":"), uint32_t(c.currencyDiag().rx));
   member(out, PSTR(",\"miniMonoIramBlock\":"), uspmini::monoiram::lastBlock);
   member(out, PSTR(",\"miniMonoIramUsed\":"), uspmini::monoiram::lastUsed);
+  member(out, PSTR(",\"miniCurrencyDramMin\":"), uspmini::monoiram::lastDramMin);
 #endif
 #if USP_MINI_WORLD_CLOCK
   member(out, PSTR(",\"miniWorldClock\":"), true);   // the page shows its settings

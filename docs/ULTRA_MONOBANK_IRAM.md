@@ -7,7 +7,7 @@ or change to the settings file format is required.
 ## Build on a clean checkout
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DUSP_MINI_MONO_IRAM=1 -DPIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED" \
+PLATFORMIO_BUILD_FLAGS="-DUSP_MINI_MONO_IRAM=1 -DPIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED -DUMM_STATS_FULL" \
   pio run -e usp_mini_release
 ```
 
@@ -37,9 +37,17 @@ of Wi-Fi reserve. The required contiguous IRAM block is RX + 325 + 512
 loading trust anchors and again immediately before connect.
 
 The core can fall back to DRAM if IRAM allocation fails. A size check
-does not reserve memory. This is an experimental allocation model.
-Keep the feature off in releases until placement and low-water marks
-have been verified under load.
+does not reserve memory. So after the handshake the panel compares the
+drop in free IRAM with RX. A smaller drop means the receive buffer went
+to DRAM: the connection is closed at once and the error reads
+"monobank RX not in IRAM". The buffer is then held in DRAM only for the
+handshake, not while the answer is read. This is an experimental
+allocation model. Keep the feature off in releases until placement and
+low-water marks have been verified under load.
+
+`UMM_STATS_FULL` (about 132 B of IRAM) makes the core keep the lowest
+free heap. The panel resets it before each rates request and reports the
+low point of that request as `miniCurrencyDramMin`.
 
 ## Qualification
 
@@ -48,7 +56,8 @@ have been verified under load.
    USD, EUR and PLN. Expect buy/sell for USD and EUR and a PLN cross rate.
 2. Capture `/api/status` after each scheduled attempt. Check
    `miniCurrencyRx`, `miniMonoIramBlock` (last check), `miniMonoIramUsed`
-   (net decrease in free IRAM across connect), `miniCurrencyHttp`,
+   (net decrease in free IRAM across connect), `miniCurrencyDramMin`
+   (lowest free DRAM during the request), `miniCurrencyHttp`,
    `miniCurrencyBytes`, `miniCurrencyError` and `miniCurrencyAgeSec`.
    The delta includes overhead and is only an indicator of placement.
    Investigate a successful connection with a delta smaller than RX.

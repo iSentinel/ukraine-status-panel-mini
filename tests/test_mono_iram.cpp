@@ -20,6 +20,10 @@ static void testAdmission() {
   }
   assert(usedDuringConnect(16000, 5600) == 10400);
   assert(usedDuringConnect(8000, 9000) == 0);
+  // RX in IRAM: the drop covers it. RX fell back to DRAM: only TX moved.
+  assert(placedInIram(9216, 9216 + 512));
+  assert(!placedInIram(9216, 512));
+  assert(!placedInIram(10240, 10239));
   assert(!fits(4096, 32768));
   assert(!fits(16384, 32768));
 }
