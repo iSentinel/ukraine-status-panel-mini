@@ -47,6 +47,14 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** The home server screen with the values `json` (src/MiniWidget.h),
+ *  sent just before the first drawing. The screen reads the panel's own
+ *  store (g_miniMode), so the values go there. */
+void widgetsScreen(const char* json) {
+  g_miniMode.widgets().clear();
+  g_miniMode.widgets().put(json, std::strlen(json), millis());
+}
+
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
 void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   show(s, kPowerPageMask, lang);
@@ -312,6 +320,51 @@ const Case kCases[] = {
        s.clock.miniAlertPriority = false;
        s.clock.miniAlertFrame = true;
        kyivAlert(Drone);
+     }},
+    // ---- home server values (src/MiniWidget.h, issue 108) ----
+    {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Дім\",\"ttl\":600,\"items\":["
+                     "{\"name\":\"Температура\",\"v\":21.456,\"d\":1,\"u\":\"°C\"},"
+                     "{\"name\":\"CO2\",\"v\":1250,\"u\":\"ppm\",\"hi\":1000},"
+                     "{\"name\":\"Протікання\",\"v\":\"так\",\"st\":\"bad\"},"
+                     "{\"name\":\"Бекап\",\"v\":\"OK\",\"st\":\"ok\"}]}");
+     }},
+    {"widgets-single-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Fridge\",\"ttl\":600,\"layout\":\"single\",\"items\":["
+                     "{\"name\":\"Temperature\",\"v\":4.31,\"d\":1,\"u\":\"°C\",\"lo\":1,\"hi\":6}]}");
+     }},
+    {"widgets-status-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ИБП\",\"ttl\":600,\"layout\":\"status\",\"status\":\"От батареи\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":38,\"u\":\"%\",\"lo\":50}]}");
+     }},
+    {"widgets-status-text-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Сервер\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Усе гаразд\","
+                     "\"items\":[{\"name\":\"Proxmox\",\"v\":\"працює\",\"st\":\"ok\"}]}");
+     }},
+    // Wide values are never cut (review of PR 149): all eight digits stay,
+    // in smaller letters, and the unit goes on its own line.
+    {"widgets-single-wide-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Network\",\"ttl\":600,\"layout\":\"single\",\"items\":["
+                     "{\"name\":\"RX\",\"v\":12345678,\"u\":\"bytes/sec\"}]}");
+     }},
+    // The widest value there is: 16 of the widest letter, with "!" and a unit.
+    {"widgets-status-widest-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Тест\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Перевірка\","
+                     "\"items\":[{\"name\":\"N\",\"v\":\"WWWWWWWWWWWWWWWW\",\"u\":\"units\","
+                     "\"st\":\"warn\"}]}");
+     }},
+    // Sent with "ttl":30 and "keep":600: a minute later they are old.
+    {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"items\":["
+                     "{\"name\":\"Батарея\",\"v\":92,\"u\":\"%\",\"st\":\"ok\"},"
+                     "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
      }},
     // ---- alerts ----
     {"alert-kyiv-ballistic-uk", [](Settings& s) {

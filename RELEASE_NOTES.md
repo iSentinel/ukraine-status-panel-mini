@@ -1,5 +1,14 @@
 # Next version (not released yet)
 
+- **Layouts and colours on the "Home server" screen** (issue 108, phase 2).
+  The JSON text of `/api/widgets` and of the MQTT topic may now choose
+  `"layout":"single"` (one large value) or `"status"` (a large value with
+  a status text), round a value (`"d"`), colour it green, yellow or red
+  (`"st"`, or `"lo"` and `"hi"` limits; yellow and red also get `!`),
+  keep old values on the screen in grey with an "Old: N min" line
+  (`"keep"`), and set how long the screen stays in each turn (`"sec"`).
+  Texts without these fields look as before. See
+  [docs/LOCAL_API.md](docs/LOCAL_API.md#show-values-from-a-home-server).
 - **Request line and headers of the web page (Ultra, ESP8266).** The
   panel no longer lets a client send a line of any length or headers one
   byte at a time. A line over 1 KB or more than 64 header lines gets

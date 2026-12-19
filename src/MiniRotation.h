@@ -222,9 +222,12 @@ class Rotation {
    * @param mask  screens to rotate through (bits of Page, see pageBit()).
    * @param sec   seconds per screen (5..300).
    * @param alarm true while an alert must take over the screen.
+   * @param widgetsSec seconds for the home server screen, sent with its
+   *        values ("sec", MiniWidget.h); 0 = `sec` as for the others.
    */
   Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,
-              ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder) {
+              ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder,
+              uint16_t widgetsSec=0) {
     sec=screenInterval(sec);
     const uint16_t screens=visibleScreens(mask);
     mask=uint16_t(screens|(mask&kAlertPageMask));
@@ -237,7 +240,7 @@ class Rotation {
     }else if(action==ScreenAction::First){
       select(now,mask,0);
     }else if(!(mask&pageBit(orderedPage(order_,slot_)))||action==ScreenAction::Next||
-             uint32_t(now-at_)>=uint32_t(sec)*1000u){
+             uint32_t(now-at_)>=uint32_t(turnSec(sec,widgetsSec))*1000u){
       select(now,mask,slot_+1);
     }
     return orderedPage(order_,slot_);
@@ -260,6 +263,12 @@ class Rotation {
     return false;
   }
  private:
+  // Seconds the screen shown now stays: its own time for the home server
+  // screen when its values bring one, otherwise `sec`.
+  uint16_t turnSec(uint16_t sec,uint16_t widgetsSec) const {
+    const bool own=widgetsSec&&orderedPage(order_,slot_)==Page::Widgets;
+    return own?screenInterval(widgetsSec):sec;
+  }
   void select(uint32_t now,uint16_t mask,unsigned first){
     at_=now;
     for(unsigned i=0;i<kOrderSize;++i){
