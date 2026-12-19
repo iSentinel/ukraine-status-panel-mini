@@ -128,7 +128,9 @@ Rules:
   the SUBSCRIBE packet follows the same timing rule as every other packet,
   and a message is only read from what already arrived.
 - With the screen switched off, messages still come but are not kept
-  (status: `the Home server screen is off`).
+  (status: `the Home server screen is off`). Values already shown are
+  dropped when the screen is switched off; switched on again, it waits
+  for a new message.
 
 Home Assistant examples (`automations.yaml`), sent every minute:
 
