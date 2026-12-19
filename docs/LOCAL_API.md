@@ -247,9 +247,14 @@ itself under these rules (`src/RequestRules.h`, issue #95):
 - `408` the headers took longer than 2 s from the first byte of the
   request (time in which the panel itself was busy is not counted);
 - `400` the Content-Length appears twice, or is not plain digits
-  (`5abc`, `-1`, an empty value);
+  (`5abc`, `-1`, an empty value). This holds for every request, a `GET`
+  included;
 - `415` a multipart form (`multipart/form-data`) sent to any address
-  other than the firmware upload.
+  other than the firmware upload;
+- a `GET`, `HEAD` or `OPTIONS` request must not announce a body, because
+  the panel reads none after it and the bytes would be taken as the next
+  request: `413` for a Content-Length above 0, `501` for a
+  `Transfer-Encoding` header. `Content-Length: 0` is fine.
 
 **Request line and headers (SDC2, C2, NM-TV and Pro, ESP32).** The web
 server of the ESP32 core has limits of its own. The panel sets them as

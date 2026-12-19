@@ -5,7 +5,8 @@
   byte at a time. A line over 1 KB or more than 64 header lines gets
   `431`, headers that take longer than 2 s get `408`, a doubled or
   malformed Content-Length gets `400`, and a multipart form is taken only
-  by the firmware upload (`415` elsewhere). See
+  by the firmware upload (`415` elsewhere). A `GET` that announces a
+  body is refused too (`413`, or `501` with `Transfer-Encoding`). See
   [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **Time limit for a request body (Ultra, ESP8266).** The web page now
   gives the whole body of a request at most 3 s; a slower one gets

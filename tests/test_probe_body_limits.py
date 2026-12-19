@@ -81,12 +81,15 @@ def line_verdict(lines):
         return 431
     if "X-Probe-Slow: 1" in lines or "X-Probe-Slow-Body: 1" in lines:
         return 408
-    if lines[0].startswith("GET"):
-        return 0
     lengths = [line for line in lines if line.lower().startswith("content-length:")]
     if len(lengths) > 1 or any(not v.split(":", 1)[1].strip().lstrip("-").isdigit()
                                for v in lengths):
         return 400
+    if lines[0].startswith("GET"):
+        # A GET takes no body: none may be announced.
+        if any(line.lower().startswith("transfer-encoding:") for line in lines):
+            return 501
+        return 413 if any(int(v.split(":", 1)[1]) > 0 for v in lengths) else 0
     if any(line.lower().startswith("content-type: multipart/") for line in lines) \
             and not lines[0].startswith("POST /update "):
         return 415
@@ -189,13 +192,25 @@ class ProbeTest(unittest.TestCase):
         self.assertLess(len(body), 2048)
         self.assertNotEqual(body[:1], b"\xe9")      # not the start of an image
 
+    def test_get_must_not_announce_a_body(self):
+        """The stand-in panel answers a GET as the panel does (issue #95)."""
+        def get(*headers):
+            return verdict(["GET /api/status HTTP/1.1", *headers], gate=True)
+        self.assertEqual(get(), 200)
+        self.assertEqual(get("Content-Length: 0"), 200)
+        self.assertEqual(get("Content-Length: 5"), 413)
+        self.assertEqual(get("Content-Length: 5abc"), 400)
+        self.assertEqual(get("Content-Length: 0", "Content-Length: 0"), 400)
+        self.assertEqual(get("Transfer-Encoding: chunked"), 501)
+
     def test_header_cases_follow_the_variant(self):
-        """ESP8266 panels get all seven checks; ESP32 panels only the two
-        that their web server has (line length and slow headers)."""
+        """ESP8266 panels get every check; ESP32 panels only the two that
+        their web server has (line length and slow headers)."""
         panel = probe.Panel("127.0.0.1")
         names = [name for name, _send, _ok in probe.header_cases(panel, "esp8266")]
-        self.assertEqual(len(names), 8)
+        self.assertEqual(len(names), 14)
         self.assertIn("body of 8 bytes, one a second", names)
+        self.assertIn("GET with Content-Length 5", names)
         for variant in ("c2", "sdc2-noshelly", "pro", None):
             short = [name for name, _send, _ok in probe.header_cases(panel, variant)]
             self.assertEqual(short, ["header line of 2000 bytes",
