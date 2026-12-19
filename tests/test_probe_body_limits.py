@@ -51,6 +51,10 @@ def verdict(lines, gate, login=None):
     page (400).
     """
     method, path = lines[0].split()[:2]
+    if gate:
+        refused = line_verdict(lines)
+        if refused:
+            return refused
     headers = dict(line.split(": ", 1) for line in lines[1:])
     # The firmware upload is a multipart form, which the limits do not check.
     if method == "POST" and gate and path != "/update":
@@ -62,6 +66,28 @@ def verdict(lines, gate, login=None):
     if method == "GET":
         return 200
     return 200 if path == "/api/screen" and headers.get("Content-Length") == "9" else 400
+
+
+def line_verdict(lines):
+    """The refusal of the line and header rules (issue #95), or 0.
+
+    The stand-in cannot see a pause, so the slow case is known by its
+    marker header, as the panel would refuse it.
+    """
+    if any(len(line) > 1024 for line in lines) or len(lines) - 1 > 64:
+        return 431
+    if "X-Probe-Slow: 1" in lines:
+        return 408
+    if lines[0].startswith("GET"):
+        return 0
+    lengths = [line for line in lines if line.lower().startswith("content-length:")]
+    if len(lengths) > 1 or any(not v.split(":", 1)[1].strip().lstrip("-").isdigit()
+                               for v in lengths):
+        return 400
+    if any(line.lower().startswith("content-type: multipart/") for line in lines) \
+            and not lines[0].startswith("POST /update "):
+        return 415
+    return 0
 
 
 def body_verdict(headers, path):

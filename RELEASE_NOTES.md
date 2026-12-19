@@ -1,5 +1,12 @@
 # Next version (not released yet)
 
+- **Request line and headers of the web page (Ultra, ESP8266).** The
+  panel no longer lets a client send a line of any length or headers one
+  byte at a time. A line over 1 KB or more than 64 header lines gets
+  `431`, headers that take longer than 2 s get `408`, a doubled or
+  malformed Content-Length gets `400`, and a multipart form is taken only
+  by the firmware upload (`415` elsewhere). The ESP32 boards follow later
+  (issue #95). See [docs/LOCAL_API.md](docs/LOCAL_API.md).
 - **Receive limits of the web page** (plain request bodies only; partial
   protection, the rest in issue #95).
   Every address of the web page and

@@ -249,7 +249,8 @@ jobs:
 
       # Pull requests only: the same variant is built from the commit the
       # change goes into, and the difference is shown
-      # (tools/compare_build_size.py). Only a variant that the base commit
+      # (tools/compare_build_size.py), also by update file, settings page,
+      # section and the symbols that changed most. Only a variant that the base commit
       # does not have yet is left uncompared, and says so. A base commit
       # that is missing or does not build, or a size line that is missing,
       # fails the job: CI is never green without the comparison.
@@ -275,7 +276,7 @@ jobs:
             exit 1
           fi
           python3 tools/compare_build_size.py --variant "$VARIANT" --base-commit "$BASE_SHA" \
-            --new build.log --base base.log | tee compare.txt
+            --new build.log --base base.log --new-dir . --base-dir "$base_dir" | tee compare.txt
 
       - name: Write the memory use to the summary
         run: |

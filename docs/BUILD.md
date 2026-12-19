@@ -478,6 +478,10 @@ How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
    Then run `python tools/make_beta_lists.py dist/latest*.json`: the
    test lists (see below) must name the release too, and the host tests
    fail while a board's test list is missing or older than its release.
+   Then run `python3 tools/firmware_matrix.py`: the tables of
+   `docs/FIRMWARE_MATRIX.md` must show the new lists, and the host tests
+   fail while they do not. Do the same after a change of the version in
+   `src/config.h` or of the build flags of a release build.
 4. Record each test on a panel, with the very file that was put on it:
 
    ```
@@ -643,7 +647,12 @@ old test version can be deleted once no test list names it.
 firmware variant listed in `platformio.ini`. The memory use of each variant
 is shown in the summary of the run. For a pull request the same variants
 are also built from the base branch, the difference is shown, and a growth
-of more than 256 bytes of RAM gets a warning.
+of more than 256 bytes of RAM gets a warning. The summary also shows where
+the change is (`tools/compare_build_size.py --new-dir --base-dir`): the
+size of the update file, of the compressed settings page inside it, of
+each section of `firmware.elf` that changed and of the 10 symbols that
+changed most. The ELF file is read by `tools/elf_sizes.py`, without a
+compiler tool.
 
 The static RAM of each ESP8266 build (`usp_mini_release`,
 `usp_mini_release_noshelly`, `usp_mini_release_nopower`,
