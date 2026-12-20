@@ -149,9 +149,18 @@ bool sameName(const char* a,const char* b) {
 // Number of the built-in city called `name` in any of the three
 // languages, or -1 when no built-in city has that name.
 int cityNamed(const char* name) {
-  for(unsigned i=0;i<uspmini::kCityCount;++i) {
-    const auto c=uspmini::city(i);
-    if(sameName(name,c.uk)||sameName(name,c.ru)||sameName(name,c.en))return int(i);
+  using namespace uspmini;
+  const size_t length=strlen(name);
+  if(!length||length>=kCityLabelSize)return -1;
+  char label[kCityLabelSize];
+  for(unsigned i=0;i<kCityCount;++i) {
+    const auto c=city(i);
+    // The Latin and Cyrillic case mappings above preserve UTF-8 length.
+    for(unsigned j=0;j<3;++j){
+      if(size_t(c.offsets[j+1]-c.offsets[j])!=length)continue;
+      cityLabel(c,Language(j),label);
+      if(sameName(name,label))return int(i);
+    }
   }
   return -1;
 }
@@ -162,8 +171,7 @@ template <size_t N>
 void shownName(Language lang,int index,const char* name,char (&out)[N]) {
   if(index<0)index=cityNamed(name);
   if(index<0) {strlcpy(out,name,N);return;}
-  const auto c=uspmini::city(index);
-  strlcpy(out,pick(lang,c.uk,c.ru,c.en),N);
+  uspmini::cityLabel(uspmini::city(index),lang,out);
 }
 // Name of the main place (the weather place): a city of the built-in list
 // in the screen's language, the name picked in the web page, or "".
