@@ -1941,6 +1941,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
   } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
+    url.reset();   // transport has finished; parsing does not need the URL
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
     if(!ok)job.error=PSTR("invalid weather");
   }
