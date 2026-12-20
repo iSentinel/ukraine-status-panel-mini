@@ -155,6 +155,36 @@ void bringOnline(MqttSession& s, FakePort& port, uint32_t now = 1000) {
   run(s, port, healthy(now), now + 30, 200);
 }
 
+int testLongestConnect() {
+  MqttSession s;
+  FakePort port;
+  MqttInputs in = healthy(1000);
+  const std::string base(kMqttTopicSize - 1, 'b'), id(kMqttIdSize - 1, 'i');
+  const std::string user(kMqttUserSize - 1, 'u'), pass(kMqttPassSize - 1, 'p');
+  in.base = base.c_str();
+  in.id = id.c_str();
+  in.user = user.c_str();
+  in.pass = pass.c_str();
+  run(s, port, in, 1000, 20);
+
+  const std::string will = base + "/availability";
+  MqttConnectInfo info;
+  info.clientId = in.id;
+  info.user = in.user;
+  info.pass = in.pass;
+  info.willTopic = will.c_str();
+  info.willMessage = "offline";
+  info.keepAliveSec = kMqttKeepAliveSec;
+  uint8_t expected[512];
+  const size_t n = mqttConnectPacket(info, expected, sizeof(expected));
+  int failed = check("maximum CONNECT fits exactly", n > 0 && n == kMqttConnectMax);
+  failed += check("longest credentials and will sent intact", port.sent.size() == 1 &&
+                  port.sent[0] == std::string(reinterpret_cast<const char*>(expected), n));
+  failed += check("one byte short rejects CONNECT",
+                  n && !mqttConnectPacket(info, expected, n - 1));
+  return failed;
+}
+
 int testHappyPath() {
   int failed = 0;
   MqttSession s;
@@ -1017,7 +1047,7 @@ int testAlertsFirstReset() {
 }  // namespace
 
 int main() {
-  int failed = testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
+  int failed = testLongestConnect() + testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
                testListenReconnect() + testListenAfterYield() + testSubAckRules() +
