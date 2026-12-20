@@ -189,6 +189,79 @@ its own pull request, resource check and test on hardware. Details are in
 
 Version numbers are a plan, not a promise.
 
+## Deferred currency sources and Ultra acceptance (#86)
+
+Keep performance, release qualification and image size first. This backlog
+does not enable a provider or change a default. Recheck the endpoints and
+terms before implementation. A successful anonymous request to a website
+widget gives no guarantee of stability or permission for redistribution.
+
+### Evidence from 2026-12-20
+
+One server-side sample per response size, body bytes after HTTP framing,
+identity encoding. Successful JSON calls used verified TLS 1.2 without an
+account or key. No Ultra heap or latency conclusions follow from these
+numbers. Substitute the current Kyiv date in dated requests.
+
+| Source and sample | Bytes | Follow-up |
+| --- | ---: | --- |
+| PrivatBank [card](https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11) and [cash](https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=5) | 133 each | USD and EUR only in this sample. Keep both modes. |
+| [PrivatBank daily](https://api.privatbank.ua/p24api/exchange_rates?json&date=20.12.2026) | 2746 | First extension. USD, EUR and PLN purchaseRate/saleRate. Keep NB reference fields separate. Label as daily, never card. |
+| [monobank](https://api.monobank.ua/bank/currency) | 8506 | Test USD/EUR buy and sell and PLN rateCross alone. Render one labelled value. Respect caching and usage terms. |
+| [NBU](https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?date=20261220&json) | 5545 | Use explicit Kyiv date. Undated query already returned Dec 21. Adding valcode=PLN gave 115 bytes. Display tomorrow only by choice. |
+| [A-Bank](https://a-bank.com.ua/api/courses) | 2035 | Check status and date. Pair data and processing by ccyA/ccyB, normalize rateB/rateA and reverse when needed. Confirm processing semantics. PLN was NBU only. |
+| OTP [cash](https://www.otpbank.com.ua/local/components/otp/utils.exchange_rate_arc/exchange_rate_by_date.php?curr_date=20.12.2026&ib_code=otp_bank_currency_rates) and [card](https://www.otpbank.com.ua/local/components/otp/utils.kross_curr_rate/get_kross_curr_rate.php?curr_date=20.12.2026&ib_code=totpb_card_currency_rates) | 311 / 371 | Separate handlers. Validate JSON despite text/html. Use curr_date (Dec 18/19), not control_date or 30-day cache lifetime. Check BUY/SELL and USDUAH/UAHUSD directions, keep ELITE and cross fields separate. Confirm [terms](https://www.otpbank.com.ua/terms-of-use/) and A-Bank terms before shipping. |
+| [Frankfurter](https://api.frankfurter.dev/v2/rates?base=UAH&quotes=USD,EUR,PLN) | 196 | Reference only. Invert positive rates for UAH per unit or use [direct PLN](https://api.frankfurter.dev/v2/rate/PLN/UAH) (63 bytes). Check provider terms and cache age. |
+| [National Bank of Poland](https://api.nbp.pl/api/exchangerates/tables/a/?format=json) | 1956 | Same effectiveDate for all mids. PLN in UAH = 1 / midUAH, USD or EUR in UAH = midX / midUAH. [UAH alone](https://api.nbp.pl/api/exchangerates/rates/a/uah/?format=json) was 132 bytes. Credit [NBP](https://nbp.pl/). |
+
+Only Frankfurter and NBP are foreign alternatives. Hold other bank leads
+until a stable public interface and reuse conditions are confirmed.
+
+- [KredoBank](https://kredobank.com.ua/info/kursy-valyut/cards) is the next
+  card PLN lead. GET /api/currencies/info/cards/203/2026-12-20 returned
+  HTTP 200 with four whitespace bytes. IDs USD 197, EUR 200, PLN 203.
+- [Sense](https://sensebank.ua/api/currency/rates) GET 17677 bytes exceeded
+  the 16384-byte limit. POST region=24 reduced it to 1139 bytes. Resolve
+  2021–24 dates in department/card/online/conversion before trusting rates.
+- [UKRSIBBANK](https://ukrsibbank.com/currency/) POST /wp-admin/admin-ajax.php
+  with action=exchange_filter, filter_date=20.12.2026 and filter_type=za-kartamy
+  returned 4048 bytes of HTML. [TASCOMBANK](https://tascombank.ua/api/currencies/v2)
+  returned 5429 bytes of NBU rates, bullion and coins.
+- [PUMB](https://about.pumb.ua/info/currency_converter) uses a form token for
+  /Api/Form/CurrencyByDate (page 206436 bytes). [Oschad](https://www.oschadbank.ua/currency-rate)
+  redirected or served a challenge. [Raiffeisen](https://raiffeisen.ua/currency)
+  returned 403. Avoid browser emulation.
+- No standalone JSON verified for [UGB](https://ugb.ua/) (925520 bytes),
+  [Credit Agricole](https://credit-agricole.ua/kurs-valyut) (303580),
+  [Globus](https://globusbank.ua/) (113958) or [MTB](https://www.mtb.ua/)
+  (211219). Avoid scraping full pages or requiring a relay.
+
+### Implementation order after qualification
+
+1. Add offline fixtures for the three existing providers, date rollover,
+   missing and cross-only pairs, weekends, reversed pairs and truncated bodies.
+   Cover chunked and fixed lengths. Stream arrays, nested arrays and selected
+   scalar fields. Retain the 16384-byte ceiling and bounded record storage.
+   A-Bank left just 13 bytes in a 2048-byte buffer. Avoid a full JSON tree.
+2. Evaluate 20-byte fixed-point records (buy, sell, reference, timestamp,
+   ISO code, provider, flags). Round after conversion. Commit only validated
+   snapshots, distinguish missing from stale and show source date separately
+   from fetch time. Keep the last good snapshot on failure.
+3. Trial A-Bank and OTP after permission checks, then the two alternatives.
+   Offer source, supported rate type, 1–4 rows, currencies, date, change,
+   stale indication and 30/60/180/360/720-minute choices subject to source
+   limits. Start hourly, daily archive every 3–6 hours. Label any optional
+   per-row PLN override. Never silently substitute a different provider.
+4. Serialize background requests, defer to alerts and heap gates, avoid
+   per-bank permanent TLS sessions. Verify full chains and hostname on Ultra.
+   Observed issuers include RapidSSL G1 (OTP and A-Bank), WE1 (NBU and
+   Frankfurter), Amazon S21/M01 (Privat/mono) and Certum OV G2 R39 (NBP).
+   Check cold and warm handshakes before sharing trust anchors.
+5. Compare BIN, OTA margin, IRAM, static RAM, minimum heap, largest block,
+   continuation stack and alert delays by profile. Test 403/429/backoff,
+   5xx, malformed data, portal responsiveness and a 24-hour Ultra run.
+   Require no resets, new TLS admission failures or sustained heap loss.
+
 ## Rules that stay
 
 - The panel reads its data itself; no extra server is needed.
