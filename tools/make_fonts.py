@@ -101,7 +101,19 @@ def glyph_picture(font, char):
 
 
 def pack_levels(levels):
-    """Pack brightness levels two per byte (first point in the high half)."""
+    """Encode 0 and 15 with a run length minus one, other levels literally."""
+    tokens = []
+    i = 0
+    while i < len(levels):
+        value = levels[i]
+        tokens.append(value)
+        i += 1
+        if value in (0, 15):
+            start = i
+            while i < min(start + 15, len(levels)) and levels[i] == value:
+                i += 1
+            tokens.append(i - start)
+    levels = tokens
     if len(levels) % 2:
         levels = levels + [0]
     return [(levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2)]
@@ -129,6 +141,8 @@ def build_font(path, name, size, chars):
             f"{advance}, {len(data)}}},"
         )
         data.extend(pack_levels(levels))
+    if len(data) > 65535:
+        raise ValueError(f"{name}: compressed offsets exceed 16 bits")
     lines = [
         f"// {name}: {size} px, {len(rows)} characters",
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
@@ -154,7 +168,7 @@ HEADER = """\
 // GENERATED FILE -- do not edit by hand. Made by tools/make_fonts.py.
 //
 // Smooth screen fonts: one small picture per character, 16 brightness
-// levels per point, two points per byte. Drawn by MiniSmoothText.cpp.
+// levels per point, with runs of 0 and 15. Drawn by MiniSmoothText.cpp.
 // Letter shapes: {font_name}. DejaVu fonts are free to use and to embed
 // (Bitstream Vera / DejaVu licence, https://dejavu-fonts.github.io/License.html).
 #pragma once
@@ -173,7 +187,7 @@ struct SmoothGlyph {{
   uint8_t w, h;
   int8_t dx, dy;
   uint8_t advance;
-  uint32_t offset;
+  uint16_t offset;
 }};
 
 // A font: its characters (sorted by Unicode number), their points, the
