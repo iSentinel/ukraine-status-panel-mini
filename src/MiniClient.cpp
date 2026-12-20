@@ -853,14 +853,13 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
 __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
                                              JsonDocument& doc,const char*& error,int& status,
                                              DataFileTrustPolicy* choice=nullptr) {
-  SessionCache session;
   FetchDiag diag;
   bool tooLarge=false;
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   if(choice&&choice->profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
-  FetchRequest rq{url,trust,rx,&session};
+  FetchRequest rq{url,trust,rx,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=maxAgeSec;
   const bool ok=fetch(rq,doc,FetchReport{diag,error,status,tooLarge});
@@ -1271,7 +1270,6 @@ void MiniClient::setBetaUpdates(bool enabled) {
 // found before (for 2 days at most) and is tried again in an hour.
 void MiniClient::serviceUpdate() {
   JsonDocument doc;
-  SessionCache session;   // one request in 12 hours: no saved session
   FetchDiag diag;
   int status=0;
   bool tooLarge=false,received=false;
@@ -1280,7 +1278,7 @@ void MiniClient::serviceUpdate() {
   // on the heap: the main stack is small.
   std::unique_ptr<char[]> testList;
   if(betaUpdates_)testList.reset(new(std::nothrow) char[kUpdateUrlSize]);
-  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,&session};
+  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
@@ -1393,12 +1391,11 @@ USP_STEP void MiniClient::serviceAir() {
   if(airTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
   JsonDocument doc;
-  SessionCache session;   // one request an hour: no saved session
   int status=0;
   bool tooLarge=false;
   // The address lives on the heap: the main stack is small.
   std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
-  FetchRequest rq{url.get(),trust,airRx_,&session};
+  FetchRequest rq{url.get(),trust,airRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
