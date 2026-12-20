@@ -117,16 +117,21 @@ void textAt(const char* text,int x,int y,int size,uint16_t fg,uint16_t bg) {
 const char* pick(Language lang,const char* uk,const char* ru,const char* en) {
   return lang==Language::Uk?uk:lang==Language::Ru?ru:en;
 }
-// Copy `text` into `out`, shortened (by whole characters) until it is at
-// most `width` points wide in `font`.
-template <size_t N>
-void fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
-  strlcpy(out,text?text:"",N);
+// Shorten a writable label in place, removing whole UTF-8 characters.
+void trimToWidth(const SmoothFont& font,char* out,int width) {
   size_t len=strlen(out);
   while(len>0&&uspmini::smoothWidth(font,out)>width) {
     do {--len;} while(len>0&&(uint8_t(out[len])&0xC0)==0x80);  // UTF-8 tail bytes
     out[len]=0;
   }
+}
+
+// Copy `text` into `out`, shortened (by whole characters) until it is at
+// most `width` points wide in `font`.
+template <size_t N>
+void fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
+  strlcpy(out,text?text:"",N);
+  trimToWidth(font,out,width);
 }
 // Centred text in the 17 px font, or in the 13 px font when it is too wide.
 void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg) {
@@ -953,10 +958,9 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y)
 // the right. `name` may be changed.
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  char shown[sizeof(name)];
   if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
-  fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
-  smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
+  trimToWidth(kSmoothText,name,kStatusDotX-kStatusDotR-16);
+  smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
 // A small sun on the horizon, 22 x 12 pixels: half a disc with five rays
 // above a line. `x` is its left edge, `horizon` the row of the line.
@@ -2420,16 +2424,19 @@ const char* sportsSessionName(Language lang,uint8_t kind) {
 // session name, cut where the screen ends.
 void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,uint16_t bg) {
   using namespace uspmini;
-  const time_t at=time_t(start);
-  struct tm local;
-  localtime_r(&at,&local);
-  char day[8],line[16],name[40];
-  // The same short week day names as the clock screen's date line.
-  strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
-            sizeof(day));
-  day[sizeof(day)-1]=0;
-  USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
-  smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
+  {
+    const time_t at=time_t(start);
+    struct tm local;
+    localtime_r(&at,&local);
+    char day[8],line[16];
+    // The same short week day names as the clock screen's date line.
+    strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
+              sizeof(day));
+    day[sizeof(day)-1]=0;
+    USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
+    smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
+  }
+  char name[40];
   copyFlashLabel(name,sportsSessionName(lang,kind));
   // Practice 1, 2 or 3: the number after the name.
   if(kind<=uint8_t(SportsSession::Practice3)) {
@@ -2438,9 +2445,8 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
     name[used+1]=char('1'+kind);
     name[used+2]=0;
   }
-  char shown[40];
-  fitText(kSmoothSmall,name,shown,240-kScreenEdge-kSportsSessionX);
-  smoothText(kSmoothSmall,shown,kSportsSessionX,top,color,bg);
+  trimToWidth(kSmoothSmall,name,240-kScreenEdge-kSportsSessionX);
+  smoothText(kSmoothSmall,name,kSportsSessionX,top,color,bg);
 }
 // The line under the weekend name: time left until the next session
 // ("через 2 дн 5 год"), that the time is not known yet, or that no
@@ -2461,13 +2467,13 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
   } else {
     // The same short words for days, hours and minutes as the ages on the
     // diagnostics screen: "дн", "год", "хв".
-    char words[4][8],left[24],format[24];
+    char words[4][8];
     ageWords(lang,words);
     const char* const units[3]={words[3],words[2],words[1]};
-    formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
-    copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
-        MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
-    snprintf(line,sizeof(line),format,left);
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("через "),
+        MINI_LABEL_LITERAL("через "),MINI_LABEL_LITERAL("in ")));
+    const size_t used=strlen(line);
+    formatSportsCountdown(int64_t(weekend.start[next])-now,units,line+used,sizeof(line)-used);
   }
   smoothCentered(kSmoothText,line,kSportsCountTop,color,bg);
 }
@@ -2475,9 +2481,11 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
 void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool valid,
                    int64_t now,uint16_t bg) {
   using namespace uspmini;
-  char name[kSportsNameBytes];
-  fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
-  smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  {
+    char name[kSportsNameBytes];
+    fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
+    smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  }
   const int next=valid?sportsNextSession(weekend,now):-1;
   sportsCountdown(lang,weekend,next,valid,now,bg);
   for(int i=0;i<weekend.count;i++) {
@@ -2875,13 +2883,13 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
   using namespace uspmini;
   for(uint8_t i=0;i<kDiagRows;++i) {
     const DiagRow row=DiagRow(i);
-    char value[24],shown[24];
+    char value[24];
     const DiagTone tone=diagValue(lang,row,c,value);
-    fitText(kSmoothText,value,shown,kDiagRight-kDiagValueLeft);
+    trimToWidth(kSmoothText,value,kDiagRight-kDiagValueLeft);
     const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
     const int top=diagRowTop(row);
     gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);
-    smoothText(kSmoothText,shown,kDiagRight-smoothWidth(kSmoothText,shown),top,color,bg);
+    smoothText(kSmoothText,value,kDiagRight-smoothWidth(kSmoothText,value),top,color,bg);
   }
 }
 #else
