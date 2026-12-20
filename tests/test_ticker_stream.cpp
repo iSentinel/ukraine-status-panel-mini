@@ -89,7 +89,25 @@ static void selectedPairs(){
   assert(!bad.read(rates)&&rates.units[1]==362);
 }
 
+static void scratchTests() {
+  CryptoRates scratch;
+  FakeTls tls{sample,7};
+  TickerStream<FakeTls> good(tls,sample.size(),false,[](){assert(false);});
+  assert(good.readScratch(scratch));
+  assert(scratch.units[0]==13245678 && scratch.units[1]==1235 && scratch.units[2]==444);
+  for(size_t i=0;i<sample.size();++i){
+    const auto prefix=sample.substr(0,i);
+    FakeTls broken{prefix,7};
+    TickerStream<FakeTls> bad(broken,sample.size(),false,[](){assert(false);});
+    CryptoRates published=scratch;
+    CryptoRates next;next.mask=scratch.mask;
+    if(bad.readScratch(next)){published=next;assert(false);}
+    assert(published.units[0]==13245678 && published.units[1]==1235 && published.units[2]==444);
+  }
+}
+
 int main(){
+  scratchTests();
   transportTests();
   selectedPairs();
   static_assert(sizeof(TickerStream<FakeTls>)<=384,"memory budget");
