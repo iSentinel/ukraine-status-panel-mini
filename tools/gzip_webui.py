@@ -191,7 +191,7 @@ def source(src: str, off=frozenset(), *, minify=False) -> bytes:
     page = without_parts(src, page, with_needed(off))
     page = SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
     if minify:
-        from benchmark_webui_minify import STYLE, minify_script, minify_style
+        from webui_minify import STYLE, minify_script, minify_style
         page = STYLE.sub(minify_style, SCRIPT.sub(minify_script, page))
     return page
 
