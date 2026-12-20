@@ -23,7 +23,20 @@ template<class S> bool applyWifiList(S& s,JsonArrayConst list){
   constexpr unsigned limit=sizeof(s.wifi)/sizeof(s.wifi[0]);
   if(s.wifiCount>limit)return false;
   Cred old[limit];
-  const unsigned count=s.wifiCount;
+  // Only accepted rows with an omitted/empty password need the old list.
+  // Match the application loop's row validation and accepted-row limit.
+  bool retain=false;
+  unsigned accepted=0;
+  for(JsonVariantConst row:list){
+    if(accepted>=limit)break;
+    if(!row.is<JsonObjectConst>())return false;
+    const auto ssid=row[USP_KEY("ssid")],pass=row[USP_KEY("pass")];
+    if(!optionalText(ssid)||!optionalText(pass))return false;
+    if(!ssid.as<JsonString>().size())continue;
+    ++accepted;
+    if(!pass.as<JsonString>().size())retain=true;
+  }
+  const unsigned count=retain?s.wifiCount:0;
   for(unsigned i=0;i<count;++i){
     if(!copyText(old[i].ssid,s.wifi[i].ssid)||!copyText(old[i].pass,s.wifi[i].pass))return false;
   }
