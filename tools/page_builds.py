@@ -151,18 +151,18 @@ def header_blob(path):
     return bytes(int(b, 16) for b in re.findall(r"0x([0-9a-f]{2})", body))
 
 
-def check_image(variant, image, build_dir):
+def check_image(variant, image, build_dir, *, minify=False):
     """Problems with the page inside one built image ([] when it is right)."""
     off = variants_off()[variant]
     cut = Path(build_dir) / "webui" / gzip_webui.CUT_HEADER
-    if not off and cut.exists():
+    if not off and not minify and cut.exists():
         return [f"{cut} exists, but {variant} turns no page flag off"]
-    header = cut if off else ROOT / "src" / "webui.h"
+    header = cut if off or minify else ROOT / "src" / "webui.h"
     if not header.exists():
         return [f"{header} is missing: the build did not make the page"]
     blob = header_blob(header)
     problems = []
-    if gzip.decompress(blob) != gzip_webui.source(PAGE, frozenset(off)):
+    if gzip.decompress(blob) != gzip_webui.source(PAGE, frozenset(off), minify=minify):
         problems.append(f"{header} is not the page without: {sorted(off) or 'nothing'}")
     if blob not in Path(image).read_bytes():
         problems.append(f"the page of {header} is not inside {image}")
@@ -176,6 +176,8 @@ def parse_args(argv):
                         help="print the flags each variant turns off")
     parser.add_argument("--check", metavar="VARIANT",
                         help="check the page inside the image of VARIANT")
+    parser.add_argument("--minify", action="store_true",
+                        help="verify an opt-in minified firmware page")
     parser.add_argument("--image", type=Path,
                         help="firmware.bin of VARIANT (default: .pio/build/VARIANT/firmware.bin)")
     return parser.parse_args(argv)
@@ -190,7 +192,7 @@ def main(argv=None):
     if args.check:
         build_dir = ROOT / ".pio" / "build" / args.check
         image = args.image or build_dir / "firmware.bin"
-        problems = check_image(args.check, image, build_dir)
+        problems = check_image(args.check, image, build_dir, minify=args.minify)
         for problem in problems:
             logger.error(problem)
         if problems:
