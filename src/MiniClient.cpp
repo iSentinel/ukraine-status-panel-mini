@@ -496,7 +496,7 @@ struct FetchRequest {
   const char* url;              // address, in RAM or in flash (USP_FLASH)
   const char* trust;            // PEM list of trusted certificates
   uint16_t rx;                  // TLS receive buffer, bytes
-  SessionCache& session;        // saved TLS session of this server
+  SessionCache* session;        // optional saved TLS session of this server
   uint32_t handshakeMs=kHandshakeMs;   // connection and handshake limit
   uint32_t httpMs=kHttpMs;             // limit for the answer itself
   uint32_t maxAgeSec=15;        // a cached answer older than this is refused
@@ -574,7 +574,7 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   (void)roots;
 #else
   client.setTrustAnchors(roots.list());
-  client.setSession(rq.session.get());
+  if(rq.session)client.setSession(rq.session->get());
   client.setX509Time(time(nullptr));
   client.setBufferSizes(rq.rx,512);
 #endif
@@ -825,7 +825,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   size_t size=0;
   const bool ok=fetchBody(rq,sink,size,out);
   out.diag.elapsedMs=millis()-start;
-  if(!ok){rq.session.clear();return false;}
+  if(!ok){if(rq.session)rq.session->clear();return false;}
   if(deserializeJson(result,body.get(),size)){out.error=PSTR("invalid JSON");return false;}
   out.error="";
   return true;
@@ -860,7 +860,7 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
 #if defined(ARDUINO_ARCH_ESP8266)
   if(choice&&choice->profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
-  FetchRequest rq{url,trust,rx,session};
+  FetchRequest rq{url,trust,rx,&session};
   useShortDeadline(rq);
   rq.maxAgeSec=maxAgeSec;
   const bool ok=fetch(rq,doc,FetchReport{diag,error,status,tooLarge});
@@ -1195,7 +1195,7 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   p.admission.profile=p.trustPolicy.profile();
   if(p.admission.profile==PowerTrustProfile::Compact)trust=kPowerCompactRoots;
 #endif
-  FetchRequest rq{url.get(),trust,p.rx,p.session};
+  FetchRequest rq{url.get(),trust,p.rx,&p.session};
   useShortDeadline(rq);
   rq.admission=&p.admission;
   PowerSummary streamed;
@@ -1280,7 +1280,7 @@ void MiniClient::serviceUpdate() {
   // on the heap: the main stack is small.
   std::unique_ptr<char[]> testList;
   if(betaUpdates_)testList.reset(new(std::nothrow) char[kUpdateUrlSize]);
-  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,session};
+  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,&session};
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
@@ -1332,7 +1332,7 @@ void MiniClient::serviceCrypto() {
   cryptoDiag_ = FetchDiag{};
   cryptoDiag_.rx = cryptoRx_;
   const uint32_t started = millis();
-  FetchRequest rq{url, kAlertRoots, cryptoRx_, tickerSession};
+  FetchRequest rq{url, kAlertRoots, cryptoRx_, &tickerSession};
   useShortDeadline(rq);
   rq.maxAgeSec = kTickerMaxAgeSec;
   TickerSink sink(fresh);
@@ -1398,7 +1398,7 @@ USP_STEP void MiniClient::serviceAir() {
   bool tooLarge=false;
   // The address lives on the heap: the main stack is small.
   std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
-  FetchRequest rq{url.get(),trust,airRx_,session};
+  FetchRequest rq{url.get(),trust,airRx_,&session};
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
@@ -1581,7 +1581,7 @@ void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
   const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan(new(std::nothrow) CurrencyScan(currencySource_));
-  SessionCache session;   // one request an hour: no saved session
+  // Currency requests do not reuse TLS sessions.
   int status=0;size_t size=0;bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
 #if USP_MINI_MONO_IRAM
@@ -1589,7 +1589,7 @@ void MiniClient::serviceCurrency() {
 #endif
   const uint32_t started=millis();
   CurrencyRates fresh;
-  FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,session};
+  FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
   if(!scan)currencyError_=PSTR("allocation");
@@ -1817,7 +1817,7 @@ void MiniClient::serviceTargets() {
   size_t size=0;
   int status=0;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,alertSession};
+  FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
   rq.handshakeMs=kTargetsBudgetMs;
   rq.httpMs=kTargetsHttpMs;
   // The weather place is the owner's place for the nearest target.
@@ -1881,7 +1881,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   ParserSink<RegionalParser,RegionalFrame> sink(
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,alertSession},
+  const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
       sink,size,FetchReport{alertDiag_,alertError_,status,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
@@ -1896,7 +1896,7 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   int status=0;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,alertSession},doc,
+  const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,&alertSession},doc,
                       FetchReport{alertDiag_,alertError_,status,tooLarge});
   if (ok) {
     bool active=false;
@@ -1934,7 +1934,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   JsonDocument doc;
   bool tooLarge=false,ok=false;
   std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
-  FetchRequest rq{url.get(),trust,job.rx,weatherSession};
+  FetchRequest rq{url.get(),trust,job.rx,&weatherSession};
   rq.admission=job.receipt;
   if(job.shortDeadline)useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),320,forecastDays_)) {
