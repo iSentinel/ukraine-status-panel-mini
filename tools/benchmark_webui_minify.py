@@ -1,35 +1,11 @@
 #!/usr/bin/env python3
 """Measure optional Terser minification without changing generated headers."""
 import argparse
-import re
-import subprocess
 
 import gzip_webui as web
 
 
-def minify_script(match):
-    """Use a real JS parser; preserve global names and disable mangling."""
-    result = subprocess.run(
-        ["terser", "--compress", "--ecma", "2020"],
-        input=match[2], stdout=subprocess.PIPE, check=True,
-    )
-    if b"</script" in result.stdout.lower():
-        raise ValueError("Minified script contains an HTML closing tag")
-    return match[1] + result.stdout + match[3]
-
-
-STYLE = re.compile(rb"(<style>)(.*?)(</style>)", re.DOTALL)
-
-
-def minify_style(match):
-    """Use the CSS parser CLI, without modifying source files."""
-    result = subprocess.run(
-        ["cleancss", "-O1"], input=match[2],
-        stdout=subprocess.PIPE, check=True,
-    )
-    if b"</style" in result.stdout.lower():
-        raise ValueError("Minified CSS contains an HTML closing tag")
-    return match[1] + result.stdout + match[3]
+from webui_minify import STYLE, minify_script, minify_style
 
 
 def measure(src, off):
