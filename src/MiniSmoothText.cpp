@@ -1,14 +1,11 @@
 #include "MiniSmoothText.h"
-#include "MiniSmoothReader.h"
+#include "MiniSmoothRows.h"
 #include "MiniFont.h"   // nextGlyph(): read one UTF-8 character
 #include "Gfx.h"
 #include <string.h>
 
 namespace uspmini {
 namespace {
-// The widest character cell any font has (tools/make_fonts.py checks it).
-constexpr int kMaxAdvance = 48;
-
 // Find character `cp` in the font (binary search: glyphs are sorted).
 // Returns false when the font does not have it.
 bool findSmooth(const SmoothFont& font, uint16_t cp, SmoothGlyph& out) {
@@ -35,21 +32,8 @@ uint16_t mix(uint16_t fg, uint16_t bg, unsigned level) {
 // the line that the font's characters can touch (inkTop..inkBottom).
 void drawCell(const SmoothFont& font, const SmoothGlyph& g, int x, int y,
               const uint16_t (&palette)[16]) {
-  uint16_t row[kMaxAdvance];
-  SmoothReader pixels(font.bits + g.offset);
   gfxWindowBegin(x, y + font.inkTop, g.advance, font.inkBottom - font.inkTop);
-  for (int r = font.inkTop; r < font.inkBottom; r++) {
-    for (int c = 0; c < g.advance; ++c) row[c] = palette[0];
-    if (r >= g.dy && r < g.dy + g.h) {
-      // Consume the complete row even when a bearing clips its edges.
-      for (int col = 0; col < g.w; ++col) {
-        const int c = g.dx + col;
-        const uint8_t level = pixels.next();
-        if (c >= 0 && c < g.advance) row[c] = palette[level];
-      }
-    }
-    gfxWindowRow(row, g.advance);
-  }
+  smoothRows(font, g, palette, gfxWindowRow);
   gfxWindowEnd();
 }
 }  // namespace
@@ -73,7 +57,7 @@ int smoothText(const SmoothFont& font, const char* text, int x, int y,
   while (*text) {
     const uint16_t cp = nextGlyph(text);
     if (!findSmooth(font, cp, g) && !findSmooth(font, ' ', g)) continue;
-    if (g.advance > kMaxAdvance || x < 0 || x + g.advance > 240) {
+    if (!g.advance || g.advance > kMaxAdvance || x < 0 || x + g.advance > 240) {
       x += g.advance;
       continue;
     }
