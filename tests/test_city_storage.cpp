@@ -8,20 +8,50 @@
 using namespace uspmini;
 
 static void checkCities() {
-  static_assert(sizeof(City)<=88,"Review the flash cost of each built-in place");
+  static_assert(sizeof(City)==16,"Check the size of the city index");
+  static_assert(sizeof(citydata::table())<=1440,"Review the packed city table budget");
+  char label[kCityLabelSize];
+  // Baseline from 261ccb4. A saved weatherCity is an index, so moving a
+  // row would silently change the place on existing panels.
+  uint32_t hash=2166136261u;
+  auto add=[&](uint8_t b){hash=(hash^b)*16777619u;};
+  auto coordinate=[&](float value){
+    uint32_t bits;
+    static_assert(sizeof(bits)==sizeof(value),"Expected 32-bit coordinates");
+    std::memcpy(&bits,&value,sizeof(bits));
+    for(int shift=0;shift<32;shift+=8)add(uint8_t(bits>>shift));
+  };
+  size_t offset=0;
   for(unsigned i=0;i<kCityCount;++i){
     const City c=city(i);
-    assert(*c.en && std::memchr(c.en,0,sizeof(c.en)));
-    assert(*c.uk && std::memchr(c.uk,0,sizeof(c.uk)));
-    assert(*c.ru && std::memchr(c.ru,0,sizeof(c.ru)));
     assert(std::fabs(c.lat)<=90 && std::fabs(c.lon)<=180);
+    for(unsigned j=0;j<3;++j){
+      assert(c.offsets[j]==offset && c.offsets[j+1]>offset);
+      assert(c.offsets[j+1]<=sizeof(citydata::table().labels));
+      const size_t length=c.offsets[j+1]-offset;
+      assert(length<sizeof(label));
+      cityLabel(c,Language(j),label);
+      assert(std::strlen(label)==length);
+      for(size_t k=0;k<=length;++k)add(uint8_t(label[k]));
+      offset+=length;
+    }
+    coordinate(c.lat);
+    coordinate(c.lon);
   }
-  const City fallback=city(kCityCount);
-  assert(!std::strcmp(fallback.en,"Kyiv"));
+  assert(hash==0x3452ddb0u);
+  assert(offset==sizeof(citydata::table().labels));
+  cityLabel(city(kCityCount),Language::En,label);
+  assert(!std::strcmp(label,"Kyiv"));
   const City longest=city(8);
-  assert(!std::strcmp(longest.en,"Ivano-Frankivsk"));
-  assert(!std::strcmp(longest.uk,"Івано-Франківськ"));
-  assert(!std::strcmp(longest.ru,"Ивано-Франковск"));
+  cityLabel(longest,Language::En,label);
+  assert(!std::strcmp(label,"Ivano-Frankivsk"));
+  cityLabel(longest,Language::Uk,label);
+  assert(!std::strcmp(label,"Івано-Франківськ"));
+  cityLabel(longest,Language::Ru,label);
+  assert(!std::strcmp(label,"Ивано-Франковск"));
+  char small[5];
+  cityLabel(longest,Language::En,small);
+  assert(!std::strcmp(small,"Ivan"));
 }
 
 static void checkUrl(int days) {
