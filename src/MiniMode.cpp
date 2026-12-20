@@ -678,9 +678,11 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   const ClockInks k=clockInks(clock,bg);
   const uint8_t format=clock.miniTimeFormat;
   if(format==1) {
-    const int x=(240-smoothWidth(kSmoothBig,hm)-smoothWidth(kSmoothBig,ss))/2;
-    const int after=clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
-    clockText(kSmoothBig,ss,after,at.longClockTop,k.seconds,k.colon,bg);
+    // All ten digits have the same advance, so :SS stays in its cells.
+    const int width=smoothWidth(kSmoothBig,hm);
+    const int x=(240-width-smoothWidth(kSmoothBig,ss))/2;
+    if(minuteChanged)clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
+    clockText(kSmoothBig,ss,x+width,at.longClockTop,k.seconds,k.colon,bg);
     return;
   }
   const auto where=format==2?SecondsPosition(clock.miniSecondsPosition):SecondsPosition::Usual;
@@ -3348,8 +3350,9 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
   lastUpdateRevision_=update;
-  const bool minute=repaint||lastSecond_<0||v.second<0||lastSecond_/60!=v.second/60;
-  if(repaint||v.second!=lastSecond_)
+  // needsRepaint covers clock sync and loss. Two unset times are unchanged.
+  const bool minute=repaint||lastSecond_/60!=v.second/60;
+  if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
