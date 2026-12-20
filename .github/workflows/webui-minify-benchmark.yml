@@ -5,11 +5,15 @@ on:
       - 'tools/benchmark_webui_minify.py'
       - '.github/workflows/webui-minify-benchmark.yml'
   workflow_dispatch:
+concurrency:
+  group: webui-benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   benchmark:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
