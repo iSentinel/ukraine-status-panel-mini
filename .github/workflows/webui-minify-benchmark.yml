@@ -6,6 +6,9 @@ on:
       - 'tools/webui_minify.py'
       - 'tools/gzip_webui.py'
       - 'tools/run_web_tests.py'
+      - 'tools/page_builds.py'
+      - 'extra_script.py'
+      - 'platformio.ini'
       - 'src/webui.html'
       - 'src/web/**'
       - '.github/workflows/webui-minify-benchmark.yml'
@@ -51,3 +54,39 @@ jobs:
           python -m pip install loguru
       - name: Test minified pages for every feature set
         run: python tools/run_web_tests.py --minify --each-build
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [usp_mini_release, usp_mini_release_noshelly, usp_mini_release_nopower, usp_mini_nmtv_noshelly]
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+          persist-credentials: false
+      - name: Verify revision
+        env:
+          EXPECTED: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --global terser@5.39.0 clean-css-cli@5.6.3
+          python -m pip install platformio zopfli==0.4.3 loguru
+      - name: Build and verify minified firmware
+        env:
+          USP_WEBUI_MINIFY: '1'
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -o pipefail
+          pio run -e "$VARIANT" | tee build.log
+          python tools/page_builds.py --check "$VARIANT" --minify
+          python tools/check_image_size.py --log build.log --image ".pio/build/$VARIANT/firmware.bin"
