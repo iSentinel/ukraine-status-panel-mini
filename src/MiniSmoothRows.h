@@ -18,17 +18,15 @@ void smoothRows(const SmoothFont& font, const SmoothGlyph& g,
   for (int r = font.inkTop; r < font.inkBottom; ++r) {
     uint16_t* row = buffer + used;
     const bool ink = r >= g.dy && r < g.dy + g.h;
-    if (ink && !g.dx && g.w == g.advance) {
-      for (int c = 0; c < g.w; ++c) row[c] = palette[pixels.next()];
-    } else {
+    if (!ink || g.dx || g.w != g.advance) {
       for (int c = 0; c < g.advance; ++c) row[c] = palette[0];
-      if (ink) {
-        // Always consume clipped pixels to keep the next row aligned.
-        for (int col = 0; col < g.w; ++col) {
-          const int c = g.dx + col;
-          const uint8_t level = pixels.next();
-          if (c >= 0 && c < g.advance) row[c] = palette[level];
-        }
+    }
+    if (ink) {
+      // Always consume clipped pixels to keep the next row aligned.
+      for (int col = 0; col < g.w; ++col) {
+        const int c = g.dx + col;
+        const uint8_t level = pixels.next();
+        if (c >= 0 && c < g.advance) row[c] = palette[level];
       }
     }
     used += g.advance;

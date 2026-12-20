@@ -33,7 +33,9 @@ uint16_t mix(uint16_t fg, uint16_t bg, unsigned level) {
 void drawCell(const SmoothFont& font, const SmoothGlyph& g, int x, int y,
               const uint16_t (&palette)[16]) {
   gfxWindowBegin(x, y + font.inkTop, g.advance, font.inkBottom - font.inkTop);
-  smoothRows(font, g, palette, gfxWindowRow);
+  smoothRows(font, g, palette, [](uint16_t* data, int count) {
+    gfxWindowRow(data, count);
+  });
   gfxWindowEnd();
 }
 }  // namespace
