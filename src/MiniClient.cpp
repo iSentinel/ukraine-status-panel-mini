@@ -1405,6 +1405,7 @@ USP_STEP void MiniClient::serviceAir() {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
   } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
+    url.reset();   // the request has ended; parsing no longer needs its address
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
