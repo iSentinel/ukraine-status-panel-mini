@@ -599,7 +599,13 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
 // Weather place, freshness and the last weather request.
 __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   const auto& c = uspmini::miniClient;
-  member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
+  {
+    char label[uspmini::kCityLabelSize];
+    const auto index=S->clock.weatherCity;
+    const bool preset=uspmini::validCity(index);
+    if(preset)uspmini::cityLabel(uspmini::city(index),uspmini::Language::En,label);
+    member(out, PSTR(",\"miniWeatherCity\":"), preset?label:S->clock.weatherName);
+  }
   member(out, PSTR(",\"miniWeatherFresh\":"), c.weatherFresh());
   memberReason(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
   member(out, PSTR(",\"miniWeatherSeen\":"), c.weatherSeen());
