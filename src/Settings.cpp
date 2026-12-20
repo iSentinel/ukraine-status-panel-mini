@@ -901,6 +901,9 @@ bool loadSettings(Settings& s) {
     }
     if(s.integrityFailed){s.apBlocked=true;return false;}
   }
+  // No JSON views are used after this point. Release the parsed document
+  // before LittleFS opens the initialization marker.
+  doc.clear();
   writeMarker();   // protect this volume from the first-install format
   return true;
 }
@@ -914,6 +917,8 @@ static bool saveSettingsImpl(const Settings& s) {
   // Never truncate the working settings when a full disk or interrupted
   // save prevents writing the replacement.
   if (!saveJsonAtomicallyVerified(LittleFS,doc,CONFIG_PATH,TMP_PATH))return false;
+  // The verified rename is complete; the marker needs no JSON data.
+  doc.clear();
   writeMarker();
   return true;
 }
