@@ -22,6 +22,9 @@ of a <script> block that hold only a comment ("// ...") are left out of
 the stored page. The settings page also drops script indentation.
 Line breaks stay in place for JavaScript automatic semicolon insertion.
 
+Use a standalone <!--@note ... --> or /*@note ... */ line for a
+maintainer note that should stay in the source only.
+
 A part of a page that belongs to one feature can be marked with two lines
 of their own, in the comment style of the place (HTML, script or style):
 
@@ -104,6 +107,8 @@ COMMENT_LINE = re.compile(rb"^[ \t]*//[^\n]*\n", re.MULTILINE)
 # instead of silently changing the text.
 TEMPLATE = re.compile(rb"`")
 CONTINUED = re.compile(rb"\\[ \t]*$")
+
+SOURCE_NOTE = re.compile(rb"^[ \t]*(?:<!--@note [^<>]* -->|/\*@note [^*]* \*/)[ \t]*$")
 
 # A line that starts or ends a part of one feature (see the notes at the
 # top), for example "<!--@if USP_MINI_FUEL-->" or "//@endif". Group 1 is
@@ -204,6 +209,8 @@ def without_parts(src: str, page: bytes, off) -> bytes:
     kept = []
     flag = None  # name of the open part, None outside a part
     for number, line in enumerate(page.split(b"\n"), 1):
+        if SOURCE_NOTE.match(line):
+            continue
         mark = PART_MARK.match(line)
         if not mark:
             if flag is None or flag not in off:
