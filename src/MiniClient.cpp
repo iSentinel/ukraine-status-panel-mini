@@ -1405,6 +1405,7 @@ USP_STEP void MiniClient::serviceAir() {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
   } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
+    url.reset();   // the request has ended; parsing no longer needs its address
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
@@ -1941,6 +1942,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
   } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
+    url.reset();   // transport has finished; parsing does not need the URL
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
     if(!ok)job.error=PSTR("invalid weather");
   }
