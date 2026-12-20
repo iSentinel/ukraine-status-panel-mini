@@ -901,11 +901,6 @@ __attribute__((noinline)) static void statusFlash(StatusOut& out) {
 // GET /api/status (see the note above statusTls).
 static void handleStatus() {
   if (!requireAuth()) return;
-  const String ssid = netSSID(), ip = netIP();
-  const String clockText = clockTimeStr();
-  char sunText[24] = "";
-  smalltv::StatusData d;
-  statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   server.client().setTimeout(StatusSendTimeoutMs);
@@ -914,9 +909,18 @@ static void handleStatus() {
   // pieces go out unframed there (JsonStream.h, ChunkedSink).
   smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
   StatusOut out(sink);
-  smalltv::writeStatusHead(out, d);
-  PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
-  if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
+  {
+    const String ssid = netSSID(), ip = netIP();
+    const String clockText = clockTimeStr();
+    char sunText[24] = "";
+    smalltv::StatusData d;
+    statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
+    smalltv::writeStatusHead(out, d);
+  }
+  {
+    PlatformCrashRecord cr;
+    if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);
+  }
   statusTls(out);
   statusScreen(out);
   statusPower(out);
