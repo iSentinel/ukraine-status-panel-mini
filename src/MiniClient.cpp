@@ -320,12 +320,13 @@ class BodyReader {
  public:
   explicit BodyReader(DeadlineClient& client) : client_(client) {}
   int next() {
-    while (!client_.expired()) {
+    // Both DeadlineClient implementations guard available(), read() and
+    // connected(). At expiry available() and connected() both return zero.
+    for (;;) {
       if (client_.available()>0) return client_.read();
       if (!client_.connected()) return -1;
       delay(1);
     }
-    return -1;
   }
  private:
   DeadlineClient& client_;
