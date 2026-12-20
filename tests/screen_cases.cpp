@@ -539,6 +539,27 @@ bool drawCase(const Case& c, const char* folder) {
   return false;
 }
 
+/** A settings save reconfigures feeds. Idle turns still poll the network. */
+bool checkFeedSettings() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  for (int turn = 0; turn < 10; ++turn) mode.service(s);
+  if (world.feedConfigurations != 1 || world.serviceCalls != 10 ||
+      !miniClient.alertsEnabled()) return false;
+  s.clock.miniAlertsOn = false;
+  mode.invalidate(s);
+  mode.service(s);
+  mode.service(s);
+  return world.feedConfigurations == 2 && world.serviceCalls == 12 &&
+         !miniClient.alertsEnabled();
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -583,6 +604,10 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+  if (!checkFeedSettings()) {
+    std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
+    return 1;
+  }
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;

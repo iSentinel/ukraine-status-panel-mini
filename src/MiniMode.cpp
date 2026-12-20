@@ -2984,9 +2984,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
-void MiniMode::service(const Settings& settings) {
-  const auto lang=settings.clock.lang=="ru"?Language::Ru:
-      settings.clock.lang=="en"?Language::En:Language::Uk;
+static void configureFeeds(const Settings& settings) {
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);
@@ -3025,6 +3023,18 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
                           settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
 #endif
+}
+
+void MiniMode::service(const Settings& settings) {
+  const auto lang=settings.clock.lang=="ru"?Language::Ru:
+      settings.clock.lang=="en"?Language::En:Language::Uk;
+  // Both optional allocations retry on their own timers inside the setters.
+  // Keep those paths live even without a settings save.
+  if(feedsPending_||miniClient.weather2NoMemory()||
+      (miniClient.powerEnabled()&&!miniClient.powerAllocated())) {
+    configureFeeds(settings);
+    feedsPending_=false;
+  }
   render(settings,lang);
   miniClient.service();
   render(settings,lang);
