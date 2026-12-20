@@ -338,7 +338,7 @@ def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
     return "".join(lines), blob
 
 
-def page_header(out: pathlib.Path, off) -> int:
+def page_header(out: pathlib.Path, off, *, minify=False) -> int:
     """Write the settings page without the parts in `off` to `out`.
 
     For a build that turns features off (see extra_script.py). The array
@@ -349,14 +349,14 @@ def page_header(out: pathlib.Path, off) -> int:
     """
     src, _, name, what = FILES[0]
     note = f"{what}\n// Built without the parts of: {', '.join(sorted(off))}."
-    text, blob = header_text(src, name, note, source(src, off))
+    text, blob = header_text(src, name, note, source(src, off, minify=minify))
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8", newline="\n")
     return len(blob)
 
 
-def build_page(defines, folder: pathlib.Path) -> set:
+def build_page(defines, folder: pathlib.Path, *, minify=False) -> set:
     """Make the settings page of one firmware build (see extra_script.py).
 
     `defines` are the build's macros (see flags_off()). When the build
@@ -369,8 +369,8 @@ def build_page(defines, folder: pathlib.Path) -> set:
     """
     out = pathlib.Path(folder) / CUT_HEADER
     off = flags_off(defines, page_flags(FILES[0][0]))
-    if off:
-        page_header(out, off)
+    if off or minify:
+        page_header(out, off, minify=minify)
     elif out.exists():
         out.unlink()
     return off
