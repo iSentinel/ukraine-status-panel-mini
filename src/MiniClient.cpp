@@ -1585,15 +1585,15 @@ void MiniClient::serviceCurrency() {
   monoWatchStart();
 #endif
   const uint32_t started=millis();
-  CurrencyRates fresh;
   FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
   if(!scan)currencyError_=PSTR("allocation");
   else if(CurrencySink sink(*scan);
           fetchBody(rq,sink,size,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
-    if(scan->finish(fresh)) {
-      rates_=fresh;ratesKnown_=true;ratesAt_=millis();
+    // finish() writes only after the complete response has been validated.
+    if(scan->finish(rates_)) {
+      ratesKnown_=true;ratesAt_=millis();
       ratesShownAge_=RatesAge::Fresh;
       ++currencyRevision_;
       currencyError_="";
