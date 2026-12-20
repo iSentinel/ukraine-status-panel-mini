@@ -12,6 +12,8 @@ def minify_script(match):
         ["terser", "--compress", "--ecma", "2020"],
         input=match[2], stdout=subprocess.PIPE, check=True,
     )
+    if b"</script" in result.stdout.lower():
+        raise ValueError("Minified script contains an HTML closing tag")
     return match[1] + result.stdout + match[3]
 
 
