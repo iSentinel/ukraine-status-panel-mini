@@ -67,6 +67,14 @@ template <size_t Piece> bool endReply(PieceWriter<Piece>& out, Sink& to) {
   to.abandon();
   return false;
 }
+// The caller checks overflow before committing the HTTP response headers.
+template <size_t Piece>
+bool sendDocument(const JsonDocument& doc, PieceWriter<Piece>& out, Sink& to) {
+  serializeJson(doc, out);
+  out.flush();
+  return endReply(out, to);
+}
+
 // A Sink that writes to a client as a chunked HTTP body, with the chunk
 // framing ("<hex size>\r\n<piece>\r\n") written here. The web server's own
 // sendContent() frames the same way but does not say when a write came up
