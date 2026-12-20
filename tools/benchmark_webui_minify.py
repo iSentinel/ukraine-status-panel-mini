@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Measure optional Terser minification without changing generated headers."""
 import argparse
-import subprocess
 import re
+import subprocess
 
 import gzip_webui as web
 
@@ -40,8 +40,13 @@ def measure(src, off):
     after = len(web.compress(compact))
     css = STYLE.sub(minify_style, raw)
     both = STYLE.sub(minify_style, compact)
-    print(f"CSS only: {len(web.compress(css))} B; combined: {len(web.compress(both))} B")
-    print(f"{src} {sorted(off)}: {before} -> {after} B; saved {before-after} B")
+    sizes = {"baseline": before, "JS": after,
+             "CSS": len(web.compress(css)), "combined": len(web.compress(both))}
+    print(f"{src} {sorted(off)}")
+    for name, size in sizes.items():
+        print(f"  {name}: {size} B; saved {before-size} B")
+    best = min(sizes, key=sizes.get)
+    print(f"  best: {best}; saved {before-sizes[best]} B")
 
 
 def main():
