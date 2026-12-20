@@ -65,6 +65,9 @@ inline bool validForecastDays(int days) { return days==0 || days==2 || days==3; 
 constexpr uint8_t kWeatherFeels=1,kWeatherHumidity=2,kWeatherWind=4,kWeatherIce=8;
 constexpr uint8_t kWeatherAllLines=kWeatherFeels|kWeatherHumidity|kWeatherWind|kWeatherIce;
 inline bool validWeatherLines(int lines) { return lines>=0 && lines<=kWeatherAllLines; }
+// At -90.00000, -180.00000 the URL including NUL takes 221 bytes
+// for current conditions or 278 with the two/three-day forecast.
+constexpr unsigned weatherUrlCapacity(int days) { return days ? 280 : 224; }
 inline bool weatherUrl(float lat,float lon,char* out,unsigned capacity,int days=0) {
   if (!(lat>=-90 && lat<=90 && lon>=-180 && lon<=180) || !validForecastDays(days)) return false;
   const int n=USP_SNPRINTF(out,capacity,
