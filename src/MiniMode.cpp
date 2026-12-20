@@ -3185,8 +3185,7 @@ void MiniMode::readPage(View& v) {
   applyWebRequests(v,screens);
 }
 
-MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
-  View v;
+void MiniMode::read(View& v,const Settings& settings,Language lang) {
   v.clock=&settings.clock;
   v.lang=lang;
   v.valid=clockNow(v.now);
@@ -3229,7 +3228,6 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // The frame has the card colour of the alert: yellow for drones, purple
   // for ballistic missiles, red for everything else.
   v.frame=!frame?0:alarmPalette(v.threats).card;
-  return v;
 }
 
 namespace {
@@ -3532,7 +3530,8 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 }
 
 void MiniMode::render(const Settings& settings,Language lang) {
-  const View v=read(settings,lang);
+  View v;
+  read(v,settings,lang);
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);
