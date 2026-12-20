@@ -1683,7 +1683,7 @@ uint32_t svitlobotKey(){
   return (uint32_t(miniClient.svitlobotMains())<<30)|
          (miniClient.mainsSince().minutes()&0x3FFFFFFFu);
 }
-void drawSvitlobot(Language lang,uint16_t bg){
+__attribute__((noinline)) void drawSvitlobot(Language lang,uint16_t bg){
   gfxDev()->fillRect(7,28,226,171,bg);
   svitlobotState(lang);
   svitlobotReport(lang);
@@ -2467,9 +2467,11 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
 void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool valid,
                    int64_t now,uint16_t bg) {
   using namespace uspmini;
-  char name[kSportsNameBytes];
-  fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
-  smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  {
+    char name[kSportsNameBytes];
+    fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
+    smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  }
   const int next=valid?sportsNextSession(weekend,now):-1;
   sportsCountdown(lang,weekend,next,valid,now,bg);
   for(int i=0;i<weekend.count;i++) {
@@ -2480,7 +2482,7 @@ void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool vali
 }
 // Everything under the clock; redrawn once a minute and when
 // sportsDrawKey() changes.
-void drawSports(Language lang,bool valid,uint16_t bg) {
+__attribute__((noinline)) void drawSports(Language lang,bool valid,uint16_t bg) {
   using namespace uspmini;
   const int64_t now=int64_t(time(nullptr));
   // The calendar is shown until it is more than two weeks old.
@@ -2863,7 +2865,7 @@ uspmini::DiagTone diagValue(Language lang,uspmini::DiagRow row,const ClockSettin
 
 // The values of all rows. Drawn with the frame and then every 10 seconds,
 // so the ages and the uptime keep moving.
-void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
+__attribute__((noinline)) void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
   using namespace uspmini;
   for(uint8_t i=0;i<kDiagRows;++i) {
     const DiagRow row=DiagRow(i);
@@ -3515,6 +3517,8 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   updateReminder_.shown(now);
 }
 
+// Keep the sports, diagnostic and SvitloBot format buffers in their
+// page-specific functions so unrelated screens do not reserve them.
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
   remindUpdate(v);
