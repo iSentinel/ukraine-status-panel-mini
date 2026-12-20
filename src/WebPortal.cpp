@@ -941,7 +941,8 @@ __attribute__((noinline)) static void sendStatusReply() {
 
 // GET /api/status (see the note above statusTls).
 static void handleStatus() {
-  if (requireAuth()) sendStatusReply();
+  if (!requireAuth()) return;
+  sendStatusReply();
 }
 
 // Fingerprint of everything network-identity related: the WiFi list and the
