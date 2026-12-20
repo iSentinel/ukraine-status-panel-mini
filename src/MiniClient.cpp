@@ -776,13 +776,14 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
  * Send one SvitloBot request over plain HTTP (no encryption: it costs no TLS
  * memory, the same way the ESPHome SvitloBot firmware works on the ESP8266).
  *
- * @param url    request address (svitlobotUrl())
+ * @param key    channel key
+ * @param off    send a power-off report instead of a ping
  * @param status gets the HTTP code, or a negative number when the service
  *               was not reached
  * @param error  gets "" on success, otherwise a short English reason
  * @return true when the service answered 200
  */
-bool fetchSvitlobot(const char* url,int& status,const char*& error) {
+bool fetchSvitlobot(const char* key,bool off,int& status,const char*& error) {
   WiFiClient client;
   client.setTimeout(kSvitlobotTimeoutMs);
   HTTPClient http;
@@ -793,7 +794,15 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
 #if defined(ARDUINO_ARCH_ESP32)
   http.setConnectTimeout(kSvitlobotTimeoutMs);   // the ESP32 waits 5 s by default
 #endif
-  if(!http.begin(client,url)){status=0;error=PSTR("HTTP begin");return false;}
+  {
+    // HTTPClient::begin parses and owns the address before GET.
+    char url[160];
+    if(!svitlobotUrl(key,off,platformChipId(),kSvitlobotModel,
+                     FW_VERSION,url,sizeof(url))){
+      status=0;error=PSTR("SvitloBot address");return false;
+    }
+    if(!http.begin(client,url)){status=0;error=PSTR("HTTP begin");return false;}
+  }
   status=http.GET();
   http.end();   // the answer itself is not needed
   if(status==HTTP_CODE_OK){error="";return true;}
@@ -1771,12 +1780,8 @@ bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
 #if USP_MINI_POWER
 // One SvitloBot request: a ping or "no power".
 void MiniClient::serviceSvitlobot(SvitlobotSend what) {
-  char url[160];
   const bool off=what==SvitlobotSend::PingOff;
-  bool ok=svitlobotUrl(svitloKey_,off,platformChipId(),kSvitlobotModel,
-                       FW_VERSION,url,sizeof(url));
-  if(!ok){svitloStatus_=0;svitloError_=PSTR("SvitloBot address");}
-  else ok=fetchSvitlobot(url,svitloStatus_,svitloError_);
+  const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
