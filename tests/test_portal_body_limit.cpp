@@ -75,7 +75,21 @@ static void testStatusCodes() {
   assert(statusCode(Verdict::NoMemory) == 503);
 }
 
+static void testDrainBudget() {
+  const uint32_t sizes[] = {0, 1, 2, 63, 64, 65, 512, 65535};
+  for (uint32_t left = 0; left <= 16384; ++left) {
+    for (uint32_t ready : sizes) {
+      const uint32_t n = portalbody::drainReadSize(ready, 64, left);
+      assert(n <= ready && n <= 64 && n <= left);
+      assert(n == ready || n == 64 || n == left);
+    }
+  }
+  assert(portalbody::drainReadSize(512, 64, 1) == 1);
+  assert(portalbody::drainReadSize(512, 16, 17) == 16);
+}
+
 int main() {
+  testDrainBudget();
   testEdges();
   testNoBody();
   testOddLengths();
