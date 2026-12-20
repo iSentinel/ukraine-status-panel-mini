@@ -1,0 +1,51 @@
+#include <cassert>
+#include <cstring>
+#include <initializer_list>
+#include "MiniSmoothFit.h"
+
+using namespace uspmini;
+
+// Reference the previous remove-last-character strategy on complete input.
+static int measure(const SmoothFont& font, const char* p) {
+  int width = 0;
+  while (*p) width += smoothAdvance(font, nextGlyph(p));
+  return width;
+}
+
+static void compare(const SmoothFont& font, const char* input) {
+  for (int limit = -1; limit <= 240; ++limit) {
+    char expected[128], out[128], inplace[128];
+    strcpy(expected, input);
+    strcpy(inplace, input);
+    size_t n = strlen(input);
+    while (n && measure(font, expected) > limit) {
+      do { --n; } while (n && (uint8_t(expected[n]) & 0xc0) == 0x80);
+      expected[n] = 0;
+    }
+    const int width = smoothFit(font, input, out, sizeof(out), limit);
+    assert(width == measure(font, expected));
+    assert(strcmp(out, expected) == 0);
+    assert(smoothFit(font, inplace, inplace, sizeof(inplace), limit) == width);
+    assert(strcmp(inplace, expected) == 0);
+  }
+}
+
+int main() {
+  for (const SmoothFont* font : {&kSmoothSmall, &kSmoothText, &kSmoothCity}) {
+    compare(*font, "Кам’янець-Подільський");
+    compare(*font, "Мировое время");
+    compare(*font, "Practice 1 / UTC+02:00");
+    compare(*font, "A🌍B");
+    compare(*font, "");
+  }
+  char out[8];
+  smoothFit(kSmoothText, "AЇ", out, 3, 240);
+  assert(!strcmp(out, "A"));
+  smoothFit(kSmoothText, "A’", out, 3, 240);
+  assert(!strcmp(out, "A"));
+  smoothFit(kSmoothText, "A🌍", out, 5, 240);
+  assert(!strcmp(out, "A"));
+  smoothFit(kSmoothText, "A🌍", out, 6, 240);
+  assert(!strcmp(out, "A🌍"));
+  assert(smoothFit(kSmoothText, nullptr, out, sizeof(out), 240) == 0 && !*out);
+}

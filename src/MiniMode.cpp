@@ -12,6 +12,7 @@
 #include "MiniPowerLayout.h"
 #include "MiniPowerDayStats.h"
 #include "MiniSmoothText.h"
+#include "MiniSmoothFit.h"
 #include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
@@ -117,21 +118,9 @@ void textAt(const char* text,int x,int y,int size,uint16_t fg,uint16_t bg) {
 const char* pick(Language lang,const char* uk,const char* ru,const char* en) {
   return lang==Language::Uk?uk:lang==Language::Ru?ru:en;
 }
-// Shorten a writable label in place, removing whole UTF-8 characters.
-void trimToWidth(const SmoothFont& font,char* out,int width) {
-  size_t len=strlen(out);
-  while(len>0&&uspmini::smoothWidth(font,out)>width) {
-    do {--len;} while(len>0&&(uint8_t(out[len])&0xC0)==0x80);  // UTF-8 tail bytes
-    out[len]=0;
-  }
-}
-
-// Copy `text` into `out`, shortened (by whole characters) until it is at
-// most `width` points wide in `font`.
 template <size_t N>
-void fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
-  strlcpy(out,text?text:"",N);
-  trimToWidth(font,out,width);
+int fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
+  return uspmini::smoothFit(font,text,out,N,width);
 }
 // Centred text in the 17 px font, or in the 13 px font when it is too wide.
 void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg) {
@@ -765,7 +754,7 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kTimeSecondClearY,240-2*kScreenEdge,kTimeSecondClearHeight,bg);
   char name[sizeof(clock.clock2Label)],time[12]="--:--";
-  fitText(kSmoothSmall,clock.clock2Label,name,100);
+  const int nameWidth=fitText(kSmoothSmall,clock.clock2Label,name,100);
   tm there{};
   if(valid&&clockNowIn(clock.clock2Posix,there)) {
     const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
@@ -775,7 +764,7 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
              unsigned(there.tm_min)%60,mark);
   }
   const int gap=name[0]?8:0;
-  int x=(240-smoothWidth(kSmoothSmall,name)-gap-smoothWidth(kSmoothMid,time))/2;
+  int x=(240-nameWidth-gap-smoothWidth(kSmoothMid,time))/2;
   x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,clockInk(clock,ClockRole::City,bg),bg)+gap;
   smoothText(kSmoothMid,time,x,kTimeSecondTimeTop,clockInk(clock,ClockRole::SecondClock,bg),bg);
 }
@@ -959,7 +948,7 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y)
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
   if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
-  trimToWidth(kSmoothText,name,kStatusDotX-kStatusDotR-16);
+  fitText(kSmoothText,name,name,kStatusDotX-kStatusDotR-16);
   smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
 // A small sun on the horizon, 22 x 12 pixels: half a disc with five rays
@@ -2445,7 +2434,7 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
     name[used+1]=char('1'+kind);
     name[used+2]=0;
   }
-  trimToWidth(kSmoothSmall,name,240-kScreenEdge-kSportsSessionX);
+  fitText(kSmoothSmall,name,name,240-kScreenEdge-kSportsSessionX);
   smoothText(kSmoothSmall,name,kSportsSessionX,top,color,bg);
 }
 // The line under the weekend name: time left until the next session
@@ -2538,8 +2527,8 @@ void worldLabel(const char* label,const uspmini::WorldTile& at) {
   const bool big=smoothWidth(kSmoothText,label)<=kRoom;
   const SmoothFont& font=big?kSmoothText:kSmoothSmall;
   char shown[sizeof(ZoneClock::label)];
-  fitText(font,label,shown,kRoom);
-  const int x=at.x+(kWorldTileW-smoothWidth(font,shown))/2;
+  const int shownWidth=fitText(font,label,shown,kRoom);
+  const int x=at.x+(kWorldTileW-shownWidth)/2;
   smoothText(font,shown,x,at.y+kWorldLabelTop+(big?0:2),accent(),tile());
 }
 // Fixed parts, drawn once per full repaint: the title, one tile per clock
@@ -2885,7 +2874,7 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
     const DiagRow row=DiagRow(i);
     char value[24];
     const DiagTone tone=diagValue(lang,row,c,value);
-    trimToWidth(kSmoothText,value,kDiagRight-kDiagValueLeft);
+    fitText(kSmoothText,value,value,kDiagRight-kDiagValueLeft);
     const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
     const int top=diagRowTop(row);
     gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);

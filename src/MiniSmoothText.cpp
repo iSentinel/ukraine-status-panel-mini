@@ -1,25 +1,11 @@
 #include "MiniSmoothText.h"
 #include "MiniSmoothRows.h"
-#include "MiniFont.h"   // nextGlyph(): read one UTF-8 character
+#include "MiniSmoothFit.h"
 #include "Gfx.h"
 #include <string.h>
 
 namespace uspmini {
 namespace {
-// Find character `cp` in the font (binary search: glyphs are sorted).
-// Returns false when the font does not have it.
-bool findSmooth(const SmoothFont& font, uint16_t cp, SmoothGlyph& out) {
-  int lo = 0, hi = int(font.count) - 1;
-  while (lo <= hi) {
-    const int mid = (lo + hi) / 2;
-    memcpy_P(&out, &font.glyphs[mid], sizeof(out));
-    if (out.cp == cp) return true;
-    if (out.cp < cp) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return false;
-}
-
 // Colour between `bg` (level 0) and `fg` (level 15), per RGB565 channel.
 uint16_t mix(uint16_t fg, uint16_t bg, unsigned level) {
   const unsigned r = ((fg >> 11) * level + (bg >> 11) * (15 - level)) / 15;
@@ -42,11 +28,7 @@ void drawCell(const SmoothFont& font, const SmoothGlyph& g, int x, int y,
 
 int smoothWidth(const SmoothFont& font, const char* text) {
   int width = 0;
-  SmoothGlyph g;
-  while (text && *text) {
-    const uint16_t cp = nextGlyph(text);
-    if (findSmooth(font, cp, g) || findSmooth(font, ' ', g)) width += g.advance;
-  }
+  while (text && *text) width += smoothAdvance(font, nextGlyph(text));
   return width;
 }
 
