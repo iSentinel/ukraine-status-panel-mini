@@ -597,14 +597,19 @@ bool checkHeaders(HTTPClient& http,const FetchRequest& rq,size_t limit,
      expected>int(limit)){
     error=PSTR("stale or oversized");return false;
   }
-  const String transfer=http.header("Transfer-Encoding");
-  const String encoding=http.header("Content-Encoding");
-  chunked=transfer.equalsIgnoreCase("chunked");
-  if((!encoding.isEmpty()&&!encoding.equalsIgnoreCase("identity"))||
-     (!transfer.isEmpty()&&!chunked)||(chunked?expected>=0:expected<=0)){
-    error=PSTR("unsupported body framing");return false;
+  // Release each header value before asking HTTPClient for the next copy.
+  bool valid;
+  {
+    const String transfer=http.header("Transfer-Encoding");
+    chunked=transfer.equalsIgnoreCase("chunked");
+    valid=(transfer.isEmpty()||chunked)&&(chunked?expected<0:expected>0);
   }
-  return true;
+  if(valid){
+    const String encoding=http.header("Content-Encoding");
+    valid=encoding.isEmpty()||encoding.equalsIgnoreCase("identity");
+  }
+  if(!valid)error=PSTR("unsupported body framing");
+  return valid;
 }
 
 /** Short English reason for a failed GET (HTTP code or transport). */
