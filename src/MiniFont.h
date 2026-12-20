@@ -73,6 +73,15 @@ inline bool findGlyph(uint16_t cp,Glyph& out) {
   }
   return false;
 }
+template<class Draw>
+inline void glyphRowRuns(uint8_t bits, Draw draw) {
+  for (unsigned c=0;c<5;) {
+    if (!(bits&(16u>>c))) { ++c; continue; }
+    const unsigned start=c++;
+    while (c<5 && (bits&(16u>>c))) ++c;
+    draw(start,c-start);
+  }
+}
 inline uint16_t nextGlyph(const char*& text) {
   uint8_t c=static_cast<uint8_t>(*text++);
   if (c<128) return c;
