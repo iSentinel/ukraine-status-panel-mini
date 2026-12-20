@@ -21,6 +21,12 @@ class Sink {
  public:
   virtual ~Sink() = default;
   virtual bool write(const char* data, size_t count) = 0;
+  // PieceWriter reserves four prefix bytes and two suffix bytes around
+  // the payload. Ordinary sinks receive just the payload.
+  static constexpr size_t Prefix = 4, Suffix = 2;
+  virtual bool writeBuffered(char* storage, size_t count) {
+    return write(storage + Prefix, count);
+  }
   // Called once, after write() refused a piece: give the connection up now.
   virtual void abandon() {}
 };
@@ -39,7 +45,7 @@ template <size_t Piece> class PieceWriter {
   // Text kept in flash (PSTR).
   void writeFlash(const char* text) { put(text, strlen_P(text), memcpy_P); }
   void flush() {
-    if (used_ && sent_) sent_ = to_.write(buffer_, used_);
+    if (used_ && sent_) sent_ = to_.writeBuffered(buffer_, used_);
     used_ = 0;
   }
   // False once the Sink has refused a piece.
@@ -50,7 +56,7 @@ template <size_t Piece> class PieceWriter {
     for (size_t done = 0; done < count;) {
       if (used_ == Piece) flush();
       const size_t n = std::min(Piece - used_, count - done);
-      copy(buffer_ + used_, from + done, n);
+      copy(buffer_ + Sink::Prefix + used_, from + done, n);
       used_ += n;
       done += n;
     }
@@ -58,7 +64,7 @@ template <size_t Piece> class PieceWriter {
   Sink& to_;
   size_t used_ = 0;
   bool sent_ = true;
-  char buffer_[Piece];
+  char buffer_[Sink::Prefix + Piece + Sink::Suffix];
 };
 // The end of a reply written through a PieceWriter: when a piece was refused,
 // gives the connection up (once) and says so by returning false.
@@ -94,17 +100,30 @@ template <class Client> class ChunkedSink : public Sink {
     if (!count) return true;   // an empty chunk would end the reply
     if (!framed_) return put(data, count);
     char head[2 * sizeof(size_t) + 2];
-    size_t at = sizeof(head);
+    const size_t at = header(head, sizeof(head), count);
+    return put(head + at, sizeof(head) - at) && put(data, count) && put("\r\n", 2);
+  }
+  bool writeBuffered(char* storage, size_t count) override {
+    // The status and scan handlers use 128-byte pieces. Frame the payload
+    // in place so each piece costs one socket write and one yield.
+    if (!framed_ || !count || count > 255)
+      return write(storage + Prefix, count);
+    const size_t at = header(storage, Prefix, count);
+    storage[Prefix + count] = '\r';
+    storage[Prefix + count + 1] = '\n';
+    return put(storage + at, Prefix + count + Suffix - at);
+  }
+  void abandon() override { client_.abandon(); }
+ private:
+  static size_t header(char* head, size_t at, size_t count) {
     head[--at] = '\n';
     head[--at] = '\r';
     for (size_t rest = count; rest; rest >>= 4) {
       const unsigned digit = rest & 15;
       head[--at] = char(digit < 10 ? '0' + digit : 'a' + digit - 10);
     }
-    return put(head + at, sizeof(head) - at) && put(data, count) && put("\r\n", 2);
+    return at;
   }
-  void abandon() override { client_.abandon(); }
- private:
   bool put(const char* data, size_t count) {
     return client_.write(reinterpret_cast<const uint8_t*>(data), count) == count;
   }

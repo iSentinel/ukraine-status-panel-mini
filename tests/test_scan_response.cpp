@@ -60,13 +60,30 @@ static void check(int count, bool framed) {
       assert(wire.writes == fail);
     } else {
       writes = wire.writes;
-      assert(writes > 0);
+      assert(writes == (expected.size() + 127) / 128);
       assert((framed ? decode(wire.data) : wire.data) == expected);
     }
   }
 }
 
+// Check the one- and two-digit length boundaries, including a final
+// partial piece after a full one. No zero chunk belongs to the sink.
+static void boundaries(bool framed) {
+  for (size_t n : {0, 1, 15, 16, 127, 128, 129, 143, 144, 256, 257}) {
+    const std::string input(n, 'x');
+    Wire wire;
+    smalltv::ChunkedSink<Wire> sink(wire, framed);
+    smalltv::PieceWriter<128> out(sink);
+    out.write(reinterpret_cast<const uint8_t*>(input.data()), n);
+    out.flush();
+    assert(out.sent() && wire.writes == (n + 127) / 128);
+    assert((framed ? decode(wire.data) : wire.data) == input);
+  }
+}
+
 int main() {
+  boundaries(false);
+  boundaries(true);
   for (int n : {0, 1, 12, 25}) {
     check(n, false);
     check(n, true);
