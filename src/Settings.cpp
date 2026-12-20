@@ -901,6 +901,9 @@ bool loadSettings(Settings& s) {
     }
     if(s.integrityFailed){s.apBlocked=true;return false;}
   }
+  // No JSON views are used after this point. Release the parsed document
+  // before LittleFS opens the initialization marker.
+  doc.clear();
   writeMarker();   // protect this volume from the first-install format
   return true;
 }
