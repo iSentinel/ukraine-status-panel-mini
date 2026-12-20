@@ -55,6 +55,7 @@ template <size_t Piece> class PieceWriter {
     const char* from = static_cast<const char*>(data);
     for (size_t done = 0; done < count;) {
       if (used_ == Piece) flush();
+      if (!sent_) return;
       const size_t n = std::min(Piece - used_, count - done);
       copy(buffer_ + Sink::Prefix + used_, from + done, n);
       used_ += n;
@@ -152,8 +153,7 @@ template <class Out> void reason(Out& out, const char* value) {
   text(out, value);
 #endif
 }
-// Any other single value (number, bool) as ArduinoJson writes it. The
-// value sits in the document itself, so this takes no heap either.
+// Keep ArduinoJson formatting for floats and other uncommon types.
 template <class Out, class T> void value(Out& out, T v) {
   JsonDocument doc;
   doc.set(v);
@@ -169,5 +169,20 @@ template <class Out> void number(Out& out, uint32_t value) {
   } while (value);
   out.write(reinterpret_cast<const uint8_t*>(digits + sizeof(digits) - n), n);
 }
+// Most status fields are small integers or flags. Use the same decimal
+// writer as the counters and avoid building a document for each field.
+template <class Out> void value(Out& out, bool v) {
+  raw(out, v ? PSTR("true") : PSTR("false"));
+}
+template <class Out> void value(Out& out, int32_t v) {
+  if (v < 0) out.write(uint8_t('-'));
+  // Unsigned subtraction also handles INT32_MIN.
+  number(out, v < 0 ? 0u - uint32_t(v) : uint32_t(v));
+}
+template <class Out> void value(Out& out, int16_t v) { value(out, int32_t(v)); }
+template <class Out> void value(Out& out, int8_t v) { value(out, int32_t(v)); }
+template <class Out> void value(Out& out, uint32_t v) { number(out, v); }
+template <class Out> void value(Out& out, uint16_t v) { number(out, v); }
+template <class Out> void value(Out& out, uint8_t v) { number(out, v); }
 }
 }

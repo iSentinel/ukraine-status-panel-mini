@@ -917,21 +917,23 @@ static void handleStatus() {
     statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
     smalltv::writeStatusHead(out, d);
   }
-  {
+  if (out.sent()) {
     PlatformCrashRecord cr;
     if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);
   }
-  statusTls(out);
-  statusScreen(out);
-  statusPower(out);
-  statusAlert(out);
-  statusWeather(out);
-  statusHome(out);
-  statusMqtt(out);
-  statusRates(out);
-  statusFlash(out);
-  statusReadings(out);
-  smalltv::writeStatusEnd(out);
+  // Stop collecting telemetry after a short write. endReply still closes
+  // the failed connection exactly once.
+  if (out.sent()) statusTls(out);
+  if (out.sent()) statusScreen(out);
+  if (out.sent()) statusPower(out);
+  if (out.sent()) statusAlert(out);
+  if (out.sent()) statusWeather(out);
+  if (out.sent()) statusHome(out);
+  if (out.sent()) statusMqtt(out);
+  if (out.sent()) statusRates(out);
+  if (out.sent()) statusFlash(out);
+  if (out.sent()) statusReadings(out);
+  if (out.sent()) smalltv::writeStatusEnd(out);
   // A piece the client did not take ended the reply and gave the connection
   // up; otherwise the web server writes the last chunk (a chunked reply only:
   // an HTTP/1.0 reply just ends when the connection closes).

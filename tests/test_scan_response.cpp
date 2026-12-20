@@ -81,7 +81,46 @@ static void boundaries(bool framed) {
   }
 }
 
+struct Capture : smalltv::Sink {
+  std::string data;
+  bool write(const char* p, size_t n) override {
+    data.append(p, n);
+    return true;
+  }
+};
+
+template <class T> static void check(T v) {
+  JsonDocument doc;
+  doc.set(v);
+  std::string expected;
+  serializeJson(doc, expected);
+  Capture sink;
+  smalltv::PieceWriter<3> out(sink);
+  smalltv::jsonout::value(out, v);
+  out.flush();
+  assert(out.sent() && sink.data == expected);
+}
+
+static void scalars() {
+  check(false);
+  check(true);
+  for (int n = -128; n <= 127; ++n) {
+    check(int8_t(n));
+    check(uint8_t(n + 128));
+  }
+  check(int16_t(INT16_MIN));
+  check(int16_t(INT16_MAX));
+  check(uint16_t(UINT16_MAX));
+  check(int32_t(INT32_MIN));
+  check(int32_t(INT32_MAX));
+  check(uint32_t(UINT32_MAX));
+  check(int32_t(-1));
+  check(uint32_t(0));
+  check(1.25f);
+}
+
 int main() {
+  scalars();
   boundaries(false);
   boundaries(true);
   for (int n : {0, 1, 12, 25}) {
