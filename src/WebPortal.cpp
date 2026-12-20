@@ -1158,19 +1158,34 @@ static void handlePostConfig() {
   }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
 }
 
+__attribute__((noinline)) static void sendScanReply(int n) {
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  server.client().setTimeout(StatusSendTimeoutMs);
+  StatusClient client;
+  smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
+  StatusOut out(sink);
+  out.writeFlash(PSTR("["));
+  for (int i = 0; i < n && i < 25 && out.sent(); i++) {
+    if (i) out.writeFlash(PSTR(","));
+    out.writeFlash(PSTR("{\"ssid\":"));
+    const String ssid = WiFi.SSID(i);
+    smalltv::jsonout::text(out, ssid.c_str());
+    out.writeFlash(PSTR(",\"rssi\":"));
+    smalltv::jsonout::value(out, WiFi.RSSI(i));
+    out.writeFlash(PSTR(",\"enc\":"));
+    smalltv::jsonout::value(out, !platformScanIsOpen(i));
+    out.writeFlash(PSTR("}"));
+  }
+  out.writeFlash(PSTR("]"));
+  WiFi.scanDelete();
+  out.flush();
+  if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
+}
+
 static void handleScan() {
   if (!requireAuth()) return;
-  int n = WiFi.scanNetworks();
-  JsonDocument doc;
-  JsonArray arr = doc.to<JsonArray>();
-  for (int i = 0; i < n && i < 25; i++) {
-    JsonObject o = arr.add<JsonObject>();
-    o[USP_KEY("ssid")] = WiFi.SSID(i);
-    o[USP_KEY("rssi")] = WiFi.RSSI(i);
-    o[USP_KEY("enc")] = !platformScanIsOpen(i);
-  }
-  WiFi.scanDelete();
-  sendJson(doc);
+  sendScanReply(WiFi.scanNetworks());
 }
 
 static void handleReboot() {
