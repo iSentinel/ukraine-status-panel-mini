@@ -18,9 +18,14 @@ void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
       if (uspmini::findGlyph(cp,glyph)) {
         for (unsigned r=0;r<7;++r) {
           const uint8_t bits=glyph.rows[r];
-          for (unsigned c=0;c<5;++c)
-            if (bits&(16u>>c))
-              screen->fillRect(x+int(c)*scale,y+int(r)*scale,scale,scale,color);
+          // Draw contiguous set pixels as one horizontal rectangle.
+          for (unsigned c=0;c<5;) {
+            if (!(bits&(16u>>c))) { ++c; continue; }
+            const unsigned start=c++;
+            while (c<5 && (bits&(16u>>c))) ++c;
+            screen->fillRect(x+int(start)*scale,y+int(r)*scale,
+                             int(c-start)*scale,scale,color);
+          }
         }
       }
     }
