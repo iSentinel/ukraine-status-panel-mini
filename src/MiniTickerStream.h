@@ -92,10 +92,10 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
  public:
   explicit TickerParser(Frame& input) : Base(input, 2048) {}
 
-  bool parse(CryptoRates& output) {
+  // Scratch may be partially written on failure; never pass published rates.
+  bool parseScratch(CryptoRates& candidate) {
     if (!take('{')) return false;
-    if(!validCoinMask(output.mask))return false;
-    CryptoRates candidate;candidate.mask=output.mask;
+    if(!validCoinMask(candidate.mask))return false;
     bool errorSeen = false, resultSeen = false;
     do {
       if (!key()) return false;
@@ -110,7 +110,13 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
     if (!errorSeen || !resultSeen || !take('}')) return false;
     this->whitespace();
     if (this->overflow_ || this->c_ != -1 || !this->input_.complete()) return false;
-    output = candidate;
+    return true;
+  }
+
+  bool parse(CryptoRates& output) {
+    CryptoRates candidate;candidate.mask=output.mask;
+    if(!parseScratch(candidate))return false;
+    output=candidate;
     return true;
   }
 };
@@ -125,6 +131,7 @@ template<class Client> class TickerStream {
   TickerStream(Client& client, int length, bool chunked, void (*idle)())
       : raw_(client, idle), frame_(raw_, length, chunked, 2048), parser_(frame_) {}
   bool read(CryptoRates& prices) { return parser_.parse(prices); }
+  bool readScratch(CryptoRates& scratch) { return parser_.parseScratch(scratch); }
   uint32_t bytes() const { return frame_.bytes(); }
 };
 
