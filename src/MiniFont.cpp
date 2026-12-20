@@ -35,6 +35,7 @@ void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
 
 // The same, centred across the screen; the size goes down until it fits.
 void miniUaCentered(const char* text, int y, int scale, uint16_t color) {
-  while (scale>1 && uspmini::centeredWidth(text,scale)>236) --scale;
-  miniUaText(text,(240-uspmini::centeredWidth(text,scale))/2,y,scale,color);
+  const int width=uspmini::centeredWidth(text,1);
+  while (scale>1 && width*scale>236) --scale;
+  miniUaText(text,(240-width*scale)/2,y,scale,color);
 }
