@@ -733,7 +733,9 @@ static inline __attribute__((always_inline)) bool parseShellyBody(
  * parse needs a few hundred bytes. The short timeout keeps a switched-off
  * Shelly from holding the panel.
  */
-bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
+// Keep HTTP client objects out of the service frame; measure the complete
+// nested call path before accepting this stack-layout experiment.
+__attribute__((noinline)) bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
