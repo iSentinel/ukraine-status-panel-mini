@@ -542,6 +542,20 @@ void wifiList() {
          has(text(s, true), "\"staSsid\":\"\""));
 }
 
+// Explicit replacements do not need the old password snapshot.
+void wifiSnapshotPolicy() {
+  Settings s = fresh();
+  expect("seed duplicate networks", apply(s, R"({"wifi":[{"ssid":"Home","pass":"first-pass"},{"ssid":"Home","pass":"second-pass"}]})"));
+  expect("retain first matching password", apply(s, R"({"wifi":[{"ssid":"Home"}]})") &&
+         s.wifiCount == 1 && s.wifi[0].pass == "first-pass");
+  expect("explicit replacement", apply(s, R"({"wifi":[{"ssid":"","pass":""},{"ssid":"Home","pass":"replacement"},{"ssid":"New","pass":"new-password"}]})") &&
+         s.wifiCount == 2 && s.wifi[0].pass == "replacement" && s.wifi[1].pass == "new-password");
+  expect("ignore malformed row beyond accepted limit", apply(s, R"({"wifi":[{"ssid":"A","pass":"a"},{"ssid":"B","pass":"b"},{"ssid":"C","pass":"c"},{"ssid":"D","pass":"d"},7]})") &&
+         s.wifiCount == MAX_WIFI_NETS);
+  expect("reject malformed row within accepted limit",
+         !apply(s, R"({"wifi":[{"ssid":"A","pass":"a"},7]})"));
+}
+
 // The light sensor and the sun schedule never set the brightness together.
 void brightnessSource() {
   Settings s = fresh();
@@ -768,6 +782,7 @@ int main(int argc, char** argv) {
   pagePasswordInFile();
   hotspotPassword();
   wifiList();
+  wifiSnapshotPolicy();
   brightnessSource();
   saving();
   brokenFile();
