@@ -2,6 +2,10 @@
 #include <cstring>
 #include <cstdio>
 #include <string>
+#ifdef __linux__
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 static size_t hostStrlcpy(char* dst,const char* src,size_t cap) {
   const size_t len=std::strlen(src);
@@ -66,8 +70,64 @@ static void check(uint32_t heap,uint32_t block) {
   if(block==UINT32_MAX)assert(sink.body.find("\"lowBlk\"")==std::string::npos);
   else assert(doc["lowBlk"].is<uint32_t>() && doc["lowBlk"].as<uint32_t>()==block);
 }
+class Refuse : public smalltv::Sink {
+ public:
+  bool write(const char*, size_t n) override {
+    ++writes;
+    offered += n;
+    return false;
+  }
+  void abandon() override { ++abandoned; }
+  unsigned writes=0, abandoned=0;
+  size_t offered=0;
+};
+
+static void refusedReply() {
+  Refuse sink;
+  smalltv::PieceWriter<16> out(sink);
+  const uint8_t data[64]{};
+  assert(out.write(data,sizeof(data))==sizeof(data));
+  assert(!out.sent() && sink.writes==1 && sink.offered==16);
+  assert(out.write(data,sizeof(data))==sizeof(data));
+  out.writeFlash("discard");
+  out.flush();
+  assert(!out.sent() && sink.writes==1);
+  assert(!smalltv::endReply(out,sink) && sink.abandoned==1);
+}
+
+#ifdef __linux__
+// A protected page catches any read of the remainder of a bulk write
+// after the sink refuses its first piece. Also catches strlen on a
+// later flash string. No timing-dependent benchmark assertion.
+static void noReadAfterRefusal() {
+  const long page=sysconf(_SC_PAGESIZE);
+  assert(page>16);
+  void* map=mmap(nullptr,size_t(page)*2,PROT_READ|PROT_WRITE,
+                 MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+  assert(map!=MAP_FAILED);
+  auto* boundary=static_cast<uint8_t*>(map)+page;
+  std::memset(boundary-16, 'x', 16);
+  assert(mprotect(boundary,size_t(page),PROT_NONE)==0);
+
+  Refuse sink;
+  smalltv::PieceWriter<16> out(sink);
+  assert(out.write(boundary-16,32)==32);
+  assert(!out.sent() && sink.writes==1);
+  assert(out.write(boundary,16)==16);
+  out.writeFlash(reinterpret_cast<const char*>(boundary));
+  out.flush();
+  assert(sink.writes==1 && !smalltv::endReply(out,sink));
+  assert(sink.abandoned==1);
+  assert(munmap(map,size_t(page)*2)==0);
+}
+#endif
+
 int main(){
+  refusedReply();
+#ifdef __linux__
+  noReadAfterRefusal();
+#endif
   for(uint32_t a:{0u,32768u,65535u,65536u,180000u,UINT32_MAX})
     for(uint32_t b:{0u,65535u,100000u,UINT32_MAX})check(a,b);
-  std::puts("PASS: 24 streamed status JSON cases");
+  std::puts("PASS: 24 streamed status JSON cases and refused reply discard");
 }
