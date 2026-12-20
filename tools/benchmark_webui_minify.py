@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measure optional Terser minification without changing generated headers."""
 import argparse
+import gzip
 
 import gzip_webui as web
 
@@ -16,6 +17,16 @@ def measure(src, off):
     after = len(web.compress(compact))
     css = STYLE.sub(minify_style, raw)
     both = STYLE.sub(minify_style, compact)
+    generated = web.source(src, off, minify=True)
+    if generated != both:
+        raise ValueError("Generator and benchmark output differ")
+    if web.source(src, off, minify=True) != generated:
+        raise ValueError("Minification is not deterministic")
+    blob = web.compress(generated)
+    if gzip.decompress(blob) != generated:
+        raise ValueError("Gzip round-trip failed")
+    if web.etag(generated) != web.etag(gzip.decompress(blob)):
+        raise ValueError("ETag mismatch")
     sizes = {"baseline": before, "JS": after,
              "CSS": len(web.compress(css)), "combined": len(web.compress(both))}
     print(f"{src} {sorted(off)}")
