@@ -2060,7 +2060,7 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(airDue(now)){serviceAir();return;}
 #if USP_MINI_FUEL
   const int fuelFile=fuelDue(now);
-  if(fuelFile>=0)serviceFuel(fuelFile);
+  if(fuelFile>=0){serviceFuel(fuelFile);return;}
 #endif
 #if USP_MINI_SPORTS
   if(sportsDue(now))serviceSports();
