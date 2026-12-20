@@ -1938,11 +1938,12 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
 #endif
   JsonDocument doc;
   bool tooLarge=false,ok=false;
-  std::unique_ptr<char[]> url(new(std::nothrow) char[320]);
+  const unsigned capacity=weatherUrlCapacity(forecastDays_);
+  std::unique_ptr<char[]> url(new(std::nothrow) char[capacity]);
   FetchRequest rq{url.get(),trust,job.rx,&weatherSession};
   rq.admission=job.receipt;
   if(job.shortDeadline)useShortDeadline(rq);
-  if (!url || !weatherUrl(job.lat,job.lon,url.get(),320,forecastDays_)) {
+  if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
   } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
