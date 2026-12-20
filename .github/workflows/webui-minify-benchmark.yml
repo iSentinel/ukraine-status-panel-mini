@@ -1,0 +1,28 @@
+name: WebUI minification benchmark
+on:
+  pull_request:
+    paths:
+      - 'tools/benchmark_webui_minify.py'
+      - '.github/workflows/webui-minify-benchmark.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          npm install --global terser@5.39.0
+          python -m pip install zopfli==0.2.3.post1
+          terser --version
+      - run: |
+          python tools/benchmark_webui_minify.py
+          python tools/benchmark_webui_minify.py --off USP_MINI_SHELLY
+          python tools/benchmark_webui_minify.py --off USP_MINI_POWER
