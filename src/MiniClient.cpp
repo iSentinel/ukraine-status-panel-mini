@@ -1908,6 +1908,11 @@ USP_STEP void MiniClient::serviceKyivAlert() {
   finishAlert(status,tooLarge);
 }
 
+// Trial only. Measure alert lateness and both cities' freshness together.
+#ifndef USP_WEATHER_WINDOW_TEST
+#define USP_WEATHER_WINDOW_TEST 0
+#endif
+
 /** What one forecast request asks for and where its result goes. */
 struct MiniClient::ForecastJob {
   float lat, lon;
@@ -1917,6 +1922,9 @@ struct MiniClient::ForecastJob {
   uint16_t& rx;
   TlsGateReceipt* receipt;    // memory check details, or nullptr
   bool shortDeadline;         // a low priority request: give up sooner
+#if USP_WEATHER_WINDOW_TEST
+  uint32_t windowMs=UINT32_MAX;
+#endif
 };
 
 /**
@@ -1937,6 +1945,9 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   FetchRequest rq{url.get(),trust,job.rx,weatherSession};
   rq.admission=job.receipt;
   if(job.shortDeadline)useShortDeadline(rq);
+#if USP_WEATHER_WINDOW_TEST
+  limitForecastTimeouts(job.windowMs,rq.handshakeMs,rq.httpMs);
+#endif
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),320,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
@@ -1956,6 +1967,11 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
 
 /** One weather request for the main place. */
 USP_STEP void MiniClient::serviceWeather() {
+#if USP_WEATHER_WINDOW_TEST
+  const uint32_t window=forecastWindowMs(alertsEnabled_,millis(),alertAt_,alertDelay_);
+  if(!window)return;
+#endif
+  weatherTried_=true;
   TlsGateReceipt* receipt=nullptr;
 #if defined(ARDUINO_ARCH_ESP8266)
   weatherAdmission_=WeatherAdmission{};
@@ -1963,7 +1979,10 @@ USP_STEP void MiniClient::serviceWeather() {
   receipt=&weatherAdmission_;
 #endif
   int status=0;
-  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt,false};
+  ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt,false};
+#if USP_WEATHER_WINDOW_TEST
+  job.windowMs=window;
+#endif
   if (fetchForecast(job,status)) {
     weatherSeen_=true;
     weatherExpired_=false;
@@ -2019,11 +2038,18 @@ bool MiniClient::weather2Due(uint32_t now) const {
 }
 /** One weather request for the second place. */
 USP_STEP void MiniClient::serviceWeather2() {
+#if USP_WEATHER_WINDOW_TEST
+  const uint32_t window=forecastWindowMs(alertsEnabled_,millis(),alertAt_,alertDelay_);
+  if(!window)return;
+#endif
   SecondWeather& w=*weather2_;
   int status=0;
   w.tried=true;
   ++weather2Requests_;
-  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+  ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+#if USP_WEATHER_WINDOW_TEST
+  job.windowMs=window;
+#endif
   if (fetchForecast(job,status)) {
     w.seen=true;
     w.expired=false;
@@ -2112,7 +2138,6 @@ void MiniClient::service() {
   // The weather waits when its download could make the alert check late.
   if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_) &&
       fitsBeforeAlert(now,kWeatherFitMs)) {
-    weatherTried_=true;
     serviceWeather();
     return;
   }

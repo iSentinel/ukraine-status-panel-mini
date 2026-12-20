@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "MiniPowerBudget.h"
 #include <string.h>
 #include "MiniFlashText.h"   // textEmpty(), textStartsWith(): reasons may be in flash
 namespace uspmini {
@@ -82,6 +83,25 @@ constexpr uint32_t kNetworkGapMs = 2000UL;
 // limit above the 10 s between alert checks would keep the weather from
 // starting while the alert checks succeed.
 constexpr uint32_t kWeatherFitMs = 6000UL;
+
+// Optional weather experiment. A zero window defers the request before
+// recording an attempt. HTTP starts its own timer after the TLS handshake.
+inline uint32_t forecastWindowMs(bool enabled, uint32_t now, uint32_t lastAt,
+                                 uint32_t delayMs) {
+  if (!enabled) return UINT32_MAX;
+  const uint32_t elapsed = now - lastAt;
+  if (elapsed >= delayMs || delayMs - elapsed < kWeatherFitMs) return 0;
+  return delayMs - elapsed - 250;  // trial allowance for setup and teardown
+}
+
+inline void limitForecastTimeouts(uint32_t window, uint32_t& handshake, uint32_t& http) {
+  if (!window || window >= handshake + http) return;
+  // A nonzero forecast window leaves at least 5750 ms.
+  static_assert(kWeatherFitMs > 250 + kPowerHttpMs, "weather must have time to connect");
+  http = kPowerHttpMs;
+  const uint32_t left = window - http;
+  handshake = left < kPowerHandshakeMs ? left : kPowerHandshakeMs;
+}
 /**
  * True when an alert check should start now.
  *

@@ -182,7 +182,39 @@ static void testWeatherTiming() {
         quick.weatherStart < kQuickAlertRetries * 4500 + 11500);
 }
 
+static void testForecastWindow() {
+  const uint32_t starts[] = {0, 0xFFFFFF00u};
+  const uint32_t pauses[] = {3000, 10000, 30000, 120000};
+  bool bounds = true, unchanged = true, deferred = true;
+  for (uint32_t start : starts) {
+    for (uint32_t pause : pauses) {
+      for (uint32_t elapsed = 0; elapsed <= pause + 1; ++elapsed) {
+        const uint32_t now = start + elapsed;
+        const uint32_t left = elapsed < pause ? pause - elapsed : 0;
+        const uint32_t window = forecastWindowMs(true, now, start, pause);
+        if (!window) deferred &= left < kWeatherFitMs;
+        else bounds &= left >= kWeatherFitMs && window == left - 250;
+        for (int second = 0; second <= 1; ++second) {
+          const uint32_t tls = second ? kPowerHandshakeMs : 10000;
+          const uint32_t body = second ? kPowerHttpMs : 6000;
+          uint32_t a = tls, b = body;
+          limitForecastTimeouts(forecastWindowMs(false, now, start, pause), a, b);
+          unchanged &= a == tls && b == body;
+          limitForecastTimeouts(window, a, b);
+          if (!window || window >= tls + body) unchanged &= a == tls && b == body;
+          else bounds &= a > 0 && a <= kPowerHandshakeMs && b == kPowerHttpMs &&
+                         a + b <= window && (a == kPowerHandshakeMs || a + b == window);
+        }
+      }
+    }
+  }
+  check("defer before a short retry or an overdue alert", deferred);
+  check("both cities respect the trial window across millis wrap", bounds);
+  check("disabled alerts and ample windows keep original timeouts", unchanged);
+}
+
 int main() {
+  testForecastWindow();
   testWeatherTiming();
   testAlertBeforeWeather();
   testNetworkGap();
