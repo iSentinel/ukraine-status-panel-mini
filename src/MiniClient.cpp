@@ -440,7 +440,8 @@ class TickerSink final : public BodySink {
     std::unique_ptr<Stream> data(new(std::nothrow) Stream(
         client,expected,chunked,[]() { delay(1); }));
     if(!data){failure_=PSTR("ticker allocation");return -1;}
-    const bool ok=data->read(out_);
+    // serviceCrypto publishes its scratch only after fetchBody succeeds.
+    const bool ok=data->readScratch(out_);
     seen_=data->bytes();
     return ok?int(seen_):-1;
   }
