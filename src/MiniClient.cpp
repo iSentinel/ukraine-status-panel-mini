@@ -1776,7 +1776,14 @@ bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
 #if USP_MINI_POWER
 // One SvitloBot request: a ping or "no power".
 void MiniClient::serviceSvitlobot(SvitlobotSend what) {
-  char url[160];
+  // Worst-case ping: maximum key, eight hex digits, board and version.
+  constexpr size_t pingCapacity =
+      sizeof("http://api.svitlobot.in.ua/channelPing?channel_key="
+             "&device=e-00000000&model=&app=USP%20Mini%20") +
+      kSvitlobotKeySize - 1 + sizeof(kSvitlobotModel) - 1 + sizeof(FW_VERSION) - 1;
+  static_assert(pingCapacity >= sizeof("http://api.svitlobot.in.ua/channelPingOff?channel_key=") +
+                kSvitlobotKeySize - 1, "PingOff must fit");
+  char url[pingCapacity < 160 ? pingCapacity : 160];
   const bool off=what==SvitlobotSend::PingOff;
   bool ok=svitlobotUrl(svitloKey_,off,platformChipId(),kSvitlobotModel,
                        FW_VERSION,url,sizeof(url));
