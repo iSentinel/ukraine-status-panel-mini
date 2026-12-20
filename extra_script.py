@@ -97,10 +97,14 @@ import gzip_webui  # noqa: E402
 def _with_build_page(node_env, node):
     """Compile WebPortal.cpp with the page of this build (a build middleware)."""
     folder = os.path.join(node_env.subst("$BUILD_DIR"), "webui")
-    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder)
-    if not off:
+    minify = os.environ.get("USP_WEBUI_MINIFY") == "1"
+    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder,
+                                minify=minify)
+    if not off and not minify:
         return node
-    print("Settings page without " + ", ".join(sorted(off)))
+    print("Settings page without " + (", ".join(sorted(off)) or "nothing"))
+    if minify:
+        print("Settings page: JS/CSS minification enabled")
     if gzip_webui.zopfli_gzip is None:
         # The page still works; only its compressed bytes are larger
         print(gzip_webui.NO_ZOPFLI_NOTE)
