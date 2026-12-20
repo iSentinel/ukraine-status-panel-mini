@@ -92,6 +92,9 @@ env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
 # with USP_WEBUI_CUT=1 to use it. A build that turns nothing off uses
 # src/webui.h as before.
 import gzip_webui  # noqa: E402
+if os.environ.get("USP_WEBUI_MINIFY") == "1":
+    import webui_minify  # noqa: E402,F401
+    # Load before SCons invokes middleware with its own import path.
 
 
 def _with_build_page(node_env, node):
