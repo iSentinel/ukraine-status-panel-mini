@@ -1176,7 +1176,18 @@ static void handleScan() {
     o[USP_KEY("enc")] = !platformScanIsOpen(i);
   }
   WiFi.scanDelete();
-  sendJson(doc);
+  if (doc.overflowed()) {
+    server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+    return;
+  }
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+  server.send(200, "application/json", "");
+  server.client().setTimeout(StatusSendTimeoutMs);
+  StatusClient client;
+  const bool framed = !server.requestIsHttp10();
+  smalltv::ChunkedSink<StatusClient> sink(client, framed);
+  StatusOut out(sink);
+  if (smalltv::sendDocument(doc, out, sink) && framed) server.sendContent("", 0);
 }
 
 static void handleReboot() {
