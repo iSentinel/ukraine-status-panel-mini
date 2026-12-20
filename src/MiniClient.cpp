@@ -728,7 +728,7 @@ static inline __attribute__((always_inline)) bool parseShellyBody(
  * parse needs a few hundred bytes. The short timeout keeps a switched-off
  * Shelly from holding the panel.
  */
-bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
+bool fetchShelly(const char* host,ShellyType type,ShellyStatus& out,
                  const char*& error) {
   WiFiClient client;
   client.setTimeout(kShellyTimeoutMs);
@@ -740,7 +740,13 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
   http.setTimeout(kShellyTimeoutMs);
   http.setReuse(false);
   http.useHTTP10(true);   // a plain body, never chunked
-  if(!http.begin(client,url)){error=PSTR("HTTP begin");return false;}
+  // HTTPClient parses the URL in begin(). Let the body reader reuse this
+  // stack space once the request address has been consumed.
+  {
+    char url[kShellyUrlCapacity];
+    if(!shellyUrl(host,type,url,sizeof(url))){error=PSTR("Shelly address");return false;}
+    if(!http.begin(client,url)){error=PSTR("HTTP begin");return false;}
+  }
   const int status=http.GET();
   if(status!=HTTP_CODE_OK){
     error=status==401?PSTR("Shelly asks for a password"):status<0?PSTR("Shelly not reachable"):PSTR("HTTP status");
@@ -1077,11 +1083,8 @@ ShellyView MiniClient::shellyView() const {
 // second, 5 minutes after three in a row), so an unplugged Shelly costs
 // almost nothing.
 void MiniClient::serviceShelly() {
-  char url[kShellyUrlCapacity];
   ShellyStatus reading;
-  bool ok=shellyUrl(shellyHost_,shellyType_,url,sizeof(url));
-  if(!ok)shellyError_=PSTR("Shelly address");
-  else ok=fetchShelly(url,shellyType_,reading,shellyError_);
+  const bool ok=fetchShelly(shellyHost_,shellyType_,reading,shellyError_);
   const float volts=ok?reading.volts[shellyType_==ShellyType::ThreePhase?shellyPhase_:0]:0;
 #if USP_MINI_POWER
   if(!compareHost_&&clockTrusted())meterHistory_.record(time(nullptr),measuredPower(ok,volts));
