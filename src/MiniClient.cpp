@@ -60,7 +60,7 @@ constexpr uint32_t kWeatherFreshMs = 2700000;
 // secure requests need (#115). sendGet() copies the address it needs.
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
 constexpr char kRegionalUrl[] USP_FLASH = "https://neptun.in.ua/api/v1/alerts";
-constexpr char kPowerBase[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1";
+constexpr char kPowerSummaryUrl[] USP_FLASH = "https://svitlopulse.andrewboyko.name/api/v1/summary";
 constexpr uint32_t kPowerStackGate=1800;
 constexpr uint32_t kPowerHeapGate=24576;
 // After a watchdog or crash restart the first schedule request waits this
@@ -1186,20 +1186,22 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
  */
 USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
                                      bool& tooLarge) {
-  std::unique_ptr<char[]> url(new(std::nothrow) char[160]);
-  if(!url){powerError_=PSTR("allocation");return false;}
-  // The server address is in flash: copy it first, then add the path.
-  strncpy_P(url.get(),kPowerBase,159);
-  url[159]=0;
-  const size_t base=strlen(url.get());
-  if(summary)USP_SNPRINTF(url.get()+base,160-base,"/summary%s","");
-  else USP_SNPRINTF(url.get()+base,160-base,"/groups/%s/%s",p.op,p.group);
+  // Summary requests can use flash directly. Only the group path varies.
+  std::unique_ptr<char[]> url;
+  if(!summary){
+    constexpr size_t base=sizeof(kPowerSummaryUrl)-sizeof("/summary");
+    constexpr size_t capacity=base+sizeof("/groups/")+sizeof(p.op)+sizeof(p.group)-1;
+    url.reset(new(std::nothrow) char[capacity]);
+    if(!url){powerError_=PSTR("allocation");return false;}
+    memcpy_P(url.get(),kPowerSummaryUrl,base);
+    USP_SNPRINTF(url.get()+base,capacity-base,"/groups/%s/%s",p.op,p.group);
+  }
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
   p.admission.profile=p.trustPolicy.profile();
   if(p.admission.profile==PowerTrustProfile::Compact)trust=kPowerCompactRoots;
 #endif
-  FetchRequest rq{url.get(),trust,p.rx,&p.session};
+  FetchRequest rq{summary?kPowerSummaryUrl:url.get(),trust,p.rx,&p.session};
   useShortDeadline(rq);
   rq.admission=&p.admission;
   PowerSummary streamed;
