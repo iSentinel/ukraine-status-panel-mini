@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
 // Fixed text stays in flash on the ESP8266, where string constants otherwise
 // take RAM for good. Elsewhere PSTR() and the _P functions are the plain ones.
 #include <pgmspace.h>
@@ -125,13 +126,6 @@ template <class Out> void reason(Out& out, const char* value) {
   text(out, value);
 #endif
 }
-// Any other single value (number, bool) as ArduinoJson writes it. The
-// value sits in the document itself, so this takes no heap either.
-template <class Out, class T> void value(Out& out, T v) {
-  JsonDocument doc;
-  doc.set(v);
-  serializeJson(doc, out);
-}
 // Written digit by digit from the end: no format string in RAM.
 template <class Out> void number(Out& out, uint32_t value) {
   char digits[10];
@@ -142,5 +136,38 @@ template <class Out> void number(Out& out, uint32_t value) {
   } while (value);
   out.write(reinterpret_cast<const uint8_t*>(digits + sizeof(digits) - n), n);
 }
+// Integer and boolean status fields do not need an ArduinoJson document.
+// Keep the existing serializer for all other value types, including wide
+// integers, floating-point, strings and null. On the ESP8266 this avoids
+// constructing a scalar document for every frequent status counter.
+template <class T> struct DirectInteger : std::integral_constant<bool,
+    std::is_integral<T>::value && !std::is_same<T, bool>::value &&
+    !std::is_same<T, char>::value && !std::is_same<T, wchar_t>::value &&
+    !std::is_same<T, char16_t>::value && !std::is_same<T, char32_t>::value &&
+    sizeof(T) <= sizeof(uint32_t)> {};
+
+template <class Out> void value(Out& out, bool v) {
+  raw(out, v ? PSTR("true") : PSTR("false"));
+}
+
+template <class Out, class T>
+typename std::enable_if<DirectInteger<T>::value>::type value(Out& out, T v) {
+  uint32_t magnitude = static_cast<uint32_t>(v);
+  if (std::is_signed<T>::value && v < 0) {
+    out.write(uint8_t('-'));
+    // Unsigned subtraction also handles INT32_MIN without signed overflow.
+    magnitude = uint32_t(0) - magnitude;
+  }
+  number(out, magnitude);
+}
+
+template <class Out, class T>
+typename std::enable_if<!DirectInteger<T>::value &&
+                        !std::is_same<T, bool>::value>::type value(Out& out, T v) {
+  JsonDocument doc;
+  doc.set(v);
+  serializeJson(doc, out);
+}
+
 }
 }

@@ -54,6 +54,7 @@ def image_files(folder):
 # labels) need the stand-ins for the Arduino headers in tests/host_include.
 HOST_INCLUDE_TESTS = (
     "test_status_lows",
+    "test_json_stream_values",
     "test_alert_success",
     "test_place_sun",
     "test_brightness",

@@ -3,7 +3,8 @@
 
 The panel draws its large clock digits and some text with smooth
 (anti-aliased) letters. They are stored in the firmware as small pictures,
-one per character, with 16 levels of brightness per point (4 bits). This
+one per character, with 16 levels of brightness per point (4 bits). Each
+bitmap uses either packed nibbles or lossless run-length encoding. This
 script draws those pictures from a font file and writes them as C arrays.
 
 Run it again only when the font sizes or the character set change:
@@ -30,6 +31,8 @@ DEFAULT_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 # The renderer keeps one screen row of a character in a small buffer of this
 # many points, so no character may be wider (src/MiniSmoothText.cpp).
 MAX_ADVANCE = 48
+# Top bit of the existing glyph offset selects RLE; no extra glyph metadata.
+RLE_FLAG = 1 << 31
 
 DIGITS = "0123456789:-+ "
 # The 38 px digits also show large values of the home server screen, such
@@ -107,6 +110,31 @@ def pack_levels(levels):
     return [(levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2)]
 
 
+def rle_levels(levels):
+    """One byte per 1..16 identical pixels: level high, length-1 low."""
+    data = []
+    i = 0
+    while i < len(levels):
+        run = 1
+        while (run < 16 and i + run < len(levels)
+               and levels[i + run] == levels[i]):
+            run += 1
+        data.append((levels[i] << 4) | (run - 1))
+        i += run
+    return data
+
+
+def encode_glyph(levels, offset):
+    """Use RLE only where smaller than packed nibbles; preserve every pixel."""
+    if not 0 <= offset < RLE_FLAG:
+        raise ValueError("font bitmap offset exceeds 31 bits")
+    raw = pack_levels(levels)
+    runs = rle_levels(levels)
+    if len(runs) < len(raw):
+        return f"0x{offset | RLE_FLAG:08x}u", runs
+    return str(offset), raw
+
+
 def build_font(path, name, size, chars):
     """Return the C text of one font and its size in bytes."""
     font = ImageFont.truetype(path, size)
@@ -124,11 +152,12 @@ def build_font(path, name, size, chars):
                 f"{name}: '{char}' is {advance} points wide, "
                 f"more than {MAX_ADVANCE}"
             )
+        offset, encoded = encode_glyph(levels, len(data))
         rows.append(
             f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
-            f"{advance}, {len(data)}}},"
+            f"{advance}, {offset}}},"
         )
-        data.extend(pack_levels(levels))
+        data.extend(encoded)
     lines = [
         f"// {name}: {size} px, {len(rows)} characters",
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
@@ -154,7 +183,9 @@ HEADER = """\
 // GENERATED FILE -- do not edit by hand. Made by tools/make_fonts.py.
 //
 // Smooth screen fonts: one small picture per character, 16 brightness
-// levels per point, two points per byte. Drawn by MiniSmoothText.cpp.
+// levels per point, packed nibbles or runs. Offset bit 31 marks RLE.
+// RLE byte: level in high nibble, run length minus one in low nibble.
+// Drawn by MiniSmoothText.cpp and MiniGlyphPixels.h.
 // Letter shapes: {font_name}. DejaVu fonts are free to use and to embed
 // (Bitstream Vera / DejaVu licence, https://dejavu-fonts.github.io/License.html).
 #pragma once
@@ -167,7 +198,8 @@ HEADER = """\
 
 // One character: its Unicode number, the box around its ink (width,
 // height, offset from the top-left corner of the character cell), how far
-// the next character starts, and where its points start in the bits table.
+// the next character starts, and where its points start in the bits table
+// (offset bit 31 selects RLE; remaining bits are the byte offset).
 struct SmoothGlyph {{
   uint16_t cp;
   uint8_t w, h;
