@@ -539,6 +539,27 @@ bool drawCase(const Case& c, const char* folder) {
   return false;
 }
 
+/** A settings save reconfigures feeds. Idle turns still poll the network. */
+bool checkFeedSettings() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  for (int turn = 0; turn < 10; ++turn) mode.service(s);
+  if (world.feedConfigurations != 1 || world.serviceCalls != 10 ||
+      !miniClient.alertsEnabled()) return false;
+  s.clock.miniAlertsOn = false;
+  mode.invalidate(s);
+  mode.service(s);
+  mode.service(s);
+  return world.feedConfigurations == 2 && world.serviceCalls == 12 &&
+         !miniClient.alertsEnabled();
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -546,6 +567,50 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   gfxApplyColors(s);   // no colour gains left from the last case
   c.draw();
   return save(picture(), folder, c.name, "");
+}
+
+/** Check redraw traffic as well as pixels. Rewriting the same glyphs is
+ *  invisible in the reference pictures but still occupies the SPI bus. */
+bool checkClockWrites() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniTimeFormat = 1;
+  strlcpy(s.clock.clock2Label, "WARSAW", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  world.clockSet = false;
+  mode.service(s);
+  const auto unset = picture();
+  gfxDev()->smoothWindows = 0;
+  mode.service(s);
+  if (gfxDev()->smoothWindows != 0 || picture() != unset) return false;
+
+  world.clockSet = true;
+  mode.service(s);
+  if (picture() == unset) return false;
+  // Start at 14:25:00. Cover every seconds digit and the next minute.
+  for (int second = 1; second <= 60; ++second) {
+    wait(1);
+    gfxDev()->smoothWindows = 0;
+    mode.service(s);
+    if (second < 60 && gfxDev()->smoothWindows != 3) return false;  // :SS
+    const auto incremental = picture();
+    mode.invalidate(s);
+    mode.service(s);
+    if (picture() != incremental) return false;
+  }
+  world.clockSet = false;
+  mode.service(s);
+  const auto lost = picture();
+  mode.invalidate(s);
+  mode.service(s);
+  return picture() == lost;
 }
 
 /** True when `name` is one of the names asked for (all when none is asked). */
@@ -583,6 +648,10 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+  if (!checkFeedSettings()) {
+    std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
+    return 1;
+  }
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
@@ -593,6 +662,10 @@ int main(int argc, char** argv) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
     failed += !drawStatusCase(c, folder);
+  }
+  if (!checkClockWrites()) {
+    std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
   }
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;

@@ -51,6 +51,7 @@ class Arduino_GFX {
   static constexpr int kHeight = 240;
   /** The picture: RGB565 colours, row by row from the top left corner. */
   uint16_t pixels[kWidth * kHeight] = {};
+  unsigned smoothWindows = 0;  // one window per smooth glyph
 
   virtual ~Arduino_GFX() = default;
   virtual void setRotation(uint8_t r) { _rotation = r & 3; }
@@ -200,6 +201,7 @@ class Arduino_TFT : public Arduino_GFX {
   void endWrite() {}
   /** The next writePixels() fill this w x h window, row by row. */
   void writeAddrWindow(int x, int y, int w, int) {
+    ++smoothWindows;
     windowX_ = x;
     windowY_ = y;
     windowW_ = std::max(w, 1);

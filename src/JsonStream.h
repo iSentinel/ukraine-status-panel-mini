@@ -38,7 +38,9 @@ template <size_t Piece> class PieceWriter {
     return count;
   }
   // Text kept in flash (PSTR).
-  void writeFlash(const char* text) { put(text, strlen_P(text), memcpy_P); }
+  void writeFlash(const char* text) {
+    if (sent_) put(text, strlen_P(text), memcpy_P);
+  }
   void flush() {
     if (used_ && sent_) sent_ = to_.write(buffer_, used_);
     used_ = 0;
@@ -47,9 +49,13 @@ template <size_t Piece> class PieceWriter {
   bool sent() const { return sent_; }
  private:
   void put(const void* data, size_t count, void* (*copy)(void*, const void*, size_t)) {
+    if (!sent_) return;
     const char* from = static_cast<const char*>(data);
     for (size_t done = 0; done < count;) {
-      if (used_ == Piece) flush();
+      if (used_ == Piece) {
+        flush();
+        if (!sent_) return;
+      }
       const size_t n = std::min(Piece - used_, count - done);
       copy(buffer_ + used_, from + done, n);
       used_ += n;

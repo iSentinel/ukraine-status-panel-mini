@@ -117,7 +117,8 @@ function applyTheme(){
  document.documentElement.setAttribute('data-theme',light?'light':'dark')}
 function setTheme(choice){try{localStorage.setItem('uspTheme',choice)}catch(e){}applyTheme()}
 applyTheme();
-THEME_MEDIA.onchange=applyTheme;   // the device switched its theme
+// the device switched its theme
+THEME_MEDIA.onchange=applyTheme;
 </script>
 </head>
 <body>
@@ -724,7 +725,8 @@ const PRESET_CITIES=[
  ['Chernihiv','Чернігів','Чернигов'],
  ['Simferopol','Сімферополь','Симферополь'],
  ['Sevastopol','Севастополь','Севастополь']];
-let miniPresetCity=null;   // number of that city, or null: a found place
+// number of that city, or null: a found place
+let miniPresetCity=null;
 // True while the place name, latitude and longitude are all empty.
 function miniFieldsEmpty(){
  return !gv('miniPlaceLabel').trim()&&!gv('miniLat').trim()&&!gv('miniLon').trim();
@@ -737,7 +739,8 @@ function miniFieldsEmpty(){
 function miniPresetShow(){
  const city=PRESET_CITIES[miniPresetCity], lang={en:0,uk:1,ru:2}[gv('lang')]||0;
  const empty=miniFieldsEmpty();
- refreshOrder();   // the two-city layout depends on city 1 too
+ // the two-city layout depends on city 1 too
+ refreshOrder();
  $('miniPlaceLabel').placeholder=city?city[lang]:'';
  $('miniPresetNote').textContent=!empty?'':city?[
   'Now: '+city[0]+', from the built-in list. Find a place by name to change it.',
@@ -755,7 +758,8 @@ function miniWeather(){
  return {weatherLocation:miniLocation()};
 }
 function miniFillPlace(place){
- cityForget();   // a new place: forget what was offered for the old one
+ // a new place: forget what was offered for the old one
+ cityForget();
  miniPlaceId=place.id;
  sv('miniPlaceLabel',place.label); sv('miniLat',place.lat); sv('miniLon',place.lon);
 }
@@ -797,7 +801,8 @@ const WEATHER2_SEARCH={query:'weather2Query',status:'weather2Status',list:'weath
 // Search for city 2, the same way as for city 1 (see miniFind()).
 async function weather2Find(byId){
  const found=await placeSearchInto(WEATHER2_SEARCH,placeIdLabel,null,byId);
- if(found)weather2Places=found;   // null: a newer search or "Remove" took over
+ // null: a newer search or "Remove" took over
+ if(found)weather2Places=found;
 }
 // "Remove city 2": empty fields, and a search still on its way
 // may no longer fill them.
@@ -898,7 +903,8 @@ function placeIdLabel(p){return placeLabel(p)+' (#'+p.id+')'}
 // Search for city 1. byId: the text typed is a GeoNames ID.
 async function miniFind(byId){
  const found=await placeSearchInto(MINI_SEARCH,placeIdLabel,null,byId);
- if(found)miniMatches=found;   // null: a newer search took over
+ // null: a newer search took over
+ if(found)miniMatches=found;
 }
 // ---- Alert district (NEPTUN) ---------------------------------------------
 // The districts of each region (region id as in the list above), written as
@@ -974,7 +980,8 @@ function sameStem(a,b){const n=Math.min(a.length,b.length);return n>=4&&a.slice(
 function alertRegionFor(admin1){
  const stem=uaStem(admin1,6), city=uaIsCity(admin1);
  if(!stem)return '';
- if(/^(крим|севаст)/.test(stem))return '9999';   // Crimea and Sevastopol
+ // Crimea and Sevastopol
+ if(/^(крим|севаст)/.test(stem))return '9999';
  const hit=Array.from($('miniAlertRegion').options).filter(function(o){
   return sameStem(uaStem(o.textContent,6),stem) && uaIsCity(o.textContent)===city});
  return hit.length===1?hit[0].value:'';
@@ -1174,7 +1181,8 @@ function fillTz(){var s=$('tz');if(!s)return;var keys=Object.keys(TZMAP).filter(
 // while place search returns a zone name ("Europe/Kyiv"). The browser knows
 // every zone, so the rule is worked out here from the dates of the coming year.
 // Offset of `zone` from UTC at time `ms`, in minutes (east is positive).
-var tzFormatters={};   // one date formatter per zone: creating one is slow
+// one date formatter per zone: creating one is slow
+var tzFormatters={};
 function tzOffsetAt(zone,ms){
  var f=tzFormatters[zone]||(tzFormatters[zone]=new Intl.DateTimeFormat('en-US',{timeZone:zone,
   hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}));
@@ -1208,7 +1216,8 @@ function tzPosixFor(zone){
   for(var d=1;d<=366;d++){var ms=start+d*86400000,cur=tzOffsetAt(zone,ms);
    if(cur!==prev){var at=tzFindChange(zone,ms-86400000,ms);changes.push({at:at,before:prev,after:cur});prev=cur;}}
   if(!changes.length)return tzPosixName(prev)+tzPosixOffset(prev);
-  if(changes.length!==2)return '';            // not a simple yearly summer time
+  // not a simple yearly summer time
+  if(changes.length!==2)return '';
   var on=changes[0].after>changes[0].before?changes[0]:changes[1],off=on===changes[0]?changes[1]:changes[0];
   var std=off.after,dst=on.after;
   return tzPosixName(std)+tzPosixOffset(std)+tzPosixName(dst)+(dst-std===60?'':tzPosixOffset(dst))+
@@ -1258,7 +1267,8 @@ var zoneClockPlaces={};
 // one place with that ID is looked up. Returns the offered places ([] when none or on an error),
 // or null when a newer search of the same field or placeSearchCancel()
 // took over meanwhile: a late answer then changes nothing on the page.
-var placeSearchRuns={};   // number of the newest search, by search field
+// number of the newest search, by search field
+var placeSearchRuns={};
 async function placeSearchInto(ids,describe,keep,byId){var msg=$(ids.status),list=$(ids.list),found;
  var query=gv(ids.query).trim(),lang=gv('lang')||'uk';
  var run=placeSearchRuns[ids.query]=(placeSearchRuns[ids.query]||0)+1;
@@ -1286,7 +1296,8 @@ function zoneClockPick(p){var x=(zoneClockPlaces[p]||[])[Number(gv(p+'Matches'))
  if(!rule){fieldNote(p+'Status','This time zone has no simple rule; pick a zone from the list.');return}
  tzSelect(p+'Tz',x.timezone,rule);
  sv(p+'Label',cityCase(screenName(x.name)).slice(0,12));
- if(p.indexOf('world')===0)sc('scrWorld',true);   // a world clock is useless with its screen off
+ // a world clock is useless with its screen off
+ if(p.indexOf('world')===0)sc('scrWorld',true);
  fieldClear(p+'Status');$(p+'Status').textContent='Time zone '+x.timezone+'. Save settings to apply.';}
 // World clocks: the fields of the four clocks are made from the template
 // "zoneClockRow" when the page opens.
@@ -1592,7 +1603,8 @@ function collect(){
 // rest of the settings are still saved; the note says what to do.
 // Throws only for values the panel would refuse.
 function powerLocation(){
- if(!$('miniPowerOperator'))return;   // Power card cut out of this build's page
+ // Power card cut out of this build's page
+ if(!$('miniPowerOperator'))return;
  var op=gv('miniPowerOperator').trim(),group=gv('miniPowerGroup').trim();
  fieldClear('miniPowerLookupStatus');
  if(!op||!group){
@@ -1635,7 +1647,8 @@ function svitlobotFeature(built){
 // The "alert in rotation" box does nothing while the priority alert screen
 // is on, so it is greyed out then (its saved value is kept).
 function alertInRotationShown(){$('miniAlertInRotation').disabled=gc('miniAlertPriority');refreshOrder()}
-var powerTotals=false;  // the panel shows today's totals (status miniPowerTotals)
+// the panel shows today's totals (status miniPowerTotals)
+var powerTotals=false;
 function planFactShown(){
  //@if USP_MINI_POWER
  $('planHostHint').hidden=$('planHostOption').hidden||gv('miniPowerLayout')!=='4';
@@ -1941,7 +1954,8 @@ function addWifiRow(o){var t=$('wifiTable');var tr=document.createElement('tr');
  t.appendChild(tr);}
 function addWifi(){if(document.querySelectorAll('#wifiTable tr').length>=4){toast('Max 4');return}addWifiRow({})}
 function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEach(function(tr){
- var s=tr.querySelector('.ws').value;if(!s.trim())return; // SSIDs may end in spaces: keep them as typed
+ // SSIDs may end in spaces: keep them as typed
+ var s=tr.querySelector('.ws').value;if(!s.trim())return;
  var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
 function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
  for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
@@ -1949,7 +1963,8 @@ function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var 
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
 // symbols
-var SCAN_MS=20000;   // the search itself takes a few seconds
+// the search itself takes a few seconds
+var SCAN_MS=20000;
 function scan(){$('scanList').innerHTML='<div class="muted">Scanning...</div>';
  quiet(fetchWithin('/api/scan',SCAN_MS,function(r){return r.json()})).then(function(l){
   if(!Array.isArray(l))throw Error('Invalid answer');
@@ -1993,8 +2008,10 @@ function statusUnavailable(){
 }
 function loadStatus(){
  clearTimeout(statusTimer);statusTimer=0;
- if(statusHeld)return Promise.resolve();   // a long request runs; statusRelease() goes on
- if(statusRead)return statusRead;   // one is under way; it schedules the next
+ // a long request runs; statusRelease() goes on
+ if(statusHeld)return Promise.resolve();
+ // one is under way; it schedules the next
+ if(statusRead)return statusRead;
  var ac=new AbortController(),kill=setTimeout(function(){ac.abort()},STATUS_TIMEOUT_MS);
  statusRead=j('/api/status',{signal:ac.signal,cache:'no-store'}).then(function(s){
   if(!s || typeof s.mode!=='string' || typeof s.connected!=='boolean' ||
@@ -2149,7 +2166,8 @@ function svitlobotText(s){
  if(s.miniSvitlobot!=='waiting'&&s.miniMainsMinutes!=null)t+=' '+(s.miniMainsExact?'':'>')+Math.floor(s.miniMainsMinutes/60)+':'+('0'+s.miniMainsMinutes%60).slice(-2);
 //@if USP_MINI_HOME_DIAG
  if(s.miniMainsCheckAgeSec!=null)t+='; source checked '+agoText(s.miniMainsCheckAgeSec)+' ago';
- else if(s.miniSvitlobot==='waiting')t+='; source not checked yet';   // the panel itself is never "waiting"
+ // the panel itself is never "waiting"
+ else if(s.miniSvitlobot==='waiting')t+='; source not checked yet';
 //@endif
  if(s.miniSvitlobotLast)t+=' / '+s.miniSvitlobotLast+' HTTP '+s.miniSvitlobotHttp;
 //@if USP_MINI_HOME_DIAG
@@ -2217,7 +2235,8 @@ fuelInputs().forEach(function(el){el.addEventListener('change',function(){
 // no cost, and the cost is rounded to whole hryvnias, because the
 // consumption itself is never more exact than that.
 var GEN_CHAINS={wog:'WOG',okko:'OKKO',klo:'KLO',bvs:'BVS',marshal:'Marshal',autotrans:'Autotrans'};
-var GEN_FUEL_KEYS=['a95','dp','lpg'];   // the fuels of the panel's file
+// the fuels of the panel's file
+var GEN_FUEL_KEYS=['a95','dp','lpg'];
 var GEN_LIMITS={lph:[0.1,20],hours:[0.5,24]};
 // The prices of the last status reply; null when it had none, false while
 // the panel does not answer.
@@ -2322,11 +2341,14 @@ function setFwBusy(on){
 function sendFirmware(file,name,done,want){
  var fd=new FormData();fd.append('firmware',file,name);
  var x=new XMLHttpRequest();x.open('POST','/update');
- var before=fwStatus;   // what the panel ran, and for how long, before the upload
+ // what the panel ran, and for how long, before the upload
+ var before=fwStatus;
  var ended=done;
  done=function(){statusRelease();ended()};
- statusHold();          // the panel answers one request at a time
- x.timeout=FW_UPLOAD_MS;   // a stalled upload ends with a message, not a hang
+ // the panel answers one request at a time
+ statusHold();
+ // a stalled upload ends with a message, not a hang
+ x.timeout=FW_UPLOAD_MS;
  x.ontimeout=function(){done();fieldNote('upMsg','Upload timed out')};
  x.upload.onprogress=function(e){if(e.lengthComputable){var p=Math.round(e.loaded/e.total*100);$('upBar').style.width=p+'%';fieldClear('upMsg');$('upMsg').textContent='Uploading '+p+'%'}};
  x.onload=function(){
@@ -2381,8 +2403,10 @@ function panelReturned(s,want){
 // GitHub repository. raw.githubusercontent.com lets any page read them, so
 // this browser downloads the file, checks it and uploads it to the panel.
 var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/';
-var fwStatus=null;    // version and build of this panel, from its status
-var onlineFile=null;  // the file offered by "Install"
+// version and build of this panel, from its status
+var fwStatus=null;
+// the file offered by "Install"
+var onlineFile=null;
 // Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
 // storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
 // and the Pro (8 MB flash, one 2.125 MB program slot).
@@ -2399,9 +2423,12 @@ function fwList(beta){
  if(beta)return 'beta-'+b+'.json';
  return b==='esp8266'||b==='sdc2'?'latest.json':'latest-'+b+'.json';
 }
-var FW_LIST_MS=20000;      // time limits: reading latest.json,
-var FW_DOWNLOAD_MS=120000; // downloading a firmware file,
-var FW_UPLOAD_MS=240000;   // and sending it to the panel
+// time limits: reading latest.json,
+var FW_LIST_MS=20000;
+// downloading a firmware file,
+var FW_DOWNLOAD_MS=120000;
+// and sending it to the panel
+var FW_UPLOAD_MS=240000;
 
 // The shape of a version text. A release has exactly three numbers
 // ("0.4.2"), each 1 to 3 digits, not starting with 0 (except 0 itself). A
@@ -2470,7 +2497,8 @@ var BUILD_KINDS={
  'nopower':'Alerts only, without the power schedule',
  'full':'Full: everything (needs the most memory)'};
 function buildName(v){return BUILD_KINDS[String(v).split('-').slice(1).join('-')]||v}
-var onlineList=null;  // the update list (fwList) as read from GitHub
+// the update list (fwList) as read from GitHub
+var onlineList=null;
 
 // Reads the update list of this panel's board (fwList) and fills the
 // "Build" list with the known builds it has for this board (never a file
@@ -2487,7 +2515,8 @@ function checkOnline(){
  onlineFile=null;onlineList=null;$('onlBtn').hidden=true;$('onlBuildBox').hidden=true;$('onlNotes').hidden=true;
  fieldClear('onlMsg');$('onlMsg').textContent='Checking GitHub…';
  fetchWithin(FW_BASE+fwList(beta),FW_LIST_MS,function(r){
-  if(beta&&r.status===404)return null;   // no test list for this board
+  // no test list for this board
+  if(beta&&r.status===404)return null;
   if(!r.ok)throw Error();return r.json();
  }).then(function(m){
   if(check!==onlineCheck)return;
@@ -2552,7 +2581,8 @@ function installOnline(){
 //@if USP_MINI_WORLD_CLOCK
 buildWorldClocks();
 //@endif
-loadConfig().then(loadStatus,loadStatus);   // the status polls on, whatever the config did
+// the status polls on, whatever the config did
+loadConfig().then(loadStatus,loadStatus);
 
 // ---------------------------------------------------------------------------
 // Page language. The page is written in English. When Ukrainian or Russian is
@@ -2850,7 +2880,8 @@ var I18N_RX=[
 ];
 
 var pageLang='en',i18nIndex=null;
-var i18nShown=new WeakMap();   // text node or element -> {orig, shown}
+// text node or element -> {orig, shown}
+var i18nShown=new WeakMap();
 
 // Column of the picked language in the tables: 0 English, 1 Ukrainian,
 // 2 Russian.

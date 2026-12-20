@@ -678,9 +678,11 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   const ClockInks k=clockInks(clock,bg);
   const uint8_t format=clock.miniTimeFormat;
   if(format==1) {
-    const int x=(240-smoothWidth(kSmoothBig,hm)-smoothWidth(kSmoothBig,ss))/2;
-    const int after=clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
-    clockText(kSmoothBig,ss,after,at.longClockTop,k.seconds,k.colon,bg);
+    // All ten digits have the same advance, so :SS stays in its cells.
+    const int width=smoothWidth(kSmoothBig,hm);
+    const int x=(240-width-smoothWidth(kSmoothBig,ss))/2;
+    if(minuteChanged)clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
+    clockText(kSmoothBig,ss,x+width,at.longClockTop,k.seconds,k.colon,bg);
     return;
   }
   const auto where=format==2?SecondsPosition(clock.miniSecondsPosition):SecondsPosition::Usual;
@@ -2984,9 +2986,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
-void MiniMode::service(const Settings& settings) {
-  const auto lang=settings.clock.lang=="ru"?Language::Ru:
-      settings.clock.lang=="en"?Language::En:Language::Uk;
+static void configureFeeds(const Settings& settings) {
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);
@@ -3025,6 +3025,18 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
                           settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
 #endif
+}
+
+void MiniMode::service(const Settings& settings) {
+  const auto lang=settings.clock.lang=="ru"?Language::Ru:
+      settings.clock.lang=="en"?Language::En:Language::Uk;
+  // Both optional allocations retry on their own timers inside the setters.
+  // Keep those paths live even without a settings save.
+  if(feedsPending_||miniClient.weather2NoMemory()||
+      (miniClient.powerEnabled()&&!miniClient.powerAllocated())) {
+    configureFeeds(settings);
+    feedsPending_=false;
+  }
   render(settings,lang);
   miniClient.service();
   render(settings,lang);
@@ -3192,7 +3204,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();
-  v.revision=miniClient.revision();
+  v.revision=miniClient.weatherViewRevision(v.page==Page::Weather2,v.combined);
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
@@ -3348,8 +3360,9 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
   lastUpdateRevision_=update;
-  const bool minute=repaint||lastSecond_<0||v.second<0||lastSecond_/60!=v.second/60;
-  if(repaint||v.second!=lastSecond_)
+  // needsRepaint covers clock sync and loss. Two unset times are unchanged.
+  const bool minute=repaint||lastSecond_/60!=v.second/60;
+  if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
