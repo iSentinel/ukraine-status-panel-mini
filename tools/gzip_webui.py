@@ -173,7 +173,7 @@ def read_lf(path: pathlib.Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def source(src: str, off=frozenset()) -> bytes:
+def source(src: str, off=frozenset(), *, minify=False) -> bytes:
     """The page as it is served.
 
     Its file with every include line filled in, the parts of the features
@@ -189,7 +189,11 @@ def source(src: str, off=frozenset()) -> bytes:
 
     page = INCLUDE.sub(include, read_lf(ROOT / "src" / src))
     page = without_parts(src, page, with_needed(off))
-    return SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
+    page = SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
+    if minify:
+        from benchmark_webui_minify import STYLE, minify_script, minify_style
+        page = STYLE.sub(minify_style, SCRIPT.sub(minify_script, page))
+    return page
 
 
 def without_parts(src: str, page: bytes, off) -> bytes:
