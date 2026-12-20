@@ -8,10 +8,14 @@
 // capitals). Nothing is drawn behind the letters.
 void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
   auto* screen=gfxDev();
+  bool latinSizeSet=false;
   while (*text) {
     const uint16_t cp=uspmini::capitalGlyph(uspmini::nextGlyph(text));
     if (cp>32 && cp<127) {
-      screen->setTextSize(scale);
+      if (!latinSizeSet) {
+        screen->setTextSize(scale);
+        latinSizeSet=true;
+      }
       screen->drawChar(x,y,static_cast<uint8_t>(cp),color,color);
     } else if (cp!=' ') {
       uspmini::Glyph glyph;
