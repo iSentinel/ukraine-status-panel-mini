@@ -914,6 +914,8 @@ static bool saveSettingsImpl(const Settings& s) {
   // Never truncate the working settings when a full disk or interrupted
   // save prevents writing the replacement.
   if (!saveJsonAtomicallyVerified(LittleFS,doc,CONFIG_PATH,TMP_PATH))return false;
+  // The verified rename is complete; the marker needs no JSON data.
+  doc.clear();
   writeMarker();
   return true;
 }
