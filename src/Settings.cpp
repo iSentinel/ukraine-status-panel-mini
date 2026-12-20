@@ -132,9 +132,9 @@ static void defaultLight(ClockSettings& c) {
   c.miniCurfewOn = false;          // the owner types the local hours first
   c.miniCurfewStartMin = 0;        // 00:00
   c.miniCurfewEndMin = 5 * 60;     // 05:00
-  c.lat = c.lon     = 0;
-  c.lat=uspmini::city(c.weatherCity).lat;
-  c.lon=uspmini::city(c.weatherCity).lon;
+  const auto preset=uspmini::city(c.weatherCity);
+  c.lat=preset.lat;
+  c.lon=preset.lon;
   c.sunEnabled    = false;
   c.sunLow        = 5;
   c.sunRise = c.sunSet = 60;
