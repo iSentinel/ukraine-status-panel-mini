@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMjJjNTVlIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHJlY3QgeD0iNyIgeT0iMTMiIHdpZHRoPSI1MCIgaGVpZ2h0PSIzOCIgcng9IjYiLz48cG9seWxpbmUgcG9pbnRzPSIxNSwzOCAyMywzMCAzMCwzNCAzNywyMiA0NCwyOCA1MCwyMCIvPjxwYXRoIGQ9Ik0yNCA1MXY2TTQwIDUxdjZNMjAgNTdoOE0zNiA1N2g4Ii8+PC9nPjwvc3ZnPg==">
 <style>
 :root{--bg:#0e1116;--card:#171c24;--mut:#8b96a5;--fg:#e6edf3;--acc:#3fb950;--acc2:#2f81f7;--red:#f85149;--bd:#262d38;--in:#0b0e13;--btn:#222b36;--link:#81baff;color-scheme:dark}
-/* Light look: picked in "Page theme", or taken from the phone or computer (applyTheme) */
+/*@note Light look: picked in "Page theme", or taken from the phone or computer (applyTheme) */
 :root[data-theme=light]{--bg:#f4f6f8;--card:#fff;--mut:#5b6673;--fg:#16191d;--acc:#2da44e;--acc2:#0969da;--red:#cf222e;--bd:#d0d7de;--in:#fff;--btn:#e6eaef;--link:#0969da;color-scheme:light}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px}
@@ -143,7 +143,7 @@ THEME_MEDIA.onchange=applyTheme;
 </nav>
 <main>
  <div id="configNotice" class="req" role="status"><span id="configMessage">Loading settings…</span> <button class="btn sec" id="retryConfig" onclick="loadConfig().catch(function(){})">Retry</button></div>
- <!-- STATUS -->
+ <!--@note STATUS -->
  <section id="status" class="tab active">
   <div class="card" id="firstSteps" hidden><h2>First steps / Перші кроки / Первые шаги</h2>
    <div class="kv"><span>Choose your place for the weather / Виберіть своє місце для погоди / Выберите своё место для погоды</span><button class="btn sec" type="button" onclick="openTab('weatherSettings')">Open / Відкрити / Открыть</button></div>
@@ -156,7 +156,7 @@ THEME_MEDIA.onchange=applyTheme;
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
  </section>
 
- <!-- WIFI -->
+ <!--@note WIFI -->
  <section id="wifi" class="tab">
   <div class="card"><h2>Saved networks</h2>
    <button class="btn sec" onclick="scan()">Scan networks</button>
@@ -179,8 +179,8 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
  </section>
 
- <!-- PLACE: one location drives weather, sun times, time zone, alert region and power operator -->
- <!-- SCREENS: what the panel shows and how -->
+ <!--@note PLACE: one location drives weather, sun times, time zone, alert region and power operator -->
+ <!--@note SCREENS: what the panel shows and how -->
  <section id="screenSettings" class="tab">
   <div class="card" id="miniRotation"><h2>Screen rotation / Ротація / Ротация</h2>
     <small class="hint">Use the arrows to change the order, then save. Disabled screens are skipped. / Змініть порядок стрілками й збережіть. Вимкнені екрани пропускаються. / Измените порядок стрелками и сохраните. Выключенные экраны пропускаются.</small>
@@ -263,15 +263,14 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
  </section>
 
- <!-- WEATHER: the place search, two cities set up the same way, how two
-      cities share the panel, and what the weather screen shows -->
+ <!--@note WEATHER: the place search, two cities set up the same way, how two cities share the panel, and what the weather screen shows -->
  <section id="weatherSettings" class="tab" aria-labelledby="navWeather">
   <div class="card"><h2>Place search / Пошук місць / Поиск мест</h2>
    <label for="searchLang">Second search language</label>
    <select id="searchLang" onchange="setSearchLang(this.value)"><option value="">Browser language</option><option value="en">English</option><option value="uk">Українська</option><option value="pl">Polski</option><option value="de">Deutsch</option><option value="cs">Čeština</option><option value="lt">Lietuvių</option><option value="ro">Română</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option></select>
    <small class="hint">Also searched in, e.g. Polski in Poland. / Пошук також цією мовою, напр. Polski у Польщі. / Поиск также на этом языке, напр. Polski в Польше.</small>
   </div>
-  <!-- CITY 1: also the place of the sun times and the time zone -->
+  <!--@note CITY 1: also the place of the sun times and the time zone -->
   <div class="card"><h2>City 1 (main) / Місто 1 (основне) / Город 1 (основной)</h2>
    <div id="miniWeatherCity">
     <div class="chk"><input id="scrWeather" type="checkbox" checked onchange="refreshOrder()"><label for="scrWeather">Show its weather screen / Показувати його екран погоди / Показывать его экран погоды</label></div>
@@ -293,7 +292,7 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">Sunrise, sunset and sun brightness always use city 1. / Схід, захід і яскравість за сонцем завжди беруться для міста 1. / Восход, закат и яркость по солнцу всегда берутся для города 1.</small>
    </div>
   </div>
-  <!-- CITY 2: only its weather; set up the same way as city 1 -->
+  <!--@note CITY 2: only its weather; set up the same way as city 1 -->
   <div class="card" id="weather2Card"><h2>City 2 / Місто 2 / Город 2</h2>
    <div class="chk"><input id="scrWeather2" type="checkbox" onchange="refreshOrder()"><label for="scrWeather2">Show its weather screen / Показувати його екран погоди / Показывать его экран погоды</label></div>
    <small class="hint">Only its weather; time, sun and alerts follow city 1. / Лише погода; час, сонце й тривоги беруться для міста 1. / Только погода; время, солнце и тревоги берутся для города 1.</small>
@@ -308,7 +307,7 @@ THEME_MEDIA.onchange=applyTheme;
     <div><label for="weather2Lon">Longitude</label><input id="weather2Lon" type="number" step="any" min="-180" max="180" oninput="weather2Id=0;refreshOrder()"></div></div>
    <button type="button" class="btn sec" onclick="weather2Remove()">Remove city 2 / Прибрати місто 2 / Убрать город 2</button>
   </div>
-  <!-- TWO CITIES ON THE PANEL: separate screens or one shared screen -->
+  <!--@note TWO CITIES ON THE PANEL: separate screens or one shared screen -->
   <div class="card" id="weatherLayoutCard"><h2>Two cities on the panel / Два міста на панелі / Два города на панели</h2>
    <label for="miniWeatherLayout">Layout / Вигляд / Вид</label>
    <select id="miniWeatherLayout" onchange="refreshOrder()">
@@ -432,7 +431,7 @@ THEME_MEDIA.onchange=applyTheme;
   <button class="btn" id="saveRates" type="button" disabled onclick="saveRatesOnly()">Save rates / Зберегти курси / Сохранить курсы</button>
  </section>
 
- <!-- BRIGHTNESS: normal, automatic, night and sun schedule -->
+ <!--@note BRIGHTNESS: normal, automatic, night and sun schedule -->
  <section id="brightnessSettings" class="tab">
   <div class="card"><h2>Brightness</h2>
    <label>Brightness: <span id="brVal"></span>%</label>
