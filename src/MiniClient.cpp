@@ -597,11 +597,15 @@ bool checkHeaders(HTTPClient& http,const FetchRequest& rq,size_t limit,
      expected>int(limit)){
     error=PSTR("stale or oversized");return false;
   }
-  const String transfer=http.header("Transfer-Encoding");
+  bool unsupportedTransfer;
+  {
+    const String transfer=http.header("Transfer-Encoding");
+    chunked=transfer.equalsIgnoreCase("chunked");
+    unsupportedTransfer=!transfer.isEmpty()&&!chunked;
+  }
   const String encoding=http.header("Content-Encoding");
-  chunked=transfer.equalsIgnoreCase("chunked");
   if((!encoding.isEmpty()&&!encoding.equalsIgnoreCase("identity"))||
-     (!transfer.isEmpty()&&!chunked)||(chunked?expected>=0:expected<=0)){
+     unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
   }
   return true;
