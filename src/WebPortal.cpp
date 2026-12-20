@@ -892,9 +892,9 @@ __attribute__((noinline)) static void statusFlash(StatusOut& out) {
   member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
 }
 
-// GET /api/status (see the note above statusTls).
-static void handleStatus() {
-  if (!requireAuth()) return;
+// The writer copies every byte. Release the strings and the device snapshot
+// before the remaining status sections call their own serializers.
+__attribute__((noinline)) static void startStatusReply(StatusOut& out) {
   const String ssid = netSSID(), ip = netIP();
   const String clockText = clockTimeStr();
   char sunText[24] = "";
@@ -903,14 +903,24 @@ static void handleStatus() {
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, "application/json", "");
   server.client().setTimeout(StatusSendTimeoutMs);
+  smalltv::writeStatusHead(out, d);
+}
+
+__attribute__((noinline)) static void statusCrash(StatusOut& out) {
+  PlatformCrashRecord cr;
+  if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);
+}
+
+// GET /api/status (see the note above statusTls).
+static void handleStatus() {
+  if (!requireAuth()) return;
   StatusClient client;
   // An HTTP/1.0 client gets no chunked reply from the web server, so the
   // pieces go out unframed there (JsonStream.h, ChunkedSink).
   smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
   StatusOut out(sink);
-  smalltv::writeStatusHead(out, d);
-  PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
-  if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
+  startStatusReply(out);
+  statusCrash(out);
   statusTls(out);
   statusScreen(out);
   statusPower(out);
