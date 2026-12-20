@@ -63,6 +63,10 @@ inline bool readGlyph(unsigned index, Glyph& out) {
 }
 // Sorted by code point; retain aligned Flash reads through readGlyph.
 inline bool findGlyph(uint16_t cp,Glyph& out) {
+  // The 32 consecutive Cyrillic capitals occupy indices 6..37.
+  // Verify the code point and retain the generic search as a fallback.
+  if(cp>=0x410 && cp<=0x42f && readGlyph(6u+cp-0x410u,out) && out.cp==cp)
+    return true;
   unsigned lo=0,hi=kGlyphCount;
   while(lo<hi) {
     const unsigned mid=lo+(hi-lo)/2;
