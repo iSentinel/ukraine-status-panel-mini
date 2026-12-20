@@ -1925,6 +1925,13 @@ bool PortalServer::takingLargeBody() const {
 }
 
 void PortalServer::makeRoom() {
+  // Release an idle keep-alive connection before the alert TLS admission.
+  // Do not discard a request whose bytes are already waiting to be read.
+  if (_currentStatus == HC_WAIT_CLOSE && !_currentClient.available()) {
+    _currentClient.stop();
+    dropClient();
+    return;
+  }
   if (!takingLargeBody()) return;
   refuseRequest(portalbody::Verdict::NoMemory);
   dropClient();
