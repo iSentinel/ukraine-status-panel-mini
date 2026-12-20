@@ -59,7 +59,7 @@ inline uint32_t selectedCoinKey(uint32_t mask,const char* key,uint8_t& slot) {
   for(uint8_t i=0; mask&&i<kCoinCount; ++i,mask>>=1){
     if(!(mask&1))continue;
 #ifdef ARDUINO
-    if(!strcmp_P(key,kCoinCatalog[i].key))return uint32_t(1)<<i;
+    if(!strcmp_P(key,&kCoinCatalog[i].key[0]))return uint32_t(1)<<i;
 #else
     if(!strcmp(key,kCoinCatalog[i].key))return uint32_t(1)<<i;
 #endif
