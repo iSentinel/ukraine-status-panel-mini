@@ -911,9 +911,8 @@ __attribute__((noinline)) static void statusCrash(StatusOut& out) {
   if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);
 }
 
-// GET /api/status (see the note above statusTls).
-static void handleStatus() {
-  if (!requireAuth()) return;
+// Keep the writer off the stack while Digest authentication is running.
+__attribute__((noinline)) static void sendStatusReply() {
   StatusClient client;
   // An HTTP/1.0 client gets no chunked reply from the web server, so the
   // pieces go out unframed there (JsonStream.h, ChunkedSink).
@@ -938,6 +937,11 @@ static void handleStatus() {
   if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
   // The lows a crash records are not reset here: they cover the time since
   // boot or since the last crash clear, however often the status is read.
+}
+
+// GET /api/status (see the note above statusTls).
+static void handleStatus() {
+  if (requireAuth()) sendStatusReply();
 }
 
 // Fingerprint of everything network-identity related: the WiFi list and the
