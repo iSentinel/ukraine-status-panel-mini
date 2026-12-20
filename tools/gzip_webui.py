@@ -19,7 +19,8 @@ page pulls it in with a line of its own:
 The whole line is replaced with the file (path relative to src/) before
 compression, so each page still ships as one self-contained file. Lines
 of a <script> block that hold only a comment ("// ...") are left out of
-the stored page.
+the stored page. The settings page also drops script indentation.
+Line breaks stay in place for JavaScript automatic semicolon insertion.
 
 A part of a page that belongs to one feature can be marked with two lines
 of their own, in the comment style of the place (HTML, script or style):
@@ -287,7 +288,12 @@ def script_without_comments(src: str, script: bytes) -> bytes:
                 f"line continuation, which the comment removal does not "
                 f"support: {line.strip()[:60].decode(errors='replace')}"
             )
-    return COMMENT_LINE.sub(b"", script)
+    body = COMMENT_LINE.sub(b"", script)
+    # The checks above exclude multiline strings. Preserve newlines and
+    # internal spaces, including spaces inside quoted labels and regexes.
+    if src == "webui.html":
+        return re.sub(rb"^[ \t]+", b"", body, flags=re.MULTILINE)
+    return body
 
 
 def etag(raw: bytes) -> str:
