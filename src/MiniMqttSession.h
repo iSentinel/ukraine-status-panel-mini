@@ -76,7 +76,14 @@ constexpr uint32_t kMqttYieldResetMs = 1800000;  // online this long: earlier yi
 // which an open connection is given up (the caller adds WifiReserve.h).
 constexpr uint32_t kMqttConnectHeap = 12000;
 constexpr int kMqttReadBatch = 64;               // bytes read from the broker per call
-constexpr size_t kMqttConnectMax = 256;          // CONNECT packet with the longest settings
+// CONNECT uses only the availability topic. The base capacity includes its NUL.
+constexpr size_t kMqttWillSize = kMqttTopicSize + sizeof("/availability") - 1;
+// MQTT 3.1.1 variable header and five length-prefixed strings, without NULs.
+constexpr size_t kMqttConnectBodyMax = 10 + 5 * 2 +
+    (kMqttIdSize - 1) + (kMqttWillSize - 1) + (sizeof("offline") - 1) +
+    (kMqttUserSize - 1) + (kMqttPassSize - 1);
+static_assert(kMqttConnectBodyMax < 16384, "CONNECT needs a wider Remaining Length");
+constexpr size_t kMqttConnectMax = 1 + 2 + kMqttConnectBodyMax;
 constexpr size_t kMqttStateMax = 192;            // the state message
 
 /** Where the connection stands (shown in /api/status as "mqtt"). */
@@ -321,7 +328,7 @@ class MqttSession {
     strncpy(id_, in.id, sizeof(id_) - 1);
     open_ = port.open();
     if (!open_) { fail(in, port, MqttProblem::Unreachable); return; }
-    char will[kMqttTopicMax];
+    char will[kMqttWillSize];
     mqttTopic(base_, "availability", will, sizeof(will));
     MqttConnectInfo info;
     info.clientId = id_;
