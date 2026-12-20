@@ -56,7 +56,7 @@ class MiniMode {
   // One screen update, in steps: read the state, decide if everything has
   // to be drawn again, draw what changed, keep the values for next time.
   void render(const Settings&,uspmini::Language);
-  View read(const Settings&,uspmini::Language);
+  void read(View&,const Settings&,uspmini::Language);
   void readPage(View&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
