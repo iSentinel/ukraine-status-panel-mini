@@ -103,6 +103,19 @@ def glyph_picture(font, char):
     return width, height, left, top, advance, levels
 
 
+def trim_ink(width, height, dx, dy, levels):
+    """Trim zero-coverage borders after quantization, keeping cell coordinates."""
+    if not levels:
+        return 0, 0, 0, 0, []
+    mask = Image.frombytes("L", (width, height), bytes(levels))
+    bounds = mask.getbbox()
+    if bounds is None:
+        return 0, 0, 0, 0, []
+    left, top, right, bottom = bounds
+    return (right - left, bottom - top, dx + left, dy + top,
+            list(mask.crop(bounds).tobytes()))
+
+
 def pack_levels(levels):
     """Pack brightness levels two per byte (first point in the high half)."""
     if len(levels) % 2:
@@ -139,10 +152,11 @@ def build_font(path, name, size, chars):
     """Return the C text of one font and its size in bytes."""
     font = ImageFont.truetype(path, size)
     ascent, descent = font.getmetrics()
-    rows, data = [], []
+    rows, data, offsets = [], [], {}
     ink_top, ink_bottom = ascent + descent, 0
     for char in sorted(set(chars)):
         width, height, dx, dy, advance, levels = glyph_picture(font, char)
+        # Preserve the original redraw band, including cleared background.
         if height:
             ink_top, ink_bottom = min(ink_top, dy), max(
                 ink_bottom, dy + height
@@ -152,12 +166,19 @@ def build_font(path, name, size, chars):
                 f"{name}: '{char}' is {advance} points wide, "
                 f"more than {MAX_ADVANCE}"
             )
-        offset, encoded = encode_glyph(levels, len(data))
+        width, height, dx, dy, levels = trim_ink(width, height, dx, dy, levels)
+        # The decoder uses the dimensions of each glyph. Identical rasters
+        # can share an offset even when their advances and bearings differ.
+        key = bytes(levels)
+        if key not in offsets:
+            offset, encoded = encode_glyph(levels, len(data))
+            offsets[key] = offset
+            data.extend(encoded)
+        offset = offsets[key]
         rows.append(
             f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
             f"{advance}, {offset}}},"
         )
-        data.extend(encoded)
     lines = [
         f"// {name}: {size} px, {len(rows)} characters",
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
@@ -176,7 +197,7 @@ def build_font(path, name, size, chars):
         f"{ascent + descent}, {ink_top}, {ink_bottom}}};",
         "",
     ]
-    return "\n".join(lines), len(data) + 10 * len(rows)
+    return "\n".join(lines), len(data) + 12 * len(rows)
 
 
 HEADER = """\
