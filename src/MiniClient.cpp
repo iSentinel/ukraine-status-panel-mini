@@ -590,8 +590,8 @@ struct FetchRequest {
   const char* trust;            // PEM list of trusted certificates
   uint16_t rx;                  // TLS receive buffer, bytes
   SessionCache* session;        // optional saved TLS session of this server
-  uint32_t handshakeMs=kHandshakeMs;   // connection and handshake limit
-  uint32_t httpMs=kHttpMs;             // limit for the answer itself
+  uint16_t handshakeMs{kHandshakeMs};   // connection and handshake limit
+  uint16_t httpMs{kHttpMs};             // limit for the answer itself
   uint32_t maxAgeSec=15;        // a cached answer older than this is refused
   TlsGateReceipt* admission=nullptr;   // memory check details, or nullptr
   std::unique_ptr<char[]>* ownedUrl=nullptr;  // consumed by sendGet()
@@ -803,10 +803,9 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
  * The request starts only with a synced clock and enough free memory
  * (admitTls()). Certificate and host name checks always stay on.
  *
- * @param size  gets the number of body bytes on success
  * @return true when the whole, valid body came before the deadline
  */
-bool fetchBody(const FetchRequest& rq,BodySink& sink,size_t& size,const FetchReport& out) {
+bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
   out.status=0;
   out.tooLarge=false;
   if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
@@ -828,7 +827,6 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,size_t& size,const FetchRep
   http.releaseFields();
   const bool ok=readBody(sink,client,expected,chunked,out);
   http.end();
-  size=ok?sink.seen():0;
   return ok;
 }
 
@@ -950,8 +948,8 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
 #endif  // USP_MINI_POWER
 /** Give a request the short time limits of a power schedule request. */
 void useShortDeadline(FetchRequest& rq) {
-  rq.handshakeMs=kPowerHandshakeMs;
-  rq.httpMs=kPowerHttpMs;
+  rq.handshakeMs=uint16_t{kPowerHandshakeMs};
+  rq.httpMs=uint16_t{kPowerHttpMs};
 }
 
 /**
@@ -966,11 +964,10 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   const uint32_t start=millis();
   std::unique_ptr<char[]> body;
   BufferSink sink(body);
-  size_t size=0;
-  const bool ok=fetchBody(rq,sink,size,out);
+  const bool ok=fetchBody(rq,sink,out);
   out.diag.elapsedMs=millis()-start;
   if(!ok){if(rq.session)rq.session->clear();return false;}
-  if(deserializeJson(result,body.get(),size)){out.error=PSTR("invalid JSON");return false;}
+  if(deserializeJson(result,body.get(),sink.seen())){out.error=PSTR("invalid JSON");return false;}
   out.error="";
   return true;
 }
@@ -1349,9 +1346,8 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   SummarySink summarySink(streamed);
   BufferSink bufferSink(body);
   BodySink& sink=summary?static_cast<BodySink&>(summarySink):bufferSink;
-  size_t size=0;
-  const bool received=fetchBody(rq,sink,size,FetchReport{p.diag,powerError_,status,tooLarge});
-  const bool valid=received&&acceptPower(p,summary,streamed,body.get(),size);
+  const bool received=fetchBody(rq,sink,FetchReport{p.diag,powerError_,status,tooLarge});
+  const bool valid=received&&acceptPower(p,summary,streamed,body.get(),sink.seen());
   if(!received)p.session.clear();
 #if defined(ARDUINO_ARCH_ESP8266)
   if(p.trustPolicy.finish(received,status,p.diag.tls))p.session.clear();
@@ -1479,7 +1475,6 @@ void MiniClient::serviceCrypto() {
   CryptoRates fresh;fresh.mask=cryptoMask_;
   char url[kTickerUrlCapacity];
   if(!tickerUrl(cryptoMask_,url))return;
-  size_t size = 0;
   int status = 0;
   bool tooLarge = false;
   cryptoDiag_ = FetchDiag{};
@@ -1489,7 +1484,7 @@ void MiniClient::serviceCrypto() {
   useShortDeadline(rq);
   rq.maxAgeSec = kTickerMaxAgeSec;
   TickerSink sink(fresh);
-  const bool ok = fetchBody(rq, sink, size,
+  const bool ok = fetchBody(rq, sink,
                             FetchReport{cryptoDiag_, cryptoError_, status, tooLarge});
   cryptoDiag_.elapsedMs = millis() - started;
   if (ok) {
@@ -1735,7 +1730,7 @@ void MiniClient::serviceCurrency() {
   const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
-  int status=0;size_t size=0;bool tooLarge=false;
+  int status=0;bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
 #if USP_MINI_MONO_IRAM
   monoWatchStart();
@@ -1745,7 +1740,7 @@ void MiniClient::serviceCurrency() {
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
-          fetchBody(rq,sink,size,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
+          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
     // finish() writes only after the complete response has been validated.
     if(scan->finish(rates_)) {
       ratesKnown_=true;ratesAt_=millis();
@@ -1966,19 +1961,18 @@ void MiniClient::serviceTargets() {
   RegionalTargets found;
   FetchDiag diag;
   diag.rx=kTargetsRx;
-  size_t size=0;
   int status=0;
   bool tooLarge=false;
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
-  rq.handshakeMs=kTargetsBudgetMs;
-  rq.httpMs=kTargetsHttpMs;
+  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
   RegionalChoice place(alertRegion());
   place.lat=latitude_;
   place.lon=longitude_;
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
-  const bool ok=fetchBody(rq,sink,size,FetchReport{diag,targetsError_,status,tooLarge});
+  const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,status,tooLarge});
   if(ok) {
     targets_=found.bits;
 #if USP_MINI_NEAREST
@@ -2024,7 +2018,6 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
 /** One request to the regional alert list (NEPTUN). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   RegionalFrame frame;
-  size_t size=0;
   int status=0;
   bool tooLarge=false;
   alertDiag_=FetchDiag{};
@@ -2034,7 +2027,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
   const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
-      sink,size,FetchReport{alertDiag_,alertError_,status,tooLarge});
+      sink,FetchReport{alertDiag_,alertError_,status,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
     if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
