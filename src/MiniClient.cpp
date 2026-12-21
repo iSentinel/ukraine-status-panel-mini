@@ -330,9 +330,9 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   using WiFiClientSecure::connect;
   int connect(const char* host,uint16_t port) override {
     // HTTPClient connects on a clone. Set the actual TCP timeout here.
-    if (!prepareTcp(_owned, millis(), state_.start, state_.budget)) return 0;
-    setTimeout(state_.budget);
     const uint32_t started=millis();
+    if (!prepareTcp(_owned, started, state_.start, state_.budget)) return 0;
+    setTimeout(state_.budget);
 #if USP_MINI_MONO_IRAM
     // HTTPClient clones this client. Check again on the clone immediately
     // before BearSSL allocates and sample while the connection is live.
@@ -385,11 +385,17 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   }
   size_t write(uint8_t c) override { return write(&c,1); }
   size_t write(const uint8_t* p,size_t n) override {
-    return expired()?0:WiFiClientSecure::write(p,n);
+    return prepareWrite()?WiFiClientSecure::write(p,n):0;
+  }
+  int availableForWrite() override {
+    return prepareWrite()?WiFiClientSecure::availableForWrite():0;
   }
   /** The last TLS error code (0: none). */
   int lastTlsError() { return getLastSSLError(); }
  private:
+  bool prepareWrite() {
+    return prepareHttpWrite(_owned,millis(),state_.start,state_.budget);
+  }
   DeadlineState& state_;
 };
 // BearSSL's error for a TLS record larger than the receive buffer.
