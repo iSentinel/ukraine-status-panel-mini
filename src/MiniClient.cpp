@@ -1337,6 +1337,7 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   BodySink& sink=summary?static_cast<BodySink&>(summarySink):bufferSink;
   size_t size=0;
   const bool received=fetchBody(rq,sink,size,FetchReport{p.diag,powerError_,status,tooLarge});
+  url.reset();  // The transport is closed; release before the parser gate.
   const bool valid=received&&acceptPower(p,summary,streamed,body.get(),size);
   if(!received)p.session.clear();
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1424,6 +1425,7 @@ void MiniClient::serviceUpdate() {
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
     updateError_=PSTR("update URL");
   else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
+  testList.reset();  // No further use of the request address.
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_=PSTR("invalid update list");
   if(received && textEmpty(updateError_)) {
