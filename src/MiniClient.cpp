@@ -1381,9 +1381,11 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
 void MiniClient::servicePower(uint32_t now) {
   if(!powerRuntime_)return;
   auto& p=*powerRuntime_;
-  const char* blocked=powerBlockReason();
-  if(blocked){powerError_=blocked;return;}
-  const auto request=p.poll.next(now,true,true,false);
+  const auto request=p.poll.nextIf(now,[this](){
+    const char* blocked=powerBlockReason();
+    if(blocked)powerError_=blocked;
+    return !blocked;
+  });
   if(request==PowerRequest::None)return;
   int status=0;
   bool tooLarge=false;
