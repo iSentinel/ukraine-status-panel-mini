@@ -1,5 +1,6 @@
 #include <cassert>
 #include "MiniSmoothRows.h"
+#include "MiniSmoothColor.h"
 
 // Compare every output pixel with a one-row reference, including bearings.
 static void check(const SmoothFont& font) {
@@ -55,7 +56,25 @@ static void checkClipping() {
   }
 }
 
+// Cover every pair of channel values and every opacity in RGB565.
+// The other channels must remain zero, including at full brightness.
+static void checkChannel(unsigned mask, unsigned shift) {
+  for (unsigned fg = 0; fg <= mask; ++fg) {
+    for (unsigned bg = 0; bg <= mask; ++bg) {
+      for (unsigned level = 0; level <= 15; ++level) {
+        const unsigned expected = (fg * level + bg * (15 - level)) / 15;
+        assert(uspmini::smoothMix(fg << shift, bg << shift, level) ==
+               (expected << shift));
+      }
+    }
+  }
+}
+
 int main() {
+  for (unsigned n = 0; n <= 945; ++n) assert(uspmini::smoothScale(n) == n / 15);
+  checkChannel(31, 11);
+  checkChannel(63, 5);
+  checkChannel(31, 0);
   checkClipping();
   check(kSmoothHuge);
   check(kSmoothClock);
