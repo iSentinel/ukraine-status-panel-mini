@@ -581,7 +581,7 @@ class BufferSink final : public BodySink {
 
 /** What one HTTPS request asks for (fetchBody()). */
 struct FetchRequest {
-  const char* url;              // address, in RAM or in flash (USP_FLASH)
+  const char* url;              // borrowed address, or nullptr for a one-shot URL
   const char* trust;            // PEM list of trusted certificates
   uint16_t rx;                  // TLS receive buffer, bytes
   SessionCache* session;        // optional saved TLS session of this server
@@ -589,6 +589,7 @@ struct FetchRequest {
   uint32_t httpMs=kHttpMs;             // limit for the answer itself
   uint32_t maxAgeSec=15;        // a cached answer older than this is refused
   TlsGateReceipt* admission=nullptr;   // memory check details, or nullptr
+  std::unique_ptr<char[]>* ownedUrl=nullptr;  // consumed by sendGet()
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -760,7 +761,11 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   http.setUserAgent("USP-Mini/" FW_VERSION);
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
-  if(!http.begin(client,String(FPSTR(rq.url)))){out.error=PSTR("HTTP begin");return false;}
+  const char* address=rq.ownedUrl?rq.ownedUrl->get():rq.url;
+  const bool ready=address&&http.begin(client,String(FPSTR(address)));
+  // begin() copies the host and URI. Free the source before GET starts TLS.
+  if(rq.ownedUrl)rq.ownedUrl->reset();
+  if(!ready){out.error=PSTR("HTTP begin");return false;}
   if(!http.prepareHeaders()){out.error=PSTR("HTTP headers");return false;}
   out.status=http.GET();
   out.diag.status=out.status;
@@ -950,8 +955,7 @@ void useShortDeadline(FetchRequest& rq) {
  * The TLS connection is closed and its memory freed before the JSON parser
  * takes its own memory. A failed request forgets the saved TLS session.
  */
-bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out,
-           std::unique_ptr<char[]>* ownedUrl=nullptr) {
+bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   out.diag=FetchDiag{};
   out.diag.rx=rq.rx;
   const uint32_t start=millis();
@@ -960,7 +964,6 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out,
   size_t size=0;
   const bool ok=fetchBody(rq,sink,size,out);
   out.diag.elapsedMs=millis()-start;
-  if(ownedUrl)ownedUrl->reset();  // Transport no longer uses the address.
   if(!ok){if(rq.session)rq.session->clear();return false;}
   if(deserializeJson(result,body.get(),size)){out.error=PSTR("invalid JSON");return false;}
   out.error="";
@@ -1332,7 +1335,8 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   p.admission.profile=p.trustPolicy.profile();
   if(p.admission.profile==PowerTrustProfile::Compact)trust=kPowerCompactRoots;
 #endif
-  FetchRequest rq{summary?kPowerSummaryUrl:url.get(),trust,p.rx,&p.session};
+  FetchRequest rq{summary?kPowerSummaryUrl:nullptr,trust,p.rx,&p.session};
+  if(!summary)rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.admission=&p.admission;
   PowerSummary streamed;
@@ -1342,7 +1346,6 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   BodySink& sink=summary?static_cast<BodySink&>(summarySink):bufferSink;
   size_t size=0;
   const bool received=fetchBody(rq,sink,size,FetchReport{p.diag,powerError_,status,tooLarge});
-  url.reset();  // The transport is closed; release before the parser gate.
   const bool valid=received&&acceptPower(p,summary,streamed,body.get(),size);
   if(!received)p.session.clear();
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1424,12 +1427,13 @@ void MiniClient::serviceUpdate() {
   // on the heap: the main stack is small.
   std::unique_ptr<char[]> testList;
   if(betaUpdates_)testList.reset(new(std::nothrow) char[kUpdateUrlSize]);
-  FetchRequest rq{betaUpdates_?testList.get():kUpdateUrl,kWeatherRoots,updateRx_,nullptr};
+  FetchRequest rq{betaUpdates_?nullptr:kUpdateUrl,kWeatherRoots,updateRx_,nullptr};
+  if(betaUpdates_)rq.ownedUrl=&testList;
   useShortDeadline(rq);
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
     updateError_=PSTR("update URL");
-  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge},&testList);
+  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_=PSTR("invalid update list");
   if(received && textEmpty(updateError_)) {
@@ -1541,13 +1545,14 @@ USP_STEP void MiniClient::serviceAir() {
   bool tooLarge=false;
   // The address lives on the heap: the main stack is small.
   std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
-  FetchRequest rq{url.get(),trust,airRx_,nullptr};
+  FetchRequest rq{nullptr,trust,airRx_,nullptr};
+  rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.maxAgeSec=kAirMaxAgeSec;
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
-  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge},&url)) {
+  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
@@ -2077,13 +2082,14 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   bool tooLarge=false,ok=false;
   const unsigned capacity=weatherUrlCapacity(forecastDays_);
   std::unique_ptr<char[]> url(new(std::nothrow) char[capacity]);
-  FetchRequest rq{url.get(),trust,job.rx,&weatherSession};
+  FetchRequest rq{nullptr,trust,job.rx,&weatherSession};
+  rq.ownedUrl=&url;
   rq.admission=job.receipt;
   if(job.shortDeadline)useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
-  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge},&url)) {
+  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
     if(!ok)job.error=PSTR("invalid weather");
   }
