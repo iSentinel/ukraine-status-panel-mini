@@ -34,16 +34,17 @@ static void compare(const SmoothFont& font, const char* input) {
 static void checkLookup(const SmoothFont& font) {
   int space = 0;
   for (unsigned i = 0; i < font.count; ++i)
-    if (font.glyphs[i].cp == ' ') space = font.glyphs[i].advance;
+    if (font.codes[i] == ' ') space = font.glyphs[i].advance;
   unsigned next = 0;
   for (unsigned cp = 0; cp <= 0xffff; ++cp) {
-    const bool present = next < font.count && font.glyphs[next].cp == cp;
+    const bool present = next < font.count && font.codes[next] == cp;
     SmoothGlyph actual{};
     assert(findSmooth(font, cp, actual) == present);
     assert(smoothAdvance(font, cp) == (present ? font.glyphs[next].advance : space));
     if (present) {
+      assert(smoothGlyphAtCode(font, cp) == font.glyphs + next);
       const auto& expected = font.glyphs[next++];
-      assert(actual.cp == cp && actual.offset == expected.offset);
+      assert(actual.offset == expected.offset);
       assert(actual.w == expected.w && actual.h == expected.h);
       assert(actual.dx == expected.dx && actual.dy == expected.dy);
       assert(actual.advance == expected.advance);
@@ -53,8 +54,9 @@ static void checkLookup(const SmoothFont& font) {
 }
 
 static void checkSparseClock() {
-  const SmoothGlyph glyphs[] = {{'0', 63, 62, -8, 3, 20, 0}, {':', 4, 7, 7, 1, 5, 10}};
-  const SmoothFont sparse = {glyphs, 2, nullptr, 64, 0, 64, 0};
+  const SmoothGlyph glyphs[] = {{63, 62, -8, 3, 20, 0}, {4, 7, 7, 1, 5, 10}};
+  const uint16_t codes[] = {'0', ':'};
+  const SmoothFont sparse = {glyphs, codes, nullptr, 2, 64, 0, 64, 0, 0};
   assert(glyphs[0].dx == -8 && glyphs[1].dx == 7);
   assert(glyphs[0].w == 63 && glyphs[0].h == 62);
   checkLookup(sparse);

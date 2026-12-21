@@ -42,7 +42,7 @@ static void checkClipping() {
   static const uint8_t bits[] = {0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc};
   SmoothGlyph glyph = {};
   glyph.h = 2;
-  const SmoothFont font = {&glyph, 1, bits, 4, 0, 4, 0};
+  const SmoothFont font = {&glyph, nullptr, bits, 1, 4, 0, 4, 0, 0};
   glyph.dy = 1;
   for (int dx = -8; dx <= 7; ++dx) {
     glyph.dx = dx;

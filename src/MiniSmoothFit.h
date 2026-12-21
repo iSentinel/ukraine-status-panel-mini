@@ -5,7 +5,11 @@
 namespace uspmini {
 // Probe only the code point. The returned pointer may refer to flash.
 inline const SmoothGlyph* smoothGlyphAtCode(const SmoothFont& font, uint16_t cp) {
-  if (font.clockStartPlusOne && cp >= '0' && cp <= ':')
+  if (font.denseText) {
+    if (cp >= ' ' && cp <= '~') return font.glyphs + (cp - ' ');
+    if (cp >= 0x410 && cp <= 0x44f)
+      return font.glyphs + kSmoothCyrillicStart + (cp - 0x410);
+  } else if (font.clockStartPlusOne && cp >= '0' && cp <= ':')
     return font.glyphs + (font.clockStartPlusOne - 1) + (cp - '0');
   int lo = 0, hi = int(font.count) - 1;
   while (lo <= hi) {
@@ -13,9 +17,9 @@ inline const SmoothGlyph* smoothGlyphAtCode(const SmoothFont& font, uint16_t cp)
     const SmoothGlyph* glyph = font.glyphs + mid;
 #ifdef ARDUINO
     uint16_t code;
-    memcpy_P(&code, &glyph->cp, sizeof(code));
+    memcpy_P(&code, font.codes + mid, sizeof(code));
 #else
-    const uint16_t code = glyph->cp;
+    const uint16_t code = font.codes[mid];
 #endif
     if (code == cp) return glyph;
     if (code < cp) lo = mid + 1;

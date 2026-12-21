@@ -134,7 +134,7 @@ def trim_glyph(width, height, dx, dy, levels):
     return cropped.width, cropped.height, dx + left, dy + top, cropped.tobytes()
 
 
-def build_font(path, name, size, chars, bits_name, offsets, data):
+def build_font(path, name, size, chars, bits_name, offsets, data, codes):
     """Keep metrics per font and share exact packed images at the same size."""
     font = ImageFont.truetype(path, size)
     ascent, descent = font.getmetrics()
@@ -142,12 +142,11 @@ def build_font(path, name, size, chars, bits_name, offsets, data):
     ink_top, ink_bottom = ascent + descent, 0
     ordered = "".join(sorted(set(chars)))
     clock_start = ordered.find("0123456789:")
-    if clock_start >= 255:
-        clock_start = -1  # Use the normal search for large or sparse fonts.
+    if clock_start >= 31:
+        clock_start = -1  # Fall back to binary search.
+    dense = ordered == "".join(sorted(set(TEXT)))
     for char in ordered:
         width, height, dx, dy, advance, levels = glyph_picture(font, char)
-        if not (0 <= width < 64 and 0 <= height < 64 and -8 <= dx < 8):
-            raise ValueError(f"{name}: '{char}' exceeds the packed glyph bounds")
         if height:
             ink_top, ink_bottom = min(ink_top, dy), max(
                 ink_bottom, dy + height
@@ -159,36 +158,44 @@ def build_font(path, name, size, chars, bits_name, offsets, data):
             )
         # Keep the original line bounds for background clearing.
         width, height, dx, dy, levels = trim_glyph(width, height, dx, dy, levels)
+        if not (0 <= width < 64 and 0 <= height < 64 and -8 <= dx < 8
+                and -128 <= dy < 128):
+            raise ValueError(f"{name}: '{char}' exceeds the packed glyph bounds")
         packed = bytes(pack_levels(levels))
         if packed not in offsets:
             offsets[packed] = len(data)
             data.extend(packed)
         rows.append(
-            f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
+            f"  {{{width}, {height}, {dx}, {dy}, "
             f"{advance}, {offsets[packed]}}},"
         )
     if len(data) > 65535:
         raise ValueError(f"{name}: compressed offsets exceed 16 bits")
+    if not (0 < len(rows) <= 255 and 0 <= ink_top <= 15
+            and 0 <= ink_bottom <= ascent + descent <= 127):
+        raise ValueError(f"{name}: font descriptor exceeds packed bounds")
     lines = [
         f"// {name}: {size} px, {len(rows)} characters",
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
         *rows,
         "};",
         f"static const SmoothFont {name} = "
-        f"{{{name}Glyphs, {len(rows)}, {bits_name}, "
-        f"{ascent + descent}, {ink_top}, {ink_bottom}, {clock_start + 1}}};",
+        f"{{{name}Glyphs, {codes}, {bits_name}, {len(rows)}, "
+        f"{ascent + descent}, {ink_top}, {ink_bottom}, {clock_start + 1}, {int(dense)}}};",
         "",
     ]
-    return "\n".join(lines), 8 * len(rows)
+    return "\n".join(lines), 6 * len(rows)
 
 
-def build_size(path, size, fonts):
+def build_size(path, size, fonts, codes):
     """Emit one byte pool and independent glyph tables for this pixel size."""
     bits_name = f"kSmoothBits{size}"
     data, offsets, tables = bytearray(), {}, []
     metrics = 0
     for name, chars in fonts:
-        text, count = build_font(path, name, size, chars, bits_name, offsets, data)
+        text, count = build_font(
+            path, name, size, chars, bits_name, offsets, data, codes[chars]
+        )
         tables.append(text)
         metrics += count
     lines = [f"static const uint8_t {bits_name}[] PROGMEM = {{"]
@@ -213,11 +220,10 @@ HEADER = """\
 #define PROGMEM
 #endif
 
-// One character: its Unicode number, the box around its ink (width,
+// One character: the box around its ink (width,
 // height, offset from the top-left corner of the character cell), how far
 // the next character starts, and where its points start in the bits table.
 struct SmoothGlyph {{
-  uint16_t cp;
   uint16_t w : 6;
   uint16_t h : 6;
   int16_t dx : 4;
@@ -225,7 +231,7 @@ struct SmoothGlyph {{
   uint8_t advance;
   uint16_t offset;
 }};
-static_assert(sizeof(SmoothGlyph) == 8, "Unexpected glyph layout");
+static_assert(sizeof(SmoothGlyph) == 6, "Unexpected glyph layout");
 
 // A font: its characters (sorted by Unicode number), their points, the
 // height of one line of text, and the rows of a line that any character
@@ -233,10 +239,15 @@ static_assert(sizeof(SmoothGlyph) == 8, "Unexpected glyph layout");
 // drawn, so text does not paint over things just above or below it.
 struct SmoothFont {{
   const SmoothGlyph* glyphs;
-  uint16_t count;
+  const uint16_t* codes;
   const uint8_t* bits;
-  uint8_t lineHeight, inkTop, inkBottom;
-  uint8_t clockStartPlusOne;  // One-based index of "0123456789:", or zero.
+  // Keep all metadata in one word alongside the three pointers.
+  uint32_t count : 8;
+  uint32_t lineHeight : 7;
+  uint32_t inkTop : 4;
+  uint32_t inkBottom : 7;
+  uint32_t clockStartPlusOne : 5;  // One-based index of "0123456789:", or zero.
+  uint32_t denseText : 1;  // Shares the generated ASCII and Cyrillic ranges.
 }};
 
 """
@@ -249,12 +260,28 @@ def main():
         logger.error("Font file not found: {}", args.font)
         sys.exit(1)
     parts = [HEADER.format(font_name=Path(args.font).stem)]
+    ordered = "".join(sorted(set(TEXT)))
+    ascii_chars = "".join(map(chr, range(32, 127)))
+    cyrillic = "".join(map(chr, range(0x410, 0x450)))
+    if not ordered.startswith(ascii_chars) or cyrillic not in ordered:
+        raise ValueError("TEXT must contain both direct lookup ranges")
+    parts.append(f"constexpr int kSmoothCyrillicStart = {ordered.index(cyrillic)};")
     total = 0
-    by_size = {}
+    by_size, codes = {}, {}
+    for name, _, chars in FONTS:
+        if chars in codes:
+            continue
+        codes[chars] = name + "Codes"
+        values = [f"0x{ord(c):04x}" for c in sorted(set(chars))]
+        parts.append(f"static const uint16_t {codes[chars]}[] PROGMEM = {{")
+        for i in range(0, len(values), 12):
+            parts.append("  " + ", ".join(values[i : i + 12]) + ",")
+        parts.append("};\n")
+        total += 2 * len(values)
     for name, size, chars in FONTS:
         by_size.setdefault(size, []).append((name, chars))
     for size, fonts in by_size.items():
-        text, size_bytes = build_size(args.font, size, fonts)
+        text, size_bytes = build_size(args.font, size, fonts, codes)
         parts.append(text)
         total += size_bytes
         logger.info("{} px fonts: about {} bytes", size, size_bytes)
