@@ -694,6 +694,12 @@ class FetchHttp final : public HTTPClient {
   void releaseFields() {
     _headerKeysCount=0;
     _currentHeaders.reset();
+    // One-shot GET, redirects complete. Core 3.1.2 clear() retains capacity.
+    // Assigning a null C string frees the buffer and restores inline storage.
+    constexpr const char* release = nullptr;
+    _headers = release;
+    _uri = release;
+    _userAgent = release;
   }
 #else
   bool ageOk(uint32_t limit) {
