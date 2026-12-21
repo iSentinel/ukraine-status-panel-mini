@@ -544,10 +544,15 @@ class CurrencySink final : public BodySink {
     Framed framed(reader,expected,chunked,kCurrencyBodyMax);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
     if(!scan_){failure_=PSTR("allocation");return -1;}
-    bool accepted=true;
-    for(int c=framed.next();c>=0&&accepted;c=framed.next())accepted=scan_->feed(char(c));
+    for(int c=framed.next();c>=0;c=framed.next()){
+      if(!scan_->feed(char(c))){
+        // Another read could wait for a new chunk after a fatal parse error.
+        seen_=framed.bytes();
+        return -1;
+      }
+    }
     seen_=framed.bytes();
-    return accepted&&framed.complete()?int(seen_):-1;
+    return framed.complete()?int(seen_):-1;
   }
  private:
   CurrencySource source_;
