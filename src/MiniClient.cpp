@@ -47,6 +47,31 @@
 #include <new>
 #include <string.h>
 
+#ifdef USP_POWER_CONNECT_TRACE
+#include "MiniPowerConnectTrace.h"
+
+namespace uspmini {
+PowerConnectTrace powerConnectTrace;
+static bool tracingPower = false;
+static WiFiClient* watchedTcp = nullptr;
+}
+
+// ESP8266 Arduino 3.1.2 resolves the hostname before this call and
+// starts TLS only after it succeeds. Forward the original IP and port.
+extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress, uint16_t);
+extern "C" int __wrap__ZN10WiFiClient7connectE9IPAddresst(
+    WiFiClient* self, IPAddress ip, uint16_t port) {
+  using namespace uspmini;
+  if (self != watchedTcp)
+    return __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
+  watchedTcp = nullptr;
+  powerConnectTrace.enterTcp(millis());
+  const int ok = __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
+  powerConnectTrace.leaveTcp(millis(), ok != 0);
+  return ok;
+}
+#endif
+
 namespace uspmini {
 namespace {
 constexpr size_t kBodyMax = 2048;
@@ -270,7 +295,19 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
     if (rx && !monoHasRoom(rx)) return 0;
     const uint32_t before=rx ? monoIramFree() : 0;
 #endif
+#ifdef USP_POWER_CONNECT_TRACE
+    if (tracingPower) {
+      powerConnectTrace.begin(started);
+      watchedTcp = _owned;
+    }
+#endif
     const int ok=WiFiClientSecure::connect(host,port);
+#ifdef USP_POWER_CONNECT_TRACE
+    if (tracingPower) {
+      watchedTcp = nullptr;
+      powerConnectTrace.finish(millis());
+    }
+#endif
 #if USP_MINI_MONO_IRAM
     if (rx) {
       monoiram::lastUsed=monoiram::usedDuringConnect(before,monoIramFree());
@@ -1231,7 +1268,14 @@ void MiniClient::servicePower(uint32_t now) {
   bool tooLarge=false;
   p.diag=FetchDiag{};p.diag.rx=p.rx;p.admission=TlsAdmission{};
   const uint32_t started=millis();
+#ifdef USP_POWER_CONNECT_TRACE
+  powerConnectTrace = PowerConnectTrace{};
+  tracingPower = true;
+#endif
   const bool valid=fetchPower(p,request==PowerRequest::Summary,status,tooLarge);
+#ifdef USP_POWER_CONNECT_TRACE
+  tracingPower = false;
+#endif
   if(!valid){
     // A failed transaction must not keep a reported schedule looking current.
     if(p.snapshot.fresh){p.snapshot.fresh=false;++powerRevision_;}

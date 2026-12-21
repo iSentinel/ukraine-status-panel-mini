@@ -1,4 +1,7 @@
 #include "WebPortal.h"
+#ifdef USP_POWER_CONNECT_TRACE
+#include "MiniPowerConnectTrace.h"
+#endif
 #include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "config.h"
 #include "MiniApPolicy.h"
@@ -550,6 +553,13 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
                       PSTR(",\"miniPowerBodyBytes\":"), nullptr,
                       PSTR(",\"miniPowerElapsedMs\":"), PSTR(",\"miniPowerHandshakeMs\":")};
   statusDiag(out, keys, c.powerDiag());
+#ifdef USP_POWER_CONNECT_TRACE
+  const auto& trace = uspmini::powerConnectTrace;
+  member(out, PSTR(",\"miniPowerConnectStage\":"), uint8_t(trace.stage));
+  member(out, PSTR(",\"miniPowerBeforeTcpMs\":"), trace.beforeMs);
+  member(out, PSTR(",\"miniPowerTcpMs\":"), trace.tcpMs);
+  member(out, PSTR(",\"miniPowerAfterTcpMs\":"), trace.afterMs);
+#endif
   smalltv::writePowerAdmission(out, c.powerAdmission());
 }
 
