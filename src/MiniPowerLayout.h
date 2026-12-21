@@ -39,14 +39,16 @@ constexpr int kPowerBottomLineY = 183; // tomorrow's band or the note
 constexpr int kPowerAreaEnd = 199;     // first row the plan may not use
 constexpr int kPowerCellGap = 2;       // space between two rows of cells
 
+// Store only final pixel dimensions here. Layout arithmetic stays signed.
+static_assert(kPowerAreaEnd <= UINT8_MAX, "Power layout needs wider coordinates");
 /** Sizes that change with the "large cells" settings. */
 struct PowerGeometry {
-  int cardH;        // height of the countdown card
+  uint8_t cardH;    // height of the countdown card
   bool progress;    // true: the card has the progress bar
   bool note;        // true: the note "plan, not live" is shown when
                     // tomorrow's plan is not known
-  int cellY;        // top of the first row of hour cells (Grid)
-  int cellH;        // height of one hour cell (Grid)
+  uint8_t cellY;    // top of the first row of hour cells (Grid)
+  uint8_t cellH;    // height of one hour cell (Grid)
   bool bottomLine;  // true: tomorrow's band or the note is drawn at y 183
 };
 
@@ -88,7 +90,7 @@ inline PowerGeometry powerGeometry(PowerLayout layout, PowerLargeCells large,
   const int frameEnd = bottomLine ? kPowerBottomLineY - 4 : kPowerAreaEnd - 2;
   // Three rows of cells and two gaps; the frame row comes right after them.
   const int cellH = (frameEnd - cellY - 2 * kPowerCellGap) / 3;
-  return {cardH, large.progress, large.note, cellY, cellH, bottomLine};
+  return {uint8_t(cardH), large.progress, large.note, uint8_t(cellY), uint8_t(cellH), bottomLine};
 }
 
 // Rows of the list. When there are more outages than rows, the last row
