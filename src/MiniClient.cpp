@@ -44,6 +44,7 @@
 #endif
 #endif
 #include <memory>
+#include <utility>
 #include <new>
 #include <string.h>
 
@@ -925,13 +926,23 @@ bool fetchShelly(const char* url,ShellyType type,ShellyStatus& out,
  * Send one SvitloBot request over plain HTTP (no encryption: it costs no TLS
  * memory, the same way the ESPHome SvitloBot firmware works on the ESP8266).
  *
- * @param url    request address (svitlobotUrl())
+ * @param key    channel key
+ * @param off    send a power loss notification instead of a ping
  * @param status gets the HTTP code, or a negative number when the service
  *               was not reached
  * @param error  gets "" on success, otherwise a short English reason
  * @return true when the service answered 200
  */
-bool fetchSvitlobot(const char* url,int& status,const char*& error) {
+inline __attribute__((always_inline)) bool fetchSvitlobot(const char* key,bool off,int& status,const char*& error) {
+  // The formatting buffer and HTTP client never need to coexist.
+  String address;
+  {
+    char url[160];
+    if(!svitlobotUrl(key,off,platformChipId(),kSvitlobotModel,FW_VERSION,url,sizeof(url))
+       || !address.concat(url)){
+      status=0;error=PSTR("SvitloBot address");return false;
+    }
+  }
   WiFiClient client;
   client.setTimeout(kSvitlobotTimeoutMs);
   HTTPClient http;
@@ -942,7 +953,10 @@ bool fetchSvitlobot(const char* url,int& status,const char*& error) {
 #if defined(ARDUINO_ARCH_ESP32)
   http.setConnectTimeout(kSvitlobotTimeoutMs);   // the ESP32 waits 5 s by default
 #endif
-  if(!http.begin(client,url)){status=0;error=PSTR("HTTP begin");return false;}
+  // Move the URL to a temporary so it is released before GET.
+  if(!http.begin(client,String(std::move(address)))){
+    status=0;error=PSTR("HTTP begin");return false;
+  }
   status=http.GET();
   http.end();   // the answer itself is not needed
   if(status==HTTP_CODE_OK){error="";return true;}
@@ -1924,12 +1938,8 @@ bool MiniClient::serviceLan(uint32_t now,bool alertGate) {
 #if USP_MINI_POWER
 // One SvitloBot request: a ping or "no power".
 void MiniClient::serviceSvitlobot(SvitlobotSend what) {
-  char url[160];
   const bool off=what==SvitlobotSend::PingOff;
-  bool ok=svitlobotUrl(svitloKey_,off,platformChipId(),kSvitlobotModel,
-                       FW_VERSION,url,sizeof(url));
-  if(!ok){svitloStatus_=0;svitloError_=PSTR("SvitloBot address");}
-  else ok=fetchSvitlobot(url,svitloStatus_,svitloError_);
+  const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
