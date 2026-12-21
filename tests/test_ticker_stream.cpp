@@ -89,6 +89,39 @@ static void selectedPairs(){
   assert(!bad.read(rates)&&rates.units[1]==362);
 }
 
+// Build requests in catalog order and return the prices in reverse order.
+static void checkSelection(uint32_t mask) {
+  std::string expected="https://api.kraken.com/0/public/Ticker?pair=";
+  std::string pairs;
+  for(uint8_t i=0;i<kCoinCount;++i){
+    if(!(mask&(1UL<<i)))continue;
+    const auto coin=coinAt(i);
+    if(!pairs.empty())expected+=',';
+    expected+=coin.pair;
+    const auto price=std::to_string(i+1);
+    pairs=std::string("\"")+coin.key+"\":{\"c\":[\""+price+"\"]}"+(pairs.empty()?"":",")+pairs;
+  }
+  char url[kTickerUrlCapacity];
+  assert(tickerUrl(mask,url)&&expected==url);
+  const std::string body="{\"error\":[],\"result\":{"+pairs+"}}";
+  FakeTls tls{body,7};
+  TickerStream<FakeTls> stream(tls,body.size(),false,[](){assert(false);});
+  CryptoRates rates;
+  rates.mask=mask;
+  assert(stream.readScratch(rates));
+  for(uint8_t i=0;i<kCoinCount;++i){
+    const int slot=coinSlot(mask,i);
+    if(slot>=0)assert(rates.units[slot]==100u*(i+1)&&rates.decimals[slot]==2);
+  }
+}
+
+static void allSelections(uint32_t mask,uint8_t start,uint8_t remaining) {
+  if(mask)checkSelection(mask);
+  if(!remaining)return;
+  for(uint8_t i=start;i<kCoinCount;++i)
+    allSelections(mask|(1UL<<i),i+1,remaining-1);
+}
+
 static void scratchTests() {
   CryptoRates scratch;
   FakeTls tls{sample,7};
@@ -110,6 +143,7 @@ int main(){
   scratchTests();
   transportTests();
   selectedPairs();
+  allSelections(0,0,kCoinSlots);
   static_assert(sizeof(TickerStream<FakeTls>)<=384,"memory budget");
   const auto wire=chunked(sample);
   for(unsigned step:{1,2,7,64,127,128}) {

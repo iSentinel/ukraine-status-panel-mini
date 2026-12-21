@@ -73,16 +73,21 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
     uint32_t seen = 0;
     do {
       if (!key()) return false;
-      uint8_t i = 0;
-      while(i<kCoinCount){
-        if((rates.mask&(1UL<<i))&&!strcmp(token_,coinAt(i).key))break;
-        ++i;
+      // The mask is validated before parsing. Count selected entries only.
+      uint8_t i=0,slot=0;
+      for(;i<kCoinCount;++i){
+        if(!(rates.mask&(1UL<<i)))continue;
+#ifdef ARDUINO
+        if(!strcmp_P(token_,kCoinCatalog[i].key))break;
+#else
+        if(!strcmp(token_,kCoinCatalog[i].key))break;
+#endif
+        ++slot;
       }
       if (i == kCoinCount) {
         if (!skipValue()) return false;
       } else {
-        const int slot=coinSlot(rates.mask,i);
-        if(slot<0||(seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
+        if((seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
         seen|=1UL<<i;
       }
     } while (take(','));
