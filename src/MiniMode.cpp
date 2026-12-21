@@ -2144,29 +2144,29 @@ enum class AgeWord : uint8_t { Rate, Prices, Schedule };
 void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age,
                  uint32_t ageSec,int secondOfDay,uint16_t bg,AgeWord word=AgeWord::Rate) {
   using namespace uspmini;
-  char when[16]="",format[40],line[56];
+  char when[16]="",line[56];
   const bool official=known&&date&&date[0];
   if(official)strlcpy(when,date,sizeof(when));
   else if(known&&secondOfDay>=0) {
     const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
     USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
   }
-  if(!known)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("немає даних"),
+  if(!known)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("немає даних"),
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
-  else if(age!=RatesAge::Fresh)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("застаріло: %s"),
-      MINI_LABEL_LITERAL("устарело: %s"),MINI_LABEL_LITERAL("old: %s")));
-  else if(word==AgeWord::Prices)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("ціни на %s"),
-      MINI_LABEL_LITERAL("цены на %s"),MINI_LABEL_LITERAL("prices of %s")));
+  else if(age!=RatesAge::Fresh)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("застаріло: "),
+      MINI_LABEL_LITERAL("устарело: "),MINI_LABEL_LITERAL("old: ")));
+  else if(word==AgeWord::Prices)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ціни на "),
+      MINI_LABEL_LITERAL("цены на "),MINI_LABEL_LITERAL("prices of ")));
 #if USP_MINI_SPORTS
   // Only a build with the sports screen keeps these words.
-  else if(word==AgeWord::Schedule)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("розклад від %s"),
-      MINI_LABEL_LITERAL("расписание от %s"),MINI_LABEL_LITERAL("schedule of %s")));
+  else if(word==AgeWord::Schedule)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("розклад від "),
+      MINI_LABEL_LITERAL("расписание от "),MINI_LABEL_LITERAL("schedule of ")));
 #endif
-  else if(official)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("курс на %s"),
-      MINI_LABEL_LITERAL("курс на %s"),MINI_LABEL_LITERAL("rate for %s")));
-  else copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("оновлено %s"),
-      MINI_LABEL_LITERAL("обновлено %s"),MINI_LABEL_LITERAL("updated %s")));
-  snprintf(line,sizeof(line),format,when);
+  else if(official)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("курс на "),
+      MINI_LABEL_LITERAL("курс на "),MINI_LABEL_LITERAL("rate for ")));
+  else copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("оновлено "),
+      MINI_LABEL_LITERAL("обновлено "),MINI_LABEL_LITERAL("updated ")));
+  if(when[0])strlcat(line,when,sizeof(line));
   gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   smoothCentered(kSmoothSmall,line,kRateAgeTop,known&&age!=RatesAge::Fresh?C_YELLOW:muted(),bg);
 }
@@ -2209,17 +2209,19 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   const auto color=age==RatesAge::Fresh?ink():muted();
   gfxDev()->fillRect(kScreenEdge,kRateHeadTop,240-2*kScreenEdge,kRateAgeTop-kRateHeadTop,bg);
   int top=kRateRowTop;
-  for(uint8_t i=0;i<kCoinCount;++i) {
-    const int slot=coinSlot(mask,i);
-    if(slot<0)continue;
+  uint8_t slot=0;
+  for(uint8_t i=0;i<kCoinCount&&slot<kCoinSlots;++i) {
+    if(!(mask&(1UL<<i)))continue;
     char price[12]="-";
     if(rates&&rates->mask==mask)formatCoinUsd(*rates,slot,price);
-    const auto coin=coinAt(i);
-    smoothText(kSmoothText,coin.code,kRateCodeX,top+5,accent(),bg);
-    const int codeWidth=smoothWidth(kSmoothText,coin.code);
+    char code[sizeof(CoinEntry::code)];
+    memcpy_P(code,&kCoinCatalog[i].code[0],sizeof(code));
+    smoothText(kSmoothText,code,kRateCodeX,top+5,accent(),bg);
+    const int codeWidth=smoothWidth(kSmoothText,code);
     const auto& font=cryptoLargeFont(codeWidth,smoothWidth(kSmoothCity,price),
                                     kRateCodeX,kRateSellRight)?kSmoothCity:kSmoothText;
     textRightAt(font,price,kRateSellRight,top,color,bg);
+    ++slot;
     top+=kRateRowStep;
   }
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
