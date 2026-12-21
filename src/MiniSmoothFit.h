@@ -12,7 +12,8 @@ inline const SmoothGlyph* smoothGlyphAtCode(const SmoothFont& font, uint16_t cp)
     const int mid = (lo + hi) / 2;
     const SmoothGlyph* glyph = font.glyphs + mid;
 #ifdef ARDUINO
-    const uint16_t code = pgm_read_word(&glyph->cp);
+    uint16_t code;
+    memcpy_P(&code, &glyph->cp, sizeof(code));
 #else
     const uint16_t code = glyph->cp;
 #endif
