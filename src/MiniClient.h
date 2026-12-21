@@ -326,7 +326,7 @@ class MiniClient {
   bool serviceLan(uint32_t now,bool alertGate);
   bool servicePower(uint32_t now);
   const char* powerBlockReason();
-  bool fetchPower(PowerRuntime& p,bool summary,int& status,bool& tooLarge);
+  bool fetchPower(PowerRuntime& p,bool summary,bool& tooLarge);
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);

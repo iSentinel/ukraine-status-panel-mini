@@ -477,7 +477,7 @@ class SummarySink final : public BodySink {
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     BodyReader reader(client);
     Framed framed(reader,expected,chunked,kSummaryMax);
-    const bool ok=parse(framed)&&framed.complete();
+    const bool ok=parse(framed);
     seen_=framed.bytes();
     return ok?int(seen_):-1;
   }
@@ -491,7 +491,7 @@ class SummarySink final : public BodySink {
       if(!parser->feed(&byte,1))return false;
     }
     // The clock was checked before the request; the parser checks freshness.
-    return parser->finish(int64_t(time(nullptr)),out_)&&out_.real;
+    return framed.complete()&&parser->finish(int64_t(time(nullptr)),out_)&&out_.real;
   }
   PowerSummary& out_;
 };
@@ -1342,8 +1342,7 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
  *
  * @return true when a valid answer was received and is now in use
  */
-USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
-                                     bool& tooLarge) {
+USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,bool& tooLarge) {
   // Summary requests can use flash directly. Only the group path varies.
   std::unique_ptr<char[]> url;
   if(!summary){
@@ -1369,11 +1368,10 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   BufferSink bufferSink(body);
   BodySink& sink=summary?static_cast<BodySink&>(summarySink):bufferSink;
   const bool received=fetchBody(rq,sink,FetchReport{p.diag,powerError_,tooLarge});
-  status=p.diag.status;
   const bool valid=received&&acceptPower(p,summary,streamed,body.get(),sink.seen());
   if(!received)p.session.clear();
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(p.trustPolicy.finish(received,status,p.diag.tls))p.session.clear();
+  if(p.trustPolicy.finish(received,p.diag.status,p.diag.tls))p.session.clear();
 #endif
   return valid;
 }
@@ -1389,7 +1387,6 @@ bool MiniClient::servicePower(uint32_t now) {
     return !blocked;
   });
   if(request==PowerRequest::None)return p.poll.groupNext();
-  int status=0;
   bool tooLarge=false;
   p.diag=FetchDiag{};p.diag.rx=p.rx;p.admission=TlsAdmission{};
   const uint32_t started=millis();
@@ -1397,7 +1394,7 @@ bool MiniClient::servicePower(uint32_t now) {
   powerConnectTrace = PowerConnectTrace{};
   tracingPower = true;
 #endif
-  const bool valid=fetchPower(p,request==PowerRequest::Summary,status,tooLarge);
+  const bool valid=fetchPower(p,request==PowerRequest::Summary,tooLarge);
 #ifdef USP_POWER_CONNECT_TRACE
   tracingPower = false;
 #endif
@@ -1410,7 +1407,7 @@ bool MiniClient::servicePower(uint32_t now) {
   networkTried_=true;
   p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
-  p.poll.finish(request,networkDone_,valid,status);
+  p.poll.finish(request,networkDone_,valid,p.diag.status);
   return true;
 }
 
