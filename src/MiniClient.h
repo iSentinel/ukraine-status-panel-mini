@@ -287,6 +287,9 @@ class MiniClient {
   const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
  private:
   bool lowPriorityReady() const;
+  enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
+                   RunAir=16,RunFuel=32,RunSports=64 };
+  uint8_t backgroundTurn(uint32_t now);
   bool currencyDue(uint32_t now) const;
   void serviceCurrency();
   bool cryptoDue(uint32_t now) const;
@@ -375,6 +378,7 @@ class MiniClient {
   uint16_t alertRx_=4096, weatherRx_=4096;
   uint32_t networkDone_=0;
   bool networkTried_=false;
+  uint8_t firstBackground_=1;  // first source bit to consider next time
   FetchDiag alertDiag_, weatherDiag_;
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;

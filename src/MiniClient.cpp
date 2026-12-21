@@ -1410,12 +1410,10 @@ void MiniClient::servicePower(uint32_t now) {
   networkDone_=millis();networkTried_=true;
 }
 
-// True when it is time to look for a newer firmware: on its schedule, only
-// when the alert state is known to be clear (or alerts are off), not in the
-// first 15 minutes after a crash restart, and with as much free memory and
-// stack as a power schedule request.
+// Due checks cover only the individual source. The scheduler checks
+// shared clock, alert and memory requirements once before dispatch.
 bool MiniClient::updateDue(uint32_t now) const {
-  return uint32_t(now-updateAt_)>=updateDelay_&&lowPriorityReady();
+  return uint32_t(now-updateAt_)>=updateDelay_;
 }
 // True when a request that is only "nice to have" (firmware check, exchange
 // rates) may run: with a trusted clock, no alert (and its state known), not
@@ -1492,7 +1490,7 @@ void MiniClient::setCrypto(bool enabled,uint32_t mask) {
 }
 
 bool MiniClient::cryptoDue(uint32_t now) const {
-  return cryptoEnabled_ && uint32_t(now-cryptoAt_) >= cryptoDelay_ && lowPriorityReady();
+  return cryptoEnabled_ && uint32_t(now-cryptoAt_) >= cryptoDelay_;
 }
 
 void MiniClient::serviceCrypto() {
@@ -1549,12 +1547,10 @@ void MiniClient::forgetAir(const char* reason) {
   airError_=reason;
 }
 // True when the air quality should be asked now: it is switched on, the
-// weather is downloaded too, the wait after the last request is over and a
-// low priority request may run.
+// weather is downloaded too, the wait after the last request is over.
 bool MiniClient::airDue(uint32_t now) const {
   if(!airEnabled_||!weatherEnabled_)return false;
-  if(airTried_&&uint32_t(now-airAt_)<airDelay_)return false;
-  return lowPriorityReady();
+  return !airTried_||uint32_t(now-airAt_)>=airDelay_;
 }
 // Ask Open-Meteo Air Quality once. Good values replace the old ones; after
 // a failure the old values stay until they are 3 hours old (expireAir()).
@@ -1645,13 +1641,13 @@ int MiniClient::fuelShownFile() const {
   return shown<0?0:shown;
 }
 // The file that should be asked now, or -1: its rows are chosen, the wait
-// after its last request is over and a low priority request may run.
+// after its last request is over.
 int MiniClient::fuelDue(uint32_t now) const {
   for(int file=0;file<kFuelFileCount;file++) {
     const FuelFeed& feed=fuelFeeds_[file];
     if(!(fuelList_&kFuelFiles[file].mask))continue;
     if(feed.tried&&uint32_t(now-feed.at)<feed.delay)continue;
-    return lowPriorityReady()?file:-1;
+    return file;
   }
   return -1;
 }
@@ -1692,11 +1688,10 @@ void MiniClient::setSports(bool enabled) {
   sportsError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // True when the calendar file should be asked now: the screen is on, the
-// wait after the last request is over and a low priority request may run.
+// wait after the last request is over.
 bool MiniClient::sportsDue(uint32_t now) const {
   if(!sportsEnabled_)return false;
-  if(sportsTried_&&uint32_t(now-sportsAt_)<sportsDelay_)return false;
-  return lowPriorityReady();
+  return !sportsTried_||uint32_t(now-sportsAt_)>=sportsDelay_;
 }
 // Download the calendar file once. A good file replaces the old calendar
 // whole; after a failure the old one stays and the screen marks it as old
@@ -1740,11 +1735,10 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   currencyError_=!enabled?PSTR("disabled"):monoTooLarge()?kMonoTooLarge:PSTR("not checked");
 }
 // True when the rates should be asked now: the screen is on, the wait after
-// the last request is over and a low priority request may run.
+// the last request is over.
 bool MiniClient::currencyDue(uint32_t now) const {
   if(!currencyEnabled_||monoTooLarge())return false;
-  if(currencyTried_&&uint32_t(now-currencyAt_)<currencyDelay_)return false;
-  return lowPriorityReady();
+  return !currencyTried_||uint32_t(now-currencyAt_)>=currencyDelay_;
 }
 // Ask the chosen source once. Good rates replace the old ones as a whole.
 void MiniClient::serviceCurrency() {
@@ -2171,14 +2165,13 @@ bool MiniClient::weather2Fresh() const {
   return w->seen&&!w->expired;
 }
 // True when the second place should be asked now: it is set, the wait
-// after its last request is over and a low priority request may run.
+// after its last request is over.
 bool MiniClient::weather2Due(uint32_t now) const {
   const SecondWeather* w=weather2_.get();
   if(!w||(w->tried&&uint32_t(now-w->at)<w->delay))return false;
   // The state of the place is new after its screen was switched on again,
   // so the time of the last request is also kept outside of it.
-  if(!pauseOver(weather2Asked_,now,weather2AskedAt_,kWeather2GapMs))return false;
-  return lowPriorityReady();
+  return pauseOver(weather2Asked_,now,weather2AskedAt_,kWeather2GapMs);
 }
 /** One weather request for the second place. */
 USP_STEP void MiniClient::serviceWeather2() {
@@ -2199,13 +2192,26 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.delay=retryDelay(status,false,textEmpty(w.error));
 }
 
-/**
- * The low-priority requests: the schedule, then the weather of the
- * second place, the firmware list, bank
- * rates, crypto prices, the air quality, fuel prices and the sports
- * calendar, each only in a free window
- * between alert and weather checks.
- */
+// Select one optional feed. Keep selection scratch off the network stack.
+USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
+  uint8_t due=0;
+  if(weather2Due(now))due|=RunCity2;
+  if(updateDue(now))due|=RunUpdate;
+  if(currencyDue(now))due|=RunCurrency;
+  if(cryptoDue(now))due|=RunCrypto;
+  if(airDue(now))due|=RunAir;
+#if USP_MINI_FUEL
+  const int fuelFile=fuelDue(now);
+  if(fuelFile>=0)due|=RunFuel;
+#endif
+#if USP_MINI_SPORTS
+  if(sportsDue(now))due|=RunSports;
+#endif
+  if(!due||!lowPriorityReady())return 0;
+  return nextBackground(due,firstBackground_);
+}
+
+/** Power first, then one optional feed in a free alert and weather window. */
 USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // A TLS connect can run past its deadline, so a schedule request starts
   // only when it fits before the next alert (and weather) check.
@@ -2216,18 +2222,23 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // expires inside servicePower, even when the other feeds are also due.
   servicePower(now);
   if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
-  if(weather2Due(now)){serviceWeather2();return;}
-  if(updateDue(now)){serviceUpdate();return;}
-  if(currencyDue(now)){serviceCurrency();return;}
-  if(cryptoDue(now)){serviceCrypto();return;}
-  if(airDue(now)){serviceAir();return;}
+  switch(backgroundTurn(now)){
+    case RunCity2: serviceWeather2();break;
+    case RunUpdate: serviceUpdate();break;
+    case RunCurrency: serviceCurrency();break;
+    case RunCrypto: serviceCrypto();break;
+    case RunAir: serviceAir();break;
 #if USP_MINI_FUEL
-  const int fuelFile=fuelDue(now);
-  if(fuelFile>=0)serviceFuel(fuelFile);
+    case RunFuel: {
+      const int file=fuelDue(now);
+      if(file>=0)serviceFuel(file);
+      break;
+    }
 #endif
 #if USP_MINI_SPORTS
-  if(sportsDue(now))serviceSports();
+    case RunSports: serviceSports();break;
 #endif
+  }
 }
 
 /** One alert check (Kyiv or the region) that is due now. */
