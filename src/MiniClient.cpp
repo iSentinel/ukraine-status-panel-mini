@@ -269,9 +269,18 @@ struct DeadlineState {
   uint16_t monoRx=0;
 #endif
   uint32_t start=millis();
-  uint32_t budget=kHandshakeMs;
   uint32_t handshakeMs=0;
+  uint32_t budget=kHandshakeMs;
   uint32_t httpBudget=kHttpMs;
+
+  // One clock sample for diagnostics, admission and the HTTP start time.
+  bool beginHttp(bool connected,uint32_t started,uint32_t now) {
+    handshakeMs=now-started;
+    if(!connected||uint32_t(now-start)>=budget)return false;
+    start=now;
+    budget=httpBudget;
+    return true;
+  }
 };
 #if defined(ARDUINO_ARCH_ESP32)
 /**
@@ -295,10 +304,7 @@ class DeadlineClient final : public NetworkClientSecure {
     setHandshakeTimeout((left+999)/1000);   // whole seconds
     const uint32_t started=millis();
     const int ok=NetworkClientSecure::connect(host,port,int32_t(left));
-    state_.handshakeMs=millis()-started;
-    if (!ok || expired()) return 0;
-    state_.start=millis();
-    state_.budget=state_.httpBudget;
+    if(!state_.beginHttp(ok,started,millis()))return 0;
     setTimeout(state_.httpBudget);
     return ok;
   }
@@ -366,10 +372,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
       }
     }
 #endif
-    state_.handshakeMs=millis()-started;
-    if (!ok || expired()) return 0;
-    state_.start=millis();
-    state_.budget=state_.httpBudget;
+    if(!state_.beginHttp(ok,started,millis()))return 0;
     setTimeout(state_.httpBudget);
     return ok;
   }
@@ -607,7 +610,6 @@ struct FetchRequest {
 struct FetchReport {
   FetchDiag& diag;
   const char*& error;           // "" or a short English reason
-  int& status;                  // HTTP code, negative for a transport error
   bool& tooLarge;               // a TLS record did not fit the receive buffer
 };
 
@@ -778,13 +780,12 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   if(rq.ownedUrl)rq.ownedUrl->reset();
   if(!ready){out.error=PSTR("HTTP begin");return false;}
   if(!http.prepareHeaders()){out.error=PSTR("HTTP headers");return false;}
-  out.status=http.GET();
-  out.diag.status=out.status;
+  out.diag.status=http.GET();
   out.diag.handshakeMs=client.handshakeMs();
   out.diag.tls=client.lastTlsError();
-  if(out.status==HTTP_CODE_OK&&!client.expired())return true;
-  out.tooLarge=out.status<0&&out.diag.tls==kTlsTooLarge;
-  out.error=getError(out.status,client.expired());
+  if(out.diag.status==HTTP_CODE_OK&&!client.expired())return true;
+  out.tooLarge=out.diag.status<0&&out.diag.tls==kTlsTooLarge;
+  out.error=getError(out.diag.status,client.expired());
   return false;
 }
 
@@ -812,7 +813,7 @@ bool readBody(BodySink& sink,DeadlineClient& client,int expected,bool chunked,
  * @return true when the whole, valid body came before the deadline
  */
 bool fetchBody(const FetchRequest& rq,BodySink& sink,const FetchReport& out) {
-  out.status=0;
+  out.diag.status=0;
   out.tooLarge=false;
   if(!netConnected()||!clockSynced()){out.error=PSTR("wifi or NTP");return false;}
   TlsRoots roots;
@@ -1009,7 +1010,8 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
   FetchRequest rq{url,trust,rx,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=maxAgeSec;
-  const bool ok=fetch(rq,doc,FetchReport{diag,error,status,tooLarge});
+  const bool ok=fetch(rq,doc,FetchReport{diag,error,tooLarge});
+  status=diag.status;
 #if defined(ARDUINO_ARCH_ESP8266)
   if(choice)choice->finish(status,diag.tls);
 #else
@@ -1352,7 +1354,8 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   SummarySink summarySink(streamed);
   BufferSink bufferSink(body);
   BodySink& sink=summary?static_cast<BodySink&>(summarySink):bufferSink;
-  const bool received=fetchBody(rq,sink,FetchReport{p.diag,powerError_,status,tooLarge});
+  const bool received=fetchBody(rq,sink,FetchReport{p.diag,powerError_,tooLarge});
+  status=p.diag.status;
   const bool valid=received&&acceptPower(p,summary,streamed,body.get(),sink.seen());
   if(!received)p.session.clear();
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1427,7 +1430,6 @@ void MiniClient::setBetaUpdates(bool enabled) {
 void MiniClient::serviceUpdate() {
   JsonDocument doc;
   FetchDiag diag;
-  int status=0;
   bool tooLarge=false,received=false;
   char found[kUpdateVersionMax];
   // The address of the test list is made for this request only. It lives
@@ -1440,7 +1442,7 @@ void MiniClient::serviceUpdate() {
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
     updateError_=PSTR("update URL");
-  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
+  else received=fetch(rq,doc,FetchReport{diag,updateError_,tooLarge});
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_=PSTR("invalid update list");
   if(received && textEmpty(updateError_)) {
@@ -1481,7 +1483,6 @@ void MiniClient::serviceCrypto() {
   CryptoRates fresh;fresh.mask=cryptoMask_;
   char url[kTickerUrlCapacity];
   if(!tickerUrl(cryptoMask_,url))return;
-  int status = 0;
   bool tooLarge = false;
   cryptoDiag_ = FetchDiag{};
   cryptoDiag_.rx = cryptoRx_;
@@ -1491,7 +1492,7 @@ void MiniClient::serviceCrypto() {
   rq.maxAgeSec = kTickerMaxAgeSec;
   TickerSink sink(fresh);
   const bool ok = fetchBody(rq, sink,
-                            FetchReport{cryptoDiag_, cryptoError_, status, tooLarge});
+                            FetchReport{cryptoDiag_, cryptoError_, tooLarge});
   cryptoDiag_.elapsedMs = millis() - started;
   if (ok) {
     crypto_ = fresh;
@@ -1504,7 +1505,7 @@ void MiniClient::serviceCrypto() {
   cryptoRx_ = nextRx(cryptoRx_, tooLarge);
   cryptoAt_ = networkDone_ = millis();
   networkTried_ = true;
-  cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, status);
+  cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, cryptoDiag_.status);
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
@@ -1547,7 +1548,6 @@ USP_STEP void MiniClient::serviceAir() {
   if(airTrust_.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
   JsonDocument doc;
-  int status=0;
   bool tooLarge=false;
   // The address lives on the heap: the main stack is small.
   std::unique_ptr<char[]> url(new(std::nothrow) char[kAirUrlSize]);
@@ -1558,7 +1558,7 @@ USP_STEP void MiniClient::serviceAir() {
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
-  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
+  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,tooLarge})) {
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
@@ -1569,13 +1569,13 @@ USP_STEP void MiniClient::serviceAir() {
     }
   }
 #if defined(ARDUINO_ARCH_ESP8266)
-  airTrust_.finish(status,airDiag_.tls);
+  airTrust_.finish(airDiag_.status,airDiag_.tls);
 #endif
   airRx_=nextRx(airRx_,tooLarge);
   airTried_=true;
   airAt_=networkDone_=millis();
   networkTried_=true;
-  airDelay_=currencyDelay(textEmpty(airError_),status);
+  airDelay_=currencyDelay(textEmpty(airError_),airDiag_.status);
 }
 // Stop showing air values when no request has worked for 3 hours. Called
 // on every service() pass, so they also go away while the panel is offline.
@@ -1736,7 +1736,7 @@ void MiniClient::serviceCurrency() {
   const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
   std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
-  int status=0;bool tooLarge=false;
+  bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
 #if USP_MINI_MONO_IRAM
   monoWatchStart();
@@ -1746,7 +1746,7 @@ void MiniClient::serviceCurrency() {
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
   if(CurrencySink sink(currencySource_,scan);
-          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
+          fetchBody(rq,sink,FetchReport{currencyDiag_,currencyError_,tooLarge})) {
     // finish() writes only after the complete response has been validated.
     if(scan->finish(rates_)) {
       ratesKnown_=true;ratesAt_=millis();
@@ -1764,7 +1764,7 @@ void MiniClient::serviceCurrency() {
   currencyTried_=true;
   currencyAt_=networkDone_=millis();
   networkTried_=true;
-  currencyDelay_=currencyDelay(textEmpty(currencyError_),status);
+  currencyDelay_=currencyDelay(textEmpty(currencyError_),currencyDiag_.status);
 }
 // Tell the screen when the rates become old, and forget them after a day
 // (they then stay forgotten until a new answer, even when millis() wraps).
@@ -1967,7 +1967,6 @@ void MiniClient::serviceTargets() {
   RegionalTargets found;
   FetchDiag diag;
   diag.rx=kTargetsRx;
-  int status=0;
   bool tooLarge=false;
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
   rq.handshakeMs=uint16_t{kTargetsBudgetMs};
@@ -1978,7 +1977,7 @@ void MiniClient::serviceTargets() {
   place.lon=longitude_;
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
-  const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,status,tooLarge});
+  const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
   if(ok) {
     targets_=found.bits;
 #if USP_MINI_NEAREST
@@ -2024,7 +2023,6 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
 /** One request to the regional alert list (NEPTUN). */
 USP_STEP void MiniClient::serviceRegionalAlert() {
   RegionalFrame frame;
-  int status=0;
   bool tooLarge=false;
   alertDiag_=FetchDiag{};
   alertDiag_.rx=alertRx_;
@@ -2033,22 +2031,21 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
   const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
-      sink,FetchReport{alertDiag_,alertError_,status,tooLarge});
+      sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
     if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
     else alertError_=PSTR("regional conflicting frame");
   } else alertSession.clear();
-  finishAlert(status,tooLarge);
+  finishAlert(alertDiag_.status,tooLarge);
 }
 
 /** One request to the Kyiv alert state (Kyiv Digital). */
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
-  int status=0;
   bool tooLarge=false;
   const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,&alertSession},doc,
-                      FetchReport{alertDiag_,alertError_,status,tooLarge});
+                      FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
     uint8_t threats=0;
@@ -2056,7 +2053,7 @@ USP_STEP void MiniClient::serviceKyivAlert() {
       alerts_.accept(active,millis(),threats);
     } else alertError_=PSTR("invalid alert");
   }
-  finishAlert(status,tooLarge);
+  finishAlert(alertDiag_.status,tooLarge);
 }
 
 /** What one forecast request asks for and where its result goes. */
@@ -2093,10 +2090,11 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
-  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
+  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,tooLarge})) {
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
     if(!ok)job.error=PSTR("invalid weather");
   }
+  status=job.diag.status;
 #if defined(ARDUINO_ARCH_ESP8266)
   // fetch() already clears the session on every transport failure.
   weatherTrust_.finish(status,job.diag.tls);
