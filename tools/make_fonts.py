@@ -134,8 +134,32 @@ def trim_glyph(width, height, dx, dy, levels):
     return cropped.width, cropped.height, dx + left, dy + top, cropped.tobytes()
 
 
-def build_font(path, name, size, chars, bits_name, offsets, data, codes):
-    """Keep metrics per font and share exact packed images at the same size."""
+def pack_images(images):
+    """Share contained images and join matching suffixes and prefixes."""
+    chunks = sorted(set(images), key=lambda data: (-len(data), data))
+    pool = []
+    for data in chunks:
+        if data and not any(data in other for other in pool):
+            pool.append(data)
+    # Only equal bytes may overlap. Leave each glyph byte-aligned.
+    for length in range(max(map(len, pool), default=0) - 1, 0, -1):
+        starts = {}
+        for i, data in enumerate(pool):
+            if len(data) > length:
+                starts.setdefault(data[:length], []).append(i)
+        for i, data in enumerate(pool):
+            while len(data) > length:
+                matches = starts.get(data[-length:], ())
+                j = next((k for k in matches if k != i and pool[k]), None)
+                if j is None:
+                    break
+                data += pool[j][length:]
+                pool[i], pool[j] = data, b""
+    return b"".join(pool)
+
+
+def build_font(path, name, size, chars, bits_name, codes):
+    """Collect glyph metrics and images before assigning shared offsets."""
     font = ImageFont.truetype(path, size)
     ascent, descent = font.getmetrics()
     rows = []
@@ -162,42 +186,39 @@ def build_font(path, name, size, chars, bits_name, offsets, data, codes):
                 and -128 <= dy < 128):
             raise ValueError(f"{name}: '{char}' exceeds the packed glyph bounds")
         packed = bytes(pack_levels(levels))
-        if packed not in offsets:
-            offsets[packed] = len(data)
-            data.extend(packed)
-        rows.append(
-            f"  {{{width}, {height}, {dx}, {dy}, "
-            f"{advance}, {offsets[packed]}}},"
-        )
-    if len(data) > 65535:
-        raise ValueError(f"{name}: compressed offsets exceed 16 bits")
+        rows.append((width, height, dx, dy, advance, packed))
     if not (0 < len(rows) <= 255 and 0 <= ink_top <= 15
             and 0 <= ink_bottom <= ascent + descent <= 127):
         raise ValueError(f"{name}: font descriptor exceeds packed bounds")
-    lines = [
-        f"// {name}: {size} px, {len(rows)} characters",
-        f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
-        *rows,
-        "};",
+    descriptor = (
         f"static const SmoothFont {name} = "
         f"{{{name}Glyphs, {codes}, {bits_name}, {len(rows)}, "
-        f"{ascent + descent}, {ink_top}, {ink_bottom}, {clock_start + 1}, {int(dense)}}};",
-        "",
-    ]
-    return "\n".join(lines), 6 * len(rows)
+        f"{ascent + descent}, {ink_top}, {ink_bottom}, "
+        f"{clock_start + 1}, {int(dense)}}};"
+    )
+    return rows, descriptor
 
 
 def build_size(path, size, fonts, codes):
-    """Emit one byte pool and independent glyph tables for this pixel size."""
+    """Emit each image as a contiguous slice of the shared byte pool."""
     bits_name = f"kSmoothBits{size}"
-    data, offsets, tables = bytearray(), {}, []
-    metrics = 0
+    groups = []
     for name, chars in fonts:
-        text, count = build_font(
-            path, name, size, chars, bits_name, offsets, data, codes[chars]
-        )
-        tables.append(text)
-        metrics += count
+        rows, descriptor = build_font(path, name, size, chars, bits_name, codes[chars])
+        groups.append((name, rows, descriptor))
+    data = pack_images(row[-1] for _, rows, _ in groups for row in rows)
+    if len(data) > 65535:
+        raise ValueError(f"{size} px: compressed offsets exceed 16 bits")
+    tables = []
+    metrics = 0
+    for name, rows, descriptor in groups:
+        tables.append(f"// {name}: {size} px, {len(rows)} characters")
+        tables.append(f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{")
+        for w, h, dx, dy, advance, packed in rows:
+            offset = data.index(packed)
+            tables.append(f"  {{{w}, {h}, {dx}, {dy}, {advance}, {offset}}},")
+        tables.extend(["};", descriptor, ""])
+        metrics += 6 * len(rows)
     lines = [f"static const uint8_t {bits_name}[] PROGMEM = {{"]
     for i in range(0, len(data), 16):
         lines.append("  " + ", ".join(f"0x{b:02x}" for b in data[i : i + 16]) + ",")
