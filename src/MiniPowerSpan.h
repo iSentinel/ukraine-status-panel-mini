@@ -96,7 +96,8 @@ inline PowerSpan validatedPowerSpan(const char* data,size_t size) {
   const char* e=spanValueEnd(p,data+size);return {p,e};
 }
 struct SpanScratch {
-  Stamp at,updated,start,end;
+  // Metadata and intervals are parsed sequentially. Reuse timestamp scratch.
+  Stamp start,end;
   PowerSnapshot snapshot;
   char key[54]{};
 };
@@ -139,7 +140,7 @@ inline bool spanDay(PowerSpan arr,Civil date,PowerDay& day,SpanScratch& w) {
 }
 inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,const char* op,const char* group,
     int64_t now,const PowerSummary& summary,SpanScratch& w) {
-  auto& s=w.snapshot;auto& at=w.at;auto& updated=w.updated;bool stale;
+  auto& s=w.snapshot;auto& at=w.start;auto& updated=w.end;bool stale;
   auto g=spanField(root,"group"),o=spanField(root,"operator");
   USP_SNPRINTF(w.key,sizeof(w.key),"%s:%s",op,group);
   if(!spanU32(spanField(root,"rev"),s.rev)||!spanStamp(spanField(root,"at"),at)||
