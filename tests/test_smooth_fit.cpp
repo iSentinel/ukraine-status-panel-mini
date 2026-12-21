@@ -52,7 +52,16 @@ static void checkLookup(const SmoothFont& font) {
   assert(next == font.count);
 }
 
+static void checkSparseClock() {
+  const SmoothGlyph glyphs[] = {{'0', 63, 62, -8, 3, 20, 0}, {':', 4, 7, 7, 1, 5, 10}};
+  const SmoothFont sparse = {glyphs, 2, nullptr, 64, 0, 64, 0};
+  assert(glyphs[0].dx == -8 && glyphs[1].dx == 7);
+  assert(glyphs[0].w == 63 && glyphs[0].h == 62);
+  checkLookup(sparse);
+}
+
 int main() {
+  checkSparseClock();
   for (const auto* font : {&kSmoothHuge, &kSmoothClock, &kSmoothBig, &kSmoothMid,
                            &kSmoothCity, &kSmoothText, &kSmoothSmall})
     checkLookup(*font);

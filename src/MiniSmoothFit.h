@@ -5,6 +5,8 @@
 namespace uspmini {
 // Probe only the code point. The returned pointer may refer to flash.
 inline const SmoothGlyph* smoothGlyphAtCode(const SmoothFont& font, uint16_t cp) {
+  if (font.clockStartPlusOne && cp >= '0' && cp <= ':')
+    return font.glyphs + (font.clockStartPlusOne - 1) + (cp - '0');
   int lo = 0, hi = int(font.count) - 1;
   while (lo <= hi) {
     const int mid = (lo + hi) / 2;

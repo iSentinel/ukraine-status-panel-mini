@@ -17,11 +17,14 @@
 // the next character starts, and where its points start in the bits table.
 struct SmoothGlyph {
   uint16_t cp;
-  uint8_t w, h;
-  int8_t dx, dy;
+  uint16_t w : 6;
+  uint16_t h : 6;
+  int16_t dx : 4;
+  int8_t dy;
   uint8_t advance;
   uint16_t offset;
 };
+static_assert(sizeof(SmoothGlyph) == 8, "Unexpected glyph layout");
 
 // A font: its characters (sorted by Unicode number), their points, the
 // height of one line of text, and the rows of a line that any character
@@ -32,6 +35,7 @@ struct SmoothFont {
   uint16_t count;
   const uint8_t* bits;
   uint8_t lineHeight, inkTop, inkBottom;
+  uint8_t clockStartPlusOne;  // One-based index of "0123456789:", or zero.
 };
 
 
@@ -243,7 +247,7 @@ static const uint8_t kSmoothHugeBits[] PROGMEM = {
   0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d,
   0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x0d, 0x6f, 0xa9, 0x06,
 };
-static const SmoothFont kSmoothHuge = {kSmoothHugeGlyphs, 12, kSmoothHugeBits, 81, 13, 65};
+static const SmoothFont kSmoothHuge = {kSmoothHugeGlyphs, 12, kSmoothHugeBits, 81, 13, 65, 2};
 
 // kSmoothClock: 56 px, 14 characters
 static const SmoothGlyph kSmoothClockGlyphs[] PROGMEM = {
@@ -421,7 +425,7 @@ static const uint8_t kSmoothClockBits[] PROGMEM = {
   0x0a, 0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x0a,
   0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x0a, 0xbf, 0x82, 0x04,
 };
-static const SmoothFont kSmoothClock = {kSmoothClockGlyphs, 14, kSmoothClockBits, 66, 10, 53};
+static const SmoothFont kSmoothClock = {kSmoothClockGlyphs, 14, kSmoothClockBits, 66, 10, 53, 4};
 
 // kSmoothBig: 38 px, 15 characters
 static const SmoothGlyph kSmoothBigGlyphs[] PROGMEM = {
@@ -540,7 +544,7 @@ static const uint8_t kSmoothBigBits[] PROGMEM = {
   0x0f, 0x0f, 0x0f, 0x0f, 0x00, 0xbf, 0x4e, 0x07, 0xbf, 0x4e, 0x07, 0xbf, 0x4e, 0x07, 0xbf, 0x4e,
   0x07, 0xbf, 0x4e, 0x07, 0xbf, 0x4e, 0x07, 0xbf, 0x4e, 0x03,
 };
-static const SmoothFont kSmoothBig = {kSmoothBigGlyphs, 15, kSmoothBigBits, 45, 7, 36};
+static const SmoothFont kSmoothBig = {kSmoothBigGlyphs, 15, kSmoothBigBits, 45, 7, 36, 5};
 
 // kSmoothMid: 24 px, 14 characters
 static const SmoothGlyph kSmoothMidGlyphs[] PROGMEM = {
@@ -616,7 +620,7 @@ static const uint8_t kSmoothMidBits[] PROGMEM = {
   0x5f, 0x2e, 0x0f, 0x0f, 0x02, 0x5f, 0x2e, 0x04, 0x5f, 0x2e, 0x04, 0x5f, 0x2e, 0x04, 0x5f, 0x2e,
   0x04, 0x5f, 0x2e, 0x02,
 };
-static const SmoothFont kSmoothMid = {kSmoothMidGlyphs, 14, kSmoothMidBits, 29, 5, 23};
+static const SmoothFont kSmoothMid = {kSmoothMidGlyphs, 14, kSmoothMidBits, 29, 5, 23, 4};
 
 // kSmoothCity: 24 px, 172 characters
 static const SmoothGlyph kSmoothCityGlyphs[] PROGMEM = {
@@ -1611,7 +1615,7 @@ static const uint8_t kSmoothCityBits[] PROGMEM = {
   0x33, 0x05, 0x01, 0x5f, 0x2a, 0x03, 0x5f, 0x2a, 0x03, 0x5f, 0x2a, 0x03, 0x6f, 0x26, 0x03, 0xbf,
   0x1b, 0x03, 0x1f, 0x1e, 0x20, 0x35, 0xf1, 0x50, 0xf0, 0xf0, 0xf0, 0xf0, 0xf0, 0xf0, 0x60,
 };
-static const SmoothFont kSmoothCity = {kSmoothCityGlyphs, 172, kSmoothCityBits, 29, 1, 29};
+static const SmoothFont kSmoothCity = {kSmoothCityGlyphs, 172, kSmoothCityBits, 29, 1, 29, 17};
 
 // kSmoothText: 17 px, 172 characters
 static const SmoothGlyph kSmoothTextGlyphs[] PROGMEM = {
@@ -2348,7 +2352,7 @@ static const uint8_t kSmoothTextBits[] PROGMEM = {
   0x04, 0x9f, 0x16, 0x04, 0x9f, 0x16, 0x04, 0x9f, 0x16, 0x03, 0x00, 0x1f, 0x1b, 0x01, 0x1f, 0x1b,
   0x01, 0x3f, 0x18, 0x01, 0x7f, 0x0c, 0x02, 0xcf, 0x03, 0x0f, 0x0f, 0x0b,
 };
-static const SmoothFont kSmoothText = {kSmoothTextGlyphs, 172, kSmoothTextBits, 21, 0, 20};
+static const SmoothFont kSmoothText = {kSmoothTextGlyphs, 172, kSmoothTextBits, 21, 0, 20, 17};
 
 // kSmoothSmall: 13 px, 172 characters
 static const SmoothGlyph kSmoothSmallGlyphs[] PROGMEM = {
@@ -2946,4 +2950,4 @@ static const uint8_t kSmoothSmallBits[] PROGMEM = {
   0x05, 0x03, 0xef, 0x05, 0x03, 0xef, 0x05, 0x02, 0x00, 0x8f, 0x09, 0x01, 0x8f, 0x09, 0x01, 0xbf,
   0x03, 0x00, 0x1f, 0x07, 0x0f, 0x0a,
 };
-static const SmoothFont kSmoothSmall = {kSmoothSmallGlyphs, 172, kSmoothSmallBits, 17, 1, 16};
+static const SmoothFont kSmoothSmall = {kSmoothSmallGlyphs, 172, kSmoothSmallBits, 17, 1, 16, 17};

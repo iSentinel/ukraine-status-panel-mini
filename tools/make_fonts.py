@@ -125,8 +125,14 @@ def build_font(path, name, size, chars):
     ascent, descent = font.getmetrics()
     rows, data = [], []
     ink_top, ink_bottom = ascent + descent, 0
-    for char in sorted(set(chars)):
+    ordered = "".join(sorted(set(chars)))
+    clock_start = ordered.find("0123456789:")
+    if clock_start >= 255:
+        clock_start = -1  # Use the normal search for large or sparse fonts.
+    for char in ordered:
         width, height, dx, dy, advance, levels = glyph_picture(font, char)
+        if not (0 <= width < 64 and 0 <= height < 64 and -8 <= dx < 8):
+            raise ValueError(f"{name}: '{char}' exceeds the packed glyph bounds")
         if height:
             ink_top, ink_bottom = min(ink_top, dy), max(
                 ink_bottom, dy + height
@@ -158,10 +164,10 @@ def build_font(path, name, size, chars):
         "};",
         f"static const SmoothFont {name} = "
         f"{{{name}Glyphs, {len(rows)}, {name}Bits, "
-        f"{ascent + descent}, {ink_top}, {ink_bottom}}};",
+        f"{ascent + descent}, {ink_top}, {ink_bottom}, {clock_start + 1}}};",
         "",
     ]
-    return "\n".join(lines), len(data) + 10 * len(rows)
+    return "\n".join(lines), len(data) + 8 * len(rows)
 
 
 HEADER = """\
@@ -184,11 +190,14 @@ HEADER = """\
 // the next character starts, and where its points start in the bits table.
 struct SmoothGlyph {{
   uint16_t cp;
-  uint8_t w, h;
-  int8_t dx, dy;
+  uint16_t w : 6;
+  uint16_t h : 6;
+  int16_t dx : 4;
+  int8_t dy;
   uint8_t advance;
   uint16_t offset;
 }};
+static_assert(sizeof(SmoothGlyph) == 8, "Unexpected glyph layout");
 
 // A font: its characters (sorted by Unicode number), their points, the
 // height of one line of text, and the rows of a line that any character
@@ -199,6 +208,7 @@ struct SmoothFont {{
   uint16_t count;
   const uint8_t* bits;
   uint8_t lineHeight, inkTop, inkBottom;
+  uint8_t clockStartPlusOne;  // One-based index of "0123456789:", or zero.
 }};
 
 """
