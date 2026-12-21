@@ -78,7 +78,7 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
       for(;i<kCoinCount;++i){
         if(!(rates.mask&(1UL<<i)))continue;
 #ifdef ARDUINO
-        if(!strcmp_P(token_,kCoinCatalog[i].key))break;
+        if(!strcmp_P(token_,&kCoinCatalog[i].key[0]))break;
 #else
         if(!strcmp(token_,kCoinCatalog[i].key))break;
 #endif
