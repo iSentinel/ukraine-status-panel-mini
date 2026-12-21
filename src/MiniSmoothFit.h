@@ -3,27 +3,44 @@
 #include "MiniSmoothFont.h"
 
 namespace uspmini {
-// Find character `cp` in the font (binary search: glyphs are sorted).
-// Returns false when the font does not have it.
-inline bool findSmooth(const SmoothFont& font, uint16_t cp, SmoothGlyph& out) {
+// Probe only the code point. The returned pointer may refer to flash.
+inline const SmoothGlyph* smoothGlyphAtCode(const SmoothFont& font, uint16_t cp) {
   int lo = 0, hi = int(font.count) - 1;
   while (lo <= hi) {
     const int mid = (lo + hi) / 2;
+    const SmoothGlyph* glyph = font.glyphs + mid;
 #ifdef ARDUINO
-    memcpy_P(&out, &font.glyphs[mid], sizeof(out));
+    const uint16_t code = pgm_read_word(&glyph->cp);
 #else
-    out = font.glyphs[mid];
+    const uint16_t code = glyph->cp;
 #endif
-    if (out.cp == cp) return true;
-    if (out.cp < cp) lo = mid + 1;
+    if (code == cp) return glyph;
+    if (code < cp) lo = mid + 1;
     else hi = mid - 1;
   }
-  return false;
+  return nullptr;
+}
+
+inline bool findSmooth(const SmoothFont& font, uint16_t cp, SmoothGlyph& out) {
+  const auto* glyph = smoothGlyphAtCode(font, cp);
+  if (!glyph) return false;
+#ifdef ARDUINO
+  memcpy_P(&out, glyph, sizeof(out));
+#else
+  out = *glyph;
+#endif
+  return true;
 }
 
 inline int smoothAdvance(const SmoothFont& font, uint16_t cp) {
-  SmoothGlyph g;
-  return findSmooth(font, cp, g) || findSmooth(font, ' ', g) ? g.advance : 0;
+  const auto* glyph = smoothGlyphAtCode(font, cp);
+  if (!glyph) glyph = smoothGlyphAtCode(font, ' ');
+  if (!glyph) return 0;
+#ifdef ARDUINO
+  return pgm_read_byte(&glyph->advance);
+#else
+  return glyph->advance;
+#endif
 }
 
 // Return the displayed width and copy only whole characters. The source

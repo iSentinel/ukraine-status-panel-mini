@@ -30,7 +30,32 @@ static void compare(const SmoothFont& font, const char* input) {
   }
 }
 
+// Use a sorted walk independent of the binary search, including missing glyphs.
+static void checkLookup(const SmoothFont& font) {
+  int space = 0;
+  for (unsigned i = 0; i < font.count; ++i)
+    if (font.glyphs[i].cp == ' ') space = font.glyphs[i].advance;
+  unsigned next = 0;
+  for (unsigned cp = 0; cp <= 0xffff; ++cp) {
+    const bool present = next < font.count && font.glyphs[next].cp == cp;
+    SmoothGlyph actual{};
+    assert(findSmooth(font, cp, actual) == present);
+    assert(smoothAdvance(font, cp) == (present ? font.glyphs[next].advance : space));
+    if (present) {
+      const auto& expected = font.glyphs[next++];
+      assert(actual.cp == cp && actual.offset == expected.offset);
+      assert(actual.w == expected.w && actual.h == expected.h);
+      assert(actual.dx == expected.dx && actual.dy == expected.dy);
+      assert(actual.advance == expected.advance);
+    }
+  }
+  assert(next == font.count);
+}
+
 int main() {
+  for (const auto* font : {&kSmoothHuge, &kSmoothClock, &kSmoothBig, &kSmoothMid,
+                           &kSmoothCity, &kSmoothText, &kSmoothSmall})
+    checkLookup(*font);
   for (const SmoothFont* font : {&kSmoothSmall, &kSmoothText, &kSmoothCity}) {
     compare(*font, "Кам’янець-Подільський");
     compare(*font, "Мировое время");
