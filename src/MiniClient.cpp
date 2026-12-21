@@ -666,6 +666,36 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
   client.setTimeout(rq.handshakeMs);
 }
 
+class FetchHttp final : public HTTPClient {
+ public:
+  void collectFields() {
+    const char* keys[]={"Age","Transfer-Encoding","Content-Encoding"};
+    collectHeaders(keys,3);
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  // Core 3.1.2 stores fields in registration order. References are valid
+  // only until releaseFields(), called after validation and before streaming.
+  bool ageOk(uint32_t limit) const {
+    if (!_currentHeaders || _headerKeysCount != 3) return false;
+    const String& age=_currentHeaders[0].value;
+    return age.isEmpty() || ageAcceptable(age.c_str(),limit);
+  }
+  const String& transfer() const { return _currentHeaders[1].value; }
+  const String& encoding() const { return _currentHeaders[2].value; }
+  void releaseFields() {
+    _headerKeysCount=0;
+    _currentHeaders.reset();
+  }
+#else
+  bool ageOk(uint32_t limit) {
+    return !hasHeader("Age") || ageAcceptable(header("Age").c_str(),limit);
+  }
+  String transfer() { return header("Transfer-Encoding"); }
+  String encoding() { return header("Content-Encoding"); }
+  void releaseFields() {}
+#endif
+};
+
 /**
  * Check the answer's headers: its age, its size and how the body is framed.
  *
@@ -674,21 +704,20 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
  * @param chunked   gets true for a chunked body
  * @return true when the body can be read
  */
-bool checkHeaders(HTTPClient& http,const FetchRequest& rq,size_t limit,
+bool checkHeaders(FetchHttp& http,const FetchRequest& rq,size_t limit,
                   int& expected,bool& chunked,const char*& error) {
   expected=http.getSize();
   // A cached answer older than maxAgeSec seconds is refused.
-  if((http.hasHeader("Age")&&!ageAcceptable(http.header("Age").c_str(),rq.maxAgeSec))||
-     expected>int(limit)){
+  if(!http.ageOk(rq.maxAgeSec)||expected>int(limit)){
     error=PSTR("stale or oversized");return false;
   }
   bool unsupportedTransfer;
   {
-    const String transfer=http.header("Transfer-Encoding");
+    const String& transfer=http.transfer();
     chunked=transfer.equalsIgnoreCase("chunked");
     unsupportedTransfer=!transfer.isEmpty()&&!chunked;
   }
-  const String encoding=http.header("Content-Encoding");
+  const String& encoding=http.encoding();
   if((!encoding.isEmpty()&&!encoding.equalsIgnoreCase("identity"))||
      unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
@@ -705,7 +734,7 @@ const char* getError(int status,bool expired) {
 }
 
 /** Send the GET request; true when the answer is HTTP 200 in time. */
-bool sendGet(HTTPClient& http,DeadlineClient& client,const FetchRequest& rq,
+bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
              const FetchReport& out) {
   http.setTimeout(rq.httpMs);
   http.useHTTP10(false);
@@ -714,8 +743,7 @@ bool sendGet(HTTPClient& http,DeadlineClient& client,const FetchRequest& rq,
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
   if(!http.begin(client,String(FPSTR(rq.url)))){out.error=PSTR("HTTP begin");return false;}
-  const char* headers[]={"Age","Transfer-Encoding","Content-Encoding"};
-  http.collectHeaders(headers,3);
+  http.collectFields();
   http.addHeader("Accept","application/json");
   http.addHeader("Cache-Control","no-cache");
   out.status=http.GET();
@@ -766,11 +794,12 @@ bool fetchBody(const FetchRequest& rq,BodySink& sink,size_t& size,const FetchRep
   deadline.httpBudget=rq.httpMs;
   DeadlineClient client(deadline);
   setupClient(client,rq,roots);
-  HTTPClient http;
+  FetchHttp http;
   if(!sendGet(http,client,rq,out))return false;
   int expected=0;
   bool chunked=false;
   if(!checkHeaders(http,rq,sink.limit(),expected,chunked,out.error))return false;
+  http.releaseFields();
   const bool ok=readBody(sink,client,expected,chunked,out);
   http.end();
   size=ok?sink.seen():0;
