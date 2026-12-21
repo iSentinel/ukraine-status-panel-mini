@@ -65,7 +65,9 @@ extern "C" int __wrap__ZN10WiFiClient7connectE9IPAddresst(
   if (self != watchedTcp)
     return __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
   watchedTcp = nullptr;
-  powerConnectTrace.enterTcp(millis());
+  const uint32_t left = powerConnectTrace.enterTcp(millis(), self->getTimeout());
+  if (!left) return 0;
+  self->setTimeout(left);
   const int ok = __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
   powerConnectTrace.leaveTcp(millis(), ok != 0);
   return ok;

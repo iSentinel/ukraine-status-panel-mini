@@ -14,10 +14,14 @@ struct PowerConnectTrace {
     beforeMs = now;
     tcpMs = afterMs = 0;
   }
-  void enterTcp(uint32_t now) {
+  // The transport timeout already excludes setup before begin().
+  // Charge name resolution once, keeping BeforeTcp if no time remains.
+  uint32_t enterTcp(uint32_t now, uint32_t remaining) {
+    if (uint32_t(now - beforeMs) >= remaining) return 0;
     beforeMs = now - beforeMs;
     tcpMs = now;
     stage = Tcp;
+    return remaining - beforeMs;
   }
   void leaveTcp(uint32_t now, bool success) {
     tcpMs = now - tcpMs;

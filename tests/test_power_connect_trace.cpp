@@ -11,17 +11,30 @@ int main() {
   assert(t.tcpMs == 0 && t.afterMs == 0);
 
   t.begin(100);
-  t.enterTcp(110);
+  assert(t.enterTcp(110, 8010) == 8000);
   t.leaveTcp(8110, false);
   t.finish(8111);
   assert(t.stage == Trace::Tcp && t.tcpMs == 8000 && t.afterMs == 0);
 
   t.begin(UINT32_MAX - 9);
-  t.enterTcp(UINT32_MAX - 4);
+  assert(t.enterTcp(UINT32_MAX - 4, 8000) == 7995);
   t.leaveTcp(5, true);
   t.finish(15005);
   assert(t.stage == Trace::AfterTcp);
   assert(t.beforeMs == 5 && t.tcpMs == 10 && t.afterMs == 15000);
+
+  t.begin(10);
+  assert(t.enterTcp(8009, 8000) == 1);
+  t.begin(10);
+  assert(t.enterTcp(8010, 8000) == 0);
+  t.finish(8011);
+  assert(t.stage == Trace::BeforeTcp && t.beforeMs == 8001 && !t.tcpMs);
+  t.begin(UINT32_MAX - 2);
+  assert(t.enterTcp(5, 7) == 0);
+  t.finish(6);
+  assert(t.beforeMs == 9 && t.stage == Trace::BeforeTcp);
+  t.begin(20);
+  assert(t.enterTcp(20, 0) == 0);
 
   t = Trace{};
   assert(t.stage == Trace::Idle && !t.beforeMs && !t.tcpMs && !t.afterMs);
