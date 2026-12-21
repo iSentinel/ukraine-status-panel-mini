@@ -536,19 +536,22 @@ class TickerSink final : public BodySink {
 /** Check a bank rates answer byte by byte (MiniCurrency.h), without storing it. */
 class CurrencySink final : public BodySink {
  public:
-  explicit CurrencySink(CurrencyScan& scan)
-      : BodySink(PSTR("rates incomplete or invalid")),scan_(scan) {}
+  CurrencySink(CurrencySource source,std::unique_ptr<CurrencyScan>& scan)
+      : BodySink(PSTR("rates incomplete or invalid")),source_(source),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
     BodyReader reader(client);
     Framed framed(reader,expected,chunked,kCurrencyBodyMax);
+    scan_.reset(new(std::nothrow) CurrencyScan(source_));
+    if(!scan_){failure_=PSTR("allocation");return -1;}
     bool accepted=true;
-    for(int c=framed.next();c>=0&&accepted;c=framed.next())accepted=scan_.feed(char(c));
+    for(int c=framed.next();c>=0&&accepted;c=framed.next())accepted=scan_->feed(char(c));
     seen_=framed.bytes();
     return accepted&&framed.complete()?int(seen_):-1;
   }
  private:
-  CurrencyScan& scan_;
+  CurrencySource source_;
+  std::unique_ptr<CurrencyScan>& scan_;
 };
 
 /**
@@ -1720,7 +1723,7 @@ bool MiniClient::currencyDue(uint32_t now) const {
 void MiniClient::serviceCurrency() {
   const uint8_t index=uint8_t(currencySource_);
   const char* trust=currencySource_==CurrencySource::Nbu?kAlertRoots:kBankRoots;
-  std::unique_ptr<CurrencyScan> scan(new(std::nothrow) CurrencyScan(currencySource_));
+  std::unique_ptr<CurrencyScan> scan;
   // Currency requests do not reuse TLS sessions.
   int status=0;size_t size=0;bool tooLarge=false;
   currencyDiag_=FetchDiag{};currencyDiag_.rx=currencyRx_;
@@ -1731,8 +1734,7 @@ void MiniClient::serviceCurrency() {
   FetchRequest rq{kCurrencyUrls[index],trust,currencyRx_,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=kCurrencyMaxAgeSec;
-  if(!scan)currencyError_=PSTR("allocation");
-  else if(CurrencySink sink(*scan);
+  if(CurrencySink sink(currencySource_,scan);
           fetchBody(rq,sink,size,FetchReport{currencyDiag_,currencyError_,status,tooLarge})) {
     // finish() writes only after the complete response has been validated.
     if(scan->finish(rates_)) {
