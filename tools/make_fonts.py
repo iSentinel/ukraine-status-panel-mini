@@ -119,11 +119,11 @@ def pack_levels(levels):
     return [(levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2)]
 
 
-def build_font(path, name, size, chars):
-    """Return the C text of one font and its size in bytes."""
+def build_font(path, name, size, chars, bits_name, offsets, data):
+    """Keep metrics per font and share exact packed images at the same size."""
     font = ImageFont.truetype(path, size)
     ascent, descent = font.getmetrics()
-    rows, data = [], []
+    rows = []
     ink_top, ink_bottom = ascent + descent, 0
     ordered = "".join(sorted(set(chars)))
     clock_start = ordered.find("0123456789:")
@@ -142,11 +142,14 @@ def build_font(path, name, size, chars):
                 f"{name}: '{char}' is {advance} points wide, "
                 f"more than {MAX_ADVANCE}"
             )
+        packed = bytes(pack_levels(levels))
+        if packed not in offsets:
+            offsets[packed] = len(data)
+            data.extend(packed)
         rows.append(
             f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
-            f"{advance}, {len(data)}}},"
+            f"{advance}, {offsets[packed]}}},"
         )
-        data.extend(pack_levels(levels))
     if len(data) > 65535:
         raise ValueError(f"{name}: compressed offsets exceed 16 bits")
     lines = [
@@ -154,20 +157,28 @@ def build_font(path, name, size, chars):
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
         *rows,
         "};",
-        f"static const uint8_t {name}Bits[] PROGMEM = {{",
-    ]
-    lines += [
-        "  " + ", ".join(f"0x{b:02x}" for b in data[i : i + 16]) + ","
-        for i in range(0, len(data), 16)
-    ]
-    lines += [
-        "};",
         f"static const SmoothFont {name} = "
-        f"{{{name}Glyphs, {len(rows)}, {name}Bits, "
+        f"{{{name}Glyphs, {len(rows)}, {bits_name}, "
         f"{ascent + descent}, {ink_top}, {ink_bottom}, {clock_start + 1}}};",
         "",
     ]
-    return "\n".join(lines), len(data) + 8 * len(rows)
+    return "\n".join(lines), 8 * len(rows)
+
+
+def build_size(path, size, fonts):
+    """Emit one byte pool and independent glyph tables for this pixel size."""
+    bits_name = f"kSmoothBits{size}"
+    data, offsets, tables = bytearray(), {}, []
+    metrics = 0
+    for name, chars in fonts:
+        text, count = build_font(path, name, size, chars, bits_name, offsets, data)
+        tables.append(text)
+        metrics += count
+    lines = [f"static const uint8_t {bits_name}[] PROGMEM = {{"]
+    for i in range(0, len(data), 16):
+        lines.append("  " + ", ".join(f"0x{b:02x}" for b in data[i : i + 16]) + ",")
+    lines.extend(["};", "", *tables])
+    return "\n".join(lines), len(data) + metrics
 
 
 HEADER = """\
@@ -222,11 +233,14 @@ def main():
         sys.exit(1)
     parts = [HEADER.format(font_name=Path(args.font).stem)]
     total = 0
+    by_size = {}
     for name, size, chars in FONTS:
-        text, size_bytes = build_font(args.font, name, size, chars)
+        by_size.setdefault(size, []).append((name, chars))
+    for size, fonts in by_size.items():
+        text, size_bytes = build_size(args.font, size, fonts)
         parts.append(text)
         total += size_bytes
-        logger.info("{}: {} px, about {} bytes", name, size, size_bytes)
+        logger.info("{} px fonts: about {} bytes", size, size_bytes)
     Path(args.output).write_text(
         "\n".join(parts), encoding="utf-8", newline="\n"
     )
