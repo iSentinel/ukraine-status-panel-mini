@@ -11,6 +11,19 @@ constexpr uint32_t kPowerReserveMs=0;
 // normally every 15 minutes).
 constexpr uint32_t kPowerAlertSlackMs=3000;
 
+// ESP8266 core 3.1.2 opens TCP through the secure client's owned
+// WiFiClient. Its timeout is independent of the wrapper and TLS engine.
+// Return false before subtraction if setup already consumed the budget.
+template <class Transport>
+inline bool prepareTcp(Transport* transport, uint32_t now, uint32_t start,
+                       uint32_t budget) {
+  const uint32_t elapsed = now - start;
+  if (elapsed >= budget) return false;
+  if (budget == kPowerHandshakeMs && transport)
+    transport->setTimeout(budget - elapsed);
+  return true;
+}
+
 /**
  * Check that a whole schedule request fits before the next check of
  * another feed (alerts or weather), allowing a small, bounded delay.

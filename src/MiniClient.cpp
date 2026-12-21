@@ -259,7 +259,8 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   uint32_t handshakeMs() const { return state_.handshakeMs; }
   using WiFiClientSecure::connect;
   int connect(const char* host,uint16_t port) override {
-    if (expired()) return 0;
+    // HTTPClient connects on a clone. Set the actual TCP timeout here.
+    if (!prepareTcp(_owned, millis(), state_.start, state_.budget)) return 0;
     setTimeout(state_.budget);
     const uint32_t started=millis();
 #if USP_MINI_MONO_IRAM
