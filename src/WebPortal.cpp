@@ -1,4 +1,5 @@
 #include "WebPortal.h"
+#include "PortalJsonReply.h"
 #ifdef USP_POWER_CONNECT_TRACE
 #include "MiniPowerConnectTrace.h"
 #endif
@@ -350,17 +351,13 @@ static void sendBytes(int code, const char* type, const char* data, size_t size)
 }
 
 static void sendJson(JsonDocument& doc, int code = 200) {
-  // On a low heap the document can drop members, or the String can stop
-  // growing part way. Either would reach the page as a 200 with incomplete
-  // settings, so refuse it and let the page show the error instead.
-  String out;
-  size_t expected = measureJson(doc);
-  if (doc.overflowed() || !out.reserve(expected) ||
-      serializeJson(doc, out) != expected || out.length() != expected) {
+  size_t size;
+  auto out = smalltv::takeJsonReply(doc, size);
+  if (!out) {
     server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
     return;
   }
-  sendBytes(code, "application/json", out.c_str(), out.length());
+  sendBytes(code, "application/json", out.get(), size);
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
