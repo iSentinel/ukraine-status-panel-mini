@@ -6,6 +6,7 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
+#include "MiniClockDigits.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
 #include "MiniPowerDisplayBoundary.h"
@@ -606,8 +607,7 @@ void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int p
   const int second=valid?now.tm_hour*3600+now.tm_min*60+now.tm_sec:-1;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    uspmini::writeClockParts(hm,ss,now);
   }
   int main=page==Page::Alert?3:2;
   int tail=main==3?2:1;
@@ -675,8 +675,7 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   using namespace uspmini;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    uspmini::writeClockParts(hm,ss,now);
   }
   const ClockInks k=clockInks(clock,bg);
   const uint8_t format=clock.miniTimeFormat;
@@ -1320,9 +1319,8 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   // expected return of power during an emergency outage.
   const int restore=title==PowerTitle::EmergencyUntil?powerRestoreMinute(*s,epoch):-1;
   const bool digits=b.valid||restore>=0;
-  char cd[10]="--:--";
-  if(restore>=0)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(restore/60),unsigned(restore%60));
-  else if(b.valid)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
+  char cd[6]="--:--";
+  if(digits)writePowerTime(cd,restore>=0?unsigned(restore):b.left);
   // "--:--" is narrower than digits, so the old text is cleared first.
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
@@ -1341,8 +1339,8 @@ void powerClock(const tm& now,bool valid,bool minute,bool colon,const uspmini::P
   if(minute){
     char hh[3]="--",mm[3]="--";
     if(valid){
-      USP_SNPRINTF(hh,sizeof(hh),"%02u",unsigned(now.tm_hour)%24);
-      USP_SNPRINTF(mm,sizeof(mm),"%02u",unsigned(now.tm_min)%60);
+      uspmini::writeClockPair(hh,unsigned(now.tm_hour)%24);
+      uspmini::writeClockPair(mm,unsigned(now.tm_min)%60);
     }
     textAt(hh,x,y,2,muted(),tile());
     textAt(mm,x+36,y,2,muted(),tile());
@@ -1371,7 +1369,7 @@ void paintSlots(const uspmini::PowerDay& day,int from,int span,int x0,int y,int 
 void powerBandHours(int half,int y,uint16_t bg){
   for(int i=0;i<=4;++i){
     char t[4];
-    USP_SNPRINTF(t,sizeof(t),"%02d",half*12+i*3);
+    uspmini::writeClockPair(t,half*12+i*3);
     const int x=powerBandX(half*kPowerHalfDay+i*180,half*kPowerHalfDay)-12;
     textAt(t,x<8?8:x>208?208:x,y,2,muted(),bg);
   }
@@ -1414,7 +1412,7 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   d->fillRect(7,y,226,40,bg);
   for(int i=0;i<5;++i){
     char hour[4];
-    USP_SNPRINTF(hour,sizeof(hour),"%02d",12*half+3*i);
+    uspmini::writeClockPair(hour,12*half+3*i);
     const int x=compareX+i*compareWidth/4;
     textAt(hour,i==4?208:i==0?compareX:x-12,y,2,muted(),bg);
   }
@@ -1764,11 +1762,12 @@ void powerEventRow(Language lang,const uspmini::PowerEvent& e,int y,uint16_t car
         MINI_LABEL_LITERAL("завтра"),MINI_LABEL_LITERAL("tomorrow")));
     x=smoothText(kSmoothSmall,day,x,y+4,muted(),card)+6;
   }
-  char span[16],length[32];
+  char span[12],length[32];
   // An outage that goes on after midnight ends at a time of the next day.
   const unsigned end=e.end>1440?e.end-1440:e.end;
-  USP_SNPRINTF(span,sizeof(span),"%02u:%02u-%02u:%02u",unsigned(e.start/60),unsigned(e.start%60),
-           end/60,end%60);
+  writePowerTime(span,e.start);
+  span[5]='-';
+  writePowerTime(span+6,end);
   // A possible outage is written in gray, a planned one in white.
   x=smoothText(kSmoothText,span,x,y+2,e.kind==PowerSlot::Off?ink():muted(),card);
   powerDuration(lang,e.end-e.start,length);
@@ -1847,7 +1846,7 @@ void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
   d->fillRect(at.x,at.y,kPowerCellW,g.cellH,powerColor(uspmini::PowerSlot::Unknown));
   if(day)paintSlots(*day,hour*60,60,at.x,at.y,kPowerCellW,g.cellH);
   char number[4];
-  USP_SNPRINTF(number,sizeof(number),"%02d",hour);
+  uspmini::writeClockPair(number,hour);
   // One colour only: the number is drawn over the cell colours, no box.
   // The digits are 14 points high; they stay in the middle of the cell.
   d->setTextSize(2);
@@ -2572,8 +2571,7 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
     tm there{};
     char time[6]="--:--";
     const bool known=valid&&clockNowIn(w.posix,there);
-    if(known)USP_SNPRINTF(time,sizeof(time),"%02u:%02u",unsigned(there.tm_hour)%24,
-                      unsigned(there.tm_min)%60);
+    if(known)uspmini::writeClockHM(time,there);
     worldTime(time,known?dayShift(home,there):0,known,worldTile(index++,count));
   }
 }
