@@ -947,7 +947,8 @@ void useShortDeadline(FetchRequest& rq) {
  * The TLS connection is closed and its memory freed before the JSON parser
  * takes its own memory. A failed request forgets the saved TLS session.
  */
-bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
+bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out,
+           std::unique_ptr<char[]>* ownedUrl=nullptr) {
   out.diag=FetchDiag{};
   out.diag.rx=rq.rx;
   const uint32_t start=millis();
@@ -956,6 +957,7 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   size_t size=0;
   const bool ok=fetchBody(rq,sink,size,out);
   out.diag.elapsedMs=millis()-start;
+  if(ownedUrl)ownedUrl->reset();  // Transport no longer uses the address.
   if(!ok){if(rq.session)rq.session->clear();return false;}
   if(deserializeJson(result,body.get(),size)){out.error=PSTR("invalid JSON");return false;}
   out.error="";
@@ -1424,8 +1426,7 @@ void MiniClient::serviceUpdate() {
   rq.maxAgeSec=kUpdateMaxAgeSec;
   if(betaUpdates_&&(!testList||!betaListUrl(FW_VARIANT,testList.get(),kUpdateUrlSize)))
     updateError_=PSTR("update URL");
-  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge});
-  testList.reset();  // No further use of the request address.
+  else received=fetch(rq,doc,FetchReport{diag,updateError_,status,tooLarge},&testList);
   if(received && !newerFirmware(doc.as<JsonVariantConst>(),FW_VARIANT,FW_VERSION_FULL,found,betaUpdates_))
     updateError_=PSTR("invalid update list");
   if(received && textEmpty(updateError_)) {
@@ -1543,8 +1544,7 @@ USP_STEP void MiniClient::serviceAir() {
   if(!url||!airUrl(latitude_,longitude_,url.get(),kAirUrlSize)) {
     airDiag_=FetchDiag{};
     airError_=PSTR("air URL");
-  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge})) {
-    url.reset();   // the request has ended; parsing no longer needs its address
+  } else if(fetch(rq,doc,FetchReport{airDiag_,airError_,status,tooLarge},&url)) {
     const JsonVariantConst root=doc.as<JsonVariantConst>();
     readAirTime(root,airTime_);   // kept for the web page
     airError_=parseAir(root,air_);
@@ -2081,8 +2081,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
-  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge})) {
-    url.reset();   // transport has finished; parsing does not need the URL
+  } else if (fetch(rq,doc,FetchReport{job.diag,job.error,status,tooLarge},&url)) {
     ok=parseWeather(doc.as<JsonVariantConst>(),job.out,forecastDays_);
     if(!ok)job.error=PSTR("invalid weather");
   }
