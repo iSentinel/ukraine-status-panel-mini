@@ -290,10 +290,10 @@ class MiniClient {
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
                    RunAir=16,RunFuel=32,RunSports=64 };
   uint8_t backgroundTurn(uint32_t now);
-  bool currencyDue(uint32_t now) const;
+  inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
-  bool cryptoDue(uint32_t now) const;
-  bool airDue(uint32_t now) const;
+  inline bool cryptoDue(uint32_t now) const;
+  inline bool airDue(uint32_t now) const;
   void serviceAir();
   void expireAir(uint32_t now);
   void forgetAir(const char* reason);
@@ -306,13 +306,12 @@ class MiniClient {
   int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
 #endif
 #if USP_MINI_SPORTS
-  bool sportsDue(uint32_t now) const;
+  inline bool sportsDue(uint32_t now) const;
   void serviceSports();
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
-  bool powerGroupNext() const;
   bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
@@ -325,7 +324,7 @@ class MiniClient {
   void serviceHostWatch(uint32_t now);
 #endif  // USP_MINI_POWER
   bool serviceLan(uint32_t now,bool alertGate);
-  void servicePower(uint32_t now);
+  bool servicePower(uint32_t now);
   const char* powerBlockReason();
   bool fetchPower(PowerRuntime& p,bool summary,int& status,bool& tooLarge);
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
@@ -336,10 +335,10 @@ class MiniClient {
   struct ForecastJob;
   bool fetchForecast(const ForecastJob& job,int& status);
   void serviceWeather();
-  bool weather2Due(uint32_t now) const;
+  inline bool weather2Due(uint32_t now) const;
   void serviceWeather2();
   void serviceLowPriority(uint32_t now);
-  bool updateDue(uint32_t now) const;
+  inline bool updateDue(uint32_t now) const;
   void serviceUpdate();
   void expireUpdateNotice(uint32_t now);
   void showUpdate(const char* version);

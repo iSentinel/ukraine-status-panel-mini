@@ -1378,15 +1378,17 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,int& status,
   return valid;
 }
 
-void MiniClient::servicePower(uint32_t now) {
-  if(!powerRuntime_)return;
+// A request consumes this turn even on failure. A pending group keeps
+// its place until the summary expires or the group has been requested.
+bool MiniClient::servicePower(uint32_t now) {
+  if(!powerRuntime_)return false;
   auto& p=*powerRuntime_;
   const auto request=p.poll.nextIf(now,[this](){
     const char* blocked=powerBlockReason();
     if(blocked)powerError_=blocked;
     return !blocked;
   });
-  if(request==PowerRequest::None)return;
+  if(request==PowerRequest::None)return p.poll.groupNext();
   int status=0;
   bool tooLarge=false;
   p.diag=FetchDiag{};p.diag.rx=p.rx;p.admission=TlsAdmission{};
@@ -1404,10 +1406,12 @@ void MiniClient::servicePower(uint32_t now) {
     if(p.snapshot.fresh){p.snapshot.fresh=false;++powerRevision_;}
     p.session.clear();
   }
-  p.diag.elapsedMs=millis()-started;
+  networkDone_=millis();
+  networkTried_=true;
+  p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
-  p.poll.finish(request,millis(),valid,status);
-  networkDone_=millis();networkTried_=true;
+  p.poll.finish(request,networkDone_,valid,status);
+  return true;
 }
 
 // Due checks cover only the individual source. The scheduler checks
@@ -1790,11 +1794,6 @@ void MiniClient::expireRates(uint32_t now) {
 bool MiniClient::monoTooLarge() const {
   return currencySource_==CurrencySource::Mono &&
          !currencySupported(currencySource_, kCurrencyOnEsp8266);
-}
-
-// True between the two power schedule requests (summary, then group).
-bool MiniClient::powerGroupNext() const {
-  return powerRuntime_&&powerRuntime_->poll.groupNext();
 }
 
 // Show `version` as the newer firmware ("" shows none).
@@ -2220,8 +2219,7 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   if(!alertClear||!weatherClear)return;
   // Give a due schedule first use of this window. An unfinished Summary
   // expires inside servicePower, even when the other feeds are also due.
-  servicePower(now);
-  if(powerGroupNext() || (networkTried_ && uint32_t(millis()-networkDone_)<kNetworkGapMs))return;
+  if(servicePower(now))return;
   switch(backgroundTurn(now)){
     case RunCity2: serviceWeather2();break;
     case RunUpdate: serviceUpdate();break;
