@@ -668,9 +668,18 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 
 class FetchHttp final : public HTTPClient {
  public:
-  void collectFields() {
+  bool prepareHeaders() {
     const char* keys[]={"Age","Transfer-Encoding","Content-Encoding"};
     collectHeaders(keys,3);
+#if defined(ARDUINO_ARCH_ESP8266)
+    // One GET per client. Core 3.1.2 appends _headers verbatim and adds
+    // the final blank line. Avoid temporary Strings for both fixed fields.
+    return _headers.concat(F("Accept: application/json\r\nCache-Control: no-cache\r\n"));
+#else
+    addHeader("Accept","application/json");
+    addHeader("Cache-Control","no-cache");
+    return true;
+#endif
   }
 #if defined(ARDUINO_ARCH_ESP8266)
   // Core 3.1.2 stores fields in registration order. References are valid
@@ -743,9 +752,7 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   // The address may be in flash (USP_FLASH) or in RAM: FPSTR() lets the
   // String copy read both.
   if(!http.begin(client,String(FPSTR(rq.url)))){out.error=PSTR("HTTP begin");return false;}
-  http.collectFields();
-  http.addHeader("Accept","application/json");
-  http.addHeader("Cache-Control","no-cache");
+  if(!http.prepareHeaders()){out.error=PSTR("HTTP headers");return false;}
   out.status=http.GET();
   out.diag.status=out.status;
   out.diag.handshakeMs=client.handshakeMs();
