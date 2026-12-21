@@ -192,6 +192,19 @@ its own pull request, resource check and test on hardware. Details are in
    start only after a separate owner decision and a stability and
    resource review.
 
+### Backup source for outage schedules
+
+Keep SvitloPulse primary. Reserve [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua)
+for a future fallback when the primary schedule is unavailable or stale.
+The firmware currently reads only SvitloPulse.
+
+Before enabling fallback, verify the operator and group mapping, Kyiv date,
+source timestamp and freshness. An upstream failure can leave an old file
+online. Treat a missing day as unknown and never infer live mains status
+from a schedule. Test Cherkasy group 2.1, missing tomorrow, stale data,
+and recovery to the primary source. Measure heap, stack, flash and alert
+latency with a bounded streaming JSON parser on ESP8266.
+
 Version numbers are a plan, not a promise.
 
 ## Rules that stay
