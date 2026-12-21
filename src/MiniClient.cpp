@@ -53,7 +53,12 @@
 namespace uspmini {
 PowerConnectTrace powerConnectTrace;
 static bool tracingPower = false;
-static WiFiClient* watchedTcp = nullptr;
+struct PowerWatch {
+  WiFiClient* tcp;
+  const char* host;
+  uint32_t start, budget;
+};
+static PowerWatch* watched = nullptr;
 }
 
 // ESP8266 Arduino 3.1.2 resolves the hostname before this call and
@@ -62,14 +67,31 @@ extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress
 extern "C" int __wrap__ZN10WiFiClient7connectE9IPAddresst(
     WiFiClient* self, IPAddress ip, uint16_t port) {
   using namespace uspmini;
-  if (self != watchedTcp)
+  if (!watched || self != watched->tcp || powerConnectTrace.stage != PowerConnectTrace::BeforeTcp)
     return __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
-  watchedTcp = nullptr;
   const uint32_t left = powerConnectTrace.enterTcp(millis(), self->getTimeout());
   if (!left) return 0;
   self->setTimeout(left);
   const int ok = __real__ZN10WiFiClient7connectE9IPAddresst(self, ip, port);
   powerConnectTrace.leaveTcp(millis(), ok != 0);
+  return ok;
+}
+
+// Core 3.1.2 resets the context timeout to 15 s in _freeSSL().
+// The reset below is the last external call before _wait_for_handshake().
+// Keep the original SNI, session and verification path intact.
+extern "C" int __real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
+extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
+                                          const char* name, int resume) {
+  using namespace uspmini;
+  const int ok = __real_br_ssl_client_reset(ctx, name, resume);
+  if (!ok || !watched || watched->host != name ||
+      powerConnectTrace.stage != PowerConnectTrace::AfterTcp)
+    return ok;
+  const uint32_t left = PowerConnectTrace::tlsRemaining(
+      millis(), watched->start, watched->budget);
+  if (!left) return 0;
+  watched->tcp->setTimeout(left);
   return ok;
 }
 #endif
@@ -298,15 +320,16 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
     const uint32_t before=rx ? monoIramFree() : 0;
 #endif
 #ifdef USP_POWER_CONNECT_TRACE
+    PowerWatch watch{_owned, host, state_.start, state_.budget};
     if (tracingPower) {
       powerConnectTrace.begin(started);
-      watchedTcp = _owned;
+      watched = &watch;
     }
 #endif
     const int ok=WiFiClientSecure::connect(host,port);
 #ifdef USP_POWER_CONNECT_TRACE
     if (tracingPower) {
-      watchedTcp = nullptr;
+      watched = nullptr;
       powerConnectTrace.finish(millis());
     }
 #endif
