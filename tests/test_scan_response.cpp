@@ -47,6 +47,9 @@ static void check(int count, bool framed) {
   assert(!doc.overflowed());
   std::string expected;
   serializeJson(doc, expected);
+  // The portal releases unused slots before HTTP transmission.
+  doc.shrinkToFit();
+  assert(!doc.overflowed());
   unsigned writes = 0;
   for (unsigned fail = 0; fail <= writes; ++fail) {
     Wire wire;
@@ -123,7 +126,7 @@ int main() {
   scalars();
   boundaries(false);
   boundaries(true);
-  for (int n : {0, 1, 12, 25}) {
+  for (int n = 0; n <= 25; ++n) {
     check(n, false);
     check(n, true);
   }

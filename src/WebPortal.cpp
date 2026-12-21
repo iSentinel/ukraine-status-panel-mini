@@ -914,17 +914,25 @@ __attribute__((noinline)) static void statusFlash(StatusOut& out) {
   member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
 }
 
-// GET /api/status (see the note above statusTls).
-static void handleStatus() {
-  if (!requireAuth()) return;
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "application/json", "");
-  server.client().setTimeout(StatusSendTimeoutMs);
+// Keep one framing decision for the entire response. HTTP/1.0 sends
+// bare pieces and closes the connection without a final zero chunk.
+struct PortalStream {
   StatusClient client;
-  // An HTTP/1.0 client gets no chunked reply from the web server, so the
-  // pieces go out unframed there (JsonStream.h, ChunkedSink).
-  smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
-  StatusOut out(sink);
+  const bool framed;
+  smalltv::ChunkedSink<StatusClient> sink;
+  StatusOut out;
+
+  PortalStream() : framed(!server.requestIsHttp10()), sink(client, framed), out(sink) {
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, "application/json", "");
+    server.client().setTimeout(StatusSendTimeoutMs);
+  }
+};
+
+// Drop the piece buffer before the web server builds the terminating chunk.
+__attribute__((noinline)) static bool streamStatus() {
+  PortalStream stream;
+  StatusOut& out = stream.out;
   {
     const String ssid = netSSID(), ip = netIP();
     const String clockText = clockTimeStr();
@@ -953,7 +961,19 @@ static void handleStatus() {
   // A piece the client did not take ended the reply and gave the connection
   // up; otherwise the web server writes the last chunk (a chunked reply only:
   // an HTTP/1.0 reply just ends when the connection closes).
-  if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
+  return smalltv::endReply(out, stream.sink) && stream.framed;
+}
+
+// The server's final chunk needs its own temporary stream. Keep it off
+// both handler frames until the payload writer has returned.
+__attribute__((noinline)) static void finishJsonStream() {
+  server.sendContent("", 0);
+}
+
+// GET /api/status
+static void handleStatus() {
+  if (!requireAuth()) return;
+  if (streamStatus()) finishJsonStream();
   // The lows a crash records are not reset here: they cover the time since
   // boot or since the last crash clear, however often the status is read.
 }
@@ -1217,31 +1237,38 @@ static void handlePostConfig() {
   }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
 }
 
-static void handleScan() {
-  if (!requireAuth()) return;
-  int n = WiFi.scanNetworks();
-  JsonDocument doc;
+// Keep the chunk buffer off the stack during Wi-Fi scan and JSON construction.
+__attribute__((noinline)) static bool sendScan(const JsonDocument& doc) {
+  PortalStream stream;
+  return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.framed;
+}
+
+__attribute__((noinline)) static void collectScan(JsonDocument& doc) {
+  const int n = std::min<int>(WiFi.scanNetworks(), 25);
   JsonArray arr = doc.to<JsonArray>();
-  for (int i = 0; i < n && i < 25; i++) {
+  for (int i = 0; i < n && !doc.overflowed(); i++) {
     JsonObject o = arr.add<JsonObject>();
     o[USP_KEY("ssid")] = WiFi.SSID(i);
     o[USP_KEY("rssi")] = WiFi.RSSI(i);
     o[USP_KEY("enc")] = !platformScanIsOpen(i);
   }
   WiFi.scanDelete();
+}
+
+// The Wi-Fi temporaries and the chunk writer use separate stack frames.
+static void handleScan() {
+  if (!requireAuth()) return;
+  JsonDocument doc;
+  collectScan(doc);
   if (doc.overflowed()) {
     doc.clear();
     sendJsonMemoryError();
     return;
   }
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "application/json", "");
-  server.client().setTimeout(StatusSendTimeoutMs);
-  StatusClient client;
-  const bool framed = !server.requestIsHttp10();
-  smalltv::ChunkedSink<StatusClient> sink(client, framed);
-  StatusOut out(sink);
-  if (smalltv::sendDocument(doc, out, sink) && framed) server.sendContent("", 0);
+  doc.shrinkToFit();
+  const bool finish = sendScan(doc);
+  doc.clear();
+  if (finish) finishJsonStream();
 }
 
 static void handleReboot() {
