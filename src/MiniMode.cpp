@@ -123,9 +123,10 @@ int fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
   return uspmini::smoothFit(font,text,out,N,width);
 }
 // Centred text in the 17 px font, or in the 13 px font when it is too wide.
-void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg) {
+void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg,int room=228) {
   using namespace uspmini;
-  if(smoothWidth(kSmoothText,text)<=228)smoothCentered(kSmoothText,text,y,fg,bg);
+  const int width=smoothWidth(kSmoothText,text);
+  if(width<=room)smoothText(kSmoothText,text,(240-width)/2,y,fg,bg);
   else smoothCentered(kSmoothSmall,text,y+2,fg,bg);
 }
 // True when `a` and `b` are the same text if letter case is ignored, for
@@ -709,14 +710,15 @@ void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t color,uint
   if(at.large) {
     const SmoothFont* const fonts[]={&kSmoothCity,&kSmoothText};
     for(const SmoothFont* font:fonts) {
-      if(smoothWidth(*font,name)>228)continue;
-      smoothCentered(*font,name,topFor(*font,mid),color,bg);
+      const int width=smoothWidth(*font,name);
+      if(width>228)continue;
+      smoothText(*font,name,(240-width)/2,topFor(*font,mid),color,bg);
       return;
     }
   }
   char shown[sizeof(ClockSettings::weatherName)];
-  fitText(kSmoothSmall,name,shown,at.large?228:200);
-  smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),color,bg);
+  const int width=fitText(kSmoothSmall,name,shown,at.large?228:200);
+  smoothText(kSmoothSmall,shown,(240-width)/2,topFor(kSmoothSmall,mid),color,bg);
 }
 // Weather for the date line of the clock screen right now: of the main
 // place while its forecast is fresh, otherwise none (MiniClockWeather.h).
@@ -1301,9 +1303,7 @@ void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::Power
   uspmini::copyFlashLabel(line,pick(lang,text.uk,text.ru,text.en));
   gfxDev()->fillRect(16,kPowerCardY+3,208,20,tile());
   // A long line ("ВІДОМЕ ВІДКЛ. ЧЕРЕЗ") takes the smaller font.
-  if(uspmini::smoothWidth(kSmoothText,line)<=208)
-    uspmini::smoothCentered(kSmoothText,line,kPowerCardY+3,text.color,tile());
-  else uspmini::smoothCentered(kSmoothSmall,line,kPowerCardY+5,text.color,tile());
+  fitCentered(line,kPowerCardY+3,text.color,tile(),208);
 }
 // Top of the big countdown "HH:MM": a little higher in the low card.
 int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}
@@ -2874,11 +2874,11 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
     const DiagRow row=DiagRow(i);
     char value[24];
     const DiagTone tone=diagValue(lang,row,c,value);
-    fitText(kSmoothText,value,value,kDiagRight-kDiagValueLeft);
+    const int width=fitText(kSmoothText,value,value,kDiagRight-kDiagValueLeft);
     const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
     const int top=diagRowTop(row);
     gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);
-    smoothText(kSmoothText,value,kDiagRight-smoothWidth(kSmoothText,value),top,color,bg);
+    smoothText(kSmoothText,value,kDiagRight-width,top,color,bg);
   }
 }
 #else
