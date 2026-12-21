@@ -350,11 +350,20 @@ static void sendBytes(int code, const char* type, const char* data, size_t size)
 #endif
 }
 
+// Share the flash literals across routes, including builds without widgets.
+static void sendOk() {
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+}
+
+static void sendJsonMemoryError() {
+  server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+}
+
 static void sendJson(JsonDocument& doc, int code = 200) {
   size_t size;
   auto out = smalltv::takeJsonReply(doc, size);
   if (!out) {
-    server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+    sendJsonMemoryError();
     return;
   }
   sendBytes(code, "application/json", out.get(), size);
@@ -957,10 +966,25 @@ static void handleStatus() {
 // as that: on the ESP8266 it is the usual cause, and "bad json" sent people
 // looking for a syntax error that was not there.
 static void sendParseError(DeserializationError err) {
-  if (err == DeserializationError::NoMemory)
-    server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"not enough memory\"}"));
-  else
-    server.send(400, "application/json", String("{\"ok\":false,\"error\":\"bad json (") + err.c_str() + ")\"}");
+  // Avoid allocating a temporary String while recovering from a bad request.
+  PGM_P message;
+  switch (err.code()) {
+    case DeserializationError::NoMemory:
+      server.send_P(503, "application/json", PSTR(R"({"ok":false,"error":"not enough memory"})"));
+      return;
+    case DeserializationError::EmptyInput:
+      message = PSTR(R"json({"ok":false,"error":"bad json (EmptyInput)"})json");
+      break;
+    case DeserializationError::IncompleteInput:
+      message = PSTR(R"json({"ok":false,"error":"bad json (IncompleteInput)"})json");
+      break;
+    case DeserializationError::TooDeep:
+      message = PSTR(R"json({"ok":false,"error":"bad json (TooDeep)"})json");
+      break;
+    default:
+      message = PSTR(R"json({"ok":false,"error":"bad json (InvalidInput)"})json");
+  }
+  server.send_P(400, "application/json", message);
 }
 
 // Refuse the settings: answer 400 with `body` (a JSON text kept in flash)
@@ -1127,16 +1151,23 @@ static bool readSettingsBody(JsonDocument& doc) {
   // copy of every text, and the save and the next alert check need that
   // memory (BodyRelease.h, #131).
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
-  const String& body = server.arg("plain");
+  const String key("plain");
+  if (!server.hasArg(key)) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  const String& body = server.arg(key);
   // The core adds "plain" only for a request with a body, so an empty one
   // means its copy found no free memory (seen on an Ultra with 8 KB).
   if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
   if (body.length() > kMaxSettingsBytes) {
+    release.now();
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
+  if (DeserializationError err = deserializeJson(doc, body)) {
+    doc.clear();
+    release.now();
+    sendParseError(err);
+    return false;
+  }
   return true;
 }
 
@@ -1199,7 +1230,8 @@ static void handleScan() {
   }
   WiFi.scanDelete();
   if (doc.overflowed()) {
-    server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+    doc.clear();
+    sendJsonMemoryError();
     return;
   }
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -1214,13 +1246,14 @@ static void handleScan() {
 
 static void handleReboot() {
   if (!requireAuth()) return;
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
   scheduleReboot(400);
 }
 
 // Seconds from the "sec" argument, kept between 3 and 60 (10 without it).
 static uint8_t requestSeconds() {
-  const long sec = server.hasArg(F("sec")) ? server.arg(F("sec")).toInt() : 10;
+  const String key(F("sec"));
+  const long sec = server.hasArg(key) ? server.arg(key).toInt() : 10;
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
@@ -1242,15 +1275,17 @@ static void handleScreen() {
     }
     g_miniMode.showPage(page);
   }
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 // True when `text` can be shown as a message: 1..96 bytes, no control
 // characters (a line break would not be drawn).
 static bool validNotice(const String& text) {
-  if (!text.length() || text.length() >= MiniMode::kNoticeSize) return false;
-  for (size_t i = 0; i < text.length(); ++i)
-    if (uint8_t(text[i]) < 32 || text[i] == 127) return false;
+  const size_t size = text.length();
+  if (!size || size >= MiniMode::kNoticeSize) return false;
+  const char* bytes = text.c_str();
+  for (size_t i = 0; i < size; ++i)
+    if (uint8_t(bytes[i]) < 32 || bytes[i] == 127) return false;
   return true;
 }
 
@@ -1259,13 +1294,13 @@ static bool validNotice(const String& text) {
 // An alert, and the test alert, remove it at once.
 static void handleNotify() {
   if (!requireAuth()) return;
-  const String text = server.arg(F("text"));
+  const String& text = server.arg(F("text"));
   if (!validNotice(text)) {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;
   }
   g_miniMode.showNotice(text.c_str(), requestSeconds());
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 #if USP_MINI_WIDGETS
@@ -1307,7 +1342,7 @@ static void handleWidgetsPost() {
   const String& body = server.arg("plain");
   const auto error = g_miniMode.widgets().put(body.c_str(), body.length(), millis());
   if (error == uspmini::WidgetError::None) {
-    server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+    sendOk();
     return;
   }
   String answer = F("{\"ok\":false,\"error\":\"");
@@ -1369,7 +1404,7 @@ static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
   platformCrashLowsReset();   // a new record starts with new lows
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 static void handleFactory() {
@@ -1381,7 +1416,7 @@ static void handleFactory() {
   }
   // Block any further request before sending success with cleared auth.
   scheduleReboot(400);
-  server.send_P(200,"application/json",PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 // Settings backup as a file. The usual copy has no secrets: no Wi-Fi, hotspot
