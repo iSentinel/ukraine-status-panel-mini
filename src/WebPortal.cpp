@@ -1140,9 +1140,18 @@ static bool readSettingsBody(JsonDocument& doc) {
   return true;
 }
 
-static bool persistWebSettings(const Settings& settings){
-  return saveSettings(settings);
+// A failed rollback allocation skips the apply callback. Free the request
+// before sending the error even when that callback never ran.
+static inline __attribute__((always_inline)) void sendSettingsFailure(JsonDocument& doc) {
+  doc.clear();
+  server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
 }
+
+static inline __attribute__((always_inline)) void rebootAfterSave() {
+  scheduleReboot(800);
+  server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
+}
+
 static void handlePostConfig() {
   if (!requireAuth()) return;
   JsonDocument doc;
@@ -1155,13 +1164,14 @@ static void handlePostConfig() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();return uspmini::settingsUsable(settings);
+          doc.clear();
+          return true;  // checkedSettingsTransaction checks settingsUsable next.
         },
-        [](const Settings& settings) { return persistWebSettings(settings); },
+        [](const Settings& settings) { return saveSettings(settings); },
         [&](const Settings& before,const Settings& after) {
           wifiChanged=before.apBlocked!=after.apBlocked||!uspmini::sameNetworkIdentity(before,after);
         })) {
-    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    sendSettingsFailure(doc);
     return;
   }
 
@@ -1170,8 +1180,7 @@ static void handlePostConfig() {
 
   // Fixed response: no second JSON document or response allocation.
   if(wifiChanged){
-    scheduleReboot(800);
-    server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
+    rebootAfterSave();
   }else if(!liveApplied){
     server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));
   }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
@@ -1404,15 +1413,15 @@ static void handleImport() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();return uspmini::settingsUsable(settings);
+          doc.clear();
+          return true;  // checkedSettingsTransaction checks settingsUsable next.
         },
-        [](const Settings& settings) { return persistWebSettings(settings); },
+        [](const Settings& settings) { return saveSettings(settings); },
         [](const Settings&,const Settings&){})) {
-    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    sendSettingsFailure(doc);
     return;
   }
-  scheduleReboot(800);
-  server.send_P(200, "application/json", PSTR("{\"ok\":true,\"reboot\":true}"));
+  rebootAfterSave();
 }
 
 // Ordinary Web OTA, protected by the web password.
