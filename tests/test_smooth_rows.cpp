@@ -35,7 +35,28 @@ static void check(const SmoothFont& font) {
   }
 }
 
+// Exercise cells narrower than the bearing and fully clipped rows.
+// Literal levels change across rows so skipped input shifts visible pixels.
+static void checkClipping() {
+  static const uint8_t bits[] = {0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc};
+  SmoothGlyph glyph = {};
+  glyph.h = 2;
+  const SmoothFont font = {&glyph, 1, bits, 4, 0, 4, 0};
+  glyph.dy = 1;
+  for (int dx = -8; dx <= 7; ++dx) {
+    glyph.dx = dx;
+    for (int width = 0; width <= 6; ++width) {
+      glyph.w = width;
+      for (int advance = 1; advance <= 48; ++advance) {
+        glyph.advance = advance;
+        check(font);
+      }
+    }
+  }
+}
+
 int main() {
+  checkClipping();
   check(kSmoothHuge);
   check(kSmoothClock);
   check(kSmoothBig);
