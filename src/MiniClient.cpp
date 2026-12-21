@@ -61,6 +61,21 @@ struct PowerWatch {
 static PowerWatch* watched = nullptr;
 }
 
+// The two-argument lookup in core 3.1.2 waits up to 10 seconds.
+// Use the same resolver with a timeout only for this power connection.
+extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass*, const char*, IPAddress&);
+extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
+  using namespace uspmini;
+  if (!watched || watched->host != name ||
+      powerConnectTrace.stage != PowerConnectTrace::BeforeTcp)
+    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
+  const uint32_t left = PowerConnectTrace::connectRemaining(
+      millis(), watched->start, watched->budget);
+  return left ? self->hostByName(name, ip, left) : 0;
+}
+
 // ESP8266 Arduino 3.1.2 resolves the hostname before this call and
 // starts TLS only after it succeeds. Forward the original IP and port.
 extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress, uint16_t);
@@ -88,7 +103,7 @@ extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
   if (!ok || !watched || watched->host != name ||
       powerConnectTrace.stage != PowerConnectTrace::AfterTcp)
     return ok;
-  const uint32_t left = PowerConnectTrace::tlsRemaining(
+  const uint32_t left = PowerConnectTrace::connectRemaining(
       millis(), watched->start, watched->budget);
   if (!left) return 0;
   watched->tcp->setTimeout(left);

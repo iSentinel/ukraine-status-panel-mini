@@ -36,12 +36,16 @@ int main() {
   t.begin(20);
   assert(t.enterTcp(20, 0) == 0);
 
+  // DNS gets the initial budget minus setup, including across rollover.
+  assert(Trace::connectRemaining(100, 100, 8000) == 8000);
+  assert(Trace::connectRemaining(0, UINT32_MAX, 8000) == 7999);
+  assert(Trace::connectRemaining(100, 100, 0) == 0);
   // TLS shares the original request clock, including setup, DNS and TCP.
-  assert(Trace::tlsRemaining(1100, 100, 8000) == 7000);
-  assert(Trace::tlsRemaining(8099, 100, 8000) == 1);
-  assert(Trace::tlsRemaining(8100, 100, 8000) == 0);
-  assert(Trace::tlsRemaining(16000, 100, 8000) == 0);
-  assert(Trace::tlsRemaining(5, UINT32_MAX - 4, 8000) == 7990);
+  assert(Trace::connectRemaining(1100, 100, 8000) == 7000);
+  assert(Trace::connectRemaining(8099, 100, 8000) == 1);
+  assert(Trace::connectRemaining(8100, 100, 8000) == 0);
+  assert(Trace::connectRemaining(16000, 100, 8000) == 0);
+  assert(Trace::connectRemaining(5, UINT32_MAX - 4, 8000) == 7990);
 
   t = Trace{};
   assert(t.stage == Trace::Idle && !t.beforeMs && !t.tcpMs && !t.afterMs);

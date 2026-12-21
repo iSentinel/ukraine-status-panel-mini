@@ -30,7 +30,7 @@ struct PowerConnectTrace {
       afterMs = now;
     }
   }
-  static uint32_t tlsRemaining(uint32_t now, uint32_t start, uint32_t budget) {
+  static uint32_t connectRemaining(uint32_t now, uint32_t start, uint32_t budget) {
     const uint32_t elapsed = now - start;
     return elapsed < budget ? budget - elapsed : 0;
   }
