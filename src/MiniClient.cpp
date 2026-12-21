@@ -59,6 +59,16 @@ struct PowerWatch {
   uint32_t start, budget;
 };
 static PowerWatch* watched = nullptr;
+
+// DNS and TLS receive the same host pointer from the synchronous connect.
+// Zero means expired. Unrelated requests keep the core's default behavior.
+static constexpr uint32_t kUnwatched = UINT32_MAX;
+static __attribute__((noinline)) uint32_t powerTimeLeft(
+    const char* name, PowerConnectTrace::Stage stage) {
+  if (!watched || watched->host != name || powerConnectTrace.stage != stage)
+    return kUnwatched;
+  return PowerConnectTrace::connectRemaining(millis(), watched->start, watched->budget);
+}
 }
 
 // The two-argument lookup in core 3.1.2 waits up to 10 seconds.
@@ -68,11 +78,9 @@ extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
 extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
     ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
   using namespace uspmini;
-  if (!watched || watched->host != name ||
-      powerConnectTrace.stage != PowerConnectTrace::BeforeTcp)
+  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
+  if (left == kUnwatched)
     return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  const uint32_t left = PowerConnectTrace::connectRemaining(
-      millis(), watched->start, watched->budget);
   return left ? self->hostByName(name, ip, left) : 0;
 }
 
@@ -100,11 +108,9 @@ extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
   const int ok = __real_br_ssl_client_reset(ctx, name, resume);
-  if (!ok || !watched || watched->host != name ||
-      powerConnectTrace.stage != PowerConnectTrace::AfterTcp)
-    return ok;
-  const uint32_t left = PowerConnectTrace::connectRemaining(
-      millis(), watched->start, watched->budget);
+  if (!ok) return 0;
+  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::AfterTcp);
+  if (left == kUnwatched) return ok;
   if (!left) return 0;
   watched->tcp->setTimeout(left);
   return ok;
