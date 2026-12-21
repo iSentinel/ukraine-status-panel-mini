@@ -119,6 +119,21 @@ def pack_levels(levels):
     return [(levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2)]
 
 
+def trim_glyph(width, height, dx, dy, levels):
+    """Remove zero borders after quantization, preserving placement and advance."""
+    if not levels:
+        return width, height, dx, dy, levels
+    image = Image.frombytes("L", (width, height), bytes(levels))
+    bounds = image.getbbox()
+    if not bounds:
+        return 0, 0, 0, 0, []
+    left, top, right, bottom = bounds
+    # The packed horizontal bearing is signed and four bits wide.
+    left = min(left, 7 - dx)
+    cropped = image.crop((left, top, right, bottom))
+    return cropped.width, cropped.height, dx + left, dy + top, cropped.tobytes()
+
+
 def build_font(path, name, size, chars, bits_name, offsets, data):
     """Keep metrics per font and share exact packed images at the same size."""
     font = ImageFont.truetype(path, size)
@@ -142,6 +157,8 @@ def build_font(path, name, size, chars, bits_name, offsets, data):
                 f"{name}: '{char}' is {advance} points wide, "
                 f"more than {MAX_ADVANCE}"
             )
+        # Keep the original line bounds for background clearing.
+        width, height, dx, dy, levels = trim_glyph(width, height, dx, dy, levels)
         packed = bytes(pack_levels(levels))
         if packed not in offsets:
             offsets[packed] = len(data)
