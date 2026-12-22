@@ -160,6 +160,12 @@ void helpers() {
   check("0, 50 and 100 percent", brightnessSteps(0) == 0 && brightnessSteps(50) == 127 &&
                                      brightnessSteps(100) == 255);
   check("over 100 percent counts as 100", brightnessSteps(200) == 255);
+  bool allSteps = true;
+  for (unsigned pct = 0; pct <= 255; ++pct) {
+    const unsigned clamped = pct <= 100 ? pct : 100;
+    allSteps &= brightnessSteps(uint8_t(pct)) == clamped * 255 / 100;
+  }
+  check("all byte percentages preserve the reference level", allSteps);
   SunCache kept{};
   const SunTimes first = sunCacheGet(kept, 50.45f, 30.52f, 2027, 3, 27, 120);
   sunCacheGet(kept, 50.45f, 30.52f, 2027, 3, 27, 120);
@@ -185,15 +191,18 @@ void backlight() {
     const BacklightPlan dark = backlightPlan(0, inverted), lit = backlightPlan(255, inverted);
     check("fully dark is a fixed pin level", !dark.sigmaDelta && dark.level == inverted);
     check("fully lit is a fixed pin level", !lit.sigmaDelta && lit.level == !inverted);
-    bool pulsed = true, ordered = true;
+    bool pulsed = true, ordered = true, exact = true;
     int before = backlightPlan(1, inverted).duty;
     for (int steps = 1; steps <= 254; ++steps) {
       const BacklightPlan p = backlightPlan(uint8_t(steps), inverted);
       pulsed = pulsed && p.sigmaDelta && p.duty >= 1;
       ordered = ordered && (inverted ? p.duty <= before : p.duty >= before);
+      const unsigned high = inverted ? 255 - steps : steps;
+      exact &= p.duty == (high * 256u + 127u) / 255u;
       before = p.duty;
     }
     check("every level in between is pulsed", pulsed);
+    check("all pulsed levels preserve the reference duty cycle", exact);
     check("a brighter level never gives less light", ordered);
   }
   check("fixed plans compare by their level only",
