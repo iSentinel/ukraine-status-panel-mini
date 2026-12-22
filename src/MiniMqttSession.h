@@ -606,13 +606,21 @@ class MqttSession {
 
   // Sends the short availability text under <base>/availability.
   bool publishAvailability(MqttPort& port, const char* payload, bool retain) {
-    char topic[kMqttWillSize];
-    if (!mqttTopic(base_, "availability", topic, sizeof(topic))) return false;
     uint8_t frame[kMqttWillSize + 5 + 8];
-    const size_t size = strlen(payload);
+    char* name = reinterpret_cast<char*>(frame + 4);
+    if (!mqttTopic(base_, "availability", name, kMqttWillSize)) return false;
+    const size_t n = strlen(name), size = strlen(payload);
     if (size > 8) return false;
-    memcpy(frame + mqttPublishRoom(topic), payload, size);
-    return sendFrame(port, topic, frame, size, retain);
+    static_assert(kMqttWillSize + 2 + 8 < 128, "availability length fits one byte");
+    frame[0] = uint8_t(kMqttPublish | (retain ? 1 : 0));
+    frame[1] = uint8_t(2 + n + size);
+    frame[2] = uint8_t(n >> 8);
+    frame[3] = uint8_t(n);
+    memcpy(frame + 4 + n, payload, size);
+    if (!port.send(frame, 4 + n + size)) return false;
+    ++sent_;
+    sentAt_ = now_;
+    return true;
   }
 
   // The state message (not retained: an old state is never shown as new).
