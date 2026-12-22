@@ -86,7 +86,42 @@ static void backoff() {
   assert(s.fresh(now) && s.sample().valid == 8);
 }
 
+struct BulkPort : Port {
+  size_t calls = 0, limit = 32;
+  size_t read(uint8_t* out, size_t capacity) override {
+    ++calls;
+    assert(capacity <= 32);
+    size_t n = 0;
+    while (n < capacity && n < limit && pos < data.size())
+      out[n++] = uint8_t(data[pos++]);
+    return n;
+  }
+};
+
+static void bulkRead() {
+  for (size_t limit = 1; limit <= 32; ++limit) {
+    BulkPort p;
+    p.limit = limit;
+    p.result = Aida64Connect::Ready;
+    p.data = headers + "data: X|CPU_LOAD 42%{|}Y|FPS 60 FPS{|}\n\n";
+    Aida64Session s;
+    s.service(0, true, p, true, false);
+    assert(p.calls == 0 && p.pos == 0);
+    s.service(1, true, p);
+    assert(s.frames() == 1 && s.sample().valid == 129);
+    assert(s.sample().values[0] == 4200 && s.sample().values[7] == 6000);
+    assert(p.reads == 0);
+    p.data += std::string(256, 'x');
+    const size_t before = p.pos;
+    const size_t calls = p.calls;
+    s.service(2, true, p);
+    assert(p.pos - before == 128);
+    if (limit == 32) assert(p.calls - calls == 4);
+  }
+}
+
 int main() {
+  bulkRead();
   backoff();
   outageAndRecovery();
   Aida64Session session;
