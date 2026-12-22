@@ -4,6 +4,7 @@
 #include "MiniRotation.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 
 using namespace uspmini;
 
@@ -78,8 +79,27 @@ static void values() {
   assert(!strcmp(out, "21.47 GB/s"));
 }
 
+static void graphScale() {
+  // Every valid FPS peak and point (parser permits 0..10000 FPS).
+  for (unsigned peak = 60; peak <= 10000; ++peak) {
+    Aida64GraphScale scale{uint16_t(peak)};
+    for (unsigned point = 0; point <= peak; ++point)
+      assert(scale.height(uint16_t(point)) == point * 36u / peak);
+  }
+  // Stress the entire ring element range, including maximum legitimate value
+  // distinct from the missing sentinel. Include flat and clipped graph edges.
+  for (unsigned peak = 10001; peak < UINT16_MAX; ++peak) {
+    Aida64GraphScale scale{uint16_t(peak)};
+    for (unsigned point : {0u, 1u, peak / 2, peak - 1, peak})
+      assert(scale.height(uint16_t(point)) == point * 36u / peak);
+  }
+  Aida64GraphScale empty{0};
+  assert(empty.height(0) == 0 && empty.height(60) == 36);
+}
+
 int main() {
   rotation();
   values();
+  graphScale();
   std::puts("PASS AIDA64 display, freshness transitions and alert priority");
 }

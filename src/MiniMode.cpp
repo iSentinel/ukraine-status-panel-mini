@@ -2580,10 +2580,9 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
 #if USP_MINI_AIDA64
 // Reuse the transient PC slot for gaming, preserving the alert footer.
-void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
+void drawAidaGaming(const uspmini::Aida64Sample& sample, unsigned fps, uint16_t bg,
                     bool fpsChanged, bool graphChanged, bool cpuChanged, bool ramChanged) {
   using namespace uspmini;
-  const unsigned fps = unsigned((sample.values[7] + 50) / 100);
   const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
   if (fpsChanged) {
     char value[12];
@@ -2601,11 +2600,12 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
       const auto v = history->at(i);
       if (v != history->kMissing && v > peak) peak = v;
     }
+    const Aida64GraphScale scale{uint16_t(peak)};
     int x = 228 - (int(count) - 1) * 3;
     int previousY = -1;
     for (uint8_t i = 0; i < count; ++i, x += 3) {
       const auto v = history->at(i);
-      const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
+      const int y = v == history->kMissing ? -1 : 151 - int(scale.height(v));
       if (previousY >= 0 && y >= 0)
         gfxDev()->drawLine(x - 3, previousY, x, y, color);
       previousY = y;
@@ -2648,7 +2648,7 @@ void drawAidaValues(uint16_t bg, bool repaint) {
     const auto* history = aida64FpsHistory();
     const uint32_t stamp = history ? history->lastSampleMs() : 0;
     const bool graphChanged = repaint || colorChanged || stamp != lastGamingSample;
-    drawAidaGaming(sample, bg, fpsChanged, graphChanged,
+    drawAidaGaming(sample, unsigned(newFps), bg, fpsChanged, graphChanged,
                     repaint || aidaRowChanged(previous, sample, 0),
                     repaint || aidaRowChanged(previous, sample, 3));
     if (graphChanged) lastGamingSample = stamp;

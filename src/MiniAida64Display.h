@@ -12,6 +12,24 @@ constexpr int kAidaStep = 19;
 constexpr unsigned kAidaRows = 7;
 static_assert(kAidaTop + kAidaStep * kAidaRows <= 190, "overlaps alert footer");
 
+// The graph has at most 60 points and this is their maximum (at least 60).
+// Compute one reciprocal per redraw, not one division per point.
+// For value <= peak <= UINT16_MAX, numerator * reciprocal <= 36 * 2^24.
+// The provisional quotient is short by less than one, corrected exactly.
+class Aida64GraphScale {
+ public:
+  explicit Aida64GraphScale(uint16_t peak)
+      : peak_(peak < 60 ? 60 : peak), reciprocal_((1u << 24) / peak_) {}
+  unsigned height(uint16_t value) const {
+    const uint32_t numerator = uint32_t(value) * 36u;
+    const uint32_t q = (numerator * reciprocal_) >> 24;
+    return q + ((q + 1) * peak_ <= numerator);
+  }
+ private:
+  uint32_t peak_;
+  uint32_t reciprocal_;
+};
+
 inline bool aidaRowChanged(const Aida64Sample& old, const Aida64Sample& now, unsigned i) {
   const unsigned bit = 1u << i;
   return ((old.valid ^ now.valid) & bit) ||
