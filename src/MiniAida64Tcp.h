@@ -21,7 +21,7 @@ class Aida64Tcp final : public Aida64Port {
   Aida64Tcp(const Aida64Tcp&) = delete;
   Aida64Tcp& operator=(const Aida64Tcp&) = delete;
 
-  bool matches(IPAddress address, uint16_t port) const {
+  bool matches(const IPAddress& address, uint16_t port) const {
     return address_ == address && port_ == port;
   }
 
