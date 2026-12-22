@@ -126,7 +126,16 @@ class Aida64Stream {
         if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
-        for (uint8_t i = 0; i < 8; ++i) {
+        uint8_t first, end;
+        switch (*value) {
+          case 'C': first = 0; end = 3; break;
+          case 'R': first = 3; end = 4; break;
+          case 'S': first = 4; end = 5; break;
+          case 'N': first = 5; end = 7; break;
+          case 'F': first = 7; end = 8; break;
+          default: return true;
+        }
+        for (uint8_t i = first; i < end; ++i) {
           uint8_t bounds[2];
 #if defined(ARDUINO_ARCH_ESP8266)
           memcpy_P(bounds, offsets + i, sizeof(bounds));
@@ -140,7 +149,7 @@ class Aida64Stream {
 #else
           memcpy(key, keys + bounds[0], len);
 #endif
-          if (*value != *key || strncmp(value, key, len)) continue;
+          if (strncmp(value, key, len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
