@@ -26,12 +26,14 @@ class Aida64FpsHistory {
   uint32_t lastSampleMs() const { return last_; }
   uint8_t count() const { return count_; }
   uint16_t at(uint8_t i) const {
-    return i < count_ ? values_[(next_ + kCount - count_ + i) % kCount] : kMissing;
+    if (i >= count_) return kMissing;
+    const unsigned index = next_ + kCount - count_ + i;
+    return values_[index >= kCount ? index - kCount : index];
   }
  private:
   void push(uint16_t value) {
     values_[next_] = value;
-    next_ = (next_ + 1) % kCount;
+    if (++next_ == kCount) next_ = 0;
     if (count_ < kCount) ++count_;
   }
   uint16_t values_[kCount]{};
