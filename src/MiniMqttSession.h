@@ -397,8 +397,7 @@ class MqttSession {
 
   // True when the command topic "<base>/set" is the "Home server" topic too.
   bool topicsClash(const MqttInputs& in) const {
-    char name[kMqttListenTopicMax + 1];
-    return topicName(in, MqttTopicKind::Commands, name) && !strcmp(name, in.listen);
+    return commandTopicMatches(in.listen, strlen(in.listen));
   }
 
   // True when SUBSCRIBE for topic `kind` went out and its answer has not
@@ -436,14 +435,13 @@ class MqttSession {
     else fail(in, port, MqttProblem::BadAnswer);
   }
 
-  // The exact topic of `kind`; false when there is none or it does not fit.
-  bool topicName(const MqttInputs& in, MqttTopicKind kind,
-                 char (&out)[kMqttListenTopicMax + 1]) const {
-    if (kind == MqttTopicKind::Commands)
-      return mqttTopic(base_, kMqttCommandLeaf, out, sizeof(out));
-    if (strlen(in.listen) >= sizeof(out)) return false;
-    strcpy(out, in.listen);
-    return out[0] != 0;
+  // Compare the command topic without constructing a temporary string.
+  bool commandTopicMatches(const char* name, size_t size) const {
+    const size_t baseSize = strlen(base_);
+    const size_t leafSize = strlen(kMqttCommandLeaf);
+    return size == baseSize + 1 + leafSize && size <= kMqttListenTopicMax &&
+        !memcmp(name, base_, baseSize) && name[baseSize] == '/' &&
+        !memcmp(name + baseSize + 1, kMqttCommandLeaf, leafSize);
   }
 
   // True while messages on topic `kind` are taken: once SUBSCRIBE has gone
@@ -463,10 +461,13 @@ class MqttSession {
       kind = MqttTopicKind(i);
       if (!listening(kind)) continue;
       if (!m.topic) return true;
-      char name[kMqttListenTopicMax + 1];
-      if (topicName(in, kind, name) && m.topicSize == strlen(name) &&
-          !memcmp(m.topic, name, m.topicSize))
-        return true;
+      if (kind == MqttTopicKind::Commands) {
+        if (commandTopicMatches(m.topic, m.topicSize)) return true;
+      } else {
+        const size_t size = strlen(in.listen);
+        if (size && size <= kMqttListenTopicMax && m.topicSize == size &&
+            !memcmp(m.topic, in.listen, size)) return true;
+      }
     }
     return false;
   }
