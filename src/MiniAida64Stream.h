@@ -101,8 +101,7 @@ class Aida64Stream {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
         "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
     static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
-    static const char* const units[] = {
-        "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s", " FPS"};
+
       char* value = strchr(p, '|');
       if (value) {
         ++value;
@@ -117,7 +116,10 @@ class Aida64Stream {
           if (seen & bit) return false;
           seen |= bit;
           int32_t n;
-          if (number(value + len, units[i], n) &&
+          const char* unit = i == 0 || i == 3 ? "%" :
+              i == 1 || i == 4 ? "\xc2\xb0" "C" :
+              i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
+          if (number(value + len, unit, n) &&
               ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
               ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
             out.values[i] = n;
