@@ -97,7 +97,7 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    static const char* const keys[] = {
+    static constexpr char keys[][11] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
         "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
     static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
