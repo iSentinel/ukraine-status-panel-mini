@@ -124,7 +124,7 @@ class Aida64Session {
     }
   }
 
-  Aida64Stream parser_;
+  Aida64Stream parser_{true};
   Aida64Sample sample_;
   Aida64FpsHistory fps_;
   uint32_t since_ = 0, last_ = 0;

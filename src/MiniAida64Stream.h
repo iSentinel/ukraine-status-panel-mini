@@ -14,12 +14,14 @@ struct Aida64Sample {
 
 class Aida64Stream {
  public:
+  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) {}
   bool takeReload() { const bool value = reload_; reload_ = false; return value; }
 
   void reset() {
     used_ = seen_ = 0;
     overflow_ = reload_ = data_ = cr_ = false;
     pending_ = {};
+    httpOk_ = contentOk_ = false;
   }
 
   // Keep only one field, not the entire SSE event.
@@ -31,6 +33,7 @@ class Aida64Stream {
     if (used_ == sizeof(line_) - 1) { overflow_ = true; return false; }
     line_[used_++] = c;
     if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
+      if (requireHttp_ && (!httpOk_ || !contentOk_)) { overflow_ = true; return false; }
       data_ = true;
       pending_ = {};
       seen_ = used_ = 0;
@@ -54,7 +57,18 @@ class Aida64Stream {
     } else if (!used_) {
       if (pending_.valid) { out = pending_; ready = true; }
       pending_ = {};
-    } else pending_ = {};
+    } else {
+      line_[used_] = 0;
+      if (!strncmp(line_, "HTTP/", 5)) {
+        const char* status = strchr(line_, ' ');
+        httpOk_ = status && !strncmp(status, " 200", 4) &&
+            (status[4] == ' ' || !status[4]);
+        contentOk_ = false;
+      } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
+        contentOk_ = !line_[31] || line_[31] == ';';
+      }
+      pending_ = {};
+    }
     used_ = seen_ = 0;
     overflow_ = data_ = cr_ = false;
     return ready;
@@ -116,6 +130,7 @@ class Aida64Stream {
   uint8_t used_ = 0, seen_ = 0;
   bool overflow_ = false, reload_ = false, data_ = false, cr_ = false;
   Aida64Sample pending_{};
+  bool requireHttp_, httpOk_ = false, contentOk_ = false;
 };
 
 }  // namespace uspmini

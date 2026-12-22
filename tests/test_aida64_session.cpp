@@ -4,6 +4,7 @@
 #include <string>
 
 using namespace uspmini;
+static const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
 
 struct Port : Aida64Port {
   Aida64Connect result = Aida64Connect::Pending;
@@ -36,13 +37,13 @@ static void outageAndRecovery() {
   s.service(now, true, p, false);
   assert(p.begins == 2882);  // alert deadline still wins
   p.result = Aida64Connect::Ready;
-  p.data = "data: X|CPU_LOAD 999%{|}\n\n";
+  p.data = headers + "data: X|CPU_LOAD 999%{|}\n\n";
   s.service(++now, true, p);
   assert(!s.fresh(now) && !s.retryInMs(now));
   now += Aida64Session::kStaleMs;
   s.service(now, true, p);
   assert(s.problem() == Aida64Problem::Stale && s.retryInMs(now) == 30000);
-  p.data += "data: X|CPU_LOAD 0%{|}\n\n";
+  p.data += headers + "data: X|CPU_LOAD 0%{|}\n\n";
   now += 30000;
   s.service(now, true, p);
   assert(s.fresh(now) && s.problem() == Aida64Problem::None);
@@ -70,7 +71,7 @@ static void backoff() {
   s.service(now, false, p);
   assert(s.retryInMs(now) == 0 && s.problem() == Aida64Problem::None);
   p.result = Aida64Connect::Ready;
-  p.data = "data: X|CPU_LOAD 42%{|}\n";
+  p.data = headers + "data: X|CPU_LOAD 42%{|}\n";
   s.service(now, true, p);
   p.live = false;
   s.service(++now, true, p);
@@ -80,7 +81,7 @@ static void backoff() {
   now += 5000;
   s.service(now, true, p);
   assert(!s.fresh(now));  // a disconnected frame cannot finish on a new socket
-  p.data += "data: X|RAM_LOAD 15%{|}\n\n";
+  p.data += headers + "data: X|RAM_LOAD 15%{|}\n\n";
   s.service(++now, true, p);
   assert(s.fresh(now) && s.sample().valid == 8);
 }
@@ -104,7 +105,7 @@ int main() {
   session.service(8000, true, port);
   assert(port.begins == 1);
   port.result = Aida64Connect::Ready;
-  port.data = std::string(200, 'x') + "\n\ndata: X|CPU_LOAD 13%{|}\n\n";
+  port.data = headers + std::string(120, 'x') + "\n\ndata: X|CPU_LOAD 13%{|}\n\n";
   port.pos = 0;
   session.service(8001, true, port);
   assert(port.reads == 128 && !session.fresh(8001));
@@ -126,14 +127,14 @@ int main() {
   assert(session.ageMs(28004) == UINT32_MAX);
   Port wrap;
   wrap.result = Aida64Connect::Ready;
-  wrap.data = "data: X|CPU_LOAD 5%{|}\n\n";
+  wrap.data = headers + "data: X|CPU_LOAD 5%{|}\n\n";
   session.service(0xfffffff0u, true, wrap);
   assert(session.fresh(20));
   assert(session.ageMs(20) == 36 && session.frames() == 2);
   assert(!session.fresh(15000));
   Port reload;
   reload.result = Aida64Connect::Ready;
-  reload.data = "data: ReLoad\n\n";
+  reload.data = headers + "data: ReLoad\n\n";
   Aida64Session reloading;
   reloading.service(0, true, reload);
   assert(reloading.link() == Aida64Link::Waiting && !reloading.fresh(0));

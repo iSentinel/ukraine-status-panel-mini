@@ -56,5 +56,12 @@ int main() {
   assert(feed(parser, longEvent, sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 14400);
   assert(feed(parser, "data: X|FPS 60 FPS{|}" + std::string(100, 'x') + "\n\n", sample) == 0);
+  Aida64Stream strict(true);
+  assert(feed(strict, event, sample) == 0);
+  assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
+  const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
+  assert(feed(strict, headers + event + headers + event, sample) == 2);
+  strict.reset();
+  assert(feed(strict, event, sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
 }
