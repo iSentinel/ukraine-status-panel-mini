@@ -14,21 +14,18 @@ class Aida64FpsHistory {
       clear();
       return;
     }
-    if (count_) {
-      const uint32_t elapsed = now - last_;
-      if (elapsed < 1000) return;
-      if (elapsed >= kCount * 1000u) {
-        clear();
-      } else {
-        // Keep the original second boundaries despite variable delivery times.
+    if (!count_ || now - last_ >= kCount * 1000u) {
+      clear();
+      last_ = now;
+    } else {
+      // Keep the original second boundaries despite variable delivery times.
+      if (now - last_ < 1000) return;
+      last_ += 1000;
+      while (now - last_ >= 1000) {
+        push(kMissing);
         last_ += 1000;
-        while (now - last_ >= 1000) {
-          push(kMissing);
-          last_ += 1000;
-        }
       }
     }
-    if (!count_) last_ = now;
     push(uint16_t((sample.values[7] + 50) / 100));
   }
   // Start of the latest occupied second, used as a redraw stamp.
