@@ -140,6 +140,7 @@ int main() {
   assert(port.begins == 0);
   session.service(1, true, port);
   assert(session.link() == Aida64Link::Connecting);
+  assert(session.retryInMs(1) == 0);
   session.service(3001, true, port);
   assert(session.link() == Aida64Link::Waiting && port.closes == 1);
   assert(session.problem() == Aida64Problem::Timeout);
@@ -154,6 +155,7 @@ int main() {
   assert(port.reads == 128);
   session.service(8002, true, port);
   assert(session.fresh(8002) && session.sample().values[0] == 1300);
+  assert(session.retryInMs(8002) == 0);
   assert(session.frames() == 1 && session.retries() == 1);
   assert(session.ageMs(8102) == 100);
   session.service(23002, true, port);
