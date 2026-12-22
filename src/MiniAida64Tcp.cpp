@@ -57,10 +57,6 @@ Aida64Connect Aida64Tcp::poll() {
   return requestSent_ == size ? Aida64Connect::Ready : Aida64Connect::Pending;
 }
 
-int Aida64Tcp::read() {
-  return client_ && client_->available() > 0 ? client_->read() : -1;
-}
-
 bool Aida64Tcp::connected() {
   return client_ && netConnected() && ESP.getFreeHeap() >= kMinHeap &&
       client_->connected();

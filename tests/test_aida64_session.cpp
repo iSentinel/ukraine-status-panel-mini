@@ -14,9 +14,12 @@ struct Port : Aida64Port {
   bool live = true;
   Aida64Connect begin() override { ++begins; return result; }
   Aida64Connect poll() override { return result; }
-  int read() override {
+  // Exercise a transport that delivers only one byte per call.
+  size_t read(uint8_t* out, size_t capacity) override {
     ++reads;
-    return pos < data.size() ? uint8_t(data[pos++]) : -1;
+    if (!capacity || pos == data.size()) return 0;
+    out[0] = uint8_t(data[pos++]);
+    return 1;
   }
   bool connected() override { return live; }
   void close() override { ++closes; pos = data.size(); }
@@ -93,7 +96,6 @@ static void backoff() {
 }
 
 struct BulkPort : Port {
-  using Port::read;
   size_t calls = 0, limit = 32;
   size_t read(uint8_t* out, size_t capacity) override {
     ++calls;
@@ -104,6 +106,18 @@ struct BulkPort : Port {
     return n;
   }
 };
+
+static void oversizedRead() {
+  struct BadPort : Port {
+    size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
+  } p;
+  p.result = Aida64Connect::Ready;
+  Aida64Session s;
+  s.service(0, true, p);
+  assert(p.closes == 1 && s.frames() == 0 && !s.fresh(0));
+  assert(s.link() == Aida64Link::Waiting && s.problem() == Aida64Problem::Closed);
+  assert(s.retryInMs(0) == Aida64Session::kRetryMs);
+}
 
 static void bulkRead() {
   for (size_t limit = 1; limit <= 32; ++limit) {
@@ -129,6 +143,7 @@ static void bulkRead() {
 
 int main() {
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
+  oversizedRead();
   bulkRead();
   backoff();
   outageAndRecovery();

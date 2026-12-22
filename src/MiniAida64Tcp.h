@@ -27,7 +27,6 @@ class Aida64Tcp final : public Aida64Port {
 
   Aida64Connect begin() override;
   Aida64Connect poll() override;
-  int read() override;
   size_t read(uint8_t* out, size_t capacity) override {
     if (!client_ || !capacity) return 0;
     const int available = client_->available();
