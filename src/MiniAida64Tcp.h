@@ -36,9 +36,9 @@ class Aida64Tcp final : public Aida64Port {
   void close() override;
 
  private:
+  NetClient* client_ = nullptr;
   IPAddress address_;
   uint16_t port_;
-  NetClient* client_ = nullptr;
   uint8_t requestSent_ = 0;
 };
 
