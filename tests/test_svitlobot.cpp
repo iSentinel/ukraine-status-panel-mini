@@ -9,6 +9,7 @@
 // prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include "MiniSvitlobot.h"
 
 using namespace uspmini;
