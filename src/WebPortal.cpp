@@ -358,7 +358,7 @@ static void sendJson(JsonDocument& doc, int code = 200) {
     server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
     return;
   }
-  sendBytes(code, "application/json", out.c_str(), out.length());
+  sendBytes(code, "application/json; charset=utf-8", out.c_str(), out.length());
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
@@ -622,6 +622,9 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
     member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
+    member(out, PSTR(",\"miniWeather2Seen\":"), second && second->seen);
+    member(out, PSTR(",\"miniWeather2AgeSec\":"), second && second->seen ? uint32_t(millis() - second->good) / 1000 : 0);
+    member(out, PSTR(",\"miniWeather2BodyBytes\":"), second ? second->diag.bodyBytes : 0);
     memberReason(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
@@ -902,7 +905,7 @@ static void handleStatus() {
   smalltv::StatusData d;
   statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "application/json", "");
+  server.send(200, "application/json; charset=utf-8", "");
   server.client().setTimeout(StatusSendTimeoutMs);
   StatusClient client;
   // An HTTP/1.0 client gets no chunked reply from the web server, so the
