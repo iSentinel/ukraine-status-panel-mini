@@ -14,6 +14,10 @@ struct Aida64Sample {
 
 class Aida64Stream {
  public:
+  bool takeReload() { const bool value = reload_; reload_ = false; return value; }
+
+  void reset() { used_ = 0; overflow_ = false; reload_ = false; pending_ = {}; }
+
   // Feed raw response bytes, including repeated HTTP headers. Publish only
   // complete data lines terminated by the SSE blank line.
   bool feed(char c, Aida64Sample& out) {
@@ -31,7 +35,8 @@ class Aida64Stream {
         pending_ = {};
       } else if (!strncmp(line_, "data: ", 6)) {
         pending_ = {};
-        parse(line_ + 6, pending_);
+        if (!strcmp(line_ + 6, "ReLoad")) reload_ = true;
+        else parse(line_ + 6, pending_);
       } else {
         pending_ = {};
       }
@@ -100,7 +105,7 @@ class Aida64Stream {
 
   char line_[256]{};
   size_t used_ = 0;
-  bool overflow_ = false;
+  bool overflow_ = false, reload_ = false;
   Aida64Sample pending_{};
 };
 

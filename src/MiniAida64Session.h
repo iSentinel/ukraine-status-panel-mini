@@ -27,7 +27,7 @@ class Aida64Session {
   static constexpr uint32_t kRetryMs = 5000;
   static constexpr size_t kReadBudget = 128;
 
-  void service(uint32_t now, bool enabled, Aida64Port& port) {
+  void service(uint32_t now, bool enabled, Aida64Port& port, bool connectFits = true, bool readFits = true) {
     if (!enabled) {
       if (link_ != Aida64Link::Off) reset(port);
       link_ = Aida64Link::Off;
@@ -35,14 +35,17 @@ class Aida64Session {
     }
     if (link_ == Aida64Link::Off ||
         (link_ == Aida64Link::Waiting && now - since_ >= kRetryMs)) {
+      if (!connectFits) return;
       since_ = now;
       link_ = Aida64Link::Connecting;
       advance(now, port, port.begin());
     } else if (link_ == Aida64Link::Connecting) {
       if (now - since_ >= kConnectMs) retry(now, port);
-      else advance(now, port, port.poll());
+      else if (readFits) advance(now, port, port.poll());
     }
     if (link_ != Aida64Link::Streaming) return;
+    if (!port.connected() || now - last_ >= kStaleMs) { retry(now, port); return; }
+    if (!readFits) return;
     for (size_t i = 0; i < kReadBudget; ++i) {
       const int c = port.read();
       if (c < 0) break;
@@ -50,6 +53,7 @@ class Aida64Session {
         last_ = now;
         received_ = true;
       }
+      if (parser_.takeReload()) { retry(now, port); return; }
     }
     if (!port.connected() || now - last_ >= kStaleMs) retry(now, port);
   }
@@ -63,7 +67,7 @@ class Aida64Session {
  private:
   void reset(Aida64Port& port) {
     port.close();
-    parser_ = {};
+    parser_.reset();
     sample_ = {};
     received_ = false;
   }

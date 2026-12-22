@@ -26,6 +26,8 @@ int main() {
   Port port;
   session.service(0, false, port);
   assert(port.begins == 0);
+  session.service(1, true, port, false);
+  assert(port.begins == 0);
   session.service(1, true, port);
   assert(session.link() == Aida64Link::Connecting);
   session.service(3001, true, port);
@@ -37,6 +39,8 @@ int main() {
   port.pos = 0;
   session.service(8001, true, port);
   assert(port.reads == 128 && !session.fresh(8001));
+  session.service(8002, true, port, true, false);
+  assert(port.reads == 128);
   session.service(8002, true, port);
   assert(session.fresh(8002) && session.sample().values[0] == 1300);
   session.service(23002, true, port);
@@ -53,5 +57,12 @@ int main() {
   session.service(0xfffffff0u, true, wrap);
   assert(session.fresh(20));
   assert(!session.fresh(15000));
+  Port reload;
+  reload.result = Aida64Connect::Ready;
+  reload.data = "data: ReLoad\n\n";
+  Aida64Session reloading;
+  reloading.service(0, true, reload);
+  assert(reloading.link() == Aida64Link::Waiting && !reloading.fresh(0));
+  assert(reload.closes == 1);
   std::printf("PASS: AIDA64 session; object=%zu bytes\n", sizeof(session));
 }
