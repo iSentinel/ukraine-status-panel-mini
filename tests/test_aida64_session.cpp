@@ -48,6 +48,12 @@ static void outageAndRecovery() {
   s.service(now, true, p);
   assert(s.fresh(now) && s.problem() == Aida64Problem::None);
   assert(s.frames() == 1 && s.sample().valid == 1 && !s.sample().values[0]);
+  for (unsigned i = 0; i < 60; ++i) {
+    p.data += "data: X|CPU_LOAD 42%{|}\n\n";
+    s.service(++now, true, p);
+    assert(s.fresh(now) && s.problem() == Aida64Problem::None);
+    assert(s.frames() == i + 2 && s.sample().values[0] == 4200);
+  }
   p.live = false;
   s.service(++now, true, p);
   assert(s.problem() == Aida64Problem::Closed && s.retryInMs(now) == 5000);
