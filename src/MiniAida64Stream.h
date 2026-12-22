@@ -19,7 +19,8 @@ class Aida64Stream {
 
   void reset() {
     used_ = seen_ = 0;
-    overflow_ = reload_ = data_ = cr_ = false;
+    lineState_ = 0;
+    reload_ = false;
     clearPending();
     httpOk_ = contentOk_ = false;
   }
@@ -27,20 +28,19 @@ class Aida64Stream {
   // Keep only one field, not the entire SSE event.
   bool feed(char c, Aida64Sample& out) {
     if (c == '\n') return finish(out);
-    if (cr_ || !c) overflow_ = true;
-    if (c == '\r') { cr_ = true; return false; }
-    if (overflow_) return false;
-    if (used_ == sizeof(line_) - 1) { overflow_ = true; return false; }
+    if ((lineState_ & (kCr | kInvalid)) || !c) { lineState_ = kInvalid; return false; }
+    if (c == '\r') { lineState_ |= kCr; return false; }
+    if (used_ == sizeof(line_) - 1) { lineState_ = kInvalid; return false; }
     line_[used_++] = c;
-    if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
-      if (requireHttp_ && (!httpOk_ || !contentOk_)) { overflow_ = true; return false; }
-      data_ = true;
+    if (!lineState_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
+      if (requireHttp_ && (!httpOk_ || !contentOk_)) { lineState_ = kInvalid; return false; }
+      lineState_ = kData;
       clearPending();
       seen_ = used_ = 0;
     }
-    if (data_ && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
+    if (lineState_ == kData && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
       line_[used_ - 3] = 0;
-      if (!parseField(line_, pending_, seen_)) overflow_ = true;
+      if (!parseField(line_, pending_, seen_)) lineState_ = kInvalid;
       used_ = 0;
     }
     return false;
@@ -50,10 +50,10 @@ class Aida64Stream {
   // Invalid slots remain zero; an empty sample needs no further clearing.
   void clearPending() { if (pending_.valid) pending_ = {}; }
 
-  bool finish(Aida64Sample& out) {
+  __attribute__((noinline)) bool finish(Aida64Sample& out) {
     bool ready = false;
-    if (overflow_) clearPending();
-    else if (data_) {
+    if (lineState_ & kInvalid) clearPending();
+    else if (lineState_ & kData) {
       line_[used_] = 0;
       if (!seen_ && !strcmp(line_, "ReLoad")) reload_ = true;
       if (used_) clearPending();
@@ -73,7 +73,7 @@ class Aida64Stream {
       clearPending();
     }
     used_ = seen_ = 0;
-    overflow_ = data_ = cr_ = false;
+    lineState_ = 0;
     return ready;
   }
 
@@ -139,10 +139,10 @@ class Aida64Stream {
   char line_[96];
   Aida64Sample pending_{};
   uint8_t used_ = 0, seen_ = 0;
-  bool overflow_ : 1;
+  // A CR is valid only immediately before LF. Reject the rest of a bad line.
+  enum : uint8_t { kData = 1, kCr = 2, kInvalid = 4 };
+  uint8_t lineState_;
   bool reload_ : 1;
-  bool data_ : 1;
-  bool cr_ : 1;
   bool requireHttp_ : 1;
   bool httpOk_ : 1;
   bool contentOk_ : 1;

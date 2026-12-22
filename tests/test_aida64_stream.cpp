@@ -56,6 +56,11 @@ int main() {
   assert(feed(parser, longEvent, sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 14400);
   assert(feed(parser, "data: X|FPS 60 FPS{|}" + std::string(100, 'x') + "\n\n", sample) == 0);
+  // A damaged CRLF must discard the complete pending sample, then recover.
+  assert(feed(parser, "data: X|FPS 72 FPS{|}\r\r\n\r\n", sample) == 0);
+  assert(feed(parser, "data: X|FPS 73 FPS{|}\rX\n\n", sample) == 0);
+  assert(feed(parser, "data: X|FPS 0 FPS{|}\r\n\r\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 0);
   // Braces inside unknown fields must not be treated as delimiters.
   assert(feed(parser, "data: Unknown|a}b{c|d}e{|}X|FPS 60 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 6000);
