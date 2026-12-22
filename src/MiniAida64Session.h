@@ -106,8 +106,9 @@ class Aida64Session {
 
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
+    if (link_ != Aida64Link::Waiting) return 0;
     const uint32_t elapsed = now - since_;
-    return link_ == Aida64Link::Waiting && elapsed < delayMs_ ? delayMs_ - elapsed : 0;
+    return elapsed < delayMs_ ? delayMs_ - elapsed : 0;
   }
 
   bool fresh(uint32_t now) const {
