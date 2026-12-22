@@ -192,6 +192,26 @@ its own pull request, resource check and test on hardware. Details are in
    start only after a separate owner decision and a stability and
    resource review.
 
+7. **PC & Server Monitor (AIDA64 and other sources)**: future optional
+   feature, approved for planning on 2026-12-22; not a release blocker.
+   Reuse the Home server screen and MQTT/local widgets infrastructure
+   where possible. First validate AIDA64 RemoteSensor HTTP (including
+   whether `/see` is available and stable) on a real Windows installation.
+   Alternatively use an optional Windows bridge reading
+   `AIDA64_SensorValues` shared memory, publishing bounded telemetry via
+   MQTT or local HTTP. Evaluate Rust for the bridge; keep the panel
+   independent of a mandatory agent. Later consider LibreHardwareMonitor,
+   HWiNFO, ServerLab, Proxmox and Home Assistant adapters.
+   Show CPU/GPU temperature, load, clocks, power, RAM, storage and fans
+   where available; missing or stale values must be visibly distinct.
+   Initial targets (not measured): 128–256 B messages, <=256 B cached
+   telemetry, <=512 B temporary buffer, 2–5 s updates, 15 s stale timeout,
+   no periodic flash writes. No unbounded XML parsing on the panel.
+   Off by default; preserve alert priority, TLS and Wi-Fi reserves, and
+   all existing features. Require per-board size/RAM/stack reports,
+   malformed/stale/offline tests and a 24-hour hardware soak before enabling.
+   Implementation follows current optimization and a separate review.
+
 Version numbers are a plan, not a promise.
 
 ## Rules that stay
