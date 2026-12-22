@@ -46,9 +46,8 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     if (heap < heapMin) heapMin = heap;
   }
   const uint32_t start = millis();
-  if (monitor->session.link() == Aida64Link::Waiting &&
-      monitor->session.retryInMs(start)) return;
   const auto link = monitor->session.link();
+  if (link == Aida64Link::Waiting && monitor->session.retryInMs(start)) return;
   const bool needsConnect = link == Aida64Link::Off || link == Aida64Link::Waiting;
   monitor->session.service(start, true, monitor->tcp,
       !needsConnect || miniClient.lanStepFits(kConnectBudgetMs),
