@@ -272,8 +272,9 @@ inline int mqttControlFields(size_t control, const char* options, char* out, siz
  *
  * @return the JSON length, or 0 when it does not fit into `cap` bytes.
  */
-inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* base,
-                              const char* options, char* out, size_t cap) {
+template<typename WriteOptions>
+inline size_t mqttControlJsonWith(size_t index, const MqttDevice& d, const char* base,
+                              WriteOptions writeOptions, char* out, size_t cap) {
   if (!mqttIsControl(index)) return 0;
   const size_t control = index - kMqttSensorCount;
   size_t used = 0;
@@ -282,12 +283,20 @@ inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* bas
           "{\"~\":\"%s\",\"uniq_id\":\"%s_ctl%u\",\"cmd_t\":\"~/set\","
           "\"avty_t\":\"~/availability\",",
           base, d.id, unsigned(control)), cap, used) &&
-      mqttAdded(mqttControlFields(control, options, out + used, cap - used), cap, used) &&
+      writeOptions(control, out, cap, used) &&
       // Only the device id: Home Assistant joins the control to the device
       // the sensors already describe in full, and the message stays short.
       mqttAdded(USP_SNPRINTF(out + used, cap - used, "\"dev\":{\"ids\":[\"%s\"]}}", d.id),
                 cap, used);
   return fits ? used : 0;
+}
+
+inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* base,
+                              const char* options, char* out, size_t cap) {
+  return mqttControlJsonWith(index, d, base,
+      [options](size_t control, char* dst, size_t size, size_t& used) {
+        return mqttAdded(mqttControlFields(control, options, dst + used, size - used), size, used);
+      }, out, cap);
 }
 
 /** The panel readings sent in the state message. */
