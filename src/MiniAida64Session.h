@@ -46,7 +46,7 @@ class Aida64Session {
   static constexpr size_t kReadBudget = 128;
 
   Aida64Session() : problem_(Aida64Problem::None),
-                    link_(Aida64Link::Off), received_(false) {}
+                    link_(Aida64Link::Off) {}
 
   void service(uint32_t now, bool enabled, Aida64Port& port, bool connectFits = true, bool readFits = true) {
     if (!enabled) {
@@ -85,7 +85,6 @@ class Aida64Session {
         const char byte = char(buffer[i]);
         if (parser_.feed(byte, sample_)) {
           stateTime_ = now;
-          received_ = true;
           if (delayMs_) clearFailures();
           ++frames_;
           fps_.update(now, sample_);
@@ -106,15 +105,16 @@ class Aida64Session {
     return elapsed < delayMs_ ? delayMs_ - elapsed : 0;
   }
 
+  // Only complete frames set the validity mask. reset() clears it on disconnect.
   bool fresh(uint32_t now) const {
-    return received_ && now - stateTime_ < kStaleMs;
+    return sample_.valid && now - stateTime_ < kStaleMs;
   }
   const Aida64Sample& sample() const { return sample_; }
   const Aida64FpsHistory& fps() const { return fps_; }
   Aida64Link link() const { return link_; }
   uint32_t frames() const { return frames_; }
   uint32_t retries() const { return retries_; }
-  uint32_t ageMs(uint32_t now) const { return received_ ? now - stateTime_ : UINT32_MAX; }
+  uint32_t ageMs(uint32_t now) const { return sample_.valid ? now - stateTime_ : UINT32_MAX; }
 
  private:
   void reset(Aida64Port& port) {
@@ -122,7 +122,6 @@ class Aida64Session {
     parser_.reset();
     sample_ = {};
     fps_.clear();
-    received_ = false;
   }
   // A socket alone does not prove RemoteSensor is delivering readings.
   // Clear the delay only on a usable frame or an explicit shutdown.
@@ -158,7 +157,6 @@ class Aida64Session {
   static_assert(uint8_t(Aida64Link::Streaming) < (1u << 2), "link field capacity");
   Aida64Problem problem_ : 3;
   Aida64Link link_ : 2;
-  bool received_ : 1;
 };
 
 }  // namespace uspmini

@@ -111,6 +111,22 @@ struct BulkPort : Port {
   }
 };
 
+static void freshnessAfterInvalidFrame() {
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|FPS 0 FPS{|}\n\n";
+  Aida64Session s;
+  s.service(100, true, p);
+  assert(s.fresh(100) && s.sample().valid == 128 && s.fps().count() == 0);
+  p.data += "data: X|CPU_LOAD 101%{|}\n\n";
+  s.service(200, true, p);
+  assert(s.frames() == 1 && s.ageMs(200) == 100);
+  assert(s.fresh(100 + s.kStaleMs - 1) && !s.fresh(100 + s.kStaleMs));
+  s.service(100 + s.kStaleMs, true, p);
+  assert(s.problem() == Aida64Problem::Stale && !s.sample().valid);
+  assert(s.ageMs(100 + s.kStaleMs) == UINT32_MAX);
+}
+
 static void oversizedRead() {
   struct BadPort : Port {
     size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
@@ -147,6 +163,7 @@ static void bulkRead() {
 
 int main() {
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
+  freshnessAfterInvalidFrame();
   oversizedRead();
   bulkRead();
   backoff();
