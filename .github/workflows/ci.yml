@@ -361,6 +361,20 @@ jobs:
             grep -E '^(RAM|Flash):' aida.log
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep AIDA64 candidate memory diagnostics
+        if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
+        uses: actions/upload-artifact@v7
+        with:
+          name: aida64-memory-${{ matrix.variant }}
+          path: |
+            .pio/build/${{ matrix.variant }}/firmware.elf
+            .pio/build/${{ matrix.variant }}/*.map
+            aida.log
+            build.log
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for
   # testers and is not part of any release.
