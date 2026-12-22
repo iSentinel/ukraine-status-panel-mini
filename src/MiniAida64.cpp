@@ -47,6 +47,7 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     if (!monitor) return;
   }
   const uint32_t start = millis();
+  if (monitor->session.retryInMs(start)) return;
   monitor->session.service(start, true, monitor->tcp,
       miniClient.lanStepFits(kConnectBudgetMs),
       miniClient.lanStepFits(kReadBudgetMs));
@@ -61,6 +62,8 @@ Aida64Diagnostics aida64Diagnostics() {
           pastRetries + (monitor ? monitor->session.retries() : 0),
           monitor ? monitor->session.ageMs(millis()) : UINT32_MAX,
           serviceMax, heapMin,
+          monitor ? monitor->session.retryInMs(millis()) : 0,
+          monitor ? monitor->session.problem() : Aida64Problem::None,
           monitor && monitor->session.link() == Aida64Link::Streaming};
 }
 
