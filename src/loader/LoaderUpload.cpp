@@ -52,7 +52,13 @@ bool readWantedSha(const String& text) {
 void shaHex(const br_sha256_context& sha, char (&out)[kShaHex + 1]) {
   uint8_t digest[32];
   br_sha256_out(&sha, digest);
-  for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", digest[i]);
+  for (size_t i = 0; i < sizeof(digest); ++i) {
+    const uint8_t hi = digest[i] >> 4;
+    const uint8_t lo = digest[i] & 15;
+    out[2 * i] = hi < 10 ? '0' + hi : 'a' + hi - 10;
+    out[2 * i + 1] = lo < 10 ? '0' + lo : 'a' + lo - 10;
+  }
+  out[kShaHex] = '\0';
 }
 
 // Read the stored copy back from the flash and compare its SHA-256 with
