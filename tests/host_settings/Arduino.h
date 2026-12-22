@@ -20,6 +20,7 @@
 #define memcpy_P memcpy
 #define strlen_P strlen
 #define strcmp_P strcmp
+#define strncmp_P strncmp
 #define snprintf_P snprintf
 #define pgm_read_byte(p) (*(const unsigned char*)(p))
 #define constrain(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
