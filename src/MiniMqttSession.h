@@ -625,14 +625,26 @@ class MqttSession {
 
   // The state message (not retained: an old state is never shown as new).
   MqttSent publishState(MqttPort& port) {
-    char topic[kMqttTopicSize + sizeof("/state") - 1];
-    if (!mqttTopic(base_, "state", topic, sizeof(topic))) return MqttSent::TooLong;
-    const size_t room = mqttPublishRoom(topic);
+    const size_t n = strlen(base_) + sizeof("/state") - 1;
+    const size_t room = 5 + n;
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + kMqttStateMax]);
     if (!frame) return MqttSent::NoMemory;
+    char* name = reinterpret_cast<char*>(frame.get() + 5);
+    if (!mqttTopic(base_, "state", name, n + 1)) return MqttSent::TooLong;
     const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
-    if (!size) return MqttSent::TooLong;
-    return taken(sendFrame(port, topic, frame.get(), size, false));
+    if (!size || size >= kMqttStateMax) return MqttSent::TooLong;
+    const size_t body = 2 + n + size;
+    const size_t start = body < 128 ? 1 : 0;
+    uint8_t* header = frame.get() + start;
+    *header++ = kMqttPublish;
+    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+    *header++ = uint8_t(body < 128 ? body : body >> 7);
+    *header++ = uint8_t(n >> 8);
+    *header = uint8_t(n);
+    if (!port.send(frame.get() + start, room + size - start)) return taken(false);
+    ++sent_;
+    sentAt_ = now_;
+    return taken(true);
   }
 
   // Discovery message number `index`: its config, or, with discovery off
