@@ -87,7 +87,7 @@ class Aida64Session {
         return;
       }
       remaining -= count;
-      for (size_t i = 0; i < count; ++i) {
+      for (uint8_t i = 0; i < count; ++i) {
         if (parser_.feed(char(buffer[i]), sample_)) {
           last_ = now;
           received_ = true;
