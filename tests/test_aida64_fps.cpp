@@ -29,5 +29,17 @@ int main() {
   s.valid = 0;
   h.update(500, s);
   assert(!h.count());
+  // Check every logical index across multiple ring wraps.
+  h.clear();
+  s.valid = 128;
+  for (uint32_t i = 1; i <= 240; ++i) {
+    s.values[7] = i * 100;
+    h.update(i * 1000, s);
+    const unsigned count = i < h.kCount ? i : h.kCount;
+    assert(h.count() == count);
+    for (unsigned j = 0; j < count; ++j)
+      assert(h.at(j) == i - count + 1 + j);
+    assert(h.at(count) == h.kMissing);
+  }
   std::printf("PASS FPS history: %zu bytes\n", sizeof(h));
 }
