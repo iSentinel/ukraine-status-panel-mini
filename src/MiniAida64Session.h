@@ -88,14 +88,15 @@ class Aida64Session {
       }
       remaining -= count;
       for (uint8_t i = 0; i < count; ++i) {
-        if (parser_.feed(char(buffer[i]), sample_)) {
+        const char byte = char(buffer[i]);
+        if (parser_.feed(byte, sample_)) {
           stateTime_ = now;
           received_ = true;
           if (delayMs_) clearFailures();
           ++frames_;
           fps_.update(now, sample_);
         }
-        if (buffer[i] == '\n' && parser_.takeReload()) {
+        if (byte == '\n' && parser_.takeReload()) {
           retry(now, port, Aida64Problem::Reload);
           return;
         }
