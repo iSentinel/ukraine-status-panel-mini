@@ -23,7 +23,8 @@ constexpr uint32_t kFlashModeByte = 2;
 struct Upload {
   imagecheck::Checker image;
   br_sha256_context sha;
-  char wantSha[kShaHex + 1];   // from the page; empty = not checked
+  uint8_t wantSha[32];         // binary digest from the page
+  bool hasWantedSha;
   const char* fault;           // the reason code once something failed
   bool started;                // a file has started to arrive
   bool installed;              // the new firmware is marked for installation
@@ -36,29 +37,37 @@ Upload g_up;
 // Copy the page's SHA-256 (64 hex digits, any case). Returns false when the
 // value is there but is not a SHA-256.
 bool readWantedSha(const String& text) {
-  g_up.wantSha[0] = 0;
+  g_up.hasWantedSha = false;
   if (!text.length()) return true;
   if (text.length() != kShaHex) return false;
-  for (size_t i = 0; i < kShaHex; i++) {
-    char c = tolower(text[i]);
-    if (!isxdigit(c)) return false;
-    g_up.wantSha[i] = c;
+  for (size_t i = 0; i < kShaHex; ++i) {
+    const unsigned char c = text[i];
+    const int n = c >= '0' && c <= '9' ? c - '0' :
+                  c >= 'a' && c <= 'f' ? c - 'a' + 10 :
+                  c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    if (n < 0) return false;
+    if (i & 1) g_up.wantSha[i / 2] |= uint8_t(n);
+    else g_up.wantSha[i / 2] = uint8_t(n << 4);
   }
-  g_up.wantSha[kShaHex] = 0;
+  g_up.hasWantedSha = true;
   return true;
 }
 
 // A SHA-256 as lowercase hex.
-void shaHex(const br_sha256_context& sha, char (&out)[kShaHex + 1]) {
-  uint8_t digest[32];
-  br_sha256_out(&sha, digest);
-  for (int i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", digest[i]);
+void shaHex(const uint8_t (&digest)[32], char (&out)[kShaHex + 1]) {
+  for (size_t i = 0; i < sizeof(digest); ++i) {
+    const uint8_t hi = digest[i] >> 4;
+    const uint8_t lo = digest[i] & 15;
+    out[2 * i] = hi < 10 ? '0' + hi : 'a' + hi - 10;
+    out[2 * i + 1] = lo < 10 ? '0' + lo : 'a' + lo - 10;
+  }
+  out[kShaHex] = '\0';
 }
 
 // Read the stored copy back from the flash and compare its SHA-256 with
 // the SHA-256 of what arrived. The updater wrote it at the end of kRoom,
 // right below the storage area.
-bool storedCopyMatches(const char* wanted) {
+bool storedCopyMatches(const uint8_t* wanted) {
   const uint32_t start = FS_PHYS_ADDR - loader::kRoom;
   const uint32_t size = g_up.image.received();
   br_sha256_context sha;
@@ -71,9 +80,9 @@ bool storedCopyMatches(const char* wanted) {
     br_sha256_update(&sha, buf, n);
     if ((at & 0xFFFF) == 0) yield();   // let Wi-Fi work every 64 KB
   }
-  char got[kShaHex + 1];
-  shaHex(sha, got);
-  return strcmp(got, wanted) == 0;
+  uint8_t got[32];
+  br_sha256_out(&sha, got);
+  return memcmp(got, wanted, sizeof(got)) == 0;
 }
 
 // Stop the upload: nothing is installed, the loader keeps running.
@@ -120,14 +129,16 @@ void end() {
   imagecheck::Fault f = g_up.image.finish();
   if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
   char got[kShaHex + 1];
-  shaHex(g_up.sha, got);
+  uint8_t digest[32];
+  br_sha256_out(&g_up.sha, digest);
+  shaHex(digest, got);
   Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
                 (unsigned)g_up.image.received(), got);
-  if (g_up.wantSha[0] && strcmp(got, g_up.wantSha) != 0) return fail("sha256");
+  if (g_up.hasWantedSha && memcmp(digest, g_up.wantSha, sizeof(digest)) != 0) return fail("sha256");
   // "true": the file is shorter than the room asked for in Update.begin().
   g_up.installed = Update.end(true);
   if (!g_up.installed) return fail("flash");
-  if (storedCopyMatches(got)) return;
+  if (storedCopyMatches(digest)) return;
   eboot_command_clear();   // the copy in the flash is bad: install nothing
   g_up.installed = false;
   fail("flash");
