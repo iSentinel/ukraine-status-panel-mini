@@ -53,8 +53,8 @@ inline int coinSlot(uint32_t mask,uint8_t index) {
   return slot<kCoinSlots?slot:-1;
 }
 constexpr size_t kTickerUrlCapacity=80;
-inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
-  if(!validCoinMask(mask))return false;
+inline bool tickerUrl(uint32_t mask,char* url,size_t capacity) {
+  if(!url||capacity<kTickerUrlCapacity||!validCoinMask(mask))return false;
   static const char prefix[] USP_FLASH="https://api.kraken.com/0/public/Ticker?pair=";
   static_assert(sizeof(prefix)+kCoinSlots*sizeof(CoinEntry::pair)<=kTickerUrlCapacity,
                 "URL budget");
@@ -76,5 +76,8 @@ inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
     }
   }
   return true;
+}
+inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
+  return tickerUrl(mask,url,sizeof(url));
 }
 }

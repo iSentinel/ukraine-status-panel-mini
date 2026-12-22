@@ -1496,13 +1496,14 @@ bool MiniClient::cryptoDue(uint32_t now) const {
 
 void MiniClient::serviceCrypto() {
   CryptoRates fresh;fresh.mask=cryptoMask_;
-  char url[kTickerUrlCapacity];
-  if(!tickerUrl(cryptoMask_,url))return;
+  std::unique_ptr<char[]> url(new(std::nothrow) char[kTickerUrlCapacity]);
+  if(!tickerUrl(cryptoMask_,url.get(),kTickerUrlCapacity))return;
   bool tooLarge = false;
   cryptoDiag_ = FetchDiag{};
   cryptoDiag_.rx = cryptoRx_;
   const uint32_t started = millis();
-  FetchRequest rq{url, kAlertRoots, cryptoRx_, &tickerSession};
+  FetchRequest rq{nullptr, kAlertRoots, cryptoRx_, &tickerSession};
+  rq.ownedUrl=&url;
   useShortDeadline(rq);
   rq.maxAgeSec = kTickerMaxAgeSec;
   TickerSink sink(fresh);
