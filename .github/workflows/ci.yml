@@ -391,6 +391,7 @@ jobs:
             active && /^build_flags =$/ {
               print "\t-D USP_MINI_AIDA64=1"
               print "\t-D USP_MINI_AIDA64_SIZE_PROBE=1"
+              print "\t-fstack-usage"
               added++
             }
             END { if (added != 1) exit 1 }
@@ -408,13 +409,19 @@ jobs:
           "$nm_tool" -S --radix=d --demangle "$obj" | grep aida_size_ | tee aida-object-sizes.txt
           test "$(wc -l < aida-object-sizes.txt)" -eq 5
           cat aida-object-sizes.txt >> "$GITHUB_STEP_SUMMARY"
+          find ".pio/build/$VARIANT" -name "*Aida64*.su" -type f -exec cat {} + > aida-stack-usage.txt
+          if [ ! -s aida-stack-usage.txt ]; then
+            echo "Stack usage unavailable (compiler/LTO configuration)" > aida-stack-usage.txt
+          fi
 
       - name: Keep AIDA64 object size report
         if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
         uses: actions/upload-artifact@v7
         with:
           name: aida64-object-sizes-${{ matrix.variant }}
-          path: aida-object-sizes.txt
+          path: |
+            aida-object-sizes.txt
+            aida-stack-usage.txt
           if-no-files-found: error
           retention-days: 14
 
