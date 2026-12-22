@@ -5,7 +5,9 @@
 namespace uspmini {
 bool aida64Fresh();
 const Aida64FpsHistory* aida64FpsHistory();
-bool aida64Snapshot(Aida64Sample& out);
+// A complete accepted frame always has at least one valid field. Return an
+// owned snapshot, empty only when stale: no preliminary buffer clearing.
+Aida64Sample aida64Snapshot();
 
 constexpr int kAidaTop = 54;
 constexpr int kAidaStep = 19;

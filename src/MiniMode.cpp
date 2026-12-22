@@ -2581,7 +2581,8 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #if USP_MINI_AIDA64
 // Reuse the transient PC slot for gaming, preserving the alert footer.
 void drawAidaGaming(const uspmini::Aida64Sample& sample, unsigned fps, uint16_t bg,
-                    bool fpsChanged, bool graphChanged, bool cpuChanged, bool ramChanged) {
+                    const uspmini::Aida64FpsHistory* history, bool fpsChanged,
+                    bool graphChanged, bool cpuChanged, bool ramChanged) {
   using namespace uspmini;
   const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
   if (fpsChanged) {
@@ -2591,9 +2592,8 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, unsigned fps, uint16_t 
     smoothCentered(kSmoothBig, value, 54, color, bg);
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   }
-  const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
   if (graphChanged) gfxDev()->fillRect(0, 115, 240, 37, bg);
-  if (history) {
+  if (graphChanged && history) {
     unsigned peak = 60;
     const uint8_t count = history->count();
     for (uint8_t i = 0; i < count; ++i) {
@@ -2630,8 +2630,7 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, unsigned fps, uint16_t 
 void drawAidaValues(uint16_t bg, bool repaint) {
   using namespace uspmini;
   static Aida64Sample previous;
-  Aida64Sample sample;
-  aida64Snapshot(sample);
+  const Aida64Sample sample = aida64Snapshot();
   static uint32_t lastGamingSample = 0;
   const bool gaming = (sample.valid & 128) && sample.values[7] > 0;
   const bool wasGaming = (previous.valid & 128) && previous.values[7] > 0;
@@ -2648,7 +2647,7 @@ void drawAidaValues(uint16_t bg, bool repaint) {
     const auto* history = aida64FpsHistory();
     const uint32_t stamp = history ? history->lastSampleMs() : 0;
     const bool graphChanged = repaint || colorChanged || stamp != lastGamingSample;
-    drawAidaGaming(sample, unsigned(newFps), bg, fpsChanged, graphChanged,
+    drawAidaGaming(sample, unsigned(newFps), bg, history, fpsChanged, graphChanged,
                     repaint || aidaRowChanged(previous, sample, 0),
                     repaint || aidaRowChanged(previous, sample, 3));
     if (graphChanged) lastGamingSample = stamp;

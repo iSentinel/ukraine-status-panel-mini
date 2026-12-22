@@ -32,6 +32,7 @@
 
 namespace uspmini {
 static Aida64Sample pc;
+static bool expireDuringDraw;
 bool aida64Fresh() { return pc.valid != 0; }
 const Aida64FpsHistory* aida64FpsHistory() {
   static Aida64FpsHistory history;
@@ -43,9 +44,8 @@ const Aida64FpsHistory* aida64FpsHistory() {
   }
   return &history;
 }
-bool aida64Snapshot(Aida64Sample& out) {
-  out = pc;
-  return aida64Fresh();
+Aida64Sample aida64Snapshot() {
+  return aida64Fresh() && !expireDuringDraw ? pc : Aida64Sample{};
 }
 }  // namespace uspmini
 
@@ -363,6 +363,13 @@ const Case kCases[] = {
        pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
      }, []() { pc.values[7] = 0; },
      [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The data can expire after screen selection but before drawing.
+    // Keep the page eligible in the fake world and fail only the sample read.
+    {"aida64-expired-draw", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, []() { expireDuringDraw = true; },
+     [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {
@@ -555,6 +562,7 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
 /** Draw one case, save its picture and check the full repaint. */
 bool drawCase(const Case& c, const char* folder) {
   pc = {};
+  expireDuringDraw = false;
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;

@@ -76,10 +76,9 @@ const Aida64FpsHistory* aida64FpsHistory() {
   return aida64Fresh() ? &monitor->session.fps() : nullptr;
 }
 
-bool aida64Snapshot(Aida64Sample& out) {
-  if (!aida64Fresh()) return false;
-  out = monitor->session.sample();
-  return true;
+Aida64Sample aida64Snapshot() {
+  return aida64Fresh() ? monitor->session.sample() : Aida64Sample{};
 }
+
 }
 #endif

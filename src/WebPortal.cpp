@@ -927,8 +927,8 @@ static void handleStatus() {
   member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
   member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
   member(out, PSTR(",\"miniAida64Error\":"), uspmini::aida64ProblemName(aida.problem));
-  uspmini::Aida64Sample sample;
-  const bool fresh = uspmini::aida64Snapshot(sample);
+  const auto sample = uspmini::aida64Snapshot();
+  const bool fresh = sample.valid != 0;
   member(out, PSTR(",\"miniAida64Fresh\":"), fresh);
   member(out, PSTR(",\"miniAida64Mask\":"), unsigned(sample.valid));
   if (sample.valid & 1) member(out, PSTR(",\"miniAida64CpuLoad100\":"), sample.values[0]);
