@@ -5,6 +5,9 @@
 #include <string.h>
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <pgmspace.h>
+#define USP_AIDA_PREFIX(s, literal) (strncmp_P((s), PSTR(literal), sizeof(literal) - 1) == 0)
+#else
+#define USP_AIDA_PREFIX(s, literal) (strncmp((s), (literal), sizeof(literal) - 1) == 0)
 #endif
 
 namespace uspmini {
@@ -65,12 +68,12 @@ class Aida64Stream {
       clearPending();
     } else {
       line_[used_] = 0;
-      if (!strncmp(line_, "HTTP/", 5)) {
+      if (USP_AIDA_PREFIX(line_, "HTTP/")) {
         const char* status = strchr(line_, ' ');
         httpOk_ = status && !strncmp(status, " 200", 4) &&
             (status[4] == ' ' || !status[4]);
         contentOk_ = false;
-      } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
+      } else if (USP_AIDA_PREFIX(line_, "Content-Type: text/event-stream")) {
         contentOk_ = !line_[31] || line_[31] == ';';
       }
       clearPending();
@@ -123,8 +126,8 @@ class Aida64Stream {
       if (value) {
         ++value;
         // Both sources share the same optional FPS slot.
-        if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
-            (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
+        if ((value[0] == 'A' && USP_AIDA_PREFIX(value, "AIDA FPS ")) ||
+            (value[0] == 'R' && USP_AIDA_PREFIX(value, "RTSS FPS ")))
           value += 5;
         uint8_t end = 0;
         for (uint8_t i = 0; i < 8; ++i) {
@@ -171,3 +174,5 @@ class Aida64Stream {
 };
 
 }  // namespace uspmini
+
+#undef USP_AIDA_PREFIX

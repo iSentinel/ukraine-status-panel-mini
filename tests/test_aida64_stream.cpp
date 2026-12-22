@@ -107,6 +107,15 @@ int main() {
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
   const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
   assert(feed(strict, headers + event + headers + event, sample) == 2);
+  // Allow content parameters but reject a longer media type or truncated prefix.
+  for (const char* type : {"text/event-strea", "text/event-streaming", "text/plain"}) {
+    strict.reset();
+    const std::string bad = std::string("HTTP/1.1 200 OK\nContent-Type: ") + type + "\n\n";
+    assert(feed(strict, bad + event, sample) == 0);
+  }
+  strict.reset();
+  assert(feed(strict, "HTTP/1.1 200 OK\nContent-Type: text/event-stream; charset=utf-8\n\n"
+                      + event, sample) == 1);
   strict.reset();
   assert(feed(strict, event, sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
