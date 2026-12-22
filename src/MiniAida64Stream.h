@@ -107,7 +107,8 @@ class Aida64Stream {
       if (value) {
         ++value;
         // Both sources share the same optional FPS slot.
-        if (!strncmp(value, "AIDA FPS ", 9) || !strncmp(value, "RTSS FPS ", 9))
+        if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
+            (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
           const size_t len = lengths[i];
