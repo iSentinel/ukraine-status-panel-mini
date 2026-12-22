@@ -131,7 +131,8 @@ class Aida64Stream {
     return true;
   }
 
-  char line_[96]{};
+  // Only written bytes are inspected; finish() terminates the string.
+  char line_[96];
   uint8_t used_ = 0, seen_ = 0;
   Aida64Sample pending_{};
   bool overflow_ : 1;
