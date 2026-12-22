@@ -100,10 +100,11 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    static constexpr char keys[][11] = {
-        "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
-        "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
-    static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
+    // Offsets delimit the exact label prefixes, including the trailing space.
+    static constexpr char keys[] =
+        "CPU_LOAD CPU_TEMP CPU_POWER RAM_LOAD SSD_TEMP NET_RX NET_TX FPS ";
+    static constexpr uint8_t offsets[] = {0, 9, 18, 28, 37, 46, 53, 60, 64};
+    static_assert(offsets[8] == sizeof(keys) - 1, "sensor label table");
 
       char* value = strchr(p, '|');
       if (value) {
@@ -113,9 +114,10 @@ class Aida64Stream {
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
-          if (*value != keys[i][0]) continue;
-          const size_t len = lengths[i];
-          if (strncmp(value, keys[i], len)) continue;
+          const char* key = keys + offsets[i];
+          if (*value != *key) continue;
+          const size_t len = offsets[i + 1] - offsets[i];
+          if (strncmp(value, key, len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
