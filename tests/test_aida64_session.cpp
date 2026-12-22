@@ -48,6 +48,12 @@ static void outageAndRecovery() {
   s.service(now, true, p);
   assert(s.fresh(now) && s.problem() == Aida64Problem::None);
   assert(s.frames() == 1 && s.sample().valid == 1 && !s.sample().values[0]);
+  for (unsigned i = 0; i < 60; ++i) {
+    p.data += "data: X|CPU_LOAD 42%{|}\n\n";
+    s.service(++now, true, p);
+    assert(s.fresh(now) && s.problem() == Aida64Problem::None);
+    assert(s.frames() == i + 2 && s.sample().values[0] == 4200);
+  }
   p.live = false;
   s.service(++now, true, p);
   assert(s.problem() == Aida64Problem::Closed && s.retryInMs(now) == 5000);
@@ -87,6 +93,7 @@ static void backoff() {
 }
 
 struct BulkPort : Port {
+  using Port::read;
   size_t calls = 0, limit = 32;
   size_t read(uint8_t* out, size_t capacity) override {
     ++calls;
@@ -121,6 +128,7 @@ static void bulkRead() {
 }
 
 int main() {
+  static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
   bulkRead();
   backoff();
   outageAndRecovery();
@@ -134,6 +142,7 @@ int main() {
   assert(port.begins == 0);
   session.service(1, true, port);
   assert(session.link() == Aida64Link::Connecting);
+  assert(session.retryInMs(1) == 0);
   session.service(3001, true, port);
   assert(session.link() == Aida64Link::Waiting && port.closes == 1);
   assert(session.problem() == Aida64Problem::Timeout);
@@ -148,6 +157,7 @@ int main() {
   assert(port.reads == 128);
   session.service(8002, true, port);
   assert(session.fresh(8002) && session.sample().values[0] == 1300);
+  assert(session.retryInMs(8002) == 0);
   assert(session.frames() == 1 && session.retries() == 1);
   assert(session.ageMs(8102) == 100);
   session.service(23002, true, port);

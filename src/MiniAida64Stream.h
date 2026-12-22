@@ -14,13 +14,13 @@ struct Aida64Sample {
 
 class Aida64Stream {
  public:
-  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) {}
+  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) { reset(); }
   bool takeReload() { const bool value = reload_; reload_ = false; return value; }
 
   void reset() {
     used_ = seen_ = 0;
     overflow_ = reload_ = data_ = cr_ = false;
-    pending_ = {};
+    clearPending();
     httpOk_ = contentOk_ = false;
   }
 
@@ -35,7 +35,7 @@ class Aida64Stream {
     if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
       if (requireHttp_ && (!httpOk_ || !contentOk_)) { overflow_ = true; return false; }
       data_ = true;
-      pending_ = {};
+      clearPending();
       seen_ = used_ = 0;
     }
     if (data_ && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
@@ -47,16 +47,19 @@ class Aida64Stream {
   }
 
  private:
+  // Invalid slots remain zero; an empty sample needs no further clearing.
+  void clearPending() { if (pending_.valid) pending_ = {}; }
+
   bool finish(Aida64Sample& out) {
     bool ready = false;
-    if (overflow_) pending_ = {};
+    if (overflow_) clearPending();
     else if (data_) {
       line_[used_] = 0;
       if (!seen_ && !strcmp(line_, "ReLoad")) reload_ = true;
-      if (used_) pending_ = {};
+      if (used_) clearPending();
     } else if (!used_) {
       if (pending_.valid) { out = pending_; ready = true; }
-      pending_ = {};
+      clearPending();
     } else {
       line_[used_] = 0;
       if (!strncmp(line_, "HTTP/", 5)) {
@@ -67,7 +70,7 @@ class Aida64Stream {
       } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
         contentOk_ = !line_[31] || line_[31] == ';';
       }
-      pending_ = {};
+      clearPending();
     }
     used_ = seen_ = 0;
     overflow_ = data_ = cr_ = false;
@@ -97,7 +100,7 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    static const char* const keys[] = {
+    static constexpr char keys[][11] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
         "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
     static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
@@ -110,6 +113,7 @@ class Aida64Stream {
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
+          if (*value != keys[i][0]) continue;
           const size_t len = lengths[i];
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
@@ -131,11 +135,17 @@ class Aida64Stream {
     return true;
   }
 
-  char line_[96]{};
-  uint8_t used_ = 0, seen_ = 0;
-  bool overflow_ = false, reload_ = false, data_ = false, cr_ = false;
+  // Only written bytes are inspected; finish() terminates the string.
+  char line_[96];
   Aida64Sample pending_{};
-  bool requireHttp_, httpOk_ = false, contentOk_ = false;
+  uint8_t used_ = 0, seen_ = 0;
+  bool overflow_ : 1;
+  bool reload_ : 1;
+  bool data_ : 1;
+  bool cr_ : 1;
+  bool requireHttp_ : 1;
+  bool httpOk_ : 1;
+  bool contentOk_ : 1;
 };
 
 }  // namespace uspmini

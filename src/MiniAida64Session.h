@@ -51,6 +51,9 @@ class Aida64Session {
   static constexpr uint16_t kMaxRetryMs = 30000;
   static constexpr size_t kReadBudget = 128;
 
+  Aida64Session() : problem_(Aida64Problem::None),
+                    link_(Aida64Link::Off), received_(false) {}
+
   void service(uint32_t now, bool enabled, Aida64Port& port, bool connectFits = true, bool readFits = true) {
     if (!enabled) {
       if (link_ != Aida64Link::Off) reset(port);
@@ -88,7 +91,7 @@ class Aida64Session {
         if (parser_.feed(char(buffer[i]), sample_)) {
           last_ = now;
           received_ = true;
-          clearFailures();
+          if (delayMs_) clearFailures();
           ++frames_;
           fps_.update(now, sample_);
         }
@@ -103,8 +106,9 @@ class Aida64Session {
 
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
+    if (link_ != Aida64Link::Waiting) return 0;
     const uint32_t elapsed = now - since_;
-    return link_ == Aida64Link::Waiting && elapsed < delayMs_ ? delayMs_ - elapsed : 0;
+    return elapsed < delayMs_ ? delayMs_ - elapsed : 0;
   }
 
   bool fresh(uint32_t now) const {
@@ -154,9 +158,11 @@ class Aida64Session {
   uint32_t since_ = 0, last_ = 0;
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
-  Aida64Problem problem_ = Aida64Problem::None;
-  Aida64Link link_ = Aida64Link::Off;
-  bool received_ = false;
+  static_assert(uint8_t(Aida64Problem::Reload) < (1u << 3), "problem field capacity");
+  static_assert(uint8_t(Aida64Link::Streaming) < (1u << 2), "link field capacity");
+  Aida64Problem problem_ : 3;
+  Aida64Link link_ : 2;
+  bool received_ : 1;
 };
 
 }  // namespace uspmini

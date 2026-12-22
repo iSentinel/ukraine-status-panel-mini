@@ -21,6 +21,10 @@ class Aida64Tcp final : public Aida64Port {
   Aida64Tcp(const Aida64Tcp&) = delete;
   Aida64Tcp& operator=(const Aida64Tcp&) = delete;
 
+  bool matches(const IPAddress& address, uint16_t port) const {
+    return port_ == port && address_ == address;
+  }
+
   Aida64Connect begin() override;
   Aida64Connect poll() override;
   int read() override;
@@ -36,9 +40,9 @@ class Aida64Tcp final : public Aida64Port {
   void close() override;
 
  private:
+  NetClient* client_ = nullptr;
   IPAddress address_;
   uint16_t port_;
-  NetClient* client_ = nullptr;
   uint8_t requestSent_ = 0;
 };
 

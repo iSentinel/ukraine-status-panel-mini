@@ -9,9 +9,7 @@
 namespace uspmini {
 namespace {
 struct Monitor {
-  Monitor(IPAddress ip, uint16_t p) : address(ip), port(p), tcp(ip, p) {}
-  IPAddress address;
-  uint16_t port;
+  Monitor(IPAddress ip, uint16_t p) : tcp(ip, p) {}
   Aida64Tcp tcp;
   Aida64Session session;
 };
@@ -23,10 +21,9 @@ constexpr uint32_t kReadBudgetMs = 25;
 }
 
 void aida64Suspend() {
-  if (monitor) {
-    pastFrames += monitor->session.frames();
-    pastRetries += monitor->session.retries();
-  }
+  if (!monitor) return;
+  pastFrames += monitor->session.frames();
+  pastRetries += monitor->session.retries();
   delete monitor;
   monitor = nullptr;
 }
@@ -38,18 +35,22 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     aida64Suspend();
     return;
   }
-  if (monitor && (monitor->address != address || monitor->port != port))
+  if (monitor && !monitor->tcp.matches(address, port))
     aida64Suspend();
   if (!monitor) {
     if (ESP.getFreeHeap() < kAdmissionHeap ||
         !miniClient.lanStepFits(kConnectBudgetMs)) return;
     monitor = new (std::nothrow) Monitor(address, port);
     if (!monitor) return;
+    const uint32_t heap = ESP.getFreeHeap();
+    if (heap < heapMin) heapMin = heap;
   }
   const uint32_t start = millis();
-  if (monitor->session.retryInMs(start)) return;
+  const auto link = monitor->session.link();
+  if (link == Aida64Link::Waiting && monitor->session.retryInMs(start)) return;
+  const bool needsConnect = link == Aida64Link::Off || link == Aida64Link::Waiting;
   monitor->session.service(start, true, monitor->tcp,
-      miniClient.lanStepFits(kConnectBudgetMs),
+      !needsConnect || miniClient.lanStepFits(kConnectBudgetMs),
       miniClient.lanStepFits(kReadBudgetMs));
   const uint32_t elapsed = millis() - start;
   if (elapsed > serviceMax) serviceMax = elapsed;

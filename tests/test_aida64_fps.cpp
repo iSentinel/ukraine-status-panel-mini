@@ -41,5 +41,17 @@ int main() {
       assert(h.at(j) == i - count + 1 + j);
     assert(h.at(count) == h.kMissing);
   }
+  // Old ring contents must remain inaccessible after a clear.
+  h.clear();
+  for (unsigned j = 0; j < h.kCount; ++j)
+    assert(h.at(j) == h.kMissing);
+  s.values[7] = 7500;
+  h.update(300000, s);
+  h.update(303000, s);
+  assert(h.count() == 4);
+  assert(h.at(0) == 75 && h.at(3) == 75);
+  assert(h.at(1) == h.kMissing && h.at(2) == h.kMissing);
+  for (unsigned j = 4; j < h.kCount; ++j)
+    assert(h.at(j) == h.kMissing);
   std::printf("PASS FPS history: %zu bytes\n", sizeof(h));
 }

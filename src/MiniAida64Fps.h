@@ -37,7 +37,8 @@ class Aida64FpsHistory {
     if (++next_ == kCount) next_ = 0;
     if (count_ < kCount) ++count_;
   }
-  uint16_t values_[kCount]{};
+  // push() initializes each slot before at() can expose it.
+  uint16_t values_[kCount];
   uint32_t last_ = 0;
   uint8_t count_ = 0, next_ = 0;
 };
