@@ -53,5 +53,29 @@ int main() {
   assert(h.at(1) == h.kMissing && h.at(2) == h.kMissing);
   for (unsigned j = 4; j < h.kCount; ++j)
     assert(h.at(j) == h.kMissing);
+  // Exhaust every ring position and gap, including timer wrap.
+  for (unsigned initial = 1; initial <= 120; ++initial) {
+    for (unsigned gap = 1; gap <= 60; ++gap) {
+      h.clear();
+      uint32_t now = UINT32_MAX - 90000;
+      for (unsigned i = 1; i <= initial; ++i) {
+        s.values[7] = i * 100;
+        h.update(now, s);
+        now += 1000;
+      }
+      s.values[7] = 99900;
+      h.update(now - 1000 + gap * 1000, s);
+      const unsigned total = initial + gap;
+      const unsigned count = gap == 60 ? 1 : (total < 60 ? total : 60);
+      assert(h.count() == count);
+      for (unsigned j = 0; j < count; ++j) {
+        const unsigned index = total - count + j + 1;
+        const uint16_t expected = index == total ? 999 :
+            index <= initial ? uint16_t(index) : h.kMissing;
+        assert(h.at(j) == expected);
+      }
+      assert(h.at(count) == h.kMissing);
+    }
+  }
   std::printf("PASS FPS history: %zu bytes\n", sizeof(h));
 }
