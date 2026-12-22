@@ -281,7 +281,7 @@ class MqttSession {
   bool leave(const MqttInputs& in, MqttPort& port) {
     if (open_ && link_ == MqttLink::Online) {
       if (!in.sendFits) return false;
-      if (publishText(port, "availability", "offline", true))
+      if (publishAvailability(port, "offline", true))
         port.send(kMqttDisconnectPacket, sizeof(kMqttDisconnectPacket));
     }
     drop(port);
@@ -520,7 +520,7 @@ class MqttSession {
     MqttSent got;
     MqttTopicKind kind = MqttTopicKind::Screen;
     if (availabilityDue_) {
-      got = taken(publishText(port, "availability", "online", true));
+      got = taken(publishAvailability(port, "online", true));
       availabilityDue_ = got != MqttSent::Yes;
     } else if (subscribeDue(kind)) {
       Listened& t = topics_[uint8_t(kind)];
@@ -587,11 +587,11 @@ class MqttSession {
     return true;
   }
 
-  // Sends the short text `payload` under <base>/<leaf>.
-  bool publishText(MqttPort& port, const char* leaf, const char* payload, bool retain) {
-    char topic[kMqttTopicMax];
-    if (!mqttTopic(base_, leaf, topic, sizeof(topic))) return false;
-    uint8_t frame[kMqttTopicMax + 5 + 8];
+  // Sends the short availability text under <base>/availability.
+  bool publishAvailability(MqttPort& port, const char* payload, bool retain) {
+    char topic[kMqttWillSize];
+    if (!mqttTopic(base_, "availability", topic, sizeof(topic))) return false;
+    uint8_t frame[kMqttWillSize + 5 + 8];
     const size_t size = strlen(payload);
     if (size > 8) return false;
     memcpy(frame + mqttPublishRoom(topic), payload, size);
