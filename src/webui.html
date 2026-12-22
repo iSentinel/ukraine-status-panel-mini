@@ -2069,7 +2069,10 @@ function healthProblems(s){
  else if(!s.synced)list.push('The clock is not set yet');
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
- if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
+ if(s.miniPowerEnabled&&s.miniPowerError){
+  if(s.miniPowerError==='paused during alert')list.push('Power schedule: updates paused during alert');
+  else list.push('Power schedule: no answer from the source');
+ }
  // SvitloBot counts only while it is switched on and a report was really
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
@@ -2829,7 +2832,7 @@ var I18N=[
  ['Everything works','Усе працює','Всё работает'],['The panel runs in safe mode','Панель працює в безпечному режимі','Панель работает в безопасном режиме'],
  ['The panel is not joined to Wi-Fi','Панель не під’єднана до Wi-Fi','Панель не подключена к Wi-Fi'],['The clock is not set yet','Годинник ще не налаштовано','Часы ещё не настроены'],
  ['Alerts: no answer from the source','Тривоги: джерело не відповідає','Тревоги: источник не отвечает'],['Weather: the data is old','Погода: дані застаріли','Погода: данные устарели'],
- ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
+ ['Power schedule: updates paused during alert','Графік світла: оновлення призупинено під час тривоги','График света: обновление приостановлено во время тревоги'],['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
