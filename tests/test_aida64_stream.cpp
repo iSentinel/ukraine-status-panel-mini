@@ -71,6 +71,15 @@ int main() {
   assert(feed(parser, "\n", sample) == 0);
   assert(feed(parser, "data: X|RAM_LOAD 23%{|}\n\n", sample) == 1);
   assert(sample.valid == 8 && sample.values[3] == 2300);
+  // Reusing a dirty line buffer must not expose bytes beyond the current line.
+  assert(feed(parser, "data: " + std::string(95, 'x') + "\n\n", sample) == 0);
+  parser.reset();
+  assert(feed(parser, "data: ReLoad\n\n", sample) == 0);
+  assert(parser.takeReload());
+  assert(!parser.takeReload());
+  assert(feed(parser, "data: X|FPS 1 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 100);
+  for (unsigned i = 0; i < 7; ++i) assert(sample.values[i] == 0);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
