@@ -9,7 +9,7 @@
 namespace uspmini {
 namespace {
 struct Monitor {
-  Monitor(IPAddress ip, uint16_t p) : tcp(ip, p) {}
+  Monitor(const IPAddress& ip, uint16_t p) : tcp(ip, p) {}
   Aida64Tcp tcp;
   Aida64Session session;
 };
