@@ -72,17 +72,23 @@ class Aida64Session {
     if (!port.connected()) { retry(now, port, Aida64Problem::Closed); return; }
     if (now - last_ >= kStaleMs) { retry(now, port, Aida64Problem::Stale); return; }
     if (!readFits) return;
-    for (size_t i = 0; i < kReadBudget; ++i) {
-      const int c = port.read();
-      if (c < 0) break;
-      if (parser_.feed(char(c), sample_)) {
-        last_ = now;
-        received_ = true;
-        clearFailures();
-        ++frames_;
-        fps_.update(now, sample_);
+    uint8_t buffer[32];
+    size_t remaining = kReadBudget;
+    while (remaining) {
+      const size_t capacity = remaining < sizeof(buffer) ? remaining : sizeof(buffer);
+      const size_t count = port.read(buffer, capacity);
+      if (!count) break;
+      remaining -= count;
+      for (size_t i = 0; i < count; ++i) {
+        if (parser_.feed(char(buffer[i]), sample_)) {
+          last_ = now;
+          received_ = true;
+          clearFailures();
+          ++frames_;
+          fps_.update(now, sample_);
+        }
+        if (parser_.takeReload()) { retry(now, port, Aida64Problem::Reload); return; }
       }
-      if (parser_.takeReload()) { retry(now, port, Aida64Problem::Reload); return; }
     }
     if (!port.connected()) retry(now, port, Aida64Problem::Closed);
   }
