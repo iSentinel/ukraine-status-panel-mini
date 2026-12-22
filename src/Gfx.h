@@ -26,6 +26,9 @@ uint16_t gfxTint(uint16_t rgb565);
 
 // ---- Device lifecycle -----------------------------------------------------
 void         gfxBegin(const Settings& s);
+// Loader startup needs only the panel settings.
+void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
+                   const DisplaySettings& display);
 void         gfxSetBrightness(uint8_t pct, bool inverted);
 void         gfxSetBrightnessSteps(uint8_t steps, bool inverted);   // 0..255, the finest the PWM has
 // Push the Display tab's colour settings to the panel: MADCTL colour order,
