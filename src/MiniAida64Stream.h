@@ -14,7 +14,7 @@ struct Aida64Sample {
 
 class Aida64Stream {
  public:
-  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) {}
+  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) { reset(); }
   bool takeReload() { const bool value = reload_; reload_ = false; return value; }
 
   void reset() {
@@ -133,9 +133,14 @@ class Aida64Stream {
 
   char line_[96]{};
   uint8_t used_ = 0, seen_ = 0;
-  bool overflow_ = false, reload_ = false, data_ = false, cr_ = false;
   Aida64Sample pending_{};
-  bool requireHttp_, httpOk_ = false, contentOk_ = false;
+  bool overflow_ : 1;
+  bool reload_ : 1;
+  bool data_ : 1;
+  bool cr_ : 1;
+  bool requireHttp_ : 1;
+  bool httpOk_ : 1;
+  bool contentOk_ : 1;
 };
 
 }  // namespace uspmini
