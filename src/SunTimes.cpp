@@ -177,7 +177,9 @@ uint8_t sunCombine(SunOverlap mode, bool nightActive, uint8_t nightSteps,
 // ---- wiring helpers ---------------------------------------------------------
 uint8_t brightnessSteps(uint8_t pct) {
   if (pct > 100) pct = 100;
-  return (uint8_t)((int)pct * 255 / 100);
+  // 255 / 100 = 51 / 20. The excess from 5223 / 2048 is
+  // less than 1/20 at pct <= 100, so rounding down is unchanged.
+  return uint8_t((uint32_t(pct) * 5223u) >> 11);
 }
 
 const SunTimes& sunCacheGet(SunCache& c, float lat, float lon, int year,

@@ -36,7 +36,25 @@ inline bool aidaRowChanged(const Aida64Sample& old, const Aida64Sample& now, uns
          ((now.valid & bit) && old.values[i] != now.values[i]);
 }
 
-// The stream uses hundredths. Keep exact readings without float formatting.
+// Write unsigned decimal digits directly into the caller's buffer.
+// The value needs at most ten characters; return the end for a suffix.
+inline char* aidaUnsigned(char* out, uint32_t value) {
+  char* end = out;
+  do {
+    const uint32_t quotient = value / 10;
+    *end++ = char('0' + (value - quotient * 10));
+    value = quotient;
+  } while (value);
+  for (char* last = end - 1; out < last; ++out, --last) {
+    const char ch = *out;
+    *out = *last;
+    *last = ch;
+  }
+  return end;
+}
+
+// The stream uses hundredths. Preserve exact readings and units without
+// going through the general-purpose printf formatter.
 inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
   if (i >= kAidaRows || !(sample.valid & (1u << i))) {
     out[0] = '-';
@@ -45,7 +63,6 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
   }
   const int32_t raw = sample.values[i];
   unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
-  const char* sign = raw < 0 ? "-" : "";
   const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
                      i == 2 ? " W" : " KB/s";
   // Decimal scaling keeps large network rates inside the LCD value cell.
@@ -59,9 +76,16 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
   }
   const unsigned whole = n / 100;
   const unsigned fraction = n - whole * 100;
-  if (fraction)
-    USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, whole, fraction, unit);
-  else
-    USP_SNPRINTF(out, sizeof(out), "%s%u%s", sign, whole, unit);
+  // Even INT32_MIN needs fewer than 24 bytes including sign and unit.
+  char* end = out;
+  if (raw < 0) *end++ = '-';
+  end = aidaUnsigned(end, whole);
+  if (fraction) {
+    *end++ = '.';
+    const unsigned tens = fraction / 10;
+    *end++ = char('0' + tens);
+    *end++ = char('0' + fraction - tens * 10);
+  }
+  strcpy(end, unit);
 }
 }

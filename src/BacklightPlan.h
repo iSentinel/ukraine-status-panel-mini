@@ -41,7 +41,8 @@ inline BacklightPlan backlightPlan(uint8_t steps, bool inverted) {
   if (steps == 255) { p.level = !inverted; return p; }       // lit: LOW if active-low
   const uint32_t high = inverted ? 255u - steps : steps;     // HIGH share, in 1/255
   p.sigmaDelta = true;
-  p.duty = (uint8_t)((high * 256u + 127u) / 255u);           // round(high * 256 / 255), 1..255
+  // 256 * high = 255 * high + high. The remaining quotient is 0 or 1.
+  p.duty = uint8_t(high + (high >= 128u));
   return p;
 }
 

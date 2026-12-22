@@ -77,6 +77,43 @@ static void values() {
   partial.values[6] = INT32_MAX;
   aidaValue(partial, 6, out);
   assert(!strcmp(out, "21.47 GB/s"));
+  partial.values[6] = INT32_MIN;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "-21.47 GB/s"));
+  // Compare all units and sign/rounding boundaries against the old format.
+  static const int32_t edges[] = {INT32_MIN, -100000001, -99999500, -100001,
+      -100000, -99999, -101, -100, -99, -1, 0, 1, 9, 10, 99, 100, 101,
+      99999, 100000, 100001, 99999499, 99999500, 100000000, INT32_MAX};
+  for (unsigned i = 0; i < kAidaRows; ++i) {
+    partial.valid |= uint8_t(1u << i);
+    for (int32_t raw : edges) {
+      partial.values[i] = raw;
+      unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
+      const char* sign = raw < 0 ? "-" : "";
+      const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
+                        i == 2 ? " W" : " KB/s";
+      if (i >= 5 && n >= 100000) {
+        n = (n + 500) / 1000;
+        unit = " MB/s";
+        if (n >= 100000) {
+          n = (n + 500) / 1000;
+          unit = " GB/s";
+        }
+      }
+      char reference[24];
+      if (n % 100)
+        std::snprintf(reference, sizeof(reference), "%s%u.%02u%s", sign, n / 100, n % 100, unit);
+      else
+        std::snprintf(reference, sizeof(reference), "%s%u%s", sign, n / 100, unit);
+      aidaValue(partial, i, out);
+      assert(!strcmp(out, reference));
+    }
+  }
+  char digits[11];
+  *aidaUnsigned(digits, UINT32_MAX) = 0;
+  assert(!strcmp(digits, "4294967295"));
+  *aidaUnsigned(digits, 0) = 0;
+  assert(!strcmp(digits, "0"));
 }
 
 static void graphScale() {

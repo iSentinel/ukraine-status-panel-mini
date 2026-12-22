@@ -2586,7 +2586,7 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, unsigned fps, uint16_t 
   const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
   if (fpsChanged) {
     char value[12];
-    USP_SNPRINTF(value, sizeof(value), "%u", fps);
+    *aidaUnsigned(value, fps) = 0;
     gfxDev()->fillRect(0, 54, 240, 61, bg);
     smoothCentered(kSmoothBig, value, 54, color, bg);
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
