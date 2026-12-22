@@ -122,6 +122,7 @@ class Aida64Stream {
             out.values[i] = n;
             out.valid |= bit;
           }
+          break;  // Sensor keys are mutually exclusive.
         }
       }
     return true;
