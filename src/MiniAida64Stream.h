@@ -38,7 +38,8 @@ class Aida64Stream {
       clearPending();
       seen_ = used_ = 0;
     }
-    if (data_ && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
+    if (data_ && c == '}' && used_ >= 3 &&
+        line_[used_ - 2] == '|' && line_[used_ - 3] == '{') {
       line_[used_ - 3] = 0;
       if (!parseField(line_, pending_, seen_)) overflow_ = true;
       used_ = 0;
