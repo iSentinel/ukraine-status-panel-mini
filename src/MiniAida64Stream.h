@@ -16,43 +16,50 @@ class Aida64Stream {
  public:
   bool takeReload() { const bool value = reload_; reload_ = false; return value; }
 
-  void reset() { used_ = 0; overflow_ = false; reload_ = false; pending_ = {}; }
+  void reset() {
+    used_ = seen_ = 0;
+    overflow_ = reload_ = data_ = cr_ = false;
+    pending_ = {};
+  }
 
-  // Feed raw response bytes, including repeated HTTP headers. Publish only
-  // complete data lines terminated by the SSE blank line.
+  // Keep only one field, not the entire SSE event.
   bool feed(char c, Aida64Sample& out) {
-    // Only accept CR immediately before LF. Never splice fields across
-    // a control byte or let a NUL hide a malformed suffix.
-    if (c != '\n' && (!c || (used_ && line_[used_ - 1] == '\r')))
-      overflow_ = true;
-    if (c != '\n') {
-      if (used_ < sizeof(line_) - 1) line_[used_++] = c;
-      else overflow_ = true;
-      return false;
-    }
-    if (used_ && line_[used_ - 1] == '\r') --used_;
-    bool ready = false;
-    if (!overflow_) {
-      line_[used_] = 0;
-      if (!used_) {
-        if (pending_.valid) { out = pending_; ready = true; }
-        pending_ = {};
-      } else if (!strncmp(line_, "data: ", 6)) {
-        pending_ = {};
-        if (!strcmp(line_ + 6, "ReLoad")) reload_ = true;
-        else parse(line_ + 6, pending_);
-      } else {
-        pending_ = {};
-      }
-    } else {
+    if (c == '\n') return finish(out);
+    if (cr_ || !c) overflow_ = true;
+    if (c == '\r') { cr_ = true; return false; }
+    if (overflow_) return false;
+    if (used_ == sizeof(line_) - 1) { overflow_ = true; return false; }
+    line_[used_++] = c;
+    if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
+      data_ = true;
       pending_ = {};
+      seen_ = used_ = 0;
     }
-    used_ = 0;
-    overflow_ = false;
-    return ready;
+    if (data_ && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
+      line_[used_ - 3] = 0;
+      if (!parseField(line_, pending_, seen_)) overflow_ = true;
+      used_ = 0;
+    }
+    return false;
   }
 
  private:
+  bool finish(Aida64Sample& out) {
+    bool ready = false;
+    if (overflow_) pending_ = {};
+    else if (data_) {
+      line_[used_] = 0;
+      if (!seen_ && !strcmp(line_, "ReLoad")) reload_ = true;
+      if (used_) pending_ = {};
+    } else if (!used_) {
+      if (pending_.valid) { out = pending_; ready = true; }
+      pending_ = {};
+    } else pending_ = {};
+    used_ = seen_ = 0;
+    overflow_ = data_ = cr_ = false;
+    return ready;
+  }
+
   static bool number(const char* p, const char* unit, int32_t& out) {
     bool negative = *p == '-';
     if (negative) ++p;
@@ -75,15 +82,12 @@ class Aida64Stream {
     return true;
   }
 
-  static void parse(char* p, Aida64Sample& out) {
+  static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
     static const char* const keys[] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
         "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
     static const char* const units[] = {
         "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s", " FPS"};
-    uint8_t seen = 0;
-    while (char* end = strstr(p, "{|}")) {
-      *end = 0;
       char* value = strchr(p, '|');
       if (value) {
         ++value;
@@ -94,7 +98,7 @@ class Aida64Stream {
           const size_t len = strlen(keys[i]);
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
-          if (seen & bit) { out = {}; return; }
+          if (seen & bit) return false;
           seen |= bit;
           int32_t n;
           if (number(value + len, units[i], n) &&
@@ -105,14 +109,12 @@ class Aida64Stream {
           }
         }
       }
-      p = end + 3;
-    }
-    if (*p) out = {};
+    return true;
   }
 
-  char line_[256]{};
-  size_t used_ = 0;
-  bool overflow_ = false, reload_ = false;
+  char line_[96]{};
+  uint8_t used_ = 0, seen_ = 0;
+  bool overflow_ = false, reload_ = false, data_ = false, cr_ = false;
   Aida64Sample pending_{};
 };
 

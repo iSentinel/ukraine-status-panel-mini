@@ -50,5 +50,11 @@ int main() {
       "Simple8|AIDA FPS 49 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 255 && sample.values[7] == 4900);
   assert(feed(parser, "data: X|FPS 60 FPS{|}Y|RTSS FPS 30 FPS{|}\n\n", sample) == 0);
+  std::string longEvent = "data: Page0|{|}";
+  for (int i = 0; i < 30; ++i) longEvent += "Unknown|unused sensor 123{|}";
+  longEvent += "Simple8|FPS 144 FPS{|}\n\n";
+  assert(feed(parser, longEvent, sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 14400);
+  assert(feed(parser, "data: X|FPS 60 FPS{|}" + std::string(100, 'x') + "\n\n", sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
 }
