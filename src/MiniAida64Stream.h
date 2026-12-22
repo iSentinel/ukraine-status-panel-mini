@@ -20,7 +20,7 @@ class Aida64Stream {
   void reset() {
     used_ = seen_ = 0;
     overflow_ = reload_ = data_ = cr_ = false;
-    pending_ = {};
+    clearPending();
     httpOk_ = contentOk_ = false;
   }
 
@@ -35,7 +35,7 @@ class Aida64Stream {
     if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
       if (requireHttp_ && (!httpOk_ || !contentOk_)) { overflow_ = true; return false; }
       data_ = true;
-      pending_ = {};
+      clearPending();
       seen_ = used_ = 0;
     }
     if (data_ && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
@@ -47,16 +47,19 @@ class Aida64Stream {
   }
 
  private:
+  // Invalid slots remain zero; an empty sample needs no further clearing.
+  void clearPending() { if (pending_.valid) pending_ = {}; }
+
   bool finish(Aida64Sample& out) {
     bool ready = false;
-    if (overflow_) pending_ = {};
+    if (overflow_) clearPending();
     else if (data_) {
       line_[used_] = 0;
       if (!seen_ && !strcmp(line_, "ReLoad")) reload_ = true;
-      if (used_) pending_ = {};
+      if (used_) clearPending();
     } else if (!used_) {
       if (pending_.valid) { out = pending_; ready = true; }
-      pending_ = {};
+      clearPending();
     } else {
       line_[used_] = 0;
       if (!strncmp(line_, "HTTP/", 5)) {
@@ -67,7 +70,7 @@ class Aida64Stream {
       } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
         contentOk_ = !line_[31] || line_[31] == ';';
       }
-      pending_ = {};
+      clearPending();
     }
     used_ = seen_ = 0;
     overflow_ = data_ = cr_ = false;
