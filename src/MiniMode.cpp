@@ -2628,7 +2628,7 @@ void drawAidaValues(uint16_t bg, bool repaint) {
   static Aida64Sample previous;
   Aida64Sample sample;
   aida64Snapshot(sample);
-  static uint32_t lastGamingDraw = 0;
+  static uint32_t lastGamingSample = 0;
   const bool gaming = (sample.valid & 128) && sample.values[7] > 0;
   const bool wasGaming = (previous.valid & 128) && previous.values[7] > 0;
   if (wasGaming != gaming) {
@@ -2637,11 +2637,13 @@ void drawAidaValues(uint16_t bg, bool repaint) {
   }
   if (gaming) {
     const bool fpsChanged = repaint || aidaRowChanged(previous, sample, 7);
-    const bool graphChanged = fpsChanged || millis() - lastGamingDraw >= 1000;
+    const auto* history = aida64FpsHistory();
+    const uint32_t stamp = history ? history->lastSampleMs() : 0;
+    const bool graphChanged = fpsChanged || stamp != lastGamingSample;
     drawAidaGaming(sample, bg, fpsChanged, graphChanged,
                     repaint || aidaRowChanged(previous, sample, 0),
                     repaint || aidaRowChanged(previous, sample, 3));
-    if (graphChanged) lastGamingDraw = millis();
+    if (graphChanged) lastGamingSample = stamp;
     previous = sample;
     return;
   }
