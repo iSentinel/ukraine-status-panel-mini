@@ -2583,11 +2583,11 @@ void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
                     bool fpsChanged, bool graphChanged, bool cpuChanged, bool ramChanged) {
   using namespace uspmini;
-  char value[12];
   const unsigned fps = unsigned((sample.values[7] + 50) / 100);
-  USP_SNPRINTF(value, sizeof(value), "%u", fps);
   const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
   if (fpsChanged) {
+    char value[12];
+    USP_SNPRINTF(value, sizeof(value), "%u", fps);
     gfxDev()->fillRect(0, 54, 240, 61, bg);
     smoothCentered(kSmoothBig, value, 54, color, bg);
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
@@ -2636,7 +2636,8 @@ void drawAidaValues(uint16_t bg, bool repaint) {
     repaint = true;
   }
   if (gaming) {
-    const bool fpsChanged = repaint || aidaRowChanged(previous, sample, 7);
+    const bool fpsChanged = repaint ||
+        (previous.values[7] + 50) / 100 != (sample.values[7] + 50) / 100;
     const auto* history = aida64FpsHistory();
     const uint32_t stamp = history ? history->lastSampleMs() : 0;
     const bool graphChanged = fpsChanged || stamp != lastGamingSample;
