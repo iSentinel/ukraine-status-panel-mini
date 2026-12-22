@@ -31,6 +31,7 @@ class Aida64Tcp final : public Aida64Port {
   IPAddress address_;
   uint16_t port_;
   NetClient* client_ = nullptr;
+  uint8_t requestSent_ = 0;
 };
 
 }  // namespace uspmini
