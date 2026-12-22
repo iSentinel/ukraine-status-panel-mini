@@ -22,7 +22,7 @@ class Aida64Tcp final : public Aida64Port {
   Aida64Tcp& operator=(const Aida64Tcp&) = delete;
 
   bool matches(const IPAddress& address, uint16_t port) const {
-    return address_ == address && port_ == port;
+    return port_ == port && address_ == address;
   }
 
   Aida64Connect begin() override;
