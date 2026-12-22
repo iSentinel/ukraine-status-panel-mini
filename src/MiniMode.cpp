@@ -2640,11 +2640,14 @@ void drawAidaValues(uint16_t bg, bool repaint) {
     repaint = true;
   }
   if (gaming) {
-    const bool fpsChanged = repaint ||
-        (previous.values[7] + 50) / 100 != (sample.values[7] + 50) / 100;
+    const int oldFps = (previous.values[7] + 50) / 100;
+    const int newFps = (sample.values[7] + 50) / 100;
+    const bool fpsChanged = repaint || oldFps != newFps;
+    const bool colorChanged = (oldFps < 30) != (newFps < 30) ||
+                              (oldFps < 60) != (newFps < 60);
     const auto* history = aida64FpsHistory();
     const uint32_t stamp = history ? history->lastSampleMs() : 0;
-    const bool graphChanged = fpsChanged || stamp != lastGamingSample;
+    const bool graphChanged = repaint || colorChanged || stamp != lastGamingSample;
     drawAidaGaming(sample, bg, fpsChanged, graphChanged,
                     repaint || aidaRowChanged(previous, sample, 0),
                     repaint || aidaRowChanged(previous, sample, 3));
