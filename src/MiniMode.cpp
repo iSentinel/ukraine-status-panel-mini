@@ -3040,39 +3040,40 @@ void MiniMode::service(const Settings& settings) {
  * Comparing it with the values kept from the last update tells what changed.
  */
 struct MiniMode::View {
+  // Group fields by alignment to keep the per-frame stack snapshot small.
+  int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
+  const uspmini::PowerSnapshot* power=nullptr;
+  tm now{};
+  int second=-1,date=-1;               // second of the day, day number
+  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
+  uint32_t revision=0,powerRevision=0;
+  uint32_t shellyRevision=0;
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
+  uint32_t lasted=0;                   // its length in seconds
+  int powerMinute=-1;
+  int agoMinutes=-1;                   // minutes since the last alert ended
+  int curfew=-1;                       // minute when the curfew ends, -1: none now
+  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
+  uint16_t region=0;
+  uint16_t dots=0;
+  uint16_t bg=0;
+  uint16_t frame=0;                    // alert frame colour, 0: no frame
   Language lang=Language::Uk;
   Page page=Page::Time;
-  tm now{};
-  bool valid=false;
-  int second=-1,date=-1;               // second of the day, day number
   Alert alert=Alert::Unknown;
-  uint8_t threats=0;
-  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uspmini::RegionalDisplay regional=uspmini::RegionalDisplay::Unknown;
-  uint16_t region=0;
+  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
+  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
+  uint8_t threats=0;
+  uint8_t alertsToday=0;               // alerts seen today
+  bool valid=false;
   bool alarm=false;
   bool weather=false;                  // weather of the shown weather screen is fresh
   bool weather2=false, combined=false; // independently track second-place expiry
-  uint32_t revision=0,powerRevision=0;
-  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
-  const uspmini::PowerSnapshot* power=nullptr;
-  int64_t powerEpoch=0;
-  int powerMinute=-1;
-  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
-  uint16_t dots=0;
-  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
-  uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
-  int agoMinutes=-1;                   // minutes since the last alert ended
-  int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
-  uint32_t lasted=0;                   // its length in seconds
-  uint8_t alertsToday=0;               // alerts seen today
-  uint16_t bg=0;
-  uint16_t frame=0;                    // alert frame colour, 0: no frame
 };
 
 namespace {
