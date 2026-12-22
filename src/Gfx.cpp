@@ -5,6 +5,7 @@
 #include "MiniSetup.h"
 #include "MiniSetupReason.h"
 #include "MiniDisplayInit.h"
+#include "MiniDisplayTint.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <new>
 #include <Arduino_GFX_Library.h>
@@ -65,12 +66,7 @@ class Arduino_ST7789_SmallTV final : public Arduino_ST7789 {
 static uint8_t g_rGain = 100, g_gGain = 100, g_bGain = 100;
 
 uint16_t gfxTint(uint16_t c) {
-  if (g_rGain == 100 && g_gGain == 100 && g_bGain == 100) return c;
-  uint32_t r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
-  r = r * g_rGain / 100; if (r > 31) r = 31;
-  g = g * g_gGain / 100; if (g > 63) g = 63;
-  b = b * g_bGain / 100; if (b > 31) b = 31;
-  return (uint16_t)((r << 11) | (g << 5) | b);
+  return uspmini::displayTint(c, g_rGain, g_gGain, g_bGain);
 }
 
 static Arduino_DataBus* bus = nullptr;
