@@ -595,13 +595,19 @@ class MqttSession {
 
   // Sends the message whose payload (`size` bytes) is already in `frame`
   // behind the room for its header: one packet, one piece.
-  bool sendFrame(MqttPort& port, const char* topic, uint8_t* frame, size_t size, bool retain) {
-    size_t start = 0;
-    const size_t total = mqttPublishFrame(topic, size, retain, frame, start);
-    if (!total || !port.send(frame + start, total)) return false;
+  MqttSent sendPrepared(MqttPort& port, uint8_t* frame, size_t n, size_t size, bool retain) {
+    const size_t body = 2 + n + size;
+    const size_t start = body < 128 ? 1 : 0;
+    uint8_t* header = frame + start;
+    *header++ = uint8_t(kMqttPublish | (retain ? 1 : 0));
+    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+    *header++ = uint8_t(body < 128 ? body : body >> 7);
+    *header++ = uint8_t(n >> 8);
+    *header = uint8_t(n);
+    if (!port.send(frame + start, 5 + n + size - start)) return taken(false);
     ++sent_;
     sentAt_ = now_;
-    return true;
+    return taken(true);
   }
 
   // Sends the short availability text under <base>/availability.
@@ -633,18 +639,7 @@ class MqttSession {
     if (!mqttTopic(base_, "state", name, n + 1)) return MqttSent::TooLong;
     const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
     if (!size || size >= kMqttStateMax) return MqttSent::TooLong;
-    const size_t body = 2 + n + size;
-    const size_t start = body < 128 ? 1 : 0;
-    uint8_t* header = frame.get() + start;
-    *header++ = kMqttPublish;
-    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
-    *header++ = uint8_t(body < 128 ? body : body >> 7);
-    *header++ = uint8_t(n >> 8);
-    *header = uint8_t(n);
-    if (!port.send(frame.get() + start, room + size - start)) return taken(false);
-    ++sent_;
-    sentAt_ = now_;
-    return taken(true);
+    return sendPrepared(port, frame.get(), n, size, false);
   }
 
   // Discovery message number `index`: its config, or, with discovery off
@@ -665,18 +660,7 @@ class MqttSession {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
       if (!size || size >= cap) return MqttSent::TooLong;
     }
-    const size_t body = 2 + n + size;
-    const size_t start = body < 128 ? 1 : 0;
-    uint8_t* header = frame.get() + start;
-    *header++ = kMqttPublish | 1;
-    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
-    *header++ = uint8_t(body < 128 ? body : body >> 7);
-    *header++ = uint8_t(n >> 8);
-    *header = uint8_t(n);
-    if (!port.send(frame.get() + start, room + size - start)) return taken(false);
-    ++sent_;
-    sentAt_ = now_;
-    return taken(true);
+    return sendPrepared(port, frame.get(), n, size, true);
   }
 
   MqttReader reader_;
