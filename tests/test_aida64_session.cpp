@@ -143,9 +143,11 @@ int main() {
   session.service(1, true, port);
   assert(session.link() == Aida64Link::Connecting);
   assert(session.retryInMs(1) == 0);
+  assert(session.ageMs(1) == UINT32_MAX);
   session.service(3001, true, port);
   assert(session.link() == Aida64Link::Waiting && port.closes == 1);
   assert(session.problem() == Aida64Problem::Timeout);
+  assert(session.ageMs(3001) == UINT32_MAX);
   session.service(8000, true, port);
   assert(port.begins == 1);
   port.result = Aida64Connect::Ready;
@@ -162,7 +164,9 @@ int main() {
   assert(session.ageMs(8102) == 100);
   session.service(23002, true, port);
   assert(!session.fresh(23002) && session.link() == Aida64Link::Waiting);
+  assert(session.ageMs(23002) == UINT32_MAX);
   session.service(28002, true, port);
+  assert(session.ageMs(28002) == UINT32_MAX);
   port.live = false;
   session.service(28003, true, port);
   assert(session.link() == Aida64Link::Waiting);
