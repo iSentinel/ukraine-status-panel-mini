@@ -95,7 +95,7 @@ class Aida64Stream {
       if (*p >= '0' && *p <= '9') n += *p++ - '0';
       if (*p >= '0' && *p <= '9') return false;
     }
-    if (strcmp(p, unit)) return false;
+    if (*p != *unit || strcmp(p, unit)) return false;
     out = negative ? -n : n;
     return true;
   }
