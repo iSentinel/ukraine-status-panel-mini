@@ -88,7 +88,7 @@ class Aida64Session {
         if (parser_.feed(char(buffer[i]), sample_)) {
           last_ = now;
           received_ = true;
-          clearFailures();
+          if (delayMs_) clearFailures();
           ++frames_;
           fps_.update(now, sample_);
         }
