@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 
 using namespace uspmini;
 static const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
@@ -24,6 +25,9 @@ struct Port : Aida64Port {
   bool connected() override { return live; }
   void close() override { ++closes; pos = data.size(); }
 };
+
+static_assert(!std::is_destructible<Aida64Port>::value, "ports are borrowed");
+static_assert(std::is_destructible<Port>::value, "concrete ports own cleanup");
 
 static void outageAndRecovery() {
   Port p;

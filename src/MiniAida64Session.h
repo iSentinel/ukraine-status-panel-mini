@@ -25,13 +25,16 @@ enum class Aida64Connect : uint8_t { Pending, Ready, Failed };
 // Ready means the HTTP GET request has been fully transmitted.
 class Aida64Port {
  public:
-  virtual ~Aida64Port() = default;
   virtual Aida64Connect begin() = 0;
   virtual Aida64Connect poll() = 0;
   // Return immediately with at most capacity bytes, or zero when idle.
   virtual size_t read(uint8_t* out, size_t capacity) = 0;
   virtual bool connected() = 0;
   virtual void close() = 0;
+
+ protected:
+  // Sessions borrow a port. Only its concrete owner can destroy it.
+  ~Aida64Port() = default;
 };
 
 class Aida64Session {
