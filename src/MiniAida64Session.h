@@ -52,6 +52,7 @@ class Aida64Session {
       if (parser_.feed(char(c), sample_)) {
         last_ = now;
         received_ = true;
+        ++frames_;
       }
       if (parser_.takeReload()) { retry(now, port); return; }
     }
@@ -63,6 +64,9 @@ class Aida64Session {
   }
   const Aida64Sample& sample() const { return sample_; }
   Aida64Link link() const { return link_; }
+  uint32_t frames() const { return frames_; }
+  uint32_t retries() const { return retries_; }
+  uint32_t ageMs(uint32_t now) const { return received_ ? now - last_ : UINT32_MAX; }
 
  private:
   void reset(Aida64Port& port) {
@@ -72,6 +76,7 @@ class Aida64Session {
     received_ = false;
   }
   void retry(uint32_t now, Aida64Port& port) {
+    ++retries_;
     reset(port);
     since_ = now;
     link_ = Aida64Link::Waiting;
@@ -87,6 +92,7 @@ class Aida64Session {
   Aida64Stream parser_;
   Aida64Sample sample_;
   uint32_t since_ = 0, last_ = 0;
+  uint32_t frames_ = 0, retries_ = 0;
   Aida64Link link_ = Aida64Link::Off;
   bool received_ = false;
 };

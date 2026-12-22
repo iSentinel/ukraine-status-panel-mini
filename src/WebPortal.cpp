@@ -1,3 +1,4 @@
+#include "MiniAida64.h"
 #include "WebPortal.h"
 #include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "config.h"
@@ -916,6 +917,15 @@ static void handleStatus() {
   statusPower(out);
   statusAlert(out);
   statusWeather(out);
+#if USP_MINI_AIDA64
+  const auto aida = uspmini::aida64Diagnostics();
+  member(out, PSTR(",\"miniAida64Connected\":"), aida.connected);
+  member(out, PSTR(",\"miniAida64Frames\":"), aida.frames);
+  member(out, PSTR(",\"miniAida64Retries\":"), aida.retries);
+  member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
+  member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
+  member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
+#endif
   statusHome(out);
   statusMqtt(out);
   statusRates(out);

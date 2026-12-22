@@ -16,12 +16,17 @@ struct Monitor {
   Aida64Session session;
 };
 Monitor* monitor = nullptr;
+uint32_t pastFrames = 0, pastRetries = 0, serviceMax = 0, heapMin = UINT32_MAX;
 constexpr uint32_t kAdmissionHeap = WifiReserveFreeHeap + 6144;
 constexpr uint32_t kConnectBudgetMs = 250;
 constexpr uint32_t kReadBudgetMs = 25;
 }
 
 void aida64Suspend() {
+  if (monitor) {
+    pastFrames += monitor->session.frames();
+    pastRetries += monitor->session.retries();
+  }
   delete monitor;
   monitor = nullptr;
 }
@@ -41,9 +46,22 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     monitor = new (std::nothrow) Monitor(address, port);
     if (!monitor) return;
   }
-  monitor->session.service(millis(), true, monitor->tcp,
+  const uint32_t start = millis();
+  monitor->session.service(start, true, monitor->tcp,
       miniClient.lanStepFits(kConnectBudgetMs),
       miniClient.lanStepFits(kReadBudgetMs));
+  const uint32_t elapsed = millis() - start;
+  if (elapsed > serviceMax) serviceMax = elapsed;
+  const uint32_t heap = ESP.getFreeHeap();
+  if (heap < heapMin) heapMin = heap;
+}
+
+Aida64Diagnostics aida64Diagnostics() {
+  return {pastFrames + (monitor ? monitor->session.frames() : 0),
+          pastRetries + (monitor ? monitor->session.retries() : 0),
+          monitor ? monitor->session.ageMs(millis()) : UINT32_MAX,
+          serviceMax, heapMin,
+          monitor && monitor->session.link() == Aida64Link::Streaming};
 }
 
 bool aida64Snapshot(Aida64Sample& out) {
