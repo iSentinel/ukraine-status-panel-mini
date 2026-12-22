@@ -1011,13 +1011,21 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   weatherDetailsSmall(lang,texts,air,rows,color);
   drawForecast(w);
 }
+void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
+                    int x,int y,int scale,uint16_t bg);
 // Weather screen of the main place.
 void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg) {
   char name[sizeof(place.weatherName)];
   placeName(lang,place,name);
   weatherTitle(name,place.lat,place.lon,bg);
   drawSunTimes(place,bg);
-  if(!fresh){unavailable(lang,97,miniClient.weatherSeen());return;}
+  if(!fresh){
+    if(miniClient.weatherSeen()) {
+      compactWeather(lang,&miniClient.weather(),false,true,20,65,3,bg);
+      unavailable(lang,135,true);
+    } else unavailable(lang,97,false);
+    return;
+  }
   drawWeatherBody(lang,miniClient.weather(),miniClient.air(),place.miniWeatherLines,bg);
 }
 // Weather screen of the second place: the same look and the same chosen
@@ -1028,7 +1036,13 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
   shownName(lang,-1,place.weather2Name,name);
   weatherTitle(name,place.weather2Lat,place.weather2Lon,bg);
   const uspmini::SecondWeather* second=miniClient.weather2();
-  if(!second||!fresh){unavailable(lang,97,second&&second->seen);return;}
+  if(!second||!fresh){
+    if(second&&second->seen) {
+      compactWeather(lang,&second->data,false,true,20,65,3,bg);
+      unavailable(lang,135,true);
+    } else unavailable(lang,97,false);
+    return;
+  }
   drawWeatherBody(lang,second->data,nullptr,place.miniWeatherLines,bg);
 }
 // Compact weather picture (40 x 40, left edge `x`, top `y`) with the
@@ -1037,11 +1051,15 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
 // own state.
 void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
                     int x,int y,int scale,uint16_t bg) {
-  if(!fresh||!w){unavailable(lang,y+12,seen);return;}
-  weatherIcon(x,y,w->code,bg);
+  if(!w||!seen){unavailable(lang,y+12,false);return;}
+  if(fresh||scale==3)weatherIcon(x,y,w->code,bg);
   char value[24];
   snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
-  miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,ink());
+  if(!fresh) {
+    // A tilde marks a cached, stale temperature; never present it as live.
+    miniUaText("~",x+(scale==3?42:12),y+(scale==3?4:12),2,C_YELLOW);
+  }
+  miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():C_YELLOW);
 }
 // Place name of the second city, cut to `room` pixels, 21 rows high.
 void compactPlaceName(const char* name,int y,int room,uint16_t bg) {
@@ -1087,7 +1105,7 @@ void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
 //   picture y top+6..top+46,  x 124..164; temperature x 170, 16 rows high
 void secondSummaryRow(Language lang,const char* name,const uspmini::SecondWeather* second,
                       bool fresh,int top,uint16_t bg) {
-  const bool shown=second&&fresh;
+  const bool shown=second&&second->seen;
   compactPlaceName(name,shown?top+16:top+3,shown?112:224,bg);
   compactWeather(lang,second?&second->data:nullptr,fresh,second&&second->seen,
                  124,shown?top+6:top+16,2,bg);
@@ -2598,7 +2616,10 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   }
   const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
-  if (graphChanged) gfxDev()->fillRect(0, 115, 240, 37, bg);
+  constexpr int kGraphRight = 228, kGraphStep = 3;
+  constexpr int kGraphLeft = kGraphRight - (Aida64FpsHistory::kCount - 1) * kGraphStep;
+  if (graphChanged)
+    gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
   if (history) {
     unsigned peak = 60;
     const uint8_t count = history->count();
@@ -2606,13 +2627,13 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
       const auto v = history->at(i);
       if (v != history->kMissing && v > peak) peak = v;
     }
-    int x = 228 - (int(count) - 1) * 3;
+    int x = kGraphRight - (int(count) - 1) * kGraphStep;
     int previousY = -1;
-    for (uint8_t i = 0; i < count; ++i, x += 3) {
+    for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
       const auto v = history->at(i);
       const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
       if (previousY >= 0 && y >= 0)
-        gfxDev()->drawLine(x - 3, previousY, x, y, color);
+        gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
       previousY = y;
     }
   }

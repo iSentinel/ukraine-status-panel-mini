@@ -1,21 +1,21 @@
 #pragma once
 
 #include "MiniAida64Fps.h"
+#include "MiniFlashText.h"
 
 namespace uspmini {
 
 enum class Aida64Link : uint8_t { Off, Waiting, Connecting, Streaming };
 enum class Aida64Problem : uint8_t { None, Connect, Timeout, Closed, Stale, Reload };
 
-inline const char* aida64ProblemName(Aida64Problem problem) {
-  switch (problem) {
-    case Aida64Problem::Connect: return "connect";
-    case Aida64Problem::Timeout: return "timeout";
-    case Aida64Problem::Closed: return "closed";
-    case Aida64Problem::Stale: return "stale";
-    case Aida64Problem::Reload: return "reload";
-    default: return "";
-  }
+// Only fixed, already quoted JSON values. Read via writeFlash on the panel.
+inline const char* aida64ProblemJson(Aida64Problem problem) {
+  static constexpr char names[][10] USP_FLASH = {
+      "\"\"", "\"connect\"", "\"timeout\"", "\"closed\"", "\"stale\"", "\"reload\""};
+  constexpr size_t count = sizeof(names) / sizeof(names[0]);
+  static_assert(count == size_t(Aida64Problem::Reload) + 1, "problem list");
+  const uint8_t index = uint8_t(problem);
+  return names[index < count ? index : 0];
 }
 
 enum class Aida64Connect : uint8_t { Pending, Ready, Failed };
@@ -25,22 +25,16 @@ enum class Aida64Connect : uint8_t { Pending, Ready, Failed };
 // Ready means the HTTP GET request has been fully transmitted.
 class Aida64Port {
  public:
-  virtual ~Aida64Port() = default;
   virtual Aida64Connect begin() = 0;
   virtual Aida64Connect poll() = 0;
-  virtual int read() = 0;  // -1: no byte immediately available
-  // Nonblocking bulk read; legacy transports retain byte-wise behavior.
-  virtual size_t read(uint8_t* out, size_t capacity) {
-    size_t count = 0;
-    while (count < capacity) {
-      const int c = read();
-      if (c < 0) break;
-      out[count++] = uint8_t(c);
-    }
-    return count;
-  }
+  // Return immediately with at most capacity bytes, or zero when idle.
+  virtual size_t read(uint8_t* out, size_t capacity) = 0;
   virtual bool connected() = 0;
   virtual void close() = 0;
+
+ protected:
+  // Sessions borrow a port. Only its concrete owner can destroy it.
+  ~Aida64Port() = default;
 };
 
 class Aida64Session {

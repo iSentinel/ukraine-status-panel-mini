@@ -17,7 +17,7 @@ namespace uspmini {
 class Aida64Tcp final : public Aida64Port {
  public:
   Aida64Tcp(const IPAddress& address, uint16_t port) : address_(address), port_(port) {}
-  ~Aida64Tcp() override { close(); }
+  ~Aida64Tcp() { close(); }
   Aida64Tcp(const Aida64Tcp&) = delete;
   Aida64Tcp& operator=(const Aida64Tcp&) = delete;
 
@@ -27,7 +27,6 @@ class Aida64Tcp final : public Aida64Port {
 
   Aida64Connect begin() override;
   Aida64Connect poll() override;
-  int read() override;
   size_t read(uint8_t* out, size_t capacity) override {
     if (!client_ || !capacity) return 0;
     const int available = client_->available();

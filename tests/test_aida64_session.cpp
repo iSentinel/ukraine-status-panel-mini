@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 
 using namespace uspmini;
 static const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
@@ -14,13 +15,19 @@ struct Port : Aida64Port {
   bool live = true;
   Aida64Connect begin() override { ++begins; return result; }
   Aida64Connect poll() override { return result; }
-  int read() override {
+  // Exercise a transport that delivers only one byte per call.
+  size_t read(uint8_t* out, size_t capacity) override {
     ++reads;
-    return pos < data.size() ? uint8_t(data[pos++]) : -1;
+    if (!capacity || pos == data.size()) return 0;
+    out[0] = uint8_t(data[pos++]);
+    return 1;
   }
   bool connected() override { return live; }
   void close() override { ++closes; pos = data.size(); }
 };
+
+static_assert(!std::is_destructible<Aida64Port>::value, "ports are borrowed");
+static_assert(std::is_destructible<Port>::value, "concrete ports own cleanup");
 
 static void outageAndRecovery() {
   Port p;
@@ -93,7 +100,6 @@ static void backoff() {
 }
 
 struct BulkPort : Port {
-  using Port::read;
   size_t calls = 0, limit = 32;
   size_t read(uint8_t* out, size_t capacity) override {
     ++calls;
@@ -104,6 +110,34 @@ struct BulkPort : Port {
     return n;
   }
 };
+
+static void freshnessAfterInvalidFrame() {
+  Port p;
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|FPS 0 FPS{|}\n\n";
+  Aida64Session s;
+  s.service(100, true, p);
+  assert(s.fresh(100) && s.sample().valid == 128 && s.fps().count() == 0);
+  p.data += "data: X|CPU_LOAD 101%{|}\n\n";
+  s.service(200, true, p);
+  assert(s.frames() == 1 && s.ageMs(200) == 100);
+  assert(s.fresh(100 + s.kStaleMs - 1) && !s.fresh(100 + s.kStaleMs));
+  s.service(100 + s.kStaleMs, true, p);
+  assert(s.problem() == Aida64Problem::Stale && !s.sample().valid);
+  assert(s.ageMs(100 + s.kStaleMs) == UINT32_MAX);
+}
+
+static void oversizedRead() {
+  struct BadPort : Port {
+    size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
+  } p;
+  p.result = Aida64Connect::Ready;
+  Aida64Session s;
+  s.service(0, true, p);
+  assert(p.closes == 1 && s.frames() == 0 && !s.fresh(0));
+  assert(s.link() == Aida64Link::Waiting && s.problem() == Aida64Problem::Closed);
+  assert(s.retryInMs(0) == Aida64Session::kRetryMs);
+}
 
 static void bulkRead() {
   for (size_t limit = 1; limit <= 32; ++limit) {
@@ -127,8 +161,38 @@ static void bulkRead() {
   }
 }
 
+static void problemJson() {
+  const char* expected[] = {"\"\"", "\"connect\"", "\"timeout\"",
+                            "\"closed\"", "\"stale\"", "\"reload\""};
+  for (unsigned i = 0; i < 256; ++i) {
+    const auto problem = static_cast<Aida64Problem>(i);
+    assert(std::string(aida64ProblemJson(problem)) == expected[i < 6 ? i : 0]);
+  }
+}
+
+struct InvalidCountPort : Port {
+  using Port::read;
+  size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
+};
+
+static void invalidBulkCount() {
+  InvalidCountPort port;
+  port.result = Aida64Connect::Ready;
+  Aida64Session session;
+  session.service(100, true, port);
+  assert(session.link() == Aida64Link::Waiting);
+  assert(session.problem() == Aida64Problem::Closed);
+  assert(session.retryInMs(100) == 5000);
+  assert(port.closes == 1);
+  assert(session.frames() == 0 && !session.fresh(100));
+}
+
 int main() {
+  problemJson();
+  invalidBulkCount();
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
+  freshnessAfterInvalidFrame();
+  oversizedRead();
   bulkRead();
   backoff();
   outageAndRecovery();
