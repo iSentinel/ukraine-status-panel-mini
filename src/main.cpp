@@ -18,6 +18,7 @@
 #include "WebPortal.h"
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniAida64.h"
 #include "Clock.h"
 #include "SunTimes.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -294,11 +295,17 @@ void loop() {
   }
 
   if (g_safeMode) {
+#if USP_MINI_AIDA64
+    uspmini::aida64Suspend();
+#endif
     delay(5);
     return;  // crashed last boot: web UI stays up for OTA recovery, no rendering
   }
 
   if (netMode() == NET_AP) {
+#if USP_MINI_AIDA64
+    uspmini::aida64Suspend();
+#endif
     // Setup mode: AP info stays on screen, redrawn when a background retry
     // of the saved networks fails with a new reason.
     static uint16_t shownFail = netFailSeq();
@@ -320,6 +327,12 @@ void loop() {
   if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
 #endif
   g_miniMode.service(g_settings);
+#if USP_MINI_AIDA64 && defined(USP_AIDA64_TEST_IP)
+  // Explicit development build only; saved settings will replace this hook.
+  IPAddress aidaAddress;
+  const bool aidaEnabled = aidaAddress.fromString(USP_AIDA64_TEST_IP);
+  uspmini::aida64Service(aidaEnabled, aidaAddress, 8080);
+#endif
 #if USP_MINI_MQTT
   // Optional MQTT / Home Assistant report: after the screens, and only in
   // a free moment before the next alert check (MiniMqtt.h).
