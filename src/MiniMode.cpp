@@ -2600,11 +2600,15 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
       const auto v = history->at(i);
       if (v != history->kMissing && v > peak) peak = v;
     }
-    for (uint8_t i = 1; i < history->count(); ++i) {
-      const auto a = history->at(i - 1), b = history->at(i);
-      if (a == history->kMissing || b == history->kMissing) continue;
-      const int x = 228 - (history->count() - 1 - i) * 3;
-      gfxDev()->drawLine(x - 3, 151 - a * 36 / peak, x, 151 - b * 36 / peak, color);
+    const uint8_t count = history->count();
+    int x = 228 - (int(count) - 1) * 3;
+    int previousY = -1;
+    for (uint8_t i = 0; i < count; ++i, x += 3) {
+      const auto v = history->at(i);
+      const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
+      if (previousY >= 0 && y >= 0)
+        gfxDev()->drawLine(x - 3, previousY, x, y, color);
+      previousY = y;
     }
   }
   char valueText[24];
