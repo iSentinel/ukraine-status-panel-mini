@@ -78,6 +78,10 @@ class Aida64Session {
       const size_t capacity = remaining < sizeof(buffer) ? remaining : sizeof(buffer);
       const size_t count = port.read(buffer, capacity);
       if (!count) break;
+      if (count > capacity) {
+        retry(now, port, Aida64Problem::Closed);
+        return;
+      }
       remaining -= count;
       for (size_t i = 0; i < count; ++i) {
         if (parser_.feed(char(buffer[i]), sample_)) {
