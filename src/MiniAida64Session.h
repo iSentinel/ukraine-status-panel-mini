@@ -157,6 +157,8 @@ class Aida64Session {
   uint32_t since_ = 0, last_ = 0;
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
+  static_assert(uint8_t(Aida64Problem::Reload) < (1u << 3), "problem field capacity");
+  static_assert(uint8_t(Aida64Link::Streaming) < (1u << 2), "link field capacity");
   Aida64Problem problem_ : 3;
   Aida64Link link_ : 2;
   bool received_ : 1;
