@@ -127,7 +127,24 @@ static void bulkRead() {
   }
 }
 
+// A broken transport must not let an invalid count escape the read budget.
+struct InvalidCountPort : Port {
+  size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
+};
+
+static void invalidReadCount() {
+  InvalidCountPort p;
+  p.result = Aida64Connect::Ready;
+  Aida64Session s;
+  s.service(0, true, p);
+  assert(s.link() == Aida64Link::Waiting);
+  assert(s.problem() == Aida64Problem::Closed);
+  assert(s.retryInMs(0) == 5000 && p.closes == 1);
+  assert(s.frames() == 0 && !s.fresh(0));
+}
+
 int main() {
+  invalidReadCount();
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
   bulkRead();
   backoff();
