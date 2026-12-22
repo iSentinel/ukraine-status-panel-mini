@@ -72,18 +72,18 @@ void shaHex(const uint8_t (&digest)[32], char (&out)[kShaHex + 1]) {
 bool storedCopyMatches(const uint8_t* wanted) {
   const uint32_t start = FS_PHYS_ADDR - loader::kRoom;
   const uint32_t size = g_up.image.received();
-  br_sha256_context sha;
-  br_sha256_init(&sha);
+  // The upload digest has already been finalized; reuse its context.
+  br_sha256_init(&g_up.sha);
   uint8_t buf[256];
   for (uint32_t at = 0; at < size; at += sizeof(buf)) {
     const uint32_t n = size - at < sizeof(buf) ? size - at : sizeof(buf);
     if (!ESP.flashRead(start + at, buf, n)) return false;
     if (at == 0) buf[kFlashModeByte] = g_up.flashMode;
-    br_sha256_update(&sha, buf, n);
+    br_sha256_update(&g_up.sha, buf, n);
     if ((at & 0xFFFF) == 0) yield();   // let Wi-Fi work every 64 KB
   }
   uint8_t got[32];
-  br_sha256_out(&sha, got);
+  br_sha256_out(&g_up.sha, got);
   return memcmp(got, wanted, sizeof(got)) == 0;
 }
 
