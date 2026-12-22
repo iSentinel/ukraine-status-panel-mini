@@ -16,7 +16,7 @@ namespace uspmini {
 // polling and reading do not wait for a remote response.
 class Aida64Tcp final : public Aida64Port {
  public:
-  Aida64Tcp(IPAddress address, uint16_t port) : address_(address), port_(port) {}
+  Aida64Tcp(const IPAddress& address, uint16_t port) : address_(address), port_(port) {}
   ~Aida64Tcp() override { close(); }
   Aida64Tcp(const Aida64Tcp&) = delete;
   Aida64Tcp& operator=(const Aida64Tcp&) = delete;

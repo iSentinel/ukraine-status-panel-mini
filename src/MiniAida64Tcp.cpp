@@ -38,7 +38,7 @@ Aida64Connect Aida64Tcp::poll() {
   constexpr size_t size = sizeof(kRequest) - 1;
   static_assert(size <= UINT8_MAX, "HTTP request offset must fit in uint8_t");
   if (requestSent_ == size) return Aida64Connect::Ready;
-  size_t count = size - requestSent_;
+  uint8_t count = uint8_t(size - requestSent_);
 #if defined(ARDUINO_ARCH_ESP32)
   const int sent = ::send(client_->fd(), kRequest + requestSent_, count, MSG_DONTWAIT);
   if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
@@ -47,7 +47,7 @@ Aida64Connect Aida64Tcp::poll() {
 #else
   const int writable = client_->availableForWrite();
   if (writable <= 0) return Aida64Connect::Pending;
-  if (count > size_t(writable)) count = size_t(writable);
+  if (count > size_t(writable)) count = uint8_t(writable);
   const size_t sent = client_->write(
       reinterpret_cast<const uint8_t*>(kRequest + requestSent_), count);
   if (!sent) return Aida64Connect::Pending;

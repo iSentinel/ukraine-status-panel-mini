@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#if defined(ARDUINO_ARCH_ESP8266)
+#include <pgmspace.h>
+#endif
 
 namespace uspmini {
 
@@ -100,11 +103,21 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    // Offsets delimit the exact label prefixes, including the trailing space.
-    static constexpr char keys[] =
+    // Exclusive ends delimit the exact label prefixes, including the trailing space.
+    static constexpr char keys[]
+#if defined(ARDUINO_ARCH_ESP8266)
+        PROGMEM
+#endif
+        =
         "CPU_LOAD CPU_TEMP CPU_POWER RAM_LOAD SSD_TEMP NET_RX NET_TX FPS ";
-    static constexpr uint8_t offsets[] = {0, 9, 18, 28, 37, 46, 53, 60, 64};
-    static_assert(offsets[8] == sizeof(keys) - 1, "sensor label table");
+    constexpr uint8_t kKeyBytes = 64;
+    static constexpr uint8_t ends[]
+#if defined(ARDUINO_ARCH_ESP8266)
+        PROGMEM
+#endif
+        = {9, 18, 28, 37, 46, 53, 60, kKeyBytes};
+    static_assert(sizeof(ends) == 8 && sizeof(keys) == kKeyBytes + 1,
+                  "sensor label table dimensions");
 
       char* value = strchr(p, '|');
       if (value) {
@@ -113,11 +126,18 @@ class Aida64Stream {
         if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
+        uint8_t end = 0;
         for (uint8_t i = 0; i < 8; ++i) {
-          const char* key = keys + offsets[i];
-          if (*value != *key) continue;
-          const size_t len = offsets[i + 1] - offsets[i];
-          if (strncmp(value, key, len)) continue;
+          const uint8_t start = end;
+#if defined(ARDUINO_ARCH_ESP8266)
+          end = pgm_read_byte(ends + i);
+          const size_t len = end - start;
+          if (strncmp_P(value, keys + start, len)) continue;
+#else
+          end = ends[i];
+          const size_t len = end - start;
+          if (strncmp(value, keys + start, len)) continue;
+#endif
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
