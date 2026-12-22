@@ -129,24 +129,7 @@ static void backlightSet(uint8_t steps, bool inverted) {
 #endif
 
 // ---------------------------------------------------------------------------
-static void applyPanelColors(uint8_t rotation, const DisplaySettings& display) {
-  g_rGain = display.rGain;
-  g_gGain = display.gGain;
-  g_bGain = display.bGain;
-  g_bgr = (display.colorOrder == COLOR_ORDER_BGR) ? true
-        : (display.colorOrder == COLOR_ORDER_RGB) ? false
-                                                    : (TFT_BGR != 0);
-  if (!gfx) return;
-  gfx->setRotation(rotation & 3);   // re-issues MADCTL with the new order
-  gfx->invertDisplay(display.invert);
-}
-
-void gfxBegin(const Settings& s) {
-  gfxBeginPanel(s.brightness, s.backlightInverted, s.rotation, s.display);
-}
-
-void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
-                   const DisplaySettings& display) {
+void gfxBegin(const GfxSettings& s) {
 #ifdef TFT_PWR_PIN
   // Boards with a switched panel power rail (NM-TV-154): energize the display
   // before anything else or the panel never comes up.
@@ -158,7 +141,7 @@ void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
   // this far (early crash / bad flash) — a useful boot indicator.
   pinMode(TFT_BL, OUTPUT);
   backlightBegin();
-  gfxSetBrightness(brightness, inverted);
+  gfxSetBrightness(s.brightness, s.backlightInverted);
 
   MiniDisplayBus* miniBus=nullptr;
   Arduino_ST7789_SmallTV* miniPanel=nullptr;
@@ -178,7 +161,7 @@ void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
             TFT_COL_OFFSET1,TFT_ROW_OFFSET1,TFT_COL_OFFSET2,TFT_ROW_OFFSET2);
       })) {
     // The screen is optional for software recovery, not for normal UI.
-    gfxSetBrightness(0, inverted);
+    gfxSetBrightness(0,s.backlightInverted);
     return;
   }
   bus=miniBus;
@@ -186,7 +169,7 @@ void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
   // Colour order/inversion/gain before the first pixel, so the panel comes up
   // already corrected instead of flashing an uncorrected boot screen. This also
   // writes MADCTL for the configured rotation.
-  applyPanelColors(rotation, display);
+  gfxApplyColors(s);
   // Nothing in this UI ever wants wrapped text: overflowing labels used to
   // wrap around to x=0 on the next line (stray characters at the left edge).
   gfx->setTextWrap(false);
@@ -201,8 +184,16 @@ void gfxSetBrightness(uint8_t pct, bool inverted) {
   gfxSetBrightnessSteps(brightnessSteps(pct), inverted);
 }
 
-void gfxApplyColors(const Settings& s) {
-  applyPanelColors(s.rotation, s.display);
+void gfxApplyColors(const GfxSettings& s) {
+  g_rGain = s.display.rGain;
+  g_gGain = s.display.gGain;
+  g_bGain = s.display.bGain;
+  g_bgr = (s.display.colorOrder == COLOR_ORDER_BGR) ? true
+        : (s.display.colorOrder == COLOR_ORDER_RGB) ? false
+                                                    : (TFT_BGR != 0);
+  if (!gfx) return;
+  gfx->setRotation(s.rotation & 3);   // re-issues MADCTL with the new order
+  gfx->invertDisplay(s.display.invert);
 }
 
 // ---- text helpers (built-in 6x8 font, integer scaled) ---------------------

@@ -6,6 +6,20 @@
 #include <Arduino.h>
 #include "Settings.h"
 
+// The loader never reads the panel settings file. Keep only the fields
+// used to initialize the display on its startup stack.
+#ifdef USP_MINI_LOADER_BUILD
+struct GfxSettings {
+  uint8_t brightness;
+  bool backlightInverted;
+  uint8_t rotation;
+  DisplaySettings display;
+};
+static_assert(sizeof(GfxSettings) <= 8, "loader display settings budget");
+#else
+using GfxSettings = Settings;
+#endif
+
 class Arduino_GFX;   // fwd-decl: only the drawing .cpp files pull in the full lib
 
 // ---- Shared colors (RGB565) ----------------------------------------------
@@ -25,16 +39,13 @@ uint16_t gfxTint(uint16_t rgb565);
 #define C_BLUE   gfxTint(0x041F)
 
 // ---- Device lifecycle -----------------------------------------------------
-void         gfxBegin(const Settings& s);
-// Loader startup needs only the panel settings.
-void gfxBeginPanel(uint8_t brightness, bool inverted, uint8_t rotation,
-                   const DisplaySettings& display);
+void         gfxBegin(const GfxSettings& s);
 void         gfxSetBrightness(uint8_t pct, bool inverted);
 void         gfxSetBrightnessSteps(uint8_t steps, bool inverted);   // 0..255, the finest the PWM has
 // Push the Display tab's colour settings to the panel: MADCTL colour order,
 // the inversion bit, and the per-channel gain gfxTint() applies. Callers repaint
 // afterwards — already-drawn pixels keep the previous correction.
-void         gfxApplyColors(const Settings& s);
+void         gfxApplyColors(const GfxSettings& s);
 Arduino_GFX* gfxDev();                 // shared draw target for the screens
 // Write a w x h rectangle row by row: gfxWindowBegin(), then h calls of
 // gfxWindowRow() with w colours each, then gfxWindowEnd(). Faster than

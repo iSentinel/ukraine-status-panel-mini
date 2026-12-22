@@ -11,9 +11,11 @@ namespace loader {
 constexpr int kBarX = 20, kBarY = 100, kBarW = 200, kBarH = 20;
 
 void screenBegin() {
-  const DisplaySettings display = {DEFAULT_COLOR_ORDER, DEFAULT_COLOR_INVERT,
-      DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN};
-  gfxBeginPanel(DEFAULT_BRIGHTNESS, TFT_BL_DEFAULT_INVERTED, 0, display);
+  const GfxSettings settings = {
+      DEFAULT_BRIGHTNESS, TFT_BL_DEFAULT_INVERTED, 0,
+      {DEFAULT_COLOR_ORDER, DEFAULT_COLOR_INVERT,
+       DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN}};
+  gfxBegin(settings);
   gfxBoot("USP-mini", "loader " FW_VERSION);
 }
 
