@@ -119,7 +119,11 @@ void write(ESP8266WebServer& server) {
   br_sha256_update(&g_up.sha, up.buf, up.currentSize);
   if (Update.write(up.buf, up.currentSize) != up.currentSize) return fail("flash");
   if (!up.contentLength) return;
-  uint8_t percent = (uint64_t)up.totalSize * 100 / up.contentLength;
+  // The image checker bounds received bytes to kRoom (< 1 MiB).
+  // Use that checked count to avoid 64-bit multiplication and division.
+  const uint32_t received = g_up.image.received();
+  const uint8_t percent = received >= up.contentLength ? 100 :
+      uint8_t(received * 100u / up.contentLength);
   if (percent != g_up.percent) screenProgress(g_up.percent = percent);
 }
 
