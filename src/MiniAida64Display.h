@@ -1,9 +1,10 @@
 #pragma once
-#include "MiniAida64Stream.h"
+#include "MiniAida64Fps.h"
 #include "MiniFlashText.h"
 
 namespace uspmini {
 bool aida64Fresh();
+const Aida64FpsHistory* aida64FpsHistory();
 bool aida64Snapshot(Aida64Sample& out);
 
 constexpr int kAidaTop = 54;

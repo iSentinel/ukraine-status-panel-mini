@@ -71,6 +71,10 @@ bool aida64Fresh() {
   return monitor && monitor->session.fresh(millis());
 }
 
+const Aida64FpsHistory* aida64FpsHistory() {
+  return aida64Fresh() ? &monitor->session.fps() : nullptr;
+}
+
 bool aida64Snapshot(Aida64Sample& out) {
   if (!aida64Fresh()) return false;
   out = monitor->session.sample();

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MiniAida64Stream.h"
+#include "MiniAida64Fps.h"
 
 namespace uspmini {
 
@@ -70,6 +70,7 @@ class Aida64Session {
         received_ = true;
         clearFailures();
         ++frames_;
+        fps_.update(now, sample_);
       }
       if (parser_.takeReload()) { retry(now, port, Aida64Problem::Reload); return; }
     }
@@ -86,6 +87,7 @@ class Aida64Session {
     return received_ && now - last_ < kStaleMs;
   }
   const Aida64Sample& sample() const { return sample_; }
+  const Aida64FpsHistory& fps() const { return fps_; }
   Aida64Link link() const { return link_; }
   uint32_t frames() const { return frames_; }
   uint32_t retries() const { return retries_; }
@@ -96,6 +98,7 @@ class Aida64Session {
     port.close();
     parser_.reset();
     sample_ = {};
+    fps_.clear();
     received_ = false;
   }
   // A socket alone does not prove RemoteSensor is delivering readings.
@@ -123,6 +126,7 @@ class Aida64Session {
 
   Aida64Stream parser_;
   Aida64Sample sample_;
+  Aida64FpsHistory fps_;
   uint32_t since_ = 0, last_ = 0;
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
