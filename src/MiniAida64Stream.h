@@ -125,18 +125,20 @@ class Aida64Stream {
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
+          uint8_t bounds[2];
 #if defined(ARDUINO_ARCH_ESP8266)
-          const uint8_t offset = pgm_read_byte(offsets + i);
-          const char* key = keys + offset;
-          if (*value != char(pgm_read_byte(key))) continue;
-          const size_t len = pgm_read_byte(offsets + i + 1) - offset;
-          if (strncmp_P(value, key, len)) continue;
+          memcpy_P(bounds, offsets + i, sizeof(bounds));
 #else
-          const char* key = keys + offsets[i];
-          if (*value != *key) continue;
-          const size_t len = offsets[i + 1] - offsets[i];
-          if (strncmp(value, key, len)) continue;
+          memcpy(bounds, offsets + i, sizeof(bounds));
 #endif
+          const size_t len = bounds[1] - bounds[0];
+          char key[10];
+#if defined(ARDUINO_ARCH_ESP8266)
+          memcpy_P(key, keys + bounds[0], len);
+#else
+          memcpy(key, keys + bounds[0], len);
+#endif
+          if (*value != *key || strncmp(value, key, len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
