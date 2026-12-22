@@ -1605,7 +1605,7 @@ static void handleUpdateDone() {
   }
   if (g_updateRefused) {
     g_updateRefused = false;
-    char msg[200];
+    char msg[updatebuf::kRefusalCapacity];
     updatebuf::refusalText(msg, sizeof(msg), g_refusedFree, g_refusedBlock);
     server.sendHeader("Connection", "close");
     server.send(500, "text/plain", msg);
