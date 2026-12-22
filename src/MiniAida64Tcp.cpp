@@ -36,16 +36,20 @@ Aida64Connect Aida64Tcp::begin() {
 Aida64Connect Aida64Tcp::poll() {
   if (!connected()) return Aida64Connect::Failed;
   constexpr size_t size = sizeof(kRequest) - 1;
+  const size_t remaining = size - requestSent_;
 #if defined(ARDUINO_ARCH_ESP32)
-  const int sent = ::send(client_->fd(), kRequest, size, MSG_DONTWAIT);
-  if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+  const int sent = ::send(client_->fd(), kRequest + requestSent_, remaining, MSG_DONTWAIT);
+  if (sent < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
     return Aida64Connect::Pending;
-  return sent == int(size) ? Aida64Connect::Ready : Aida64Connect::Failed;
+  if (sent <= 0) return Aida64Connect::Failed;
 #else
-  if (client_->availableForWrite() < int(size)) return Aida64Connect::Pending;
-  return client_->write(reinterpret_cast<const uint8_t*>(kRequest), size) == size
-      ? Aida64Connect::Ready : Aida64Connect::Failed;
+  if (client_->availableForWrite() < int(remaining)) return Aida64Connect::Pending;
+  const size_t sent = client_->write(
+      reinterpret_cast<const uint8_t*>(kRequest + requestSent_), remaining);
+  if (!sent) return Aida64Connect::Pending;
 #endif
+  requestSent_ += sent;
+  return requestSent_ == size ? Aida64Connect::Ready : Aida64Connect::Pending;
 }
 
 int Aida64Tcp::read() {
@@ -58,6 +62,7 @@ bool Aida64Tcp::connected() {
 }
 
 void Aida64Tcp::close() {
+  requestSent_ = 0;
   if (!client_) return;
 #if defined(ARDUINO_ARCH_ESP32)
   client_->stop();
