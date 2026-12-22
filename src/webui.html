@@ -1847,9 +1847,9 @@ function aidaStatus(s){
  if(!C.aida64||!C.aida64.enabled||s.miniAida64Fresh===undefined)return '';
  if(!s.miniAida64Fresh)return s.miniAida64Connected?'Waiting / Очікування / Ожидание':'Offline';
  var rows=[];
- ['CpuLoad','CpuTemp','CpuPower','RamLoad','SsdTemp','Rx','Tx'].forEach(function(k,i){
+ ['CpuLoad','CpuTemp','CpuPower','RamLoad','SsdTemp','Rx','Tx','Fps'].forEach(function(k,i){
   var n=s['miniAida64'+k+'100'];
-  if(Number.isFinite(n))rows.push(['CPU','CPU','CPU','RAM','SSD','RX','TX'][i]+' '+n/100+['%',' °C',' W','%',' °C',' KB/s',' KB/s'][i])});
+  if(Number.isFinite(n))rows.push(['CPU','CPU','CPU','RAM','SSD','RX','TX','FPS'][i]+' '+n/100+['%',' °C',' W','%',' °C',' KB/s',' KB/s',''][i])});
  return rows.join(' · ')}
 //@endif
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab

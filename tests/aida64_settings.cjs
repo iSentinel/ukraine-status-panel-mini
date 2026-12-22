@@ -28,6 +28,10 @@ const data = {miniAida64Fresh:true, miniAida64CpuLoad100:0, miniAida64CpuPower10
 assert.equal(ctx.aidaStatus(data), '');
 ctx.C.aida64 = {enabled:true};
 assert.equal(ctx.aidaStatus(data), 'CPU 0% · CPU 10.45 W');
+data.miniAida64Fps100 = 6000;
+assert.match(ctx.aidaStatus(data), /FPS 60$/);
+data.miniAida64Fps100 = 0;
+assert.match(ctx.aidaStatus(data), /FPS 0$/);
 data.miniAida64Fresh = false;
 assert.equal(ctx.aidaStatus(data), 'Offline');
 data.miniAida64Connected = true;
