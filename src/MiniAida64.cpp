@@ -21,10 +21,9 @@ constexpr uint32_t kReadBudgetMs = 25;
 }
 
 void aida64Suspend() {
-  if (monitor) {
-    pastFrames += monitor->session.frames();
-    pastRetries += monitor->session.retries();
-  }
+  if (!monitor) return;
+  pastFrames += monitor->session.frames();
+  pastRetries += monitor->session.retries();
   delete monitor;
   monitor = nullptr;
 }
