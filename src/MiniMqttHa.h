@@ -33,11 +33,12 @@ constexpr size_t kMqttTopicSize = 49;   // base topic
 constexpr uint16_t kMqttDefaultPort = 1883;
 // Panel id: "usp_" + model word (up to 5) + "_" + 12 hex digits.
 constexpr size_t kMqttIdSize = 24;
-// Longest topic the panel builds (discovery config topic), with end mark.
-constexpr size_t kMqttTopicMax = 112;
 // Largest JSON text the panel publishes (one discovery config).
 constexpr size_t kMqttPayloadMax = 512;
 constexpr const char kMqttDiscoveryPrefix[] = "homeassistant";
+// Longest discovery topic: prefix + maximum ID + longest sensor suffix.
+constexpr size_t kMqttTopicMax = sizeof(kMqttDiscoveryPrefix) - 1 +
+    kMqttIdSize - 1 + sizeof("/sensor//alert_late_ms/config");
 
 inline bool mqttAlnum(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
