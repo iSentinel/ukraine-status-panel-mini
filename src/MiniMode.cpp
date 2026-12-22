@@ -2592,9 +2592,9 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
     smoothCentered(kSmoothBig, value, 54, color, bg);
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   }
-  const auto* history = uspmini::aida64FpsHistory();
+  const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
   if (graphChanged) gfxDev()->fillRect(0, 115, 240, 37, bg);
-  if (graphChanged && history) {
+  if (history) {
     unsigned peak = 60;
     for (uint8_t i = 0; i < history->count(); ++i) {
       const auto v = history->at(i);
