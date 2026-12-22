@@ -80,6 +80,12 @@ int main() {
   assert(feed(parser, "data: X|FPS 1 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 100);
   for (unsigned i = 0; i < 7; ++i) assert(sample.values[i] == 0);
+  // Reject near-matching units, including empty and extended suffixes.
+  for (const char* value : {"60", "60 F", "60 FPSx", "60 fps", "60  FPS"}) {
+    assert(feed(parser, "data: X|FPS " + std::string(value) + "{|}\n\n", sample) == 0);
+  }
+  assert(feed(parser, "data: X|FPS 60 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 6000);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
