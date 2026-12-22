@@ -51,6 +51,9 @@ class Aida64Session {
   static constexpr uint16_t kMaxRetryMs = 30000;
   static constexpr size_t kReadBudget = 128;
 
+  Aida64Session() : problem_(Aida64Problem::None),
+                    link_(Aida64Link::Off), received_(false) {}
+
   void service(uint32_t now, bool enabled, Aida64Port& port, bool connectFits = true, bool readFits = true) {
     if (!enabled) {
       if (link_ != Aida64Link::Off) reset(port);
@@ -154,9 +157,9 @@ class Aida64Session {
   uint32_t since_ = 0, last_ = 0;
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
-  Aida64Problem problem_ = Aida64Problem::None;
-  Aida64Link link_ = Aida64Link::Off;
-  bool received_ = false;
+  Aida64Problem problem_ : 3;
+  Aida64Link link_ : 2;
+  bool received_ : 1;
 };
 
 }  // namespace uspmini
