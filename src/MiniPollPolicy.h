@@ -11,6 +11,11 @@ inline uint32_t retryDelay(int status, bool alert, bool ok) {
 // A block of memory that could not be taken (the second weather place) is
 // asked for again at most once in kAllocRetryMs, not on every pass of the
 // main loop.
+constexpr uint32_t kWeatherFreshMs = 2700000UL;
+inline bool weatherSampleFresh(bool seen, bool& expired, uint32_t now, uint32_t good) {
+  if (seen && uint32_t(now - good) >= kWeatherFreshMs) expired = true;
+  return seen && !expired;
+}
 constexpr uint32_t kAllocRetryMs = 60000UL;
 // The second weather place is asked for at most once in kWeather2GapMs,
 // also when its screen was switched off and on again or the place was

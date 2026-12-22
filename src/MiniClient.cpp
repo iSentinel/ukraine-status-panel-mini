@@ -55,7 +55,6 @@ constexpr size_t kBodyMax = 2048;
 // alert checks wait too, so a dead server must not hold them for long.
 constexpr uint32_t kHandshakeMs = 10000;
 constexpr uint32_t kHttpMs = 6000;
-constexpr uint32_t kWeatherFreshMs = 2700000;
 // Server addresses stay in flash (USP_FLASH), so they take no RAM that the
 // secure requests need (#115). sendGet() copies the address it needs.
 constexpr char kAlertUrl[] USP_FLASH = "https://kyiv.digital/open-api/air-alert/state";
@@ -1001,9 +1000,7 @@ Alert MiniClient::alert() const {
   return alerts_.state(millis(),netConnected() && clockSynced());
 }
 bool MiniClient::weatherFresh() const {
-  if (weatherSeen_ && uint32_t(millis()-weatherGood_)>=kWeatherFreshMs)
-    weatherExpired_=true;
-  return weatherSeen_ && !weatherExpired_;
+  return weatherSampleFresh(weatherSeen_, weatherExpired_, millis(), weatherGood_);
 }
 
 void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days) {
@@ -2004,8 +2001,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
 bool MiniClient::weather2Fresh() const {
   const SecondWeather* w=weather2_.get();
   if(!w)return false;
-  if(w->seen&&uint32_t(millis()-w->good)>=kWeatherFreshMs)w->expired=true;
-  return w->seen&&!w->expired;
+  return weatherSampleFresh(w->seen, w->expired, millis(), w->good);
 }
 // True when the second place should be asked now: it is set, the wait
 // after its last request is over and a low priority request may run.

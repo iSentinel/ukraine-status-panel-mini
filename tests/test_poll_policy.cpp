@@ -182,7 +182,20 @@ static void testWeatherTiming() {
         quick.weatherStart < kQuickAlertRetries * 4500 + 11500);
 }
 
+static void testWeatherFreshness() {
+  bool expired = false;
+  const uint32_t good = 0xffffff00UL;
+  check("unseen weather is not fresh", !weatherSampleFresh(false, expired, good, good));
+  check("freshness survives wrap", weatherSampleFresh(true, expired, uint32_t(good + 1000), good));
+  check("fresh just before expiry", weatherSampleFresh(true, expired, uint32_t(good + kWeatherFreshMs - 1), good));
+  check("expires at threshold", !weatherSampleFresh(true, expired, uint32_t(good + kWeatherFreshMs), good));
+  check("expired sample stays expired", !weatherSampleFresh(true, expired, good, good));
+  expired = false;
+  check("successful refresh clears expiry", weatherSampleFresh(true, expired, good, good));
+}
+
 int main() {
+  testWeatherFreshness();
   testWeatherTiming();
   testAlertBeforeWeather();
   testNetworkGap();
