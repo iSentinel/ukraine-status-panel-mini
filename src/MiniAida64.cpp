@@ -9,9 +9,7 @@
 namespace uspmini {
 namespace {
 struct Monitor {
-  Monitor(IPAddress ip, uint16_t p) : address(ip), port(p), tcp(ip, p) {}
-  IPAddress address;
-  uint16_t port;
+  Monitor(IPAddress ip, uint16_t p) : tcp(ip, p) {}
   Aida64Tcp tcp;
   Aida64Session session;
 };
@@ -38,7 +36,7 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     aida64Suspend();
     return;
   }
-  if (monitor && (monitor->address != address || monitor->port != port))
+  if (monitor && !monitor->tcp.matches(address, port))
     aida64Suspend();
   if (!monitor) {
     if (ESP.getFreeHeap() < kAdmissionHeap ||
