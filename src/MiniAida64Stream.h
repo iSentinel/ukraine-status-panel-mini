@@ -8,51 +8,72 @@ namespace uspmini {
 
 // Values in hundredths of the displayed unit; validity is per complete event.
 struct Aida64Sample {
-  int32_t values[7]{};
+  int32_t values[8]{};
   uint8_t valid = 0;
 };
 
 class Aida64Stream {
  public:
+  explicit Aida64Stream(bool requireHttp = false) : requireHttp_(requireHttp) {}
   bool takeReload() { const bool value = reload_; reload_ = false; return value; }
 
-  void reset() { used_ = 0; overflow_ = false; reload_ = false; pending_ = {}; }
+  void reset() {
+    used_ = seen_ = 0;
+    overflow_ = reload_ = data_ = cr_ = false;
+    pending_ = {};
+    httpOk_ = contentOk_ = false;
+  }
 
-  // Feed raw response bytes, including repeated HTTP headers. Publish only
-  // complete data lines terminated by the SSE blank line.
+  // Keep only one field, not the entire SSE event.
   bool feed(char c, Aida64Sample& out) {
-    // Only accept CR immediately before LF. Never splice fields across
-    // a control byte or let a NUL hide a malformed suffix.
-    if (c != '\n' && (!c || (used_ && line_[used_ - 1] == '\r')))
-      overflow_ = true;
-    if (c != '\n') {
-      if (used_ < sizeof(line_) - 1) line_[used_++] = c;
-      else overflow_ = true;
-      return false;
-    }
-    if (used_ && line_[used_ - 1] == '\r') --used_;
-    bool ready = false;
-    if (!overflow_) {
-      line_[used_] = 0;
-      if (!used_) {
-        if (pending_.valid) { out = pending_; ready = true; }
-        pending_ = {};
-      } else if (!strncmp(line_, "data: ", 6)) {
-        pending_ = {};
-        if (!strcmp(line_ + 6, "ReLoad")) reload_ = true;
-        else parse(line_ + 6, pending_);
-      } else {
-        pending_ = {};
-      }
-    } else {
+    if (c == '\n') return finish(out);
+    if (cr_ || !c) overflow_ = true;
+    if (c == '\r') { cr_ = true; return false; }
+    if (overflow_) return false;
+    if (used_ == sizeof(line_) - 1) { overflow_ = true; return false; }
+    line_[used_++] = c;
+    if (!data_ && used_ == 6 && !memcmp(line_, "data: ", 6)) {
+      if (requireHttp_ && (!httpOk_ || !contentOk_)) { overflow_ = true; return false; }
+      data_ = true;
       pending_ = {};
+      seen_ = used_ = 0;
     }
-    used_ = 0;
-    overflow_ = false;
-    return ready;
+    if (data_ && c == '}' && used_ >= 3 && !memcmp(line_ + used_ - 3, "{|}", 3)) {
+      line_[used_ - 3] = 0;
+      if (!parseField(line_, pending_, seen_)) overflow_ = true;
+      used_ = 0;
+    }
+    return false;
   }
 
  private:
+  bool finish(Aida64Sample& out) {
+    bool ready = false;
+    if (overflow_) pending_ = {};
+    else if (data_) {
+      line_[used_] = 0;
+      if (!seen_ && !strcmp(line_, "ReLoad")) reload_ = true;
+      if (used_) pending_ = {};
+    } else if (!used_) {
+      if (pending_.valid) { out = pending_; ready = true; }
+      pending_ = {};
+    } else {
+      line_[used_] = 0;
+      if (!strncmp(line_, "HTTP/", 5)) {
+        const char* status = strchr(line_, ' ');
+        httpOk_ = status && !strncmp(status, " 200", 4) &&
+            (status[4] == ' ' || !status[4]);
+        contentOk_ = false;
+      } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
+        contentOk_ = !line_[31] || line_[31] == ';';
+      }
+      pending_ = {};
+    }
+    used_ = seen_ = 0;
+    overflow_ = data_ = cr_ = false;
+    return ready;
+  }
+
   static bool number(const char* p, const char* unit, int32_t& out) {
     bool negative = *p == '-';
     if (negative) ++p;
@@ -75,42 +96,46 @@ class Aida64Stream {
     return true;
   }
 
-  static void parse(char* p, Aida64Sample& out) {
+  static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
     static const char* const keys[] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
-        "SSD_TEMP ", "NET_RX ", "NET_TX "};
-    static const char* const units[] = {
-        "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s"};
-    uint8_t seen = 0;
-    while (char* end = strstr(p, "{|}")) {
-      *end = 0;
+        "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
+    static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
+
       char* value = strchr(p, '|');
       if (value) {
         ++value;
-        for (uint8_t i = 0; i < 7; ++i) {
-          const size_t len = strlen(keys[i]);
+        // Both sources share the same optional FPS slot.
+        if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
+            (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
+          value += 5;
+        for (uint8_t i = 0; i < 8; ++i) {
+          const size_t len = lengths[i];
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
-          if (seen & bit) { out = {}; return; }
+          if (seen & bit) return false;
           seen |= bit;
           int32_t n;
-          if (number(value + len, units[i], n) &&
+          const char* unit = i == 0 || i == 3 ? "%" :
+              i == 1 || i == 4 ? "\xc2\xb0" "C" :
+              i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
+          if (number(value + len, unit, n) &&
               ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
-              ((i == 1 || i == 4) || n >= 0)) {
+              ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
             out.values[i] = n;
             out.valid |= bit;
           }
+          break;  // Sensor keys are mutually exclusive.
         }
       }
-      p = end + 3;
-    }
-    if (*p) out = {};
+    return true;
   }
 
-  char line_[256]{};
-  size_t used_ = 0;
-  bool overflow_ = false, reload_ = false;
+  char line_[96]{};
+  uint8_t used_ = 0, seen_ = 0;
+  bool overflow_ = false, reload_ = false, data_ = false, cr_ = false;
   Aida64Sample pending_{};
+  bool requireHttp_, httpOk_ = false, contentOk_ = false;
 };
 
 }  // namespace uspmini

@@ -4,6 +4,7 @@
 #include <string>
 
 using namespace uspmini;
+static const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
 
 struct Port : Aida64Port {
   Aida64Connect result = Aida64Connect::Pending;
@@ -21,7 +22,108 @@ struct Port : Aida64Port {
   void close() override { ++closes; pos = data.size(); }
 };
 
+static void outageAndRecovery() {
+  Port p;
+  p.result = Aida64Connect::Failed;
+  Aida64Session s;
+  // Start just before millis() wraps. Simulate 24 hours at 5 ms per pass.
+  const uint32_t start = 0xffffff00u;
+  for (uint32_t t = 0; t < 86400000u; t += 5)
+    s.service(start + t, true, p);
+  assert(p.begins == 2882 && p.reads == 0 && p.closes == p.begins);
+  assert(s.problem() == Aida64Problem::Connect);
+  uint32_t now = start + 86400000u;
+  now += s.retryInMs(now);
+  s.service(now, true, p, false);
+  assert(p.begins == 2882);  // alert deadline still wins
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|CPU_LOAD 999%{|}\n\n";
+  s.service(++now, true, p);
+  assert(!s.fresh(now) && !s.retryInMs(now));
+  now += Aida64Session::kStaleMs;
+  s.service(now, true, p);
+  assert(s.problem() == Aida64Problem::Stale && s.retryInMs(now) == 30000);
+  p.data += headers + "data: X|CPU_LOAD 0%{|}\n\n";
+  now += 30000;
+  s.service(now, true, p);
+  assert(s.fresh(now) && s.problem() == Aida64Problem::None);
+  assert(s.frames() == 1 && s.sample().valid == 1 && !s.sample().values[0]);
+  p.live = false;
+  s.service(++now, true, p);
+  assert(s.problem() == Aida64Problem::Closed && s.retryInMs(now) == 5000);
+  assert(!s.fresh(now) && s.sample().valid == 0);
+  std::puts("PASS: simulated 24h offline, 2882 attempts, recovery after rollover");
+}
+
+static void backoff() {
+  Port p;
+  Aida64Session s;
+  uint32_t now = 0xfffffff0u;
+  p.result = Aida64Connect::Failed;
+  for (uint32_t wait : {5000u, 10000u, 20000u, 30000u, 30000u}) {
+    s.service(now, true, p);
+    assert(s.retryInMs(now) == wait && !s.fresh(now));
+    const int attempts = p.begins;
+    now += wait;
+    s.service(now - 1, true, p);
+    assert(p.begins == attempts && s.retryInMs(now - 1) == 1);
+  }
+  s.service(now, false, p);
+  assert(s.retryInMs(now) == 0 && s.problem() == Aida64Problem::None);
+  p.result = Aida64Connect::Ready;
+  p.data = headers + "data: X|CPU_LOAD 42%{|}\n";
+  s.service(now, true, p);
+  p.live = false;
+  s.service(++now, true, p);
+  assert(s.retryInMs(now) == 5000);
+  p.live = true;
+  p.data += "\n";
+  now += 5000;
+  s.service(now, true, p);
+  assert(!s.fresh(now));  // a disconnected frame cannot finish on a new socket
+  p.data += headers + "data: X|RAM_LOAD 15%{|}\n\n";
+  s.service(++now, true, p);
+  assert(s.fresh(now) && s.sample().valid == 8);
+}
+
+struct BulkPort : Port {
+  size_t calls = 0, limit = 32;
+  size_t read(uint8_t* out, size_t capacity) override {
+    ++calls;
+    assert(capacity <= 32);
+    size_t n = 0;
+    while (n < capacity && n < limit && pos < data.size())
+      out[n++] = uint8_t(data[pos++]);
+    return n;
+  }
+};
+
+static void bulkRead() {
+  for (size_t limit = 1; limit <= 32; ++limit) {
+    BulkPort p;
+    p.limit = limit;
+    p.result = Aida64Connect::Ready;
+    p.data = headers + "data: X|CPU_LOAD 42%{|}Y|FPS 60 FPS{|}\n\n";
+    Aida64Session s;
+    s.service(0, true, p, true, false);
+    assert(p.calls == 0 && p.pos == 0);
+    s.service(1, true, p);
+    assert(s.frames() == 1 && s.sample().valid == 129);
+    assert(s.sample().values[0] == 4200 && s.sample().values[7] == 6000);
+    assert(p.reads == 0);
+    p.data += std::string(256, 'x');
+    const size_t before = p.pos;
+    const size_t calls = p.calls;
+    s.service(2, true, p);
+    assert(p.pos - before == 128);
+    if (limit == 32) assert(p.calls - calls == 4);
+  }
+}
+
 int main() {
+  bulkRead();
+  backoff();
+  outageAndRecovery();
   Aida64Session session;
   Port port;
   session.service(0, false, port);
@@ -34,10 +136,11 @@ int main() {
   assert(session.link() == Aida64Link::Connecting);
   session.service(3001, true, port);
   assert(session.link() == Aida64Link::Waiting && port.closes == 1);
+  assert(session.problem() == Aida64Problem::Timeout);
   session.service(8000, true, port);
   assert(port.begins == 1);
   port.result = Aida64Connect::Ready;
-  port.data = std::string(200, 'x') + "\n\ndata: X|CPU_LOAD 13%{|}\n\n";
+  port.data = headers + std::string(120, 'x') + "\n\ndata: X|CPU_LOAD 13%{|}\n\n";
   port.pos = 0;
   session.service(8001, true, port);
   assert(port.reads == 128 && !session.fresh(8001));
@@ -59,17 +162,18 @@ int main() {
   assert(session.ageMs(28004) == UINT32_MAX);
   Port wrap;
   wrap.result = Aida64Connect::Ready;
-  wrap.data = "data: X|CPU_LOAD 5%{|}\n\n";
+  wrap.data = headers + "data: X|CPU_LOAD 5%{|}\n\n";
   session.service(0xfffffff0u, true, wrap);
   assert(session.fresh(20));
   assert(session.ageMs(20) == 36 && session.frames() == 2);
   assert(!session.fresh(15000));
   Port reload;
   reload.result = Aida64Connect::Ready;
-  reload.data = "data: ReLoad\n\n";
+  reload.data = headers + "data: ReLoad\n\n";
   Aida64Session reloading;
   reloading.service(0, true, reload);
   assert(reloading.link() == Aida64Link::Waiting && !reloading.fresh(0));
+  assert(reloading.problem() == Aida64Problem::Reload);
   assert(reload.closes == 1);
   assert(reloading.retries() == 1 && reloading.frames() == 0);
   std::printf("PASS: AIDA64 session; object=%zu bytes\n", sizeof(session));

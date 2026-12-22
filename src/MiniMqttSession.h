@@ -595,32 +595,31 @@ class MqttSession {
 
   // Sends the message whose payload (`size` bytes) is already in `frame`
   // behind the room for its header: one packet, one piece.
-  bool sendFrame(MqttPort& port, const char* topic, uint8_t* frame, size_t size, bool retain) {
-    size_t start = 0;
-    const size_t total = mqttPublishFrame(topic, size, retain, frame, start);
-    if (!total || !port.send(frame + start, total)) return false;
+  MqttSent sendPrepared(MqttPort& port, uint8_t* frame, size_t n, size_t size, bool retain) {
+    const size_t body = 2 + n + size;
+    const size_t start = body < 128 ? 1 : 0;
+    uint8_t* header = frame + start;
+    *header++ = uint8_t(kMqttPublish | (retain ? 1 : 0));
+    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+    *header++ = uint8_t(body < 128 ? body : body >> 7);
+    *header++ = uint8_t(n >> 8);
+    *header = uint8_t(n);
+    if (!port.send(frame + start, 5 + n + size - start)) return taken(false);
     ++sent_;
     sentAt_ = now_;
-    return true;
+    return taken(true);
   }
 
   // Sends the short availability text under <base>/availability.
   bool publishAvailability(MqttPort& port, const char* payload, bool retain) {
     uint8_t frame[kMqttWillSize + 5 + 8];
-    char* name = reinterpret_cast<char*>(frame + 4);
+    char* name = reinterpret_cast<char*>(frame + 5);
     if (!mqttTopic(base_, "availability", name, kMqttWillSize)) return false;
     const size_t n = strlen(name), size = strlen(payload);
     if (size > 8) return false;
     static_assert(kMqttWillSize + 2 + 8 < 128, "availability length fits one byte");
-    frame[0] = uint8_t(kMqttPublish | (retain ? 1 : 0));
-    frame[1] = uint8_t(2 + n + size);
-    frame[2] = uint8_t(n >> 8);
-    frame[3] = uint8_t(n);
-    memcpy(frame + 4 + n, payload, size);
-    if (!port.send(frame, 4 + n + size)) return false;
-    ++sent_;
-    sentAt_ = now_;
-    return true;
+    memcpy(frame + 5 + n, payload, size);
+    return sendPrepared(port, frame, n, size, retain) == MqttSent::Yes;
   }
 
   // The state message (not retained: an old state is never shown as new).
@@ -633,18 +632,7 @@ class MqttSession {
     if (!mqttTopic(base_, "state", name, n + 1)) return MqttSent::TooLong;
     const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
     if (!size || size >= kMqttStateMax) return MqttSent::TooLong;
-    const size_t body = 2 + n + size;
-    const size_t start = body < 128 ? 1 : 0;
-    uint8_t* header = frame.get() + start;
-    *header++ = kMqttPublish;
-    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
-    *header++ = uint8_t(body < 128 ? body : body >> 7);
-    *header++ = uint8_t(n >> 8);
-    *header = uint8_t(n);
-    if (!port.send(frame.get() + start, room + size - start)) return taken(false);
-    ++sent_;
-    sentAt_ = now_;
-    return taken(true);
+    return sendPrepared(port, frame.get(), n, size, false);
   }
 
   // Discovery message number `index`: its config, or, with discovery off
@@ -653,19 +641,19 @@ class MqttSession {
   MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
     const bool controls =
         in.commands && topic(MqttTopicKind::Commands).state != MqttListen::Clash;
-    char topic[kMqttTopicMax];
-    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
     const bool announce = in.discovery && (!mqttIsControl(index) || controls);
-    const size_t room = mqttPublishRoom(topic);
     const size_t cap = announce ? kMqttPayloadMax : 1;
-    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
+    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[5 + kMqttTopicMax + cap]);
     if (!frame) return MqttSent::NoMemory;
+    char* name = reinterpret_cast<char*>(frame.get() + 5);
+    if (!mqttDiscoveryTopic(id_, index, name, kMqttTopicMax)) return MqttSent::TooLong;
+    const size_t n = strlen(name), room = 5 + n;
     size_t size = 0;
     if (announce) {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
-      if (!size) return MqttSent::TooLong;   // never with checked settings
+      if (!size || size >= cap) return MqttSent::TooLong;
     }
-    return taken(sendFrame(port, topic, frame.get(), size, true));
+    return sendPrepared(port, frame.get(), n, size, true);
   }
 
   MqttReader reader_;

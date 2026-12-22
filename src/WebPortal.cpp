@@ -671,6 +671,8 @@ __attribute__((noinline)) static void statusAida64(StatusOut& out) {
   member(out, PSTR(",\"miniAida64Connected\":"), aida.connected);
   member(out, PSTR(",\"miniAida64Frames\":"), aida.frames);
   member(out, PSTR(",\"miniAida64Retries\":"), aida.retries);
+  member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
+  member(out, PSTR(",\"miniAida64Error\":"), uspmini::aida64ProblemName(aida.problem));
   member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
   member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
   member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
@@ -685,6 +687,7 @@ __attribute__((noinline)) static void statusAida64(StatusOut& out) {
   if (sample.valid & 16) member(out, PSTR(",\"miniAida64SsdTemp100\":"), sample.values[4]);
   if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
   if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
+  if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
 }
 #endif
 

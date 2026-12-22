@@ -1,9 +1,10 @@
 #pragma once
-#include "MiniAida64Stream.h"
+#include "MiniAida64Fps.h"
 #include "MiniFlashText.h"
 
 namespace uspmini {
 bool aida64Fresh();
+const Aida64FpsHistory* aida64FpsHistory();
 bool aida64Snapshot(Aida64Sample& out);
 
 constexpr int kAidaTop = 54;
@@ -25,13 +26,24 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
     return;
   }
   const int32_t raw = sample.values[i];
-  const unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
+  unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
   const char* sign = raw < 0 ? "-" : "";
   const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
                      i == 2 ? " W" : " KB/s";
-  if (n % 100)
-    USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, n / 100, n % 100, unit);
+  // Decimal scaling keeps large network rates inside the LCD value cell.
+  if (i >= 5 && n >= 100000) {
+    n = (n + 500) / 1000;
+    unit = " MB/s";
+    if (n >= 100000) {
+      n = (n + 500) / 1000;
+      unit = " GB/s";
+    }
+  }
+  const unsigned whole = n / 100;
+  const unsigned fraction = n - whole * 100;
+  if (fraction)
+    USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, whole, fraction, unit);
   else
-    USP_SNPRINTF(out, sizeof(out), "%s%u%s", sign, n / 100, unit);
+    USP_SNPRINTF(out, sizeof(out), "%s%u%s", sign, whole, unit);
 }
 }

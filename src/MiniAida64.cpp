@@ -47,6 +47,7 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
     if (!monitor) return;
   }
   const uint32_t start = millis();
+  if (monitor->session.retryInMs(start)) return;
   monitor->session.service(start, true, monitor->tcp,
       miniClient.lanStepFits(kConnectBudgetMs),
       miniClient.lanStepFits(kReadBudgetMs));
@@ -57,15 +58,22 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
 }
 
 Aida64Diagnostics aida64Diagnostics() {
+  const uint32_t now = monitor ? millis() : 0;
   return {pastFrames + (monitor ? monitor->session.frames() : 0),
           pastRetries + (monitor ? monitor->session.retries() : 0),
-          monitor ? monitor->session.ageMs(millis()) : UINT32_MAX,
+          monitor ? monitor->session.ageMs(now) : UINT32_MAX,
           serviceMax, heapMin,
+          monitor ? monitor->session.retryInMs(now) : 0,
+          monitor ? monitor->session.problem() : Aida64Problem::None,
           monitor && monitor->session.link() == Aida64Link::Streaming};
 }
 
 bool aida64Fresh() {
   return monitor && monitor->session.fresh(millis());
+}
+
+const Aida64FpsHistory* aida64FpsHistory() {
+  return aida64Fresh() ? &monitor->session.fps() : nullptr;
 }
 
 bool aida64Snapshot(Aida64Sample& out) {

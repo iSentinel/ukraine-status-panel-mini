@@ -38,5 +38,36 @@ int main() {
   assert(feed(parser, "data: X|CPU_LOAD 1\r2%{|}\n\n", sample) == 0);
   assert(feed(parser, "data: X|CPU_LOAD 0%{|}\r\n\r\n", sample) == 1);
   assert(sample.valid == 1 && sample.values[0] == 0);
+  for (const char* key : {"FPS", "AIDA FPS", "RTSS FPS"}) {
+    const std::string fps = "data: Page0|{|}Simple8|" + std::string(key);
+    assert(feed(parser, fps + " 60 FPS{|}\n\n", sample) == 1);
+    assert(sample.valid == 128 && sample.values[7] == 6000);
+    assert(feed(parser, fps + " 0 FPS{|}\n\n", sample) == 1);
+    assert(sample.valid == 128 && sample.values[7] == 0);
+    assert(feed(parser, fps + " -1 FPS{|}\n\n", sample) == 0);
+  }
+  assert(feed(parser, event.substr(0, event.size()-2) +
+      "Simple8|AIDA FPS 49 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 255 && sample.values[7] == 4900);
+  assert(feed(parser, "data: X|FPS 60 FPS{|}Y|RTSS FPS 30 FPS{|}\n\n", sample) == 0);
+  std::string longEvent = "data: Page0|{|}";
+  for (int i = 0; i < 30; ++i) longEvent += "Unknown|unused sensor 123{|}";
+  longEvent += "Simple8|FPS 144 FPS{|}\n\n";
+  assert(feed(parser, longEvent, sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 14400);
+  assert(feed(parser, "data: X|FPS 60 FPS{|}" + std::string(100, 'x') + "\n\n", sample) == 0);
+  // Braces inside unknown fields must not be treated as delimiters.
+  assert(feed(parser, "data: Unknown|a}b{c|d}e{|}X|FPS 60 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 6000);
+  // Invalid first occurrence must still reject a duplicate recognized key.
+  assert(feed(parser, "data: X|CPU_LOAD bad{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
+  assert(feed(parser, event, sample) == 1);
+  Aida64Stream strict(true);
+  assert(feed(strict, event, sample) == 0);
+  assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
+  const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
+  assert(feed(strict, headers + event + headers + event, sample) == 2);
+  strict.reset();
+  assert(feed(strict, event, sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
 }

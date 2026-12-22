@@ -50,9 +50,32 @@ static void values() {
   assert(aidaRowChanged(sample, partial, 5));
   aidaValue(partial, 0, out);
   assert(!strcmp(out, "-"));
+  partial.values[6] = 99999;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "999.99 KB/s"));
+  partial.values[6] = 100000;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "1 MB/s"));
+  partial.values[6] = 1052860;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "10.53 MB/s"));
+  // Check every fractional value and both signs against the reference format.
+  for (int32_t raw = -1000; raw <= 1000; ++raw) {
+    partial.values[1] = raw;
+    const unsigned magnitude = raw < 0 ? unsigned(-raw) : unsigned(raw);
+    char reference[24];
+    if (magnitude % 100)
+      std::snprintf(reference, sizeof(reference), "%s%u.%02u °C",
+                    raw < 0 ? "-" : "", magnitude / 100, magnitude % 100);
+    else
+      std::snprintf(reference, sizeof(reference), "%s%u °C",
+                    raw < 0 ? "-" : "", magnitude / 100);
+    aidaValue(partial, 1, out);
+    assert(!strcmp(out, reference));
+  }
   partial.values[6] = INT32_MAX;
   aidaValue(partial, 6, out);
-  assert(!strcmp(out, "21474836.47 KB/s"));
+  assert(!strcmp(out, "21.47 GB/s"));
 }
 
 int main() {

@@ -32,3 +32,34 @@ miniAida64Frames, miniAida64Retries, miniAida64AgeMs, miniAida64ServiceMaxMs
 and miniAida64HeapMin. Age and heap minimum use UINT32_MAX before measurement.
 The miniAida64Mask bits 0 through 6 follow the label order above. Only valid,
 fresh values are emitted. Divide fields ending in 100 by 100 for display.
+
+## Connection recovery
+
+An observed disconnect or RemoteSensor ReLoad immediately invalidates the
+snapshot and discards partial lines. A silent stream expires after 15 seconds.
+Retry delays are 5, 10, 20 and then 30 seconds while the same session is
+active. Alert scheduling can defer an attempt. Only a usable sensor frame
+resets the delay within a running session. Suspending the monitor releases
+its state and a new monitor starts with an immediate attempt.
+
+Read these fields in /api/status during the loss and recovery test.
+
+- `miniAida64RetryInMs` is the remaining delay before another attempt is
+  eligible. Zero also applies when no retry is pending.
+- `miniAida64Error` reports the last session problem. Values are `connect`
+  (request setup failed), `timeout` (pending request exceeded its deadline),
+  `closed` (transport lost), `stale` (no usable sample for 15 seconds) and
+  `reload` (server requested a reload). A fresh frame clears the field.
+
+With the PC off and the LAN up, verify increasing delays up to the cap.
+Restore RemoteSensor and confirm the first fresh frame clears the problem,
+restores the LCD slot and contains no values from the earlier connection.
+
+### Optional FPS display
+
+Add a Simple Sensor Item for AIDA FPS or RTSS FPS, with the unit FPS.
+Positive readings select the FPS layout in the existing PC rotation slot;
+zero or missing readings restore the normal PC layout. Positive FPS alone
+does not prove a game is running. The graph retains up to 60 one-second
+readings in RAM, clears on disconnect, and never writes to flash.
+Air alert priority remains unchanged.
