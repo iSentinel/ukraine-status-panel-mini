@@ -365,6 +365,20 @@ jobs:
             grep -E '^(RAM|Flash):' aida.log
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Keep AIDA64 candidate memory diagnostics
+        if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
+        uses: actions/upload-artifact@v7
+        with:
+          name: aida64-memory-${{ matrix.variant }}
+          path: |
+            .pio/build/${{ matrix.variant }}/firmware.elf
+            .pio/build/${{ matrix.variant }}/*.map
+            aida.log
+            build.log
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Measure AIDA64 compiler object sizes
         if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
         env:
@@ -395,18 +409,12 @@ jobs:
           test "$(wc -l < aida-object-sizes.txt)" -eq 5
           cat aida-object-sizes.txt >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep AIDA64 candidate memory diagnostics
+      - name: Keep AIDA64 object size report
         if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
         uses: actions/upload-artifact@v7
         with:
-          name: aida64-memory-${{ matrix.variant }}
-          path: |
-            .pio/build/${{ matrix.variant }}/firmware.elf
-            .pio/build/${{ matrix.variant }}/*.map
-            aida.log
-            aida-object-sizes.txt
-            build.log
-          include-hidden-files: true
+          name: aida64-object-sizes-${{ matrix.variant }}
+          path: aida-object-sizes.txt
           if-no-files-found: error
           retention-days: 14
 
