@@ -50,9 +50,18 @@ static void values() {
   assert(aidaRowChanged(sample, partial, 5));
   aidaValue(partial, 0, out);
   assert(!strcmp(out, "-"));
+  partial.values[6] = 99999;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "999.99 KB/s"));
+  partial.values[6] = 100000;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "1 MB/s"));
+  partial.values[6] = 1052860;
+  aidaValue(partial, 6, out);
+  assert(!strcmp(out, "10.53 MB/s"));
   partial.values[6] = INT32_MAX;
   aidaValue(partial, 6, out);
-  assert(!strcmp(out, "21474836.47 KB/s"));
+  assert(!strcmp(out, "21.47 GB/s"));
 }
 
 int main() {

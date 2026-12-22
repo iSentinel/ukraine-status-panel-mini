@@ -26,10 +26,19 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
     return;
   }
   const int32_t raw = sample.values[i];
-  const unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
+  unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
   const char* sign = raw < 0 ? "-" : "";
   const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
                      i == 2 ? " W" : " KB/s";
+  // Decimal scaling keeps large network rates inside the LCD value cell.
+  if (i >= 5 && n >= 100000) {
+    n = (n + 500) / 1000;
+    unit = " MB/s";
+    if (n >= 100000) {
+      n = (n + 500) / 1000;
+      unit = " GB/s";
+    }
+  }
   if (n % 100)
     USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, n / 100, n % 100, unit);
   else
