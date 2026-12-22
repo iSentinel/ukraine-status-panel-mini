@@ -354,6 +354,10 @@ jobs:
           mv aida.ini platformio.ini
           pio run -e "$VARIANT" | tee aida.log
           python3 tools/page_builds.py --check "$VARIANT"
+          if [ "$VARIANT" = usp_mini_release_noshelly ]; then
+            python3 tools/check_ram_budget.py --variant "$VARIANT" \
+              --log aida.log 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           {
             echo "### $VARIANT with AIDA64"
             python3 tools/check_image_size.py --log aida.log \
