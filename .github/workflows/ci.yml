@@ -365,6 +365,36 @@ jobs:
             grep -E '^(RAM|Flash):' aida.log
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Measure AIDA64 compiler object sizes
+        if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          trap 'git restore platformio.ini' EXIT
+          awk -v section="[env:$VARIANT]" '
+            /^\[/ { active = ($0 == section) }
+            { print }
+            active && /^build_flags =$/ {
+              print "\t-D USP_MINI_AIDA64=1"
+              print "\t-D USP_MINI_AIDA64_SIZE_PROBE=1"
+              added++
+            }
+            END { if (added != 1) exit 1 }
+          ' platformio.ini > aida-probe.ini
+          mv aida-probe.ini platformio.ini
+          pio run -e "$VARIANT" > aida-probe.log
+          obj=$(find ".pio/build/$VARIANT" -name MiniAida64.cpp.o -print -quit)
+          test -n "$obj"
+          if [ "$VARIANT" = usp_mini_release_noshelly ]; then
+            nm_tool=$(find "$HOME/.platformio/packages" -name xtensa-lx106-elf-nm -type f -print -quit)
+          else
+            nm_tool=$(find "$HOME/.platformio/packages" -name 'xtensa*-elf-nm' ! -name xtensa-lx106-elf-nm -type f -print -quit)
+          fi
+          test -n "$nm_tool"
+          "$nm_tool" -S --radix=d --demangle "$obj" | grep aida_size_ | tee aida-object-sizes.txt
+          test "$(wc -l < aida-object-sizes.txt)" -eq 5
+          cat aida-object-sizes.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep AIDA64 candidate memory diagnostics
         if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
         uses: actions/upload-artifact@v7
@@ -374,6 +404,7 @@ jobs:
             .pio/build/${{ matrix.variant }}/firmware.elf
             .pio/build/${{ matrix.variant }}/*.map
             aida.log
+            aida-object-sizes.txt
             build.log
           include-hidden-files: true
           if-no-files-found: error
