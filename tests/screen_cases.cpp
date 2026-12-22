@@ -28,6 +28,16 @@
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
+#include "MiniAida64Display.h"
+
+namespace uspmini {
+static Aida64Sample pc;
+bool aida64Fresh() { return pc.valid != 0; }
+bool aida64Snapshot(Aida64Sample& out) {
+  out = pc;
+  return aida64Fresh();
+}
+}  // namespace uspmini
 
 namespace {
 
@@ -321,6 +331,19 @@ const Case kCases[] = {
        s.clock.miniAlertFrame = true;
        kyivAlert(Drone);
      }},
+    // A shorter reading and a missing sensor must erase the previous digits.
+    {"aida64-live", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-partial", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {
@@ -512,6 +535,7 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
 
 /** Draw one case, save its picture and check the full repaint. */
 bool drawCase(const Case& c, const char* folder) {
+  pc = {};
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
