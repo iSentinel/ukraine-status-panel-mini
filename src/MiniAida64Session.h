@@ -87,7 +87,10 @@ class Aida64Session {
           ++frames_;
           fps_.update(now, sample_);
         }
-        if (parser_.takeReload()) { retry(now, port, Aida64Problem::Reload); return; }
+        if (buffer[i] == '\n' && parser_.takeReload()) {
+          retry(now, port, Aida64Problem::Reload);
+          return;
+        }
       }
     }
     if (!port.connected()) retry(now, port, Aida64Problem::Closed);
