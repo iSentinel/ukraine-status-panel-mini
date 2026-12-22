@@ -938,6 +938,7 @@ static void handleStatus() {
   if (sample.valid & 16) member(out, PSTR(",\"miniAida64SsdTemp100\":"), sample.values[4]);
   if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
   if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
+  if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
 #endif
   statusHome(out);
   statusMqtt(out);

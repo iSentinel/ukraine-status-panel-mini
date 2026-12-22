@@ -38,5 +38,17 @@ int main() {
   assert(feed(parser, "data: X|CPU_LOAD 1\r2%{|}\n\n", sample) == 0);
   assert(feed(parser, "data: X|CPU_LOAD 0%{|}\r\n\r\n", sample) == 1);
   assert(sample.valid == 1 && sample.values[0] == 0);
+  for (const char* key : {"FPS", "AIDA FPS", "RTSS FPS"}) {
+    const std::string fps = "data: Page0|{|}Simple8|" + std::string(key);
+    assert(feed(parser, fps + " 60 FPS{|}\n\n", sample) == 1);
+    assert(sample.valid == 128 && sample.values[7] == 6000);
+    assert(feed(parser, fps + " 0 FPS{|}\n\n", sample) == 1);
+    assert(sample.valid == 128 && sample.values[7] == 0);
+    assert(feed(parser, fps + " -1 FPS{|}\n\n", sample) == 0);
+  }
+  assert(feed(parser, event.substr(0, event.size()-2) +
+      "Simple8|AIDA FPS 49 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 255 && sample.values[7] == 4900);
+  assert(feed(parser, "data: X|FPS 60 FPS{|}Y|RTSS FPS 30 FPS{|}\n\n", sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
 }

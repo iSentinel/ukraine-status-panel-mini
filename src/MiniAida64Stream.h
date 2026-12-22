@@ -8,7 +8,7 @@ namespace uspmini {
 
 // Values in hundredths of the displayed unit; validity is per complete event.
 struct Aida64Sample {
-  int32_t values[7]{};
+  int32_t values[8]{};
   uint8_t valid = 0;
 };
 
@@ -78,16 +78,19 @@ class Aida64Stream {
   static void parse(char* p, Aida64Sample& out) {
     static const char* const keys[] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
-        "SSD_TEMP ", "NET_RX ", "NET_TX "};
+        "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
     static const char* const units[] = {
-        "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s"};
+        "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s", " FPS"};
     uint8_t seen = 0;
     while (char* end = strstr(p, "{|}")) {
       *end = 0;
       char* value = strchr(p, '|');
       if (value) {
         ++value;
-        for (uint8_t i = 0; i < 7; ++i) {
+        // Both sources share the same optional FPS slot.
+        if (!strncmp(value, "AIDA FPS ", 9) || !strncmp(value, "RTSS FPS ", 9))
+          value += 5;
+        for (uint8_t i = 0; i < 8; ++i) {
           const size_t len = strlen(keys[i]);
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
@@ -96,7 +99,7 @@ class Aida64Stream {
           int32_t n;
           if (number(value + len, units[i], n) &&
               ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
-              ((i == 1 || i == 4) || n >= 0)) {
+              ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
             out.values[i] = n;
             out.valid |= bit;
           }
