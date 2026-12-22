@@ -653,19 +653,30 @@ class MqttSession {
   MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
     const bool controls =
         in.commands && topic(MqttTopicKind::Commands).state != MqttListen::Clash;
-    char topic[kMqttTopicMax];
-    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
     const bool announce = in.discovery && (!mqttIsControl(index) || controls);
-    const size_t room = mqttPublishRoom(topic);
     const size_t cap = announce ? kMqttPayloadMax : 1;
-    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
+    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[5 + kMqttTopicMax + cap]);
     if (!frame) return MqttSent::NoMemory;
+    char* name = reinterpret_cast<char*>(frame.get() + 5);
+    if (!mqttDiscoveryTopic(id_, index, name, kMqttTopicMax)) return MqttSent::TooLong;
+    const size_t n = strlen(name), room = 5 + n;
     size_t size = 0;
     if (announce) {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
-      if (!size) return MqttSent::TooLong;   // never with checked settings
+      if (!size || size >= cap) return MqttSent::TooLong;
     }
-    return taken(sendFrame(port, topic, frame.get(), size, true));
+    const size_t body = 2 + n + size;
+    const size_t start = body < 128 ? 1 : 0;
+    uint8_t* header = frame.get() + start;
+    *header++ = kMqttPublish | 1;
+    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+    *header++ = uint8_t(body < 128 ? body : body >> 7);
+    *header++ = uint8_t(n >> 8);
+    *header = uint8_t(n);
+    if (!port.send(frame.get() + start, room + size - start)) return taken(false);
+    ++sent_;
+    sentAt_ = now_;
+    return taken(true);
   }
 
   MqttReader reader_;
