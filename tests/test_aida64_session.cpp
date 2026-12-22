@@ -93,6 +93,7 @@ static void backoff() {
 }
 
 struct BulkPort : Port {
+  using Port::read;
   size_t calls = 0, limit = 32;
   size_t read(uint8_t* out, size_t capacity) override {
     ++calls;
@@ -127,6 +128,7 @@ static void bulkRead() {
 }
 
 int main() {
+  static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
   bulkRead();
   backoff();
   outageAndRecovery();

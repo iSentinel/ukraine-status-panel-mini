@@ -319,7 +319,7 @@ jobs:
 
       # One variant with a cut page is built again after an edit of the
       # page, without cleaning the build folder: the new page must reach
-      # the image (docs/WEB_PAGE_PARTS.md). It runs last in the job (this
+      # the image (docs/WEB_PAGE_PARTS.md). It runs after the default build (this
       # job keeps no files of the build), and the edited page files are put
       # back when it ends, whether it passed or not.
       - name: Check that an edited page reaches an incremental build
@@ -336,6 +336,30 @@ jobs:
             exit 1
           fi
           python3 tools/page_builds.py --check "$VARIANT"
+
+      # Build the optional client after all default-image checks. Each job
+      # has its own checkout. Keep the release configuration unchanged.
+      - name: Build AIDA64 RemoteSensor candidate
+        if: matrix.variant == 'usp_mini_release_noshelly' || matrix.variant == 'usp_mini_pro_noshelly'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          trap 'git restore platformio.ini' EXIT
+          awk -v section="[env:$VARIANT]" '
+            /^\[/ { active = ($0 == section) }
+            { print }
+            active && /^build_flags =$/ { print "\t-D USP_MINI_AIDA64=1"; added++ }
+            END { if (added != 1) exit 1 }
+          ' platformio.ini > aida.ini
+          mv aida.ini platformio.ini
+          pio run -e "$VARIANT" | tee aida.log
+          python3 tools/page_builds.py --check "$VARIANT"
+          {
+            echo "### $VARIANT with AIDA64"
+            python3 tools/check_image_size.py --log aida.log \
+              --image ".pio/build/$VARIANT/firmware.bin" 2>&1
+            grep -E '^(RAM|Flash):' aida.log
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for

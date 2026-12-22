@@ -113,6 +113,7 @@ class Aida64Stream {
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
+          if (*value != keys[i][0]) continue;
           const size_t len = lengths[i];
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
@@ -136,8 +137,8 @@ class Aida64Stream {
 
   // Only written bytes are inspected; finish() terminates the string.
   char line_[96];
-  uint8_t used_ = 0, seen_ = 0;
   Aida64Sample pending_{};
+  uint8_t used_ = 0, seen_ = 0;
   bool overflow_ : 1;
   bool reload_ : 1;
   bool data_ : 1;
