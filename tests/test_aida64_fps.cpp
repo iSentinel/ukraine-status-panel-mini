@@ -77,5 +77,29 @@ int main() {
       assert(h.at(count) == h.kMissing);
     }
   }
+  // Late delivery must not shift the next one-second boundary.
+  h.clear();
+  s.values[7] = 6000;
+  h.update(0, s);
+  h.update(1010, s);
+  s.values[7] = 9000;
+  h.update(2000, s);
+  assert(h.count() == 3 && h.at(2) == 90);
+  assert(h.lastSampleMs() == 2000);
+  h.update(2999, s);
+  assert(h.count() == 3);
+  h.update(4005, s);
+  assert(h.count() == 5 && h.at(3) == h.kMissing);
+  h.update(64005, s);
+  assert(h.count() == 1 && h.at(0) == 90);
+  // Exercise jitter across the uint32_t millis rollover.
+  h.clear();
+  const uint32_t start = UINT32_MAX - 1300;
+  for (uint32_t i = 0; i < 120; ++i) {
+    s.values[7] = (i + 1) * 100;
+    h.update(start + i * 1000 + (i % 2) * 10, s);
+  }
+  assert(h.count() == 60);
+  for (unsigned i = 0; i < 60; ++i) assert(h.at(i) == i + 61);
   std::printf("PASS FPS history: %zu bytes\n", sizeof(h));
 }
