@@ -1,6 +1,5 @@
 #pragma once
 #include "MiniAida64Stream.h"
-#include <string.h>
 
 namespace uspmini {
 // One reading per second, no allocation or flash writes. Missing readings
@@ -20,7 +19,7 @@ class Aida64FpsHistory {
       if (elapsed < 1000) return;
       const uint32_t gap = elapsed / 1000;
       if (gap >= kCount) clear();
-      else if (gap > 1) pushMissing(uint8_t(gap - 1));
+      else for (uint8_t i = 1; i < gap; ++i) push(kMissing);
     }
     push(uint16_t((sample.values[7] + 50) / 100));
     last_ = now;
@@ -33,16 +32,6 @@ class Aida64FpsHistory {
     return values_[index >= kCount ? index - kCount : index];
   }
  private:
-  void pushMissing(uint8_t n) {
-    const uint8_t room = kCount - next_;
-    const uint8_t first = n < room ? n : room;
-    memset(values_ + next_, 0xff, first * sizeof(uint16_t));
-    const uint8_t rest = n - first;
-    if (rest) memset(values_, 0xff, rest * sizeof(uint16_t));
-    next_ = n >= room ? rest : next_ + n;
-    const unsigned total = count_ + n;
-    count_ = total < kCount ? total : kCount;
-  }
   void push(uint16_t value) {
     values_[next_] = value;
     if (++next_ == kCount) next_ = 0;
