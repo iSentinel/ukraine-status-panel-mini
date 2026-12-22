@@ -73,9 +73,10 @@ class Aida64Session {
     if (now - last_ >= kStaleMs) { retry(now, port, Aida64Problem::Stale); return; }
     if (!readFits) return;
     uint8_t buffer[32];
-    size_t remaining = kReadBudget;
+    static_assert(kReadBudget <= UINT8_MAX, "compact read budget");
+    uint8_t remaining = kReadBudget;
     while (remaining) {
-      const size_t capacity = remaining < sizeof(buffer) ? remaining : sizeof(buffer);
+      const uint8_t capacity = remaining < sizeof(buffer) ? remaining : sizeof(buffer);
       const size_t count = port.read(buffer, capacity);
       if (!count) break;
       if (count > capacity) {
