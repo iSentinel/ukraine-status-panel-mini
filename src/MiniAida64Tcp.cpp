@@ -36,6 +36,7 @@ Aida64Connect Aida64Tcp::begin() {
 Aida64Connect Aida64Tcp::poll() {
   if (!connected()) return Aida64Connect::Failed;
   constexpr size_t size = sizeof(kRequest) - 1;
+  static_assert(size <= UINT8_MAX, "HTTP request offset must fit in uint8_t");
   if (requestSent_ == size) return Aida64Connect::Ready;
   const size_t remaining = size - requestSent_;
 #if defined(ARDUINO_ARCH_ESP32)
