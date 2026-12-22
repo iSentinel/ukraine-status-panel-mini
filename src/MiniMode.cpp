@@ -2596,11 +2596,11 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
   if (graphChanged) gfxDev()->fillRect(0, 115, 240, 37, bg);
   if (history) {
     unsigned peak = 60;
-    for (uint8_t i = 0; i < history->count(); ++i) {
+    const uint8_t count = history->count();
+    for (uint8_t i = 0; i < count; ++i) {
       const auto v = history->at(i);
       if (v != history->kMissing && v > peak) peak = v;
     }
-    const uint8_t count = history->count();
     int x = 228 - (int(count) - 1) * 3;
     int previousY = -1;
     for (uint8_t i = 0; i < count; ++i, x += 3) {
