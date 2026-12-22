@@ -86,20 +86,26 @@ class Aida64Stream {
   static bool number(const char* p, const char* unit, int32_t& out) {
     bool negative = *p == '-';
     if (negative) ++p;
-    if (*p < '0' || *p > '9') return false;
+    unsigned digit = *p - '0';
+    if (digit > 9) return false;
     int32_t n = 0;
-    while (*p >= '0' && *p <= '9') {
+    do {
       if (n > 1000000) return false;
-      n = n * 10 + (*p++ - '0');
-    }
+      n = n * 10 + int32_t(digit);
+      digit = *++p - '0';
+    } while (digit <= 9);
     n *= 100;
     if (*p == '.') {
-      ++p;
-      if (*p < '0' || *p > '9') return false;
-      n += 10 * (*p++ - '0');
-      if (*p >= '0' && *p <= '9') n += *p++ - '0';
-      if (*p >= '0' && *p <= '9') return false;
+      digit = *++p - '0';
+      if (digit > 9) return false;
+      n += 10 * int32_t(digit);
+      digit = *++p - '0';
+      if (digit <= 9) {
+        n += int32_t(digit);
+        ++p;
+      }
     }
+    // No sensor unit starts with a digit, so this also rejects extra decimals.
     if (strcmp(p, unit)) return false;
     out = negative ? -n : n;
     return true;
@@ -149,7 +155,7 @@ class Aida64Stream {
               i == 1 || i == 4 ? "\xc2\xb0" "C" :
               i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
           if (number(value + len, unit, n) &&
-              ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
+              ((i != 0 && i != 3) || n <= 10000) &&
               ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
             out.values[i] = n;
             out.valid |= bit;

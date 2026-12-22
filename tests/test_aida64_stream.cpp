@@ -102,6 +102,16 @@ int main() {
     assert(feed(parser, "data: X|" + key + "_ALT 1{|}" + all.substr(6), sample) == 1);
     assert(sample.valid == 255);
   }
+  // Numeric boundaries use hundredths. Only temperatures may be negative.
+  for (const char* field : {"CPU_LOAD -0.01%", "RAM_LOAD 100.01%", "NET_RX -1 KB/s",
+                            "CPU_POWER 1.234 W", "FPS 10000.01 FPS", "FPS 1. FPS",
+                            "CPU_LOAD .5%", "FPS 60.001 FPS", "RAM_LOAD 00.000%"}) {
+    assert(feed(parser, std::string("data: X|") + field + "{|}\n\n", sample) == 0);
+  }
+  assert(feed(parser, "data: A|CPU_LOAD 100.00%{|}B|CPU_TEMP -1.5°C{|}"
+                      "C|RAM_LOAD 0%{|}D|FPS 10000 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 139 && sample.values[0] == 10000 && sample.values[1] == -150);
+  assert(sample.values[3] == 0 && sample.values[7] == 1000000);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
