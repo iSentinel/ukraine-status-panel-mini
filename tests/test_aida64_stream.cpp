@@ -1,0 +1,38 @@
+#include "MiniAida64Stream.h"
+#include <cassert>
+#include <cstdio>
+#include <string>
+
+using namespace uspmini;
+
+static int feed(Aida64Stream& parser, const std::string& bytes, Aida64Sample& sample) {
+  int count = 0;
+  for (char c : bytes) count += parser.feed(c, sample);
+  return count;
+}
+
+int main() {
+  const std::string event =
+      "data: Page0|{|}Simple1|CPU_LOAD 13%{|}Simple2|CPU_TEMP 71\xc2\xb0" "C{|}"
+      "Simple3|CPU_POWER 15.90 W{|}Simple4|RAM_LOAD 27%{|}"
+      "Simple5|SSD_TEMP 49\xc2\xb0" "C{|}Simple6|NET_RX 0.0 KB/s{|}"
+      "Simple7|NET_TX 0.0 KB/s{|}\n\n";
+  Aida64Stream parser;
+  Aida64Sample sample;
+  assert(feed(parser, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n", sample) == 0);
+  assert(feed(parser, event, sample) == 1);
+  assert(sample.valid == 127 && sample.values[0] == 1300 && sample.values[1] == 7100);
+  assert(sample.values[2] == 1590 && sample.values[3] == 2700 && sample.values[4] == 4900);
+  assert(sample.values[5] == 0 && sample.values[6] == 0);
+  for (size_t i = 0; i < event.size(); ++i) {
+    Aida64Stream truncated;
+    assert(feed(truncated, event.substr(0, i), sample) == 0);
+  }
+  assert(feed(parser, "data: " + std::string(300, 'x') + "\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_LOAD 101%{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_LOAD 1%{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_POWER 999999999999 W{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_LOAD 1%{|}broken\n\n", sample) == 0);
+  assert(feed(parser, event, sample) == 1);
+  std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
+}
