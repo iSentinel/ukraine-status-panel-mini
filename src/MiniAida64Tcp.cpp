@@ -44,9 +44,11 @@ Aida64Connect Aida64Tcp::poll() {
     return Aida64Connect::Pending;
   if (sent <= 0) return Aida64Connect::Failed;
 #else
-  if (client_->availableForWrite() < int(remaining)) return Aida64Connect::Pending;
+  const int writable = client_->availableForWrite();
+  if (writable <= 0) return Aida64Connect::Pending;
+  const size_t count = remaining < size_t(writable) ? remaining : size_t(writable);
   const size_t sent = client_->write(
-      reinterpret_cast<const uint8_t*>(kRequest + requestSent_), remaining);
+      reinterpret_cast<const uint8_t*>(kRequest + requestSent_), count);
   if (!sent) return Aida64Connect::Pending;
 #endif
   requestSent_ += sent;
