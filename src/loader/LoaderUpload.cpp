@@ -26,8 +26,8 @@ struct Upload {
   imagecheck::Checker image;
   br_sha256_context sha;
   uint8_t wantSha[32];         // binary digest from the page
-  bool hasWantedSha;
   const char* fault;           // the reason code once something failed
+  bool hasWantedSha;
   bool started;                // a file has started to arrive
   bool installed;              // the new firmware is marked for installation
   uint8_t flashMode;           // byte 2 of the file, see kFlashModeByte
