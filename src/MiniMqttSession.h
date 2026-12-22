@@ -600,7 +600,7 @@ class MqttSession {
 
   // The state message (not retained: an old state is never shown as new).
   MqttSent publishState(MqttPort& port) {
-    char topic[kMqttTopicMax];
+    char topic[kMqttTopicSize + sizeof("/state") - 1];
     if (!mqttTopic(base_, "state", topic, sizeof(topic))) return MqttSent::TooLong;
     const size_t room = mqttPublishRoom(topic);
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + kMqttStateMax]);
