@@ -30,8 +30,11 @@ void aida64Suspend() {
 
 void aida64Service(bool enabled, IPAddress address, uint16_t port) {
   if (!enabled || !port || !netConnected() || webPortalTakingLargeBody() ||
-      (miniClient.alertsEnabled() && miniClient.alertStarved()) ||
-      ESP.getFreeHeap() < WifiReserveFreeHeap + 4096) {
+      (miniClient.alertsEnabled() && miniClient.alertStarved())) {
+    aida64Suspend();
+    return;
+  }
+  if (monitor && ESP.getFreeHeap() < WifiReserveFreeHeap + 4096) {
     aida64Suspend();
     return;
   }
