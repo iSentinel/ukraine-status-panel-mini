@@ -18,6 +18,8 @@ constexpr size_t kShaHex = 64;   // a SHA-256 written as hex digits
 // the mode of the running firmware there instead (Updater::_writeBuffer),
 // so the read-back check puts the file's own byte back.
 constexpr uint32_t kFlashModeByte = 2;
+static_assert(loader::kRoom <= UINT32_MAX / 100u,
+              "Upload progress multiplication must not overflow");
 
 // Everything about the upload in progress.
 struct Upload {
