@@ -64,8 +64,12 @@ Aida64Diagnostics aida64Diagnostics() {
           monitor && monitor->session.link() == Aida64Link::Streaming};
 }
 
+bool aida64Fresh() {
+  return monitor && monitor->session.fresh(millis());
+}
+
 bool aida64Snapshot(Aida64Sample& out) {
-  if (!monitor || !monitor->session.fresh(millis())) return false;
+  if (!aida64Fresh()) return false;
   out = monitor->session.sample();
   return true;
 }

@@ -87,7 +87,8 @@ def build(binary, arduinojson):
     firmware code gives a few harmless warnings on a computer.
     """
     # As in every release build: the kinds of targets of a region are read.
-    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1"]
+    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1",
+               "-DUSP_MINI_AIDA64=1"]
     for folder in INCLUDES + [arduinojson]:
         command += ["-I", str(folder)]
     command += [str(source) for source in SOURCES] + ["-o", str(binary)]

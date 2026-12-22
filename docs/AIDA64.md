@@ -12,12 +12,16 @@ leaves monitoring off until the owner enables it.
 3. On the WiFi tab enable AIDA64 RemoteSensor, enter the PC's IPv4 address
    and TCP port (default 8080), then use Save settings.
 4. Open Status and check the readings. Missing sensors are omitted. A stale
-   stream stops showing values after 15 seconds. A dedicated LCD page is pending.
+   stream stops showing values after 15 seconds. The LCD page joins the end
+   of the rotation automatically while readings are fresh. The saved screen
+   order stays unchanged. Missing readings show a dash. Zero remains visible.
+   An alert with priority enabled takes over the display immediately.
 
 ## Acceptance for the next Ultra soak
 
 Check that the built image contains the enabled controls. Verify that a reboot
-retains the endpoint and that an invalid update leaves all settings unchanged.
+retains the endpoint and that an invalid update leaves all settings unchanged. Check that the LCD
+page appears, updates individual readings and yields to a priority alert.
 Compare Status with the PC under idle and load. Interrupt RemoteSensor and
 restart it. Confirm stale values disappear, retries back off and fresh frames
 return without a cube reset. Disable the client and verify frame counts stop.

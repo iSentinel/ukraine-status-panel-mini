@@ -1,5 +1,6 @@
 #pragma once
 #include "MiniAida64Tcp.h"
+#include "MiniAida64Display.h"
 
 #if USP_MINI_AIDA64
 namespace uspmini {
@@ -11,6 +12,5 @@ struct Aida64Diagnostics {
   bool connected;
 };
 Aida64Diagnostics aida64Diagnostics();
-bool aida64Snapshot(Aida64Sample& out);
 }
 #endif

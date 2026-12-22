@@ -1,4 +1,7 @@
 #include "MiniMode.h"
+#if USP_MINI_AIDA64
+#include "MiniAida64Display.h"
+#endif
 #include "config.h"
 #include "Clock.h"
 #include "Gfx.h"
@@ -2575,6 +2578,33 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
 void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
+#if USP_MINI_AIDA64
+// Fixed labels and seven independent value cells between clock and footer.
+void drawAidaValues(uint16_t bg, bool repaint) {
+  using namespace uspmini;
+  static Aida64Sample previous;
+  Aida64Sample sample;
+  aida64Snapshot(sample);
+  static constexpr char labels[kAidaRows][10] USP_FLASH = {
+      "CPU", "CPU Temp", "CPU Power", "RAM", "SSD Temp", "Net RX", "Net TX"};
+  for (unsigned i = 0; i < kAidaRows; ++i) {
+    if (!repaint && !aidaRowChanged(previous, sample, i)) continue;
+    const int y = kAidaTop + i * kAidaStep;
+    if (repaint) {
+      char label[10];
+      memcpy_P(label, labels[i], sizeof(label));
+      smoothText(kSmoothSmall, label, 8, y, muted(), bg);
+    } else gfxDev()->fillRect(92, y, 140, kAidaStep, bg);
+    char value[24];
+    aidaValue(sample, i, value);
+    const int x = 232 - smoothWidth(kSmoothSmall, value);
+    const bool known = sample.valid & (1u << i);
+    smoothText(kSmoothSmall, value, x, y, known ? ink() : muted(), bg);
+  }
+  previous = sample;
+}
+#endif
+
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
 // Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
@@ -3154,12 +3184,15 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
 // rotationScreens()).
 void MiniMode::readPage(View& v) {
   const ClockSettings& c=*v.clock;
-  const uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
+  uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
 #if USP_MINI_WIDGETS
   const uint16_t widgetsSec=widgetsTurnSec();
 #else
   const uint16_t widgetsSec=0;
+#endif
+#if USP_MINI_AIDA64
+  if(uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3310,6 +3343,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+#if USP_MINI_AIDA64
+  else if(v.page==Page::Aida64)screenTitle("AIDA64",accent(),v.bg);
+#endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
@@ -3538,6 +3574,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // main one shows sunrise and sunset instead.
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
+#if USP_MINI_AIDA64
+  if(v.page==Page::Aida64)drawAidaValues(v.bg,repaint);
+#endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
   // The age of the last reading grows between readings: every 10 seconds.
