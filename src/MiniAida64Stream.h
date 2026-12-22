@@ -100,6 +100,7 @@ class Aida64Stream {
     static const char* const keys[] = {
         "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
         "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
+    static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
     static const char* const units[] = {
         "%", "\xc2\xb0" "C", " W", "%", "\xc2\xb0" "C", " KB/s", " KB/s", " FPS"};
       char* value = strchr(p, '|');
@@ -109,7 +110,7 @@ class Aida64Stream {
         if (!strncmp(value, "AIDA FPS ", 9) || !strncmp(value, "RTSS FPS ", 9))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
-          const size_t len = strlen(keys[i]);
+          const size_t len = lengths[i];
           if (strncmp(value, keys[i], len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
