@@ -85,6 +85,16 @@ int main() {
   assert(feed(parser, "data: X|FPS 1 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 100);
   for (unsigned i = 0; i < 7; ++i) assert(sample.values[i] == 0);
+  // Prefix dispatch must not turn unknown labels into known sensors.
+  for (const char* key : {"CPU_LOAD_EXTRA", "CPU", "RAM_LOAD_EXTRA",
+                          "SSD_TEMP_EXTRA", "NET_RX_EXTRA", "NET_TX_EXTRA",
+                          "FPS_EXTRA", "AIDA FPS_EXTRA", "RTSS FPS_EXTRA",
+                          "AIDA", "RTSS", "unknown", ""}) {
+    const std::string unknown = "data: X|" + std::string(key) + " 1%{|}";
+    assert(feed(parser, unknown + "\n\n", sample) == 0);
+    assert(feed(parser, unknown + "Y|FPS 60 FPS{|}\n\n", sample) == 1);
+    assert(sample.valid == 128 && sample.values[7] == 6000);
+  }
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);

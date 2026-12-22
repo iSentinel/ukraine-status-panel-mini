@@ -5,7 +5,7 @@
 #if USP_MINI_AIDA64
 namespace uspmini {
 // Call after alert servicing. Numeric IPv4, zero port disables monitoring.
-void aida64Service(bool enabled, IPAddress address, uint16_t port);
+void aida64Service(bool enabled, const IPAddress& address, uint16_t port);
 void aida64Suspend();
 struct Aida64Diagnostics {
   uint32_t frames, retries, ageMs, serviceMaxMs, heapMin;

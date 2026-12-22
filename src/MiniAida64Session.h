@@ -61,16 +61,16 @@ class Aida64Session {
     if (link_ == Aida64Link::Off ||
         (link_ == Aida64Link::Waiting && !retryInMs(now))) {
       if (!connectFits) return;
-      since_ = now;
+      stateTime_ = now;
       link_ = Aida64Link::Connecting;
       advance(now, port, port.begin());
     } else if (link_ == Aida64Link::Connecting) {
-      if (now - since_ >= kConnectMs) retry(now, port, Aida64Problem::Timeout);
+      if (now - stateTime_ >= kConnectMs) retry(now, port, Aida64Problem::Timeout);
       else if (readFits) advance(now, port, port.poll());
     }
     if (link_ != Aida64Link::Streaming) return;
     if (!port.connected()) { retry(now, port, Aida64Problem::Closed); return; }
-    if (now - last_ >= kStaleMs) { retry(now, port, Aida64Problem::Stale); return; }
+    if (now - stateTime_ >= kStaleMs) { retry(now, port, Aida64Problem::Stale); return; }
     if (!readFits) return;
     uint8_t buffer[32];
     static_assert(kReadBudget <= UINT8_MAX, "compact read budget");
@@ -84,10 +84,10 @@ class Aida64Session {
         return;
       }
       remaining -= count;
-      for (size_t i = 0; i < count; ++i) {
+      for (uint8_t i = 0; i < count; ++i) {
         const char c = char(buffer[i]);
         if (parser_.feed(c, sample_)) {
-          last_ = now;
+          stateTime_ = now;
           clearFailures();
           ++frames_;
           fps_.update(now, sample_);
@@ -104,19 +104,19 @@ class Aida64Session {
   Aida64Problem problem() const { return problem_; }
   uint32_t retryInMs(uint32_t now) const {
     if (link_ != Aida64Link::Waiting) return 0;
-    const uint32_t elapsed = now - since_;
+    const uint32_t elapsed = now - stateTime_;
     return elapsed < delayMs_ ? delayMs_ - elapsed : 0;
   }
 
   bool fresh(uint32_t now) const {
-    return sample_.valid && now - last_ < kStaleMs;
+    return sample_.valid && now - stateTime_ < kStaleMs;
   }
   const Aida64Sample& sample() const { return sample_; }
   const Aida64FpsHistory& fps() const { return fps_; }
   Aida64Link link() const { return link_; }
   uint32_t frames() const { return frames_; }
   uint32_t retries() const { return retries_; }
-  uint32_t ageMs(uint32_t now) const { return sample_.valid ? now - last_ : UINT32_MAX; }
+  uint32_t ageMs(uint32_t now) const { return sample_.valid ? now - stateTime_ : UINT32_MAX; }
 
  private:
   void reset(Aida64Port& port) {
@@ -137,21 +137,22 @@ class Aida64Session {
         ? kMaxRetryMs : delayMs_ * 2;
     ++retries_;
     reset(port);
-    since_ = now;
+    stateTime_ = now;
     link_ = Aida64Link::Waiting;
   }
   void advance(uint32_t now, Aida64Port& port, Aida64Connect result) {
     if (result == Aida64Connect::Failed) retry(now, port, Aida64Problem::Connect);
     else if (result == Aida64Connect::Ready) {
       link_ = Aida64Link::Streaming;
-      last_ = now;
+      stateTime_ = now;
     }
   }
 
   Aida64Stream parser_{true};
   Aida64Sample sample_;
   Aida64FpsHistory fps_;
-  uint32_t since_ = 0, last_ = 0;
+  // Retry, connect and stream phases use mutually exclusive timestamps.
+  uint32_t stateTime_ = 0;
   uint32_t frames_ = 0, retries_ = 0;
   uint16_t delayMs_ = 0;
   Aida64Problem problem_ = Aida64Problem::None;

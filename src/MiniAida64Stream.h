@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#if defined(ARDUINO_ARCH_ESP8266)
+#include <pgmspace.h>
+#endif
 
 namespace uspmini {
 
@@ -100,38 +103,48 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    static constexpr char keys[][11] = {
-        "CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
-        "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
-    static constexpr uint8_t lengths[] = {9, 9, 10, 9, 9, 7, 7, 4};
+    // Keep prefixes in flash. The space ends the label and starts the value.
+    static constexpr char keys[][11]
+#if defined(ARDUINO_ARCH_ESP8266)
+        PROGMEM
+#endif
+        = {"CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
+           "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
 
-      char* value = strchr(p, '|');
-      if (value) {
-        ++value;
-        // Both sources share the same optional FPS slot.
-        if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
-            (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
-          value += 5;
-        for (uint8_t i = 0; i < 8; ++i) {
-          if (*value != keys[i][0]) continue;
-          const size_t len = lengths[i];
-          if (strncmp(value, keys[i], len)) continue;
-          const uint8_t bit = uint8_t(1u << i);
-          if (seen & bit) return false;
-          seen |= bit;
-          int32_t n;
-          const char* unit = i == 0 || i == 3 ? "%" :
-              i == 1 || i == 4 ? "\xc2\xb0" "C" :
-              i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
-          if (number(value + len, unit, n) &&
-              ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
-              ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
-            out.values[i] = n;
-            out.valid |= bit;
-          }
-          break;  // Sensor keys are mutually exclusive.
+    static_assert(sizeof(keys) / sizeof(keys[0]) == 8, "one label per validity bit");
+    char* value = strchr(p, '|');
+    if (value) {
+      ++value;
+      // Both sources share the same optional FPS slot.
+      if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
+          (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
+        value += 5;
+      const char* space = strchr(value, ' ');
+      if (!space) return true;
+      const size_t len = space + 1 - value;
+      if (len >= sizeof(keys[0])) return true;
+      for (uint8_t i = 0; i < 8; ++i) {
+#if defined(ARDUINO_ARCH_ESP8266)
+        if (strncmp_P(value, keys[i], len)) continue;
+#else
+        if (strncmp(value, keys[i], len)) continue;
+#endif
+        const uint8_t bit = uint8_t(1u << i);
+        if (seen & bit) return false;
+        seen |= bit;
+        int32_t n;
+        const char* unit = i == 0 || i == 3 ? "%" :
+            i == 1 || i == 4 ? "\xc2\xb0" "C" :
+            i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
+        if (number(value + len, unit, n) &&
+            ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
+            ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
+          out.values[i] = n;
+          out.valid |= bit;
         }
+        break;  // Sensor keys are mutually exclusive.
       }
+    }
     return true;
   }
 

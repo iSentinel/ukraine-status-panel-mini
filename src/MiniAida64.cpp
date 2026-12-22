@@ -9,10 +9,20 @@
 namespace uspmini {
 namespace {
 struct Monitor {
-  Monitor(IPAddress ip, uint16_t p) : tcp(ip, p) {}
+  Monitor(const IPAddress& ip, uint16_t p) : tcp(ip, p) {}
   Aida64Tcp tcp;
   Aida64Session session;
 };
+// Diagnostic builds only: compiler-sized ELF symbols, no runtime allocation.
+#if defined(USP_MINI_AIDA64_SIZE_PROBE)
+extern "C" {
+__attribute__((used)) const uint8_t aida_size_monitor[sizeof(Monitor)] = {};
+__attribute__((used)) const uint8_t aida_size_netclient[sizeof(NetClient)] = {};
+__attribute__((used)) const uint8_t aida_size_session[sizeof(Aida64Session)] = {};
+__attribute__((used)) const uint8_t aida_size_tcp[sizeof(Aida64Tcp)] = {};
+__attribute__((used)) const uint8_t aida_size_fps[sizeof(Aida64FpsHistory)] = {};
+}
+#endif
 Monitor* monitor = nullptr;
 uint32_t pastFrames = 0, pastRetries = 0, serviceMax = 0, heapMin = UINT32_MAX;
 constexpr uint32_t kAdmissionHeap = WifiReserveFreeHeap + 6144;
@@ -28,10 +38,13 @@ void aida64Suspend() {
   monitor = nullptr;
 }
 
-void aida64Service(bool enabled, IPAddress address, uint16_t port) {
+void aida64Service(bool enabled, const IPAddress& address, uint16_t port) {
   if (!enabled || !port || !netConnected() || webPortalTakingLargeBody() ||
-      (miniClient.alertsEnabled() && miniClient.alertStarved()) ||
-      ESP.getFreeHeap() < WifiReserveFreeHeap + 4096) {
+      (miniClient.alertsEnabled() && miniClient.alertStarved())) {
+    aida64Suspend();
+    return;
+  }
+  if (monitor && ESP.getFreeHeap() < WifiReserveFreeHeap + 4096) {
     aida64Suspend();
     return;
   }

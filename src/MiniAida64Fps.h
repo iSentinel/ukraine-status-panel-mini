@@ -19,7 +19,7 @@ class Aida64FpsHistory {
       if (elapsed < 1000) return;
       const uint32_t gap = elapsed / 1000;
       if (gap >= kCount) clear();
-      else for (uint32_t i = 1; i < gap; ++i) push(kMissing);
+      else for (uint8_t i = 1; i < gap; ++i) push(kMissing);
     }
     push(uint16_t((sample.values[7] + 50) / 100));
     last_ = now;
