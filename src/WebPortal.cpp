@@ -926,7 +926,8 @@ static void handleStatus() {
   member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
   member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
   member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
-  member(out, PSTR(",\"miniAida64Error\":"), uspmini::aida64ProblemName(aida.problem));
+  out.writeFlash(PSTR(",\"miniAida64Error\":"));
+  out.writeFlash(uspmini::aida64ProblemJson(aida.problem));
   uspmini::Aida64Sample sample;
   const bool fresh = uspmini::aida64Snapshot(sample);
   member(out, PSTR(",\"miniAida64Fresh\":"), fresh);

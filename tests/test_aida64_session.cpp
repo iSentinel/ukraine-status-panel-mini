@@ -161,7 +161,17 @@ static void bulkRead() {
   }
 }
 
+static void problemJson() {
+  const char* expected[] = {"\"\"", "\"connect\"", "\"timeout\"",
+                            "\"closed\"", "\"stale\"", "\"reload\""};
+  for (unsigned i = 0; i < 256; ++i) {
+    const auto problem = static_cast<Aida64Problem>(i);
+    assert(std::string(aida64ProblemJson(problem)) == expected[i < 6 ? i : 0]);
+  }
+}
+
 int main() {
+  problemJson();
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
   freshnessAfterInvalidFrame();
   oversizedRead();

@@ -1,21 +1,21 @@
 #pragma once
 
 #include "MiniAida64Fps.h"
+#include "MiniFlashText.h"
 
 namespace uspmini {
 
 enum class Aida64Link : uint8_t { Off, Waiting, Connecting, Streaming };
 enum class Aida64Problem : uint8_t { None, Connect, Timeout, Closed, Stale, Reload };
 
-inline const char* aida64ProblemName(Aida64Problem problem) {
-  switch (problem) {
-    case Aida64Problem::Connect: return "connect";
-    case Aida64Problem::Timeout: return "timeout";
-    case Aida64Problem::Closed: return "closed";
-    case Aida64Problem::Stale: return "stale";
-    case Aida64Problem::Reload: return "reload";
-    default: return "";
-  }
+// Only fixed, already quoted JSON values. Read via writeFlash on the panel.
+inline const char* aida64ProblemJson(Aida64Problem problem) {
+  static constexpr char names[][10] USP_FLASH = {
+      "\"\"", "\"connect\"", "\"timeout\"", "\"closed\"", "\"stale\"", "\"reload\""};
+  constexpr size_t count = sizeof(names) / sizeof(names[0]);
+  static_assert(count == size_t(Aida64Problem::Reload) + 1, "problem list");
+  const uint8_t index = uint8_t(problem);
+  return names[index < count ? index : 0];
 }
 
 enum class Aida64Connect : uint8_t { Pending, Ready, Failed };
