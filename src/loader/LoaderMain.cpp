@@ -62,7 +62,7 @@ void sendInfo() {
 
 // Any other address (phones test the Internet this way) goes to the page.
 void redirectToPage() {
-  server.sendHeader("Location", "http://" + server.client().localIP().toString() + "/");
+  server.sendHeader("Location", loader::kApUrl);
   server.send(302, "text/plain", "");
 }
 
