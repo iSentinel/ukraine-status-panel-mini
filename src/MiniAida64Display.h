@@ -39,9 +39,11 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
       unit = " GB/s";
     }
   }
-  if (n % 100)
-    USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, n / 100, n % 100, unit);
+  const unsigned whole = n / 100;
+  const unsigned fraction = n - whole * 100;
+  if (fraction)
+    USP_SNPRINTF(out, sizeof(out), "%s%u.%02u%s", sign, whole, fraction, unit);
   else
-    USP_SNPRINTF(out, sizeof(out), "%s%u%s", sign, n / 100, unit);
+    USP_SNPRINTF(out, sizeof(out), "%s%u%s", sign, whole, unit);
 }
 }
