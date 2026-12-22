@@ -52,6 +52,7 @@ Aida64Connect Aida64Tcp::poll() {
       reinterpret_cast<const uint8_t*>(kRequest + requestSent_), count);
   if (!sent) return Aida64Connect::Pending;
 #endif
+  if (size_t(sent) > remaining) return Aida64Connect::Failed;
   requestSent_ += sent;
   return requestSent_ == size ? Aida64Connect::Ready : Aida64Connect::Pending;
 }
