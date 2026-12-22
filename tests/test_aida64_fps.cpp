@@ -53,5 +53,14 @@ int main() {
   assert(h.at(1) == h.kMissing && h.at(2) == h.kMissing);
   for (unsigned j = 4; j < h.kCount; ++j)
     assert(h.at(j) == h.kMissing);
+  // A gap just below the history horizon preserves the oldest reading.
+  h.clear();
+  h.update(1000, s);
+  h.update(60000, s);
+  assert(h.count() == h.kCount && h.at(0) == 75 && h.at(59) == 75);
+  for (unsigned j = 1; j < 59; ++j) assert(h.at(j) == h.kMissing);
+  // At exactly the horizon the previous history is no longer relevant.
+  h.update(120000, s);
+  assert(h.count() == 1 && h.at(0) == 75);
   std::printf("PASS FPS history: %zu bytes\n", sizeof(h));
 }
