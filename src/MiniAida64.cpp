@@ -38,7 +38,7 @@ void aida64Suspend() {
   monitor = nullptr;
 }
 
-void aida64Service(bool enabled, IPAddress address, uint16_t port) {
+void aida64Service(bool enabled, const IPAddress& address, uint16_t port) {
   if (!enabled || !port || !netConnected() || webPortalTakingLargeBody() ||
       (miniClient.alertsEnabled() && miniClient.alertStarved())) {
     aida64Suspend();
