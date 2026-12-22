@@ -42,6 +42,8 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
         !miniClient.lanStepFits(kConnectBudgetMs)) return;
     monitor = new (std::nothrow) Monitor(address, port);
     if (!monitor) return;
+    const uint32_t heap = ESP.getFreeHeap();
+    if (heap < heapMin) heapMin = heap;
   }
   const uint32_t start = millis();
   if (monitor->session.retryInMs(start)) return;
