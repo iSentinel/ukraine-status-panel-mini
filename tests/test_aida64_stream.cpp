@@ -56,6 +56,12 @@ int main() {
   assert(feed(parser, longEvent, sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 14400);
   assert(feed(parser, "data: X|FPS 60 FPS{|}" + std::string(100, 'x') + "\n\n", sample) == 0);
+  // Braces inside unknown fields must not be treated as delimiters.
+  assert(feed(parser, "data: Unknown|a}b{c|d}e{|}X|FPS 60 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 6000);
+  // Invalid first occurrence must still reject a duplicate recognized key.
+  assert(feed(parser, "data: X|CPU_LOAD bad{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
+  assert(feed(parser, event, sample) == 1);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
