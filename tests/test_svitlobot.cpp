@@ -38,9 +38,27 @@ int testKeys() {
   return failed;
 }
 
+template<size_t N>
+int testMaxUrl(const char (&model)[N]) {
+  constexpr char version[] = "123.456.789";
+  char key[kSvitlobotKeySize];
+  memset(key, 'K', sizeof(key)-1);
+  key[sizeof(key)-1] = 0;
+  char url[svitlobotUrlCapacity(model, version)];
+  char reference[256];
+  int failed = 0;
+  for (bool off : {false, true}) {
+    failed += check("max URL fits", svitlobotUrl(key, off, UINT32_MAX, model, version, url, sizeof(url)));
+    failed += check("max URL unchanged", svitlobotUrl(key, off, UINT32_MAX, model, version, reference, sizeof(reference)) && !strcmp(url, reference));
+  }
+  return failed;
+}
+
 // Request addresses and the labels of FAQ 44.
 int testUrls() {
   int failed = 0;
+  failed += testMaxUrl("SmallTV-Ultra") + testMaxUrl("SDC2") + testMaxUrl("SmallTV-C2")
+      + testMaxUrl("SmallTV-Pro") + testMaxUrl("NM-TV-154");
   char url[200];
   const bool ping = svitlobotUrl("KEY123", false, 0xabcdef, "SmallTV-Ultra",
                                  "0.5.1", url, sizeof(url));

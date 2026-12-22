@@ -937,7 +937,7 @@ inline __attribute__((always_inline)) bool fetchSvitlobot(const char* key,bool o
   // The formatting buffer and HTTP client never need to coexist.
   String address;
   {
-    char url[160];
+    char url[svitlobotUrlCapacity(kSvitlobotModel, FW_VERSION)];
     if(!svitlobotUrl(key,off,platformChipId(),kSvitlobotModel,FW_VERSION,url,sizeof(url))
        || !address.concat(url)){
       status=0;error=PSTR("SvitloBot address");return false;
