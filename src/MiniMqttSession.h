@@ -493,12 +493,28 @@ class MqttSession {
 
   // Sends SUBSCRIBE for topic `kind` (packet id 1 or 2).
   MqttSent subscribe(const MqttInputs& in, MqttPort& port, MqttTopicKind kind) {
-    char name[kMqttListenTopicMax + 1];
-    if (!topicName(in, kind, name)) return MqttSent::TooLong;   // never with checked settings
-    uint8_t packet[2 + 2 + 2 + kMqttListenTopicMax + 1];
+    static_assert(kMqttListenTopicMax + 5 < 128, "SUBSCRIBE needs a wider Remaining Length");
+    uint8_t packet[7 + kMqttListenTopicMax];
+    char* name = reinterpret_cast<char*>(packet + 6);
+    size_t n = 0;
+    if (kind == MqttTopicKind::Commands) {
+      if (!mqttTopic(base_, kMqttCommandLeaf, name, kMqttListenTopicMax + 1))
+        return MqttSent::TooLong;
+      n = strlen(name);
+    } else {
+      n = strlen(in.listen);
+      if (!n || n > kMqttListenTopicMax) return MqttSent::TooLong;
+      memcpy(name, in.listen, n);
+    }
     const uint16_t id = uint16_t(kMqttSubscribeId + uint8_t(kind));
-    const size_t size = mqttSubscribePacket(name, id, packet, sizeof(packet));
-    if (!size) return MqttSent::TooLong;
+    packet[0] = kMqttSubscribe;
+    packet[1] = uint8_t(n + 5);
+    packet[2] = uint8_t(id >> 8);
+    packet[3] = uint8_t(id);
+    packet[4] = uint8_t(n >> 8);
+    packet[5] = uint8_t(n);
+    packet[6 + n] = 0;
+    const size_t size = 7 + n;
     return taken(port.send(packet, size));
   }
 

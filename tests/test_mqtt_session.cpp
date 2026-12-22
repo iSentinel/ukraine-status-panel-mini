@@ -855,6 +855,28 @@ int testCommandSubscribe() {
   failed += check("commands on: two SUBSCRIBE packets, ids 1 and 2",
                   two && port.sent[2][3] == 1 && port.sent[3][3] == 2 &&
                   port.sent[3].find(kCommands) != std::string::npos);
+  uint8_t expected[128];
+  size_t n = mqttSubscribePacket(kListen, 1, expected, sizeof(expected));
+  failed += check("screen SUBSCRIBE exact bytes", two &&
+                  port.sent[2] == std::string(reinterpret_cast<char*>(expected), n));
+  n = mqttSubscribePacket(kCommands, 2, expected, sizeof(expected));
+  failed += check("command SUBSCRIBE exact bytes", two &&
+                  port.sent[3] == std::string(reinterpret_cast<char*>(expected), n));
+  bool all = true;
+  for (size_t len = 1; len <= kMqttListenTopicMax; ++len) {
+    std::string name(len, 'x');
+    MqttInputs in = listening(1000);
+    in.listen = name.c_str();
+    MqttSession session;
+    FakePort p;
+    run(session, p, in, 1000, 20);
+    p.say({0x20, 2, 0, 0});
+    run(session, p, in, 1030, 200);
+    n = mqttSubscribePacket(name.c_str(), 1, expected, sizeof(expected));
+    all = all && p.subscribeAt() == 2 &&
+          p.sent[2] == std::string(reinterpret_cast<char*>(expected), n);
+  }
+  failed += check("screen SUBSCRIBE exact bytes for every topic length", all);
   failed += check("both SUBACKs: both topics listened",
                   s.listen(MqttTopicKind::Screen) == MqttListen::On &&
                   s.listen(MqttTopicKind::Commands) == MqttListen::On);
