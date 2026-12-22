@@ -29,6 +29,16 @@ class Aida64Port {
   virtual Aida64Connect begin() = 0;
   virtual Aida64Connect poll() = 0;
   virtual int read() = 0;  // -1: no byte immediately available
+  // Nonblocking bulk read; legacy transports retain byte-wise behavior.
+  virtual size_t read(uint8_t* out, size_t capacity) {
+    size_t count = 0;
+    while (count < capacity) {
+      const int c = read();
+      if (c < 0) break;
+      out[count++] = uint8_t(c);
+    }
+    return count;
+  }
   virtual bool connected() = 0;
   virtual void close() = 0;
 };
