@@ -46,8 +46,10 @@ void aida64Service(bool enabled, IPAddress address, uint16_t port) {
   }
   const uint32_t start = millis();
   if (monitor->session.retryInMs(start)) return;
+  const auto link = monitor->session.link();
+  const bool needsConnect = link == Aida64Link::Off || link == Aida64Link::Waiting;
   monitor->session.service(start, true, monitor->tcp,
-      miniClient.lanStepFits(kConnectBudgetMs),
+      !needsConnect || miniClient.lanStepFits(kConnectBudgetMs),
       miniClient.lanStepFits(kReadBudgetMs));
   const uint32_t elapsed = millis() - start;
   if (elapsed > serviceMax) serviceMax = elapsed;
