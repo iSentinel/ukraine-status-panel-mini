@@ -62,6 +62,15 @@ int main() {
   // Invalid first occurrence must still reject a duplicate recognized key.
   assert(feed(parser, "data: X|CPU_LOAD bad{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
   assert(feed(parser, event, sample) == 1);
+  // A partial event must never publish validity from a previous event.
+  assert(feed(parser, event, sample) == 1);
+  assert(feed(parser, "data: X|FPS 120 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 12000);
+  assert(feed(parser, "data: X|CPU_LOAD 42%{|}\n", sample) == 0);
+  parser.reset();
+  assert(feed(parser, "\n", sample) == 0);
+  assert(feed(parser, "data: X|RAM_LOAD 23%{|}\n\n", sample) == 1);
+  assert(sample.valid == 8 && sample.values[3] == 2300);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
