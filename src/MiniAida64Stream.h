@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#if defined(ARDUINO_ARCH_ESP8266)
+#include <pgmspace.h>
+#endif
 
 namespace uspmini {
 
@@ -101,9 +104,17 @@ class Aida64Stream {
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
     // Offsets delimit the exact label prefixes, including the trailing space.
-    static constexpr char keys[] =
+    static constexpr char keys[]
+#if defined(ARDUINO_ARCH_ESP8266)
+        PROGMEM
+#endif
+        =
         "CPU_LOAD CPU_TEMP CPU_POWER RAM_LOAD SSD_TEMP NET_RX NET_TX FPS ";
-    static constexpr uint8_t offsets[] = {0, 9, 18, 28, 37, 46, 53, 60, 64};
+    static constexpr uint8_t offsets[]
+#if defined(ARDUINO_ARCH_ESP8266)
+        PROGMEM
+#endif
+        = {0, 9, 18, 28, 37, 46, 53, 60, 64};
     static_assert(offsets[8] == sizeof(keys) - 1, "sensor label table");
 
       char* value = strchr(p, '|');
@@ -114,10 +125,18 @@ class Aida64Stream {
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
         for (uint8_t i = 0; i < 8; ++i) {
+#if defined(ARDUINO_ARCH_ESP8266)
+          const uint8_t offset = pgm_read_byte(offsets + i);
+          const char* key = keys + offset;
+          if (*value != char(pgm_read_byte(key))) continue;
+          const size_t len = pgm_read_byte(offsets + i + 1) - offset;
+          if (strncmp_P(value, key, len)) continue;
+#else
           const char* key = keys + offsets[i];
           if (*value != *key) continue;
           const size_t len = offsets[i + 1] - offsets[i];
           if (strncmp(value, key, len)) continue;
+#endif
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
