@@ -90,6 +90,18 @@ int main() {
     assert(feed(parser, unknown + "Y|FPS 60 FPS{|}\n\n", sample) == 1);
     assert(sample.valid == 128 && sample.values[7] == 6000);
   }
+  // Truncated keys and longer lookalikes must not claim a sensor slot.
+  const std::string all = event.substr(0, event.size() - 2) + "Z|FPS 60 FPS{|}\n\n";
+  for (const std::string key : {"CPU_LOAD", "CPU_TEMP", "CPU_POWER", "RAM_LOAD",
+                                "SSD_TEMP", "NET_RX", "NET_TX", "FPS"}) {
+    for (size_t n = 0; n <= key.size(); ++n) {
+      const std::string prefix = "data: X|" + key.substr(0, n);
+      assert(feed(parser, prefix + "{|}" + all.substr(6), sample) == 1);
+      assert(sample.valid == 255);
+    }
+    assert(feed(parser, "data: X|" + key + "_ALT 1{|}" + all.substr(6), sample) == 1);
+    assert(sample.valid == 255);
+  }
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);

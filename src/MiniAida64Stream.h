@@ -103,7 +103,7 @@ class Aida64Stream {
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
-    // Offsets delimit the exact label prefixes, including the trailing space.
+    // Exclusive ends delimit the exact label prefixes, including the trailing space.
     static constexpr char keys[]
 #if defined(ARDUINO_ARCH_ESP8266)
         PROGMEM
@@ -111,12 +111,12 @@ class Aida64Stream {
         =
         "CPU_LOAD CPU_TEMP CPU_POWER RAM_LOAD SSD_TEMP NET_RX NET_TX FPS ";
     constexpr uint8_t kKeyBytes = 64;
-    static constexpr uint8_t offsets[]
+    static constexpr uint8_t ends[]
 #if defined(ARDUINO_ARCH_ESP8266)
         PROGMEM
 #endif
-        = {0, 9, 18, 28, 37, 46, 53, 60, kKeyBytes};
-    static_assert(sizeof(offsets) == 9 && sizeof(keys) == kKeyBytes + 1,
+        = {9, 18, 28, 37, 46, 53, 60, kKeyBytes};
+    static_assert(sizeof(ends) == 8 && sizeof(keys) == kKeyBytes + 1,
                   "sensor label table dimensions");
 
       char* value = strchr(p, '|');
@@ -126,21 +126,18 @@ class Aida64Stream {
         if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
             (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
           value += 5;
+        uint8_t end = 0;
         for (uint8_t i = 0; i < 8; ++i) {
-          uint8_t bounds[2];
+          const uint8_t start = end;
 #if defined(ARDUINO_ARCH_ESP8266)
-          memcpy_P(bounds, offsets + i, sizeof(bounds));
+          end = pgm_read_byte(ends + i);
+          const size_t len = end - start;
+          if (strncmp_P(value, keys + start, len)) continue;
 #else
-          memcpy(bounds, offsets + i, sizeof(bounds));
+          end = ends[i];
+          const size_t len = end - start;
+          if (strncmp(value, keys + start, len)) continue;
 #endif
-          const size_t len = bounds[1] - bounds[0];
-          char key[10];
-#if defined(ARDUINO_ARCH_ESP8266)
-          memcpy_P(key, keys + bounds[0], len);
-#else
-          memcpy(key, keys + bounds[0], len);
-#endif
-          if (*value != *key || strncmp(value, key, len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
