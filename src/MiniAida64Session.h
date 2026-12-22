@@ -7,7 +7,8 @@ namespace uspmini {
 enum class Aida64Link : uint8_t { Off, Waiting, Connecting, Streaming };
 enum class Aida64Connect : uint8_t { Pending, Ready, Failed };
 
-// Transport contract: begin/poll/read must not wait for network I/O.
+// Transport contract: begin may have a short bounded connect wait;
+// poll/read must not wait for network I/O.
 // Ready means the HTTP GET request has been fully transmitted.
 class Aida64Port {
  public:
