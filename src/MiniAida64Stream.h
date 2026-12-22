@@ -110,12 +110,13 @@ class Aida64Stream {
 #endif
         =
         "CPU_LOAD CPU_TEMP CPU_POWER RAM_LOAD SSD_TEMP NET_RX NET_TX FPS ";
+    constexpr uint8_t kKeyBytes = 64;
     static constexpr uint8_t offsets[]
 #if defined(ARDUINO_ARCH_ESP8266)
         PROGMEM
 #endif
-        = {0, 9, 18, 28, 37, 46, 53, 60, 64};
-    static_assert(sizeof(offsets) == 9 && sizeof(keys) == 65,
+        = {0, 9, 18, 28, 37, 46, 53, 60, kKeyBytes};
+    static_assert(sizeof(offsets) == 9 && sizeof(keys) == kKeyBytes + 1,
                   "sensor label table dimensions");
 
       char* value = strchr(p, '|');
