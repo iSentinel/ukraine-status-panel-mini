@@ -745,9 +745,39 @@ bool fileStep(const std::string& step, const char* path) {
   return !failed;
 }
 
+static void remoteSensor() {
+  Settings s = fresh();
+#if USP_MINI_AIDA64
+  expect("off by default", !s.aida64.enabled && s.aida64.port == 8080);
+  apply(s, R"({"aida64":{"enabled":true}})");
+  expect("host required", !s.aida64.enabled);
+  apply(s, R"({"aida64":{"host":"192.168.1.10","port":65535}})");
+  for (auto bad : {"null", "[]", R"({"enabled":1})", R"({"enabled":true,"host":"1.2.3"})",
+                   R"({"enabled":true,"host":"1.2.3.4\u0000x"})", R"({"host":"01.2.3.4"})",
+                   R"({"host":"127.0.0.1"})", R"({"host":"224.1.1.1"})", R"({"host":"1.2.3.256"})",
+                   R"({"enabled":true,"port":0})", R"({"port":"80"})", R"({"port":65536})"}) {
+    JsonDocument doc;
+    expect("invalid endpoint rejected", !deserializeJson(doc, bad) && !s.aida64.apply(doc.as<JsonVariantConst>()));
+    expect("no partial update", !s.aida64.enabled && s.aida64.port == 65535 &&
+           !strcmp(s.aida64.host, "192.168.1.10"));
+  }
+  apply(s, R"({"aida64":{"enabled":true}})");
+  Settings copy = fresh();
+  apply(copy, text(s, true).c_str());
+  apply(copy, "{}");
+  expect("endpoint survives save and partial update", copy.aida64.enabled &&
+         !strcmp(copy.aida64.host, "192.168.1.10") && copy.aida64.port == 65535);
+  apply(copy, R"({"aida64":{"host":"","enabled":false}})");
+  expect("clear endpoint", !copy.aida64.enabled && !copy.aida64.host[0]);
+#else
+  expect("feature omitted", !has(text(s, false), "\"aida64\""));
+#endif
+}
+
 int main(int argc, char** argv) {
   if (argc == 3) return fileStep(argv[1], argv[2]) ? 0 : 1;
   defaults();
+  remoteSensor();
   roundTrip();
   optionalScreensKept();
   optionalScreensOnly();

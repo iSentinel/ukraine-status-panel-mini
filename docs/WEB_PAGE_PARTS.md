@@ -41,6 +41,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | --- | --- |
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
+| `USP_MINI_AIDA64` | Optional RemoteSensor settings on WiFi and readings on Status. Omitted unless explicitly enabled at build time. |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |

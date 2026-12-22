@@ -327,11 +327,11 @@ void loop() {
   if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
 #endif
   g_miniMode.service(g_settings);
-#if USP_MINI_AIDA64 && defined(USP_AIDA64_TEST_IP)
-  // Explicit development build only; saved settings will replace this hook.
+#if USP_MINI_AIDA64
   IPAddress aidaAddress;
-  const bool aidaEnabled = aidaAddress.fromString(USP_AIDA64_TEST_IP);
-  uspmini::aida64Service(aidaEnabled, aidaAddress, 8080);
+  const bool aidaEnabled = g_settings.aida64.enabled &&
+      aidaAddress.fromString(g_settings.aida64.host);
+  uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
 #endif
 #if USP_MINI_MQTT
   // Optional MQTT / Home Assistant report: after the screens, and only in

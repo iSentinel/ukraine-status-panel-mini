@@ -925,6 +925,17 @@ static void handleStatus() {
   member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
   member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
   member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
+  uspmini::Aida64Sample sample;
+  const bool fresh = uspmini::aida64Snapshot(sample);
+  member(out, PSTR(",\"miniAida64Fresh\":"), fresh);
+  member(out, PSTR(",\"miniAida64Mask\":"), unsigned(sample.valid));
+  if (sample.valid & 1) member(out, PSTR(",\"miniAida64CpuLoad100\":"), sample.values[0]);
+  if (sample.valid & 2) member(out, PSTR(",\"miniAida64CpuTemp100\":"), sample.values[1]);
+  if (sample.valid & 4) member(out, PSTR(",\"miniAida64CpuPower100\":"), sample.values[2]);
+  if (sample.valid & 8) member(out, PSTR(",\"miniAida64RamLoad100\":"), sample.values[3]);
+  if (sample.valid & 16) member(out, PSTR(",\"miniAida64SsdTemp100\":"), sample.values[4]);
+  if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
+  if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
 #endif
   statusHome(out);
   statusMqtt(out);
@@ -1097,6 +1108,11 @@ static bool validMqtt(const JsonDocument& doc,bool restoring) {
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
+#if USP_MINI_AIDA64
+  auto endpoint = S->aida64;
+  if (!endpoint.apply(doc[USP_KEY("aida64")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+#endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&

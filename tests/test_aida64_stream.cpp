@@ -34,5 +34,9 @@ int main() {
   assert(feed(parser, "data: X|CPU_POWER 999999999999 W{|}\n\n", sample) == 0);
   assert(feed(parser, "data: X|CPU_LOAD 1%{|}broken\n\n", sample) == 0);
   assert(feed(parser, event, sample) == 1);
+  assert(feed(parser, "data: X|CPU_LOAD 1%{|}" + std::string(1, '\0') + "bad\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_LOAD 1\r2%{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: X|CPU_LOAD 0%{|}\r\n\r\n", sample) == 1);
+  assert(sample.valid == 1 && sample.values[0] == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));
 }

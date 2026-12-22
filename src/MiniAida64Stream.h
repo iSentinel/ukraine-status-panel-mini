@@ -21,12 +21,16 @@ class Aida64Stream {
   // Feed raw response bytes, including repeated HTTP headers. Publish only
   // complete data lines terminated by the SSE blank line.
   bool feed(char c, Aida64Sample& out) {
-    if (c == '\r') return false;
+    // Only accept CR immediately before LF. Never splice fields across
+    // a control byte or let a NUL hide a malformed suffix.
+    if (c != '\n' && (!c || (used_ && line_[used_ - 1] == '\r')))
+      overflow_ = true;
     if (c != '\n') {
       if (used_ < sizeof(line_) - 1) line_[used_++] = c;
       else overflow_ = true;
       return false;
     }
+    if (used_ && line_[used_ - 1] == '\r') --used_;
     bool ready = false;
     if (!overflow_) {
       line_[used_] = 0;
