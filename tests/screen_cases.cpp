@@ -33,6 +33,16 @@
 namespace uspmini {
 static Aida64Sample pc;
 bool aida64Fresh() { return pc.valid != 0; }
+const Aida64FpsHistory* aida64FpsHistory() {
+  static Aida64FpsHistory history;
+  history.clear();
+  Aida64Sample point = pc;
+  for (unsigned i = 0; i < 60; ++i) {
+    point.values[7] = 3000 + (i % 13) * 300;
+    history.update(i * 1000, point);
+  }
+  return &history;
+}
 bool aida64Snapshot(Aida64Sample& out) {
   out = pc;
   return aida64Fresh();
@@ -344,6 +354,15 @@ const Case kCases[] = {
      }, []() {
        pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
      }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps-stop", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, []() { pc.values[7] = 0; },
+     [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {

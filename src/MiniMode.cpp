@@ -2579,12 +2579,59 @@ void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
 #if USP_MINI_AIDA64
+// Reuse the transient PC slot for gaming, preserving the alert footer.
+void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg) {
+  using namespace uspmini;
+  char value[12];
+  const unsigned fps = unsigned((sample.values[7] + 50) / 100);
+  USP_SNPRINTF(value, sizeof(value), "%u", fps);
+  const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
+  smoothCentered(kSmoothBig, value, 54, color, bg);
+  smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
+  const auto* history = uspmini::aida64FpsHistory();
+  if (history) {
+    unsigned peak = 60;
+    for (uint8_t i = 0; i < history->count(); ++i) {
+      const auto v = history->at(i);
+      if (v != history->kMissing && v > peak) peak = v;
+    }
+    for (uint8_t i = 1; i < history->count(); ++i) {
+      const auto a = history->at(i - 1), b = history->at(i);
+      if (a == history->kMissing || b == history->kMissing) continue;
+      const int x = 228 - (history->count() - 1 - i) * 3;
+      gfxDev()->drawLine(x - 3, 151 - a * 36 / peak, x, 151 - b * 36 / peak, color);
+    }
+  }
+  char cpu[24], ram[24];
+  uspmini::aidaValue(sample, 0, cpu);
+  uspmini::aidaValue(sample, 3, ram);
+  smoothText(kSmoothSmall, "CPU", 8, 163, muted(), bg);
+  smoothText(kSmoothSmall, cpu, 50, 163, ink(), bg);
+  smoothText(kSmoothSmall, "RAM", 126, 163, muted(), bg);
+  smoothText(kSmoothSmall, ram, 176, 163, ink(), bg);
+}
+
 // Fixed labels and seven independent value cells between clock and footer.
 void drawAidaValues(uint16_t bg, bool repaint) {
   using namespace uspmini;
   static Aida64Sample previous;
   Aida64Sample sample;
   aida64Snapshot(sample);
+  static uint32_t lastGamingDraw = 0;
+  const bool gaming = (sample.valid & 128) && sample.values[7] > 0;
+  const bool wasGaming = (previous.valid & 128) && previous.values[7] > 0;
+  if (gaming || wasGaming != gaming) {
+    if (!repaint && gaming && !aidaRowChanged(previous, sample, 7) &&
+        !aidaRowChanged(previous, sample, 0) && !aidaRowChanged(previous, sample, 3) && millis() - lastGamingDraw < 1000) return;
+    gfxDev()->fillRect(0, kAidaTop, 240, kAidaStep * kAidaRows, bg);
+    repaint = true;
+    if (gaming) {
+      drawAidaGaming(sample, bg);
+      lastGamingDraw = millis();
+      previous = sample;
+      return;
+    }
+  }
   static constexpr char labels[kAidaRows][10] USP_FLASH = {
       "CPU", "CPU Temp", "CPU Power", "RAM", "SSD Temp", "Net RX", "Net TX"};
   for (unsigned i = 0; i < kAidaRows; ++i) {

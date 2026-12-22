@@ -54,3 +54,12 @@ Read these fields in /api/status during the loss and recovery test.
 With the PC off and the LAN up, verify increasing delays up to the cap.
 Restore RemoteSensor and confirm the first fresh frame clears the problem,
 restores the LCD slot and contains no values from the earlier connection.
+
+### Optional FPS display
+
+Add a Simple Sensor Item for AIDA FPS or RTSS FPS, with the unit FPS.
+Positive readings select the FPS layout in the existing PC rotation slot;
+zero or missing readings restore the normal PC layout. Positive FPS alone
+does not prove a game is running. The graph retains up to 60 one-second
+readings in RAM, clears on disconnect, and never writes to flash.
+Air alert priority remains unchanged.
