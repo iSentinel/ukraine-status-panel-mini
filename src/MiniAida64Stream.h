@@ -133,13 +133,20 @@ class Aida64Stream {
           memcpy(bounds, offsets + i, sizeof(bounds));
 #endif
           const size_t len = bounds[1] - bounds[0];
+          char first;
+#if defined(ARDUINO_ARCH_ESP8266)
+          memcpy_P(&first, keys + bounds[0], 1);
+#else
+          first = keys[bounds[0]];
+#endif
+          if (*value != first) continue;
           char key[10];
 #if defined(ARDUINO_ARCH_ESP8266)
           memcpy_P(key, keys + bounds[0], len);
 #else
           memcpy(key, keys + bounds[0], len);
 #endif
-          if (*value != *key || strncmp(value, key, len)) continue;
+          if (strncmp(value, key, len)) continue;
           const uint8_t bit = uint8_t(1u << i);
           if (seen & bit) return false;
           seen |= bit;
