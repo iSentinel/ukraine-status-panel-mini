@@ -134,12 +134,14 @@ void end() {
   if (g_up.fault) return;
   imagecheck::Fault f = g_up.image.finish();
   if (f != imagecheck::Fault::None) return fail(imagecheck::faultCode(f));
-  char got[kShaHex + 1];
   uint8_t digest[32];
   br_sha256_out(&g_up.sha, digest);
-  shaHex(digest, got);
-  Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
-                (unsigned)g_up.image.received(), got);
+  {
+    char got[kShaHex + 1];
+    shaHex(digest, got);
+    Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
+                  (unsigned)g_up.image.received(), got);
+  }
   if (g_up.hasWantedSha && memcmp(digest, g_up.wantSha, sizeof(digest)) != 0) return fail("sha256");
   // "true": the file is shorter than the room asked for in Update.begin().
   g_up.installed = Update.end(true);
