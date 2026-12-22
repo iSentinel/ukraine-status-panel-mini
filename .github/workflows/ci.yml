@@ -291,6 +291,15 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Report largest loader RAM symbols
+        if: matrix.variant == 'usp_mini_loader'
+        run: |
+          nm_tool=$(find "$HOME/.platformio/packages" -name xtensa-lx106-elf-nm -type f -print -quit)
+          test -n "$nm_tool"
+          "$nm_tool" -S --size-sort --radix=d --demangle \
+            .pio/build/usp_mini_loader/firmware.elf > loader-symbols.txt
+          awk '$3 ~ /^[bBdD]$/' loader-symbols.txt | tail -40 | tee loader-ram-symbols.txt
+
       - name: Keep loader memory diagnostics
         if: matrix.variant == 'usp_mini_loader'
         uses: actions/upload-artifact@v7
@@ -299,6 +308,8 @@ jobs:
           path: |
             .pio/build/usp_mini_loader/firmware.elf
             .pio/build/usp_mini_loader/*.map
+            loader-symbols.txt
+            loader-ram-symbols.txt
             ram.txt
             size.txt
             compare.txt
