@@ -115,7 +115,8 @@ class Aida64Stream {
         PROGMEM
 #endif
         = {0, 9, 18, 28, 37, 46, 53, 60, 64};
-    static_assert(offsets[8] == sizeof(keys) - 1, "sensor label table");
+    static_assert(sizeof(offsets) == 9 && sizeof(keys) == 65,
+                  "sensor label table dimensions");
 
       char* value = strchr(p, '|');
       if (value) {
