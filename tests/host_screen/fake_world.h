@@ -45,6 +45,7 @@ struct FakeWorld {
   bool weather2Fresh = true;
   uspmini::Weather weather2;
   bool airKnown = false;
+  bool airOld = false;                   // the air values are older than 3 hours
   uspmini::Air air{};
 
   // ---- exchange rates, crypto and fuel ----

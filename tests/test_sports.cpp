@@ -135,8 +135,8 @@ static void testAge() {
   check("a file of one hour is fresh", sportsAge(kNow, kMade) == RatesAge::Fresh);
   check("a file of three days is old",
         sportsAge(int64_t(kMade) + 3 * 86400, kMade) == RatesAge::Stale);
-  check("a file of two weeks is no longer shown",
-        sportsAge(int64_t(kMade) + 14 * 86400, kMade) == RatesAge::Expired);
+  check("a file of two weeks is still shown as old",
+        sportsAge(int64_t(kMade) + 14 * 86400, kMade) == RatesAge::Stale);
 }
 
 static void testShownWeekend() {

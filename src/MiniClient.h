@@ -147,6 +147,8 @@ class MiniClient {
   /** The last air quality values, or nullptr when there are none: switched
    *  off, not asked yet, or no good answer for 3 hours. */
   const Air* air() const { return airKnown_?&air_:nullptr; }
+  /** True when the air values are more than 3 hours old: shown as old. */
+  bool airOld() const { return airOld_; }
   /** "" after a good answer, "disabled" when off, else a short reason. */
   const char* airError() const { return airError_; }
   /** Details of the last air quality request: HTTP code, TLS error, body
@@ -436,6 +438,7 @@ class MiniClient {
   // Air quality of the weather place (MiniAir.h).
   Air air_;
   bool airEnabled_ = false, airTried_ = false, airKnown_ = false;
+  bool airOld_ = false;   // the air values are old (expireAir())
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherTrustPolicy airTrust_;           // the same choice of certificates as weather
 #endif

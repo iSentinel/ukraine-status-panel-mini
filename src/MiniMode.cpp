@@ -868,7 +868,8 @@ uint16_t airInk(uspmini::AirLevel level,uint16_t usual) {
 }
 // Air quality on one centred line: `before` (the start of the line, may be
 // empty) and "ПОВІТРЯ:" in `color`, then the word for the air in its own
-// colour.
+// colour. Old values (MiniClient::airOld()) stay on the line: the word then
+// has the colour of the line and a question mark after it.
 void airDetail(Language lang,const uspmini::Air& air,const char* before,
                int y,int scale,uint16_t color) {
   const auto level=uspmini::airLevel(air.index);
@@ -877,10 +878,12 @@ void airDetail(Language lang,const uspmini::Air& air,const char* before,
       MINI_LABEL_LITERAL("ВОЗДУХ:"),MINI_LABEL_LITERAL("AIR:")));
   snprintf_P(left,sizeof(left),PSTR("%s%s "),before,label);
   uspmini::copyFlashLabel(word,airWord(lang,level));
+  const bool old=miniClient.airOld();
+  if(old)strlcat(word,"?",sizeof(word));
   const int leftWide=int(uspmini::glyphCount(left))*6*scale;
   const int x=(240-leftWide-uspmini::centeredWidth(word,scale))/2;
   miniUaText(left,x,y,scale,color);
-  miniUaText(word,x+leftWide,y,scale,airInk(level,color));
+  miniUaText(word,x+leftWide,y,scale,old?color:airInk(level,color));
 }
 // Texts of the lines under the weather: "ВІДЧУВАЄТЬСЯ +2°C", "ВОЛОГІСТЬ:
 // 78%" and "ВІТЕР: 5 М/С" (each one stands on its own, so the word is in
@@ -943,7 +946,11 @@ void weatherDetailsLarge(Language lang,const WeatherTexts& t,const uspmini::Air*
 }
 // The weather in one word ("ДОЩ"), or a warning in yellow when roads and
 // pavements can be icy and the owner left the warning on (`warnIce`).
-void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y) {
+// Weather that is old (`stale`) keeps its numbers on the screen; this line
+// then says "ПОГОДА ЗАСТАРІЛА" in yellow instead.
+void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y,
+                     bool stale) {
+  if(stale){unavailable(lang,y,true);return;}
   if(!warnIce||!uspmini::iceRisk(w)){conditionLine(lang,w.code,y);return;}
   labelFlash(lang,MINI_LABEL_LITERAL("ОЖЕЛЕДИЦЯ"),MINI_LABEL_LITERAL("ГОЛОЛЕДИЦА"),
       MINI_LABEL_LITERAL("ICY ROADS"),y,2,gfxTint(0xFE40));
@@ -994,9 +1001,11 @@ void drawSunTimes(const ClockSettings& place,uint16_t bg) {
 }
 // The weather itself, under the title: picture, temperature, the chosen
 // `lines` (ClockSettings::miniWeatherLines), the air quality line when
-// `air` is given, and the forecast. Both weather screens draw it.
+// `air` is given, and the forecast. Both weather screens draw it. Old
+// weather (`stale`) is drawn too, with a grey temperature and the words
+// "ПОГОДА ЗАСТАРІЛА".
 void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air* air,
-                     uint8_t lines,uint16_t bg) {
+                     uint8_t lines,bool stale,uint16_t bg) {
   const bool forecast=w.forecastDays!=0;
   WeatherTexts texts;
   weatherTexts(lang,w,lines,texts);
@@ -1006,8 +1015,8 @@ void drawWeatherBody(Language lang,const uspmini::Weather& w,const uspmini::Air*
   // "+5°C": the built-in font has no degree sign, the small table has one.
   char line[24];
   snprintf_P(line,sizeof(line),PSTR("%+.0f°C"),uspmini::shownDegrees(w.temp));
-  miniUaText(line,76,rows.top,forecast?4:5,ink());
-  weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline);
+  miniUaText(line,76,rows.top,forecast?4:5,stale?muted():ink());
+  weatherHeadline(lang,w,lines&uspmini::kWeatherIce,rows.headline,stale);
   const uint16_t color=s_alarmScreen?ink():muted();
   if(!forecast){weatherDetailsLarge(lang,texts,air,rows,count,color);return;}
   weatherDetailsSmall(lang,texts,air,rows,color);
@@ -1019,8 +1028,9 @@ void drawWeather(Language lang,const ClockSettings& place,bool fresh,uint16_t bg
   placeName(lang,place,name);
   weatherTitle(name,place.lat,place.lon,bg);
   drawSunTimes(place,bg);
-  if(!fresh){unavailable(lang,97,miniClient.weatherSeen());return;}
-  drawWeatherBody(lang,miniClient.weather(),miniClient.air(),place.miniWeatherLines,bg);
+  if(!miniClient.weatherSeen()){unavailable(lang,97,false);return;}
+  drawWeatherBody(lang,miniClient.weather(),miniClient.air(),place.miniWeatherLines,
+                  !fresh,bg);
 }
 // Weather screen of the second place: the same look and the same chosen
 // lines. It has no sunrise and sunset (the panel's clock runs in the time
@@ -1030,20 +1040,20 @@ void drawWeather2(Language lang,const ClockSettings& place,bool fresh,uint16_t b
   shownName(lang,-1,place.weather2Name,name);
   weatherTitle(name,place.weather2Lat,place.weather2Lon,bg);
   const uspmini::SecondWeather* second=miniClient.weather2();
-  if(!second||!fresh){unavailable(lang,97,second&&second->seen);return;}
-  drawWeatherBody(lang,second->data,nullptr,place.miniWeatherLines,bg);
+  if(!second||!second->seen){unavailable(lang,97,false);return;}
+  drawWeatherBody(lang,second->data,nullptr,place.miniWeatherLines,!fresh,bg);
 }
 // Compact weather picture (40 x 40, left edge `x`, top `y`) with the
 // temperature to its right in letters of `scale` (3 or 2), or the
-// "no data" text when this city has no fresh weather. Each city shows its
-// own state.
+// "no data" text when this city has no weather yet. Old weather (not
+// `fresh`) stays, with a grey temperature. Each city shows its own state.
 void compactWeather(Language lang,const uspmini::Weather* w,bool fresh,bool seen,
                     int x,int y,int scale,uint16_t bg) {
-  if(!fresh||!w){unavailable(lang,y+12,seen);return;}
+  if(!seen||!w){unavailable(lang,y+12,false);return;}
   weatherIcon(x,y,w->code,bg);
   char value[24];
   snprintf_P(value,sizeof(value),PSTR("%+.0f°C"),uspmini::shownDegrees(w->temp));
-  miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,ink());
+  miniUaText(value,x+(scale==3?56:46),y+(scale==3?4:12),scale,fresh?ink():muted());
 }
 // Place name of the second city, cut to `room` pixels, 21 rows high.
 void compactPlaceName(const char* name,int y,int room,uint16_t bg) {
@@ -1084,12 +1094,13 @@ void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
 }
 // Second city of the "main city + summary" layout, one row under the
 // divider at `top`: name on the left, picture and temperature on the right.
-// Without fresh weather the "no data" text goes under the name instead.
+// Without any weather the "no data" text goes under the name instead; old
+// weather stays, with a grey temperature.
 //   name    y top+16..top+37, x 8..119
 //   picture y top+6..top+46,  x 124..164; temperature x 170, 16 rows high
 void secondSummaryRow(Language lang,const char* name,const uspmini::SecondWeather* second,
                       bool fresh,int top,uint16_t bg) {
-  const bool shown=second&&fresh;
+  const bool shown=second&&second->seen;
   compactPlaceName(name,shown?top+16:top+3,shown?112:224,bg);
   compactWeather(lang,second?&second->data:nullptr,fresh,second&&second->seen,
                  124,shown?top+6:top+16,2,bg);
@@ -1118,8 +1129,8 @@ void drawCombinedWeather(Language lang,const ClockSettings& place,bool fresh,
   const auto& w=miniClient.weather();
   const int top=mainLarge?50:24;       // picture of city 1
   compactWeather(lang,&w,fresh,miniClient.weatherSeen(),20,top,3,bg);
-  if(fresh) {
-    weatherHeadline(lang,w,warnIce,top+42);
+  if(miniClient.weatherSeen()) {
+    weatherHeadline(lang,w,warnIce,top+42,!fresh);
     compactWeatherDetails(lang,w,place.miniWeatherLines,mainLarge?110:86,mainLarge?2:1);
     if(mainLarge) {
       if(const auto* air=miniClient.air())airDetail(lang,*air,"",129,1,ink());
@@ -1135,8 +1146,8 @@ void drawCombinedWeather(Language lang,const ClockSettings& place,bool fresh,
   compactPlaceName(name,divider+3,224,bg);
   compactWeather(lang,second?&second->data:nullptr,fresh2,second&&second->seen,
                  20,divider+24,3,bg);
-  if(!second||!fresh2)return;
-  weatherHeadline(lang,second->data,warnIce,divider+66);
+  if(!second||!second->seen)return;
+  weatherHeadline(lang,second->data,warnIce,divider+66,!fresh2);
   compactWeatherDetails(lang,second->data,place.miniWeatherLines,divider+88,1);
 }
 // ---------------------------------------------------------------------------
@@ -2151,6 +2162,12 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
   char when[16]="",line[56];
   const bool official=known&&date&&date[0];
   if(official)strlcpy(when,date,sizeof(when));
+  // Older than a day: a time of day alone would look like today's.
+  else if(known&&ageSec>=86400) {
+    const unsigned long days=ageSec/86400;
+    if(lang==Language::En)USP_SNPRINTF(when,sizeof(when),"%lu d",days);
+    else USP_SNPRINTF(when,sizeof(when),"%lu д",days);
+  }
   else if(known&&secondOfDay>=0) {
     const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
     USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
@@ -2494,10 +2511,8 @@ void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool vali
 void drawSports(Language lang,bool valid,uint16_t bg) {
   using namespace uspmini;
   const int64_t now=int64_t(time(nullptr));
-  // The calendar is shown until it is more than two weeks old.
   const SportsSchedule* sports=miniClient.sports();
   const auto age=sports?sportsAge(now,sports->at):RatesAge::Expired;
-  if(age==RatesAge::Expired)sports=nullptr;
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
   const SportsWeekend* weekend=sports?sportsShownWeekend(*sports,now):nullptr;
   if(weekend)sportsWeekend(lang,*weekend,valid,now,bg);

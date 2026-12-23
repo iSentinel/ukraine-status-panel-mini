@@ -86,10 +86,11 @@ inline bool parseTicker(JsonVariantConst doc, CryptoRates& out) {
   out=next;return true;
 }
 
+// Prices that came are never taken off the screen for their age: after
+// three missed updates they are shown as old (owner's choice of
+// 2026-12-23). RatesAge::Expired only means that no prices came yet.
 inline RatesAge tickerAge(uint32_t elapsed) {
-  if (elapsed >= 12 * kTickerPeriodMs) return RatesAge::Expired;
-  if (elapsed >= 3 * kTickerPeriodMs) return RatesAge::Stale;
-  return RatesAge::Fresh;
+  return elapsed >= 3 * kTickerPeriodMs ? RatesAge::Stale : RatesAge::Fresh;
 }
 
 inline void formatUsd(uint32_t cents, char (&out)[12]) {
