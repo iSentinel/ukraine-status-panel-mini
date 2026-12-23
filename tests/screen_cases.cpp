@@ -376,6 +376,14 @@ const Case kCases[] = {
        s.aida64.limits.warn[kAidaLimitLoad] = 5;
        pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A GPU temperature without a GPU load (graphics built into the CPU):
+    // the screen stays as without a GPU.
+    {"aida64-gpu-temp-only", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900, 0, 0, 4600}, 127 | 512};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420, 0, 0, 4600}, 127 | 512};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // With GPU readings the GPU takes the second card and the memory
     // load moves to the first line; the game layout shows GPU and CPU.
     {"aida64-gpu", [](Settings& s) {

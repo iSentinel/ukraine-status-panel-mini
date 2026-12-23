@@ -2621,10 +2621,12 @@ constexpr AidaPair kAidaGpu = {"GPU", uspmini::kAidaGpuLoad, int8_t(uspmini::kAi
                                uspmini::kAidaLimitGpu};
 constexpr AidaPair kAidaRam = {"RAM", 3, -1, uspmini::kAidaLimitLoad};
 
-// True when the PC sends a GPU reading: the GPU then takes the second
-// card and the memory load moves to the first line under the cards.
+// True when the PC sends the GPU load: the GPU then takes the second card
+// and the memory load moves to the first line under the cards. A GPU
+// temperature alone (graphics built into the CPU often has no load
+// sensor) does not make a card: it would show a dash in large digits.
 bool aidaHasGpu(const uspmini::Aida64Sample& sample) {
-  return sample.valid & ((1u << uspmini::kAidaGpuLoad) | (1u << uspmini::kAidaGpuTemp));
+  return sample.valid & (1u << uspmini::kAidaGpuLoad);
 }
 
 // True when a pair would be drawn differently (whole numbers).

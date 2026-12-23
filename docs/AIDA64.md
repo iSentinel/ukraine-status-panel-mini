@@ -44,7 +44,7 @@ The panel finds a reading by the label of its item:
 | `NET_TX` | Upload rate | ` KB/s` | `SNIC1ULRATE` to `SNIC8ULRATE` |
 | `FPS` | Frame rate in a game | ` FPS` | `SRTSSFPS` |
 | `GPU_LOAD` | GPU load | `%` | `SGPU1UTI` |
-| `GPU_TEMP` | GPU temperature | ` C` | `TGPU1`, `TGPU1DIO` |
+| `GPU_TEMP` | GPU temperature | ` C` | `TGPU1`, `TGPU1DIO`, `TCPUGTC` (graphics built into an Intel CPU) |
 
 - A PC has only some of these sensors, and its network adapter can have
   any number. So the profile names several sensors for one reading. The
@@ -77,7 +77,8 @@ the readings of this profile on the panel itself.
 
 - Usual layout: two cards with a load in large digits, a bar and a
   temperature in the corner. The first card is the CPU. The second is the
-  GPU when the PC sends a GPU reading, the memory otherwise. Under the
+  GPU when the PC sends the GPU load, the memory otherwise (a GPU
+  temperature alone is shown only on the settings page). Under the
   cards: the memory load (only when the GPU took its card), the drive
   temperature and CPU power in whole watts, then the download and the
   upload rate.
