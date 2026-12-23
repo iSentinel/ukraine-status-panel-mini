@@ -57,8 +57,16 @@ static void testAlertErrors() {
         fail() == 30000UL);
   check("a refusal in between keeps 2 minutes and the pauses go on",
         alertRetryDelay(403, "HTTP status", retry) == 120000UL && fail() == 30000UL);
-  check("after a good answer the first pause is short again",
-        alertRetryDelay(200, "", retry) == 10000UL && fail() == 5000UL);
+  const auto good = [&retry](int times) {
+    uint32_t pause = 0;
+    while (times-- > 0) pause = alertRetryDelay(200, "", retry);
+    return pause;
+  };
+  check("a server that fails every now and then keeps the usual 30 s",
+        good(1) == 10000UL && fail() == 30000UL && good(kSteadyAnswers - 1) == 10000UL &&
+        fail() == 30000UL);
+  check("after steady good answers the first pause is short again",
+        good(kSteadyAnswers) == 10000UL && fail() == 5000UL && fail() == 10000UL);
 
   // Good answer, one failed check that takes `failMs`, good answer.
   const auto goodGap = [](uint32_t failMs) {

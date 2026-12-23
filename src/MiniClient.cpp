@@ -1083,7 +1083,7 @@ void MiniClient::setAlertsEnabled(bool enabled) {
 void MiniClient::resetAlerts(const char* reason) {
   alerts_=AlertState{};
   alertTried_=false;
-  alertRetry_.errors=0;     // failures of the old place do not lengthen the pause
+  alertRetry_=AlertRetry{};   // the new place starts with the short pauses
   alertRx_=4096;
   alertSession.clear();
   alertDiag_=FetchDiag{};
@@ -1172,6 +1172,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     // Another number of forecast days: the second place is asked again.
     if(forecastDays_!=days&&weather2_){
       weather2_->tried=false;
+      weather2_->errors=0;
       weatherRevisions_.secondaryChanged();
     }
     forecastDays_=days;

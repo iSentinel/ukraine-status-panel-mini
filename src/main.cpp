@@ -212,7 +212,8 @@ static void leaveIdleRescue() {
   if (netApClients() > 0) lastUsed = now;
   if (g_rescue) {
     if (now - lastUsed < kRescueIdleMs) return;
-  } else if (!uspmini::crashRestartDue(now, max(lastUsed, webPortalOpenedAt()))) {
+  } else if (webPortalTakingLargeBody() ||   // settings are arriving: at most 3 s
+             !uspmini::crashRestartDue(now, g_setupDoneMs, max(lastUsed, webPortalUsedAt()))) {
     return;
   }
   Serial.println(F("[boot] idle, restarting normally"));

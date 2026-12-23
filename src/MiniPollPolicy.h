@@ -60,19 +60,26 @@ inline bool skippedForMemory(const char* error) {
 // try after a failed check therefore comes soon, so that one lost answer
 // does not turn the screen to "state unknown". While the server stays
 // silent the pause grows (5, 10, 20 s) up to the usual 30 s.
+//
+// The short pauses are for a server that works and loses an answer. They
+// leave no room for the schedule, rates and the like, so a server that
+// fails again and again must not get them each time: they come back only
+// after kSteadyAnswers good answers in a row (about two minutes).
 constexpr uint32_t kFirstAlertErrorMs = 5000UL;
 constexpr uint8_t kShortAlertErrors = 3;
+constexpr uint8_t kSteadyAnswers = 12;
 /** What the pause before the next alert check depends on. */
 struct AlertRetry {
   uint8_t skips = 0;   // checks in a row not sent for lack of memory
-  uint8_t errors = 0;  // checks in a row that were sent and failed
+  uint8_t errors = 0;  // short pauses used since the answers were steady
+  uint8_t good = 0;    // good answers in a row, up to kSteadyAnswers
 };
 /**
  * The pause before the next alert check, in milliseconds.
  *
  * @param status the HTTP code of the check that just ended.
  * @param error  its error, empty after a good answer.
- * @param retry  the failures in a row; updated here.
+ * @param retry  the outcomes of the last checks; updated here.
  */
 inline uint32_t alertRetryDelay(int status, const char* error, AlertRetry& retry) {
   if (skippedForMemory(error)) {
@@ -83,7 +90,8 @@ inline uint32_t alertRetryDelay(int status, const char* error, AlertRetry& retry
   retry.skips = 0;
   const bool ok = textEmpty(error);
   const uint32_t usual = retryDelay(status, true, ok);
-  if (ok) retry.errors = 0;
+  if (!ok) retry.good = 0;
+  else if (retry.good < kSteadyAnswers && ++retry.good == kSteadyAnswers) retry.errors = 0;
   // A refusal of the server (403, 429) keeps its long pause.
   if (ok || status == 403 || status == 429 || retry.errors >= kShortAlertErrors) return usual;
   return kFirstAlertErrorMs << retry.errors++;

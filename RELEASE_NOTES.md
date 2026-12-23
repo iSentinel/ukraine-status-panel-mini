@@ -2,13 +2,14 @@
 
 - **The panel recovers by itself after a crash.** After a crash it used to
   stay on the CRASH screen, without alerts and clock, until someone
-  restarted it. Now it restarts normally after 3 minutes. Opening the
-  settings page gives 3 more minutes for a firmware update, up to 15
-  minutes in all. The crash stays on the status page as before.
+  restarted it. Now it restarts normally after 3 minutes. Using the
+  settings page gives 3 more minutes each time, for example for a firmware
+  update, up to 15 minutes in all. The crash stays on the status page as before.
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to
-  "state unknown". When the server refuses the panel (HTTP 403 or 429) the
+  "state unknown". A server that fails again and again keeps the 30
+  seconds, so that the other data still gets its turn. When the server refuses the panel (HTTP 403 or 429) the
   pause stays 2 minutes.
 - **A silent weather server holds the panel less.** The panel gives up on
   a weather request after about 10 seconds instead of 16, and tries again

@@ -405,7 +405,7 @@ class MiniClient {
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
-  AlertRetry alertRetry_;          // alert checks in a row that were skipped or failed
+  AlertRetry alertRetry_;          // how the last alert checks ended
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot

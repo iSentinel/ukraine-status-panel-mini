@@ -21,6 +21,8 @@
 // which optional requests may not start.
 // Build: g++ -std=c++17 -I src tests/test_alert_feeds.cpp
 #include <cstdio>
+#include <initializer_list>
+#include <cstring>
 #include "MiniAlertSuccess.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
@@ -94,6 +96,10 @@ struct Scenario {
   uint32_t requestTakesMs = 3000;   // an optional request (HTTPS)
   uint32_t alertDownFromMs = 0;     // the alert server does not answer
   uint32_t alertDownForMs = 0;      //   for this long (0: it always answers)
+  const char* alertRow = "";        // while it is down, its checks end in this
+                                    //   order, again and again: s not sent for
+                                    //   lack of memory, f failed, g good
+                                    //   ("": every check fails)
   uint32_t lowMemoryFromMs = 0;     // too little free memory for an
   uint32_t lowMemoryForMs = 0;      //   optional request, for this long
   bool regional = false;            // alerts of a region, with its targets
@@ -109,6 +115,7 @@ struct Panel {
   uint32_t now = start;
   uint32_t alertAt = 0, alertDelay = kAlertPauseMs, alertLateMax = 0;
   uint32_t alertGood = 0, alertFailed = 0;   // alert checks, as the status counters
+  uint32_t alertDownChecks = 0;     // checks made while the server is down
   uint32_t doneAt = 0;
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
@@ -162,8 +169,13 @@ static void alertCheck(Panel& p) {
     if (late > p.alertLateMax) p.alertLateMax = late;
   }
   p.alertTried = true;
-  const bool answered = p.alertServerUp();
-  p.spend(kAlertTakesMs);
+  char end = 'g';
+  if (!p.alertServerUp()) {
+    const char* row = p.plan.alertRow[0] ? p.plan.alertRow : "f";
+    end = row[p.alertDownChecks++ % strlen(row)];
+  }
+  const bool answered = end == 'g', skipped = end == 's';
+  p.spend(skipped ? kStepMs : kAlertTakesMs);
   ++(answered ? p.alertGood : p.alertFailed);
   if (answered) {
     p.alert.accept(true, p.now);
@@ -171,7 +183,8 @@ static void alertCheck(Panel& p) {
   }
   p.alertAt = p.now;
   p.alertDelay = answered ? alertRetryDelay(200, "", p.alertRetry)
-                          : alertRetryDelay(-1, "no answer", p.alertRetry);
+                          : alertRetryDelay(skipped ? 0 : -1,
+                                skipped ? "TLS heap after trust" : "no answer", p.alertRetry);
 }
 
 // The schedule: a summary, then the group. As MiniClient::servicePower()
@@ -392,6 +405,34 @@ static void testAlertServerDown() {
         allUpdated(p, 5 * kMinuteMs));
 }
 
+// Alert checks that end in every kind of trouble for many hours: not sent
+// for lack of memory, failed, good now and then. The short pauses after
+// them (3, 5, 10, 20 s) leave less room for the other requests, and the
+// other data must still come. With a 5 s pause after every single failure
+// the Shelly took each free time between a failed and a good check, and
+// the schedule and the rates were never asked ("fg").
+static void testAlertTrouble() {
+  for (const char* row : {"s", "sf", "ssssssf", "fg", "sg", "gggf", "ffffg", "sfg", "sfffssg",
+                          "ggggggggggggf", "ggggggggggggfff"}) {
+    Scenario plan;
+    plan.hours = 24;
+    plan.alertDownFromMs = kHourMs;
+    plan.alertDownForMs = 24 * kHourMs;
+    plan.alertRow = row;
+    const Panel p = play(plan);
+    std::printf("alert checks end in \"%s\": schedule %u s, crypto %u s, Shelly %u s, "
+                "alert late %u ms\n", row,
+                unsigned(p.power.worstWait(p.start, p.now) / 1000),
+                unsigned(p.background[kCrypto].worstWait(p.start, p.now) / 1000),
+                unsigned(p.shelly.worstWait(p.start, p.now) / 1000), unsigned(p.alertLateMax));
+    check("trouble with alert checks: every source goes on (5 minutes of slack)",
+          allUpdated(p, 5 * kMinuteMs));
+    check("trouble with alert checks: the Shelly data never gets old", shellyFresh(p));
+    check("trouble with alert checks: they stay within the slack",
+          p.alertLateMax <= kPowerAlertSlackMs);
+  }
+}
+
 // The alert server is silent from the second hour to the end of a play of
 // three days. The other data must not stop with it.
 static void testAlertServerDownForDays() {
@@ -578,6 +619,7 @@ int main() {
   testLowMemory();
   testAlertServerDown();
   testAlertServerDownForDays();
+  testAlertTrouble();
   testStartWithoutAlertState();
   testStartDuringAlert();
   testRegionalAlertForDays();
