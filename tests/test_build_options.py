@@ -40,7 +40,7 @@ NO_MQTT = {"usp_mini_c2_noshelly", "usp_mini_nmtv_noshelly",
 SUPPORTED = (
     {"usp_mini_release", "usp_mini_release_noshelly", "usp_mini_release_nopower",
      "usp_mini_loader", "usp_mini_pro_noshelly_touch", "usp_mini_nmtv_nopower_touch",
-     "usp_mini_ultra_soak"}             # test runs with AIDA64, not a release
+     "usp_mini_ultra_soak"}             # test runs on the Ultra, not a release
     | {f"usp_mini_{board}{kind}" for board in BOARDS for kind in ("", "_noshelly", "_nopower")}
 ) - {"usp_mini_sdc2", "usp_mini_c2",    # no Shelly builds for these boards (PR 97)
      "usp_mini_nmtv"}                       # nor for NM-TV-154 (PR 109)

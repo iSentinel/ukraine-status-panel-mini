@@ -16,9 +16,10 @@ that sets this flag to 0 gets a page without that part.
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 The one exception is `USP_MINI_AIDA64`: its part is left out unless the
-build sets the flag to 1 (`flags_off()` in `tools/gzip_webui.py`). No
-release variant sets it, so every release build gets a page made while
-the firmware is built, without the AIDA64 tab.
+build sets the flag to 1 (`flags_off()` in `tools/gzip_webui.py`). The
+Ultra builds set it. The builds of the other boards do not, so each of
+them gets a page made while the firmware is built, without the AIDA64
+tab.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,

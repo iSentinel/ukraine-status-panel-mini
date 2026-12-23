@@ -1,10 +1,12 @@
 # Next version (not released yet)
 
-- **SDC2: MQTT and the Home server screen in every build.** The main
-  SD PRO (SDC2) file now has the MQTT report to a broker and Home
+- **SDC2: MQTT, the Home server screen and PC sensors in every build.**
+  The main SD PRO (SDC2) file now has the MQTT report to a broker and Home
   Assistant, the "Home server" screen (`/api/widgets`) and its MQTT
   topic with short messages and commands, as the Ultra and Pro files do.
-  The `-nopower` file gets the screen and its topic too. The notes below
+  The `-nopower` file gets the screen and its topic too. Both files also
+  get the PC sensors screen from AIDA64, off until switched on in the
+  settings ([docs/AIDA64.md](docs/AIDA64.md)). The notes below
   that name only Ultra and Pro for these features now hold for SDC2 as
   well. The Formula 1 screen stays only in the `-nopower` file, and there
   is still no SDC2 file with Shelly. Checked by build and host tests

@@ -45,8 +45,8 @@ EXPECTED = {
     "usp_mini_pro_noshelly": {"SHELLY"},
     "usp_mini_pro_nopower": {"SHELLY", "POWER"},
     "usp_mini_pro_noshelly_touch": {"SHELLY"},
-    # Test runs on the Ultra with the AIDA64 screen (docs/AIDA64.md): the
-    # Ultra build with every feature. Not a release.
+    # Test runs on the Ultra: the Ultra build with every feature and the
+    # memory counters. Not a release.
     "usp_mini_ultra_soak": set(),
 }
 # monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md): the flag of the
@@ -60,6 +60,9 @@ MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
                     "usp_mini_release_nopower", "usp_mini_ultra_soak"}
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
+# The builds with the AIDA64 screen: every Ultra panel build and every
+# SDC2 build (PR 300).
+AIDA64_BUILDS = MONO_IRAM_BUILDS | {"usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower"}
 
 
 def defines_of(ini, env):
@@ -105,6 +108,17 @@ class BuildFlagTests(unittest.TestCase):
             wanted = MONO_IRAM if env in MONO_IRAM_BUILDS else set()
             with self.subTest(env=env):
                 found = set(defines_of(self.ini, env)) & MONO_IRAM
+                self.assertEqual(found, wanted)
+
+    def test_aida64_only_in_the_esp8266_and_sdc2_panel_builds(self):
+        # The Ultra panel builds and the SDC2 builds. The loader shows no
+        # PC screen, and the other boards do not have the screen yet: none
+        # of them may name the flag at all, with any value.
+        for env in self.envs:
+            wanted = ["USP_MINI_AIDA64=1"] if env in AIDA64_BUILDS else []
+            with self.subTest(env=env):
+                found = [d for d in defines_of(self.ini, env)
+                         if d.partition("=")[0] == "USP_MINI_AIDA64"]
                 self.assertEqual(found, wanted)
 
     def test_no_flag_twice(self):

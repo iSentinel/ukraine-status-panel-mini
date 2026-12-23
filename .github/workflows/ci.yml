@@ -112,7 +112,9 @@ jobs:
   # languages. The Playwright version is fixed in package-lock.json.
   web-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The tests run once on the page of every set of build flags; with
+    # ten such pages the run takes about a quarter of an hour.
+    timeout-minutes: 30
     steps:
       - *get-code
 
