@@ -216,6 +216,18 @@ static void testTwoCitiesDuringAlert() {
   check("two-city model keeps alert checks on time",alerts>300 && late==0);
 }
 
+static void testAlertBackgroundMask() {
+  constexpr uint8_t all=126, bounded=28;
+  AlertState state;
+  check("unknown alert blocks optional feeds",alertBackgroundMask(state.state(0),all,bounded)==0);
+  state.accept(true,100);
+  check("active alert permits bounded feeds only",alertBackgroundMask(state.state(100),all,bounded)==bounded);
+  check("stale active alert blocks optional feeds",alertBackgroundMask(state.state(30100),all,bounded)==0);
+  state.accept(false,30200);
+  check("clear alert restores all due feeds",alertBackgroundMask(state.state(30200),all,bounded)==all);
+  check("offline blocks optional feeds",alertBackgroundMask(state.state(30201,false),all,bounded)==0);
+}
+
 static void testBackgroundTurns() {
   uint8_t first=4;
   check("idle turn preserves the next source",nextBackground(0,first)==0&&first==4);
@@ -256,6 +268,7 @@ static void testWeatherFreshness() {
 int main() {
   testWeatherFreshness();
   testBackgroundTurns();
+  testAlertBackgroundMask();
   testWeatherTiming();
   testTwoCitiesDuringAlert();
   testAlertBeforeWeather();

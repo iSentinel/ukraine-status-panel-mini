@@ -1414,12 +1414,13 @@ bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
 // True when a request that is only "nice to have" (firmware check, exchange
-// rates) may run: with a trusted clock, no alert (and its state known), not
+// rates) may run: with a trusted clock, a fresh alert state, not
 // in the first 15 minutes after a crash restart, and with as much free
 // memory and stack as a power schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(alert()!=Alert::Clear)return false;   // an alert, or its state unknown
+  const Alert state=alert();
+  if(state!=Alert::Clear && state!=Alert::Active)return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
@@ -2199,6 +2200,8 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
 #if USP_MINI_SPORTS
   if(sportsDue(now))due|=RunSports;
 #endif
+  // During a fresh active alert only short-deadline data feeds may run.
+  due=alertBackgroundMask(alert(),due,RunCurrency|RunCrypto|RunAir);
   if(!due||!lowPriorityReady())return 0;
   return nextBackground(due,firstBackground_);
 }

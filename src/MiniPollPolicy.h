@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "MiniAlertState.h"
 #include <string.h>
 #include "MiniFlashText.h"   // textEmpty(), textStartsWith(): reasons may be in flash
 namespace uspmini {
@@ -127,6 +128,12 @@ inline bool fitsBeforeCheck(uint32_t now, uint32_t lastAt, uint32_t delay,
  */
 inline bool networkGapHolds(bool alertDue, bool tried, uint32_t now, uint32_t doneAt) {
   return !alertDue && !pauseOver(tried, now, doneAt, kNetworkGapMs);
+}
+// Only bounded data feeds are eligible during a fresh active alert.
+inline uint8_t alertBackgroundMask(Alert state,uint8_t due,uint8_t bounded) {
+  if(state==Alert::Clear)return due;
+  if(state==Alert::Active)return due&bounded;
+  return 0;
 }
 // Pick the first due bit at or above first, wrapping to the lowest bit.
 // Only a granted turn advances the cursor. A zero cursor also starts at bit 0.
