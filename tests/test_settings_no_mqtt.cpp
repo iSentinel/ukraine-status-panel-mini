@@ -1,5 +1,5 @@
 // Host test of the panel settings (src/Settings.cpp) in a build without
-// MQTT (-D USP_MINI_MQTT=0, the NM-TV, C2 and SDC2 builds with the outage
+// MQTT (-D USP_MINI_MQTT=0, the NM-TV and C2 builds with the outage
 // schedule).
 //
 // A panel can be updated from a build with MQTT to one without it. The

@@ -74,7 +74,7 @@ async function save(page) {
  //    saved screens of the other pages do not change.
  await page.locator('#scrAida').uncheck();
  await save(page);
- assert.deepEqual({...writes[1].aida64},{enabled:true,host:'192.168.1.10',port:8080,inRotation:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
+ assert.deepEqual({...writes[1].aida64},{enabled:true,host:'192.168.1.10',port:8080,inRotation:false,priority:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
  assert.equal(writes[1].clock.miniScreens,writes[0].clock.miniScreens);
  assert.deepEqual(writes[1].clock.miniScreenOrder,LEGACY_ORDER.concat(2));
  // 4. Put back and moved up one place: the new place is saved.
