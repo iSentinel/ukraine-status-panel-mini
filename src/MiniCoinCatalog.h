@@ -1,4 +1,5 @@
 #pragma once
+#include "MiniFlashText.h"
 #include <stdint.h>
 #include <string.h>
 #ifdef ARDUINO
@@ -52,16 +53,31 @@ inline int coinSlot(uint32_t mask,uint8_t index) {
   return slot<kCoinSlots?slot:-1;
 }
 constexpr size_t kTickerUrlCapacity=80;
-inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
-  if(!validCoinMask(mask))return false;
-  const char prefix[]="https://api.kraken.com/0/public/Ticker?pair=";
-  static_assert(sizeof(prefix)+kCoinSlots*9<=kTickerUrlCapacity,"URL budget");
-  strcpy(url,prefix);
-  bool first=true;
+inline bool tickerUrl(uint32_t mask,char* url,size_t capacity) {
+  if(!url||capacity<kTickerUrlCapacity||!validCoinMask(mask))return false;
+  static const char prefix[] USP_FLASH="https://api.kraken.com/0/public/Ticker?pair=";
+  static_assert(sizeof(prefix)+kCoinSlots*sizeof(CoinEntry::pair)<=kTickerUrlCapacity,
+                "URL budget");
+#ifdef ARDUINO
+  memcpy_P(url,prefix,sizeof(prefix)-1);
+#else
+  memcpy(url,prefix,sizeof(prefix)-1);
+#endif
+  char* const first=url+sizeof(prefix)-1;
+  char* next=first;
   for(uint8_t i=0;i<kCoinCount;++i)if(mask&(1UL<<i)){
-    if(!first)strcat(url,",");
-    strcat(url,coinAt(i).pair);first=false;
+    if(next!=first)*next++=',';
+    const char* pair=kCoinCatalog[i].pair;
+    // Leave next on the terminator so the next comma replaces it.
+    for(size_t j=0;;++j){
+      *next=USP_TEXT_BYTE(pair,j);
+      if(!*next)break;
+      ++next;
+    }
   }
   return true;
+}
+inline bool tickerUrl(uint32_t mask,char (&url)[kTickerUrlCapacity]) {
+  return tickerUrl(mask,url,sizeof(url));
 }
 }

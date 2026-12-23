@@ -195,16 +195,17 @@ inline size_t mqttPublishRoom(const char* topic) { return 1 + 2 + 2 + mqttStrLen
 inline size_t mqttPublishFrame(const char* topic, size_t payloadSize, bool retain,
                                uint8_t* frame, size_t& start) {
   const size_t topicSize = mqttStrLen(topic);
-  const uint32_t body = uint32_t(2 + topicSize + payloadSize);
-  if (!topicSize || body > 16383) return 0;   // MQTT: a topic is never empty
-  uint8_t length[4];
-  const size_t lengthSize = mqttLength(body, length, sizeof(length));
-  start = mqttPublishRoom(topic) - (1 + lengthSize + 2 + topicSize);
-  MqttWriter w(frame + start, 1 + lengthSize + 2 + topicSize);
-  w.byte(uint8_t(kMqttPublish | (retain ? 1 : 0)));
-  w.length(body);
-  w.text(topic);
-  return w.size() ? w.size() + payloadSize : 0;
+  if (!topicSize || topicSize > 16381 || payloadSize > 16381 - topicSize) return 0;
+  const size_t body = 2 + topicSize + payloadSize;
+  start = body < 128 ? 1 : 0;
+  uint8_t* header = frame + start;
+  *header++ = uint8_t(kMqttPublish | (retain ? 1 : 0));
+  if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+  *header++ = uint8_t(body < 128 ? body : body >> 7);
+  *header++ = uint8_t(topicSize >> 8);
+  *header++ = uint8_t(topicSize);
+  memcpy(header, topic, topicSize);
+  return 5 + topicSize + payloadSize - start;
 }
 
 /**

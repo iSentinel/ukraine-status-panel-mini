@@ -8,7 +8,14 @@
 #endif
 namespace uspmini {
 struct alignas(4) Glyph { uint16_t cp; uint8_t rows[7]; };
-static const Glyph kUaFont[] PROGMEM = {
+struct PackedGlyph {
+  uint32_t first, second;
+  constexpr PackedGlyph(uint16_t cp, const uint8_t (&r)[7])
+      : first(uint32_t(cp) | (uint32_t(r[0])<<16) | (uint32_t(r[1])<<21) | (uint32_t(r[2])<<26)),
+        second(uint32_t(r[3]) | (uint32_t(r[4])<<5) | (uint32_t(r[5])<<10) | (uint32_t(r[6])<<15)) {}
+};
+static_assert(sizeof(PackedGlyph)==8, "Packed glyph size");
+static const PackedGlyph kUaFont[] PROGMEM = {
   {0x2d, {0,0,0,31,0,0,0}},
   {0xb0, {12,18,18,12,0,0,0}},   // degree sign, as in "+5°C"
   {0x401, {10,0,31,16,30,16,31}},
@@ -54,15 +61,23 @@ static const Glyph kUaFont[] PROGMEM = {
 constexpr unsigned kGlyphCount = sizeof(kUaFont)/sizeof(kUaFont[0]);
 inline bool readGlyph(unsigned index, Glyph& out) {
   if (index>=kGlyphCount) return false;
+  uint32_t words[2];
 #ifdef ARDUINO
-  memcpy_P(&out, &kUaFont[index], sizeof(out));
+  memcpy_P(words, &kUaFont[index], sizeof(words));
 #else
-  memcpy(&out, &kUaFont[index], sizeof(out));
+  memcpy(words, &kUaFont[index], sizeof(words));
 #endif
+  out.cp=uint16_t(words[0]);
+  for(unsigned i=0;i<3;++i) out.rows[i]=(words[0]>>(16+5*i))&31u;
+  for(unsigned i=0;i<4;++i) out.rows[i+3]=(words[1]>>(5*i))&31u;
   return true;
 }
 // Sorted by code point; retain aligned Flash reads through readGlyph.
 inline bool findGlyph(uint16_t cp,Glyph& out) {
+  // The 32 consecutive Cyrillic capitals occupy indices 6..37.
+  // Verify the code point and retain the generic search as a fallback.
+  if(cp>=0x410 && cp<=0x42f && readGlyph(6u+cp-0x410u,out) && out.cp==cp)
+    return true;
   unsigned lo=0,hi=kGlyphCount;
   while(lo<hi) {
     const unsigned mid=lo+(hi-lo)/2;
@@ -72,6 +87,15 @@ inline bool findGlyph(uint16_t cp,Glyph& out) {
     else hi=mid;
   }
   return false;
+}
+template<class Draw>
+inline void glyphRowRuns(uint8_t bits, Draw draw) {
+  for (unsigned c=0;c<5;) {
+    if (!(bits&(16u>>c))) { ++c; continue; }
+    const unsigned start=c++;
+    while (c<5 && (bits&(16u>>c))) ++c;
+    draw(start,c-start);
+  }
 }
 inline uint16_t nextGlyph(const char*& text) {
   uint8_t c=static_cast<uint8_t>(*text++);

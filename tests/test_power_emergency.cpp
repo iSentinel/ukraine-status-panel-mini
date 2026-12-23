@@ -61,6 +61,31 @@ PowerTitle title(const PowerSnapshot& s, int64_t now) {
   return powerTitle(&s, state, now, b);
 }
 
+int testSpanBounds() {
+  int failed = 0;
+  Stamp stamp;
+  const char value[] = "2026-12-14T03:10:33.506354275+02:00";
+  bool rejected = true;
+  for (size_t n = 0; n < sizeof(value) - 1; ++n)
+    rejected &= !parseStamp(value, value + n, stamp);
+  failed += check("reject all truncated timestamps", rejected);
+  failed += check("accept exact offset span", parseStamp(value, value + sizeof(value) - 1, stamp)
+                  && stamp.epoch == kAt && stamp.nanos == kNanos);
+  const char utc[] = "\"2026-12-14T01:10:33Z\"tail";
+  failed += check("UTC span resets fraction and offset", spanStamp({utc, utc + 22}, stamp)
+                  && stamp.epoch == kAt && !stamp.fractional && !stamp.nanos && !stamp.offset);
+  const char extra[] = "2026-12-14T01:10:33Z\\0x";
+  failed += check("reject embedded NUL", !parseStamp(extra, extra + sizeof(extra) - 1, stamp));
+  PowerSnapshot s;
+  for (const char* key : {"cek-dnipro:1", "cek-dnipro:1.1x", "cek-dnipro/1.1",
+                          "cek-dnipro:1.2", "cek-dniprX:1.1"}) {
+    auto text = answer("planned", true);
+    text.replace(text.find("cek-dnipro:1.1"), std::strlen("cek-dnipro:1.1"), key);
+    failed += check(key, !read(text, s));
+  }
+  return failed;
+}
+
 int testPlanned() {
   int failed = 0;
   PowerSnapshot s;
@@ -104,7 +129,7 @@ int testEmergencyNoTime() {
 }  // namespace
 
 int main() {
-  const int failed = testPlanned() + testEmergency() + testEmergencyNoTime();
+  const int failed = testSpanBounds() + testPlanned() + testEmergency() + testEmergencyNoTime();
   std::printf("%s\n", failed ? "FAILED" : "all passed");
   return failed ? 1 : 0;
 }
