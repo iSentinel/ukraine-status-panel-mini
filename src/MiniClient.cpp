@@ -102,20 +102,34 @@ extern "C" int __wrap__ZN10WiFiClient7connectE9IPAddresst(
   return ok;
 }
 
-// Core 3.1.2 resets the context timeout to 15 s in _freeSSL().
-// The reset below is the last external call before _wait_for_handshake().
-// Keep the original SNI, session and verification path intact.
+#endif
+
+#if defined(ARDUINO_ARCH_ESP8266)
+namespace uspmini {
+namespace {
+// The secure connection a download is opening now, with its time limit.
+// Null at any other time, so all other connections keep the core's limit.
+struct HandshakeLimit {
+  WiFiClient* tcp;
+  uint32_t start, budget;
+};
+const HandshakeLimit* handshakeLimit = nullptr;
+}  // namespace
+}  // namespace uspmini
+
+// Core 3.1.2 sets the time limit back to 15 s after the TCP connection
+// opens, so a server that accepts it and then stays silent would hold the
+// panel for 15 s. The core calls this function of the TLS library just
+// before it waits for the handshake: the last place to set our own limit.
+// The linker sends the call here (--wrap in platformio.ini).
 extern "C" int __real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
   const int ok = __real_br_ssl_client_reset(ctx, name, resume);
-  if (!ok) return 0;
-  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::AfterTcp);
-  if (left == kUnwatched) return ok;
-  if (!left) return 0;
-  watched->tcp->setTimeout(left);
-  return ok;
+  const HandshakeLimit* limit = handshakeLimit;
+  if (!ok || !limit) return ok;
+  return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
 }
 #endif
 
@@ -354,7 +368,10 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
       watched = &watch;
     }
 #endif
+    const HandshakeLimit limit{_owned,state_.start,state_.budget};
+    handshakeLimit=&limit;
     const int ok=WiFiClientSecure::connect(host,port);
+    handshakeLimit=nullptr;
 #ifdef USP_POWER_CONNECT_TRACE
     if (tracingPower) {
       watched = nullptr;

@@ -26,6 +26,7 @@ inline bool prepareTcp(Transport* transport, uint32_t now, uint32_t start,
 
 // ESP8266 core 3.1.2 resets the owned TLS context to 5000 ms after
 // connecting. Both availableForWrite() and write() can wait in BearSSL.
+// Also used just before the TLS handshake, where the core sets 15000 ms.
 // Never extend a shorter core timeout or pass zero as a fresh timeout.
 template <class Transport>
 inline bool prepareHttpWrite(Transport* transport, uint32_t now, uint32_t start,

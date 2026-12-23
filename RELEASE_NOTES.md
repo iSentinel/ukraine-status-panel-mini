@@ -12,7 +12,8 @@
   seconds, so that the other data still gets its turn. When the server refuses the panel (HTTP 403 or 429) the
   pause stays 2 minutes.
 - **A silent weather server holds the panel less.** The panel gives up on
-  a weather request after about 10 seconds instead of 16, and tries again
+  a weather request after about 10 seconds instead of 16, also when the
+  server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
