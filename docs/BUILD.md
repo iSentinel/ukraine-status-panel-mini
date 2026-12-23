@@ -316,9 +316,10 @@ python3 tools/run_host_tests.py --arduinojson <ArduinoJson folder> --images firm
 
 The `tests/*.cjs` files open the real settings page (`src/webui.html`) in a
 headless Chromium browser, without a panel and without internet: the
-answers of the panel and of Open-Meteo are made up. They need Node.js 20
-or newer (CI uses 22). The Playwright version is fixed in
-`package-lock.json`. Once, in the project folder:
+answers of the panel and of Open-Meteo are made up. Use Node.js 22
+or newer, as CI does. The Playwright version is fixed in
+`package-lock.json` (1.63.0): it still installs on Node.js 20, but
+Playwright no longer tests on that version. Once, in the project folder:
 
 ```
 npm ci

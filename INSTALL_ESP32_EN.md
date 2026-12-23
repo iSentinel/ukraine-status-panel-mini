@@ -50,6 +50,8 @@ macOS and Linux `shasum -a 256 <file>`. It must match the line in
 `SHA256SUMS`.
 
 A cable install needs Python and esptool: `pip install esptool`.
+The commands are written for esptool 5 or newer. An older esptool
+wants `_` in place of `-` in the command names (`read_flash`).
 
 ## 💾 Step 0: backup
 
@@ -57,19 +59,19 @@ Connect the device (step 1 says how for your model) and read the whole
 memory. C2 and NM-TV-154 (4 MB):
 
 ```
-python -m esptool --chip esp32c2 --port <port> read_flash 0x0 0x400000 backup.bin   # C2
-python -m esptool --chip esp32 --port <port> read_flash 0x0 0x400000 backup.bin     # NM-TV-154
+python -m esptool --chip esp32c2 --port <port> read-flash 0x0 0x400000 backup.bin   # C2
+python -m esptool --chip esp32 --port <port> read-flash 0x0 0x400000 backup.bin     # NM-TV-154
 ```
 
 SmallTV Pro (8 MB):
 
 ```
-python -m esptool --chip esp32 --port <port> read_flash 0x0 0x800000 backup.bin
+python -m esptool --chip esp32 --port <port> read-flash 0x0 0x800000 backup.bin
 ```
 
 Read it twice and compare the files. Keep it private: it holds your Wi‑Fi
 password. To put the factory firmware back:
-`python -m esptool --chip <chip> --port <port> write_flash 0x0 backup.bin`.
+`python -m esptool --chip <chip> --port <port> write-flash 0x0 backup.bin`.
 
 ## 1️⃣ Step 1: install
 
@@ -79,7 +81,7 @@ Connect the USB‑C cable to the computer: the board has a CH340C, no
 buttons needed. Write the `factory` file at address 0:
 
 ```
-python -m esptool --chip esp32c2 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-c2-factory.bin
+python -m esptool --chip esp32c2 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-c2-factory.bin
 ```
 
 Use the esptool installed with `pip`, not the one that comes with
@@ -90,7 +92,7 @@ PlatformIO: smalltv-mod found that the bundled one hangs on this board.
 The same over the USB cable, with `--chip esp32`:
 
 ```
-python -m esptool --chip esp32 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-nmtv-factory.bin
+python -m esptool --chip esp32 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-nmtv-factory.bin
 ```
 
 ### SmallTV Pro
@@ -118,7 +120,7 @@ USB‑UART adapter):
 | 5 | GPIO0 | to GND while powering on (download mode) |
 
 ```
-python -m esptool --chip esp32 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-pro-factory.bin
+python -m esptool --chip esp32 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-pro-factory.bin
 ```
 
 ## 2️⃣ Step 2: first setup

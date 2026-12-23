@@ -51,6 +51,8 @@ macOS і Linux `shasum -a 256 <файл>`. Сума має збігтися з �
 `SHA256SUMS`.
 
 Для встановлення кабелем потрібні Python і esptool: `pip install esptool`.
+Команди записані для esptool 5 і новіших. Старішому esptool
+потрібен `_` замість `-` у назвах команд (`read_flash`).
 
 ## 💾 Крок 0: резервна копія
 
@@ -58,19 +60,19 @@ macOS і Linux `shasum -a 256 <файл>`. Сума має збігтися з �
 зробіть копію всієї пам'яті. Для C2 і NM-TV-154 (4 МБ):
 
 ```
-python -m esptool --chip esp32c2 --port <порт> read_flash 0x0 0x400000 backup.bin   # C2
-python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x400000 backup.bin     # NM-TV-154
+python -m esptool --chip esp32c2 --port <порт> read-flash 0x0 0x400000 backup.bin   # C2
+python -m esptool --chip esp32 --port <порт> read-flash 0x0 0x400000 backup.bin     # NM-TV-154
 ```
 
 Для SmallTV Pro (8 МБ):
 
 ```
-python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x800000 backup.bin
+python -m esptool --chip esp32 --port <порт> read-flash 0x0 0x800000 backup.bin
 ```
 
 Зробіть копію двічі й порівняйте файли. Зберігайте її в себе: у ній є
 пароль вашої мережі Wi‑Fi. Повернути заводську прошивку:
-`python -m esptool --chip <чип> --port <порт> write_flash 0x0 backup.bin`.
+`python -m esptool --chip <чип> --port <порт> write-flash 0x0 backup.bin`.
 
 ## 1️⃣ Крок 1: встановлення
 
@@ -80,7 +82,7 @@ python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x800000 backup.
 потрібні. Запишіть файл `factory` з адреси 0:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версія>-c2-factory.bin
+python -m esptool --chip esp32c2 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версія>-c2-factory.bin
 ```
 
 Використовуйте esptool, встановлений через `pip`, а не той, що йде з
@@ -91,7 +93,7 @@ PlatformIO: за досвідом smalltv-mod вбудований зависа�
 Так само USB‑кабелем, лише з `--chip esp32`:
 
 ```
-python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версія>-nmtv-factory.bin
+python -m esptool --chip esp32 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версія>-nmtv-factory.bin
 ```
 
 ### SmallTV Pro
@@ -120,7 +122,7 @@ python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 u
 | 5 | GPIO0 | замкнути на GND під час увімкнення (режим завантаження) |
 
 ```
-python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версія>-pro-factory.bin
+python -m esptool --chip esp32 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версія>-pro-factory.bin
 ```
 
 ## 2️⃣ Крок 2: перше налаштування

@@ -158,18 +158,30 @@ web page, **System** → **Firmware update** (0.4.0: **Manual update (OTA)**).
 ## 💾 Backup and UART recovery (advanced)
 
 You need a **3.3 V** USB‑UART adapter and `esptool` (`pip install esptool`).
+The commands are written for esptool 5 or newer. An older esptool
+wants `_` in place of `-` in the command names (`read_flash`).
 
 1. Remove the two screws at the bottom and take the board out. It has the
    pads `3V3`, `GND`, `TXD0`, `RXD0`, `GPIO0`, `RST`.
 2. Connect `3V3` to 3.3 V, `GND` to GND, `TXD0` to the adapter's RX,
    `RXD0` to its TX.
 3. Connect `GPIO0` to `GND`, power the cube, release `GPIO0`.
-4. Backup of the factory firmware (do this **before** step 1):
-   `esptool.py --port COM5 read_flash 0x0 0x400000 stock-backup.bin`
-5. Recovery: `esptool.py --port COM5 erase_flash`, then
-   `esptool.py --port COM5 write_flash 0x0 <panel firmware file>` and step 3.
-   To bring the factory firmware back, write `stock-backup.bin` at `0x0`
-   after `erase_flash`.
+4. Backup. Do it now, before you erase or write anything. To keep the
+   factory firmware, take the backup before the first install of this
+   guide. Read the memory twice:
+   `python -m esptool --port COM5 read-flash 0x0 0x400000 stock-backup.bin`
+   `python -m esptool --port COM5 read-flash 0x0 0x400000 stock-backup-2.bin`
+   Compare the two files (their SHA-256 sums must be the same); when they
+   differ, read again. Keep the backup private: it holds your Wi‑Fi
+   password.
+5. Recovery, only with a checked backup:
+   `python -m esptool --port COM5 erase-flash`, then
+   `python -m esptool --port COM5 write-flash 0x0 <panel firmware file>`.
+   When esptool cannot connect for a command, repeat step 3 and run it
+   again. To bring the factory firmware back, write `stock-backup.bin` at
+   `0x0` after `erase-flash`.
+6. Switch the power off, make sure `GPIO0` is not connected to `GND`, and
+   switch the power on: the cube starts normally.
 
 Replace `COM5` with your adapter's port (on Linux, for example,
 `/dev/ttyUSB0`).
