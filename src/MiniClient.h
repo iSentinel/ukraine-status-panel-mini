@@ -351,7 +351,7 @@ class MiniClient {
   void serviceWeather();
   inline bool weather2Due(uint32_t now) const;
   void serviceWeather2();
-  void serviceLowPriority(uint32_t now);
+  bool serviceLowPriority(uint32_t now);
   inline bool updateDue(uint32_t now) const;
   void serviceUpdate();
   void expireUpdateNotice(uint32_t now);
