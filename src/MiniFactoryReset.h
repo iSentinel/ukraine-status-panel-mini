@@ -10,10 +10,13 @@ template<class S,class Persist> bool factoryResetAtomically(S& live,Persist pers
   // hands over the buffer and never allocates; so the check is ESP8266 only.
   static_assert(std::is_nothrow_move_assignable<S>::value,"reset commit must move");
 #endif
-  S next{};
-  next.setDefaults();
-  if(!settingsUsable(next)||!persist(next))return false;
-  live=std::move(next);
+  // Keep the replacement off the constrained ESP8266 continuation stack.
+  // Allocation failure leaves both live settings and persistent storage intact.
+  std::unique_ptr<S> next(new (std::nothrow) S{});
+  if(!next)return false;
+  next->setDefaults();
+  if(!settingsUsable(*next)||!persist(*next))return false;
+  live=std::move(*next);
   return true;
 }
 }
