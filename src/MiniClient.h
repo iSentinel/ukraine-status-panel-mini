@@ -113,6 +113,8 @@ class MiniClient {
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   /** The last alert check that was not sent for lack of memory. */
   const AlertSkip& alertSkip() const { return alertSkip_; }
+  /** TLS receive buffer of the next alert check, bytes. */
+  uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertRetry_.skips > 0; }

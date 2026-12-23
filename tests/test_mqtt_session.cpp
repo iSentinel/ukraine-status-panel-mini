@@ -1053,6 +1053,7 @@ int testAlertsFirst() {
 MqttInputs recovered(uint32_t now) {
   MqttInputs in = healthy(now);
   in.returnHeap = in.heap;
+  in.block = in.returnBlock = 11520;
   in.alertsGood = kMqttEarlyGoodChecks;
   return in;
 }
@@ -1112,6 +1113,26 @@ int testEarlyReturn() {
       return in;
     });
     failed += check("too little free memory: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.block = in.returnBlock - 1;
+      return in;
+    });
+    failed += check("enough memory, but in small pieces: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    // The clock wraps around during the wait.
+    MqttSession s;
+    FakePort port;
+    const uint32_t start = 0u - 10000u;
+    onlineThenStarved(s, port, start);
+    failed += check("across the wrap of the clock: back after 30 s",
+                    msUntilOpenWith(s, port, start + 1000, kMqttYieldMs, recovered) == kMqttEarlyMinMs);
   }
   {
     // Online for long enough: the earlier close is forgotten.

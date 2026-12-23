@@ -370,7 +370,7 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
   minutes, then 10, 20, 40 and 60 minutes if it happens again; after 30
   minutes online the count starts over. The first of these waits ends
   after 30 seconds already when the last three alert checks were good and
-  about 30 KB is free: then the memory was short for a moment only. After
+  about 30 KB is free, 11 KB of it in one piece: then the memory was short for a moment only. After
   a second close the full waits apply. So a panel with too little memory
   for both loses at most one alert check per try, and Home Assistant
   shows the panel as `offline` in between.

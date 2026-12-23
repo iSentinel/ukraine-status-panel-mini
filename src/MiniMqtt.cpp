@@ -42,11 +42,8 @@ static_assert(uint8_t(MqttCommandError::Screen) < kMqttScreenOff,
 namespace {
 // An open connection is given up below this much free memory.
 constexpr uint32_t kDropHeap = WifiReserveFreeHeap + 2048;
-// Free memory at which MQTT may come back early after it gave way to an
-// alert check: what that check asks for (admitTls() in MiniClient.cpp: a
-// 4 KB receive buffer, 4 KB for the certificates, the handshake and the
-// Wi-Fi reserve) and 1 KB for the open connection (measured: up to 0.9 KB).
-constexpr uint32_t kReturnHeap = 4096 + 4096 + TLS_HANDSHAKE_COST + WifiReserveFreeHeap + 1024;
+// Memory for the open connection itself (measured: up to 0.9 KB).
+constexpr uint32_t kConnectionHeap = 1024;
 
 /**
  * The TCP connection to the broker. The client object exists only while a
@@ -234,7 +231,13 @@ void MiniMqtt::service(const Settings& settings) {
   in.noise = platformRandom();
   in.heap = ESP.getFreeHeap();
   in.dropHeap = kDropHeap;
-  in.returnHeap = kReturnHeap;
+  // MQTT may come back early only when the next alert check still fits
+  // with the connection open: in all, and in one piece after the
+  // certificates have taken their share of the largest piece.
+  const uint32_t rx = miniClient.alertRx();
+  in.block = platformMaxFreeBlock();
+  in.returnHeap = tlsFreeNeed(rx) + kConnectionHeap;
+  in.returnBlock = tlsBlockNeed(rx) + kTlsTrustHeap + kConnectionHeap;
   in.wifi = netConnected();
   in.connectFits = miniClient.lanStepFits(kMqttConnectWorstMs);
   in.alertsStarved = miniClient.alertsEnabled() && miniClient.alertStarved();

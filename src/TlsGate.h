@@ -36,6 +36,18 @@
 #define TLS_LARGEST_BLOCK   6400u
 #endif
 
+// Heap set aside for the trusted certificates before they are loaded.
+constexpr uint32_t kTlsTrustHeap = 4096;
+// What a download with an `rx`-byte receive buffer asks for before it
+// loads the trusted certificates (admitTls(), MiniClient.cpp): free memory
+// in all, and in one piece.
+constexpr uint32_t tlsFreeNeed(uint32_t rx) {
+  return rx + kTlsTrustHeap + TLS_HANDSHAKE_COST + WifiReserveFreeHeap;
+}
+constexpr uint32_t tlsBlockNeed(uint32_t rx) {
+  return rx + 1024 > TLS_LARGEST_BLOCK ? rx + 1024 : TLS_LARGEST_BLOCK;
+}
+
 // True when a handshake with an `rxBuf`-byte receive buffer fits and still
 // leaves WifiReserveFreeHeap (WifiReserve.h), and the largest block holds
 // `needBlock` (a host with a heavier handshake asks for more).

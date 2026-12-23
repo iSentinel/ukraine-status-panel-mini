@@ -49,6 +49,10 @@ struct AlertSkip {
       waiting = false;
     }
   }
+
+  /** The alert place changed, or alerts were switched on again: good
+   *  checks from before no longer count. The record itself stays. */
+  void placeChanged() { goodSince = 0; }
 };
 
 }  // namespace uspmini

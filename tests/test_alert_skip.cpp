@@ -77,6 +77,9 @@ int main() {
   check("a failed check starts the count again", skip.goodSince == 0 && !skip.waiting);
   for (int i = 0; i < 300; ++i) skip.finish(110000, "", 31000, 25816);
   check("the count stops at its largest value", skip.goodSince == 255);
+  skip.placeChanged();
+  check("another alert place: the count starts again, the record stays",
+        skip.goodSince == 0 && skip.known && skip.free == 28500);
 
   skip.finish(0xFFFFFC00u, "TLS heap after trust", 26000, 7000);
   check("next skip replaces the record",
