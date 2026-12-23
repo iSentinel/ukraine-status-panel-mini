@@ -118,6 +118,21 @@ int testPublish() {
   failed += check("PUBLISH empty topic refused", mqttPublishFrame("", 1, false, frame, start) == 0);
   failed += check("PUBLISH over two length bytes refused",
                   mqttPublishFrame("a/b", 16383, false, frame, start) == 0);
+  bool boundaries = true;
+  for (size_t body : {127u, 128u, 16383u}) {
+    const size_t payload = body - 5;
+    std::vector<uint8_t> packet(room + payload, 0xA5);
+    const size_t count = mqttPublishFrame("a/b", payload, true, packet.data(), start);
+    boundaries &= start == (body < 128 ? 1u : 0u) && count + start == packet.size();
+    boundaries &= packet[start] == 0x31 && packet[start + 1] ==
+        (body < 128 ? body : ((body & 127) | 128));
+    if (body >= 128) boundaries &= packet[2] == (body >> 7);
+    boundaries &= packet[room - 5] == 0 && packet[room - 4] == 3 &&
+        !memcmp(packet.data() + room - 3, "a/b", 3);
+    for (size_t i = room; i < packet.size(); ++i) boundaries &= packet[i] == 0xA5;
+  }
+  failed += check("PUBLISH length boundaries and payload preserved", boundaries);
+  failed += check("PUBLISH size overflow refused", mqttPublishFrame("a/b", size_t(-1), false, frame, start) == 0);
   return failed;
 }
 
