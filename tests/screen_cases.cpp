@@ -651,15 +651,21 @@ const Case kCases[] = {
        show(s, kWeatherPageMask, "ru");
        world.now = kNewYear - 30;
      }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
-    // At 12:10 the greeting comes back, at 12:11 the clock is there again.
-    {"new-year-greeting-again-en", [](Settings& s) {
-       show(s, kTimePageMask, "en");
-       world.now = kNewYear + 12 * 3600 + 9 * 60 + 59;
-     }, nullptr, nullptr, 2},
+    // At 01:00 the greeting stays, the fireworks go.
     {"new-year-day-uk", [](Settings& s) {
        show(s, kTimePageMask);
-       world.now = kNewYear + 12 * 3600 + 10 * 60;
-     }, nullptr, nullptr, 60},
+       world.now = kNewYear + 3600 - 1;
+     }, nullptr, nullptr, 1},
+    // The date line follows the weather there too.
+    {"new-year-day-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600;
+     }, [] { world.weatherFresh = false; }},
+    // From 01:00 on the other screens take their turns as usual.
+    {"new-year-day-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       world.now = kNewYear + 12 * 3600;
+     }},
     {"new-year-day-second-city-ru", [](Settings& s) {
        show(s, kTimePageMask, "ru");
        s.clock.miniTimeFormat = 1;

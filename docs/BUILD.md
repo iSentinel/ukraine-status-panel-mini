@@ -127,9 +127,9 @@ build uses it now.
 The New Year look of the clock screen (`src/MiniNewYear.h`) can be left out
 of any build with the flag `-D USP_MINI_NEW_YEAR=0`. It comes on 31 December
 at 00:00 and goes on 2 January at 00:00 by the panel's own clock, without a
-setting: a garland, fir trees, snow and a countdown, in the first hour of
-the year a greeting screen with fireworks, then a greeting line. All day
-on 1 January the greeting screen comes back for one minute in every ten. An alert, the test
+setting: a garland, fir trees, snow and a countdown on 31 December, the
+year and a greeting on 1 January. In the first hour of the year fireworks
+come with it, and it stays in place of the other screens. An alert, the test
 alert and an unknown time always give the usual screens. It takes about
 2.2 KB of flash, so the main SDC2 build, which has no room for it, leaves
 it out. `tests/test_new_year.cpp` checks the dates, the `new-year-*` cases

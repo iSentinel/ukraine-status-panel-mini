@@ -95,47 +95,41 @@ void footerSnow() {
   }
 }
 
-// A line in place of the city name, in the larger of two fonts that fits.
-void titleLine(const char* text, int mid, uint16_t bg) {
-  const SmoothFont& font = smoothWidth(kSmoothText, text) <= kTitleRoom ? kSmoothText : kSmoothSmall;
-  smoothCentered(font, text, mid - (font.inkTop + font.inkBottom) / 2, gfxTint(kGold), bg);
-}
-
-// "До 2027: 09:33:59": the time left until midnight.
+// "До 2027: 09:33:59", the time left until midnight, in place of the city
+// name: around row `mid`, in the larger of two fonts that fits.
 void countdown(Language lang, const tm& now, int mid, uint16_t bg) {
   char text[40];
   const int left = newYearSecondsLeft(now);
   const int year = now.tm_year + 1901, h = left / 3600, m = left / 60 % 60, s = left % 60;
   if (lang == Language::En) USP_SNPRINTF(text, sizeof(text), "%d in %02d:%02d:%02d", year, h, m, s);
   else USP_SNPRINTF(text, sizeof(text), "До %d: %02d:%02d:%02d", year, h, m, s);
-  titleLine(text, mid, bg);
+  const SmoothFont& font = smoothWidth(kSmoothText, text) <= kTitleRoom ? kSmoothText : kSmoothSmall;
+  smoothCentered(font, text, mid - (font.inkTop + font.inkBottom) / 2, gfxTint(kGold), bg);
 }
 
-// "З Новим 2027 роком!"
-void greetingLine(Language lang, int year, int mid, uint16_t bg) {
-  char text[48];
-  if (lang == Language::Uk) USP_SNPRINTF(text, sizeof(text), "З Новим %d роком!", year);
-  else if (lang == Language::Ru) USP_SNPRINTF(text, sizeof(text), "С Новым %d годом!", year);
-  else USP_SNPRINTF(text, sizeof(text), "Happy New Year %d!", year);
-  titleLine(text, mid, bg);
-}
-
-// The greeting screen: the year and a greeting.
-void greetingScreen(Language lang, int year, uint16_t bg) {
+// The year in large digits and a greeting under it.
+void greeting(Language lang, int year, uint16_t bg) {
   char text[32];
   USP_SNPRINTF(text, sizeof(text), "%d", year);
   smoothCentered(kSmoothHuge, text, 66, gfxTint(kDigits), bg);
   copyFlashLabel(text, lang == Language::Uk ? MINI_LABEL_LITERAL("З Новим роком!")
                      : lang == Language::Ru ? MINI_LABEL_LITERAL("С Новым годом!")
                                             : MINI_LABEL_LITERAL("Happy New Year!"));
-  smoothCentered(kSmoothCity, text, 141, gfxTint(kGold), bg);
+  smoothCentered(kSmoothCity, text, 137, gfxTint(kGold), bg);
 }
 
-// The time under the greeting, so that the panel stays a clock.
-void greetingClock(const tm& now, uint16_t bg) {
+// The time under the greeting while the fireworks take the top rows.
+void smallClock(const tm& now, uint16_t bg) {
   char text[12];
   USP_SNPRINTF(text, sizeof(text), "%02d:%02d:%02d", now.tm_hour, now.tm_min, now.tm_sec);
-  smoothCentered(kSmoothText, text, 171, gfxTint(kDigits), bg);
+  smoothCentered(kSmoothText, text, 169, gfxTint(kDigits), bg);
+}
+
+// The time above the year, between the two trees.
+void largeClock(const tm& now, uint16_t bg) {
+  char text[8];
+  USP_SNPRINTF(text, sizeof(text), "%02d:%02d", now.tm_hour, now.tm_min);
+  smoothCentered(kSmoothBig, text, 27, gfxTint(kDigits), bg);
 }
 
 // One firework: 16 rays of the same length around (x, y), drawn between
@@ -167,28 +161,29 @@ void fireworks(int second, uint16_t bg) {
 
 void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& at, uint16_t bg) {
   footerSnow();
-  if (part == NewYear::Greeting) {
-    greetingScreen(lang, now.tm_year + 1900, bg);
-    return;
-  }
+  if (part != NewYear::Eve) greeting(lang, now.tm_year + 1900, bg);
+  if (part == NewYear::Fireworks) return;
   const Fir fir = firFor(at);
   firTree(kFirX, fir);
   firTree(240 - kFirX, fir);
-  garlandWire(at.ruleY - kGarlandAboveRule);
-  if (part == NewYear::Day) greetingLine(lang, now.tm_year + 1900, at.cityMid, bg);
+  if (part == NewYear::Eve) garlandWire(at.ruleY - kGarlandAboveRule);
 }
 
 void drawNewYearSecond(Language lang, NewYear part, const tm& now, const TimeLayout& at,
                        uint16_t bg) {
-  if (part == NewYear::Greeting) {
+  if (part == NewYear::Fireworks) {
     fireworks(now.tm_sec, bg);
-    greetingClock(now, bg);
+    smallClock(now, bg);
     return;
   }
   const Fir fir = firFor(at);
   firLights(kFirX, fir, now.tm_sec);
   firLights(240 - kFirX, fir, now.tm_sec);
+  if (part == NewYear::Day) {
+    largeClock(now, bg);
+    return;
+  }
   garlandLights(at.ruleY - kGarlandAboveRule, now.tm_sec);
-  if (part == NewYear::Eve) countdown(lang, now, at.cityMid, bg);
+  countdown(lang, now, at.cityMid, bg);
 }
 }  // namespace uspmini
