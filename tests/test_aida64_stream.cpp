@@ -147,6 +147,23 @@ int main() {
   assert(sample.values[kAidaGpuTemp] == 7700 && sample.values[kAidaFps] == 6000);
   assert(feed(parser, "data: A|GPU_LOAD 101%{|}B|GPU_TEMP 77 W{|}\n\n", sample) == 0);
   assert(feed(parser, "data: A|GPU_LOAD_X 5%{|}B|GPU 5%{|}\n\n", sample) == 0);
+  // A frame of the owner's PC with the ready profile (23.12.2026): empty
+  // fields for adapters and a GPU sensor the PC lacks, "N/A" for the rest.
+  std::string real = "data: Page0|{|}Simple1|CPU_LOAD 23%{|}Simple2|CPU_TEMP 60 C{|}"
+      "Simple3|CPU_TEMP N/A C{|}Simple4|CPU_TEMP N/A C{|}Simple5|CPU_POWER 15.14 W{|}"
+      "Simple6|CPU_POWER N/A W{|}Simple7|RAM_LOAD 33%{|}Simple8|SSD_TEMP 43 C{|}"
+      "Simple9|SSD_TEMP 36 C{|}Simple10|{|}Simple11|{|}";
+  for (const char* rate : {"0.0", "0.0", "0.0", "500.3"})
+    real += std::string("SimpleA|NET_RX ") + rate + " KB/s{|}";
+  real += "Simple16|{|}Simple17|{|}Simple18|{|}Simple19|{|}";
+  for (const char* rate : {"0.0", "0.0", "0.0", "24.5"})
+    real += std::string("SimpleB|NET_TX ") + rate + " KB/s{|}";
+  real += "Simple24|{|}Simple25|{|}Simple26|{|}Simple27|{|}Simple28|FPS 0 FPS{|}"
+          "Simple29|{|}Simple30|GPU_TEMP N/A C{|}Simple31|GPU_TEMP N/A C{|}\n\n";
+  assert(feed(parser, real, sample) == 1);
+  assert(sample.valid == 255 && sample.values[0] == 2300 && sample.values[1] == 6000);
+  assert(sample.values[2] == 1514 && sample.values[3] == 3300 && sample.values[4] == 4300);
+  assert(sample.values[5] == 50030 && sample.values[6] == 2450 && sample.values[7] == 0);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);

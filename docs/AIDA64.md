@@ -68,7 +68,9 @@ profile run that test with `--update` to write the file again.
 Checked on 23.12.2026: the owner's AIDA64 on Windows imported the file
 (LCD Items, Import) and listed every item. A sensor the PC lacks is sent
 as `N/A` in place of the number, and a network adapter the PC lacks is
-not sent at all; the panel passes over both. Not checked yet on a device:
+sent as an empty item; the panel passes over both (a frame of that PC is
+kept in `tests/test_aida64_stream.cpp`). On that PC the GPU items of the
+profile give no value, so the GPU readings are not confirmed yet. Not checked yet on a device:
 the readings of this profile on the panel itself.
 
 ## The PC screen on the panel
