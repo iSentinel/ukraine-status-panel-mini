@@ -49,6 +49,36 @@ its board, memory layout and integrity before it is installed.
 
 ## 0.6.1: in progress
 
+### Stability & Performance (active)
+
+Size optimization is closed; retain OTA headroom and reject size regressions.
+Prioritize weather reliability, alert latency, HTTPS recovery, AIDA64/FPS,
+Monobank, Shelly and Svitlobot. Do not interrupt the active Ultra soak.
+
+Wi-Fi recovery work (inspired by SvitloBoard 2.5.0, commit `5bde339`):
+
+| ID | Scope | Priority |
+|---|---|---|
+| NET-01 | Cooperative connection state machine; preserve RF boot workaround | P0 |
+| NET-02 | Primary/backup profile ordering and legacy settings migration | P0 |
+| NET-03 | Last stable profile, no forced failback | P0 |
+| NET-04 | Recovery AP+STA without reboot; protect active portal clients | P0 |
+| NET-05 | Bounded DHCP grace and retry backoff | P0 |
+| NET-06 | Network generation and service recovery after IP changes | P0 |
+| NET-07 | Separate Wi-Fi, DHCP, DNS, TLS and HTTP diagnostics | P0 |
+| NET-08 | Profile management in WebUI | P1 |
+| NET-09 | Rate-limited persistence; never log credentials | P1 |
+| NET-10 | Host tests, cross-platform builds and hardware soak | P0 |
+| NET-11 | Optional Svitlobot request staggering | P1 |
+| NET-12 | Optional custom heartbeat | P2 |
+
+Acceptance: no API-triggered Wi-Fi failover, no credential loss, no reboot
+on recovery, bounded attempts, rollover-safe timers, continued display and
+alert handling, safe-mode and OTA guards, and local service rediscovery.
+Test router boot delays, wrong passwords, hidden SSIDs, DHCP failure,
+mobile hotspot, AP clients, repeated outages and network changes.
+
+
 Done in `main`:
 
 - the agreed 0.6.1 part of the audit of 15.12.2026: update reminder on
