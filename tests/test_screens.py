@@ -49,6 +49,8 @@ WIDTH = HEIGHT = 240             # the panel's size in points
 SAME_AS = {
     "notice-then-test-alert": "alert-test-uk",
     "notice-then-alert": "alert-kyiv-ballistic-uk",
+    # A GPU temperature without a GPU load does not change the PC screen.
+    "aida64-gpu-temp-only": "aida64-live",
 }
 
 # The cases, the stand-ins and the firmware code they draw with.

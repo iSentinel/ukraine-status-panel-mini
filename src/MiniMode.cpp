@@ -2586,100 +2586,288 @@ void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
 #if USP_MINI_AIDA64
-// Reuse the transient PC slot for gaming, preserving the alert footer.
-void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
-                    bool fpsChanged, bool graphChanged, bool cpuChanged, bool ramChanged) {
+// The colour limits of the owner's settings, set by drawAidaValues() for
+// the helpers below; the limits of a new configuration until then.
+const uspmini::Aida64Limits kAidaDefaultLimits;
+const uspmini::Aida64Limits* s_aidaLimits = &kAidaDefaultLimits;
+
+// Colour of `value` by the limits of `kind`: `usual`, yellow or red.
+uint16_t aidaInk(uspmini::AidaLimit kind, int value, uint16_t usual) {
+  const unsigned level = uspmini::aidaLevel(*s_aidaLimits, kind, value);
+  return level == 2 ? C_RED : level == 1 ? C_YELLOW : usual;
+}
+
+// A temperature as "48°C" in the colour of its level at the right edge
+// `right`; nothing when the PC does not send it.
+void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, uspmini::AidaLimit kind,
+                     int right, int y, uint16_t bg) {
   using namespace uspmini;
-  const unsigned fps = unsigned((sample.values[7] + 50) / 100);
-  const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
-  if (fpsChanged) {
-    char value[12];
-    USP_SNPRINTF(value, sizeof(value), "%u", fps);
-    gfxDev()->fillRect(0, 54, 240, 61, bg);
-    smoothCentered(kSmoothBig, value, 54, color, bg);
-    smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
-  }
-  const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
+  if (!(sample.valid & (1u << i))) return;
+  const int value = aidaWhole(sample, i);
+  char text[12];
+  USP_SNPRINTF(text, sizeof(text), "%d\xc2\xb0" "C", value);
+  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
+             aidaInk(kind, value, ink()), bg);
+}
+
+// A pair of readings shown together: a load and, when `temperature` is not
+// negative, a temperature with the kind of its colour limits.
+struct AidaPair {
+  char name[4];
+  uint8_t load;
+  int8_t temperature;
+  uspmini::AidaLimit limit;
+};
+constexpr AidaPair kAidaCpu = {"CPU", 0, 1, uspmini::kAidaLimitCpu};
+constexpr AidaPair kAidaGpu = {"GPU", uspmini::kAidaGpuLoad, int8_t(uspmini::kAidaGpuTemp),
+                               uspmini::kAidaLimitGpu};
+constexpr AidaPair kAidaRam = {"RAM", 3, -1, uspmini::kAidaLimitLoad};
+
+// True when the PC sends the GPU load: the GPU then takes the second card
+// and the memory load moves to the first line under the cards. A GPU
+// temperature alone (graphics built into the CPU often has no load
+// sensor) does not make a card: it would show a dash in large digits.
+bool aidaHasGpu(const uspmini::Aida64Sample& sample) {
+  return sample.valid & (1u << uspmini::kAidaGpuLoad);
+}
+
+// True when a pair would be drawn differently (whole numbers).
+bool aidaPairChanged(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                     const AidaPair& pair) {
+  return uspmini::aidaWholeChanged(old, now, pair.load) ||
+         (pair.temperature >= 0 &&
+          uspmini::aidaWholeChanged(old, now, unsigned(pair.temperature)));
+}
+
+// The temperature of a pair, right-aligned at `right`.
+void aidaPairTemperature(const uspmini::Aida64Sample& sample, const AidaPair& pair,
+                         int right, int y, uint16_t bg) {
+  if (pair.temperature >= 0)
+    aidaTemperature(sample, unsigned(pair.temperature), pair.limit, right, y, bg);
+}
+
+// A load as "15%" in its level colour, right-aligned at `right`; a muted
+// dash when the PC does not send it.
+void aidaLoad(const uspmini::Aida64Sample& sample, unsigned i, int right, int y, uint16_t bg) {
+  using namespace uspmini;
+  const bool known = sample.valid & (1u << i);
+  const int value = known ? aidaWhole(sample, i) : 0;
+  char text[8] = "-";
+  if (known) USP_SNPRINTF(text, sizeof(text), "%d%%", value);
+  const uint16_t color = aidaInk(kAidaLimitLoad, value, ink());
+  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
+             known ? color : muted(), bg);
+}
+
+// Game layout, top: the frame rate in large digits, the word FPS and, at
+// its sides, the lowest and the average rate of the last minute.
+void aidaFpsHead(Language lang, unsigned fps, uint16_t color, uint16_t bg) {
+  using namespace uspmini;
+  char text[16];
+  USP_SNPRINTF(text, sizeof(text), "%u", fps);
+  gfxDev()->fillRect(0, 54, 240, 61, bg);
+  smoothCentered(kSmoothBig, text, 54, color, bg);
+  smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
+  const auto* history = aida64FpsHistory();
+  const Aida64FpsStats stats = history ? aidaFpsStats(*history) : Aida64FpsStats{};
+  if (!stats.known) return;
+  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "мін", "мин", "min"), unsigned(stats.low));
+  smoothText(kSmoothSmall, text, 8, 98, muted(), bg);
+  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "сер", "сред", "avg"), unsigned(stats.mean));
+  smoothText(kSmoothSmall, text, 232 - smoothWidth(kSmoothSmall, text), 98, muted(), bg);
+}
+
+// Game layout, middle: the frame rates of the last minute as a line, the
+// newest at the right. The top of the graph is 60 FPS or the highest rate.
+void aidaFpsGraph(uint16_t color, uint16_t bg) {
+  using namespace uspmini;
   constexpr int kGraphRight = 228, kGraphStep = 3;
   constexpr int kGraphLeft = kGraphRight - (Aida64FpsHistory::kCount - 1) * kGraphStep;
-  if (graphChanged)
-    gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
-  if (history) {
-    unsigned peak = 60;
-    const uint8_t count = history->count();
-    for (uint8_t i = 0; i < count; ++i) {
-      const auto v = history->at(i);
-      if (v != history->kMissing && v > peak) peak = v;
-    }
-    int x = kGraphRight - (int(count) - 1) * kGraphStep;
-    int previousY = -1;
-    for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
-      const auto v = history->at(i);
-      const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
-      if (previousY >= 0 && y >= 0)
-        gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
-      previousY = y;
-    }
+  gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
+  const auto* history = aida64FpsHistory();
+  if (!history) return;
+  unsigned peak = 60;
+  const uint8_t count = history->count();
+  for (uint8_t i = 0; i < count; ++i) {
+    const auto v = history->at(i);
+    if (v != history->kMissing && v > peak) peak = v;
   }
-  char valueText[24];
-  if (cpuChanged) {
-    gfxDev()->fillRect(0, 163, 120, 24, bg);
-    aidaValue(sample, 0, valueText);
-    smoothText(kSmoothSmall, "CPU", 8, 163, muted(), bg);
-    smoothText(kSmoothSmall, valueText, 50, 163, ink(), bg);
-  }
-  if (ramChanged) {
-    gfxDev()->fillRect(120, 163, 120, 24, bg);
-    aidaValue(sample, 3, valueText);
-    smoothText(kSmoothSmall, "RAM", 126, 163, muted(), bg);
-    smoothText(kSmoothSmall, valueText, 176, 163, ink(), bg);
+  int x = kGraphRight - (int(count) - 1) * kGraphStep;
+  int previousY = -1;
+  for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
+    const auto v = history->at(i);
+    const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
+    if (previousY >= 0 && y >= 0)
+      gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
+    previousY = y;
   }
 }
 
-// Fixed labels and seven independent value cells between clock and footer.
-void drawAidaValues(uint16_t bg, bool repaint) {
+// Game layout, bottom: one pair in the half of the screen that starts at
+// `x`: its name, load and temperature.
+void aidaGameCell(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
+                  uint16_t bg) {
   using namespace uspmini;
+  gfxDev()->fillRect(x, 163, 120, 24, bg);
+  smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
+  aidaLoad(sample, pair.load, x + 76, 163, bg);
+  aidaPairTemperature(sample, pair, x + 116, 163, bg);
+}
+
+// What changed since the game layout was drawn last.
+struct AidaGameChanges {
+  bool fps, graph, first, second;
+};
+
+// The game layout in the PC slot, above the alert footer: with a GPU the
+// cells show GPU and CPU, without one CPU and memory.
+void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t bg,
+                    const AidaGameChanges& changed) {
+  using namespace uspmini;
+  const unsigned fps = unsigned(aidaWhole(sample, kAidaFps));
+  const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
+  if (changed.fps || changed.graph) aidaFpsHead(lang, fps, color, bg);
+  if (changed.graph) aidaFpsGraph(color, bg);
+  const bool gpu = aidaHasGpu(sample);
+  if (changed.first) aidaGameCell(sample, gpu ? kAidaGpu : kAidaCpu, 0, bg);
+  if (changed.second) aidaGameCell(sample, gpu ? kAidaCpu : kAidaRam, 120, bg);
+}
+
+// One card of the top row at `x`: the name of the pair, its load in large
+// digits with a bar under it and its temperature in the top right corner.
+// A missing load is a dash and an empty bar.
+void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x) {
+  using namespace uspmini;
+  const uint16_t card = tile();
+  const bool known = sample.valid & (1u << pair.load);
+  const int value = known ? aidaWhole(sample, pair.load) : 0;
+  gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, card);
+  smoothText(kSmoothSmall, pair.name, x + 7, kAidaTop + 4, muted(), card);
+  aidaPairTemperature(sample, pair, x + kAidaCardW - 7, kAidaTop + 4, card);
+  char text[8] = "-";
+  if (known) USP_SNPRINTF(text, sizeof(text), "%d", value);
+  const int width = smoothWidth(kSmoothBig, text);
+  const int left = x + (kAidaCardW - width - 14) / 2;
+  smoothText(kSmoothBig, text, left, kAidaTop + 15, known ? ink() : muted(), card);
+  smoothText(kSmoothText, "%", left + width + 2, kAidaTop + 33, muted(), card);
+  const int room = kAidaCardW - 14;
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * value / 100, 4,
+                     aidaInk(kAidaLimitLoad, value, C_GREEN));
+}
+
+// The two cards: CPU and, when the PC sends GPU readings, GPU; memory
+// otherwise. A card is drawn again only when its whole numbers changed.
+void drawAidaCards(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                   bool repaint) {
+  const AidaPair& second = aidaHasGpu(now) ? kAidaGpu : kAidaRam;
+  if (repaint || aidaPairChanged(old, now, kAidaCpu)) aidaCard(now, kAidaCpu, 8);
+  if (repaint || aidaPairChanged(old, now, second))
+    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW);
+}
+
+// Small arrow of the network lines: down for download, up for upload.
+void aidaArrow(int x, int y, bool down, uint16_t color) {
+  const int tip = down ? y + 11 : y + 3, back = down ? y + 3 : y + 11;
+  gfxDev()->fillTriangle(x, back, x + 10, back, x + 5, tip, color);
+}
+
+// One reading of the lower lines: the value with its unit at the right
+// edge `right`, in `color`; a missing reading is a muted dash.
+void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int right, int y,
+                   uint16_t color, uint16_t bg) {
+  using namespace uspmini;
+  char value[24];
+  aidaValue(sample, i, value);
+  const bool known = sample.valid & (1u << i);
+  smoothText(kSmoothText, value, right - smoothWidth(kSmoothText, value), y,
+             known ? color : muted(), bg);
+}
+
+// The first line under the cards: memory load (only when the GPU took its
+// card), drive temperature and CPU power in whole watts. A PC without one
+// of these sensors gets a line without it.
+void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
+  using namespace uspmini;
+  gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+  int x = 8;
+  if (aidaHasGpu(now)) {
+    smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
+    aidaLoad(now, 3, x + 76, y + 3, bg);
+    x += 84;
+  }
+  if (now.valid & 16) {
+    smoothText(kSmoothSmall, "SSD", x, y + 3, muted(), bg);
+    aidaTemperature(now, 4, kAidaLimitDrive, x + 76, y + 3, bg);
+  }
+  if (!(now.valid & 4)) return;
+  char text[12];
+  USP_SNPRINTF(text, sizeof(text), "%d W", aidaWhole(now, 2));
+  smoothText(kSmoothText, text, 232 - smoothWidth(kSmoothText, text), y, ink(), bg);
+}
+
+// The lines under the cards: the summary line, then download and upload.
+// A line is drawn again when it changed.
+void drawAidaLines(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                   uint16_t bg, bool repaint) {
+  using namespace uspmini;
+  const int top = kAidaLinesTop;
+  if (repaint || aidaWholeChanged(old, now, 4) || aidaWholeChanged(old, now, 2) ||
+      aidaWholeChanged(old, now, 3))
+    aidaSummaryLine(now, top, bg);
+  for (unsigned i = 5; i <= 6; ++i) {
+    if (!repaint && !aidaRowChanged(old, now, i)) continue;
+    const int y = top + int(i - 4) * kAidaStep;
+    gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+    aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
+    aidaLineValue(now, i, 232, y, ink(), bg);
+  }
+}
+
+// True while the PC sends a frame rate above zero: the game layout.
+bool aidaGaming(const uspmini::Aida64Sample& sample) {
+  return (sample.valid & (1u << uspmini::kAidaFps)) && sample.values[uspmini::kAidaFps] > 0;
+}
+
+// What the game layout must draw again for `now` after `old`.
+AidaGameChanges aidaGameChanges(const uspmini::Aida64Sample& old,
+                                const uspmini::Aida64Sample& now, bool repaint) {
+  using namespace uspmini;
+  static uint32_t lastStamp = 0;
+  const int oldFps = aidaWhole(old, kAidaFps), newFps = aidaWhole(now, kAidaFps);
+  const bool colorChanged = (oldFps < 30) != (newFps < 30) || (oldFps < 60) != (newFps < 60);
+  const auto* history = aida64FpsHistory();
+  const uint32_t stamp = history ? history->lastSampleMs() : 0;
+  const bool gpu = aidaHasGpu(now);
+  AidaGameChanges changed;
+  changed.fps = repaint || oldFps != newFps;
+  changed.graph = repaint || colorChanged || stamp != lastStamp;
+  changed.first = repaint || aidaPairChanged(old, now, gpu ? kAidaGpu : kAidaCpu);
+  changed.second = repaint || aidaPairChanged(old, now, gpu ? kAidaCpu : kAidaRam);
+  if (changed.graph) lastStamp = stamp;
+  return changed;
+}
+
+// The PC page: the game layout while the PC sends a frame rate, the cards
+// and lines otherwise. Only the parts whose reading changed are drawn again.
+void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t bg,
+                    bool repaint) {
+  using namespace uspmini;
+  s_aidaLimits = &limits;
   static Aida64Sample previous;
   Aida64Sample sample;
   aida64Snapshot(sample);
-  static uint32_t lastGamingSample = 0;
-  const bool gaming = (sample.valid & 128) && sample.values[7] > 0;
-  const bool wasGaming = (previous.valid & 128) && previous.values[7] > 0;
-  if (wasGaming != gaming) {
-    gfxDev()->fillRect(0, kAidaTop, 240, kAidaStep * kAidaRows, bg);
+  const bool gaming = aidaGaming(sample);
+  // Another layout (game or usual, with or without a GPU): start clean.
+  if (aidaGaming(previous) != gaming || aidaHasGpu(previous) != aidaHasGpu(sample)) {
+    gfxDev()->fillRect(0, kAidaTop, 240, 190 - kAidaTop, bg);
     repaint = true;
   }
   if (gaming) {
-    const int oldFps = (previous.values[7] + 50) / 100;
-    const int newFps = (sample.values[7] + 50) / 100;
-    const bool fpsChanged = repaint || oldFps != newFps;
-    const bool colorChanged = (oldFps < 30) != (newFps < 30) ||
-                              (oldFps < 60) != (newFps < 60);
-    const auto* history = aida64FpsHistory();
-    const uint32_t stamp = history ? history->lastSampleMs() : 0;
-    const bool graphChanged = repaint || colorChanged || stamp != lastGamingSample;
-    drawAidaGaming(sample, bg, fpsChanged, graphChanged,
-                    repaint || aidaRowChanged(previous, sample, 0),
-                    repaint || aidaRowChanged(previous, sample, 3));
-    if (graphChanged) lastGamingSample = stamp;
-    previous = sample;
-    return;
-  }
-  static constexpr char labels[kAidaRows][10] USP_FLASH = {
-      "CPU", "CPU Temp", "CPU Power", "RAM", "SSD Temp", "Net RX", "Net TX"};
-  for (unsigned i = 0; i < kAidaRows; ++i) {
-    if (!repaint && !aidaRowChanged(previous, sample, i)) continue;
-    const int y = kAidaTop + i * kAidaStep;
-    if (repaint) {
-      char label[10];
-      memcpy_P(label, labels[i], sizeof(label));
-      smoothText(kSmoothSmall, label, 8, y, muted(), bg);
-    } else gfxDev()->fillRect(92, y, 140, kAidaStep, bg);
-    char value[24];
-    aidaValue(sample, i, value);
-    const int x = 232 - smoothWidth(kSmoothSmall, value);
-    const bool known = sample.valid & (1u << i);
-    smoothText(kSmoothSmall, value, x, y, known ? ink() : muted(), bg);
+    drawAidaGaming(lang, sample, bg, aidaGameChanges(previous, sample, repaint));
+  } else {
+    drawAidaCards(previous, sample, repaint);
+    drawAidaLines(previous, sample, bg, repaint);
   }
   previous = sample;
 }
@@ -3159,6 +3347,9 @@ struct MiniMode::View {
   int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
   const uspmini::PowerSnapshot* power=nullptr;
+#if USP_MINI_AIDA64
+  const uspmini::Aida64Limits* pcLimits=nullptr;   // colour limits of the PC screen
+#endif
   tm now{};
   int second=-1,date=-1;               // second of the day, day number
   uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
@@ -3284,6 +3475,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
 #if USP_MINI_AIDA64
   if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
+  v.pcLimits=&settings.aida64.limits;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3435,7 +3627,7 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
 #if USP_MINI_AIDA64
-  else if(v.page==Page::Aida64)screenTitle("AIDA64",accent(),v.bg);
+  else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
 #endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_WIDGETS
@@ -3667,7 +3859,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
 #if USP_MINI_AIDA64
-  if(v.page==Page::Aida64)drawAidaValues(v.bg,repaint);
+  if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
 #endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);

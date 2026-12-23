@@ -129,10 +129,37 @@ static void values() {
   assert(!strcmp(out, "21.47 GB/s"));
 }
 
+// The cards show whole numbers: rounding, the "changed" check that saves
+// redrawing, and the limits of the yellow and red levels.
+static void wholeNumbers() {
+  Aida64Sample sample{{749, 750, -50, -49, -151, 6999, 7000}, 127};
+  const int expected[] = {7, 8, -1, 0, -2, 70, 70};
+  for (unsigned i = 0; i < kAidaRows; ++i) assert(aidaWhole(sample, i) == expected[i]);
+  auto next = sample;
+  next.values[0] = 701;   // 7.49 % and 7.01 % are both drawn as 7 %
+  assert(aidaRowChanged(sample, next, 0) && !aidaWholeChanged(sample, next, 0));
+  next.values[0] = 750;
+  assert(aidaWholeChanged(sample, next, 0));
+  next.valid &= ~2u;      // a reading that went missing is a change
+  assert(aidaWholeChanged(sample, next, 1) && !aidaWholeChanged(sample, next, 4));
+  Aida64Limits limits;
+  for (unsigned kind = 0; kind < kAidaLimitCount; ++kind)
+    assert(aidaLimitsValid(kind, limits.warn[kind], limits.high[kind]));
+  assert(aidaLevel(limits, kAidaLimitLoad, 69) == 0 && aidaLevel(limits, kAidaLimitLoad, 70) == 1);
+  assert(aidaLevel(limits, kAidaLimitLoad, 89) == 1 && aidaLevel(limits, kAidaLimitLoad, 90) == 2);
+  assert(aidaLevel(limits, kAidaLimitCpu, -5) == 0 && aidaLevel(limits, kAidaLimitGpu, 88) == 2);
+  limits.warn[kAidaLimitDrive] = 40;
+  limits.high[kAidaLimitDrive] = 45;
+  assert(aidaLevel(limits, kAidaLimitDrive, 44) == 1 && aidaLevel(limits, kAidaLimitDrive, 45) == 2);
+  assert(!aidaLimitsValid(kAidaLimitLoad, 70, 101) && aidaLimitsValid(kAidaLimitCpu, 70, 150));
+  assert(!aidaLimitsValid(kAidaLimitCpu, 0, 50) && !aidaLimitsValid(kAidaLimitCpu, 80, 80));
+}
+
 int main() {
   rotation();
   legacyOrder();
   rotationSwitch();
   values();
+  wholeNumbers();
   std::puts("PASS AIDA64 display, freshness transitions and alert priority");
 }

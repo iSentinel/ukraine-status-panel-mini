@@ -747,6 +747,8 @@ __attribute__((noinline)) static void statusAida64(StatusOut& out) {
   if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
   if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
   if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
+  if (sample.valid & 256) member(out, PSTR(",\"miniAida64GpuLoad100\":"), sample.values[8]);
+  if (sample.valid & 512) member(out, PSTR(",\"miniAida64GpuTemp100\":"), sample.values[9]);
 }
 #endif
 
