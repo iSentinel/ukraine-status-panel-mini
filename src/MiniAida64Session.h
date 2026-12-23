@@ -72,7 +72,7 @@ class Aida64Session {
     if (!port.connected()) { retry(now, port, Aida64Problem::Closed); return; }
     if (now - stateTime_ >= kStaleMs) { retry(now, port, Aida64Problem::Stale); return; }
     if (!readFits) return;
-    uint8_t buffer[32];
+    uint8_t buffer[16];
     static_assert(kReadBudget <= UINT8_MAX, "compact read budget");
     uint8_t remaining = kReadBudget;
     while (remaining) {
