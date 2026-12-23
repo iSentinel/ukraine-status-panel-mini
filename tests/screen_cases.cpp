@@ -176,6 +176,8 @@ struct Case {
   int step = 61;                // seconds between the two drawings
 };
 
+// 1 January 2027, 00:00 in Kyiv.
+constexpr time_t kNewYear = 1798754400;
 // The alert of the case "clock-all-clear" began 1 hour 24 minutes earlier.
 constexpr int kAlertLength = 84 * 60;
 
@@ -688,6 +690,82 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
+    {"new-year-eve-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
+    // The last second of the year; the seconds stand beside the clock.
+    {"new-year-eve-last-second-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);
+       world.now = kNewYear - 60;
+     }, nullptr, nullptr, 59},
+    // The greeting comes at 00:00:00 over the clock ...
+    {"new-year-midnight-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 1;
+     }, nullptr, nullptr, 1},
+    // ... and over any other screen.
+    {"new-year-midnight-over-weather-ru", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.now = kNewYear - 30;
+     }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
+    // At 01:00 the greeting stays, the fireworks go.
+    {"new-year-day-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 3600 - 1;
+     }, nullptr, nullptr, 1},
+    // The date line follows the weather there too.
+    {"new-year-day-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600;
+     }, [] { world.weatherFresh = false; }},
+    // From 01:00 on the other screens take their turns as usual.
+    {"new-year-day-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-day-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-over-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 86400 - 1;            // 1 January, 23:59:59
+     }, nullptr, nullptr, 1},
+    // Nothing of it with an alert, the test alert or an unknown time.
+    {"new-year-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-midnight-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 60;
+       kyivAlert(Ballistic);
+     }},
+    {"new-year-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    {"new-year-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;               // the clock stays, with a frame
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear;
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;
+     }},
     // ---- messages ----
     {"notice-uk", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
      [](MiniMode& m, const Settings&) {

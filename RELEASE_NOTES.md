@@ -11,6 +11,16 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Files for the other boards do not have the map yet.
+- **A small New Year surprise.** From 31 December to 1 January the clock
+  screen gets a garland, fir trees and snow, counts down to midnight and
+  greets you with fireworks for the first hour of the year. The greeting
+  stays on the clock screen all day on 1 January. It all comes and goes by
+  itself; on 2 January the usual screens are back. Any alert always
+  shows the usual alert screen.
+- **SD PRO (SDC2): about 60 KB more room in the program slot.** The
+  system libraries no longer write their own service messages to the USB
+  port. All screens and functions stay, and so do the panel's own messages
+  there.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since

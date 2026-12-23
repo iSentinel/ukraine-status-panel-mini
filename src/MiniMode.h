@@ -2,6 +2,7 @@
 #include "Settings.h"
 #include "MiniClient.h"
 #include "MiniCities.h"
+#include "MiniNewYear.h"
 #include "MiniRotation.h"
 #include "MiniClockDisplay.h"
 #include "MiniClockWeather.h"
@@ -131,6 +132,7 @@ class MiniMode {
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
+  uspmini::NewYear lastNewYear_=uspmini::NewYear::Off;   // New Year look last drawn
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
 #if USP_MINI_WIDGETS
   uspmini::WidgetStore widgets_;   // values for the home server screen
