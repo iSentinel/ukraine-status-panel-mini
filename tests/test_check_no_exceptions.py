@@ -32,7 +32,10 @@ GOOD = """
 420ec3a8:\tbfe5                \tj\t420ec3a0 <_ZdlPv>
 
 40386000 <xQueueGenericSend>:
-40386010:\t2a01                \tjal\t40386120 <abort>
+40386010:\t2a01                \tjal\t40386120 <__assert_func>
+
+40386120 <__assert_func>:
+40386140:\t3f65                \tjal\t40386100 <esp_system_abort>
 """
 # The C++ library's own version: it goes through the ordinary new.
 LIBRARY = GOOD.replace(
@@ -58,8 +61,8 @@ class ProgramTests(unittest.TestCase):
         self.assertIn("_Znwj", problems[0])
 
     def test_missing_function_fails(self):
-        # Both new, any delete and the function with the library checks.
-        self.assertEqual(len(self.problems("")), 4)
+        # Both new, any delete and both steps of the library checks.
+        self.assertEqual(len(self.problems("")), 5)
 
     def test_other_delete_fails(self):
         # The second delete goes through the first, so both are wrong.
@@ -86,9 +89,22 @@ class ProgramTests(unittest.TestCase):
             "_ZdaPvj goes to ['_ZdaPv'], expected free"])
 
     def test_missing_library_checks_fail(self):
-        problems = self.problems(GOOD.replace("<abort>", "<vTaskDelay>"))
-        self.assertEqual(len(problems), 1)
-        self.assertIn("library checks are missing", problems[0])
+        for step in cne.CHECK_PATH[1:]:
+            with self.subTest(step=step):
+                problems = self.problems(
+                    GOOD.replace(f"\t40386120 <{step}>", "\t1 <other>")
+                    .replace(f"\t40386100 <{step}>", "\t1 <other>"))
+                self.assertEqual(len(problems), 1)
+                self.assertIn(f"never calls {step}", problems[0])
+
+    def test_second_name_of_free(self):
+        table = ("40389680 g     F .iram0.text\t00000012 free\n"
+                 "{} g     F .iram0.text\t00000012 cfree\n")
+        code = GOOD.replace("<free>", "<cfree>")
+        self.assertEqual(self.problems(table.format("40389680") + code), [])
+        # The same name at another address is not free().
+        self.assertEqual(
+            len(self.problems(table.format("40389700") + code)), 2)
 
     def test_library_options(self):
         good = ("#define CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT 1\n"

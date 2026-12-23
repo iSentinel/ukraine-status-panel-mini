@@ -52,9 +52,10 @@ MEMORY_FUNCTIONS = {
 # Start of the compiler name of every kind of delete: T, T[n].
 DELETE_NAMES = ("_ZdlPv", "_ZdaPv")
 
-# A function of FreeRTOS that checks its arguments with assert. Without
-# the checks it never calls abort().
-CHECKED_FUNCTION = "xQueueGenericSend"
+# The way of a failed library check: a function of FreeRTOS that checks its
+# arguments with assert, the assert function of ESP-IDF, and the restart.
+# Without the checks the first step is missing.
+CHECK_PATH = ("xQueueGenericSend", "__assert_func", "esp_system_abort")
 
 # Options of the libraries: True for on, False for off.
 LIBRARY_OPTIONS = {
@@ -66,6 +67,8 @@ LIBRARY_OPTIONS = {
 # Part of the compiler name of every new (std::nothrow) with alignment.
 ALIGNED_NOTHROW = "St11align_val_tRKSt9nothrow_t"
 
+# "40389680 g     F .iram0.text<tab>00000012 free": a line of the symbol table.
+SYMBOL = re.compile(r"^([0-9a-f]{8}) .{7} \S+\t[0-9a-f]+ (\S+)$")
 # "42033770 <name>:" starts a function in the output of objdump -d.
 FUNCTION_START = re.compile(r"^[0-9a-f]+ <(.+)>:$")
 # "... <name>" at the end of a line is the place a jump or call goes to.
@@ -73,17 +76,33 @@ FUNCTION_START = re.compile(r"^[0-9a-f]+ <(.+)>:$")
 TARGET = re.compile(r"<([^<>+]+)>$")
 
 
-def jump_targets(disassembly):
+def other_names(listing):
+    """Return {other name: malloc or free} for names of the same address.
+
+    ESP-IDF gives free() a second name, cfree, and objdump prints only one
+    of the two.
+    """
+    names = {}
+    for line in listing.splitlines():
+        symbol = SYMBOL.match(line)
+        if symbol:
+            names.setdefault(symbol.group(1), set()).add(symbol.group(2))
+    return {other: name for group in names.values()
+            for name in group & {"malloc", "free"} for other in group}
+
+
+def jump_targets(listing):
     """Return {function: names it jumps to or calls, in order}."""
-    functions, current = {}, []
-    for line in disassembly.splitlines():
+    functions, current, same = {}, [], other_names(listing)
+    for line in listing.splitlines():
         start = FUNCTION_START.match(line)
         if start:
             current = functions.setdefault(start.group(1), [])
             continue
         target = TARGET.search(line)
         if target:
-            current.append(target.group(1))
+            name = target.group(1)
+            current.append(same.get(name, name))
     return functions
 
 
@@ -122,12 +141,10 @@ def delete_problems(functions):
 
 
 def check_problems(functions):
-    """Return a problem when the library checks are not in the program."""
-    targets = functions.get(CHECKED_FUNCTION, [])
-    if "abort" in targets:
-        return []
-    return [f"{CHECKED_FUNCTION} never calls abort(), only "
-            f"{sorted(set(targets))}: the library checks are missing"]
+    """Return the problems when the library checks are not in the program."""
+    return [f"{name} never calls {wanted}: the library checks are missing"
+            for name, wanted in zip(CHECK_PATH, CHECK_PATH[1:])
+            if wanted not in functions.get(name, [])]
 
 
 def memory_problems(functions):
@@ -165,13 +182,13 @@ def main():
     try:
         sections, _ = read_elf(args.elf)
         header = args.sdkconfig.read_text(encoding="utf-8")
-        disassembly = subprocess.run(
-            [args.objdump, "-d", str(args.elf)], capture_output=True,
+        listing = subprocess.run(
+            [args.objdump, "-t", "-d", str(args.elf)], capture_output=True,
             text=True, check=True).stdout
     except (OSError, ElfError, subprocess.CalledProcessError) as error:
         logger.error(f"cannot check: {error}")
         return 2
-    functions = jump_targets(disassembly)
+    functions = jump_targets(listing)
     problems = (option_problems(header) + table_problems(sections)
                 + memory_problems(functions) + delete_problems(functions)
                 + check_problems(functions))
