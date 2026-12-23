@@ -105,13 +105,17 @@ def option_problems(header):
 def delete_problems(functions):
     """Return the problems of the delete functions of the program.
 
-    Each one may call free() or hand the work to another delete.
+    Each one may call free() or hand the work to another delete that ends
+    in free(). Two that only call each other never get there.
     """
     deletes = {name for name in functions if name.startswith(DELETE_NAMES)}
+    good, before = {"free"}, set()
+    while good != before:
+        before = set(good)
+        good |= {name for name in deletes
+                 if functions[name] and good.issuperset(functions[name])}
     problems = [f"{name} goes to {functions[name]}, expected free"
-                for name in sorted(deletes)
-                if not functions[name]
-                or set(functions[name]) - deletes - {"free"}]
+                for name in sorted(deletes - good)]
     if not deletes:
         problems.append("the program has no delete")
     return problems

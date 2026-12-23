@@ -71,6 +71,18 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(problems, [
             "_ZdaPvj goes to ['other'], expected free"])
 
+    def test_deletes_in_a_circle_fail(self):
+        # The array delete ends in free() through two others: fine.
+        chain = {"_ZdlPv": ["free"], "_ZdlPvj": ["_ZdlPv"],
+                 "_ZdaPvj": ["_ZdlPvj"]}
+        self.assertEqual(cne.delete_problems(chain), [])
+        # Two that only call each other never reach free().
+        circle = {"_ZdlPv": ["free"], "_ZdaPv": ["_ZdaPvj"],
+                  "_ZdaPvj": ["_ZdaPv"]}
+        self.assertEqual(cne.delete_problems(circle), [
+            "_ZdaPv goes to ['_ZdaPvj'], expected free",
+            "_ZdaPvj goes to ['_ZdaPv'], expected free"])
+
     def test_missing_library_checks_fail(self):
         problems = self.problems(GOOD.replace("<abort>", "<vTaskDelay>"))
         self.assertEqual(len(problems), 1)
