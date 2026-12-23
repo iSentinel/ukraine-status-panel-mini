@@ -159,16 +159,18 @@ LittleFS із файлами, панель не стиратиме її і по�
 ## 💾 Резервна копія та відновлення через UART (для досвідчених)
 
 Потрібен USB‑UART адаптер на **3,3 В** і `esptool` (`pip install esptool`).
+Команди записані для esptool 5 і новіших. Старішому esptool
+потрібен `_` замість `-` у назвах команд (`read_flash`).
 
 1. Зніміть два гвинти знизу й вийміть плату. На ній є площадки `3V3`,
    `GND`, `TXD0`, `RXD0`, `GPIO0`, `RST`.
 2. Підключіть `3V3` до 3,3 В, `GND` до GND, `TXD0` до RX адаптера, `RXD0` до TX.
 3. Замкніть `GPIO0` на `GND`, подайте живлення, відпустіть `GPIO0`.
 4. Копія заводської прошивки (робіть **до** кроку 1):
-   `esptool.py --port COM5 read_flash 0x0 0x400000 stock-backup.bin`
-5. Відновлення: `esptool.py --port COM5 erase_flash`, потім
-   `esptool.py --port COM5 write_flash 0x0 <файл прошивки панелі>` і крок 3.
-   Щоб повернути заводську, після `erase_flash` запишіть `stock-backup.bin`
+   `python -m esptool --port COM5 read-flash 0x0 0x400000 stock-backup.bin`
+5. Відновлення: `python -m esptool --port COM5 erase-flash`, потім
+   `python -m esptool --port COM5 write-flash 0x0 <файл прошивки панелі>` і крок 3.
+   Щоб повернути заводську, після `erase-flash` запишіть `stock-backup.bin`
    за адресою `0x0`.
 
 `COM5` замініть на порт адаптера (у Linux, наприклад, `/dev/ttyUSB0`).

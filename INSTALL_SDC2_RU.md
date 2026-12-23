@@ -119,17 +119,20 @@ USB‑C на этих часах только для питания, поэто�
 | GND | `G` или любая земля |
 | — | `IO9` замкнуть на землю при включении питания (режим загрузки) |
 
+Команды записаны для esptool 5 и новее. Более старому esptool
+нужен `_` вместо `-` в названиях команд (`read_flash`).
+
 Снять копию всей памяти (4 МБ) до шага 1:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> read_flash 0x0 0x400000 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <порт> read-flash 0x0 0x400000 sdc2-backup.bin
 ```
 
 Снимите копию дважды и сравните файлы. Храните её у себя: в ней есть
 пароль вашей сети Wi‑Fi. Вернуть копию:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> write_flash 0x0 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <порт> write-flash 0x0 sdc2-backup.bin
 ```
 
 Потом отпустите `IO9` и передёрните питание.

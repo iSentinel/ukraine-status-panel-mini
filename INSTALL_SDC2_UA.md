@@ -119,17 +119,20 @@ USB‑C на цьому годиннику лише для живлення, т�
 | GND | `G` або будь-яка земля |
 | — | `IO9` замкнути на землю під час увімкнення живлення (режим завантаження) |
 
+Команди записані для esptool 5 і новіших. Старішому esptool
+потрібен `_` замість `-` у назвах команд (`read_flash`).
+
 Зняти копію всієї пам'яті (4 МБ) до кроку 1:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> read_flash 0x0 0x400000 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <порт> read-flash 0x0 0x400000 sdc2-backup.bin
 ```
 
 Зніміть копію двічі й порівняйте файли. Зберігайте її в себе: у ній є
 пароль вашої мережі Wi‑Fi. Повернути копію:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> write_flash 0x0 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <порт> write-flash 0x0 sdc2-backup.bin
 ```
 
 Потім відпустіть `IO9` і вимкніть та увімкніть живлення.
