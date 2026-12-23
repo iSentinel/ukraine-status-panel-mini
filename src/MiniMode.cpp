@@ -3197,7 +3197,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();
-  v.revision=miniClient.revision();
+  v.revision=miniClient.weatherViewRevision(v.page==Page::Weather2,v.combined);
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();

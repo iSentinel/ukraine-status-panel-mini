@@ -61,7 +61,7 @@ void MiniClient::setWeatherLocation(float, float, uint32_t, uint8_t days) {
   weather_ = world.weather;
   weather_.forecastDays = days;   // the service sends the days asked for
   weatherSeen_ = world.weatherSeen;
-  revision_ = world.revision;
+  weatherRevisions_ = WeatherRevisions(world.revision, world.weather2Revision);
 }
 bool MiniClient::weatherFresh() const { return weatherSeen_ && world.weatherFresh; }
 

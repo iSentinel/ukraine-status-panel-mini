@@ -69,7 +69,8 @@ struct FakeWorld {
 
   // ---- other ----
   std::string updateVersion;             // a newer firmware on GitHub, "" for none
-  uint32_t revision = 1;                 // raise it when the data change during a case
+  uint32_t revision = 1;                 // primary weather/other data change
+  uint32_t weather2Revision = 1;         // independent second-city data change
 };
 
 /** The one world of the test program. */
