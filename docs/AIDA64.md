@@ -137,7 +137,8 @@ During 24 hours sample /api/status alongside alert timing, heap, largest free
 block, uptime and resets. Track miniAida64Connected, miniAida64Fresh,
 miniAida64Frames, miniAida64Retries, miniAida64AgeMs, miniAida64ServiceMaxMs
 and miniAida64HeapMin. Age and heap minimum use UINT32_MAX before measurement.
-The miniAida64Mask bits 0 through 7 follow the order of the table of labels above. Only valid,
+The miniAida64Mask bits 0 through 9 follow the order of the table of labels above
+(bit 7 FPS, bit 8 GPU load, bit 9 GPU temperature; the largest value is 1023). Only valid,
 fresh values are emitted. Divide fields ending in 100 by 100 for display.
 
 ## Connection recovery
