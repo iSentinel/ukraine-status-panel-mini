@@ -1,0 +1,47 @@
+# Temporary: shows that this pull request does not change the builds of the
+# Ultra and the NM-TV-154. It is removed before the merge.
+name: Same image check
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-same-image.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [usp_mini_release, usp_mini_release_noshelly, usp_mini_release_nopower, usp_mini_nmtv_noshelly, usp_mini_nmtv_nopower]
+    env:
+      # main with #315 and #317, the commit this pull request starts from
+      BASE: d2003d2
+      HEAD: ${{ github.event.pull_request.head.sha }}
+      VARIANT: ${{ matrix.variant }}
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio loguru
+      - name: Build both commits in the same folder and compare the bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for commit in "$BASE" "$HEAD"; do
+            git checkout --quiet --detach "$commit"
+            rm -rf .pio
+            pio run -e "$VARIANT" > build.log 2>&1 || { tail -40 build.log; exit 1; }
+            cp ".pio/build/$VARIANT/firmware.bin" "/tmp/$commit.bin"
+          done
+          ls -l "/tmp/$BASE.bin" "/tmp/$HEAD.bin"
+          # cmp prints one line for each byte that differs.
+          cmp -l "/tmp/$BASE.bin" "/tmp/$HEAD.bin" > /tmp/bytes.txt || true
+          echo "$VARIANT: $(wc -l < /tmp/bytes.txt) bytes differ" | tee -a "$GITHUB_STEP_SUMMARY"
+          awk 'NR==1||$1!=last+1{if(NR>1)print first"-"last;first=$1}{last=$1}END{if(NR)print first"-"last}' /tmp/bytes.txt | head -60
