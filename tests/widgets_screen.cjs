@@ -77,11 +77,24 @@ async function save(page) {
  assert(await page.locator('#scrWidgets').isChecked());
  assert.match(await page.locator('#scrWidgetsBox').innerText(),/Домашній сервер/);
  assert.deepEqual(await page.evaluate(()=>screenOrder()),[15,0,11,1,10,3,5,6,7,4,8,9,13,12,2]);
+ // 5. Switched off again and saved: the panel gets the screen switched
+ //    off, the clock stays on, and the page shows it off after a reload.
+ await page.locator('#scrWidgets').uncheck();
+ await save(page);
+ assert.equal(writes[0].clock.miniScreens,1);
+ await page.reload();
+ await page.waitForFunction(()=>window.configReady);
+ assert(!await page.locator('#scrWidgets').isChecked());
  await page.close();
- // 5. A build without the screen (USP_MINI_WIDGETS=0) hides its row.
+ // 6. A build without the screen (USP_MINI_WIDGETS=0) hides its row. The
+ //    stored choice stays as it was when another screen is switched off.
  writes=[];asked=[];
- page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3},false,writes,asked);
+ page=await openPage(browser,{lang:'en',weatherCity:0,miniScreens:3|32768},false,writes,asked);
  assert(!await page.locator('#scrWidgetsBox').isVisible());
+ await page.locator('#scrTime').uncheck();
+ await save(page);
+ assert.equal(writes[0].clock.miniScreens,2|32768);
+ await page.close();
  await browser.close();
- console.log('PASS: home server screen: old settings, switch on, order, show now, reload, build without it');
+ console.log('PASS: home server screen: old settings, switch on, order, show now, reload, switch off, build without it');
 })().catch(e=>{console.error(e);process.exit(1)});
