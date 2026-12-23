@@ -56,16 +56,66 @@ constexpr uint32_t kQuickAlertRetryMs = 3000UL;
 inline bool skippedForMemory(const char* error) {
   return textStartsWith(error, "TLS heap");
 }
-// The pause before the next alert check. `skips` counts the checks in a row
-// that were not sent for lack of memory; any other outcome clears it.
-inline uint32_t alertRetryDelay(int status, const char* error, uint8_t& skips) {
-  if (!skippedForMemory(error)) {
-    skips = 0;
-    return retryDelay(status, true, textEmpty(error));
+// An alert answer counts as fresh for 30 s (AlertState::kFreshMs). The first
+// try after a failed check therefore comes soon, so that one lost answer
+// does not turn the screen to "state unknown". While the server stays
+// silent the pause grows (5, 10, 20 s) up to the usual 30 s.
+//
+// The short pauses are for a server that works and loses an answer. They
+// leave no room for the schedule, rates and the like, so a server that
+// fails again and again must not get them each time: they come back only
+// after kSteadyAnswers good answers in a row (about two minutes).
+constexpr uint32_t kFirstAlertErrorMs = 5000UL;
+constexpr uint8_t kShortAlertErrors = 3;
+constexpr uint8_t kSteadyAnswers = 12;
+/** What the pause before the next alert check depends on. */
+struct AlertRetry {
+  uint8_t skips = 0;   // checks in a row not sent for lack of memory
+  uint8_t errors = 0;  // short pauses used since the answers were steady
+  uint8_t good = 0;    // good answers in a row, up to kSteadyAnswers
+};
+/**
+ * The pause before the next alert check, in milliseconds.
+ *
+ * @param status the HTTP code of the check that just ended.
+ * @param error  its error, empty after a good answer.
+ * @param retry  the outcomes of the last checks; updated here.
+ */
+inline uint32_t alertRetryDelay(int status, const char* error, AlertRetry& retry) {
+  if (skippedForMemory(error)) {
+    if (retry.skips >= kQuickAlertRetries) return retryDelay(status, true, false);
+    ++retry.skips;
+    return kQuickAlertRetryMs;
   }
-  if (skips >= kQuickAlertRetries) return retryDelay(status, true, false);
-  ++skips;
-  return kQuickAlertRetryMs;
+  retry.skips = 0;
+  const bool ok = textEmpty(error);
+  const uint32_t usual = retryDelay(status, true, ok);
+  if (!ok) retry.good = 0;
+  else if (retry.good < kSteadyAnswers && ++retry.good == kSteadyAnswers) retry.errors = 0;
+  // A refusal of the server (403, 429) keeps its long pause.
+  if (ok || status == 403 || status == 429 || retry.errors >= kShortAlertErrors) return usual;
+  return kFirstAlertErrorMs << retry.errors++;
+}
+/**
+ * The pause before the next weather request, in milliseconds.
+ *
+ * A failed request stops the screen and the web page while it waits, so
+ * the pause grows while the weather server stays silent: 1, 2 and then
+ * 5 minutes. A request that was not sent for lack of memory costs no
+ * waiting and is tried again a minute later, as before.
+ *
+ * @param status the HTTP code of the request that just ended.
+ * @param error  its error, empty after a good answer.
+ * @param errors failed requests in a row; updated here.
+ */
+inline uint32_t weatherRetryDelay(int status, const char* error, uint8_t& errors) {
+  const bool ok = textEmpty(error);
+  const uint32_t usual = retryDelay(status, false, ok);
+  if (ok) errors = 0;
+  if (ok || skippedForMemory(error)) return usual;
+  if (errors < 3) ++errors;
+  const uint32_t grown = errors == 1 ? 60000UL : errors == 2 ? 120000UL : 300000UL;
+  return grown > usual ? grown : usual;   // 403 and 429: at least 2 minutes
 }
 // How much later than planned an alert check starts. `lastAt` is when the
 // last check ended and `delay` the pause planned after it. Other requests,
@@ -82,10 +132,10 @@ constexpr uint32_t kNetworkGapMs = 2000UL;
 // 1.7 s was measured on the Ultra in #110). A weather download starts only
 // when this much time is left before the next alert check (#110).
 // This is a usual time, not an upper limit: a slow or failing weather
-// server can make the alert check late. kHandshakeMs and kHttpMs
-// (MiniClient.cpp) together are 16 s, but they are timeouts of separate
-// steps, not a proven limit for the whole request; with a 16 s request the
-// host test model gives 10 s of delay. No upper limit is used here: any
+// server can make the alert check late. kPowerHandshakeMs and kPowerHttpMs
+// (MiniPowerBudget.h) together are 10 s, but they are timeouts of separate
+// steps, not a proven limit for the whole request; with a 10 s request the
+// host test model gives 4 s of delay. No upper limit is used here: any
 // limit above the 10 s between alert checks would keep the weather from
 // starting while the alert checks succeed.
 constexpr uint32_t kWeatherFitMs = 6000UL;
