@@ -72,8 +72,13 @@ sent as an empty item; the panel passes over both (a frame of that PC is
 kept in `tests/test_aida64_stream.cpp`). That PC has graphics built into the CPU: it
 sends the GPU temperature through `TCPUGTC` (seen on the panel, mask
 767) and has no sensor for the GPU load. The items for a separate video
-card (`SGPU1UTI`, `TGPU1`, `TGPU1DIO`) are not confirmed on a PC yet. Not checked yet on a device:
-the readings of this profile on the panel itself.
+card (`SGPU1UTI`, `TGPU1`, `TGPU1DIO`) are not confirmed on a PC yet.
+
+Checked on the Ultra the same day with this profile: CPU load,
+temperature and power, memory load, drive temperature, both network
+rates, FPS (as 0, no game ran) and the GPU temperature reach the panel.
+Not checked on a device: a GPU load, an FPS above zero with the game
+layout, and the look of the screen on a photo.
 
 ## The PC screen on the panel
 
