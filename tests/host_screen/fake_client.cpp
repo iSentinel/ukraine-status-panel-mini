@@ -126,14 +126,13 @@ void MiniClient::setSports(bool enabled) {
 
 // The levels of all regions of `world`, while the map screen is on.
 void MiniClient::setAlertMap(bool enabled) {
+  if (enabled != mapEnabled_) mapStore_.clear();
   mapEnabled_ = enabled;
-  mapKnown_ = enabled && world.mapKnown;
-  noteAlertMap(world.map);
+  if (enabled && world.mapKnown) noteAlertMap(world.map, 0);
 }
-void MiniClient::noteAlertMap(const AlertMap& seen) {
-  map_ = seen;
-  mapGood_ = uint32_t(world.mapAt);
-  mapRevision_ = world.revision;
+void MiniClient::noteAlertMap(const AlertMap& seen, uint32_t) {
+  static uint32_t lists = 0;   // every list is a new one: they never conflict
+  mapStore_.accept(seen, ++lists, uint32_t(world.mapAt));
 }
 
 // ---- power: plan, Shelly and SvitloBot ----------------------------------
@@ -219,7 +218,7 @@ void MiniClient::service() {
     ++shellyRevision_;
   }
   // New levels of the regions come with the network work.
-  if (mapKnown_ && mapRevision_ != world.revision) noteAlertMap(world.map);
+  if (mapEnabled_ && world.mapKnown) noteAlertMap(world.map, 0);
 }
 
 }  // namespace uspmini

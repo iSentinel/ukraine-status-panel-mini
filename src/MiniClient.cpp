@@ -2046,18 +2046,14 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 void MiniClient::setAlertMap(bool enabled) {
   if(enabled==mapEnabled_)return;
   mapEnabled_=enabled;
-  if(mapKnown_)++mapRevision_;
-  mapKnown_=mapTried_=false;
+  mapStore_.clear();
+  mapTried_=false;
   mapStatus_=0;
   mapError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // Keep the levels of a list that was read to its end without an error.
-void MiniClient::noteAlertMap(const AlertMap& seen) {
-  if(!mapKnown_||!(map_==seen))++mapRevision_;
-  map_=seen;
-  mapKnown_=true;
-  mapGood_=millis();
-  mapError_="";
+void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
+  mapError_=mapStore_.accept(seen,version,millis())?"":PSTR("conflicting list");
 }
 // True when the map should ask for the list itself now: nothing else reads
 // it, the wait after the last request is over, the request surely ends
@@ -2070,7 +2066,7 @@ bool MiniClient::alertMapDue(uint32_t now) const {
 }
 /** One request of the map to the regional alert list (NEPTUN). */
 USP_STEP void MiniClient::serviceAlertMap() {
-  RegionalFrame frame;   // the answer for one region: not used here
+  RegionalFrame frame;   // only the version of the list is used here
   AlertMap seen;
   FetchDiag diag;
   bool tooLarge=false;
@@ -2081,7 +2077,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
   rq.handshakeMs=uint16_t{kTargetsBudgetMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
-  if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen);
+  if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();
   mapRx_=nextRx(mapRx_,tooLarge);
   mapStatus_=int16_t(diag.status);
@@ -2123,7 +2119,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
     if(regional_.observe(alertRegion(),frame,millis())) {
       alertError_="";
 #if USP_MINI_ALERT_MAP
-      if(mapEnabled_)noteAlertMap(seen);
+      if(mapEnabled_)noteAlertMap(seen,frame.version);
 #endif
     } else alertError_=PSTR("regional conflicting frame");
   } else alertSession.clear();
@@ -2352,7 +2348,7 @@ void MiniClient::service() {
   expireAir(now);
   alertSuccess_.tick(now);   // a very old answer stays very old
 #if USP_MINI_ALERT_MAP
-  mapGood_=heldDataTime(now,mapGood_);   // the age of the map never starts again
+  mapStore_.tick(now);
 #endif
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn

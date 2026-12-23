@@ -25,7 +25,7 @@ off in a new panel. Pictures of the screen: `tests/screens/map-*.png`.
 | Dark green-blue region | no record in the list |
 | White line | the region this panel watches |
 | `8/26` in the corner | areas with an alert, in the whole area or in a part of it, out of 26 |
-| Whole map grey | there is no list yet, or it is older than 3 minutes |
+| Whole map grey | there is no list yet, it is older than 3 minutes, or two lists contradicted each other |
 
 The line under the map says when the list came. It turns yellow when the
 list is too old.
@@ -54,6 +54,11 @@ The map's own request gives way to everything about the owner's alert:
 - after the answer "too many requests" or "forbidden" it waits 10 minutes;
 - a request that failed only leaves the map as it was, until it turns grey.
 
+A list that is cut off, too long or not in the expected form is not used at
+all. Every list has a version number. Two lists with the same version that
+do not say the same cannot be trusted, so the map turns grey until the next
+version comes. This does not touch the panel's own alert.
+
 Nothing is asked for while the screen is switched off. `/api/status` tells
 how the map is doing: `miniMapError`, `miniMapHttp`, `miniMapAgeSec` and
 `miniMapAlerts` ([LOCAL_API.md](LOCAL_API.md)).
@@ -65,6 +70,9 @@ how the map is doing: `miniMapError`, `miniMapHttp`, `miniMapAgeSec` and
 - **Authors:** SSPE Kartographia and OCHA Ukraine, through the Humanitarian
   Data Exchange (HDX).
 - **Licence:** [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
+  The page of the data set names it "Creative Commons Attribution for
+  Intergovernmental Organisations" (looked at on 2026-12-23 in a stored copy
+  of the page; look at the page itself once more before a release).
   It asks to name the source and to say what was changed. The settings page
   and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) do that.
 - **Changed:** the shapes were drawn as points and made smaller, and
@@ -87,6 +95,7 @@ python3 tools/make_alert_map.py --help
 | File | What is in it |
 | --- | --- |
 | `src/MiniAlertMap.h` | levels of the areas, the rules about old levels and requests, the build flag |
+| `src/MiniAlertMapStore.h` | the last good list, its age, and lists that contradict each other |
 | `src/MiniAlertMapShapes.h` | the table of shapes, made by the script |
 | `src/MiniAlertMapDraw.cpp` | drawing, row by row, without a picture in memory |
 | `src/MiniClient.cpp` | `serviceAlertMap()`: the map's own request |

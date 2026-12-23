@@ -1,6 +1,7 @@
 // Tries the alert map on a computer: the levels of the regions read from
-// the NEPTUN list (src/MiniAlertMap.h, src/MiniRegionalEvidence.h) and the
-// table of the shapes (src/MiniAlertMapShapes.h). The drawn screen is
+// the NEPTUN list (src/MiniAlertMap.h, src/MiniRegionalEvidence.h), from the
+// bytes of the answer to the levels the screen gets (src/MiniRegionalFraming.h,
+// src/MiniAlertMapStore.h), and the table of the shapes (src/MiniAlertMapShapes.h). The drawn screen is
 // checked by tests/test_screens.py (cases "map-...").
 //
 // Build and run from the repository folder:
@@ -13,7 +14,10 @@
 #include <string>
 
 #include "MiniAlertMapShapes.h"
+#include "MiniAlertMapStore.h"
 #include "MiniRegionalEvidence.h"
+#include "MiniRegionalFraming.h"
+#include "MiniRegionalState.h"
 
 using namespace uspmini;
 
@@ -112,7 +116,7 @@ static void testLevels() {
 }
 
 // Every way to break the list off fails: the panel then keeps the old map
-// (MiniClient calls noteAlertMap() only after a good answer).
+// (testAnswers() shows that nothing of such a list reaches the screen).
 static void testBrokenLists() {
   bool failedAll = true, ok = false;
   for (size_t length = 0; length < kMixed.size(); ++length) {
@@ -147,6 +151,132 @@ static void testOwnAlertUntouched() {
       }
     }
   check("the own region's result is the same with and without the map", same);
+}
+
+// ---- From the bytes of an answer to the screen -----------------------------
+// MiniClient.cpp needs the chip, so this does the same steps with the same
+// parts: body framing with its limit, parser, own alert, levels for the map.
+constexpr uint32_t kBodyLimit = 65535;   // kRegionalMax of MiniClient.cpp
+
+struct Panel {
+  RegionalState own;    // the panel's own alert
+  AlertMapStore map;
+  uint32_t now = 1000;
+  explicit Panel(uint16_t region) : region(region) { own.select(region); }
+
+  // Reads one answer. `length` is its Content-Length, -1 when it comes in
+  // chunks. True when the map took the levels.
+  bool take(const std::string& body, int length, const char* district = "") {
+    now += 10000;
+    TextReader raw{body};
+    using Framed = FramedReader<TextReader>;
+    Framed framed(raw, length, length < 0, kBodyLimit);
+    RegionalParser<Framed> parser(framed);
+    AlertMap seen;
+    RegionalChoice choice(region, district);
+    choice.map = &seen;
+    parser.setChoice(choice);
+    RegionalFrame frame;
+    const bool good = parser.parse(region, frame) && framed.complete();
+    return good && own.observe(region, frame, now) && map.accept(seen, frame.version, now);
+  }
+  bool take(const std::string& body) { return take(body, int(body.size())); }
+  uint16_t region;
+};
+
+// The body in chunks of at most `size` bytes, as an HTTP server sends it.
+static std::string chunks(const std::string& body, size_t size) {
+  std::string out;
+  char head[16];
+  for (size_t at = 0; at < body.size(); at += size) {
+    const std::string part = body.substr(at, size);
+    std::snprintf(head, sizeof(head), "%zx\r\n", part.size());
+    out += head + part + "\r\n";
+  }
+  return out + "0\r\n\r\n";
+}
+// The list with `version` in place of 7.
+static std::string versioned(std::string text, const char* version) {
+  return text.replace(text.find(":7,") + 1, 1, version);
+}
+
+static void testAnswers() {
+  const std::string chunked = chunks(kMixed, 100);
+  Panel panel(20);
+  check("an answer with a length is taken", panel.take(kMixed));
+  check("the same answer in chunks is taken", panel.take(chunked, -1));
+  const uint32_t before = panel.map.revision(), age = panel.map.ageMs(panel.now);
+
+  bool refused = true;
+  for (size_t cut = 0; cut < kMixed.size(); ++cut)
+    refused = refused && !panel.take(kMixed.substr(0, cut), int(kMixed.size()));
+  for (size_t cut = 0; cut < chunked.size(); ++cut)
+    refused = refused && !panel.take(chunked.substr(0, cut), -1);
+  check("an answer that breaks off anywhere is refused", refused);
+
+  // A good list, made too long by spaces that JSON allows.
+  const std::string big = kMixed + std::string(kBodyLimit + 1 - kMixed.size(), ' ');
+  check("an answer of the largest size is taken",
+        Panel(20).take(big.substr(0, kBodyLimit)));
+  check("a larger one is refused, with a length and in chunks",
+        !panel.take(big) && !panel.take(chunks(big, 4096), -1));
+  std::string many;   // small records, more than the parser takes
+  for (int i = 0; i < 513; ++i)
+    many += (i ? "," : "") + record("x", "Львівська область", "red");
+  check("too many records are refused", !panel.take(chunks(list("", many), 4096), -1));
+  bool malformed = true;
+  for (const std::string& bad : {std::string("[]"), std::string("{}"), kMixed + "x",
+                                 list("", record("x", "Невідома область", "red")),
+                                 std::string("<html>503</html>")})
+    malformed = malformed && !panel.take(bad);
+  check("answers in another form are refused", malformed);
+  check("a refused answer changes nothing on the map and does not make it younger",
+        panel.map.revision() == before && panel.map.ageMs(panel.now) > age &&
+            panel.map.levels() && levels(*panel.map.levels(), 22, 2, 0));
+  check("without a good answer the map gets old", !panel.map.fresh(panel.now));
+}
+
+// Two lists with the same version that do not say the same.
+static void testConflicts() {
+  Panel panel(20);   // Sumy
+  check("the first list is taken", panel.take(kMixed) && panel.map.fresh(panel.now));
+  std::string other = kMixed;   // one more alert, far from the own region
+  other.insert(other.size() - 2, "," + record("львівська", "Львівська область", "red"));
+  const RegionalDisplay own = panel.own.state(panel.now);
+  check("a change elsewhere without a new version is refused", !panel.take(other));
+  check("then no level is shown at all", !panel.map.levels() && !panel.map.fresh(panel.now));
+  check("the own alert does not notice", panel.own.state(panel.now) == own);
+  check("it is still refused the second time", !panel.take(other));
+  check("the first list again is taken", panel.take(kMixed));
+  check("a new version may say something else",
+        panel.take(versioned(other, "8")) && levels(*panel.map.levels(), 27, 2, 0));
+  // The own region changes without a new version: the alert check refuses
+  // the list, so the map does not get it either.
+  const uint32_t revision = panel.map.revision();
+  check("a conflict in the own region does not reach the map",
+        !panel.take(versioned(list("", ""), "8")) && panel.map.revision() == revision);
+}
+
+static void testStore() {
+  AlertMapStore store;
+  AlertMap red;
+  red.note(27, 2, false);
+  check("an empty store has nothing to show", !store.levels() && !store.fresh(0));
+  store.accept(AlertMap{}, 1, 5000);
+  const uint32_t first = store.revision();
+  store.accept(AlertMap{}, 2, 9000);
+  check("the same levels are younger, but not drawn again",
+        store.revision() == first && store.ageMs(9000) == 0);
+  store.accept(red, 3, 9000);
+  check("other levels are drawn again", store.revision() != first);
+  check("the levels are fresh for three minutes",
+        store.fresh(9000 + kMapFreshMs - 1) && !store.fresh(9000 + kMapFreshMs));
+  for (uint32_t days = 1; days < 60; ++days) store.tick(9000 + days * 86400000u);
+  check("very old levels stay old when millis() starts again",
+        !store.fresh(9000 + 59 * 86400000u));
+  store.clear();
+  check("a cleared store takes the same version with other levels",
+        !store.levels() && store.accept(AlertMap{}, 3, 100));
 }
 
 static void testRequestRules() {
@@ -189,6 +319,9 @@ int main() {
   testLevels();
   testBrokenLists();
   testOwnAlertUntouched();
+  testAnswers();
+  testConflicts();
+  testStore();
   testRequestRules();
   testShapes();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);

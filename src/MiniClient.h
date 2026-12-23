@@ -7,7 +7,7 @@
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
-#include "MiniAlertMap.h"
+#include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -213,15 +213,12 @@ class MiniClient {
 #if USP_MINI_ALERT_MAP
   /** Collect the alerts of all regions (MiniAlertMap.h) while `enabled`. */
   void setAlertMap(bool enabled);
-  /** The last levels of all regions, or nullptr when there are none. */
-  const AlertMap* alertMap() const { return mapKnown_?&map_:nullptr; }
-  /** Time since the list of these levels came, in milliseconds. */
-  uint32_t alertMapAgeMs() const { return millis()-mapGood_; }
-  /** False when the levels are missing or too old to show. */
-  bool alertMapFresh() const { return mapKnown_&&alertMapAgeMs()<kMapFreshMs; }
-  /** Grows each time the levels change, so the screen redraws. */
-  uint32_t alertMapRevision() const { return mapRevision_; }
-  /** Why the map's own last request failed ("" after a good list). */
+  // The last levels of all regions and their age (AlertMapStore).
+  const AlertMap* alertMap() const { return mapStore_.levels(); }
+  uint32_t alertMapAgeMs() const { return mapStore_.ageMs(millis()); }
+  bool alertMapFresh() const { return mapStore_.fresh(millis()); }
+  uint32_t alertMapRevision() const { return mapStore_.revision(); }
+  /** Why the last list was not taken ("" after a good list). */
   const char* alertMapError() const { return mapError_; }
   /** HTTP code of the map's own last request (0: none yet). */
   int alertMapStatus() const { return mapStatus_; }
@@ -347,7 +344,7 @@ class MiniClient {
 #if USP_MINI_ALERT_MAP
   bool alertMapDue(uint32_t now) const;
   void serviceAlertMap();
-  void noteAlertMap(const AlertMap& seen);
+  void noteAlertMap(const AlertMap& seen,uint32_t version);
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
@@ -500,11 +497,11 @@ class MiniClient {
 #endif
 #if USP_MINI_ALERT_MAP
   // Alert map (MiniAlertMap.h).
-  AlertMap map_;
-  bool mapEnabled_ = false, mapTried_ = false, mapKnown_ = false;
+  AlertMapStore mapStore_;
+  bool mapEnabled_ = false, mapTried_ = false;
   int16_t mapStatus_ = 0;                 // HTTP code of the map's own last request
   uint16_t mapRx_ = 4096;                 // grows when a TLS record does not fit
-  uint32_t mapAt_ = 0, mapGood_ = 0, mapDelay_ = 0, mapRevision_ = 0;
+  uint32_t mapAt_ = 0, mapDelay_ = 0;
   const char* mapError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
