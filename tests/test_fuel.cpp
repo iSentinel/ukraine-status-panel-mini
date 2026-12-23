@@ -66,6 +66,16 @@ static void testAverage() {
            fuelChainAge(one, kFuelAverage, int64_t(day) + 36 * 3600) == RatesAge::Stale &&
            fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Expired;
   }());
+  check("a file with no valid row preserves prices and timestamps of both feeds",
+        !parse(R"({"v":1,"t":1797261000,"n":{"wog":{"t":1797261000,"dp":1}}})", fuel) &&
+        fuel.at == 1797260000u && fuel.price[0][0] == 8190 &&
+        fuel.chainAt[0] == 1797260000u && fuel.price[kFuelAverage][0] == 8165 &&
+        fuel.chainAt[kFuelAverage] == 1797262000u);
+  check("the first good row can arrive late, replacing only the requested rows",
+        parse(R"({"v":1,"t":1797261000,"n":{"klo":{"t":1797261000,"dp":9000}}})", fuel) &&
+        !fuel.chainAt[0] && !fuel.price[0][0] && !fuel.price[2][0] &&
+        fuel.price[2][1] == 9000 && fuel.chainAt[2] == 1797261000u &&
+        fuel.price[kFuelAverage][0] == 8165 && parse(kChainFile, fuel));
   forgetFuelRows(fuel, kFuelAverageMask);
   check("forgetting the average leaves the chains",
         fuel.price[kFuelAverage][0] == 0 && fuel.chainAt[kFuelAverage] == 0 &&

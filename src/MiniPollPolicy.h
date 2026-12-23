@@ -122,6 +122,17 @@ inline bool fitsBeforeCheck(uint32_t now, uint32_t lastAt, uint32_t delay,
 inline bool networkGapHolds(bool alertDue, bool tried, uint32_t now, uint32_t doneAt) {
   return !alertDue && !pauseOver(tried, now, doneAt, kNetworkGapMs);
 }
+// Pick the first due bit at or above first, wrapping to the lowest bit.
+// Only a granted turn advances the cursor. A zero cursor also starts at bit 0.
+inline uint8_t nextBackground(uint8_t due,uint8_t& first) {
+  if(!due)return 0;
+  const uint8_t higher=due&~(first-1);
+  const uint8_t candidates=higher?higher:due;
+  const uint8_t selected=candidates&-candidates;
+  first=uint8_t(selected<<1);
+  return selected;
+}
+
 inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;
