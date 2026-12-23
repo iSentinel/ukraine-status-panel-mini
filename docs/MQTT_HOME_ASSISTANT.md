@@ -449,6 +449,9 @@ status keys, and the web page hides the tab. A settings file with an
 - `tests/mqtt_settings.cjs`: the MQTT tab of the web page, also the Home
   server topic field, the commands box and their status lines.
 
+For the opt-in dedicated test broker/panel runner and offline checks, see
+[MQTT widget acceptance](MQTT_WIDGET_ACCEPTANCE.md).
+
 Not checked by these tests: the TCP calls of the two chips in
 `src/MiniMqtt.cpp`, a real broker and a real Home Assistant, a 24-hour
 run on a panel.
