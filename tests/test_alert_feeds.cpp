@@ -50,6 +50,7 @@ struct Feed {
   uint32_t at = 0;           // the end of the last request
   uint32_t delay = 0;        // the pause that runs now
   uint32_t goodAt = 0;       // the end of the last good request
+  uint32_t firstGoodAt = 0;  // the end of the first good request
   uint32_t worstGap = 0;     // the longest time between two good answers
   bool tried = false, answered = false;
   bool due(uint32_t now) const { return !tried || uint32_t(now - at) >= delay; }
@@ -59,8 +60,18 @@ struct Feed {
     delay = ok ? period : retry;
     if (!ok) return;
     if (answered && uint32_t(now - goodAt) > worstGap) worstGap = uint32_t(now - goodAt);
+    if (!answered) firstGoodAt = now;
     answered = true;
     goodAt = now;
+  }
+  // The longest time without a good answer in a play from `start` to
+  // `end`: before the first one, between two, and after the last one.
+  uint32_t worstWait(uint32_t start, uint32_t end) const {
+    if (!answered) return uint32_t(end - start);
+    uint32_t worst = worstGap;
+    if (uint32_t(firstGoodAt - start) > worst) worst = uint32_t(firstGoodAt - start);
+    if (uint32_t(end - goodAt) > worst) worst = uint32_t(end - goodAt);
+    return worst;
   }
 };
 
@@ -236,14 +247,19 @@ static Panel play(const Scenario& plan) {
   return p;
 }
 
-// True when no source waited more than `extra` beyond its usual pause.
+// True when no source waited more than `extra` beyond its usual pause,
+// the start and the end of the play included.
 static bool allUpdated(const Panel& p, uint32_t extra) {
-  bool ok = p.weather.worstGap <= p.weather.period + extra &&
-            p.power.worstGap <= p.power.period + extra &&
-            p.power.answered && p.weather.answered;
+  bool ok = p.weather.worstWait(p.start, p.now) <= p.weather.period + extra &&
+            p.power.worstWait(p.start, p.now) <= p.power.period + extra;
   for (const Feed& feed : p.background)
-    ok = ok && feed.answered && feed.worstGap <= feed.period + extra;
+    ok = ok && feed.worstWait(p.start, p.now) <= feed.period + extra;
   return ok;
+}
+
+// True when the Shelly answered and its data never got old.
+static bool shellyFresh(const Panel& p) {
+  return p.shelly.answered && p.shelly.worstWait(p.start, p.now) < kShellyFreshMs;
 }
 
 static void testRules() {
@@ -264,7 +280,7 @@ static void testLongAlert(uint32_t hours) {
   check("every source keeps its usual pace (3 minutes of slack)",
         allUpdated(p, 3 * kMinuteMs));
   check("alert checks are on time", p.alertLateMax == 0);
-  check("the Shelly data never gets old", p.shelly.worstGap < kShellyFreshMs);
+  check("the Shelly data never gets old", shellyFresh(p));
 }
 
 static void testSlowServers() {
@@ -275,8 +291,7 @@ static void testSlowServers() {
         p.alertLateMax <= kPowerAlertSlackMs);
   check("slow servers: every source is still updated (5 minutes of slack)",
         allUpdated(p, 5 * kMinuteMs));
-  check("slow servers: the Shelly data never gets old",
-        p.shelly.worstGap < kShellyFreshMs);
+  check("slow servers: the Shelly data never gets old", shellyFresh(p));
 }
 
 static void testFailingRequests() {
@@ -294,8 +309,7 @@ static void testFailingRequests() {
   // The check is only that no source is left without updates.
   check("failing requests: every source recovers (an hour of slack)",
         allUpdated(p, kHourMs));
-  check("failing requests: the Shelly data never gets old",
-        p.shelly.worstGap < kShellyFreshMs);
+  check("failing requests: the Shelly data never gets old", shellyFresh(p));
 }
 
 static void testLowMemory() {
@@ -305,7 +319,7 @@ static void testLowMemory() {
   plan.lowMemoryForMs = 20 * kMinuteMs;
   const Panel p = play(plan);
   check("low memory: a schedule group that cannot start does not stop the Shelly",
-        p.shelly.worstGap < kShellyFreshMs);
+        shellyFresh(p));
   check("low memory: alert checks are on time", p.alertLateMax == 0);
   check("low memory: the sources wait for memory, then catch up",
         !allUpdated(p, 10 * kMinuteMs) && allUpdated(p, 25 * kMinuteMs));
@@ -318,8 +332,7 @@ static void testAlertServerDown() {
   const Panel p = play(plan);
   check("an old alert answer: no optional request starts",
         p.startedWhileOld == 0);
-  check("an old alert answer: the Shelly data never gets old",
-        p.shelly.worstGap < kShellyFreshMs);
+  check("an old alert answer: the Shelly data never gets old", shellyFresh(p));
   check("an old alert answer: the sources wait for it, then catch up",
         !allUpdated(p, 10 * kMinuteMs) && allUpdated(p, 25 * kMinuteMs));
 }
@@ -336,8 +349,7 @@ static void testFirstScheduleWithoutAlertState() {
   for (const Feed& feed : p.background) othersWaited = othersWaited && !feed.tried;
   check("no alert state yet: the first schedule is still fetched", p.power.answered);
   check("no alert state yet: the other optional sources wait", othersWaited);
-  check("no alert state yet: the Shelly data never gets old",
-        p.shelly.worstGap < kShellyFreshMs);
+  check("no alert state yet: the Shelly data never gets old", shellyFresh(p));
 }
 
 int main() {
