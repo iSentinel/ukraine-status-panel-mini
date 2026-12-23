@@ -242,9 +242,23 @@ int testRetry() {
 }
 }  // namespace
 
+static int testDiscoveryCapacity() {
+  char id[kMqttIdSize];
+  memset(id, 'x', sizeof(id) - 1);
+  id[sizeof(id) - 1] = 0;
+  int failed = 0;
+  for (size_t i = 0; i < kMqttDiscoveryCount; ++i) {
+    char topic[kMqttTopicMax], reference[112];
+    failed += check("maximum ID discovery topic fits",
+        mqttDiscoveryTopic(id, i, topic, sizeof(topic)) &&
+        mqttDiscoveryTopic(id, i, reference, sizeof(reference)) && !strcmp(topic, reference));
+  }
+  return failed;
+}
+
 int main() {
   int failed = testHosts() + testTopics() + testNames() + testDiscovery() + testState() +
-               testControls() + testProblems() + testRetry();
+               testControls() + testProblems() + testRetry() + testDiscoveryCapacity();
   std::printf("%s: %d failed\n", failed ? "FAIL" : "PASS", failed);
   return failed ? 1 : 0;
 }

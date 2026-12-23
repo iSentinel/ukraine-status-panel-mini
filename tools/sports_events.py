@@ -230,7 +230,7 @@ def read_season(year, pages=None):
 
 def check_weekend(weekend, now):
     """Raise ScheduleError when the panel would refuse this weekend: the
-    same checks as parseSportsWeekend() in src/MiniSports.h."""
+    same checks as fillSportsWeekend() in src/MiniSports.h."""
     name, kinds = weekend["n"], [kind for kind, _ in weekend["s"]]
     starts = [start for _, start in weekend["s"]]
     problems = [

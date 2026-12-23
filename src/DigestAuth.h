@@ -341,12 +341,20 @@ static inline void response(const C& crypto, const char* user, const char* realm
   const Piece colon = {colonText, 1};
   const Piece colonAuth = {colonAuthText, 6};
   char h1[33], h2[33];
-  Piece a[5] = {piece(user), colon, piece(realm), colon, piece(pass)};
-  crypto.md5Hex(a, 5, h1);
-  Piece b[3] = {piece(method), colon, uri};
-  crypto.md5Hex(b, 3, h2);
-  Piece c[9] = {Piece{h1, 32}, colon, nonce, colon, nc, colon, cnonce, colonAuth, Piece{h2, 32}};
-  crypto.md5Hex(c, 9, out);
+  // The hashes are synchronous; reuse the same piece array for all three.
+  Piece parts[9] = {piece(user), colon, piece(realm), colon, piece(pass)};
+  crypto.md5Hex(parts, 5, h1);
+  parts[0] = piece(method);
+  parts[2] = uri;
+  crypto.md5Hex(parts, 3, h2);
+  parts[0] = Piece{h1, 32};
+  parts[2] = nonce;
+  parts[4] = nc;
+  parts[5] = colon;
+  parts[6] = cnonce;
+  parts[7] = colonAuth;
+  parts[8] = Piece{h2, 32};
+  crypto.md5Hex(parts, 9, out);
 }
 
 // Checks one request. `header` is the Authorization value (not NUL-terminated
