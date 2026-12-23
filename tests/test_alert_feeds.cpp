@@ -7,8 +7,12 @@
 //   - every source is still updated about as often as without an alert,
 //   - an alert check is not later than kPowerAlertSlackMs as long as every
 //     optional request ends within its two time limits,
-//   - nothing optional starts while the alert answer itself is old, except
-//     the first schedule of a panel that has none yet.
+//   - when the alert server stops answering, nothing optional starts for
+//     kAlertSilenceHoldMs (except the first schedule of a panel that has
+//     none yet), and after that the other data is updated again, also when
+//     the alert server stays silent for days,
+//   - the same holds in the regional mode (for example Zaporizhzhia), where
+//     the list of targets is read as well during an alert.
 // The model is not a measurement. On the panel a TLS connection can run
 // past its time limit (see MiniClient::serviceLowPriority()), so the real
 // delay of an alert check has to be measured on the device. The model also
@@ -39,6 +43,9 @@ constexpr uint32_t kShellyPollMs = 15000UL;     // as in MiniClient.cpp
 constexpr uint32_t kShellyWorstMs = 5000UL;     // as in MiniClient.cpp
 constexpr uint32_t kShellyTakesMs = 300UL;
 constexpr uint32_t kShellyFreshMs = 60000UL;    // older Shelly data is "old"
+constexpr uint32_t kTargetsPollMs = 90000UL;    // as in MiniClient.cpp
+constexpr uint32_t kTargetsWorstMs = 7500UL;    // as in MiniClient.cpp
+constexpr uint32_t kTargetsTakesMs = 2000UL;
 constexpr uint32_t kStepMs = 50UL;              // one pass of the main loop
 // The longest time an optional request may take: its two time limits.
 constexpr uint32_t kSlowRequestMs = kPowerHandshakeMs + kPowerHttpMs;
@@ -87,6 +94,7 @@ struct Scenario {
   uint32_t alertDownForMs = 0;      //   for this long (0: it always answers)
   uint32_t lowMemoryFromMs = 0;     // too little free memory for an
   uint32_t lowMemoryForMs = 0;      //   optional request, for this long
+  bool regional = false;            // alerts of a region, with its targets
   uint32_t failPercent = 0;         // this share of the optional requests
                                     //   fails after its full time limits
 };
@@ -98,17 +106,22 @@ struct Panel {
   uint32_t now = start;
   uint32_t alertAt = 0, alertDelay = kAlertPauseMs, alertLateMax = 0;
   uint32_t doneAt = 0;
-  uint32_t startedWhileOld = 0;     // optional requests during an old alert
+  uint32_t startedInHold = 0;       // optional requests in the first
+                                    //   minutes of a silent alert server
+  uint32_t alertGoodAt = start;     // the last valid alert answer
   uint32_t dice = 12345;            // state of the failure generator
   bool alertTried = false, networkTried = false;
   uint8_t firstBackground = 1;
   AlertState alert;
   PowerPoll powerPoll;
-  Feed weather, shelly, power, background[kBackgroundCount];
+  Feed weather, shelly, power, targets, background[kBackgroundCount];
 
   bool alertServerUp() const {
     return uint32_t(now - start - plan.alertDownFromMs) >= plan.alertDownForMs;
   }
+  // As MiniClient::alertSilentMs(): since the last valid alert answer, or
+  // since the start when none came yet.
+  uint32_t silentMs() const { return uint32_t(now - alertGoodAt); }
   // The memory and stack check before an optional request.
   bool memoryFree() const {
     return uint32_t(now - start - plan.lowMemoryFromMs) >= plan.lowMemoryForMs;
@@ -141,24 +154,28 @@ static void alertCheck(Panel& p) {
   p.alertTried = true;
   const bool answered = p.alertServerUp();
   p.spend(kAlertTakesMs);
-  if (answered) p.alert.accept(true, p.now);
+  if (answered) {
+    p.alert.accept(true, p.now);
+    p.alertGoodAt = p.now;
+  }
   p.alertAt = p.now;
   p.alertDelay = answered ? kAlertPauseMs : kAlertErrorPauseMs;
 }
 
 // The schedule: a summary, then the group. As MiniClient::servicePower()
 // with MiniClient::powerBlockReason(): the request waits for free memory,
-// and for a current alert answer once the panel has a schedule. A panel
-// without a schedule (after a restart) asks for its first one in every
-// alert state.
+// and in the first minutes of an old alert answer once the panel has a
+// schedule. A panel without a schedule (after a restart) asks for its
+// first one in every alert state.
 static bool powerStep(Panel& p, Alert state) {
   const bool hasSchedule = p.power.answered;
-  const auto request = p.powerPoll.nextIf(p.now, [&p, state, hasSchedule]() {
-    return p.memoryFree() && !(state == Alert::StaleActive && hasSchedule);
+  const bool hold = !backgroundAllowed(state, p.silentMs());
+  const auto request = p.powerPoll.nextIf(p.now, [&p, state, hold, hasSchedule]() {
+    return p.memoryFree() && !(state == Alert::StaleActive && hold && hasSchedule);
   });
   // A waiting group keeps this free time, also when it could not start.
   if (request == PowerRequest::None) return p.powerPoll.groupNext();
-  if (hasSchedule && !backgroundAllowed(state)) ++p.startedWhileOld;
+  if (hasSchedule && hold) ++p.startedInHold;
   const bool ok = p.optionalRequest();
   p.powerPoll.finish(request, p.now, ok, 200);
   if (ok && request == PowerRequest::Group) p.power.done(p.now);
@@ -174,7 +191,7 @@ static bool lowPriority(Panel& p, Alert state) {
   for (int i = 0; i < kBackgroundCount; i++)
     if (p.background[i].due(p.now)) due |= uint8_t(1u << i);
   // As MiniClient::lowPriorityReady(): the alert state and free memory.
-  if (!due || !backgroundAllowed(state) || !p.memoryFree()) return false;
+  if (!due || !backgroundAllowed(state, p.silentMs()) || !p.memoryFree()) return false;
   const uint8_t turn = nextBackground(due, p.firstBackground);
   const bool ok = p.optionalRequest();
   for (int i = 0; i < kBackgroundCount; i++)
@@ -188,6 +205,16 @@ static bool weatherStep(Panel& p) {
       !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kWeatherFitMs)) return false;
   p.spend(kWeatherTakesMs);
   p.weather.done(p.now);
+  return true;
+}
+// The targets of the region, as MiniClient::targetsDue(): only in the
+// regional mode and while the alert is reported.
+static bool targetsStep(Panel& p) {
+  if (!p.plan.regional || p.alert.state(p.now) != Alert::Active) return false;
+  if (!p.targets.due(p.now) ||
+      !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kTargetsWorstMs)) return false;
+  p.spend(kTargetsTakesMs);
+  p.targets.done(p.now);
   return true;
 }
 static bool shellyStep(Panel& p) {
@@ -205,6 +232,7 @@ static void pass(Panel& p) {
       alertCheckDue(true, p.alertTried, p.now, p.alertAt, p.alertDelay);
   if (networkGapHolds(alertDue, p.networkTried, p.now, p.doneAt)) return;
   if (alertDue) { alertCheck(p); return; }
+  if (targetsStep(p)) return;
   if (weatherStep(p)) return;
   const Alert state = p.alert.state(p.now);
   // A waiting schedule group keeps the free time, so the Shelly is not
@@ -225,6 +253,7 @@ static void service(Panel& p) {
 static void setPauses(Panel& p) {
   p.weather.period = p.power.period = 15 * kMinuteMs;
   p.shelly.period = kShellyPollMs;
+  p.targets.period = kTargetsPollMs;
   Feed* b = p.background;
   b[kCity2].period = 15 * kMinuteMs;   b[kCity2].retry = kMinuteMs;
   b[kUpdate].period = 12 * kHourMs;    b[kUpdate].retry = kHourMs;
@@ -264,9 +293,15 @@ static bool shellyFresh(const Panel& p) {
 
 static void testRules() {
   check("optional sources run without an alert and during a current one",
-        backgroundAllowed(Alert::Clear) && backgroundAllowed(Alert::Active));
-  check("they wait while the alert state is unknown or old",
-        !backgroundAllowed(Alert::Unknown) && !backgroundAllowed(Alert::StaleActive));
+        backgroundAllowed(Alert::Clear, 0) && backgroundAllowed(Alert::Active, 0));
+  const uint32_t hold = kAlertSilenceHoldMs;
+  check("they wait in the first minutes of an unknown or old alert state",
+        !backgroundAllowed(Alert::Unknown, 0) && !backgroundAllowed(Alert::StaleActive, 0) &&
+        !backgroundAllowed(Alert::Unknown, hold - 1) &&
+        !backgroundAllowed(Alert::StaleActive, hold - 1));
+  check("after that they run again, however long the alert server is silent",
+        backgroundAllowed(Alert::Unknown, hold) && backgroundAllowed(Alert::StaleActive, hold) &&
+        backgroundAllowed(Alert::StaleActive, UINT32_MAX));
 }
 
 static void testLongAlert(uint32_t hours) {
@@ -330,26 +365,64 @@ static void testAlertServerDown() {
   plan.alertDownFromMs = 2 * kHourMs;
   plan.alertDownForMs = 20 * kMinuteMs;
   const Panel p = play(plan);
-  check("an old alert answer: no optional request starts",
-        p.startedWhileOld == 0);
-  check("an old alert answer: the Shelly data never gets old", shellyFresh(p));
-  check("an old alert answer: the sources wait for it, then catch up",
-        !allUpdated(p, 10 * kMinuteMs) && allUpdated(p, 25 * kMinuteMs));
+  check("a silent alert server: no optional request in the first minutes",
+        p.startedInHold == 0);
+  check("a silent alert server: the Shelly data never gets old", shellyFresh(p));
+  check("a silent alert server: the sources go on after the short wait",
+        allUpdated(p, 5 * kMinuteMs));
+}
+
+// The alert server is silent from the second hour to the end of a play of
+// three days. The other data must not stop with it.
+static void testAlertServerDownForDays() {
+  Scenario plan;
+  plan.hours = 72;
+  plan.alertDownFromMs = kHourMs;
+  plan.alertDownForMs = 72 * kHourMs;
+  const Panel p = play(plan);
+  check("alert server silent for days: every source keeps its pace",
+        allUpdated(p, 5 * kMinuteMs));
+  check("alert server silent for days: the Shelly data never gets old", shellyFresh(p));
+  check("alert server silent for days: alert tries stay on time", p.alertLateMax == 0);
 }
 
 // A panel that starts while the alert server does not answer has no alert
-// state and no schedule. It asks for the schedule (powerBlockReason()
-// holds it back only when there is one) and for nothing else optional.
-static void testFirstScheduleWithoutAlertState() {
+// state and no schedule. It asks for the schedule at once (powerBlockReason()
+// holds it back only when there is one); the other optional sources start
+// after kAlertSilenceHoldMs.
+static void testStartWithoutAlertState() {
   Scenario plan;
-  plan.hours = 1;
-  plan.alertDownForMs = 2 * kHourMs;   // down for the whole play
+  plan.hours = 2;
+  plan.alertDownForMs = 3 * kHourMs;   // down for the whole play
   const Panel p = play(plan);
   bool othersWaited = true;
-  for (const Feed& feed : p.background) othersWaited = othersWaited && !feed.tried;
-  check("no alert state yet: the first schedule is still fetched", p.power.answered);
-  check("no alert state yet: the other optional sources wait", othersWaited);
+  for (const Feed& feed : p.background)
+    othersWaited = othersWaited && feed.answered &&
+                   uint32_t(feed.firstGoodAt - p.start) >= kAlertSilenceHoldMs;
+  check("no alert state yet: the first schedule is fetched without the wait",
+        p.power.answered && uint32_t(p.power.firstGoodAt - p.start) < kAlertSilenceHoldMs);
+  check("no alert state yet: the other sources start after the short wait", othersWaited);
+  check("no alert state yet: every source is then updated", allUpdated(p, 5 * kMinuteMs));
   check("no alert state yet: the Shelly data never gets old", shellyFresh(p));
+}
+
+// An alert of five days in the regional mode (for example Zaporizhzhia):
+// the targets of the region are read every 90 s on top of everything else.
+static void testRegionalAlertForDays() {
+  Scenario plan;
+  plan.hours = 120;
+  plan.regional = true;
+  const Panel p = play(plan);
+  std::printf("region, 120 h: schedule %u s, targets %u s, Shelly %u s, alert late %u ms\n",
+              unsigned(p.power.worstWait(p.start, p.now) / 1000),
+              unsigned(p.targets.worstWait(p.start, p.now) / 1000),
+              unsigned(p.shelly.worstWait(p.start, p.now) / 1000), unsigned(p.alertLateMax));
+  check("region, 5 days: every source keeps its usual pace (3 minutes of slack)",
+        allUpdated(p, 3 * kMinuteMs));
+  check("region, 5 days: the targets are read about every 90 s",
+        p.targets.worstWait(p.start, p.now) <= kTargetsPollMs + kMinuteMs);
+  check("region, 5 days: alert checks are on time", p.alertLateMax == 0);
+  check("region, 5 days: the Shelly data never gets old", shellyFresh(p));
 }
 
 int main() {
@@ -360,7 +433,9 @@ int main() {
   testFailingRequests();
   testLowMemory();
   testAlertServerDown();
-  testFirstScheduleWithoutAlertState();
+  testAlertServerDownForDays();
+  testStartWithoutAlertState();
+  testRegionalAlertForDays();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
 }
