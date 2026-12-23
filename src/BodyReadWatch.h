@@ -31,10 +31,16 @@
 // such a connection ends at once with 0 bytes, which is what the wait
 // ended with before. The request is still carried out as before.
 //
+// The guard looks only at the start of a send. A client that closes while
+// a send is under way is not covered: that one send still ends at its
+// timeout, as before. It happens once for a connection at most, because
+// every later send to it starts with the client already gone.
+//
 // Any other use of sendGeneric (secure connections, answers to a client
 // that is still there) passes straight through, and so does everything
-// while nothing is watched. The loader links this file too, and never
-// watches.
+// while nothing is watched. The loader links this file too and never
+// watches a request; its build (USP_MINI_LOADER in platformio.ini) leaves
+// the answer guard out, because the loader has almost no memory to spare.
 #pragma once
 #include <Arduino.h>
 
@@ -62,7 +68,7 @@ using Gone = bool (*)();
 
 // From now on a send to `client` (the web server's connection: its address
 // stays the same for every request) ends at once while `gone` says yes.
-// nullptr stops watching.
+// nullptr stops watching. Not in the loader build.
 void watchAnswers(Print* client, Gone gone);
 
 // Runs `check` before the next body read from `client`, hands over the
