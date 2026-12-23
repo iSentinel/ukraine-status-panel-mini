@@ -21,6 +21,7 @@
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
 #include "Net.h"
+#include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
 #include "Platform.h"
@@ -3357,9 +3358,9 @@ void MiniMode::service(const Settings& settings) {
     configureFeeds(settings);
     feedsPending_=false;
   }
-  render(settings,lang);
-  miniClient.service();
-  render(settings,lang);
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Downloads); miniClient.service(); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
 }
 
 /**
