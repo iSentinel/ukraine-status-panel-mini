@@ -29,8 +29,8 @@ def matrix():
     """Enumerate the standard variants that are still built.
 
     Every board has three variants (see MODES), except the builds that are
-    no longer made (RETIRED_BUILDS in tools/check_release_dir.py): the SDC2
-    and C2 Shelly builds. Touch test builds are never listed.
+    no longer made (RETIRED_BUILDS in tools/check_release_dir.py): the
+    NM-TV-154 Shelly build. Touch test builds are never listed.
     """
     result = {}
     for board, (base, slot) in BOARDS.items():
