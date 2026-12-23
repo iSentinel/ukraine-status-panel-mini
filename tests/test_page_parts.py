@@ -255,12 +255,14 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        # The AIDA64 tab is in every Ultra panel build and in no other
-        # build (the loader has no settings page). The build for test runs
-        # gets the page with every part, as the main Ultra build does.
+        # The AIDA64 tab is in every Ultra panel build, in every SDC2
+        # build (PR 300) and in no other build (the loader has no settings
+        # page). The build for test runs gets the page with every part, as
+        # the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
         for name, flags in off.items():
-            self.assertEqual("USP_MINI_AIDA64" not in flags, "_release" in name, name)
+            self.assertEqual("USP_MINI_AIDA64" not in flags,
+                             "_release" in name or "_sdc2" in name, name)
         off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
@@ -269,22 +271,28 @@ class Variants(unittest.TestCase):
                           "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
         # MQTT is off only next to the outage schedule: the NoPower builds
         # of the small boards do not set the flag.
-        for board in ("sdc2", "c2", "nmtv"):
+        for board in ("c2", "nmtv"):
             self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}_noshelly"])
             self.assertNotIn("USP_MINI_MQTT", off[f"usp_mini_{board}_nopower"])
         for name in off:
-            if "_release" in name or "_pro" in name or name.endswith("_loader"):
+            if ("_release" in name or "_pro" in name or "_sdc2" in name
+                    or name.endswith("_loader")):
                 self.assertNotIn("USP_MINI_MQTT", off[name], name)
+        # SDC2 has every part except Shelly and, in the main build, the
+        # Formula 1 screen, which has no part of the page (PR 300).
+        self.assertEqual(off["usp_mini_sdc2_noshelly"], {"USP_MINI_SHELLY"})
+        self.assertEqual(off["usp_mini_sdc2_nopower"], RealPage.POWER_PARTS)
         # The C2 builds have no home server screen; the touch build keeps
         # it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
                          {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
                           "USP_MINI_WIDGETS"})
-        # Home server values over MQTT only on Ultra and Pro (issue 108).
+        # Home server values over MQTT on Ultra, Pro and SDC2 (issue 108,
+        # PR 300), not on C2.
         self.assertEqual(off["usp_mini_c2_nopower"],
                          RealPage.POWER_PARTS | {"USP_MINI_MQTT_WIDGETS", "USP_MINI_WIDGETS"})
         for name in off:
-            if "_release" in name or "_pro" in name:
+            if "_release" in name or "_pro" in name or "_sdc2" in name:
                 self.assertNotIn("USP_MINI_MQTT_WIDGETS", off[name], name)
         for board in ("release", "sdc2", "c2", "nmtv", "pro"):
             self.assertLessEqual(RealPage.POWER_PARTS, off[f"usp_mini_{board}_nopower"])

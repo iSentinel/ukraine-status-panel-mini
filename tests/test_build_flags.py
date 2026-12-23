@@ -28,8 +28,10 @@ EXPECTED = {
     "usp_mini_release": set(),
     "usp_mini_release_noshelly": {"SHELLY"},
     "usp_mini_release_nopower": {"SHELLY", "POWER"},
-    "usp_mini_sdc2_noshelly": {"SHELLY", "MQTT_WIDGETS", "SPORTS", "WIDGETS", "MQTT"},
-    "usp_mini_sdc2_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "WIDGETS"},
+    # SDC2 has MQTT and the home server screen back (PR 300); its main
+    # build leaves out only Shelly and the Formula 1 screen.
+    "usp_mini_sdc2_noshelly": {"SHELLY", "SPORTS"},
+    "usp_mini_sdc2_nopower": {"SHELLY", "POWER"},
     "usp_mini_c2_noshelly": {"SHELLY", "MQTT_WIDGETS", "SPORTS", "WIDGETS", "MQTT"},
     "usp_mini_c2_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "WIDGETS"},
     "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT_WIDGETS", "MQTT", "FUEL", "FUEL_AVERAGE",
@@ -58,6 +60,9 @@ MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
                     "usp_mini_release_nopower", "usp_mini_ultra_soak"}
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
+# The builds with the AIDA64 screen: every Ultra panel build and every
+# SDC2 build (PR 300).
+AIDA64_BUILDS = MONO_IRAM_BUILDS | {"usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower"}
 
 
 def defines_of(ini, env):
@@ -105,12 +110,12 @@ class BuildFlagTests(unittest.TestCase):
                 found = set(defines_of(self.ini, env)) & MONO_IRAM
                 self.assertEqual(found, wanted)
 
-    def test_aida64_only_in_the_esp8266_panel_builds(self):
-        # The same builds as for monobank. The loader shows no PC screen,
-        # and the other boards do not have the screen yet: none of them
-        # may name the flag at all, with any value.
+    def test_aida64_only_in_the_esp8266_and_sdc2_panel_builds(self):
+        # The Ultra panel builds and the SDC2 builds. The loader shows no
+        # PC screen, and the other boards do not have the screen yet: none
+        # of them may name the flag at all, with any value.
         for env in self.envs:
-            wanted = ["USP_MINI_AIDA64=1"] if env in MONO_IRAM_BUILDS else []
+            wanted = ["USP_MINI_AIDA64=1"] if env in AIDA64_BUILDS else []
             with self.subTest(env=env):
                 found = [d for d in defines_of(self.ini, env)
                          if d.partition("=")[0] == "USP_MINI_AIDA64"]
