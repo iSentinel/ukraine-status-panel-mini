@@ -569,6 +569,50 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   return save(picture(), folder, c.name, "");
 }
 
+/** Check redraw traffic as well as pixels. Rewriting the same glyphs is
+ *  invisible in the reference pictures but still occupies the SPI bus. */
+bool checkClockWrites() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniTimeFormat = 1;
+  strlcpy(s.clock.clock2Label, "WARSAW", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  world.clockSet = false;
+  mode.service(s);
+  const auto unset = picture();
+  gfxDev()->smoothWindows = 0;
+  mode.service(s);
+  if (gfxDev()->smoothWindows != 0 || picture() != unset) return false;
+
+  world.clockSet = true;
+  mode.service(s);
+  if (picture() == unset) return false;
+  // Start at 14:25:00. Cover every seconds digit and the next minute.
+  for (int second = 1; second <= 60; ++second) {
+    wait(1);
+    gfxDev()->smoothWindows = 0;
+    mode.service(s);
+    if (second < 60 && gfxDev()->smoothWindows != 3) return false;  // :SS
+    const auto incremental = picture();
+    mode.invalidate(s);
+    mode.service(s);
+    if (picture() != incremental) return false;
+  }
+  world.clockSet = false;
+  mode.service(s);
+  const auto lost = picture();
+  mode.invalidate(s);
+  mode.service(s);
+  return picture() == lost;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -618,6 +662,10 @@ int main(int argc, char** argv) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
     failed += !drawStatusCase(c, folder);
+  }
+  if (!checkClockWrites()) {
+    std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
   }
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
