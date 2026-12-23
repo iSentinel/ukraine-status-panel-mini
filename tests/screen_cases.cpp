@@ -906,6 +906,106 @@ bool checkClockWrites() {
   return picture() == lost;
 }
 
+/** Walks one panel through the New Year (src/MiniNewYear.h) and reports the
+ *  first moment that shows a wrong screen. Only the weather is in the
+ *  rotation, so the clock screen can only be there for the fireworks. */
+class NewYearWalk {
+ public:
+  NewYearWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    show(settings_, kWeatherPageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+  }
+  Settings& settings() { return settings_; }
+  /** One second later, at `offset` seconds from the New Year in Kyiv, the
+   *  panel must show `page`, without anything left of the last screen. */
+  void expect(const char* what, long offset, Page page) {
+    world.now = kNewYear + offset;
+    hostMillis += 1000;
+    mode_.service(settings_);
+    const bool right = mode_.page() == page;
+    const std::vector<uint16_t> drawn = picture();
+    mode_.invalidate(settings_);
+    mode_.service(settings_);
+    if (right && picture() == drawn) return;
+    std::fprintf(stderr, "FAIL New Year, %s: %s\n", what, right ? "old points left" : "wrong screen");
+    passed_ = false;
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** The fireworks come and go on time, and an alert, the priority PC screen
+ *  and a changed clock always win over them. */
+bool checkNewYear() {
+  NewYearWalk walk;
+  walk.expect("23:59:59", -1, Page::Weather);
+  walk.expect("00:00:00", 0, Page::Time);
+
+  world.alert = Alert::Active;
+  walk.expect("alert begins", 10, Page::Alert);
+  world.alert = Alert::StaleActive;
+  walk.expect("alert with old data", 11, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("alert ends", 12, Page::Time);
+  world.alert = Alert::Unknown;
+  walk.expect("alert state lost", 13, Page::Time);
+  world.alert = Alert::Clear;
+
+  walk.settings().aida64.priority = true;
+  pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+  walk.expect("priority PC screen", 20, Page::Aida64);
+  world.alert = Alert::Active;
+  walk.expect("alert over the PC screen", 21, Page::Alert);
+  world.alert = Alert::Clear;
+  pc = {};
+  walk.expect("PC readings stop", 22, Page::Time);
+
+  world.clockSet = false;
+  walk.expect("clock lost", 30, Page::Weather);
+  world.clockSet = true;
+  walk.expect("clock set again", 31, Page::Time);
+  walk.expect("clock set back before midnight", -3, Page::Weather);
+  walk.expect("midnight again", 0, Page::Time);
+
+  walk.expect("00:59:59", 3599, Page::Time);
+  walk.expect("01:00:00, the rotation is back", 3600, Page::Weather);
+  walk.expect("2 January", 86400, Page::Weather);
+  pc = {};
+  return walk.passed();
+}
+
+/** After the fireworks the rotation goes on with every screen in it. */
+bool checkRotationAfterFireworks() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kWeatherPageMask);
+  gfxApplyColors(s);
+  MiniMode mode;
+  bool weather = false, time = false;
+  for (int second = 3590; second < 3720; ++second) {
+    world.now = kNewYear + second;
+    hostMillis += 1000;
+    mode.service(s);
+    if (second < 3600 && mode.page() != Page::Time) return false;
+    weather = weather || mode.page() == Page::Weather;
+    time = time || (second >= 3600 && mode.page() == Page::Time);
+  }
+  return weather && time;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -958,6 +1058,11 @@ int main(int argc, char** argv) {
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
+  }
+  if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkRotationAfterFireworks()) {
+    std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
