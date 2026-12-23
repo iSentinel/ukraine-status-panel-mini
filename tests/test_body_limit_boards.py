@@ -2,8 +2,7 @@
 """Check that every build has the receive limits of the web page.
 
 The receive limits (src/PortalBodyLimit.h, PR 93) cost about 1 KB of the
-program slot. Only the full SDC2 and C2 builds had no room for them; those
-builds are no longer made (PR 97, Shelly dropped first), so no build may
+program slot. Every build has the room, so no build may
 set -D USP_MINI_BODY_LIMIT=0 now. This test reads platformio.ini and
 checks that.
 

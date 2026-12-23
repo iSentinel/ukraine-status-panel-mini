@@ -54,7 +54,7 @@ def require_current_rc(version):
 
     The tools here know only the current set of builds (see matrix()).
     The candidates before RETIRED_FROM (0.6.0-rcN) had 15 apps, with the
-    SDC2 and C2 Shelly builds; checking them against the current set
+    NM-TV-154 Shelly build; checking them against the current set
     would mark an incomplete old set as complete. Their files are checked
     with tools/check_app.py instead, whose list known_apps.json keeps
     their SHA-256 (docs/HOST_VERIFICATION.md).
