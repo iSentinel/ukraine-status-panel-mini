@@ -15,11 +15,20 @@
 
 namespace bodyrelease {
 
+// The pinned ESP8266 core appends the request body after all URL/form
+// arguments. Use that slot, not a lookup by name: a query argument named
+// "plain" can occur before the actual body. The caller resets havePlain
+// before each request (PortalServer::answerRequest).
+template <class Arg>
+Arg* plainArgument(Arg* args, int count, int havePlain) {
+  return args && havePlain == 1 && count >= 0 ? &args[count] : nullptr;
+}
+
 // Empties the text of the "plain" argument and frees its memory.
 //   args       the arguments of the request in hand (may be nullptr)
 //   count      how many arguments came from the address line and the form;
 //              the core keeps "plain" just after them, at args[count]
-//   havePlain  not 0 when the request has a "plain" argument. It must
+//   havePlain  1 when the request has a "plain" argument. It must
 //              belong to the request in hand: the core never clears its
 //              own flag, so the caller clears it before each request
 //              (PortalServer::answerRequest() in WebPortal.cpp).
@@ -27,10 +36,11 @@ namespace bodyrelease {
 // before and frees it with the others at the next request.
 template <class Arg>
 void releasePlain(Arg* args, int count, int havePlain) {
-  if (!args || !havePlain || count < 0) return;
+  auto* plain = plainArgument(args, count, havePlain);
+  if (!plain) return;
   // Assigning a new empty text frees the old buffer at once. Emptying the
   // text in place (clear()) would keep the buffer.
-  args[count].value = decltype(args[count].value)();
+  plain->value = decltype(plain->value)();
 }
 
 // Frees the body when a page handler ends, whichever way it ends: also when
