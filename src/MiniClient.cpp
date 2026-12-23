@@ -13,6 +13,7 @@
 #include "MiniCities.h"
 #include "Clock.h"
 #include "Net.h"
+#include "LoopDiag.h"
 #include "TlsGate.h"
 #include "WebPortal.h"   // webPortalMakeRoom(): memory for an alert check
 #include "Platform.h"
@@ -2300,15 +2301,16 @@ void MiniClient::service() {
   if (!alertDue && webPortalTakingLargeBody()) return;
   // A due alert check does not wait for the pause after the last download.
   if (networkGapHolds(alertDue,networkTried_,now,networkDone_)) return;
-  if (!synced) { serviceLan(now,false); return; }
-  if (alertDue) { serviceAlertCheck(now); return; }  // no simultaneous TLS clients
+  if (!synced) { loopdiag::mark('L'); serviceLan(now,false); return; }
+  if (alertDue) { loopdiag::mark('A'); serviceAlertCheck(now); return; }  // no simultaneous TLS clients
 #if USP_MINI_TARGETS
-  if (targetsDue(now)) { serviceTargets(); return; }
+  if (targetsDue(now)) { loopdiag::mark('T'); serviceTargets(); return; }
 #endif
   // The weather waits when its download could make the alert check late.
   if (weatherEnabled_ && (!weatherTried_ || uint32_t(now-weatherAt_)>=weatherDelay_) &&
       fitsBeforeAlert(now,kWeatherFitMs)) {
     weatherTried_=true;
+    loopdiag::mark('W');
     serviceWeather();
     return;
   }
@@ -2316,8 +2318,11 @@ void MiniClient::service() {
   // 15 s, so it does not wait for the Shelly: the free time between two
   // alert checks has room for one of them only (#290).
   const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
+  loopdiag::mark('P');
   if (groupWaits && serviceLowPriority(now)) return;
+  loopdiag::mark('L');
   if (serviceLan(now,true)) return;
+  loopdiag::mark('P');
   serviceLowPriority(now);
 }
 }
