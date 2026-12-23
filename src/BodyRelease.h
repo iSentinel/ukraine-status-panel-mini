@@ -51,13 +51,20 @@ void releasePlain(Arg* args, int count, int havePlain) {
 template <class Server>
 class ReleaseOnExit {
  public:
-  explicit ReleaseOnExit(Server& server) : server_(server) {}
-  ~ReleaseOnExit() { server_.releaseBody(); }
+  explicit ReleaseOnExit(Server& server) : server_(&server) {}
+  ~ReleaseOnExit() { now(); }
+
+  // Error responses need heap for HTTP headers before the handler exits.
+  void now() {
+    if (!server_) return;
+    server_->releaseBody();
+    server_ = nullptr;
+  }
   ReleaseOnExit(const ReleaseOnExit&) = delete;
   ReleaseOnExit& operator=(const ReleaseOnExit&) = delete;
 
  private:
-  Server& server_;
+  Server* server_;
 };
 
 }  // namespace bodyrelease

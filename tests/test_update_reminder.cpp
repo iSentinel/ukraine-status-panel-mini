@@ -101,8 +101,8 @@ static int cardWidth(const char* text) {
   int width = 0;
   while (*text) {
     const uint16_t cp = uspmini::nextGlyph(text);
-    for (const auto* g = kSmoothTextGlyphs; g < kSmoothTextGlyphs + kSmoothText.count; ++g)
-      if (g->cp == cp) { width += g->advance; break; }
+    for (unsigned i = 0; i < kSmoothText.count; ++i)
+      if (kSmoothText.codes[i] == cp) { width += kSmoothTextGlyphs[i].advance; break; }
   }
   return width;
 }

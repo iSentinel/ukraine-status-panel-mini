@@ -8,19 +8,24 @@
 // capitals). Nothing is drawn behind the letters.
 void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
   auto* screen=gfxDev();
+  bool latinSizeSet=false;
   while (*text) {
     const uint16_t cp=uspmini::capitalGlyph(uspmini::nextGlyph(text));
     if (cp>32 && cp<127) {
-      screen->setTextSize(scale);
+      if (!latinSizeSet) {
+        screen->setTextSize(scale);
+        latinSizeSet=true;
+      }
       screen->drawChar(x,y,static_cast<uint8_t>(cp),color,color);
     } else if (cp!=' ') {
       uspmini::Glyph glyph;
       if (uspmini::findGlyph(cp,glyph)) {
         for (unsigned r=0;r<7;++r) {
           const uint8_t bits=glyph.rows[r];
-          for (unsigned c=0;c<5;++c)
-            if (bits&(16u>>c))
-              screen->fillRect(x+int(c)*scale,y+int(r)*scale,scale,scale,color);
+          uspmini::glyphRowRuns(bits,[&](unsigned start,unsigned width) {
+            screen->fillRect(x+int(start)*scale,y+int(r)*scale,
+                             int(width)*scale,scale,color);
+          });
         }
       }
     }
@@ -30,6 +35,7 @@ void miniUaText(const char* text, int x, int y, int scale, uint16_t color) {
 
 // The same, centred across the screen; the size goes down until it fits.
 void miniUaCentered(const char* text, int y, int scale, uint16_t color) {
-  while (scale>1 && uspmini::centeredWidth(text,scale)>236) --scale;
-  miniUaText(text,(240-uspmini::centeredWidth(text,scale))/2,y,scale,color);
+  const int width=uspmini::centeredWidth(text,1);
+  while (scale>1 && width*scale>236) --scale;
+  miniUaText(text,(240-width*scale)/2,y,scale,color);
 }

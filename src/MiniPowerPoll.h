@@ -11,12 +11,18 @@ class PowerPoll {
   }
   PowerRequest next(uint32_t now,bool enabled,bool networkReady,bool higherDue){
     if(!enabled){reset(now);return PowerRequest::None;}
+    return nextIf(now,[=](){return networkReady&&!higherDue;});
+  }
+  // Expire a pending group even when resources are unavailable. Inspect
+  // the heap and alert state only when a request could actually start.
+  template<class Ready>
+  PowerRequest nextIf(uint32_t now,Ready ready){
     if(!enabled_){reset(now);enabled_=true;}
     if(running_)return PowerRequest::None;
     if(phase_==PowerRequest::Group&&uint32_t(now-at_)>=15000){
       phase_=PowerRequest::Summary;at_=now;delay_=60000;
     }
-    if(!networkReady||higherDue||uint32_t(now-at_)<delay_)return PowerRequest::None;
+    if(uint32_t(now-at_)<delay_||!ready())return PowerRequest::None;
     running_=true;return phase_;
   }
   /** True when the group request is the next one (after a good summary). */
