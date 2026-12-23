@@ -1304,8 +1304,10 @@ const char* MiniClient::powerBlockReason() {
   // fetched only when the panel has no current one (for example after a
   // restart during the alert). During an alert that is checked on time the
   // schedule is fetched as usual, so a long alert does not leave it hours
-  // old (#290). The caller already makes sure the request ends before the
-  // next alert check.
+  // old (#290). A panel that has no alert answer yet (Alert::Unknown) is
+  // not held back here, as before: this rule is only for the schedule, the
+  // other optional sources wait (backgroundAllowed()). The caller already
+  // makes sure the request ends before the next alert check.
   if(alert()==Alert::StaleActive&&powerState()==PowerViewState::Reported)
     return PSTR("paused: alert answer is old");
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)
