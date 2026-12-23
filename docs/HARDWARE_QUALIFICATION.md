@@ -31,14 +31,39 @@ Start during an alert (mandatory, owner's decision of 2026-12-23):
 restart the panel while an alert for its place is already on, with every
 optional source of the build switched on (for Ultra: monobank as the
 bank). Read `/api/status` until every source has its first data and
-record the time of each from the start, the alert check counters and the
-lowest heap. Pass: every source has data within 10 minutes of the first
-valid alert answer (the check for new firmware within 15), no alert check
-is missed, and no screen stays on "no data". Repeat once in the regional
-mode. A real alert is preferred; the test alert counts only if the record
-shows that it sets the same `miniAlert` state. The host model of this
-case is `tests/test_alert_feeds.cpp` (`testStartDuringAlert`), which CI
-runs on every change; it does not replace this check.
+record the time of each from the start, `miniAlertChecks`,
+`miniAlertGoodChecks`, the worst alert lateness and the lowest heap.
+Repeat once in the regional mode. A real alert is preferred; the test
+alert counts only if the record shows that it sets the same `miniAlert`
+state.
+
+Sources that must have data, each only when it is switched on in the
+settings of the tested panel and compiled into its build: weather, the
+second city, air quality, the power schedule, the targets of a region,
+exchange rates, crypto prices, fuel prices, the Formula 1 calendar, the
+Shelly, and the first SvitloBot report. MQTT must be connected when a
+broker is set. AIDA64 and MQTT widgets show what a computer or a broker
+sends, so they are judged by their own documents (`AIDA64.md`,
+`MQTT_WIDGET_ACCEPTANCE.md`), not by this check. A source may be recorded
+as "legitimately unavailable" only with its error field as evidence that
+the far side failed (for example HTTP 5xx, 429 or a file the collector
+has not published); "no memory", an alert pause or an empty error do not
+qualify.
+
+Pass, on a normal home link: every such source has data within 10
+minutes of the first valid alert answer; the check for new firmware comes
+between 10 and 15 minutes after the start; `miniAlertGoodChecks` grows
+at least once every 15 seconds on average and equals `miniAlertChecks`
+unless the alert server itself failed; no screen of an available source
+stays on "no data".
+
+Why 10 minutes here and 30 in the host model: the model
+(`tests/test_alert_feeds.cpp`, `testStartDuringAlert`, run by CI on every
+change) gives 3 to 4 minutes on a normal link, and 10 minutes leaves room
+for Wi-Fi, the clock and one failed request. Its 30 minute limit belongs
+only to the degraded play, where every request takes its whole time limit
+and a quarter of them fail; such a link is not a pass condition for
+hardware. The model does not replace this check.
 
 Record at least 24 hours of uninterrupted soak with no unexpected reboot,
 watchdog reset or observed alert failure. Use timestamped logs and record

@@ -108,6 +108,7 @@ struct Panel {
   uint32_t start = 0xFFFF0000UL;    // millis() wraps around a minute later
   uint32_t now = start;
   uint32_t alertAt = 0, alertDelay = kAlertPauseMs, alertLateMax = 0;
+  uint32_t alertGood = 0, alertFailed = 0;   // alert checks, as the status counters
   uint32_t doneAt = 0;
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
@@ -162,6 +163,7 @@ static void alertCheck(Panel& p) {
   p.alertTried = true;
   const bool answered = p.alertServerUp();
   p.spend(kAlertTakesMs);
+  ++(answered ? p.alertGood : p.alertFailed);
   if (answered) {
     p.alert.accept(true, p.now);
     p.alertSuccess.note(p.now - p.start);
@@ -441,21 +443,37 @@ static uint32_t firstDataMs(const Panel& p) {
   return worst;
 }
 
+// True when no alert check was left out in a play of `playMs`: while the
+// alert server answers, a check comes at least every pause plus its own
+// time plus the slack; while it is silent, every check fails and no more
+// often than the pause after an error.
+static bool alertChecksKept(const Panel& p, uint32_t playMs) {
+  const uint32_t downMs = p.plan.alertDownForMs;
+  const uint32_t cycleMs = kAlertPauseMs + kAlertTakesMs + kPowerAlertSlackMs;
+  const uint32_t leastGood = (playMs - downMs) / cycleMs - 1;
+  const uint32_t mostFailed = downMs / kAlertErrorPauseMs + 1;
+  return p.alertGood >= leastGood && p.alertFailed <= mostFailed &&
+         (downMs == 0 || p.alertFailed > 0);
+}
+
 // One start of the panel while an alert is already on: prints and gives
 // the time to the first data of the slowest source.
 static uint32_t startInAlert(const char* name, Scenario plan) {
   plan.hours = 1;
   const Panel p = play(plan);
   const uint32_t all = firstDataMs(p);
+  const uint32_t update = uint32_t(p.background[kUpdate].firstGoodAt - p.start);
   std::printf("start in an alert, %s: schedule after %u s, everything after %u s, "
-              "firmware check after %u s\n", name,
+              "firmware check after %u s, alert checks %u good and %u failed\n", name,
               unsigned((p.power.firstGoodAt - p.start) / 1000), unsigned(all / 1000),
-              unsigned((p.background[kUpdate].firstGoodAt - p.start) / 1000));
-  check("start in an alert: the check for new firmware comes after its 10 minutes",
-        p.background[kUpdate].answered &&
-            uint32_t(p.background[kUpdate].firstGoodAt - p.start) <= 15 * kMinuteMs);
+              unsigned(update / 1000), unsigned(p.alertGood), unsigned(p.alertFailed));
+  check("start in an alert: the check for new firmware waits its 10 minutes, not 15",
+        p.background[kUpdate].answered && update >= 10 * kMinuteMs &&
+            update <= 15 * kMinuteMs);
   check("start in an alert: alert checks stay within the slack",
         p.alertLateMax <= kPowerAlertSlackMs);
+  check("start in an alert: no alert check is left out",
+        alertChecksKept(p, plan.hours * kHourMs));
   return all;
 }
 
@@ -471,14 +489,20 @@ static void testStartDuringAlert() {
   check("start in an alert, region: every source has data within 6 minutes",
         startInAlert("region", region) <= 6 * kMinuteMs);
   Scenario silent;
-  silent.regional = true;
   silent.alertDownForMs = 20 * kMinuteMs;   // no alert answer from the start
-  // Without an alert state the region has no targets to read; the rest
-  // comes after the wait of kAlertSilenceHoldMs.
   const uint32_t hold = kAlertSilenceHoldMs;
-  silent.regional = false;
-  check("start with a silent alert server: everything within the hold and 3 minutes",
-        startInAlert("silent alert server", silent) <= hold + 3 * kMinuteMs);
+  check("start in a city with a silent alert server: everything within the hold "
+        "and 3 minutes",
+        startInAlert("city, silent alert server", silent) <= hold + 3 * kMinuteMs);
+  // A region whose alert server is silent for the first 5 minutes. The
+  // targets are read only once the alert is known, so they come after
+  // the first valid alert answer; the other sources do not wait for it.
+  Scenario late = region;
+  late.alertDownForMs = 5 * kMinuteMs;
+  check("start in a region, alert server silent for 5 minutes: the targets and "
+        "everything else within 2 minutes of the first alert answer",
+        startInAlert("region, alert server silent for 5 minutes", late) <=
+            late.alertDownForMs + 2 * kMinuteMs);
   Scenario bad = region;
   bad.requestTakesMs = kSlowRequestMs;
   bad.targetsTakesMs = kTargetsWorstMs;
