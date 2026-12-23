@@ -368,6 +368,16 @@ const Case kCases[] = {
        pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
      }, []() { pc.values[7] = 0; },
      [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // With GPU readings the GPU takes the second card and the memory
+    // load moves to the first line; the game layout shows GPU and CPU.
+    {"aida64-gpu", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-gpu-fps-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {

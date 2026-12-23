@@ -140,6 +140,13 @@ int main() {
                       "C|RAM_LOAD 0%{|}D|FPS 10000 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 139 && sample.values[0] == 10000 && sample.values[1] == -150);
   assert(sample.values[3] == 0 && sample.values[7] == 1000000);
+  // GPU readings: a load in percent and a temperature, places 8 and 9.
+  assert(feed(parser, "data: A|GPU_LOAD 64%{|}B|GPU_TEMP 70 C{|}C|GPU_TEMP 77 C{|}"
+                      "D|FPS 60 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 0x380 && sample.values[kAidaGpuLoad] == 6400);
+  assert(sample.values[kAidaGpuTemp] == 7700 && sample.values[kAidaFps] == 6000);
+  assert(feed(parser, "data: A|GPU_LOAD 101%{|}B|GPU_TEMP 77 W{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: A|GPU_LOAD_X 5%{|}B|GPU 5%{|}\n\n", sample) == 0);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);

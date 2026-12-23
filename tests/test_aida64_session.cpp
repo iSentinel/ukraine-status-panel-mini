@@ -190,7 +190,8 @@ static void invalidBulkCount() {
 int main() {
   problemJson();
   invalidBulkCount();
-  static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
+  // 316 bytes before the two GPU readings, 332 with them (two samples).
+  static_assert(sizeof(Aida64Session) <= 336, "AIDA64 session RAM budget");
   freshnessAfterInvalidFrame();
   oversizedRead();
   bulkRead();

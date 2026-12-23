@@ -2168,7 +2168,7 @@ function aidaSettings(){
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
  return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida')}}
-// The eight readings of the panel: the key of /api/status, the short name
+// The readings of the panel: the key of /api/status, the short name
 // for the Status line, the unit, the full name and the label that the PC
 // sends (the same labels as in src/MiniAida64Stream.h).
 var AIDA_READINGS=[
@@ -2179,7 +2179,9 @@ var AIDA_READINGS=[
  ['SsdTemp','SSD',' °C','Drive temperature / Температура диска / Температура диска','SSD_TEMP'],
  ['Rx','RX',' KB/s','Download / Завантаження / Загрузка из сети','NET_RX'],
  ['Tx','TX',' KB/s','Upload / Вивантаження / Отправка в сеть','NET_TX'],
- ['Fps','FPS','','FPS in a game / FPS у грі / FPS в игре','FPS']];
+ ['Fps','FPS','','FPS in a game / FPS у грі / FPS в игре','FPS'],
+ ['GpuLoad','GPU','%','GPU load / Навантаження GPU / Загрузка GPU','GPU_LOAD'],
+ ['GpuTemp','GPU',' °C','GPU temperature / Температура GPU / Температура GPU','GPU_TEMP']];
 // The text of reading `i` in the status `s`, or '' when the PC did not send it.
 function aidaValue(s,i){
  var n=s['miniAida64'+AIDA_READINGS[i][0]+'100'];
@@ -2222,7 +2224,9 @@ var AIDA_PROFILE=[
  ['SSD_TEMP',' C',['THDD1','THDD2','THDD3','THDD4']],
  ['NET_RX',' KB/s',[1,2,3,4,5,6,7,8].map(function(n){return 'SNIC'+n+'DLRATE'})],
  ['NET_TX',' KB/s',[1,2,3,4,5,6,7,8].map(function(n){return 'SNIC'+n+'ULRATE'})],
- ['FPS',' FPS',['SRTSSFPS']]];
+ ['FPS',' FPS',['SRTSSFPS']],
+ ['GPU_LOAD','%',['SGPU1UTI']],
+ ['GPU_TEMP',' C',['TGPU1','TGPU1DIO']]];
 // The text of the profile file: one line for every sensor, 12 points apart.
 function aidaProfile(){
  var lines=['<LCDVER>200</LCDVER>','<LCDBGCOLOR>0</LCDBGCOLOR>','<LCDPAGE1>'];

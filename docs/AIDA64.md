@@ -43,6 +43,8 @@ The panel finds a reading by the label of its item:
 | `NET_RX` | Download rate | ` KB/s` | `SNIC1DLRATE` to `SNIC8DLRATE` |
 | `NET_TX` | Upload rate | ` KB/s` | `SNIC1ULRATE` to `SNIC8ULRATE` |
 | `FPS` | Frame rate in a game | ` FPS` | `SRTSSFPS` |
+| `GPU_LOAD` | GPU load | `%` | `SGPU1UTI` |
+| `GPU_TEMP` | GPU temperature | ` C` | `TGPU1`, `TGPU1DIO` |
 
 - A PC has only some of these sensors, and its network adapter can have
   any number. So the profile names several sensors for one reading. The
@@ -70,16 +72,22 @@ with the labels and units of the table works the same.
 
 ## The PC screen on the panel
 
-- Usual layout: two cards with the CPU and memory load in large digits and
-  a bar each, the CPU temperature in the corner of the CPU card, then the
-  drive temperature and CPU power, the download and the upload rate.
+- Usual layout: two cards with a load in large digits, a bar and a
+  temperature in the corner. The first card is the CPU. The second is the
+  GPU when the PC sends a GPU reading, the memory otherwise. Under the
+  cards: the memory load (only when the GPU took its card), the drive
+  temperature and CPU power in whole watts, then the download and the
+  upload rate.
 - Colours: a load turns yellow from 70 % and red from 90 %, the CPU
-  temperature from 70 and 85 °C, the drive temperature from 55 and
-  70 °C (`kAida...Warn` and `kAida...High` in `src/MiniAida64Display.h`).
+  temperature from 70 and 85 °C, the GPU temperature from 75 and 88 °C,
+  the drive temperature from 55 and 70 °C (`kAida...Warn` and
+  `kAida...High` in `src/MiniAida64Display.h`).
 - A reading the PC does not send: a dash in its card, or its place on
   the line stays empty.
-- Game layout (while FPS is above zero): the frame rate with its graph,
-  then CPU load, CPU temperature and memory load.
+- Game layout (while FPS is above zero): the frame rate, its lowest and
+  average value of the last minute and its graph, then GPU and CPU with
+  load and temperature (CPU and memory load on a PC without GPU
+  readings).
 
 ## The PC screen in the rotation
 

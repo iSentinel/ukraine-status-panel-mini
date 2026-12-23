@@ -34,9 +34,10 @@ inline bool aidaWholeChanged(const Aida64Sample& old, const Aida64Sample& now, u
 inline unsigned aidaLevel(int value, int warn, int high) {
   return value >= high ? 2 : value >= warn ? 1 : 0;
 }
-// Limits of the levels: load in percent, CPU and drive temperature in °C.
+// Limits of the levels: load in percent, temperatures in °C.
 constexpr int kAidaLoadWarn = 70, kAidaLoadHigh = 90;
 constexpr int kAidaCpuWarn = 70, kAidaCpuHigh = 85;
+constexpr int kAidaGpuWarn = 75, kAidaGpuHigh = 88;
 constexpr int kAidaDriveWarn = 55, kAidaDriveHigh = 70;
 
 inline bool aidaRowChanged(const Aida64Sample& old, const Aida64Sample& now, unsigned i) {
@@ -55,6 +56,7 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
   const int32_t raw = sample.values[i];
   unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
   const char* sign = raw < 0 ? "-" : "";
+  // Only the first seven readings are drawn as text with a unit.
   const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
                      i == 2 ? " W" : " KB/s";
   // Decimal scaling keeps large network rates inside the LCD value cell.

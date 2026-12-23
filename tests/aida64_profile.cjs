@@ -70,7 +70,8 @@ function checkProfile(text) {
  items.forEach((item,n)=>assert.equal(item.y,n*12));
  // Every label of the firmware is in the profile, and no other label.
  assert.deepEqual([...new Set(items.map(i=>i.label))],firmwareLabels());
- const units={CPU_LOAD:'%',RAM_LOAD:'%',CPU_TEMP:' C',SSD_TEMP:' C',CPU_POWER:' W',
+ const units={CPU_LOAD:'%',RAM_LOAD:'%',GPU_LOAD:'%',CPU_TEMP:' C',SSD_TEMP:' C',
+  GPU_TEMP:' C',CPU_POWER:' W',
   NET_RX:' KB/s',NET_TX:' KB/s',FPS:' FPS'};
  items.forEach(item=>assert.equal(item.unit,units[item.label],item.id));
 }
@@ -94,11 +95,14 @@ function checkProfile(text) {
  assert.equal(fs.readFileSync(await download.path(),'utf8'),text);
  // 3. Readings now: fresh readings, one row each; a missing one says so.
  let shown=await live(page,{miniAida64Fresh:true,miniAida64Connected:true,
-  miniAida64CpuLoad100:800,miniAida64CpuTemp100:4850,miniAida64Rx100:0});
+  miniAida64CpuLoad100:800,miniAida64CpuTemp100:4850,miniAida64Rx100:0,
+  miniAida64GpuLoad100:6400,miniAida64GpuTemp100:7700});
  assert.match(shown,/Readings arrive/);
  assert.match(shown,/CPU load\s+8%/);
  assert.match(shown,/CPU temperature\s+48\.5 °C/);
  assert.match(shown,/Download\s+0 KB\/s/);
+ assert.match(shown,/GPU load\s+64%/);
+ assert.match(shown,/GPU temperature\s+77 °C/);
  assert.match(shown,/Memory in use\s+no sensor "RAM_LOAD"/);
  assert.ok(!shown.includes(' / '),'one language only: '+shown);
  // 4. No link: the reason in plain words and the time of the next try.
@@ -121,6 +125,7 @@ function checkProfile(text) {
  assert.match(shown,/Показання надходять/);
  assert.match(shown,/Навантаження CPU\s+8%/);
  assert.match(shown,/немає датчика «FPS»/);
+ assert.match(shown,/немає датчика «GPU_LOAD»/);
  await browser.close();
  console.log('PASS AIDA64 profile and readings');
 })().catch(e=>{console.error(e);process.exit(1)});
