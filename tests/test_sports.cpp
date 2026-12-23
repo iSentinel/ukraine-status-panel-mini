@@ -107,6 +107,15 @@ static void testBadFiles() {
       "{\"r\":2,\"n\":\"B GP\",\"s\":[[\"race\",1800878400]]},"
       "{\"r\":1,\"n\":\"A GP\",\"s\":[[\"race\",1800278400]]}]}";
   check("weekends out of order are refused", !parse(swapped, s));
+  // The second weekend fails after the first one has already been read.
+  std::string lateFailure = kTwoWeekends;
+  lateFailure.replace(lateFailure.find("Australian GP"), 13, "Different GP");
+  lateFailure.replace(lateFailure.rfind("race"), 4, "q");
+  check("late rejection preserves both published weekends",
+        parse(kTwoWeekends, s) && !parse(lateFailure, s) && s.count == 2 &&
+        !std::strcmp(s.weekend[0].name, "Australian GP") &&
+        !std::strcmp(s.weekend[1].name, "Chinese GP") &&
+        sportsRaceStart(s.weekend[1]) == 1800878400);
 }
 
 // tests/sports_sample.json is what tools/sports_events.py writes for two
