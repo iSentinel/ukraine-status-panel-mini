@@ -1823,7 +1823,8 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
       delay(1);
       continue;
     }
-    const size_t wanted = size_t(ready) < sizeof(scrap) ? size_t(ready) : sizeof(scrap);
+    const size_t wanted = portalbody::drainReadSize(
+        uint32_t(ready), sizeof(scrap), kDrainBytes - dropped);
     const int got = client.read(scrap, wanted);
     if (got > 0) {
       dropped += uint32_t(got);
