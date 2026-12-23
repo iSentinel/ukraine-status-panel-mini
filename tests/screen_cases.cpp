@@ -354,6 +354,11 @@ const Case kCases[] = {
      }, []() {
        pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
      }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Yellow from the warning limits, red from the high ones.
+    {"aida64-hot-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{9300, 8800, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-fps", [](Settings& s) {
        show(s, kTimePageMask, "en");
        pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};

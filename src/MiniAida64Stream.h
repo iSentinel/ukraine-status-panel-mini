@@ -83,7 +83,17 @@ class Aida64Stream {
     return ready;
   }
 
-  static bool number(const char* p, const char* unit, int32_t& out) {
+  // AIDA64 writes temperatures as "48\u00b0C". A profile kept in plain
+  // ASCII writes " C" instead, so both spellings are read: an optional
+  // space and an optional degree sign before the letter.
+  static const char* skipDegree(const char* p) {
+    if (*p == ' ') ++p;
+    if (p[0] == '\xc2' && p[1] == '\xb0') p += 2;
+    return p;
+  }
+
+  static bool number(const char* p, const char* unit, int32_t& out,
+                     bool temperature = false) {
     bool negative = *p == '-';
     if (negative) ++p;
     unsigned digit = *p - '0';
@@ -105,6 +115,7 @@ class Aida64Stream {
         ++p;
       }
     }
+    if (temperature) p = skipDegree(p);
     // No sensor unit starts with a digit, so this also rejects extra decimals.
     if (strcmp(p, unit)) return false;
     out = negative ? -n : n;
@@ -139,16 +150,18 @@ class Aida64Stream {
         if (strncmp(value, keys[i], len)) continue;
 #endif
         const uint8_t bit = uint8_t(1u << i);
-        if (seen & bit) return false;
         seen |= bit;
         int32_t n;
-        const char* unit = i == 0 || i == 3 ? "%" :
-            i == 1 || i == 4 ? "\xc2\xb0" "C" :
+        const bool temperature = i == 1 || i == 4;
+        const char* unit = i == 0 || i == 3 ? "%" : temperature ? "C" :
             i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
-        if (number(value + len, unit, n) &&
+        if (number(value + len, unit, n, temperature) &&
             ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
-            ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
-          out.values[i] = n;
+            (temperature || n >= 0) && (i != 7 || n <= 1000000)) {
+          // One reading may be sent by several sensors (the ready profile
+          // names the CPU and its package, and every network adapter, since
+          // a PC has only some of them): the largest value is shown.
+          if (!(out.valid & bit) || n > out.values[i]) out.values[i] = n;
           out.valid |= bit;
         }
         break;  // Sensor keys are mutually exclusive.

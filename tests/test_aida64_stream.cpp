@@ -30,7 +30,28 @@ int main() {
   }
   assert(feed(parser, "data: " + std::string(300, 'x') + "\n\n", sample) == 0);
   assert(feed(parser, "data: X|CPU_LOAD 101%{|}\n\n", sample) == 0);
-  assert(feed(parser, "data: X|CPU_LOAD 1%{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
+  // Several sensors for one reading: the largest valid value is kept,
+  // whatever their order, and a sensor without a value is passed over.
+  assert(feed(parser, "data: X|CPU_LOAD 1%{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 1);
+  assert(sample.valid == 1 && sample.values[0] == 200);
+  assert(feed(parser, "data: A|NET_RX 0.0 KB/s{|}B|NET_RX 16.1 KB/s{|}"
+                      "C|NET_RX 0.0 KB/s{|}\n\n", sample) == 1);
+  assert(sample.valid == 32 && sample.values[5] == 1610);
+  assert(feed(parser, "data: A|CPU_TEMP -5 C{|}B|CPU_TEMP -7 C{|}\n\n", sample) == 1);
+  assert(sample.valid == 2 && sample.values[1] == -500);
+  assert(feed(parser, "data: A|CPU_TEMP {|}B|CPU_TEMP 61\xc2\xb0" "C{|}"
+                      "C|CPU_TEMP{|}\n\n", sample) == 1);
+  assert(sample.valid == 2 && sample.values[1] == 6100);
+  // Temperature spellings: with or without a space and a degree sign.
+  for (const char* unit : {"\xc2\xb0" "C", " \xc2\xb0" "C", " C", "C"}) {
+    const std::string field = std::string("data: X|SSD_TEMP 49.5") + unit;
+    assert(feed(parser, field + "{|}\n\n", sample) == 1);
+    assert(sample.valid == 16 && sample.values[4] == 4950);
+  }
+  for (const char* unit : {"", " ", "\xc2\xb0", "  C", " F", "\xb0" "C", " CC"}) {
+    const std::string field = std::string("data: X|SSD_TEMP 49") + unit;
+    assert(feed(parser, field + "{|}\n\n", sample) == 0);
+  }
   assert(feed(parser, "data: X|CPU_POWER 999999999999 W{|}\n\n", sample) == 0);
   assert(feed(parser, "data: X|CPU_LOAD 1%{|}broken\n\n", sample) == 0);
   assert(feed(parser, event, sample) == 1);
@@ -49,7 +70,8 @@ int main() {
   assert(feed(parser, event.substr(0, event.size()-2) +
       "Simple8|AIDA FPS 49 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 255 && sample.values[7] == 4900);
-  assert(feed(parser, "data: X|FPS 60 FPS{|}Y|RTSS FPS 30 FPS{|}\n\n", sample) == 0);
+  assert(feed(parser, "data: X|FPS 60 FPS{|}Y|RTSS FPS 30 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 128 && sample.values[7] == 6000);
   std::string longEvent = "data: Page0|{|}";
   for (int i = 0; i < 30; ++i) longEvent += "Unknown|unused sensor 123{|}";
   longEvent += "Simple8|FPS 144 FPS{|}\n\n";
@@ -64,8 +86,9 @@ int main() {
   // Braces inside unknown fields must not be treated as delimiters.
   assert(feed(parser, "data: Unknown|a}b{c|d}e{|}X|FPS 60 FPS{|}\n\n", sample) == 1);
   assert(sample.valid == 128 && sample.values[7] == 6000);
-  // Invalid first occurrence must still reject a duplicate recognized key.
-  assert(feed(parser, "data: X|CPU_LOAD bad{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 0);
+  // A sensor with a bad value does not hide another one for the same reading.
+  assert(feed(parser, "data: X|CPU_LOAD bad{|}Y|CPU_LOAD 2%{|}\n\n", sample) == 1);
+  assert(sample.valid == 1 && sample.values[0] == 200);
   assert(feed(parser, event, sample) == 1);
   // A partial event must never publish validity from a previous event.
   assert(feed(parser, event, sample) == 1);

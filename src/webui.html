@@ -185,13 +185,28 @@ THEME_MEDIA.onchange=applyTheme;
 
   <!--@if USP_MINI_AIDA64-->
  <section id="aidaSettings" class="tab" hidden>
-  <div class="card" id="aidaCard"><h2>AIDA64 RemoteSensor</h2>
+  <div class="card" id="aidaCard"><h2>PC sensors (AIDA64) / Датчики ПК (AIDA64) / Датчики ПК (AIDA64)</h2>
    <div class="chk"><input id="aidaOn" type="checkbox"><label for="aidaOn">Read PC sensors / Зчитувати датчики ПК / Читать датчики ПК</label></div>
    <small class="hint">The PC screen appears while readings are fresh / Екран ПК з’являється за наявності свіжих даних / Экран ПК появляется при наличии свежих данных</small>
-   <label for="aidaHost">PC IPv4 / IPv4 ПК</label>
-   <input id="aidaHost" type="text" maxlength="15" autocomplete="off">
-   <label for="aidaPort">Port / Порт</label>
+   <label for="aidaHost">PC address in the home network (IPv4) / Адреса ПК в домашній мережі (IPv4) / Адрес ПК в домашней сети (IPv4)</label>
+   <input id="aidaHost" type="text" maxlength="15" autocomplete="off" placeholder="192.168.1.10">
+   <label for="aidaPort">Port / Порт / Порт</label>
    <input id="aidaPort" type="number" min="1" max="65535" value="8080">
+   <small class="hint">The place of the PC screen among the others: / Місце екрана ПК серед інших: / Место экрана ПК среди остальных: <a href="#" onclick="openTab('screenSettings');return false">Screens / Екрани / Экраны</a></small>
+  </div>
+  <div class="card"><h2>Readings now / Показання зараз / Показания сейчас</h2>
+   <div id="aidaLive" role="status" class="muted">Loading...</div>
+  </div>
+  <div class="card"><h2>Set up AIDA64 on the PC / Налаштування AIDA64 на ПК / Настройка AIDA64 на ПК</h2>
+   <ol id="aidaSteps">
+    <li>Download the ready profile: / Завантажте готовий профіль: / Скачайте готовый профиль: <button class="btn sec" type="button" onclick="aidaProfileSave()">usp-mini.rslcd</button></li>
+    <li>In AIDA64 open File, Preferences, Hardware Monitoring, LCD, tab RemoteSensor. Tick "Enable RemoteSensor LCD support" and keep port 8080. / В AIDA64 відкрийте Файл, Налаштування, Моніторинг апаратного забезпечення, LCD, вкладку RemoteSensor. Увімкніть підтримку RemoteSensor LCD і залиште порт 8080. / В AIDA64 откройте Файл, Настройки, Мониторинг оборудования, LCD, вкладку RemoteSensor. Включите поддержку RemoteSensor LCD и оставьте порт 8080.</li>
+    <li>On the page LCD Items press Import and choose the downloaded file. / На сторінці «Елементи LCD» натисніть «Імпорт» і виберіть завантажений файл. / На странице «Элементы LCD» нажмите «Импорт» и выберите скачанный файл.</li>
+    <li>Let AIDA64 through the Windows firewall for private networks only. / Дозвольте AIDA64 у брандмауері Windows лише для приватних мереж. / Разрешите AIDA64 в брандмауэре Windows только для частных сетей.</li>
+    <li>Enter the address of the PC above and save. The readings appear in a few seconds. / Введіть адресу ПК вище та збережіть. Показання з’являться за кілька секунд. / Введите адрес ПК выше и сохраните. Показания появятся через несколько секунд.</li>
+   </ol>
+   <small class="hint">The profile names several sensors for one reading, because a PC has only some of them. The panel shows the largest value; a sensor your PC lacks is passed over. / Профіль містить кілька датчиків на одне показання, бо на ПК є лише частина з них. Панель показує найбільше значення; відсутній датчик пропускається. / Профиль содержит несколько датчиков на одно показание, потому что на ПК есть только часть из них. Панель показывает наибольшее значение; отсутствующий датчик пропускается.</small>
+   <small class="hint">FPS is sent by RivaTuner Statistics Server (comes with MSI Afterburner) while a game runs. / FPS передає RivaTuner Statistics Server (входить до MSI Afterburner), поки запущена гра. / FPS передаёт RivaTuner Statistics Server (входит в MSI Afterburner), пока запущена игра.</small>
   </div>
  </section>
   <!--@endif-->
@@ -2153,15 +2168,76 @@ function aidaSettings(){
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
  return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida')}}
+// The eight readings of the panel: the key of /api/status, the short name
+// for the Status line, the unit, the full name and the label that the PC
+// sends (the same labels as in src/MiniAida64Stream.h).
+var AIDA_READINGS=[
+ ['CpuLoad','CPU','%','CPU load / Навантаження CPU / Загрузка CPU','CPU_LOAD'],
+ ['CpuTemp','CPU',' °C','CPU temperature / Температура CPU / Температура CPU','CPU_TEMP'],
+ ['CpuPower','CPU',' W','CPU power / Потужність CPU / Мощность CPU','CPU_POWER'],
+ ['RamLoad','RAM','%','Memory in use / Зайнято пам’яті / Занято памяти','RAM_LOAD'],
+ ['SsdTemp','SSD',' °C','Drive temperature / Температура диска / Температура диска','SSD_TEMP'],
+ ['Rx','RX',' KB/s','Download / Завантаження / Загрузка из сети','NET_RX'],
+ ['Tx','TX',' KB/s','Upload / Вивантаження / Отправка в сеть','NET_TX'],
+ ['Fps','FPS','','FPS in a game / FPS у грі / FPS в игре','FPS']];
+// The text of reading `i` in the status `s`, or '' when the PC did not send it.
+function aidaValue(s,i){
+ var n=s['miniAida64'+AIDA_READINGS[i][0]+'100'];
+ return Number.isFinite(n)?n/100+AIDA_READINGS[i][2]:''}
 function aidaStatus(s){
  if(!C.aida64||!C.aida64.enabled||s.miniAida64Fresh===undefined)return '';
  if(!s.miniAida64Fresh)return s.miniAida64Connected?'Waiting / Очікування / Ожидание':'Offline';
- var rows=[],labels=['CPU','CPU','CPU','RAM','SSD','RX','TX','FPS'],
-     units=['%',' °C',' W','%',' °C',' KB/s',' KB/s',''];
- ['CpuLoad','CpuTemp','CpuPower','RamLoad','SsdTemp','Rx','Tx','Fps'].forEach(function(k,i){
-  var n=s['miniAida64'+k+'100'];
-  if(Number.isFinite(n))rows.push(labels[i]+' '+n/100+units[i])});
- return rows.join(' · ')}
+ return AIDA_READINGS.map(function(r,i){var v=aidaValue(s,i);return v&&r[1]+' '+v}).filter(Boolean).join(' · ')}
+// Why there are no readings, in plain words, by the "miniAida64Error" of
+// /api/status (docs/AIDA64.md lists the values).
+var AIDA_PROBLEMS={
+ connect:'The PC does not answer. Check the address, the port, that RemoteSensor is on in AIDA64 and the Windows firewall. / ПК не відповідає. Перевірте адресу, порт, чи увімкнено RemoteSensor в AIDA64, і брандмауер Windows. / ПК не отвечает. Проверьте адрес, порт, включён ли RemoteSensor в AIDA64, и брандмауэр Windows.',
+ timeout:'The PC accepted the connection but sent nothing. Check that the port belongs to AIDA64 RemoteSensor. / ПК прийняв з’єднання, але нічого не надіслав. Перевірте, що порт належить AIDA64 RemoteSensor. / ПК принял соединение, но ничего не прислал. Проверьте, что порт принадлежит AIDA64 RemoteSensor.',
+ closed:'The PC closed the connection. The panel tries again by itself. / ПК закрив з’єднання. Панель спробує ще раз сама. / ПК закрыл соединение. Панель попробует снова сама.',
+ stale:'No known readings for 15 seconds. Import the ready profile into AIDA64 (steps below). / Немає відомих показань уже 15 секунд. Імпортуйте готовий профіль в AIDA64 (кроки нижче). / Нет известных показаний уже 15 секунд. Импортируйте готовый профиль в AIDA64 (шаги ниже).',
+ reload:'AIDA64 changed its layout. The panel connects again. / AIDA64 змінила розкладку. Панель підключається знову. / AIDA64 изменила раскладку. Панель подключается снова.'};
+// The card "Readings now" of the AIDA64 tab: the state of the link, then
+// one row for every reading; a reading the PC does not send says so.
+function aidaLive(s){
+ var on=C.aida64&&C.aida64.enabled;
+ if(!on)return esc('Reading is off. Tick "Read PC sensors" and save. / Зчитування вимкнено. Позначте «Зчитувати датчики ПК» і збережіть. / Чтение выключено. Отметьте «Читать датчики ПК» и сохраните.');
+ if(s.miniAida64Fresh===undefined)return esc('Waiting / Очікування / Ожидание');
+ var why=AIDA_PROBLEMS[s.miniAida64Error],wait=Math.ceil((s.miniAida64RetryInMs||0)/1000),
+     state=s.miniAida64Fresh?'Readings arrive / Показання надходять / Показания поступают':
+      s.miniAida64Connected?'Connected, waiting for readings / Підключено, очікування показань / Подключено, ожидание показаний':
+      'No connection / Немає з’єднання / Нет соединения';
+ var html=kv('State / Стан / Состояние',state)+(why?'<div class="req">'+esc(why)+'</div>':'')+
+  (wait?kv('Next try, seconds / Наступна спроба, секунд / Следующая попытка, секунд',wait):'');
+ if(!s.miniAida64Fresh)return html;
+ return html+AIDA_READINGS.map(function(r,i){
+  return kv(r[3],aidaValue(s,i)||'no sensor "'+r[4]+'" / немає датчика «'+r[4]+'» / нет датчика «'+r[4]+'»')}).join('')}
+// The ready AIDA64 profile (docs/AIDA64.md): the sensors of AIDA64 behind
+// every label. Only plain ASCII, so the file reads the same in any
+// Windows code page; the panel reads " C" as degrees Celsius.
+var AIDA_PROFILE=[
+ ['CPU_LOAD','%',['SCPUUTI']],
+ ['CPU_TEMP',' C',['TCPUPKG','TCPU','TCPUDIO']],
+ ['CPU_POWER',' W',['PCPUPKG','PCPU']],
+ ['RAM_LOAD','%',['SMEMUTI']],
+ ['SSD_TEMP',' C',['THDD1','THDD2','THDD3','THDD4']],
+ ['NET_RX',' KB/s',[1,2,3,4,5,6,7,8].map(function(n){return 'SNIC'+n+'DLRATE'})],
+ ['NET_TX',' KB/s',[1,2,3,4,5,6,7,8].map(function(n){return 'SNIC'+n+'ULRATE'})],
+ ['FPS',' FPS',['SRTSSFPS']]];
+// The text of the profile file: one line for every sensor, 12 points apart.
+function aidaProfile(){
+ var lines=['<LCDVER>200</LCDVER>','<LCDBGCOLOR>0</LCDBGCOLOR>','<LCDPAGE1>'];
+ AIDA_PROFILE.forEach(function(r){r[2].forEach(function(id){
+  lines.push(' <ID>[SIMPLE]'+id+'</ID><TXTSIZ>8</TXTSIZ><FNTNAM>Tahoma</FNTNAM><TXTCOL>16777215</TXTCOL>'+
+   '<TXTBIR>000</TXTBIR><SHWLBL>1</SHWLBL><LBL>'+r[0]+'</LBL><SHWUNT>1</SHWUNT><UNT>'+r[1]+'</UNT>'+
+   '<ITMX>0</ITMX><ITMY>'+(lines.length-3)*12+'</ITMY>')})});
+ return lines.concat('</LCDPAGE1>','').join('\r\n')}
+// Hand the profile to the browser as a file to keep.
+function aidaProfileSave(){
+ var a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([aidaProfile()],{type:'application/octet-stream'}));
+ a.download='usp-mini.rslcd';
+ a.click();
+ URL.revokeObjectURL(a.href)}
 //@endif
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
 // is then hidden. A page built without the tab has none of this code.
@@ -2409,6 +2485,9 @@ function showStatus(s){
  var cn=$('clockNow'); if(cn)cn.textContent=recovery.clock;
  var sn=$('sunNow'),st=sunNowText(C.clock,s); if(sn&&st!==null)sn.textContent=st;
  var fw=$('fwVer'); if(fw)fw.textContent=s.fw+' '+s.version;
+ //@if USP_MINI_AIDA64
+ $('aidaLive').innerHTML=aidaLive(s);
+ //@endif
  fwStatus={version:s.version,variant:s.variant||'',uptime:s.uptime,at:Date.now()};
  // The panel checks GitHub itself about every 12 hours (its own build only).
  var un=$('updNote'); if(un){un.hidden=!s.miniUpdate;un.textContent=s.miniUpdate?(testVersion(s.miniUpdate)?'New test version on GitHub: ':'New version on GitHub: ')+s.miniUpdate:''}

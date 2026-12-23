@@ -129,10 +129,32 @@ static void values() {
   assert(!strcmp(out, "21.47 GB/s"));
 }
 
+// The cards show whole numbers: rounding, the "changed" check that saves
+// redrawing, and the limits of the yellow and red levels.
+static void wholeNumbers() {
+  Aida64Sample sample{{749, 750, -50, -49, -151, 6999, 7000}, 127};
+  const int expected[] = {7, 8, -1, 0, -2, 70, 70};
+  for (unsigned i = 0; i < kAidaRows; ++i) assert(aidaWhole(sample, i) == expected[i]);
+  auto next = sample;
+  next.values[0] = 701;   // 7.49 % and 7.01 % are both drawn as 7 %
+  assert(aidaRowChanged(sample, next, 0) && !aidaWholeChanged(sample, next, 0));
+  next.values[0] = 750;
+  assert(aidaWholeChanged(sample, next, 0));
+  next.valid &= ~2u;      // a reading that went missing is a change
+  assert(aidaWholeChanged(sample, next, 1) && !aidaWholeChanged(sample, next, 4));
+  assert(aidaLevel(kAidaLoadWarn - 1, kAidaLoadWarn, kAidaLoadHigh) == 0);
+  assert(aidaLevel(kAidaLoadWarn, kAidaLoadWarn, kAidaLoadHigh) == 1);
+  assert(aidaLevel(kAidaLoadHigh - 1, kAidaLoadWarn, kAidaLoadHigh) == 1);
+  assert(aidaLevel(kAidaLoadHigh, kAidaLoadWarn, kAidaLoadHigh) == 2);
+  assert(aidaLevel(-5, kAidaCpuWarn, kAidaCpuHigh) == 0);
+  assert(kAidaDriveWarn < kAidaDriveHigh && kAidaCpuWarn < kAidaCpuHigh);
+}
+
 int main() {
   rotation();
   legacyOrder();
   rotationSwitch();
   values();
+  wholeNumbers();
   std::puts("PASS AIDA64 display, freshness transitions and alert priority");
 }
