@@ -10,6 +10,15 @@
   is still no SDC2 file with Shelly. Checked by build and host tests
   only: no SDC2 panel was at hand. After the update enter the MQTT
   settings on the MQTT tab: the older main file did not store them.
+- **Back on Wi-Fi sooner after a power cut** (issue 298). When the panel
+  starts before the router is ready, it opens the setup hotspot and tries
+  the saved networks again. The pauses between these tries are now 15, 30,
+  60 and then 90 seconds (was always 90) for a network that was not in the
+  air at start-up. A network that was there and refused the panel (wrong
+  password) keeps the 90 seconds, so the hotspot stays usable for fixing
+  the settings. If the router has let the panel in but has not given it an
+  address yet, the panel waits once more, up to 30 seconds, instead of
+  giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue
   146). The exchange rates can now come from monobank on these panels
   too, with USD, EUR and a PLN cross rate. The answer of monobank needs a
