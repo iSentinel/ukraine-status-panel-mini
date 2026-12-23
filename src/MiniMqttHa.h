@@ -33,11 +33,12 @@ constexpr size_t kMqttTopicSize = 49;   // base topic
 constexpr uint16_t kMqttDefaultPort = 1883;
 // Panel id: "usp_" + model word (up to 5) + "_" + 12 hex digits.
 constexpr size_t kMqttIdSize = 24;
-// Longest topic the panel builds (discovery config topic), with end mark.
-constexpr size_t kMqttTopicMax = 112;
 // Largest JSON text the panel publishes (one discovery config).
 constexpr size_t kMqttPayloadMax = 512;
 constexpr const char kMqttDiscoveryPrefix[] = "homeassistant";
+// Longest discovery topic: prefix + maximum ID + longest sensor suffix.
+constexpr size_t kMqttTopicMax = sizeof(kMqttDiscoveryPrefix) - 1 +
+    kMqttIdSize - 1 + sizeof("/sensor//alert_late_ms/config");
 
 inline bool mqttAlnum(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
@@ -272,8 +273,9 @@ inline int mqttControlFields(size_t control, const char* options, char* out, siz
  *
  * @return the JSON length, or 0 when it does not fit into `cap` bytes.
  */
-inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* base,
-                              const char* options, char* out, size_t cap) {
+template<typename WriteOptions>
+inline size_t mqttControlJsonWith(size_t index, const MqttDevice& d, const char* base,
+                              WriteOptions writeOptions, char* out, size_t cap) {
   if (!mqttIsControl(index)) return 0;
   const size_t control = index - kMqttSensorCount;
   size_t used = 0;
@@ -282,12 +284,20 @@ inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* bas
           "{\"~\":\"%s\",\"uniq_id\":\"%s_ctl%u\",\"cmd_t\":\"~/set\","
           "\"avty_t\":\"~/availability\",",
           base, d.id, unsigned(control)), cap, used) &&
-      mqttAdded(mqttControlFields(control, options, out + used, cap - used), cap, used) &&
+      writeOptions(control, out, cap, used) &&
       // Only the device id: Home Assistant joins the control to the device
       // the sensors already describe in full, and the message stays short.
       mqttAdded(USP_SNPRINTF(out + used, cap - used, "\"dev\":{\"ids\":[\"%s\"]}}", d.id),
                 cap, used);
   return fits ? used : 0;
+}
+
+inline size_t mqttControlJson(size_t index, const MqttDevice& d, const char* base,
+                              const char* options, char* out, size_t cap) {
+  return mqttControlJsonWith(index, d, base,
+      [options](size_t control, char* dst, size_t size, size_t& used) {
+        return mqttAdded(mqttControlFields(control, options, dst + used, size - used), size, used);
+      }, out, cap);
 }
 
 /** The panel readings sent in the state message. */

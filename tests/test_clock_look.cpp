@@ -9,6 +9,8 @@
 // numbers in MiniTimeHeaderLayout.h match the real fonts, and that a
 // changed colour is noticed (so the screen is drawn again).
 #include <cstdio>
+#include <cstring>
+#include "MiniClockDigits.h"
 #include "MiniClockLook.h"
 #include "MiniSmoothFont.h"
 #include "MiniTimeHeaderLayout.h"
@@ -109,9 +111,34 @@ static int lookKey() {
   return failed;
 }
 
+static int clockDigits() {
+  char pair[3], hm[6], ss[4], expected[9];
+  for (unsigned i = 0; i < 100; ++i) {
+    writeClockPair(pair, i);
+    std::snprintf(expected, sizeof(expected), "%02u", i);
+    if (std::memcmp(pair, expected, sizeof(pair))) return check("two digits", false);
+  }
+  for (unsigned minutes = 0; minutes <= 2880; ++minutes) {
+    writePowerTime(hm, minutes);
+    std::snprintf(expected, sizeof(expected), "%02u:%02u", minutes / 60, minutes % 60);
+    if (std::memcmp(hm, expected, sizeof(hm))) return check("two-day plan time", false);
+  }
+  tm now{};
+  for (int i = 0; i < 86400; ++i) {
+    now.tm_hour = i / 3600;
+    now.tm_min = i / 60 % 60;
+    now.tm_sec = i % 60;
+    writeClockParts(hm, ss, now);
+    std::snprintf(expected, sizeof(expected), "%02d:%02d:%02d", i / 3600, i / 60 % 60, i % 60);
+    if (hm[5] || std::memcmp(hm, expected, 5) || std::memcmp(ss, expected + 5, sizeof(ss)))
+      return check("clock display for every second", false);
+  }
+  return check("two-digit fields, two-day countdown and every second of the day", true);
+}
+
 int main() {
   const int failed = contrastMaths() + readableColours() + fontNumbers() +
-                     secondsPlaces() + lookKey();
+                     secondsPlaces() + lookKey() + clockDigits();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }
