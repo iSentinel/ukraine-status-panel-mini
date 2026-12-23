@@ -108,6 +108,7 @@ struct Panel {
   uint32_t start = 0xFFFF0000UL;    // millis() wraps around a minute later
   uint32_t now = start;
   uint32_t alertAt = 0, alertDelay = kAlertPauseMs, alertLateMax = 0;
+  uint32_t alertGood = 0, alertFailed = 0;   // alert checks, as the status counters
   uint32_t doneAt = 0;
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
@@ -162,6 +163,7 @@ static void alertCheck(Panel& p) {
   p.alertTried = true;
   const bool answered = p.alertServerUp();
   p.spend(kAlertTakesMs);
+  ++(answered ? p.alertGood : p.alertFailed);
   if (answered) {
     p.alert.accept(true, p.now);
     p.alertSuccess.note(p.now - p.start);
@@ -282,6 +284,11 @@ static Panel play(const Scenario& plan) {
   p.alertAt = p.doneAt = p.weather.at = p.now;
   p.powerPoll.reset(p.now);
   setPauses(p);
+  // The first check for new firmware waits 10 minutes after the start
+  // (kUpdateFirstMs in MiniClient.cpp); every other source is asked at once.
+  p.background[kUpdate].tried = true;
+  p.background[kUpdate].at = p.now;
+  p.background[kUpdate].delay = 10 * kMinuteMs;
   // The length is counted from the start: millis() wraps around on the way.
   while (uint32_t(p.now - p.start) < plan.hours * kHourMs) service(p);
   return p;
@@ -417,6 +424,95 @@ static void testStartWithoutAlertState() {
   check("no alert state yet: the Shelly data never gets old", shellyFresh(p));
 }
 
+// The time from the start of the panel to the first data of its slowest
+// source; the whole play when a source got none. The check for new
+// firmware is not data on a screen and has its own check.
+static uint32_t firstDataMs(const Panel& p) {
+  uint32_t worst = 0;
+  const auto take = [&p, &worst](const Feed& feed) {
+    const uint32_t wait = feed.answered ? uint32_t(feed.firstGoodAt - p.start)
+                                        : uint32_t(p.now - p.start);
+    if (wait > worst) worst = wait;
+  };
+  take(p.weather);
+  take(p.shelly);
+  take(p.power);
+  if (p.plan.regional) take(p.targets);
+  for (int i = 0; i < kBackgroundCount; i++)
+    if (i != kUpdate) take(p.background[i]);
+  return worst;
+}
+
+// True when no alert check was left out in a play of `playMs`: while the
+// alert server answers, a check comes at least every pause plus its own
+// time plus the slack; while it is silent, every check fails and no more
+// often than the pause after an error.
+static bool alertChecksKept(const Panel& p, uint32_t playMs) {
+  const uint32_t downMs = p.plan.alertDownForMs;
+  const uint32_t cycleMs = kAlertPauseMs + kAlertTakesMs + kPowerAlertSlackMs;
+  const uint32_t leastGood = (playMs - downMs) / cycleMs - 1;
+  const uint32_t mostFailed = downMs / kAlertErrorPauseMs + 1;
+  return p.alertGood >= leastGood && p.alertFailed <= mostFailed &&
+         (downMs == 0 || p.alertFailed > 0);
+}
+
+// One start of the panel while an alert is already on: prints and gives
+// the time to the first data of the slowest source.
+static uint32_t startInAlert(const char* name, Scenario plan) {
+  plan.hours = 1;
+  const Panel p = play(plan);
+  const uint32_t all = firstDataMs(p);
+  const uint32_t update = uint32_t(p.background[kUpdate].firstGoodAt - p.start);
+  std::printf("start in an alert, %s: schedule after %u s, everything after %u s, "
+              "firmware check after %u s, alert checks %u good and %u failed\n", name,
+              unsigned((p.power.firstGoodAt - p.start) / 1000), unsigned(all / 1000),
+              unsigned(update / 1000), unsigned(p.alertGood), unsigned(p.alertFailed));
+  check("start in an alert: the check for new firmware waits its 10 minutes, not 15",
+        p.background[kUpdate].answered && update >= 10 * kMinuteMs &&
+            update <= 15 * kMinuteMs);
+  check("start in an alert: alert checks stay within the slack",
+        p.alertLateMax <= kPowerAlertSlackMs);
+  check("start in an alert: no alert check is left out",
+        alertChecksKept(p, plan.hours * kHourMs));
+  return all;
+}
+
+// The panel is switched on (or restarts) while the alert is already on.
+// It has no old data, so every screen is empty until its first answer:
+// each source must get one within minutes. Mandatory test (owner's
+// decision of 2026-12-23).
+static void testStartDuringAlert() {
+  check("start in an alert, city: every source has data within 5 minutes",
+        startInAlert("city", Scenario{}) <= 5 * kMinuteMs);
+  Scenario region;
+  region.regional = true;
+  check("start in an alert, region: every source has data within 6 minutes",
+        startInAlert("region", region) <= 6 * kMinuteMs);
+  Scenario silent;
+  silent.alertDownForMs = 20 * kMinuteMs;   // no alert answer from the start
+  const uint32_t hold = kAlertSilenceHoldMs;
+  check("start in a city with a silent alert server: everything within the hold "
+        "and 3 minutes",
+        startInAlert("city, silent alert server", silent) <= hold + 3 * kMinuteMs);
+  // A region whose alert server is silent for the first 5 minutes. The
+  // targets are read only once the alert is known, so they come after
+  // the first valid alert answer; the other sources do not wait for it.
+  Scenario late = region;
+  late.alertDownForMs = 5 * kMinuteMs;
+  check("start in a region, alert server silent for 5 minutes: the targets and "
+        "everything else within 2 minutes of the first alert answer",
+        startInAlert("region, alert server silent for 5 minutes", late) <=
+            late.alertDownForMs + 2 * kMinuteMs);
+  Scenario bad = region;
+  bad.requestTakesMs = kSlowRequestMs;
+  bad.targetsTakesMs = kTargetsWorstMs;
+  bad.failPercent = 25;
+  // The schedule needs two good requests in a row and waits 5 minutes
+  // after a failed one, so on such a link it is the last to come.
+  check("start in an alert, region on a bad link: everything within 30 minutes",
+        startInAlert("region, bad link", bad) <= 30 * kMinuteMs);
+}
+
 // An alert of five days in the regional mode (for example Zaporizhzhia):
 // the targets of the region are read every 90 s on top of everything else.
 static void testRegionalAlertForDays() {
@@ -428,8 +524,10 @@ static void testRegionalAlertForDays() {
               unsigned(p.power.worstWait(p.start, p.now) / 1000),
               unsigned(p.targets.worstWait(p.start, p.now) / 1000),
               unsigned(p.shelly.worstWait(p.start, p.now) / 1000), unsigned(p.alertLateMax));
-  check("region, 5 days: every source keeps its usual pace (3 minutes of slack)",
-        allUpdated(p, 3 * kMinuteMs));
+  // The targets take a free time every 90 s, so the others wait a little
+  // longer than in a city: crypto prices (every 5 minutes) up to 8.5.
+  check("region, 5 days: every source keeps its usual pace (4 minutes of slack)",
+        allUpdated(p, 4 * kMinuteMs));
   check("region, 5 days: the targets are read about every 90 s",
         p.targets.worstWait(p.start, p.now) <= kTargetsPollMs + kMinuteMs);
   check("region, 5 days: alert checks are on time", p.alertLateMax == 0);
@@ -479,6 +577,7 @@ int main() {
   testAlertServerDown();
   testAlertServerDownForDays();
   testStartWithoutAlertState();
+  testStartDuringAlert();
   testRegionalAlertForDays();
   testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
