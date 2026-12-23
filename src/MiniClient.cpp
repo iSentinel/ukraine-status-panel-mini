@@ -1172,7 +1172,10 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
   if(!validForecastDays(days))return;
   if (latitude_!=lat || longitude_!=lon || locationId_!=id || forecastDays_!=days) {
     // Another number of forecast days: the second place is asked again.
-    if(forecastDays_!=days&&weather2_)weather2_->tried=false;
+    if(forecastDays_!=days&&weather2_){
+      weather2_->tried=false;
+      weatherRevisions_.secondaryChanged();
+    }
     forecastDays_=days;
     latitude_=lat;
     longitude_=lon;
@@ -1186,7 +1189,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
 #if defined(ARDUINO_ARCH_ESP8266)
     weatherAdmission_=WeatherAdmission{};
 #endif
-    ++revision_;
+    weatherRevisions_.primaryChanged();
   }
 }
 
@@ -1541,7 +1544,7 @@ void MiniClient::setAir(bool enabled) {
 // Forget the air values (another place, or switched off or on) and note
 // why; the next request then starts as soon as a low priority one may run.
 void MiniClient::forgetAir(const char* reason) {
-  if(airKnown_)++revision_;   // the weather screen drops its air line
+  if(airKnown_)weatherRevisions_.primaryChanged();   // the weather screen drops its air line
   airKnown_=false;
   airTried_=false;
   airDiag_=FetchDiag{};
@@ -1579,7 +1582,7 @@ USP_STEP void MiniClient::serviceAir() {
     if(textEmpty(airError_)) {
       airKnown_=true;
       airGood_=millis();
-      ++revision_;   // the weather screen draws the new values
+      weatherRevisions_.primaryChanged();   // the weather screen draws the new values
     }
   }
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1596,7 +1599,7 @@ USP_STEP void MiniClient::serviceAir() {
 void MiniClient::expireAir(uint32_t now) {
   if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
   airKnown_=false;
-  ++revision_;
+  weatherRevisions_.primaryChanged();
 }
 
 #if USP_MINI_FUEL
@@ -2122,7 +2125,7 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherSeen_=true;
     weatherExpired_=false;
     weatherGood_=millis();
-    ++revision_;
+    weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
   weatherDelay_=retryDelay(status,false,textEmpty(weatherError_));
@@ -2135,7 +2138,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
     weather2NoMemory_=false;
     if(!old)return;          // off already
     weather2_.reset();
-    ++revision_;
+    weatherRevisions_.secondaryChanged();
     return;
   }
   if(old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
@@ -2153,7 +2156,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
   weather2_->lat=lat;
   weather2_->lon=lon;
   weather2_->id=id;
-  ++revision_;   // the screen of the second place is drawn again
+  weatherRevisions_.secondaryChanged();   // the screen of the second place is drawn again
 }
 bool MiniClient::weather2Fresh() const {
   const SecondWeather* w=weather2_.get();
@@ -2181,7 +2184,7 @@ USP_STEP void MiniClient::serviceWeather2() {
     w.seen=true;
     w.expired=false;
     w.good=millis();
-    ++revision_;
+    weatherRevisions_.secondaryChanged();
   }
   w.at=networkDone_;
   weather2Asked_=true;

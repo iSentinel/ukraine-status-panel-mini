@@ -10,8 +10,8 @@ where the numbers come from and how to look after the collection.
    small program does it: `tools/fuel_prices.py`.
 2. GitHub runs that program every four hours
    (`.github/workflows/fuel-prices.yml`). It writes one small file,
-   `fuel.json`, and publishes it as the only file of the branch `fuel-data`
-   of this repository (`tools/publish_fuel_prices.py` does the round:
+   `fuel.json`, together with `fuel-average.json` when available, and
+   publishes them on the branch `fuel-data` of this repository (`tools/publish_fuel_prices.py` does the round:
    collector, merge with the file published now, publication).
 3. The panel downloads that file about every three hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/fuel-data/fuel.json`,
@@ -270,6 +270,31 @@ goes on every four hours: it reads the chains that answer it and keeps the
 prices of the others from the file before, for a day. So WOG stays in the
 file as long as the home computer has run within the last day; when it is
 off for longer, the WOG row shows dashes until it runs again.
+
+### Keep the home publisher current
+
+Both publishers must use the current version of the script. Older copies
+that only write `fuel.json` can replace the whole `fuel-data` branch and
+remove `fuel-average.json` even after a successful GitHub run. A lease
+protects against simultaneous pushes, not against a later obsolete writer.
+
+Use a dedicated, clean checkout on `main`. Before enabling the timer,
+check its revision and run `git pull --ff-only origin main` in that
+checkout. Do not force-reset a checkout containing local work. Update the
+timer command so that a failed fast-forward stops publication, e.g.:
+
+```text
+47 */6 * * * cd /path/to/repository && git pull --ff-only origin main && python3 tools/publish_fuel_prices.py --repo iSentinel/ukraine-status-panel-mini >> ~/fuel-prices.log 2>&1
+```
+
+Each new data commit identifies the publisher (GitHub Actions or local)
+and its checkout revision in the commit body (unknown when unavailable).
+The log names the published commit and the files it contains. No host
+name, token or credentials are included. If the average disappears,
+compare the latest data commit time and files with the GitHub run and
+the home timer log before changing the CSV reader. Verify both publishers
+sequentially: after each successful run, the branch must still contain
+both files while the average is within its retention window.
 
 The home computer needs git with the right to push to the repository,
 Python 3.8+ and loguru. The timer above runs at 47 minutes past, away

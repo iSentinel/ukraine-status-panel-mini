@@ -86,6 +86,12 @@ inline Verdict check(int64_t contentLength, bool chunked, uint32_t limit,
   return Verdict::Accept;
 }
 
+// A short read can leave less than one scratch buffer in the drain budget.
+inline uint32_t drainReadSize(uint32_t ready, uint32_t capacity, uint32_t remaining) {
+  const uint32_t n = ready < capacity ? ready : capacity;
+  return n < remaining ? n : remaining;
+}
+
 // The HTTP status code of a refusal (0 for Accept).
 inline uint16_t statusCode(Verdict verdict) {
   switch (verdict) {
