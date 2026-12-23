@@ -129,7 +129,7 @@ static void backlightSet(uint8_t steps, bool inverted) {
 #endif
 
 // ---------------------------------------------------------------------------
-void gfxBegin(const Settings& s) {
+void gfxBegin(const GfxSettings& s) {
 #ifdef TFT_PWR_PIN
   // Boards with a switched panel power rail (NM-TV-154): energize the display
   // before anything else or the panel never comes up.
@@ -184,7 +184,7 @@ void gfxSetBrightness(uint8_t pct, bool inverted) {
   gfxSetBrightnessSteps(brightnessSteps(pct), inverted);
 }
 
-void gfxApplyColors(const Settings& s) {
+void gfxApplyColors(const GfxSettings& s) {
   g_rGain = s.display.rGain;
   g_gGain = s.display.gGain;
   g_bGain = s.display.bGain;

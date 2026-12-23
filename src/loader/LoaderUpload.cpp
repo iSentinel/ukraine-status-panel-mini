@@ -103,7 +103,7 @@ void start(ESP8266WebServer& server) {
   br_sha256_init(&g_up.sha);
   g_up.image.begin(loader::kRoom);
   if (Update.isRunning()) Update.end();   // left over from a broken attempt
-  Serial.printf("[loader] upload %s\n", server.upload().filename.c_str());
+  Serial.printf_P(PSTR("[loader] upload %s\n"), server.upload().filename.c_str());
   screenBusy();
   if (!readWantedSha(server.arg("sha256"))) return fail("sha-format");
   if (!Update.begin(loader::kRoom, U_FLASH)) fail("flash");
@@ -126,7 +126,10 @@ void write(ESP8266WebServer& server) {
   const uint32_t received = g_up.image.received();
   const uint8_t percent = received >= up.contentLength ? 100 :
       uint8_t(received * 100u / up.contentLength);
-  if (percent != g_up.percent) screenProgress(g_up.percent = percent);
+  if (percent != g_up.percent) {
+    screenProgress(g_up.percent, percent);
+    g_up.percent = percent;
+  }
 }
 
 // The last piece arrived: final checks, then mark the new firmware.
@@ -139,7 +142,7 @@ void end() {
   {
     char got[kShaHex + 1];
     shaHex(digest, got);
-    Serial.printf("[loader] received %u bytes, SHA-256 %s\n",
+    Serial.printf_P(PSTR("[loader] received %u bytes, SHA-256 %s\n"),
                   (unsigned)g_up.image.received(), got);
   }
   if (g_up.hasWantedSha && memcmp(digest, g_up.wantSha, sizeof(digest)) != 0) return fail("sha256");

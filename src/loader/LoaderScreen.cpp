@@ -10,21 +10,12 @@ namespace loader {
 // Progress bar: a frame and a green fill inside it.
 constexpr int kBarX = 20, kBarY = 100, kBarW = 200, kBarH = 20;
 
-// The panel settings that gfxBegin() reads, with the factory values of the
-// main firmware. The loader has no settings file of its own.
-static Settings screenSettings() {
-  Settings s{};
-  s.brightness = DEFAULT_BRIGHTNESS;
-  s.backlightInverted = TFT_BL_DEFAULT_INVERTED;
-  s.rotation = 0;
-  s.display.colorOrder = DEFAULT_COLOR_ORDER;
-  s.display.invert = DEFAULT_COLOR_INVERT;
-  s.display.rGain = s.display.gGain = s.display.bGain = DEFAULT_COLOR_GAIN;
-  return s;
-}
-
 void screenBegin() {
-  gfxBegin(screenSettings());
+  const GfxSettings settings = {
+      DEFAULT_BRIGHTNESS, TFT_BL_DEFAULT_INVERTED, 0,
+      {DEFAULT_COLOR_ORDER, DEFAULT_COLOR_INVERT,
+       DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN, DEFAULT_COLOR_GAIN}};
+  gfxBegin(settings);
   gfxBoot("USP-mini", "loader " FW_VERSION);
 }
 
@@ -40,16 +31,19 @@ void screenBusy() {
   gfxDrawCentered("INSTALLING", 40, 3, C_WHITE);
   gfx->drawRect(kBarX, kBarY, kBarW, kBarH, C_WHITE);
   gfxDrawCentered("Do not unplug", 190, 2, C_YELLOW);
-  screenProgress(0);
+  screenProgress(0, 0);
 }
 
-void screenProgress(uint8_t percent) {
+void screenProgress(uint8_t previous, uint8_t percent) {
   Arduino_GFX* gfx = gfxDev();
   if (!gfx) return;
-  if (percent > 100) percent = 100;
-  gfx->fillRect(kBarX + 1, kBarY + 1, (kBarW - 2) * percent / 100, kBarH - 2, C_GREEN);
-  char text[8];
-  snprintf(text, sizeof(text), "%u%%", percent);
+  char text[5];
+  snprintf_P(text, sizeof(text), PSTR("%u%%"), unsigned(percent));
+  // Each upload starts with a cleared bar. Draw only the newly filled columns.
+  const int left = (kBarW - 2) * previous / 100;
+  const int right = (kBarW - 2) * percent / 100;
+  if (right > left)
+    gfx->fillRect(kBarX + 1 + left, kBarY + 1, right - left, kBarH - 2, C_GREEN);
   gfx->fillRect(80, 134, 80, 16, C_BLACK);   // clear the old number
   gfxDrawCentered(text, 134, 2, C_WHITE);
 }
