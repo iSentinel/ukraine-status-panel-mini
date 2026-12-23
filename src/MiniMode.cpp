@@ -1532,22 +1532,50 @@ void compareNow(Language lang,const uspmini::PowerDay* plan,int minute,
 }
 #endif
 
+#if USP_MINI_POWER||USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
+// Short words for seconds, minutes, hours and days in the screen language,
+// in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
+void ageWords(Language lang,char (&words)[4][8]) {
+  using uspmini::copyFlashLabel;
+  copyFlashLabel(words[0],pick(lang,MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("s")));
+  copyFlashLabel(words[1],pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
+  copyFlashLabel(words[2],pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  copyFlashLabel(words[3],pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+}
+#endif
+#if USP_MINI_POWER || USP_MINI_FUEL || USP_MINI_SPORTS
+// A moment (Unix seconds) by the panel's clock as "14.12 10:05".
+void dayAndTime(uint32_t at,char (&out)[16]) {
+  const time_t when=time_t(at);
+  struct tm local;
+  localtime_r(&when,&local);
+  USP_SNPRINTF(out,sizeof(out),"%02d.%02d %02d:%02d",local.tm_mday,local.tm_mon+1,
+               local.tm_hour,local.tm_min);
+}
+#endif
 // ---------------------------------------------------------------------------
 #if USP_MINI_POWER
 // SvitloBot page: is the power on, and for how long. Layout:
-//   y 30..103   card 1: "СВІТЛО Є" / "СВІТЛА НЕМАЄ" in large letters and
-//               below it the length ("3 ГОД 12 ХВ") or why nothing is known
-//   y 109..196  card 2: what watches the mains (Shelly, ping, the panel
-//               itself), when the last report went to SvitloBot and whether
-//               the service took it
+//   y 30..71    a colour band with "СВІТЛО Є" (green), "СВІТЛА НЕМАЄ"
+//               (gold) or "НЕВІДОМО" (grey) in large letters
+//   y 78..195   one card: the length in large digits ("3 год 12 хв"),
+//               below it since when ("з 11:14"), or why nothing is known;
+//               under a thin line, one line about the service: the last
+//               report, or what is wrong with the source or the service
 // No credentials, host address or raw response text are drawn here.
 // ---------------------------------------------------------------------------
 #define SV_TEXT(uk,ru,en) pick(lang,MINI_LABEL_LITERAL(uk),MINI_LABEL_LITERAL(ru),MINI_LABEL_LITERAL(en))
-// One centred line of a SvitloBot card; `text` is a flash string.
-void svitlobotLine(int y,const char* text,int scale,uint16_t color){
-  char line[48];
-  if(uspmini::copyFlashLabel(line,text))powerText(line,10,y,220,scale,color,tile());
-}
+constexpr int kSvitloBandTop=30;      // the colour band with the state
+constexpr int kSvitloBandHeight=42;
+constexpr int kSvitloCardTop=78;      // the card below it
+constexpr int kSvitloCardHeight=118;
+constexpr int kSvitloLengthTop=88;    // large digits of the length
+constexpr int kSvitloWordDrop=17;     // "год" and "хв" stand this much lower
+constexpr int kSvitloSinceTop=134;    // "з 11:14"
+constexpr int kSvitloProblemTop=112;  // why the state is not known
+constexpr int kSvitloRuleY=164;       // thin line above the service line
+constexpr int kSvitloNoteTop=172;     // the line about the service
+constexpr int kSvitloRoom=212;        // widest text inside the card
 // Why the mains state is not known, or nullptr when it is known.
 const char* svitlobotProblem(Language lang){
   using namespace uspmini;
@@ -1565,153 +1593,156 @@ const char* svitlobotProblem(Language lang){
     return SV_TEXT("ОЧІКУВАННЯ","ОЖИДАНИЕ","WAITING");
   return nullptr;
 }
-// "3 ГОД 12 ХВ", or "БІЛЬШЕ 3 ГОД 12 ХВ" when the state began before the
-// panel could see it.
-void svitlobotLength(Language lang,char* out,size_t size){
-  using namespace uspmini;
-  char hour[8],minute[8],more[16],length[32];
-  copyFlashLabel(hour,SV_TEXT("ГОД","Ч","H"));
-  copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
-  copyFlashLabel(more,SV_TEXT("БІЛЬШЕ","БОЛЬШЕ","OVER"));
-  const auto& since=miniClient.mainsSince();
-  formatMainsLength(length,sizeof(length),since.minutes(),hour,minute);
-  if(since.exact())USP_SNPRINTF(out,size,"%s",length);
-  else snprintf_P(out,size,PSTR("%s %s"),more,length);
+// The colour band: the mains state in large letters. `known` is false
+// when the state is not known, `on` tells whether the power is on.
+void svitlobotBand(Language lang,bool known,bool on){
+  const uint16_t band=!known?C_DGRAY:on?gfxTint(0x0520):powerGold();
+  gfxDev()->fillRoundRect(8,kSvitloBandTop,224,kSvitloBandHeight,8,band);
+  char line[48];
+  const char* text=!known?SV_TEXT("НЕВІДОМО","НЕИЗВЕСТНО","UNKNOWN"):
+      on?SV_TEXT("СВІТЛО Є","СВЕТ ЕСТЬ","POWER ON"):SV_TEXT("СВІТЛА НЕМАЄ","СВЕТА НЕТ","POWER OFF");
+  if(uspmini::copyFlashLabel(line,text))
+    powerText(line,10,kSvitloBandTop+11,220,3,!known?ink():on?C_WHITE:C_BLACK,band);
 }
-// Card 1: the mains state and its length.
-void svitlobotState(Language lang){
+// One part of the length: large digits and a small word after them,
+// from `x` on. With `draw` false nothing is drawn, only the place is
+// counted. Returns the x after the part.
+int svitlobotLengthPart(unsigned long value,const char* word,int x,bool draw){
   using namespace uspmini;
-  gfxDev()->fillRoundRect(8,30,224,73,8,tile());
-  const char* problem=svitlobotProblem(lang);
-  if(problem){
-    svitlobotLine(40,SV_TEXT("НЕВІДОМО","НЕИЗВЕСТНО","UNKNOWN"),3,muted());
-    svitlobotLine(76,problem,2,powerGold());
+  char digits[12];
+  USP_SNPRINTF(digits,sizeof(digits),"%lu",value);
+  if(!draw)return x+smoothWidth(kSmoothBig,digits)+4+smoothWidth(kSmoothText,word);
+  x=smoothText(kSmoothBig,digits,x,kSvitloLengthTop,ink(),tile())+4;
+  return smoothText(kSmoothText,word,x,kSvitloLengthTop+kSvitloWordDrop,muted(),tile());
+}
+// The length of the present state from `x` on (uspmini::mainsLength()):
+// "3 год 12 хв", "47 хв", "126 год" or "417 дн". With `draw` false it is
+// only measured. Returns the x after it.
+int svitlobotLengthRow(Language lang,int x,bool draw){
+  const auto length=uspmini::mainsLength(miniClient.mainsSince().minutes());
+  char words[4][8];
+  ageWords(lang,words);
+  if(length.showDays)x=svitlobotLengthPart(length.days,words[3],x,draw);
+  if(length.showHours)x=svitlobotLengthPart(length.hours,words[2],x,draw);
+  if(length.showHours&&length.showMinutes)x+=10;   // room between the two
+  if(length.showMinutes)x=svitlobotLengthPart(length.minutes,words[1],x,draw);
+  return x;
+}
+// The line under the length. Since when the present state lasts:
+// "з 11:14", with the date from a day on ("з 21.12 11:14"), and "або
+// раніше" when the state began before the panel could see it. When the
+// start cannot be told (`clock` false: the time is not known), a state
+// that began before the panel could see it still says "або більше".
+void svitlobotSince(Language lang,bool clock){
+  using namespace uspmini;
+  const auto& since=miniClient.mainsSince();
+  const time_t start=time_t(mainsStartEpoch(clock,int64_t(time(nullptr)),since.minutes()));
+  char when[16],word[8],tail[32]="",line[64]="";
+  if(!since.exact())
+    copyFlashLabel(tail,start?SV_TEXT(" або раніше"," или раньше"," or earlier"):
+        SV_TEXT("або більше","или больше","or more"));
+  if(!start){
+    fitCentered(tail,kSvitloSinceTop,ink(),tile(),kSvitloRoom);
     return;
   }
-  const bool on=miniClient.svitlobotMains()==Mains::On;
-  svitlobotLine(40,on?SV_TEXT("СВІТЛО Є","СВЕТ ЕСТЬ","POWER ON"):
-      SV_TEXT("СВІТЛА НЕМАЄ","СВЕТА НЕТ","POWER OFF"),3,on?C_GREEN:powerGold());
-  char line[56];
-  svitlobotLength(lang,line,sizeof(line));
-  powerText(line,10,76,220,2,ink(),tile());
+  if(since.minutes()>=kMainsStartDateMin)dayAndTime(uint32_t(start),when);
+  else{
+    struct tm local;
+    localtime_r(&start,&local);
+    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",local.tm_hour,local.tm_min);
+  }
+  copyFlashLabel(word,SV_TEXT("з","с","since"));
+  USP_SNPRINTF(line,sizeof(line),"%s %s%s",word,when,tail);
+  fitCentered(line,kSvitloSinceTop,ink(),tile(),kSvitloRoom);
 }
-// The answer of the SvitloBot service to the last report, in words.
-const char* svitlobotAnswer(Language lang,int http){
-  if(http==200)return SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED");
-  if(http==429)return SV_TEXT("ЛІМІТ ЗАПИТІВ","ЛИМИТ ЗАПРОСОВ","RATE LIMITED");
-  if(http==400||http==401||http==403||http==404)
-    return SV_TEXT("ПЕРЕВІРТЕ КЛЮЧ","ПРОВЕРЬТЕ КЛЮЧ","CHECK KEY");
-  if(http<=0)return SV_TEXT("НЕМАЄ ЗВ'ЯЗКУ","НЕТ СВЯЗИ","UNREACHABLE");
-  return SV_TEXT("ПОМИЛКА СЕРВІСУ","ОШИБКА СЕРВИСА","SERVICE ERROR");
-}
-#if USP_MINI_HOME_DIAG
-// "5 ХВ" style: whole minutes, hours from one hour on, days from two days on.
+// "5 хв" style: whole minutes, hours from one hour on, days from two days on.
 void svitlobotAge(Language lang,uint32_t sec,char* out,size_t size){
   char words[4][8];
-  const char* const units[4]={words[0],words[1],words[2],words[3]};
-  uspmini::copyFlashLabel(words[0],SV_TEXT("ХВ","МИН","MIN"));   // under a minute: "0 ХВ"
-  uspmini::copyFlashLabel(words[1],SV_TEXT("ХВ","МИН","MIN"));
-  uspmini::copyFlashLabel(words[2],SV_TEXT("ГОД","Ч","H"));
-  uspmini::copyFlashLabel(words[3],SV_TEXT("ДН","ДН","D"));
+  ageWords(lang,words);
+  // Under a minute it says "0 хв": the screen is drawn once a minute.
+  const char* const units[4]={words[1],words[1],words[2],words[3]};
   uspmini::formatShortAge(out,size,sec<60?0:sec,units);
 }
-// "НАДІСЛАНО: 5 ХВ": a word and how long ago, at `y` in `color`.
-void svitlobotAgeLine(Language lang,int y,const char* word,uint32_t at,uint16_t color){
-  char label[24],age[16],line[48];
-  uspmini::copyFlashLabel(label,word);
+// The words of the line about the service for `note`, as a format. In
+// the lines about the source the first "%s" is its name ("Shelly") and
+// the second the age of its last check ("5 хв"); in the line about a
+// report taken "%s" is the age of that report.
+const char* svitlobotNoteFormat(Language lang,uspmini::ServiceNote note){
+  using uspmini::ServiceNote;
+  switch(note){
+    case ServiceNote::SourceWaiting:
+      return SV_TEXT("%s: чекає","%s: ждет","%s: waiting");
+    case ServiceNote::SourceLate:
+      return SV_TEXT("%s: %s тому","%s: %s назад","%s: %s ago");
+    case ServiceNote::NotSent:
+      return SV_TEXT("Звітів ще не було","Отчетов еще не было","No report sent yet");
+    case ServiceNote::WaitingToSend:
+      return SV_TEXT("Чекає надсилання","Ждет отправки","Waiting to send");
+    case ServiceNote::Accepted:
+      return SV_TEXT("Прийнято %s тому","Принято %s назад","Accepted %s ago");
+    case ServiceNote::RateLimited:
+      return SV_TEXT("Ліміт запитів","Лимит запросов","Rate limited");
+    case ServiceNote::CheckKey:
+      return SV_TEXT("Перевірте ключ каналу","Проверьте ключ канала","Check the channel key");
+    case ServiceNote::Unreachable:
+      return SV_TEXT("Сервіс не відповідає","Сервис не отвечает","Service unreachable");
+    default:
+      return SV_TEXT("Помилка сервісу","Ошибка сервиса","Service error");
+  }
+}
+// Write the line about the service for `note` into `out`.
+void svitlobotNoteText(Language lang,uspmini::ServiceNote note,char* out,size_t size){
+  using namespace uspmini;
+  const char* format=svitlobotNoteFormat(lang,note);
+  char age[16];
+  const bool source=note==ServiceNote::SourceWaiting||note==ServiceNote::SourceLate;
+  const uint32_t at=source?miniClient.mainsWatch().checkAt():miniClient.lastSendAt();
   svitlobotAge(lang,uint32_t(millis()-at)/1000,age,sizeof(age));
-  snprintf_P(line,sizeof(line),PSTR("%s: %s"),label,age);
-  powerText(line,10,y,220,2,color,tile());
+  if(source)
+    snprintf_P(out,size,format,miniClient.svitlobotMode()==SvitlobotMode::Host?"IP ping":"Shelly",age);
+  else snprintf_P(out,size,format,age);
 }
-// The source line (uspmini::sourceLine()): what tells the mains state,
-// with "ЧЕКАЄ" before its first check and the age of the last check when
-// the checks are late ("SHELLY - 3 ХВ").
-void svitlobotSource(Language lang,uspmini::SvitlobotMode mode){
+// The line about the service under a thin rule: a dot (green when all is
+// well) and the words, cut where the card ends.
+void svitlobotNote(Language lang){
   using namespace uspmini;
-  const char* source=mode==SvitlobotMode::Host?"IP PING":
-      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"-";
-  const auto& watch=miniClient.mainsWatch();
-  const auto kind=sourceLine(mode,watch,millis());
-  char tail[16],line[32];
-  if(kind==SourceLine::Plain){
-    powerText(source,10,117,220,2,muted(),tile());
-    return;
-  }
-  if(kind==SourceLine::NotChecked)copyFlashLabel(tail,SV_TEXT("ЧЕКАЄ","ЖДЕТ","WAITING"));
-  else svitlobotAge(lang,uint32_t(millis()-watch.checkAt())/1000,tail,sizeof(tail));
-  snprintf_P(line,sizeof(line),PSTR("%s - %s"),source,tail);
-  powerText(line,10,117,220,2,powerGold(),tile());
+  const auto note=serviceNote(miniClient.svitlobotMode(),miniClient.mainsWatch(),
+      miniClient.svitlobotSender(),miniClient.svitlobotStatus(),millis());
+  if(note==ServiceNote::None)return;
+  char line[64],shown[64];
+  svitlobotNoteText(lang,note,line,sizeof(line));
+  const int dot=12;   // room for the dot before the words
+  const int width=fitText(kSmoothSmall,line,shown,kSvitloRoom-dot);
+  const auto tone=noteTone(note);
+  const uint16_t color=tone==NoteTone::Problem?powerGold():muted();
+  const int x=(240-width-dot)/2;
+  gfxDev()->fillRect(20,kSvitloRuleY,200,1,C_DGRAY);
+  gfxDev()->fillCircle(x+3,kSvitloNoteTop+9,3,tone==NoteTone::Good?C_GREEN:color);
+  smoothText(kSmoothSmall,shown,x+dot,kSvitloNoteTop,color,tile());
 }
-// The middle and bottom lines (uspmini::reportLine()): the last report,
-// the last one the service took, and its answer.
-void svitlobotSent(Language lang){
-  using namespace uspmini;
-  const auto& sender=miniClient.svitlobotSender();
-  const int http=miniClient.svitlobotStatus();
-  switch(reportLine(sender,http)){
-    case ReportLine::NeverSent:
-      svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
-      return;
-    case ReportLine::WaitingToSend:
-      svitlobotAgeLine(lang,144,SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED"),sender.acceptedAt(),ink());
-      svitlobotLine(171,SV_TEXT("ЧЕКАЄ НАДСИЛАННЯ","ЖДЕТ ОТПРАВКИ","WAITING TO SEND"),2,muted());
-      return;
-    case ReportLine::Sent:
-      svitlobotAgeLine(lang,144,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"),sender.lastAt(),ink());
-      break;
-    case ReportLine::Accepted:
-      svitlobotAgeLine(lang,144,SV_TEXT("ПРИЙНЯТО","ПРИНЯТО","ACCEPTED"),sender.acceptedAt(),powerGold());
-      break;
-    case ReportLine::NoneAccepted:
-      svitlobotLine(144,SV_TEXT("ЩЕ НЕ ПРИЙНЯТО","ЕЩЕ НЕ ПРИНЯТО","NONE ACCEPTED"),2,powerGold());
-      break;
-  }
-  svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
-}
-// Card 2: the source of the mains state and the last report to SvitloBot.
-void svitlobotReport(Language lang){
-  using namespace uspmini;
-  gfxDev()->fillRoundRect(8,109,224,87,8,tile());
-  const auto mode=miniClient.svitlobotMode();
-  svitlobotSource(lang,mode);
-  if(mode!=SvitlobotMode::Off)svitlobotSent(lang);
-}
-#else
-// Card 2 of a build without the diagnostics (NM-TV, no room in flash): as
-// in 0.6.1, the source, the age of the last report and its answer.
-void svitlobotReport(Language lang){
-  using namespace uspmini;
-  gfxDev()->fillRoundRect(8,109,224,87,8,tile());
-  const auto mode=miniClient.svitlobotMode();
-  const char* source=mode==SvitlobotMode::Host?"IP PING":
-      mode==SvitlobotMode::Shelly?"SHELLY":mode==SvitlobotMode::Panel?"PANEL":"-";
-  powerText(source,10,117,220,2,muted(),tile());
-  if(mode==SvitlobotMode::Off)return;
-  if(miniClient.svitlobotLast()==SvitlobotSend::None){
-    svitlobotLine(144,SV_TEXT("ЩЕ НЕ НАДІСЛАНО","НЕТ ОТПРАВОК","NOT SENT YET"),2,muted());
-    return;
-  }
-  char word[24],minute[8],line[48];
-  copyFlashLabel(word,SV_TEXT("НАДІСЛАНО","ОТПРАВЛЕНО","SENT"));
-  copyFlashLabel(minute,SV_TEXT("ХВ","МИН","MIN"));
-  const unsigned age=uint32_t(millis()-miniClient.lastSendAt())/60000u;
-  snprintf_P(line,sizeof(line),PSTR("%s: %u %s"),word,age,minute);
-  powerText(line,10,144,220,2,ink(),tile());
-  const int http=miniClient.svitlobotStatus();
-  svitlobotLine(171,svitlobotAnswer(lang,http),2,http==200?accent():powerGold());
-}
-#endif  // USP_MINI_HOME_DIAG
 #undef SV_TEXT
-// A number that changes when the first card has to be drawn again: the
-// mains state and its length in minutes.
+// A number that changes when the screen has to be drawn again: the mains
+// state and its length in minutes.
 uint32_t svitlobotKey(){
   return (uint32_t(miniClient.svitlobotMains())<<30)|
          (miniClient.mainsSince().minutes()&0x3FFFFFFFu);
 }
-void drawSvitlobot(Language lang,uint16_t bg){
+// The whole page. `clock` is false while the panel does not know the
+// time: then the start of the state is not shown.
+void drawSvitlobot(Language lang,uint16_t bg,bool clock){
+  using namespace uspmini;
   gfxDev()->fillRect(7,28,226,171,bg);
-  svitlobotState(lang);
-  svitlobotReport(lang);
+  const char* problem=svitlobotProblem(lang);
+  svitlobotBand(lang,!problem,miniClient.svitlobotMains()==Mains::On);
+  gfxDev()->fillRoundRect(8,kSvitloCardTop,224,kSvitloCardHeight,8,tile());
+  char line[48];
+  if(problem){
+    if(copyFlashLabel(line,problem))powerText(line,10,kSvitloProblemTop,220,2,powerGold(),tile());
+  }else{
+    svitlobotLengthRow(lang,(240-svitlobotLengthRow(lang,0,false))/2,true);
+    svitlobotSince(lang,clock);
+  }
+  svitlobotNote(lang);
 }
 
 #endif  // USP_MINI_POWER
@@ -1921,17 +1952,6 @@ bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state
   powerGridCell(&s->today,hour,true,g);
   return true;
 }
-#if USP_MINI_DIAG_SCREEN||(USP_MINI_HOME_DIAG&&USP_MINI_SHELLY)||USP_MINI_SPORTS
-// Short words for seconds, minutes, hours and days in the screen language,
-// in the order uspmini::formatShortAge() takes them: "с", "хв", "год", "дн".
-void ageWords(Language lang,char (&words)[4][8]) {
-  using uspmini::copyFlashLabel;
-  copyFlashLabel(words[0],pick(lang,MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("с"),MINI_LABEL_LITERAL("s")));
-  copyFlashLabel(words[1],pick(lang,MINI_LABEL_LITERAL("хв"),MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
-  copyFlashLabel(words[2],pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
-  copyFlashLabel(words[3],pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
-}
-#endif
 #if USP_MINI_SHELLY
 // ---------------------------------------------------------------------------
 // Voltage page, 240 x 240 (Shelly meter, MiniShelly.h):
@@ -2257,16 +2277,6 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   }
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
 }
-#if USP_MINI_FUEL || USP_MINI_SPORTS
-// A moment (Unix seconds) by the panel's clock as "14.12 10:05".
-void dayAndTime(uint32_t at,char (&out)[16]) {
-  const time_t when=time_t(at);
-  struct tm local;
-  localtime_r(&when,&local);
-  USP_SNPRINTF(out,sizeof(out),"%02d.%02d %02d:%02d",local.tm_mday,local.tm_mon+1,
-               local.tm_hour,local.tm_min);
-}
-#endif
 #if USP_MINI_FUEL
 // ---------------------------------------------------------------------------
 // Fuel page, 240 x 240 (prices of filling station chains, MiniFuel.h):
@@ -3884,7 +3894,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
     if(repaint||miniClient.statusRevision()!=lastStatusRevision_||
        v.shellyRevision!=lastShellyRevision_||v.shelly!=lastShelly_||
        v.second/60!=lastSecond_/60||v.dots!=lastDots_||mains!=lastMainsKey_)
-      drawSvitlobot(v.lang,v.bg);
+      drawSvitlobot(v.lang,v.bg,v.valid);
     lastMainsKey_=mains;
   }
 #endif
