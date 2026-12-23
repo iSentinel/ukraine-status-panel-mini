@@ -1,10 +1,11 @@
 # AIDA64 RemoteSensor on Ultra
 
 The screen is in a firmware only when it is built with
-`-D USP_MINI_AIDA64=1`. The variant `usp_mini_ultra_soak` in
-`platformio.ini` is such a build for test runs on the Ultra; it is not a
-release. Normal builds omit the client and its web controls. A new configuration
-leaves monitoring off until the owner enables it.
+`-D USP_MINI_AIDA64=1`. Every Ultra build of `platformio.ini` sets it
+(`usp_mini_release` and the builds that extend it). The builds of the
+other boards omit the client and its web controls. A new configuration
+leaves monitoring off until the owner enables it, and a panel updated
+from an older firmware keeps it off too.
 
 ## Setup
 
