@@ -99,14 +99,23 @@ jobs:
           ram_used() {
             sed -nE 's/.*RAM:.*used ([0-9]+) bytes.*/\1/p' "$1" | tail -1
           }
+          flash_used() {
+            sed -nE 's/.*Flash:.*used ([0-9]+) bytes.*/\1/p' "$1" | tail -1
+          }
           build_page 0 default.log
           before=$(stat -c %s "$image")
           ram=$(ram_used default.log)
           build_page 1 minified.log --minify
           after=$(stat -c %s "$image")
           compact_ram=$(ram_used minified.log)
-          echo "$VARIANT BIN $before -> $after saved $((before-after)) bytes RAM $ram -> $compact_ram" | tee -a "$GITHUB_STEP_SUMMARY"
+          flash=$(flash_used default.log)
+          compact_flash=$(flash_used minified.log)
+          echo "$VARIANT BIN $before -> $after saved $((before-after)) bytes, flash used $flash -> $compact_flash, RAM $ram -> $compact_ram" | tee -a "$GITHUB_STEP_SUMMARY"
           build_page 0 restored.log
           test "$(stat -c %s "$image")" -eq "$before"
-          test "$after" -lt "$before"
+          # An ESP32 file is filled up so that the program code starts at a
+          # 64 KB boundary: a smaller page can leave the file length as it
+          # was. The bytes in use must always get fewer.
+          test "$compact_flash" -lt "$flash"
+          test "$after" -le "$before"
           test "$compact_ram" -le "$ram"
