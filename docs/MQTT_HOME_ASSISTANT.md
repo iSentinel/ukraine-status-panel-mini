@@ -111,6 +111,13 @@ online and the Status tab shows `MQTT commands: refused`. The controls
 are announced before that answer comes, so they stay visible in Home
 Assistant but do nothing: allow the subscription, or switch commands off.
 
+Mosquitto itself does not answer that way (checked on the Ultra with
+Mosquitto 2.0.21 and an `acl_file`): it accepts a subscription its access
+list denies and then simply delivers nothing. So with a Mosquitto access
+list that lacks `topic read <topic>/set`, the panel shows
+`MQTT commands: on`, yet no command arrives and "received" stays at 0.
+When commands do nothing, check this line of the access list first.
+
 ## Values on the Home server screen
 
 The "Home server" screen (the same as for `/api/widgets`,
@@ -293,7 +300,9 @@ Rules:
   carried out. There is no command for a restart, an update, the settings
   or Wi-Fi, and none will be added on this topic.
 - **Fresh only.** A retained message on `<topic>/set` is never carried
-  out: an old command must not come back after a reconnect.
+  out: an old command must not come back after a reconnect. Do not send
+  commands with the retain flag. Clearing a retained one with an empty
+  message is harmless: the panel only notes `not a JSON object`.
 - **Alerts come first.** During an alert the backlight still goes up to at
   least 35 %, whatever was asked; a screen asked for gives way to an
   alert; a message is not taken during an alert or the test alert.
