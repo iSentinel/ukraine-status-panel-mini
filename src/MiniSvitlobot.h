@@ -121,6 +121,13 @@ inline bool validSvitlobotKey(const char* key) {
  * @param version firmware version, for example "0.5.1"
  * @return false when the address does not fit in `out`
  */
+template<size_t ModelSize, size_t VersionSize>
+constexpr size_t svitlobotUrlCapacity(const char (&)[ModelSize], const char (&)[VersionSize]) {
+  return sizeof("http://api.svitlobot.in.ua/channelPing?channel_key="
+                "&device=e-00000000&model=&app=USP%20Mini%20")
+      + kSvitlobotKeySize - 1 + ModelSize - 1 + VersionSize - 1;
+}
+
 inline bool svitlobotUrl(const char* key, bool off, uint32_t chipId,
                          const char* model, const char* version,
                          char* out, size_t size) {

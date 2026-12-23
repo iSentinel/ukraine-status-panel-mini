@@ -3,6 +3,13 @@ import os
 import subprocess
 import sys
 
+# Only the Ultra applications with the power service use this core ABI.
+if env.subst("$PIOENV") in ("usp_mini_release", "usp_mini_release_noshelly"):
+    env.Append(CPPDEFINES=[("USP_POWER_CONNECT_TRACE", 1)])
+    env.Append(LINKFLAGS=["-Wl,--wrap=_ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress",
+                          "-Wl,--wrap=_ZN10WiFiClient7connectE9IPAddresst",
+                          "-Wl,--wrap=br_ssl_client_reset"])
+
 # Windows: SCons's default cmd.exe-based SPAWN can mis-tokenize quoted/long
 # build-tool command lines, dropping args. This re-tokenizes and dispatches directly.
 PROJECT_DIR = env.subst("$PROJECT_DIR")
@@ -92,15 +99,22 @@ env.AddBuildMiddleware(_with_build_commit, "*BuildId.cpp")
 # with USP_WEBUI_CUT=1 to use it. A build that turns nothing off uses
 # src/webui.h as before.
 import gzip_webui  # noqa: E402
+if os.environ.get("USP_WEBUI_MINIFY") == "1":
+    import webui_minify  # noqa: E402,F401
+    # Load before SCons invokes middleware with its own import path.
 
 
 def _with_build_page(node_env, node):
     """Compile WebPortal.cpp with the page of this build (a build middleware)."""
     folder = os.path.join(node_env.subst("$BUILD_DIR"), "webui")
-    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder)
-    if not off:
+    minify = os.environ.get("USP_WEBUI_MINIFY") == "1"
+    off = gzip_webui.build_page(node_env.get("CPPDEFINES", []), folder,
+                                minify=minify)
+    if not off and not minify:
         return node
-    print("Settings page without " + ", ".join(sorted(off)))
+    print("Settings page without " + (", ".join(sorted(off)) or "nothing"))
+    if minify:
+        print("Settings page: JS/CSS minification enabled")
     if gzip_webui.zopfli_gzip is None:
         # The page still works; only its compressed bytes are larger
         print(gzip_webui.NO_ZOPFLI_NOTE)

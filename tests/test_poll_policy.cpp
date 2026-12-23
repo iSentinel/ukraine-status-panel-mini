@@ -182,7 +182,33 @@ static void testWeatherTiming() {
         quick.weatherStart < kQuickAlertRetries * 4500 + 11500);
 }
 
+static void testBackgroundTurns() {
+  uint8_t first=4;
+  check("idle turn preserves the next source",nextBackground(0,first)==0&&first==4);
+  bool fair=true;
+  // Every nonempty combination of the seven optional feeds, from each
+  // possible cursor, must serve all due feeds before repeating any.
+  for(unsigned mask=1;mask<128;++mask){
+    for(unsigned bit=0;bit<=7;++bit){
+      first=uint8_t(1u<<bit);
+      unsigned seen=0;
+      for(unsigned turn=0;turn<7&&seen!=mask;++turn){
+        const auto chosen=nextBackground(uint8_t(mask),first);
+        if(!chosen||(chosen&(chosen-1))||!(chosen&mask)||(chosen&seen))fair=false;
+        seen|=chosen;
+      }
+      if(seen!=mask)fair=false;
+    }
+  }
+  check("all due feeds get one turn before repetition",fair);
+  first=1;
+  check("a recurring first feed cannot displace a newly due one",
+        nextBackground(1,first)==1&&nextBackground(65,first)==64&&
+        nextBackground(5,first)==1&&nextBackground(4,first)==4);
+}
+
 int main() {
+  testBackgroundTurns();
   testWeatherTiming();
   testAlertBeforeWeather();
   testNetworkGap();
