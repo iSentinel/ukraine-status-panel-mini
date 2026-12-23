@@ -29,9 +29,8 @@ EXPECTED = {
     "usp_mini_release_noshelly": {"SHELLY"},
     "usp_mini_release_nopower": {"SHELLY", "POWER"},
     # SDC2 has MQTT and the home server screen back (PR 300); its main
-    # build leaves out only Shelly, the Formula 1 screen and the New Year
-    # look.
-    "usp_mini_sdc2_noshelly": {"SHELLY", "SPORTS", "NEW_YEAR"},
+    # build leaves out only Shelly and the Formula 1 screen.
+    "usp_mini_sdc2_noshelly": {"SHELLY", "SPORTS"},
     "usp_mini_sdc2_nopower": {"SHELLY", "POWER"},
     "usp_mini_c2_noshelly": {"SHELLY", "MQTT_WIDGETS", "SPORTS", "WIDGETS", "MQTT"},
     "usp_mini_c2_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "WIDGETS"},

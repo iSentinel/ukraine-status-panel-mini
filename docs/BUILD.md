@@ -130,9 +130,8 @@ at 00:00 and goes on 2 January at 00:00 by the panel's own clock, without a
 setting: a garland, fir trees, snow and a countdown on 31 December, the
 year and a greeting on 1 January. In the first hour of the year fireworks
 come with it, and it stays in place of the other screens. An alert, the test
-alert and an unknown time always give the usual screens. It takes about
-2.2 KB of flash, so the main SDC2 build, which has no room for it, leaves
-it out. `tests/test_new_year.cpp` checks the dates, the `new-year-*` cases
+alert and an unknown time always give the usual screens. Every published
+build has it. `tests/test_new_year.cpp` checks the dates, the `new-year-*` cases
 of `tests/screen_cases.cpp` the pictures.
 
 - **Wi-Fi**: saved networks, device name, setup hotspot.
@@ -455,6 +454,11 @@ that rebuild fails on a path with spaces; PlatformIO then quietly uses the
 old libraries. Check that
 `~/.platformio/packages/framework-arduinoespressif32-libs/esp32c2/qio_qspi/include/sdkconfig.h`
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
+The options also turn off the messages that the Espressif libraries write
+to the serial port of the SDC2 (`CONFIG_LOG_DEFAULT_LEVEL_NONE`): their
+texts took about 60 KB of the program slot. To look into a fault inside
+these libraries, take the four `CONFIG_LOG_` lines out and build again;
+the main build may then be too large for a release.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
 the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
