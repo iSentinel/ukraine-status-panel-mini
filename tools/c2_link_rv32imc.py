@@ -18,3 +18,7 @@ Import("env")  # noqa: F821  (SCons provides Import and env)
 # The instruction set of the ESP32-C2: integer, multiply, compressed.
 C2_ISA_FLAGS = ["-march=rv32imc_zicsr_zifencei", "-mabi=ilp32"]
 env.Append(LINKFLAGS=C2_ISA_FLAGS, ASFLAGS=C2_ISA_FLAGS)  # noqa: F821
+
+# Isolated SIZE-03A experiment; leave other profiles unchanged.
+if env.subst("$PIOENV") == "usp_mini_sdc2_noshelly":
+    env.AppendUnique(LINKFLAGS=["-flto"])
