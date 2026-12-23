@@ -367,7 +367,7 @@ static void sendJson(JsonDocument& doc, int code = 200) {
     sendJsonMemoryError();
     return;
   }
-  sendBytes(code, "application/json", out.get(), size);
+  sendBytes(code, "application/json; charset=utf-8", out.get(), size);
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
@@ -644,6 +644,9 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
     member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
+    member(out, PSTR(",\"miniWeather2Seen\":"), second && second->seen);
+    member(out, PSTR(",\"miniWeather2AgeSec\":"), second && second->seen ? uint32_t(millis()-second->good)/1000 : 0);
+    member(out, PSTR(",\"miniWeather2BodyBytes\":"), second ? second->diag.bodyBytes : 0);
     memberReason(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);

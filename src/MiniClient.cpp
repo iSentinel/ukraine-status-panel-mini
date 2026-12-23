@@ -2176,7 +2176,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   int status=0;
   w.tried=true;
   ++weather2Requests_;
-  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,false};
   if (fetchForecast(job,status)) {
     w.seen=true;
     w.expired=false;
@@ -2192,7 +2192,6 @@ USP_STEP void MiniClient::serviceWeather2() {
 // Select one optional feed. Keep selection scratch off the network stack.
 USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
-  if(weather2Due(now))due|=RunCity2;
   if(updateDue(now))due|=RunUpdate;
   if(currencyDue(now))due|=RunCurrency;
   if(cryptoDue(now))due|=RunCrypto;
@@ -2219,7 +2218,6 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
   // expires inside servicePower, even when the other feeds are also due.
   if(servicePower(now))return;
   switch(backgroundTurn(now)){
-    case RunCity2: serviceWeather2();break;
     case RunUpdate: serviceUpdate();break;
     case RunCurrency: serviceCurrency();break;
     case RunCrypto: serviceCrypto();break;
@@ -2284,6 +2282,11 @@ void MiniClient::service() {
       fitsBeforeAlert(now,kWeatherFitMs)) {
     weatherTried_=true;
     serviceWeather();
+    return;
+  }
+  // Both configured forecasts must refresh before optional feeds.
+  if (weather2Due(now) && fitsBeforeAlert(now,kWeatherFitMs)) {
+    serviceWeather2();
     return;
   }
   if (serviceLan(now,true)) return;
