@@ -21,6 +21,7 @@ struct AlertSkip {
   bool known = false;         // false: no check was skipped since the start
   bool waiting = false;       // no good check since the skip yet
   bool afterTrust = false;    // refused after the certificates were loaded
+  uint8_t goodSince = 0;      // good checks in a row since the skip, stops at 255
 
   /**
    * Called after every alert check.
@@ -36,9 +37,14 @@ struct AlertSkip {
       free = heap;
       block = most;
       goodAfterMs = 0;
+      goodSince = 0;
       known = waiting = true;
       afterTrust = textStartsWith(error, "TLS heap after");
-    } else if (waiting && textEmpty(error)) {
+      return;
+    }
+    if (!textEmpty(error)) { goodSince = 0; return; }
+    if (goodSince < 255) ++goodSince;
+    if (waiting) {
       goodAfterMs = now - at;
       waiting = false;
     }

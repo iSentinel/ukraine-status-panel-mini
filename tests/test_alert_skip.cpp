@@ -62,7 +62,8 @@ int main() {
         statusOf(skip) == "{\"x\":0,\"miniAlertSkip\":{\"at\":76,\"stage\":\"pre-trust\","
                           "\"free\":28500,\"block\":25464}}");
   skip.finish(77000, "connect", 31000, 25000);
-  check("a check that failed otherwise does not end the wait", skip.waiting);
+  check("a check that failed otherwise does not end the wait",
+        skip.waiting && skip.goodSince == 0);
   skip.finish(79500, "", 31000, 25816);
   check("good retry: its time is noted, the figures stay",
         !skip.waiting && skip.goodAfterMs == 3500 && skip.free == 28500);
@@ -70,11 +71,16 @@ int main() {
         statusOf(skip) == "{\"x\":0,\"miniAlertSkip\":{\"at\":76,\"stage\":\"pre-trust\","
                           "\"free\":28500,\"block\":25464,\"goodAfterMs\":3500}}");
   skip.finish(90000, "", 31000, 25816);
-  check("later good checks change nothing", skip.goodAfterMs == 3500);
+  check("a later good check is counted, the time stays",
+        skip.goodAfterMs == 3500 && skip.goodSince == 2);
+  skip.finish(100000, "HTTP 500", 31000, 25816);
+  check("a failed check starts the count again", skip.goodSince == 0 && !skip.waiting);
+  for (int i = 0; i < 300; ++i) skip.finish(110000, "", 31000, 25816);
+  check("the count stops at its largest value", skip.goodSince == 255);
 
   skip.finish(0xFFFFFC00u, "TLS heap after trust", 26000, 7000);
   check("next skip replaces the record",
-        skip.afterTrust && skip.waiting && skip.goodAfterMs == 0 && skip.free == 26000);
+        skip.afterTrust && skip.waiting && skip.goodSince == 0 && skip.goodAfterMs == 0 && skip.free == 26000);
   skip.finish(0x00000400u, "", 31000, 25000);
   check("the clock wraps around: the time stays right", skip.goodAfterMs == 0x800);
 

@@ -15,6 +15,14 @@
   a weather request after about 10 seconds instead of 16, also when the
   server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
+- **MQTT is back sooner after a short lack of memory** (issue 307, mainly
+  the Ultra). When an alert check cannot start for lack of memory, the
+  panel closes the MQTT connection to free some. It then stayed away for
+  5 minutes, even when the check succeeded 3 seconds later. Now it comes
+  back after 30 seconds, once three alert checks in a row were good and
+  enough memory is free. If that happens again soon, the long waits stay.
+  `/api/status` keeps the last such check as `miniAlertSkip`: when it
+  was, how much memory it saw and how long the next good check took.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since

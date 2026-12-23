@@ -183,7 +183,7 @@ struct MqttInputs {
   bool wifi = false;          // the panel has its network
   bool connectFits = false;   // kMqttConnectWorstMs are free before the alert check
   bool alertsStarved = false; // the last alert check was not sent for lack of memory
-  uint8_t alertsGood = 0;     // good alert checks in a row (it may stop counting at a limit)
+  uint8_t alertsGood = 0;     // good alert checks in a row since that one (AlertSkip::goodSince)
   bool sendFits = false;      // kMqttSendWorstMs are free before the alert check
   bool enabled = false;       // the report is switched on and has a broker address
   bool hostSet = false;
