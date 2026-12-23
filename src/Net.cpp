@@ -1,4 +1,5 @@
 #include "Net.h"
+#include "MiniWifiRetryPolicy.h"
 #include "MiniApPolicy.h"
 #include "MiniHostname.h"
 #include "MiniSettingsIntegrity.h"
@@ -27,17 +28,19 @@ static String      g_failText;
 static uint16_t    g_failSeq = 0;           // bumped on every new failure text
 
 // Setup-mode retry: while the AP is up and nobody is on it, try the saved
-// networks again in the background (AP+STA), one at a time.
-static const uint32_t kJoinBudgetMs   = 30000;  // per network the scan can see
-static const uint32_t kUnseenBudgetMs = 8000;   // per hidden / out-of-range network
-static const uint32_t kRetryEveryMs   = 90000;  // setup mode: pause between attempts
-static uint32_t    g_retryAt = 0;           // millis() of the last attempt's end
-static uint32_t    g_attemptStart = 0;      // 0 = no setup-mode attempt running
+// networks again in the background (AP+STA), one at a time. When and which
+// one is decided in MiniWifiRetryPolicy.h (SetupRetry).
+static uspmini::SetupRetry g_setup;
 static bool        g_retryAllowed = true;   // off in safe mode, see netAllowRetry()
-// Whether the boot scan saw each network. A retry gets the same budget the boot
-// join gave it: a longer one would join here, reboot, fail the shorter boot
-// join again, and cycle like that forever.
-static bool        g_seen[MAX_WIFI_NETS];
+// What the boot scan found, one bit per saved network, for SetupRetry.
+// g_longJoin: the join gets the long time limit. A retry gets the same limit
+// the boot join gave it: a longer one would join here, reboot, fail the
+// shorter boot join again, and cycle like that forever.
+// g_inRange: the scan really found the network. Differs from g_longJoin for
+// a single saved network, which always gets the long limit.
+static uint8_t     g_longJoin = 0;
+static uint8_t     g_inRange = 0;
+static_assert(MAX_WIFI_NETS <= 8, "one bit per saved network");
 
 static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
@@ -119,6 +122,7 @@ static void beginJoin(const WifiCred& n) {
 
 static void startAP(const Settings& s) {
   g_mode = NET_AP;
+  g_setup.begin(millis(), s.wifiCount, g_inRange, g_longJoin);
   // With saved networks keep the station side on, so netLoop can retry them.
   // netLoop drives every attempt itself: the driver's own reconnect would keep
   // the radio scanning off the AP channel between attempts.
@@ -129,7 +133,6 @@ static void startAP(const Settings& s) {
     g_apSsid="";
     g_failText="Invalid AP password; repair required";
     ++g_failSeq;
-    g_retryAt=millis();
     return;
   }
   WiFi.mode(s.wifiCount ? WIFI_AP_STA : WIFI_AP);
@@ -143,14 +146,12 @@ static void startAP(const Settings& s) {
     g_apSsid="";
     g_failText=valid?"AP start failed":"Invalid AP password; repair required";
     ++g_failSeq;
-    g_retryAt=millis();
     return;
   }
   g_apSsid = s.apSsid;
   // Captive portal: answer every DNS query with our own IP.
   g_dns.setErrorReplyCode(DNSReplyCode::NoError);
   g_dns.start(53, "*", apIP);
-  g_retryAt = millis();
 }
 
 // Put the saved networks in the order to try: the ones the scan sees first,
@@ -181,7 +182,8 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
   }
 }
 
-// Join one network and wait up to `budgetMs` for the connection.
+// Join one network and wait up to `budgetMs` for the connection, plus one
+// extra wait when the router accepted the panel but gave no address yet.
 // On success the panel switches to station mode and announces itself.
 static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
                     void (*onProgress)(const char*)) {
@@ -191,8 +193,11 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
     onProgress(msg);
   }
   beginJoin(n);
-  uint32_t start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < budgetMs) {
+  uspmini::WifiRetryPolicy attempt;
+  attempt.start(millis(), budgetMs);
+  while (WiFi.status() != WL_CONNECTED) {
+    const uint32_t now = millis();
+    if (attempt.expired(now) && !attempt.extendDhcp(now, g_assoc)) break;
     delay(200);
     yield();
   }
@@ -242,15 +247,22 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   // Scan once (blocking is fine here, only the boot screen is up).
   if (onProgress) onProgress("Scanning...");
   uint8_t order[MAX_WIFI_NETS] = {0};
-  bool seen[MAX_WIFI_NETS] = {true};
-  // With one network the scan still runs, results unused (about 2 s at
-  // boot): part of the fix for the 203 refusal described in beginJoin().
-  if (s.wifiCount == 1) { WiFi.scanNetworks(); WiFi.scanDelete(); }
-  else scanOrder(s, order, seen);
-  for (uint8_t i = 0; i < s.wifiCount; i++) g_seen[i] = seen[i];
+  bool seen[MAX_WIFI_NETS] = {false};
+  // With one network the scan still runs (about 2 s at boot): part of the
+  // fix for the 203 refusal described in beginJoin(). Its result does not
+  // shorten the join of a single network, it only tells the setup-mode
+  // retry whether the router was there (g_inRange).
+  scanOrder(s, order, seen);
+  g_inRange = g_longJoin = 0;
+  for (uint8_t i = 0; i < s.wifiCount; i++) {
+    if (seen[i]) g_inRange |= uint8_t(1u << i);
+    if (s.wifiCount == 1) seen[i] = true;
+    if (seen[i]) g_longJoin |= uint8_t(1u << i);
+  }
   for (uint8_t k = 0; k < s.wifiCount; k++) {
     // Unseen networks get a shorter timeout each.
-    const uint32_t budget = seen[order[k]] ? kJoinBudgetMs : kUnseenBudgetMs;
+    const uint32_t budget = seen[order[k]] ? uspmini::kWifiJoinBudgetMs
+                                           : uspmini::kWifiUnseenBudgetMs;
     if (tryJoin(s.wifi[order[k]], order[k], budget, onProgress)) return;
   }
   if (onProgress) onProgress("WiFi failed -> AP");
@@ -266,26 +278,27 @@ void netLoop() {
     // a client is connected. A successful join reboots: the normal boot path
     // then brings everything up in station mode.
     if (!g_retryAllowed || !g_cfg || !g_cfg->wifiCount) return;
-    bool busy = WiFi.softAPgetStationNum() > 0;
-    if (g_attemptStart) {
-      if (WiFi.status() == WL_CONNECTED) {
+    const bool busy = WiFi.softAPgetStationNum() > 0;
+    switch (g_setup.step(millis(), busy, WiFi.status() == WL_CONNECTED, g_assoc)) {
+      case uspmini::SetupStep::Join:
+        g_curNet = (int8_t)g_setup.network();
+        beginJoin(g_cfg->wifi[g_curNet]);
+        break;
+      case uspmini::SetupStep::Fail:
+        recordFailure(g_cfg->wifi[g_setup.network()].ssid);
+        WiFi.disconnect();
+        break;
+      case uspmini::SetupStep::Abort:
+        WiFi.disconnect();
+        break;
+      case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         platformQuickBootClear();   // a planned restart, not a crash
         delay(100);
         ESP.restart();
-      }
-      uint32_t budget = g_seen[g_curNet] ? kJoinBudgetMs : kUnseenBudgetMs;
-      if (busy || millis() - g_attemptStart > budget) {
-        if (!busy) recordFailure(g_cfg->wifi[g_curNet].ssid);
-        WiFi.disconnect();
-        g_attemptStart = 0;
-        g_retryAt = millis();
-      }
-    } else if (!busy && millis() - g_retryAt > kRetryEveryMs) {
-      g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
-      beginJoin(g_cfg->wifi[g_curNet]);
-      g_attemptStart = millis();
-      if (!g_attemptStart) g_attemptStart = 1;   // 0 means idle
+        break;
+      case uspmini::SetupStep::None:
+        break;
     }
     return;
   }
