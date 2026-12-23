@@ -44,8 +44,9 @@ the calendar.
   "гонок поки немає" (no races planned).
 - While the clock of the panel is not set yet, no countdown is shown.
 - The bottom line says when the calendar was collected. A calendar older
-  than two days is marked as old (yellow); after two weeks it is hidden,
-  because a race may have been moved or cancelled in the meantime.
+  than two days is marked as old (yellow) and stays on the screen: a race
+  may have been moved or cancelled in the meantime, so check the date of
+  the calendar in that line.
 
 The screen can also be shown at once from the web page (the ▶ button in
 the rotation list) or with `POST /api/screen` and `page=sports`
@@ -155,7 +156,7 @@ The checks:
 
 ## When the screen says "немає даних" (no data)
 
-The panel has no calendar, or the one it has is more than two weeks old.
+The panel has no calendar yet.
 
 - Look at `miniSportsError` and `miniSportsHttp` in `/api/status`. A 404
   means the branch `sports-data` does not exist yet: the job has not run
