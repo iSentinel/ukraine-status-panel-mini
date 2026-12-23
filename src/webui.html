@@ -2369,7 +2369,7 @@ if(hasMqtt())mqttSettings();
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
-  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192))|changes.clock.miniScreens)||1;
+  changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|32768))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
   if(!configSaved(r)||r.reboot)return;

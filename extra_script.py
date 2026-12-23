@@ -7,8 +7,7 @@ import sys
 if env.subst("$PIOENV") in ("usp_mini_release", "usp_mini_release_noshelly"):
     env.Append(CPPDEFINES=[("USP_POWER_CONNECT_TRACE", 1)])
     env.Append(LINKFLAGS=["-Wl,--wrap=_ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress",
-                          "-Wl,--wrap=_ZN10WiFiClient7connectE9IPAddresst",
-                          "-Wl,--wrap=br_ssl_client_reset"])
+                          "-Wl,--wrap=_ZN10WiFiClient7connectE9IPAddresst"])
 
 # Windows: SCons's default cmd.exe-based SPAWN can mis-tokenize quoted/long
 # build-tool command lines, dropping args. This re-tokenizes and dispatches directly.

@@ -364,9 +364,21 @@ static bool loginPassed() {
   return false;
 }
 
+static uint32_t g_usedAt = 0;   // webPortalUsedAt()
+
+// Requests that a program or an open page repeats by itself.
+static bool repeatedRequest() {
+  const String& uri = server.uri();
+  return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+         uri == F("/api/screen");
+}
+
 // Returns true when the request may proceed; on false it has already answered.
 static bool requireAuth() {
-  if (guardRequest() && loginPassed()) return true;
+  if (guardRequest() && loginPassed()) {
+    if (!repeatedRequest()) g_usedAt = millis();
+    return true;
+  }
   // The refused request is not read any further: free its body now, not
   // at the next request (BodyRelease.h, #131).
   server.releaseBody();
@@ -2375,6 +2387,8 @@ bool webPortalTakingLargeBody() {
   return false;
 #endif
 }
+
+uint32_t webPortalUsedAt() { return g_usedAt; }
 
 bool webPortalRebootDue() {
   return g_reboot && (int32_t)(millis() - g_rebootAt) >= 0;
