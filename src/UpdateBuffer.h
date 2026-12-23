@@ -48,6 +48,10 @@ static inline bool uploadCanStart(uint32_t freeHeap, uint32_t maxBlock) {
   return maxBlock >= blockNeeded(bufferWanted(freeHeap));
 }
 
+// Maximum formatted length: two uint32 values (10 digits each),
+// one block size (4 digits), and the terminating NUL.
+constexpr size_t kRefusalCapacity = sizeof("Upload not started: not enough memory in one piece (largest free block 4294967295 B, needed 4104 B, free memory 4294967295 B). Restart the device, then upload again.");
+
 // The text the page shows when the upload is refused. Returns its length.
 static inline size_t refusalText(char* buf, size_t cap, uint32_t freeHeap, uint32_t maxBlock) {
   if (!buf || !cap) return 0;
