@@ -116,8 +116,8 @@ def check_mqtt(ini):
         off = "USP_MINI_MQTT=0" in page_builds.effective_defines(ini, name)
         if off != (name in NO_MQTT):
             errors.append(f"{name}: MQTT is {'off' if off else 'on'}, expected the opposite")
-        if ini.has_option("env:" + name, "build_unflags"):
-            errors.append(f"{name}: build_unflags is not used here, the real build ignored it")
+        if page_builds.defines(option(ini, "env:" + name, "build_unflags") or ""):
+            errors.append(f"{name}: build_unflags must not name a macro, the real build ignored it")
     return errors
 
 

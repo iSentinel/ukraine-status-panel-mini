@@ -458,6 +458,13 @@ find no update by themselves: they move to the main build once by hand
 (`RELEASE_NOTES.md`). A panel offers updates only for its own board.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
+To save room, the SDC2 builds have no C++ exceptions and no texts in the
+library checks (`assert`). A failed check still restarts the panel, but the
+log has no text about it. Do not use `try`, `catch` or `throw` in `src/`.
+`new (std::nothrow)` still returns `nullptr` when the memory is over:
+`src/NothrowNew.cpp` takes care of it, because the version in the ESP-IDF
+library would restart the panel.
+
 ### Publishing a release
 
 1. Raise `FW_VERSION` in `src/config.h`, set `FW_VERSION_SUFFIX` there to
