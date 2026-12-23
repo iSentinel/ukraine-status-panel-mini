@@ -1425,8 +1425,7 @@ bool MiniClient::updateDue(uint32_t now) const {
 // The time without a valid alert answer, in milliseconds: since the last
 // one, or since the start of the panel when none came yet.
 uint32_t MiniClient::alertSilentMs() const {
-  if(!alertSuccess_.known)return millis();
-  return alertSuccess_.capped?kAlertAgeCapMs:millis()-alertSuccess_.at;
+  return alertSuccess_.silentMs(millis());
 }
 // True when a request that is only "nice to have" (firmware check, exchange
 // rates) may run: with a trusted clock, an alert state that lets optional

@@ -21,6 +21,7 @@
 // which optional requests may not start.
 // Build: g++ -std=c++17 -I src tests/test_alert_feeds.cpp
 #include <cstdio>
+#include "MiniAlertSuccess.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerPoll.h"
@@ -45,6 +46,7 @@ constexpr uint32_t kShellyTakesMs = 300UL;
 constexpr uint32_t kShellyFreshMs = 60000UL;    // older Shelly data is "old"
 constexpr uint32_t kTargetsPollMs = 90000UL;    // as in MiniClient.cpp
 constexpr uint32_t kTargetsWorstMs = 7500UL;    // as in MiniClient.cpp
+constexpr uint32_t kTargetsRetryMs = 180000UL;  // as in MiniClient.cpp
 constexpr uint32_t kTargetsTakesMs = 2000UL;
 constexpr uint32_t kStepMs = 50UL;              // one pass of the main loop
 // The longest time an optional request may take: its two time limits.
@@ -95,6 +97,7 @@ struct Scenario {
   uint32_t lowMemoryFromMs = 0;     // too little free memory for an
   uint32_t lowMemoryForMs = 0;      //   optional request, for this long
   bool regional = false;            // alerts of a region, with its targets
+  uint32_t targetsTakesMs = kTargetsTakesMs;   // a good targets request
   uint32_t failPercent = 0;         // this share of the optional requests
                                     //   fails after its full time limits
 };
@@ -108,7 +111,7 @@ struct Panel {
   uint32_t doneAt = 0;
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
-  uint32_t alertGoodAt = start;     // the last valid alert answer
+  AlertSuccess alertSuccess;        // the last valid alert answer
   uint32_t dice = 12345;            // state of the failure generator
   bool alertTried = false, networkTried = false;
   uint8_t firstBackground = 1;
@@ -119,9 +122,10 @@ struct Panel {
   bool alertServerUp() const {
     return uint32_t(now - start - plan.alertDownFromMs) >= plan.alertDownForMs;
   }
-  // As MiniClient::alertSilentMs(): since the last valid alert answer, or
-  // since the start when none came yet.
-  uint32_t silentMs() const { return uint32_t(now - alertGoodAt); }
+  // As MiniClient::alertSilentMs(), with the record of the firmware. That
+  // record counts from the start of the panel, where millis() is 0, so it
+  // is given the time since `start`.
+  uint32_t silentMs() const { return alertSuccess.silentMs(now - start); }
   // The memory and stack check before an optional request.
   bool memoryFree() const {
     return uint32_t(now - start - plan.lowMemoryFromMs) >= plan.lowMemoryForMs;
@@ -129,13 +133,17 @@ struct Panel {
   // One optional request: true when it is answered. A failed one takes
   // its full time limits.
   bool optionalRequest() {
-    // The same row of failures in every run: a fixed simple generator.
+    const bool ok = lucky();
+    spend(ok ? plan.requestTakesMs : kPowerHandshakeMs + kPowerHttpMs);
+    return ok;
+  }
+  // False for plan.failPercent of the calls. The same row of failures in
+  // every run: a fixed simple generator.
+  bool lucky() {
     dice ^= dice << 13;
     dice ^= dice >> 17;
     dice ^= dice << 5;
-    const bool ok = dice % 100 >= plan.failPercent;
-    spend(ok ? plan.requestTakesMs : kPowerHandshakeMs + kPowerHttpMs);
-    return ok;
+    return dice % 100 >= plan.failPercent;
   }
   // One request of `takes` milliseconds ends; the short network pause starts.
   void spend(uint32_t takes) {
@@ -156,7 +164,7 @@ static void alertCheck(Panel& p) {
   p.spend(kAlertTakesMs);
   if (answered) {
     p.alert.accept(true, p.now);
-    p.alertGoodAt = p.now;
+    p.alertSuccess.note(p.now - p.start);
   }
   p.alertAt = p.now;
   p.alertDelay = answered ? kAlertPauseMs : kAlertErrorPauseMs;
@@ -208,13 +216,15 @@ static bool weatherStep(Panel& p) {
   return true;
 }
 // The targets of the region, as MiniClient::targetsDue(): only in the
-// regional mode and while the alert is reported.
+// regional mode and while the alert is reported. A failed request takes
+// its whole time limit and is tried again three minutes later.
 static bool targetsStep(Panel& p) {
   if (!p.plan.regional || p.alert.state(p.now) != Alert::Active) return false;
   if (!p.targets.due(p.now) ||
       !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kTargetsWorstMs)) return false;
-  p.spend(kTargetsTakesMs);
-  p.targets.done(p.now);
+  const bool ok = p.lucky();
+  p.spend(ok ? p.plan.targetsTakesMs : kTargetsWorstMs);
+  p.targets.done(p.now, ok);
   return true;
 }
 static bool shellyStep(Panel& p) {
@@ -254,6 +264,7 @@ static void setPauses(Panel& p) {
   p.weather.period = p.power.period = 15 * kMinuteMs;
   p.shelly.period = kShellyPollMs;
   p.targets.period = kTargetsPollMs;
+  p.targets.retry = kTargetsRetryMs;
   Feed* b = p.background;
   b[kCity2].period = 15 * kMinuteMs;   b[kCity2].retry = kMinuteMs;
   b[kUpdate].period = 12 * kHourMs;    b[kUpdate].retry = kHourMs;
@@ -425,6 +436,39 @@ static void testRegionalAlertForDays() {
   check("region, 5 days: the Shelly data never gets old", shellyFresh(p));
 }
 
+// The same region with a bad link: every request of the region and of
+// the optional sources is as slow as its time limit lets it be, and a
+// quarter of them fail.
+static void testRegionalSlowAndFailing() {
+  Scenario plan;
+  plan.hours = 72;
+  plan.regional = true;
+  plan.requestTakesMs = kSlowRequestMs;
+  plan.targetsTakesMs = kTargetsWorstMs;
+  plan.failPercent = 25;
+  const Panel p = play(plan);
+  std::printf("region, bad link, 72 h: schedule %u s, targets %u s, Shelly %u s, "
+              "alert late %u ms\n",
+              unsigned(p.power.worstWait(p.start, p.now) / 1000),
+              unsigned(p.targets.worstWait(p.start, p.now) / 1000),
+              unsigned(p.shelly.worstWait(p.start, p.now) / 1000), unsigned(p.alertLateMax));
+  check("region, bad link: alert checks stay within the slack",
+        p.alertLateMax <= kPowerAlertSlackMs);
+  // A failed check for new firmware is tried again an hour later, so two
+  // failures in a row already take two hours.
+  check("region, bad link: every source recovers (two hours of slack)",
+        allUpdated(p, 2 * kHourMs));
+  // Several failures in a row, each followed by a pause of three minutes.
+  check("region, bad link: the targets come back within half an hour",
+        p.targets.worstWait(p.start, p.now) <= 30 * kMinuteMs);
+  // The targets, the weather and the schedule group can each take one
+  // free time before the Shelly, so its reading may pass the minute after
+  // which the voltage screen calls it old. "No power" is not decided by
+  // that: it needs failed Shelly requests in a row (MainsWatch).
+  check("region, bad link: the Shelly is asked again within 90 s",
+        p.shelly.answered && p.shelly.worstWait(p.start, p.now) < 90000UL);
+}
+
 int main() {
   testRules();
   testLongAlert(24);
@@ -436,6 +480,7 @@ int main() {
   testAlertServerDownForDays();
   testStartWithoutAlertState();
   testRegionalAlertForDays();
+  testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
 }
