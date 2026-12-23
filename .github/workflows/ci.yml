@@ -240,6 +240,16 @@ jobs:
           python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
             --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
+      # SDC2 only: the finished program must have no C++ exceptions, and a
+      # request for memory that fails must give nullptr, not a restart
+      # (tools/check_no_exceptions.py).
+      - name: Check that the program has no C++ exceptions
+        if: startsWith(matrix.variant, 'usp_mini_sdc2')
+        run: |
+          objdump=$(find ~/.platformio -name riscv32-esp-elf-objdump -type f -print -quit)
+          python3 tools/check_no_exceptions.py --objdump "$objdump" \
+            --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
+
       # The settings page inside the image must be the one of this variant:
       # without the parts of the flags it turns off, or the full page
       # (docs/WEB_PAGE_PARTS.md). The loader has no settings page.

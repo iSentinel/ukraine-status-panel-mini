@@ -463,7 +463,8 @@ library checks (`assert`). A failed check still restarts the panel, but the
 log has no text about it. Do not use `try`, `catch` or `throw` in `src/`.
 `new (std::nothrow)` still returns `nullptr` when the memory is over:
 `src/NothrowNew.cpp` takes care of it, because the version in the ESP-IDF
-library would restart the panel.
+library would restart the panel. CI checks the finished program with
+`tools/check_no_exceptions.py`.
 
 ### Publishing a release
 

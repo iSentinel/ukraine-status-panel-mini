@@ -7,7 +7,7 @@ nullptr. src/NothrowNew.cpp puts that right. The test program copies the
 panel: its ordinary new stops the program when there is no memory.
 
 1. With src/NothrowNew.cpp a request that is too large gives nullptr, and
-   an ordinary request works.
+   ordinary requests work, also one for 0 bytes.
 2. Without it the same program is stopped: the test really sees the fault.
 3. The SDC2 builds turn exceptions off, and no source file of the panel
    uses try, catch or throw.
@@ -50,6 +50,9 @@ int main() {
   if (!small) return 3;
   small[15] = 1;
   delete[] small;
+  void* empty = operator new(0, std::nothrow);
+  if (!empty) return 5;
+  operator delete(empty);
   int* one = new (std::nothrow) int(7);
   if (!one || *one != 7) return 4;
   delete one;
