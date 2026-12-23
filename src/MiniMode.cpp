@@ -3505,12 +3505,17 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
       widgetsSec);
+  v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
+  screenAction_=uspmini::ScreenAction::None;
+#if USP_MINI_AIDA64
+  // The priority PC screen stays: a screen asked from the web page is not
+  // shown, as during a priority alert. The test alert still comes first.
+  if(settings.aida64.priority && pcFresh)pageWanted_=false;
+#endif
+  applyWebRequests(v,screens);
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
 #endif
-  v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
-  screenAction_=uspmini::ScreenAction::None;
-  applyWebRequests(v,screens);
 }
 
 MiniMode::View MiniMode::read(const Settings& settings,Language lang) {

@@ -110,6 +110,17 @@ static void priorityScreen() {
     assert(shown == Page::Alert || shown == Page::Aida64);
   }
   assert(alert && pc);
+  // The readings stop: the rotation goes on with its own screens from
+  // the place it kept, and takes the PC screen again when they return.
+  const uint16_t two = kFuelPageMask | kTimePageMask;
+  const ScreenOrder order = savedOrder("[9,2,8,7,4,6,5,3,10,1,0,11,13,12,15]");
+  const auto none = ScreenAction::None;
+  Rotation back;
+  assert(pcScreenFirst(back.update(0, two | kAida64LiveMask, 5, false, none, order), true, true) == Page::Aida64);
+  assert(pcScreenFirst(back.update(20000, two, 5, false, none, order), true, false) != Page::Aida64);
+  const Page next = pcScreenFirst(back.update(25000, two, 5, false, none, order), true, false);
+  assert(next == Page::Fuel || next == Page::Time);
+  assert(pcScreenFirst(back.update(30000, two | kAida64LiveMask, 5, false, none, order), true, true) == Page::Aida64);
 }
 
 static void values() {

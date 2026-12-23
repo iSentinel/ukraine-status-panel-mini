@@ -128,7 +128,9 @@ An alert is never hidden by it:
   other screen.
 
 A screen asked for from the web page ("show this screen") is not shown
-while the PC screen has priority.
+while the PC screen has priority, as during a priority alert. This is on
+purpose: the box means "only the PC screen". The test alert of the web
+page is shown.
 
 ## The PC screen in the rotation
 
