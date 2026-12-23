@@ -2598,7 +2598,10 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
     smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   }
   const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
-  if (graphChanged) gfxDev()->fillRect(0, 115, 240, 37, bg);
+  constexpr int kGraphRight = 228, kGraphStep = 3;
+  constexpr int kGraphLeft = kGraphRight - (Aida64FpsHistory::kCount - 1) * kGraphStep;
+  if (graphChanged)
+    gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
   if (history) {
     unsigned peak = 60;
     const uint8_t count = history->count();
@@ -2606,13 +2609,13 @@ void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
       const auto v = history->at(i);
       if (v != history->kMissing && v > peak) peak = v;
     }
-    int x = 228 - (int(count) - 1) * 3;
+    int x = kGraphRight - (int(count) - 1) * kGraphStep;
     int previousY = -1;
-    for (uint8_t i = 0; i < count; ++i, x += 3) {
+    for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
       const auto v = history->at(i);
       const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
       if (previousY >= 0 && y >= 0)
-        gfxDev()->drawLine(x - 3, previousY, x, y, color);
+        gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
       previousY = y;
     }
   }

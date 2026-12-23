@@ -672,7 +672,8 @@ __attribute__((noinline)) static void statusAida64(StatusOut& out) {
   member(out, PSTR(",\"miniAida64Frames\":"), aida.frames);
   member(out, PSTR(",\"miniAida64Retries\":"), aida.retries);
   member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
-  member(out, PSTR(",\"miniAida64Error\":"), uspmini::aida64ProblemName(aida.problem));
+  out.writeFlash(PSTR(",\"miniAida64Error\":"));
+  out.writeFlash(uspmini::aida64ProblemJson(aida.problem));
   member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
   member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
   member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);

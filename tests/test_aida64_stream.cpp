@@ -95,11 +95,42 @@ int main() {
     assert(feed(parser, unknown + "Y|FPS 60 FPS{|}\n\n", sample) == 1);
     assert(sample.valid == 128 && sample.values[7] == 6000);
   }
+  // Truncated keys and longer lookalikes must not claim a sensor slot.
+  const std::string all = event.substr(0, event.size() - 2) + "Z|FPS 60 FPS{|}\n\n";
+  for (const std::string key : {"CPU_LOAD", "CPU_TEMP", "CPU_POWER", "RAM_LOAD",
+                                "SSD_TEMP", "NET_RX", "NET_TX", "FPS"}) {
+    for (size_t n = 0; n <= key.size(); ++n) {
+      const std::string prefix = "data: X|" + key.substr(0, n);
+      assert(feed(parser, prefix + "{|}" + all.substr(6), sample) == 1);
+      assert(sample.valid == 255);
+    }
+    assert(feed(parser, "data: X|" + key + "_ALT 1{|}" + all.substr(6), sample) == 1);
+    assert(sample.valid == 255);
+  }
+  // Numeric boundaries use hundredths. Only temperatures may be negative.
+  for (const char* field : {"CPU_LOAD -0.01%", "RAM_LOAD 100.01%", "NET_RX -1 KB/s",
+                            "CPU_POWER 1.234 W", "FPS 10000.01 FPS", "FPS 1. FPS",
+                            "CPU_LOAD .5%", "FPS 60.001 FPS", "RAM_LOAD 00.000%"}) {
+    assert(feed(parser, std::string("data: X|") + field + "{|}\n\n", sample) == 0);
+  }
+  assert(feed(parser, "data: A|CPU_LOAD 100.00%{|}B|CPU_TEMP -1.5°C{|}"
+                      "C|RAM_LOAD 0%{|}D|FPS 10000 FPS{|}\n\n", sample) == 1);
+  assert(sample.valid == 139 && sample.values[0] == 10000 && sample.values[1] == -150);
+  assert(sample.values[3] == 0 && sample.values[7] == 1000000);
   Aida64Stream strict(true);
   assert(feed(strict, event, sample) == 0);
   assert(feed(strict, "HTTP/1.1 404 Not Found\r\nContent-Type: text/event-stream\r\n\r\n" + event, sample) == 0);
   const std::string headers = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n";
   assert(feed(strict, headers + event + headers + event, sample) == 2);
+  // Allow content parameters but reject a longer media type or truncated prefix.
+  for (const char* type : {"text/event-strea", "text/event-streaming", "text/plain"}) {
+    strict.reset();
+    const std::string bad = std::string("HTTP/1.1 200 OK\nContent-Type: ") + type + "\n\n";
+    assert(feed(strict, bad + event, sample) == 0);
+  }
+  strict.reset();
+  assert(feed(strict, "HTTP/1.1 200 OK\nContent-Type: text/event-stream; charset=utf-8\n\n"
+                      + event, sample) == 1);
   strict.reset();
   assert(feed(strict, event, sample) == 0);
   std::printf("PASS: AIDA64 stream; parser=%zu sample=%zu bytes\n", sizeof(parser), sizeof(sample));

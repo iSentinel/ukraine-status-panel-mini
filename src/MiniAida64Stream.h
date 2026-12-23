@@ -5,6 +5,9 @@
 #include <string.h>
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <pgmspace.h>
+#define USP_AIDA_PREFIX(s, literal) (strncmp_P((s), PSTR(literal), sizeof(literal) - 1) == 0)
+#else
+#define USP_AIDA_PREFIX(s, literal) (strncmp((s), (literal), sizeof(literal) - 1) == 0)
 #endif
 
 namespace uspmini {
@@ -65,12 +68,12 @@ class Aida64Stream {
       clearPending();
     } else {
       line_[used_] = 0;
-      if (!strncmp(line_, "HTTP/", 5)) {
+      if (USP_AIDA_PREFIX(line_, "HTTP/")) {
         const char* status = strchr(line_, ' ');
         httpOk_ = status && !strncmp(status, " 200", 4) &&
             (status[4] == ' ' || !status[4]);
         contentOk_ = false;
-      } else if (!strncmp(line_, "Content-Type: text/event-stream", 31)) {
+      } else if (USP_AIDA_PREFIX(line_, "Content-Type: text/event-stream")) {
         contentOk_ = !line_[31] || line_[31] == ';';
       }
       clearPending();
@@ -83,20 +86,26 @@ class Aida64Stream {
   static bool number(const char* p, const char* unit, int32_t& out) {
     bool negative = *p == '-';
     if (negative) ++p;
-    if (*p < '0' || *p > '9') return false;
+    unsigned digit = *p - '0';
+    if (digit > 9) return false;
     int32_t n = 0;
-    while (*p >= '0' && *p <= '9') {
+    do {
       if (n > 1000000) return false;
-      n = n * 10 + (*p++ - '0');
-    }
+      n = n * 10 + int32_t(digit);
+      digit = *++p - '0';
+    } while (digit <= 9);
     n *= 100;
     if (*p == '.') {
-      ++p;
-      if (*p < '0' || *p > '9') return false;
-      n += 10 * (*p++ - '0');
-      if (*p >= '0' && *p <= '9') n += *p++ - '0';
-      if (*p >= '0' && *p <= '9') return false;
+      digit = *++p - '0';
+      if (digit > 9) return false;
+      n += 10 * int32_t(digit);
+      digit = *++p - '0';
+      if (digit <= 9) {
+        n += int32_t(digit);
+        ++p;
+      }
     }
+    // No sensor unit starts with a digit, so this also rejects extra decimals.
     if (strcmp(p, unit)) return false;
     out = negative ? -n : n;
     return true;
@@ -116,8 +125,8 @@ class Aida64Stream {
     if (value) {
       ++value;
       // Both sources share the same optional FPS slot.
-      if ((value[0] == 'A' && !strncmp(value, "AIDA FPS ", 9)) ||
-          (value[0] == 'R' && !strncmp(value, "RTSS FPS ", 9)))
+      if ((value[0] == 'A' && USP_AIDA_PREFIX(value, "AIDA FPS ")) ||
+          (value[0] == 'R' && USP_AIDA_PREFIX(value, "RTSS FPS ")))
         value += 5;
       const char* space = strchr(value, ' ');
       if (!space) return true;
@@ -162,3 +171,5 @@ class Aida64Stream {
 };
 
 }  // namespace uspmini
+
+#undef USP_AIDA_PREFIX
