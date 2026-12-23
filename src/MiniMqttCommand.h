@@ -31,6 +31,7 @@
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include "MiniNotice.h"
+#include "MiniMqttHa.h"
 #include "MiniRotation.h"   // Page, pageByName()
 
 namespace uspmini {
@@ -120,6 +121,16 @@ inline bool mqttScreenOptions(char* out, size_t cap) {
     used += size_t(n);
   }
   return used > 0;
+}
+
+// Write screen options directly into the discovery payload.
+inline bool mqttScreenControlFields(char* out, size_t cap, size_t& used) {
+  if (!mqttAdded(USP_SNPRINTF(out + used, cap - used,
+      "\"name\":\"Show screen\",\"cmd_tpl\":\"{\\\"screen\\\":\\\"{{value}}\\\"}\","
+      "\"options\":[%s", ""), cap, used)) return false;
+  if (!mqttScreenOptions(out + used, cap - used)) return false;
+  used += strlen(out + used);
+  return mqttAdded(USP_SNPRINTF(out + used, cap - used, "],%s", ""), cap, used);
 }
 
 }  // namespace uspmini
