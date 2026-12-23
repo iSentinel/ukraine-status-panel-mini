@@ -789,6 +789,16 @@ static void remoteSensor() {
   apply(copy, text(s, true).c_str());
   apply(copy, "{}");
   expect("rotation survives save and partial update", !copy.aida64.inRotation);
+  expect("priority screen off by default", !copy.aida64.priority);
+  apply(copy, R"({"aida64":{"priority":true}})");
+  expect("priority screen on, the rest kept", copy.aida64.priority && copy.aida64.enabled &&
+         !copy.aida64.inRotation);
+  expect("priority screen saved", has(text(copy, false), "\"priority\":true"));
+  {
+    JsonDocument doc;
+    expect("priority must be true or false", !deserializeJson(doc, R"({"priority":1})") &&
+           !copy.aida64.apply(doc.as<JsonVariantConst>()) && copy.aida64.priority);
+  }
   expect("endpoint survives save and partial update", copy.aida64.enabled &&
          !strcmp(copy.aida64.host, "192.168.1.10") && copy.aida64.port == 65535);
   apply(copy, R"({"aida64":{"host":"","enabled":false}})");

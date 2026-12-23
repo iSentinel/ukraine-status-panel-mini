@@ -83,6 +83,35 @@ static void rotationSwitch() {
   assert(savedScreens(live) == regular);
 }
 
+// The "priority PC screen" (Aida64Settings::priority): with fresh readings
+// the PC screen replaces any screen of the rotation, but never the alert
+// screen, and nothing changes with the box off or without fresh readings.
+static void priorityScreen() {
+  assert(pcScreenFirst(Page::Time, true, true) == Page::Aida64);
+  assert(pcScreenFirst(Page::Fuel, true, true) == Page::Aida64);
+  assert(pcScreenFirst(Page::Aida64, true, true) == Page::Aida64);
+  assert(pcScreenFirst(Page::Alert, true, true) == Page::Alert);
+  assert(pcScreenFirst(Page::Time, true, false) == Page::Time);
+  assert(pcScreenFirst(Page::Time, false, true) == Page::Time);
+  // With the priority alert screen the rotation answers "alert" at once,
+  // also when the PC screen is not one of its screens.
+  Rotation r;
+  const Page alarm = r.update(0, kTimePageMask, 5, interruptRotation(Alert::Active, true));
+  assert(pcScreenFirst(alarm, true, true) == Page::Alert);
+  // Alert in the rotation, priority alert screen off: the alert keeps its
+  // turn and the PC screen fills the turns of the other screens.
+  const uint16_t mask = rotationScreens(kTimePageMask, Alert::Active, false, true);
+  Rotation turn;
+  bool alert = false, pc = false;
+  for (uint32_t at = 0; at < 20000; at += 5000) {
+    const Page shown = pcScreenFirst(turn.update(at, mask, 5, false), true, true);
+    alert |= shown == Page::Alert;
+    pc |= shown == Page::Aida64;
+    assert(shown == Page::Alert || shown == Page::Aida64);
+  }
+  assert(alert && pc);
+}
+
 static void values() {
   Aida64Sample sample{{0, -25, 1080, 10000, 4900, 1610, 0}, 127};
   const char* expected[] = {"0%", "-0.25 °C", "10.80 W", "100%", "49 °C",
@@ -159,6 +188,7 @@ int main() {
   rotation();
   legacyOrder();
   rotationSwitch();
+  priorityScreen();
   values();
   wholeNumbers();
   std::puts("PASS AIDA64 display, freshness transitions and alert priority");

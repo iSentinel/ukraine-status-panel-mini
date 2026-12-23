@@ -3498,12 +3498,16 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   const uint16_t widgetsSec=0;
 #endif
 #if USP_MINI_AIDA64
-  if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
+  const bool pcFresh=uspmini::aida64Fresh();
+  if(settings.aida64.inRotation && pcFresh)screens|=uspmini::kAida64LiveMask;
   v.pcLimits=&settings.aida64.limits;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
       widgetsSec);
+#if USP_MINI_AIDA64
+  v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
+#endif
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
   applyWebRequests(v,screens);

@@ -110,6 +110,26 @@ layout, and the look of the screen on a photo.
   load and temperature (CPU and memory load on a PC without GPU
   readings).
 
+## Priority PC screen
+
+The box "Priority PC screen" of the AIDA64 tab (`aida64.priority`, off by
+default) keeps the PC screen in view while readings are fresh: the other
+screens wait and come back by themselves 15 seconds after the readings
+stop, for example when the PC is switched off. It works also with the
+box of the row "PC sensors (AIDA64)" off.
+
+An alert is never hidden by it:
+
+- With "Priority alert screen" on (Alerts tab) the alert takes the whole
+  screen, as without AIDA64.
+- With "Alert in rotation" the alert screen keeps its turn and the PC
+  screen is shown in the turns of the other screens.
+- Otherwise the alert is shown by the colour and the icon, as on any
+  other screen.
+
+A screen asked for from the web page ("show this screen") is not shown
+while the PC screen has priority.
+
 ## The PC screen in the rotation
 
 The screen has a row of its own, "PC sensors (AIDA64)", in the list
