@@ -22,6 +22,9 @@ constexpr unsigned long kStartMillis = 10UL * 3600 * 1000;
 struct FakeWorld {
   FakeWorld();   // a usual winter afternoon in Kyiv, see fake_world.cpp
 
+  unsigned feedConfigurations = 0;
+  unsigned serviceCalls = 0;
+
   // ---- clock and network ----
   time_t now = 1797423900;               // 16.12.2026 12:25:00 UTC, 14:25 in Kyiv
   bool clockSet = true;                  // false: the clock was never set
@@ -69,7 +72,8 @@ struct FakeWorld {
 
   // ---- other ----
   std::string updateVersion;             // a newer firmware on GitHub, "" for none
-  uint32_t revision = 1;                 // raise it when the data change during a case
+  uint32_t revision = 1;                 // primary weather/other data change
+  uint32_t weather2Revision = 1;         // independent second-city data change
 };
 
 /** The one world of the test program. */

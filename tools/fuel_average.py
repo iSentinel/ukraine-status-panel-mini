@@ -34,6 +34,8 @@ Needs: Python 3.8+, loguru (pip install loguru). See docs/FUEL_PRICES.md.
 
 import argparse
 import csv
+import hashlib
+import json
 import io
 import math
 import sys
@@ -94,13 +96,45 @@ def row_value(row):
     return day, fuel, price, count
 
 
-def latest_averages(text, today):
+def new_diagnostics(text, today):
+    """Fixed-size evidence; hash decoded UTF-8 text, never log raw rows."""
+    return {
+        "today_utc": today.isoformat(),
+        "source_text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+        "rows": 0, "other_fuel": 0, "invalid": 0,
+        "fuels": {fuel: {"eligible": 0, "too_few": 0, "too_old": 0,
+                         "future": 0, "newest_valid_day": None,
+                         "newest_day_max_count": None}
+                  for fuel in sorted(FUEL_CODES.values())},
+    }
+
+
+def note_row(stats, day, count, today):
+    """Count each rejection reason independently and latest valid date."""
+    age = (today - day).days
+    low = count < MIN_PRICES
+    old = age > MAX_DATA_DAYS
+    future = age < 0
+    stats["too_few"] += low
+    stats["too_old"] += old
+    stats["future"] += future
+    stats["eligible"] += not (low or old or future)
+    day_text = day.isoformat()
+    if stats["newest_valid_day"] is None or day_text > stats["newest_valid_day"]:
+        stats["newest_valid_day"] = day_text
+        stats["newest_day_max_count"] = count
+    elif day_text == stats["newest_valid_day"]:
+        stats["newest_day_max_count"] = max(stats["newest_day_max_count"], count)
+
+
+def latest_averages(text, today, diagnostics=None):
     """The newest usable average price of each fuel in the CSV `text`.
 
     A day counts for a fuel when it has at least MIN_PRICES prices, is not
     later than `today` and not more than MAX_DATA_DAYS older. Returns
     {fuel: (day, price in UAH)}. Raises PageError when the file has not
-    the expected columns.
+    the expected columns. Optional diagnostics must come from
+    new_diagnostics(); they do not change the selection rules.
     """
     # AZS24 may prefix the first field with a UTF-8 byte order mark.
     # Strip it before CSV parsing so a quoted first field also works.
@@ -114,10 +148,19 @@ def latest_averages(text, today):
         raise PageError("the file has no column " + ", ".join(missing))
     newest = {}   # fuel: (day, price)
     for row in reader:
+        if diagnostics is not None:
+            diagnostics["rows"] += 1
+            tracked = (row.get("fuel") or "").strip() in FUEL_CODES
+            if not tracked:
+                diagnostics["other_fuel"] += 1
         value = row_value(row)
         if not value:
+            if diagnostics is not None and tracked:
+                diagnostics["invalid"] += 1
             continue
         day, fuel, price, count = value
+        if diagnostics is not None:
+            note_row(diagnostics["fuels"][fuel], day, count, today)
         if count < MIN_PRICES or not 0 <= (today - day).days <= MAX_DATA_DAYS:
             continue
         if fuel not in newest or day > newest[fuel][0]:
@@ -172,7 +215,10 @@ def read_average(saved=None, today=None):
         text = read_source(saved)
         if text is None:
             return None
-        record = average_record(latest_averages(text, today or utc_today()))
+        day = today or utc_today()
+        diagnostics = new_diagnostics(text, day)
+        record = average_record(latest_averages(text, day, diagnostics))
+        logger.info("AZS24 evidence: {}", json.dumps(diagnostics, sort_keys=True))
     except (OSError, ValueError) as error:   # network, bad file
         logger.warning("average prices not read: {}", error)
         return None

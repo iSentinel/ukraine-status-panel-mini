@@ -3,6 +3,7 @@
 #include "MiniAlertState.h"
 #include "MiniAlertSuccess.h"
 #include "MiniData.h"
+#include "MiniWeatherRevision.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
@@ -91,7 +92,10 @@ class MiniClient {
   const Weather& weather() const { return weather_; }
   const char* alertError() const { return alertError_; }
   const char* weatherError() const { return weatherError_; }
-  uint32_t revision() const { return revision_; }
+  uint32_t revision() const { return weatherRevisions_.all(); }
+  uint32_t weatherViewRevision(bool second, bool combined) const {
+    return weatherRevisions_.forView(second, combined);
+  }
   const FetchDiag& alertDiag() const { return alertDiag_; }
   /** The most an alert check started later than planned since the start,
    *  in ms: how long other work kept the alerts waiting. */
@@ -168,6 +172,16 @@ class MiniClient {
   const char* fuelError() const { return fuelFeeds_[fuelShown()].error; }
   /** HTTP code of the last request of that same file (0: none yet). */
   int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
+#if USP_MINI_FUEL_AVERAGE
+  /** Independent evidence of the average row, including cached data age. */
+  FuelAverageReceipt fuelAverageReceipt() const {
+    static_assert(kFuelFiles[1].mask == kFuelAverageMask, "average file index");
+    const auto& feed = fuelFeeds_[1];
+    return {bool(fuelList_ & kFuelAverageMask), feed.tried,
+            feed.tried && textEmpty(feed.error), feed.status,
+            feed.made, fuel_.chainAt[kFuelAverage]};
+  }
+#endif
 #endif
 #if USP_MINI_SPORTS
   /** Download the sports calendar file (MiniSports.h) while `enabled`. */
@@ -389,7 +403,7 @@ class MiniClient {
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
-  uint32_t revision_ = 0;
+  WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
   // Check for a newer firmware (MiniUpdateCheck.h).

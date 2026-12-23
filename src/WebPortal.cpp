@@ -918,6 +918,8 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
 #if USP_MINI_FUEL_AVERAGE
   member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+  uspmini::writeFuelAverageReceipt(out, c.fuelAverageReceipt(),
+                                  int64_t(time(nullptr)), clockSynced());
 #endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
@@ -1347,7 +1349,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|widgets
+//        fuel|sports|diag|widgets
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -1884,7 +1886,8 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
       delay(1);
       continue;
     }
-    const size_t wanted = size_t(ready) < sizeof(scrap) ? size_t(ready) : sizeof(scrap);
+    const size_t wanted = portalbody::drainReadSize(
+        uint32_t(ready), sizeof(scrap), kDrainBytes - dropped);
     const int got = client.read(scrap, wanted);
     if (got > 0) {
       dropped += uint32_t(got);

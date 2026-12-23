@@ -107,6 +107,31 @@ not-a-date,gaz,Газ,38.90,42.90,47.99,3300,41
         self.assertEqual(average.latest_averages(text, TODAY),
                          {"a95": (date(2026, 12, 16), 81.40)})
 
+    def test_diagnostics_explain_rejections_without_changing_selection(self):
+        text = HEADER + """\
+2026-12-14,a95,А-95,77,81,86,7,1
+2026-12-16,a95,А-95,77,81,86,100,8
+2026-12-17,a95,А-95,77,81,86,3,1
+2026-12-17,a95,А-95,77,81,86,6,1
+2026-12-18,dp,ДП,85,91,96,200,12
+2026-12-17,gaz,Газ,38,broken,47,3300,41
+2026-12-17,metan,Метан,30,35,40,150,5
+"""
+        stats = average.new_diagnostics(text, TODAY)
+        selected = average.latest_averages(text, TODAY, stats)
+        self.assertEqual(selected, average.latest_averages(text, TODAY))
+        self.assertEqual(selected, {"a95": (date(2026, 12, 16), 81.0)})
+        self.assertEqual((stats["rows"], stats["other_fuel"], stats["invalid"]),
+                         (7, 1, 1))
+        self.assertEqual(stats["fuels"]["a95"], {
+            "eligible": 1, "too_few": 3, "too_old": 1, "future": 0,
+            "newest_valid_day": "2026-12-17", "newest_day_max_count": 6})
+        self.assertEqual(stats["fuels"]["dp"]["future"], 1)
+        self.assertEqual(stats["fuels"]["lpg"]["newest_valid_day"], None)
+        self.assertEqual(len(stats["source_text_sha256"]), 64)
+        self.assertNotEqual(stats["source_text_sha256"],
+                            average.new_diagnostics(text + "\n", TODAY)["source_text_sha256"])
+
     def test_changed_layout_is_refused(self):
         with self.assertRaises(average.PageError):
             average.latest_averages("date,fuel,price\n2026-12-17,a95,81.65\n", TODAY)
