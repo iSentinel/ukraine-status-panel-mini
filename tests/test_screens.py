@@ -70,7 +70,6 @@ SOURCES = [
     TESTS / "host_screen" / "fake_client.cpp",
     ROOT / "src" / "MiniMode.cpp",
     ROOT / "src" / "MiniAlertMapDraw.cpp",
-    ROOT / "src" / "MiniNewYear.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
     ROOT / "src" / "Gfx.cpp",

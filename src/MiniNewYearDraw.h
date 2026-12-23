@@ -1,6 +1,11 @@
+#pragma once
 // Drawing of the New Year look (MiniNewYear.h). Everything is made of
 // lines, circles and triangles, so it needs no pictures in flash and no
 // memory between two drawings.
+//
+// Only MiniMode.cpp includes this file. The fonts (MiniSmoothFont.h) are
+// tables of the .cpp file that uses them: a second .cpp file with text in
+// these fonts would put a second copy of them, 30 KB, into the firmware.
 #include "MiniNewYear.h"
 
 #include <Arduino.h>
@@ -159,7 +164,9 @@ void fireworks(int second, uint16_t bg) {
 }
 }  // namespace
 
-void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& at, uint16_t bg) {
+/** Draw the parts that stay as they are. `part` is not NewYear::Off, `at`
+ *  is the layout of the clock screen, `bg` its background, already filled. */
+inline void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& at, uint16_t bg) {
   footerSnow();
   if (part != NewYear::Eve) greeting(lang, now.tm_year + 1900, bg);
   if (part == NewYear::Fireworks) return;
@@ -169,7 +176,8 @@ void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& a
   if (part == NewYear::Eve) garlandWire(at.ruleY - kGarlandAboveRule);
 }
 
-void drawNewYearSecond(Language lang, NewYear part, const tm& now, const TimeLayout& at,
+/** Draw the parts that change every second: lights, countdown, fireworks. */
+inline void drawNewYearSecond(Language lang, NewYear part, const tm& now, const TimeLayout& at,
                        uint16_t bg) {
   if (part == NewYear::Fireworks) {
     fireworks(now.tm_sec, bg);

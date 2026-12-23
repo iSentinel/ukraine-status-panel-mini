@@ -13,11 +13,9 @@
 // A build with -D USP_MINI_NEW_YEAR=0 leaves this out (smaller firmware).
 //
 // The rule of the dates is plain code, checked by tests/test_new_year.cpp.
-// The drawing is in MiniNewYear.cpp.
+// The drawing is in MiniNewYearDraw.h.
 #include <stdint.h>
 #include <time.h>
-#include "MiniCities.h"             // Language
-#include "MiniTimeHeaderLayout.h"   // TimeLayout
 
 #ifndef USP_MINI_NEW_YEAR
 #define USP_MINI_NEW_YEAR 1
@@ -40,11 +38,4 @@ inline NewYear newYearNow(const tm& now, bool valid, bool alarm) {
 inline int newYearSecondsLeft(const tm& now) {
   return 86400 - (now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec);
 }
-
-/** Draw the parts that stay as they are. `part` is not NewYear::Off, `at`
- *  is the layout of the clock screen, `bg` its background, already filled. */
-void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& at, uint16_t bg);
-/** Draw the parts that change every second: lights, countdown, fireworks. */
-void drawNewYearSecond(Language lang, NewYear part, const tm& now, const TimeLayout& at,
-                       uint16_t bg);
 }  // namespace uspmini

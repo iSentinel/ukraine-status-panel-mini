@@ -12,6 +12,7 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
+#include "MiniNewYearDraw.h"
 #include "MiniClockDigits.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
