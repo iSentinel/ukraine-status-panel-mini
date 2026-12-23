@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 namespace uspmini {
 struct Civil { int y,m,d; };
 inline bool leap(int y){return y%4==0&&(y%100!=0||y%400==0);}
@@ -68,8 +69,9 @@ inline bool digits(const char*& p,int count,int& value) {
   return true;
 }
 inline bool sep(const char*& p,char expected){if(*p!=expected)return false;++p;return true;}
-inline bool parseStamp(const char* p,Stamp& out) {
-  if(!p)return false;
+inline bool parseStamp(const char* p,const char* end,Stamp& out) {
+  // Fixed 19-byte date/time plus at least one zone byte.
+  if(end-p<20)return false;
   Stamp s;int hour,min,oh=0,om=0;
   if(!digits(p,4,s.date.y)||!sep(p,'-')||!digits(p,2,s.date.m)||
      !sep(p,'-')||!digits(p,2,s.date.d)||!sep(p,'T')||
@@ -78,7 +80,7 @@ inline bool parseStamp(const char* p,Stamp& out) {
      hour>23||min>59||s.second>59)return false;
   if(*p=='.'){
     ++p;unsigned n=0;
-    while(*p>='0'&&*p<='9'){
+    while(p<end&&*p>='0'&&*p<='9'){
       if(++n>9)return false;
       s.nanos=s.nanos*10+uint32_t(*p++-'0');
     }
@@ -86,18 +88,22 @@ inline bool parseStamp(const char* p,Stamp& out) {
     while(n++<9)s.nanos*=10;
     s.fractional=s.nanos!=0;
   }
+  if(p==end)return false;
   if(*p=='Z')++p;
   else {
-    if(*p!='+'&&*p!='-')return false;
+    if(end-p!=6||(*p!='+'&&*p!='-'))return false;
     const int sign=*p++=='+'?1:-1;
     if(!digits(p,2,oh)||!sep(p,':')||!digits(p,2,om)||oh>14||om>59||
        (oh==14&&om))return false;
     s.offset=sign*(oh*60+om);
   }
-  if(*p)return false;
+  if(p!=end)return false;
   s.minute=hour*60+min;
   s.epoch=dayIndex(s.date)*86400+int64_t(s.minute-s.offset)*60+s.second;
   out=s;return true;
+}
+inline bool parseStamp(const char* p,Stamp& out) {
+  return p&&parseStamp(p,p+strlen(p),out);
 }
 inline bool recent(int64_t stamp,int64_t now,int64_t maxAge) {
   if(maxAge<0)return false;

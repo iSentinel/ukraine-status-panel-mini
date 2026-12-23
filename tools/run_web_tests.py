@@ -101,7 +101,7 @@ def needed_flags(script):
     return {name.strip() for line in found for name in line.split(",") if name.strip()}
 
 
-def build_page(off, folder):
+def build_page(off, folder, *, minify=False):
     """Write the page of a build without the parts in `off` into `folder`
     and return its path (see tools/gzip_webui.py)."""
     unknown = set(off) - gzip_webui.page_flags("webui.html")
@@ -109,7 +109,7 @@ def build_page(off, folder):
         logger.error("src/webui.html has no parts of: {}", ", ".join(sorted(unknown)))
         sys.exit(1)
     page = Path(folder) / "webui.html"
-    page.write_bytes(gzip_webui.source("webui.html", frozenset(off)))
+    page.write_bytes(gzip_webui.source("webui.html", frozenset(off), minify=minify))
     logger.info("page without the parts of: {}", ", ".join(sorted(off)))
     return page
 
@@ -172,6 +172,8 @@ def parse_args():
     parser.add_argument("--each-build", action="store_true",
                         help="test the full page and then the page of every distinct "
                         "set of flags at 0 in platformio.ini (tools/page_builds.py)")
+    parser.add_argument("--minify", action="store_true",
+                        help="test generated JS/CSS-minified pages")
     parser.add_argument("--tests", type=Path, default=TESTS,
                         help="folder with the *.cjs tests (default: tests/)")
     return parser.parse_args()
@@ -202,7 +204,8 @@ def main():
     results = []
     for off in pages_to_test(args):
         with tempfile.TemporaryDirectory() as folder:
-            page = build_page(off, folder) if off else args.page.resolve()
+            page = (build_page(off, folder, minify=args.minify)
+                    if off or args.minify else args.page.resolve())
             results.append(page_ok(run_all(tests, page, args.timeout, off), off))
     if not all(results):
         sys.exit(1)
