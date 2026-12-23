@@ -14,6 +14,7 @@
 #include "Settings.h"
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
+#include "LoopDiag.h"
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
@@ -283,8 +284,11 @@ void setup() {
 void loop() {
   markStableStart();
   leaveIdleRescue();
-  netLoop();
-  webPortalLoop();
+#if USP_MINI_PORTAL_DIAG
+  ++loopdiag::totals().passes;
+#endif
+  { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {
     // A restart asked for in the web page (settings, firmware update) is not
@@ -331,12 +335,15 @@ void loop() {
   IPAddress aidaAddress;
   const bool aidaEnabled = g_settings.aida64.enabled &&
       aidaAddress.fromString(g_settings.aida64.host);
-  uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
+  {
+    loopdiag::Scope timed(loopdiag::Aida64);
+    uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
+  }
 #endif
 #if USP_MINI_MQTT
   // Optional MQTT / Home Assistant report: after the screens, and only in
   // a free moment before the next alert check (MiniMqtt.h).
-  uspmini::miniMqtt.service(g_settings);
+  { loopdiag::Scope timed(loopdiag::Mqtt); uspmini::miniMqtt.service(g_settings); }
 #endif
   delay(5);
 }
