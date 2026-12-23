@@ -202,6 +202,31 @@ jobs:
           python3 tools/check_ram_budget.py --variant "${{ matrix.variant }}" \
             --log build.log 2>&1 | tee ram.txt
 
+      # GCC frames describe one function each. They cannot replace the
+      # on-device continuation stack qualification in issue #83.
+      - name: Report ESP8266 application stack frames
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -o pipefail
+          python3 tools/report_stack_usage.py --src ".pio/build/$VARIANT/src" \
+            --variant "$VARIANT" --commit "$GITHUB_SHA" --output stack.json | tee stack.txt
+          {
+            echo "### $VARIANT stack frames"
+            echo '```'
+            cat stack.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the ESP8266 stack report
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack-${{ matrix.variant }}
+          path: stack.json
+          if-no-files-found: error
+
       # ESP8266 only: the real compiler must bind memcpy_P, pgm_read_byte
       # and pgm_read_dword to the core's safe versions in every source file,
       # whatever the order of the #include lines, and the program must call

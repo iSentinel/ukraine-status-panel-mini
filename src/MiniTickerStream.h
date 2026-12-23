@@ -73,16 +73,21 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
     uint32_t seen = 0;
     do {
       if (!key()) return false;
-      uint8_t i = 0;
-      while(i<kCoinCount){
-        if((rates.mask&(1UL<<i))&&!strcmp(token_,coinAt(i).key))break;
-        ++i;
+      // The mask is validated before parsing. Count selected entries only.
+      uint8_t i=0,slot=0;
+      for(;i<kCoinCount;++i){
+        if(!(rates.mask&(1UL<<i)))continue;
+#ifdef ARDUINO
+        if(!strcmp_P(token_,&kCoinCatalog[i].key[0]))break;
+#else
+        if(!strcmp(token_,kCoinCatalog[i].key))break;
+#endif
+        ++slot;
       }
       if (i == kCoinCount) {
         if (!skipValue()) return false;
       } else {
-        const int slot=coinSlot(rates.mask,i);
-        if(slot<0||(seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
+        if((seen&(1UL<<i))||!pair(rates.units[slot],rates.decimals[slot]))return false;
         seen|=1UL<<i;
       }
     } while (take(','));
@@ -92,10 +97,10 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
  public:
   explicit TickerParser(Frame& input) : Base(input, 2048) {}
 
-  bool parse(CryptoRates& output) {
+  // Scratch may be partially written on failure; never pass published rates.
+  bool parseScratch(CryptoRates& candidate) {
     if (!take('{')) return false;
-    if(!validCoinMask(output.mask))return false;
-    CryptoRates candidate;candidate.mask=output.mask;
+    if(!validCoinMask(candidate.mask))return false;
     bool errorSeen = false, resultSeen = false;
     do {
       if (!key()) return false;
@@ -110,7 +115,13 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
     if (!errorSeen || !resultSeen || !take('}')) return false;
     this->whitespace();
     if (this->overflow_ || this->c_ != -1 || !this->input_.complete()) return false;
-    output = candidate;
+    return true;
+  }
+
+  bool parse(CryptoRates& output) {
+    CryptoRates candidate;candidate.mask=output.mask;
+    if(!parseScratch(candidate))return false;
+    output=candidate;
     return true;
   }
 };
@@ -125,6 +136,7 @@ template<class Client> class TickerStream {
   TickerStream(Client& client, int length, bool chunked, void (*idle)())
       : raw_(client, idle), frame_(raw_, length, chunked, 2048), parser_(frame_) {}
   bool read(CryptoRates& prices) { return parser_.parse(prices); }
+  bool readScratch(CryptoRates& scratch) { return parser_.parseScratch(scratch); }
   uint32_t bytes() const { return frame_.bytes(); }
 };
 
