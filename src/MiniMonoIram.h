@@ -1,13 +1,15 @@
 #pragma once
 #include <stdint.h>
 
-// Experimental Ultra build only. The standard ESP8266 build has no
-// second heap. ESP32 keeps its own TLS buffers.
+// monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md). On in the panel
+// builds of platformio.ini, which give the chip a second heap in IRAM.
+// A build without the flag never asks monobank. ESP32 keeps its own TLS
+// buffers.
 #ifndef USP_MINI_MONO_IRAM
 #define USP_MINI_MONO_IRAM 0
 #endif
 #if USP_MINI_MONO_IRAM && defined(ARDUINO_ARCH_ESP32)
-#error "USP_MINI_MONO_IRAM is an ESP8266 diagnostic only"
+#error "USP_MINI_MONO_IRAM is for the ESP8266 only"
 #endif
 
 namespace uspmini {
