@@ -10,7 +10,7 @@ class Aida64FpsHistory {
   static constexpr uint16_t kMissing = UINT16_MAX;
   void clear() { count_ = next_ = 0; }
   void update(uint32_t now, const Aida64Sample& sample) {
-    if (!(sample.valid & 128) || sample.values[7] <= 0) {
+    if (!(sample.valid & (1u << kAidaFps)) || sample.values[kAidaFps] <= 0) {
       clear();
       return;
     }
@@ -26,7 +26,7 @@ class Aida64FpsHistory {
         last_ += 1000;
       }
     }
-    push(uint16_t((sample.values[7] + 50) / 100));
+    push(uint16_t((sample.values[kAidaFps] + 50) / 100));
   }
   // Start of the latest occupied second, used as a redraw stamp.
   uint32_t lastSampleMs() const { return last_; }
@@ -48,4 +48,26 @@ class Aida64FpsHistory {
   uint8_t count_ = 0, next_ = 0;
 };
 static_assert(sizeof(Aida64FpsHistory) <= 128, "FPS history budget");
+
+// Lowest and average frame rate of the kept minute; `known` is false
+// while the history holds no reading.
+struct Aida64FpsStats {
+  uint16_t low = 0, mean = 0;
+  bool known = false;
+};
+inline Aida64FpsStats aidaFpsStats(const Aida64FpsHistory& history) {
+  Aida64FpsStats stats;
+  uint32_t sum = 0;
+  uint8_t used = 0;
+  for (uint8_t i = 0; i < history.count(); ++i) {
+    const uint16_t v = history.at(i);
+    if (v == Aida64FpsHistory::kMissing) continue;
+    if (!used || v < stats.low) stats.low = v;
+    sum += v;
+    ++used;
+  }
+  if (used) stats.mean = uint16_t((sum + used / 2) / used);
+  stats.known = used != 0;
+  return stats;
+}
 }

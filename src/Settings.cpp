@@ -33,6 +33,24 @@ using uspmini::validUtf8Text;
 
 static const char* CONFIG_PATH = "/config.json";
 
+#if USP_MINI_AIDA64
+// The settings key of one kind of colour limit of the PC screen
+// (uspmini::AidaLimit), as USP_KEY() gives it on this chip.
+#if defined(ARDUINO) && defined(ARDUINO_ARCH_ESP8266)
+using AidaKey = const __FlashStringHelper*;
+#else
+using AidaKey = const char*;
+#endif
+static AidaKey aidaLimitKey(unsigned kind) {
+  switch (kind) {
+    case uspmini::kAidaLimitLoad: return USP_KEY("load");
+    case uspmini::kAidaLimitCpu: return USP_KEY("cpu");
+    case uspmini::kAidaLimitGpu: return USP_KEY("gpu");
+    default: return USP_KEY("drive");
+  }
+}
+#endif
+
 // ===========================================================================
 // Clock / night mode slice
 // ===========================================================================
@@ -984,10 +1002,35 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   aida[USP_KEY("inRotation")] = s.aida64.inRotation;
   aida[USP_KEY("host")] = s.aida64.host;
   aida[USP_KEY("port")] = s.aida64.port;
+  auto limits = aida[USP_KEY("limits")].to<JsonObject>();
+  for (unsigned kind = 0; kind < uspmini::kAidaLimitCount; ++kind) {
+    auto pair = limits[aidaLimitKey(kind)].to<JsonArray>();
+    pair.add(s.aida64.limits.warn[kind]);
+    pair.add(s.aida64.limits.high[kind]);
+  }
 #endif
 }
 
 #if USP_MINI_AIDA64
+// Read the colour limits {"load":[70,90],"cpu":[..],"gpu":[..],"drive":[..]}
+// into `out`. A kind that is not given keeps its limits; false when a
+// given pair is not two whole numbers with 1 <= yellow < red <= the largest.
+static bool applyAidaLimits(JsonVariantConst value, uspmini::Aida64Limits& out) {
+  if (value.isUnbound()) return true;
+  if (!value.is<JsonObjectConst>()) return false;
+  for (unsigned kind = 0; kind < uspmini::kAidaLimitCount; ++kind) {
+    const JsonVariantConst pair = value[aidaLimitKey(kind)];
+    if (pair.isUnbound()) continue;
+    const auto list = pair.as<JsonArrayConst>();
+    if (list.size() != 2 || !list[0].is<uint8_t>() || !list[1].is<uint8_t>()) return false;
+    const uint8_t warn = list[0], high = list[1];
+    if (!uspmini::aidaLimitsValid(kind, warn, high)) return false;
+    out.warn[kind] = warn;
+    out.high[kind] = high;
+  }
+  return true;
+}
+
 // Validate the resulting endpoint before committing any part of the update.
 bool Aida64Settings::apply(JsonVariantConst value) {
   if (value.isUnbound()) return true;
@@ -1024,6 +1067,7 @@ bool Aida64Settings::apply(JsonVariantConst value) {
     next.port = number.as<uint16_t>();
   }
   if (next.enabled && !next.host[0]) return false;
+  if (!applyAidaLimits(value[USP_KEY("limits")], next.limits)) return false;
   *this = next;
   return true;
 }

@@ -8,16 +8,101 @@ leaves monitoring off until the owner enables it.
 
 ## Setup
 
-1. Enable RemoteSensor on the PC. Use a trusted LAN since the stream is plain HTTP.
-2. Configure Page0 with text labels CPU_LOAD (%), CPU_TEMP (°C), CPU_POWER (W),
-   RAM_LOAD (%), SSD_TEMP (°C), NET_RX (KB/s) and NET_TX (KB/s).
-3. Open the AIDA64 tab of the settings page (shown only by a firmware
-   built with the screen), switch on "Read PC sensors", enter the PC's IPv4
+1. Open the AIDA64 tab of the settings page (shown only by a firmware
+   built with the screen) and download the ready profile `usp-mini.rslcd`
+   with the button of step 1. The same file is in `assets/aida64/`.
+2. In AIDA64 open File, Preferences, Hardware Monitoring, LCD, tab
+   RemoteSensor. Tick "Enable RemoteSensor LCD support" and keep port
+   8080. Use a trusted LAN since the stream is plain HTTP.
+3. On the page LCD Items press Import and choose the downloaded file.
+4. Let AIDA64 through the Windows firewall for private networks only.
+5. On the AIDA64 tab switch on "Read PC sensors", enter the PC's IPv4
    address and TCP port (default 8080), then use Save settings.
-4. Open Status and check the readings. Missing sensors are omitted. A stale
-   stream stops showing values after 15 seconds. Missing readings show a
-   dash. Zero remains visible. An alert with priority enabled takes over
-   the display immediately.
+6. The card "Readings now" of the tab shows the state of the link and one
+   row for every reading, a few seconds after saving. A reading the PC
+   does not send is named there with its label. Without a link the card
+   says why in plain words and when the panel tries again. Status shows
+   the readings in one line.
+
+A stale stream stops showing values after 15 seconds. Zero remains
+visible. An alert with priority enabled takes over the display
+immediately.
+
+## The ready profile
+
+The profile is a RemoteSensor layout with one text item for every sensor.
+The panel finds a reading by the label of its item:
+
+| Label | Reading | Unit sent | AIDA64 sensors in the profile |
+| --- | --- | --- | --- |
+| `CPU_LOAD` | CPU load | `%` | `SCPUUTI` |
+| `CPU_TEMP` | CPU temperature | ` C` | `TCPUPKG`, `TCPU`, `TCPUDIO` |
+| `CPU_POWER` | CPU power | ` W` | `PCPUPKG`, `PCPU` |
+| `RAM_LOAD` | Memory in use | `%` | `SMEMUTI` |
+| `SSD_TEMP` | Drive temperature | ` C` | `THDD1` to `THDD4` |
+| `NET_RX` | Download rate | ` KB/s` | `SNIC1DLRATE` to `SNIC8DLRATE` |
+| `NET_TX` | Upload rate | ` KB/s` | `SNIC1ULRATE` to `SNIC8ULRATE` |
+| `FPS` | Frame rate in a game | ` FPS` | `SRTSSFPS` |
+| `GPU_LOAD` | GPU load | `%` | `SGPU1UTI` |
+| `GPU_TEMP` | GPU temperature | ` C` | `TGPU1`, `TGPU1DIO`, `TCPUGTC` (graphics built into an Intel CPU) |
+
+- A PC has only some of these sensors, and its network adapter can have
+  any number. So the profile names several sensors for one reading. The
+  panel takes the largest valid value among items with the same label:
+  the hottest CPU sensor and drive, the busiest adapter. An item without
+  a value is passed over.
+- The file is plain ASCII so that it reads the same in every Windows code
+  page. Temperatures are therefore sent as `48 C`. The panel also reads
+  the spellings `48°C` and `48 °C` of a layout made by hand.
+- An item with another label is ignored, so the layout may hold more
+  items for other viewers.
+- To use another sensor for a reading, change the item in AIDA64 (LCD
+  Items, Modify) and keep its label and unit. No firmware change is
+  needed.
+
+The profile is made by the settings page (`aidaProfile()` in
+`src/webui.html`). The file in `assets/aida64/` is a copy that
+`tests/aida64_profile.cjs` compares with the page; after a change of the
+profile run that test with `--update` to write the file again.
+
+Checked on 23.12.2026: the owner's AIDA64 on Windows imported the file
+(LCD Items, Import) and listed every item. A sensor the PC lacks is sent
+as `N/A` in place of the number, and a network adapter the PC lacks is
+sent as an empty item; the panel passes over both (a frame of that PC is
+kept in `tests/test_aida64_stream.cpp`). That PC has graphics built into the CPU: it
+sends the GPU temperature through `TCPUGTC` (seen on the panel, mask
+767) and has no sensor for the GPU load. The items for a separate video
+card (`SGPU1UTI`, `TGPU1`, `TGPU1DIO`) are not confirmed on a PC yet.
+
+Checked on the Ultra the same day with this profile: CPU load,
+temperature and power, memory load, drive temperature, both network
+rates, FPS (as 0, no game ran) and the GPU temperature reach the panel.
+Not checked on a device: a GPU load, an FPS above zero with the game
+layout, and the look of the screen on a photo.
+
+## The PC screen on the panel
+
+- Usual layout: two cards with a load in large digits, a bar and a
+  temperature in the corner. The first card is the CPU. The second is the
+  GPU when the PC sends the GPU load, the memory otherwise (a GPU
+  temperature alone is shown only on the settings page). Under the
+  cards: the memory load (only when the GPU took its card), the drive
+  temperature and CPU power in whole watts, then the download and the
+  upload rate.
+- Colours: a load turns yellow from 70 % and red from 90 %, the CPU
+  temperature from 70 and 85 °C, the GPU temperature from 75 and 88 °C,
+  the drive temperature from 55 and 70 °C. The owner changes these
+  limits in the card "Colours on the PC screen" of the AIDA64 tab. They
+  are saved as `aida64.limits`, for example `{"cpu":[70,85]}` (yellow
+  from, red from), with 1 <= yellow < red and red at most 100 for a load
+  and 150 for a temperature. Settings saved before this change get the
+  values above.
+- A reading the PC does not send: a dash in its card, or its place on
+  the line stays empty.
+- Game layout (while FPS is above zero): the frame rate, its lowest and
+  average value of the last minute and its graph, then GPU and CPU with
+  load and temperature (CPU and memory load on a PC without GPU
+  readings).
 
 ## The PC screen in the rotation
 
@@ -62,7 +147,8 @@ During 24 hours sample /api/status alongside alert timing, heap, largest free
 block, uptime and resets. Track miniAida64Connected, miniAida64Fresh,
 miniAida64Frames, miniAida64Retries, miniAida64AgeMs, miniAida64ServiceMaxMs
 and miniAida64HeapMin. Age and heap minimum use UINT32_MAX before measurement.
-The miniAida64Mask bits 0 through 6 follow the label order above. Only valid,
+The miniAida64Mask bits 0 through 9 follow the order of the table of labels above
+(bit 7 FPS, bit 8 GPU load, bit 9 GPU temperature; the largest value is 1023). Only valid,
 fresh values are emitted. Divide fields ending in 100 by 100 for display.
 
 ## Connection recovery

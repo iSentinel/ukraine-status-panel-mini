@@ -1300,15 +1300,18 @@ const char* MiniClient::powerBlockReason() {
   if(!clockTrusted()||currentStack()<kPowerStackGate||
      ESP.getFreeHeap()<kPowerHeapGate||platformMaxFreeBlock()<8192)
     return PSTR("resource or clock gate");
-  // Alerts come first: while the alert answer is old, the schedule is
-  // fetched only when the panel has no current one (for example after a
-  // restart during the alert). During an alert that is checked on time the
-  // schedule is fetched as usual, so a long alert does not leave it hours
-  // old (#290). A panel that has no alert answer yet (Alert::Unknown) is
-  // not held back here, as before: this rule is only for the schedule, the
-  // other optional sources wait (backgroundAllowed()). The caller already
-  // makes sure the request ends before the next alert check.
-  if(alert()==Alert::StaleActive&&powerState()==PowerViewState::Reported)
+  // Alerts come first: in the first minutes after the alert answer got old
+  // (backgroundAllowed()) the schedule is fetched only when the panel has
+  // no current one (for example after a restart during the alert). During
+  // an alert that is checked on time, and when the alert server stays
+  // silent for longer, the schedule is fetched as usual, so it does not get
+  // hours old (#290). A panel that has no alert answer yet (Alert::Unknown)
+  // is not held back here, as before: this rule is only for the schedule.
+  // The caller already makes sure the request ends before the next alert
+  // check.
+  const Alert state=alert();
+  if(state==Alert::StaleActive&&!backgroundAllowed(state,alertSilentMs())&&
+     powerState()==PowerViewState::Reported)
     return PSTR("paused: alert answer is old");
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)
     return PSTR("paused after fault restart");
@@ -1419,13 +1422,19 @@ bool MiniClient::servicePower(uint32_t now) {
 bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
+// The time without a valid alert answer, in milliseconds: since the last
+// one, or since the start of the panel when none came yet.
+uint32_t MiniClient::alertSilentMs() const {
+  return alertSuccess_.silentMs(millis());
+}
 // True when a request that is only "nice to have" (firmware check, exchange
-// rates) may run: with a trusted clock, a known and current alert state
-// (backgroundAllowed()), not in the first 15 minutes after a crash restart,
-// and with as much free memory and stack as a power schedule request.
+// rates) may run: with a trusted clock, an alert state that lets optional
+// sources run (backgroundAllowed()), not in the first 15 minutes after a
+// crash restart, and with as much free memory and stack as a power
+// schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(!backgroundAllowed(alert()))return false;
+  if(!backgroundAllowed(alert(),alertSilentMs()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;

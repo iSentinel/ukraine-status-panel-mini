@@ -1,5 +1,6 @@
 #pragma once
 #include "MiniAida64Fps.h"
+#include "MiniAida64Limits.h"
 #include "MiniFlashText.h"
 
 namespace uspmini {
@@ -7,10 +8,29 @@ bool aida64Fresh();
 const Aida64FpsHistory* aida64FpsHistory();
 bool aida64Snapshot(Aida64Sample& out);
 
+// PC sensors page: two cards (CPU and memory) under the clock, then three
+// lines of smaller readings above the alert footer.
 constexpr int kAidaTop = 54;
-constexpr int kAidaStep = 19;
+constexpr int kAidaCardW = 108;
+constexpr int kAidaCardH = 68;
+constexpr int kAidaLinesTop = kAidaTop + kAidaCardH + 5;
+constexpr int kAidaStep = 21;
 constexpr unsigned kAidaRows = 7;
-static_assert(kAidaTop + kAidaStep * kAidaRows <= 190, "overlaps alert footer");
+static_assert(kAidaLinesTop + kAidaStep * 3 <= 190, "overlaps alert footer");
+
+// A reading as a whole number, rounded to nearest (the PC sends hundredths).
+inline int aidaWhole(const Aida64Sample& sample, unsigned i) {
+  const int32_t raw = sample.values[i];
+  return int((raw + (raw < 0 ? -50 : 50)) / 100);
+}
+
+// True when reading `i` would be drawn differently as a whole number.
+inline bool aidaWholeChanged(const Aida64Sample& old, const Aida64Sample& now, unsigned i) {
+  const unsigned bit = 1u << i;
+  return ((old.valid ^ now.valid) & bit) ||
+         ((now.valid & bit) && aidaWhole(old, i) != aidaWhole(now, i));
+}
+
 
 inline bool aidaRowChanged(const Aida64Sample& old, const Aida64Sample& now, unsigned i) {
   const unsigned bit = 1u << i;
@@ -28,6 +48,7 @@ inline void aidaValue(const Aida64Sample& sample, unsigned i, char (&out)[24]) {
   const int32_t raw = sample.values[i];
   unsigned n = raw < 0 ? 0u - unsigned(raw) : unsigned(raw);
   const char* sign = raw < 0 ? "-" : "";
+  // Only the first seven readings are drawn as text with a unit.
   const char* unit = i == 0 || i == 3 ? "%" : i == 1 || i == 4 ? " °C" :
                      i == 2 ? " W" : " KB/s";
   // Decimal scaling keeps large network rates inside the LCD value cell.

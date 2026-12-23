@@ -161,6 +161,32 @@ static void bulkRead() {
   }
 }
 
+// A frame as the ready profile makes it on a real PC: several sensors for
+// one label, "N/A" for a sensor the PC lacks, and the two GPU readings in
+// the upper bits of the mask (places 8 and 9). It arrives over many calls
+// because one call reads at most kReadBudget bytes.
+static void profileFrame() {
+  BulkPort p;
+  p.limit = 32;
+  p.result = Aida64Connect::Ready;
+  p.data = headers +
+      "data: Page1|{|}S1|CPU_LOAD 7%{|}S2|CPU_TEMP 60 C{|}S3|CPU_TEMP N/A C{|}"
+      "S4|CPU_TEMP N/A C{|}S5|CPU_POWER 25.50 W{|}S6|CPU_POWER N/A W{|}"
+      "S7|RAM_LOAD 21%{|}S8|SSD_TEMP 41 C{|}S9|SSD_TEMP 34 C{|}"
+      "S10|NET_RX 0.0 KB/s{|}S11|NET_RX 1025.5 KB/s{|}S12|NET_TX 0.0 KB/s{|}"
+      "S13|NET_TX 15.0 KB/s{|}S14|FPS 0 FPS{|}S15|GPU_LOAD 64%{|}"
+      "S16|GPU_TEMP 77 C{|}S17|GPU_TEMP N/A C{|}\n\n";
+  Aida64Session s;
+  uint32_t now = 0;
+  while (!s.frames() && now < 100) s.service(++now, true, p);
+  assert(s.frames() == 1 && s.fresh(now));
+  const Aida64Sample& got = s.sample();
+  assert(got.valid == 0x3ff);
+  const int32_t expected[kAidaReadings] = {700, 6000, 2550, 2100, 4100,
+                                           102550, 1500, 0, 6400, 7700};
+  for (unsigned i = 0; i < kAidaReadings; ++i) assert(got.values[i] == expected[i]);
+}
+
 static void problemJson() {
   const char* expected[] = {"\"\"", "\"connect\"", "\"timeout\"",
                             "\"closed\"", "\"stale\"", "\"reload\""};
@@ -190,8 +216,10 @@ static void invalidBulkCount() {
 int main() {
   problemJson();
   invalidBulkCount();
-  static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
+  // 316 bytes before the two GPU readings, 332 with them (two samples).
+  static_assert(sizeof(Aida64Session) <= 336, "AIDA64 session RAM budget");
   freshnessAfterInvalidFrame();
+  profileFrame();
   oversizedRead();
   bulkRead();
   backoff();
