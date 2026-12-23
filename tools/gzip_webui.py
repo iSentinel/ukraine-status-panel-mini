@@ -254,7 +254,9 @@ def flags_off(defines, flags) -> set:
             raise ValueError(f"{name} is set twice, to {values[name]} and to {value}")
         values[name] = value
     values.setdefault("USP_MINI_AIDA64", "0")
-    off = {name for name in flags if values.get(name) == "0"}
+    # Every flag at 0 counts here, also one that marks no part of the page:
+    # a feature that needs it still loses its own part.
+    off = {name for name, value in values.items() if value == "0"}
     return with_dependents(off) & set(flags)
 
 
