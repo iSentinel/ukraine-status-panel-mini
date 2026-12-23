@@ -106,10 +106,6 @@ class Intake {
   // True once the first byte of a request has arrived.
   bool started() const { return phase_ != Phase::Idle; }
 
-  // True when the request is one that changes something on the panel: a
-  // POST, PUT, PATCH or DELETE. Known once the request line has arrived.
-  bool takesBody() const { return takesBody_; }
-
   // Takes the bytes that have arrived so far. Never waits.
   //   from     the connection: peekAvailable() says how many bytes can be
   //            looked at now, peekBuffer() points at them and
@@ -350,21 +346,6 @@ class Intake {
   bool headEnded_ = false;      // takeHead() just saw the end of the headers
   portalbody::Verdict refusal_ = portalbody::Verdict::Accept;
 };
-
-// Before an answer: is there anyone left to give it to?
-//   clientClosed  the client has already closed its side of the connection
-//   takesBody     the request is a POST, PUT, PATCH or DELETE
-// No for a read request (GET and the like) of a client that has closed.
-// Nobody reads that answer, and the ESP8266 core 3.1.2 cannot even write
-// it: its send() keeps trying for one second, and the panel does nothing
-// else in that second. A client with a short timeout that asked again and
-// again kept the panel busy this way: one second for every request it had
-// given up, the waiting list stayed full, and alert checks were skipped
-// for lack of memory (Ultra, issue #307). A request that changes something
-// is still carried out, as before.
-inline bool worthAnswering(bool clientClosed, bool takesBody) {
-  return !clientClosed || takesBody;
-}
 
 // After an answer: may the panel close the connection at once?
 //   keepAlive  the client asked to keep the connection ("keep-alive")

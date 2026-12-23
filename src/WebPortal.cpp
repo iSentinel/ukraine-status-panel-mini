@@ -523,6 +523,7 @@ __attribute__((noinline)) static void statusLoopDiag(StatusOut& out) {
   member(out, PSTR(",\"loopMqttMaxMs\":"), t.maxMs[loopdiag::Mqtt]);
   member(out, PSTR(",\"loopSlowDownload\":"), unsigned(t.slowDownload));
   for (uint32_t& longest : t.maxMs) longest = 0;
+  t.slowDownload = '-';   // it belongs to the longest run just reported
 }
 
 __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
@@ -2108,6 +2109,12 @@ static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
 }
 
+// True when the client of the request in hand has closed its side of the
+// connection: the core reports that state as CLOSED (bodyread::Gone).
+static bool answerClientGone() {
+  return server.client().status() == CLOSED;
+}
+
 // The next byte of the request line and the headers of the request in
 // hand, which wait in memory (lineread::HeadByte).
 static int keptHeadByte() {
@@ -2253,9 +2260,7 @@ bool PortalServer::readRound() {
 #endif
   bool keep = false;
   if (step == intake::Step::Ready) {
-    // status() says CLOSED as soon as the client has closed its side.
-    const bool clientClosed = _currentClient.status() == CLOSED;
-    keep = intake::worthAnswering(clientClosed, _request.takesBody()) && answerRequest();
+    keep = answerRequest();
   } else if (step == intake::Step::Refused) {
     refuseRequest(_request.refusal());
   } else if (_request.started()) {
@@ -2313,6 +2318,9 @@ void webPortalBegin(Settings& settings) {
 #else
   server.addHook(watchBody);
   server.onNotFound(handleRequest);
+  // An answer to a client that has closed its connection is not waited for
+  // (BodyReadWatch.h, issue #307).
+  bodyread::watchAnswers(&server.client(), answerClientGone);
   // The lines of every request (request line, headers, form lines) are read
   // under the rules of RequestRules.h. The connection object stays the same
   // for every request.

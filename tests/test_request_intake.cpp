@@ -13,7 +13,6 @@
 #include <cstdio>
 #include <deque>
 #include <functional>
-#include <initializer_list>
 #include <string>
 
 namespace {
@@ -558,44 +557,6 @@ static void testCloseAfterAnswer() {
   assert(!intake::closeAfterAnswer(true, true));
 }
 
-// A read request of a client that has already closed its side is not
-// answered: the answer cannot be written and trying costs the panel one
-// second (issue #307). A request that changes something is carried out.
-static void testWorthAnswering() {
-  assert(intake::worthAnswering(false, false));   // GET, the client waits
-  assert(intake::worthAnswering(false, true));    // POST, the client waits
-  assert(!intake::worthAnswering(true, false));   // GET, the client gave up
-  assert(intake::worthAnswering(true, true));     // POST is carried out anyway
-}
-
-// The intake says which kind of request it holds, so that the rule above
-// can be asked as soon as the request is complete.
-static void testIntakeKnowsTheKindOfRequest() {
-  for (const char* method : {"GET", "HEAD", "OPTIONS"}) {
-    Intake in;
-    FakeClient client;
-    client.arrive(std::string(method) + " /api/status HTTP/1.1\r\n\r\n");
-    assert(feed(in, client, 0) == Step::Ready);
-    assert(!in.takesBody());
-    assert(!intake::worthAnswering(true, in.takesBody()));
-  }
-  for (const char* method : {"POST", "PUT", "PATCH", "DELETE"}) {
-    Intake in;
-    FakeClient client;
-    client.arrive(std::string(method) + " /api/reboot HTTP/1.1\r\n\r\n");
-    assert(feed(in, client, 0) == Step::Ready);
-    assert(in.takesBody());
-    assert(intake::worthAnswering(true, in.takesBody()));
-  }
-  // release() forgets the kind: the next request starts clean.
-  Intake in;
-  FakeClient client;
-  client.arrive("POST /api/reboot HTTP/1.1\r\n\r\n");
-  assert(feed(in, client, 0) == Step::Ready && in.takesBody());
-  in.release();
-  assert(!in.takesBody());
-}
-
 #if USP_MINI_PORTAL_DIAG
 // #141: a 2.5 s client pause can complete because one 900 ms feed gap
 // contributes only 100 ms to the header deadline.
@@ -688,8 +649,6 @@ int main() {
   testArrivingBody();
   testNoRoomForBody();
   testClockWrap();
-  testWorthAnswering();
-  testIntakeKnowsTheKindOfRequest();
 #if USP_MINI_PORTAL_DIAG
   testHeaderDiagnostic();
   testHeaderDiagnosticWrapAndBody();

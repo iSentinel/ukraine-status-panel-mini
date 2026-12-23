@@ -19,10 +19,9 @@
   was already asking while the panel started: the panel spent one second
   on every request the program had already given up, the list of waiting
   connections stayed full, and about half of the alert checks were
-  skipped for lack of memory until the program stopped. The panel now
-  drops a read request (GET) whose sender has already closed the
-  connection, without spending that second. A request that changes
-  something (POST) is still carried out as before.
+  skipped for lack of memory until the program stopped. The panel no
+  longer waits when it answers a request whose sender has already closed
+  the connection. The request itself is carried out as before.
 - **Back on Wi-Fi sooner after a power cut** (issue 298). When the panel
   starts before the router is ready, it opens the setup hotspot and tries
   the saved networks again. The pauses between these tries are now 15, 30,

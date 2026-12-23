@@ -9,6 +9,8 @@ Stream* g_client = nullptr;           // the connection being watched
 bodyread::Check g_check = nullptr;    // what to run before its body is read
 bodyread::Body g_body = nullptr;      // hands over the body kept in memory
 bodyread::Stop g_stop = nullptr;      // what to run when the core cannot take it
+Print* g_answerTo = nullptr;          // where the web server sends its answers
+bodyread::Gone g_gone = nullptr;      // says when nobody reads them any more
 
 }  // namespace
 
@@ -17,6 +19,11 @@ void bodyread::watch(Stream* client, Check check, Body body, Stop stop) {
   g_check = check;
   g_body = body;
   g_stop = stop;
+}
+
+void bodyread::watchAnswers(Print* client, Gone gone) {
+  g_answerTo = client;
+  g_gone = gone;
 }
 
 // The name below is how the compiler spells
@@ -46,6 +53,9 @@ extern "C" size_t __wrap__ZN6Stream11sendGenericEP5Printiij(
       return done;
     }
   }
+  // An answer for a client that has closed: no byte can be written, so
+  // the send ends here instead of at its timeout.
+  if (to && to == g_answerTo && g_gone && g_gone()) return 0;
   return __real__ZN6Stream11sendGenericEP5Printiij(self, to, len, readUntilChar,
                                                    timeoutMs);
 }

@@ -65,10 +65,10 @@ The same build also reports where the main loop spends its time (#307):
 | Field | Meaning |
 |---|---|
 | `loopPasses` | passes of the main loop since boot |
-| `loopWebTaken`, `loopWebAnswered` | connections the web page took from the waiting list, and requests it handed on to be answered, since boot; the difference is requests dropped unanswered because the client had closed |
+| `loopWebTaken`, `loopWebAnswered` | connections the web page took from the waiting list, and complete requests it handed on to be answered, since boot. A connection that is refused, sends nothing in time or closes before its request is complete is taken and not answered; a second request on a kept connection is answered and not taken |
 | `loopNetMs`, `loopWebMs`, `loopScreensMs`, `loopDownloadsMs`, `loopAida64Ms`, `loopMqttMs` | time spent in each part of the loop since boot (ms) |
 | the same six names ending in `MaxMs` | the longest single run of that part since the previous status read (ms); every read starts them again |
-| `loopSlowDownload` | which download ran in the longest `loopDownloadsMaxMs`, as a character code: 65 alert, 84 targets, 87 weather, 76 local network, 80 other, 45 none |
+| `loopSlowDownload` | which download ran in the longest `loopDownloadsMaxMs`, as a character code: 65 alert, 84 targets, 87 weather, 76 local network, 80 other, 45 none; starts again with the `MaxMs` values |
 
 Read the status at a fixed interval and take the differences of the sums:
 passes per second and the share of each part show what keeps the loop busy.
