@@ -213,8 +213,8 @@ class MainsWatch {
 };
 
 /**
- * Remembers since when the mains is in its present state, for the line
- * "power on for 3 h 12 min" on the screen.
+ * Remembers since when the mains is in its present state, for the length
+ * ("3 h 12 min") and the start ("since 11:14") on the screen.
  *
  * The length is exact only after the panel saw the change itself (on to
  * off or back). Before that it is the time since the panel first learned
@@ -256,17 +256,22 @@ class MainsSince {
   bool exact_ = false;
 };
 
-/**
- * Write a length in hours and minutes into `out`: "3 H 12 MIN" style with
- * the given words, or only minutes below one hour ("12 MIN").
- */
-inline void formatMainsLength(char* out, size_t size, uint32_t minutes,
-                              const char* hourWord, const char* minuteWord) {
-  if (minutes >= 60)
-    USP_SNPRINTF(out, size, "%lu %s %u %s", (unsigned long)(minutes / 60), hourWord,
-                 unsigned(minutes % 60), minuteWord);
-  else
-    USP_SNPRINTF(out, size, "%u %s", unsigned(minutes), minuteWord);
+/** From this length on the screen shows whole hours only ("126 h"), so
+ *  the large digits always fit. */
+constexpr uint32_t kMainsHoursOnlyMin = 100u * 60u;
+
+/** The length of a mains state, in the parts the screen shows. */
+struct MainsLength {
+  uint32_t hours;    // whole hours
+  uint8_t minutes;   // minutes above the whole hours, 0 to 59
+  bool showHours;    // false below one hour: "47 min"
+  bool showMinutes;  // false from kMainsHoursOnlyMin on: "126 h"
+};
+
+/** Split `minutes` into the parts to show: "3 h 12 min" style. */
+inline MainsLength mainsLength(uint32_t minutes) {
+  return {minutes / 60, uint8_t(minutes % 60), minutes >= 60,
+          minutes < kMainsHoursOnlyMin};
 }
 
 /** From this age on, formatShortAge() counts in days, not hours. */
@@ -408,7 +413,7 @@ class SvitlobotSender {
   uint8_t fails_ = 0;        // requests in a row not taken
 };
 
-/** What the source line of the SvitloBot screen says. */
+/** What the SvitloBot screen knows about the source of the mains state. */
 enum class SourceLine : uint8_t {
   Plain,       // only the source: no check is expected (panel, off) or all is well
   NotChecked,  // a Shelly or ping device is set, but not checked yet
@@ -432,7 +437,7 @@ inline SourceLine sourceLine(SvitlobotMode mode, const MainsWatch& watch,
              ? SourceLine::Late : SourceLine::Plain;
 }
 
-/** What the middle line of the SvitloBot screen says. */
+/** What the SvitloBot screen knows about the last report. */
 enum class ReportLine : uint8_t {
   NeverSent,     // nothing sent and nothing taken yet
   WaitingToSend, // nothing sent since the settings were saved, but the
@@ -453,6 +458,77 @@ inline ReportLine reportLine(const SvitlobotSender& sender, int http) {
   if (http == 200) return ReportLine::Sent;
   return sender.accepted() ? ReportLine::Accepted : ReportLine::NoneAccepted;
 }
+
+/** What the one line about the service at the bottom of the SvitloBot
+ *  screen says. */
+enum class ServiceNote : uint8_t {
+  None,           // SvitloBot is off: no line
+  SourceWaiting,  // the Shelly or ping device was not checked yet
+  SourceLate,     // its last check is kSourceLateSec or more ago
+  NotSent,        // no report was sent yet
+  WaitingToSend,  // nothing sent since the settings were saved
+  Accepted,       // the service took the last report
+  RateLimited,    // the service asks to slow down (HTTP 429)
+  CheckKey,       // the service does not know the channel key
+  Unreachable,    // no answer from the service
+  ServiceError,   // any other answer
+};
+
+/** Why the service did not take the last report, by its HTTP code. */
+inline ServiceNote reportProblem(int http) {
+  if (http == 429) return ServiceNote::RateLimited;
+  if (http == 400 || http == 401 || http == 403 || http == 404)
+    return ServiceNote::CheckKey;
+  return http <= 0 ? ServiceNote::Unreachable : ServiceNote::ServiceError;
+}
+
+/**
+ * The line about the service. A problem with the source of the mains
+ * state comes first (only in builds with the diagnostics), then the last
+ * report and the answer of the service to it.
+ *
+ * @param mode   how the panel reports to SvitloBot
+ * @param watch  the checks of the Shelly or ping device
+ * @param sender the reports sent
+ * @param http   HTTP code of the answer to the last report
+ * @param now    millis()
+ */
+inline ServiceNote serviceNote(SvitlobotMode mode, const MainsWatch& watch,
+                               const SvitlobotSender& sender, int http,
+                               uint32_t now) {
+  if (mode == SvitlobotMode::Off) return ServiceNote::None;
+  if (USP_MINI_HOME_DIAG) {
+    const SourceLine source = sourceLine(mode, watch, now);
+    if (source == SourceLine::NotChecked) return ServiceNote::SourceWaiting;
+    if (source == SourceLine::Late) return ServiceNote::SourceLate;
+  }
+  switch (reportLine(sender, http)) {
+    case ReportLine::NeverSent: return ServiceNote::NotSent;
+    case ReportLine::WaitingToSend: return ServiceNote::WaitingToSend;
+    case ReportLine::Sent: return ServiceNote::Accepted;
+    default: return reportProblem(http);
+  }
+}
+
+/** How the line about the service looks. */
+enum class NoteTone : uint8_t {
+  Good,     // all is well: a green dot
+  Plain,    // nothing to worry about yet
+  Problem,  // the owner should look: the warning colour
+};
+
+/** The look of the line `note`. */
+inline NoteTone noteTone(ServiceNote note) {
+  if (note == ServiceNote::Accepted) return NoteTone::Good;
+  if (note == ServiceNote::NotSent || note == ServiceNote::WaitingToSend ||
+      note == ServiceNote::None)
+    return NoteTone::Plain;
+  return NoteTone::Problem;
+}
+
+/** From this length on the start is shown with its date ("21.12 11:13"),
+ *  not only the time of day. */
+constexpr uint32_t kMainsStartDateMin = 24u * 60u;
 
 /** Short English name of a mains state, for /api/status. */
 inline const char* mainsName(Mains mains) {

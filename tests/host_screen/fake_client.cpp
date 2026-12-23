@@ -157,23 +157,32 @@ ShellyView MiniClient::shellyView() const {
   return world.wifi && !world.shellyFails ? ShellyView::Reported : ShellyView::Stale;
 }
 
-// The mains state is known since the start (so its length is "over ..."),
-// and the last report went out at world.svitlobotSentAt.
+// The mains state lasts world.mainsMinutes. Without world.mainsSeen it is
+// known since the start (so its length is "or earlier"); with it the panel
+// saw the change from the other state. The last report ("no power" during
+// an outage) went out at world.svitlobotSentAt, and the source was checked
+// 12 seconds ago unless world.sourceChecked is false.
 void MiniClient::setSvitlobot(uint8_t mode, const char* key, uint16_t offSec, const char*) {
   svitloMode_ = validSvitlobotKey(key) ? SvitlobotMode(mode) : SvitlobotMode::Off;
   svitloOffMs_ = uint32_t(offSec) * 1000;
   mainsSince_ = MainsSince{};
   const uint32_t now = uint32_t(millis());
-  mainsSince_.update(svitlobotMains(), now - world.mainsMinutes * 60000);
-  mainsSince_.update(svitlobotMains(), now);
+  const uint32_t start = now - world.mainsMinutes * 60000;
+  const Mains mains = svitlobotMains();
+  if (world.mainsSeen) mainsSince_.update(mains == Mains::On ? Mains::Off : Mains::On, start - 1);
+  mainsSince_.update(mains, start);
+  mainsSince_.update(mains, now);
+  mains_ = MainsWatch{};
+  if (world.sourceChecked) mains_.note(mains != Mains::Off, now - 12000);
   svitlo_ = SvitlobotSender{};
-  svitlo_.sent(SvitlobotSend::Ping, world.svitlobotStatus == 200,
-               uint32_t(world.svitlobotSentAt), world.svitlobotStatus);
+  svitlo_.sent(mains == Mains::Off ? SvitlobotSend::PingOff : SvitlobotSend::Ping,
+               world.svitlobotStatus == 200, uint32_t(world.svitlobotSentAt),
+               world.svitlobotStatus);
   svitloStatus_ = world.svitlobotStatus;
   statusRevision_ = world.revision;
 }
 Mains MiniClient::svitlobotMains() const {
-  return svitloMode_ == SvitlobotMode::Off ? Mains::Unknown : Mains::On;
+  return svitloMode_ == SvitlobotMode::Off ? Mains::Unknown : world.mains;
 }
 
 // ---- the rest -----------------------------------------------------------

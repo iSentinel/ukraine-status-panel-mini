@@ -67,9 +67,12 @@ struct FakeWorld {
   uspmini::PowerSnapshot power;          // plan of today and tomorrow
   uspmini::ShellyStatus shelly;          // a reading comes every 15 seconds
   uint8_t shellyFails = 0;               // failed readings in a row
-  uint32_t mainsMinutes = 192;           // how long the mains is on
+  uspmini::Mains mains = uspmini::Mains::On;   // what the panel believes
+  uint32_t mainsMinutes = 192;           // how long the mains is in this state
+  bool mainsSeen = false;                // the panel saw this state begin
   unsigned long svitlobotSentAt = kStartMillis - 2 * 60 * 1000;   // last report
   int svitlobotStatus = 200;             // HTTP answer to it
+  bool sourceChecked = true;             // the Shelly or ping device was checked
 
   // ---- other ----
   std::string updateVersion;             // a newer firmware on GitHub, "" for none
