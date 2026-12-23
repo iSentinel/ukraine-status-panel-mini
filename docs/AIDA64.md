@@ -19,6 +19,11 @@ from an older firmware keeps it off too.
 4. Let AIDA64 through the Windows firewall for private networks only.
 5. On the AIDA64 tab switch on "Read PC sensors", enter the PC's IPv4
    address and TCP port (default 8080), then use Save settings.
+   The panel takes only an IPv4 address, not the name of the PC: finding
+   a name in the network would make the panel wait and could delay an
+   alert check. Reserve the address for the PC in the router (DHCP
+   reservation, "static lease"), otherwise it can change after a restart
+   of the PC or the router and the readings stop.
 6. The card "Readings now" of the tab shows the state of the link and one
    row for every reading, a few seconds after saving. A reading the PC
    does not send is named there with its label. Without a link the card
