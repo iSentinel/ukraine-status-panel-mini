@@ -53,6 +53,7 @@ def image_files(folder):
 # SunTimes.cpp or read text kept in flash (DigestAuth.h, the power totals
 # labels) need the stand-ins for the Arduino headers in tests/host_include.
 HOST_INCLUDE_TESTS = (
+    "test_scan_response",
     "test_status_lows",
     "test_alert_success",
     "test_place_sun",

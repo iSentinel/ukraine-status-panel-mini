@@ -148,10 +148,13 @@ inline bool parseSportsSession(JsonVariantConst item, uint32_t fileAt,
  * name the screen cannot show, a round outside 1..40, no session or more
  * than five, an unknown session, sessions not in the order they start,
  * the same kind twice, or a last session that is not the race.
+ *
+ * Fill a fresh slot in the unpublished schedule. The caller discards
+ * the entire schedule on failure, so no second weekend copy is needed.
  */
-inline bool parseSportsWeekend(JsonObjectConst item, uint32_t fileAt,
-                               SportsWeekend& out) {
-  SportsWeekend next;
+inline bool fillSportsWeekend(JsonObjectConst item, uint32_t fileAt,
+                              SportsWeekend& next) {
+  if (next.count) return false;  // never append to an existing or partial slot
   const char* name = item[USP_KEY("n")].as<const char*>();
   const JsonVariantConst round = item[USP_KEY("r")];   // looked up once: smaller code
   if (!validSportsName(name) || !round.is<uint8_t>()) return false;
@@ -171,7 +174,6 @@ inline bool parseSportsWeekend(JsonObjectConst item, uint32_t fileAt,
   }
   if (next.kind[next.count - 1] != uint8_t(SportsSession::Race)) return false;
   strncpy(next.name, name, sizeof(next.name) - 1);
-  out = next;
   return true;
 }
 
@@ -183,7 +185,7 @@ inline uint32_t sportsRaceStart(const SportsWeekend& weekend) {
 /**
  * Read the file. It is taken whole or not at all: another format, a time
  * of making later than tomorrow, more than two weekends, any weekend that
- * parseSportsWeekend() refuses, or weekends not in the order of their
+ * fillSportsWeekend() refuses, or weekends not in the order of their
  * races leave `out` unchanged and return false. An empty list of
  * weekends is good: no race is planned yet (between seasons).
  */
@@ -199,7 +201,7 @@ inline bool parseSports(JsonVariantConst root, int64_t now, SportsSchedule& out)
   if (weekends.isNull() || weekends.size() > size_t(kSportsWeekends)) return false;
   for (JsonVariantConst item : weekends) {
     SportsWeekend& weekend = next.weekend[next.count];
-    if (!parseSportsWeekend(item.as<JsonObjectConst>(), next.at, weekend)) return false;
+    if (!fillSportsWeekend(item.as<JsonObjectConst>(), next.at, weekend)) return false;
     const bool ordered = !next.count ||
         weekend.start[0] > sportsRaceStart(next.weekend[next.count - 1]);
     if (!ordered) return false;
