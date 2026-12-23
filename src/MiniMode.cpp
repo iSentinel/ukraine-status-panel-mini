@@ -1,4 +1,7 @@
 #include "MiniMode.h"
+#if USP_MINI_AIDA64
+#include "MiniAida64Display.h"
+#endif
 #include "config.h"
 #include "Clock.h"
 #include "Gfx.h"
@@ -6,12 +9,14 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
+#include "MiniClockDigits.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerLayout.h"
 #include "MiniPowerDayStats.h"
 #include "MiniSmoothText.h"
+#include "MiniSmoothFit.h"
 #include "MiniCryptoLayout.h"
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
@@ -117,21 +122,15 @@ void textAt(const char* text,int x,int y,int size,uint16_t fg,uint16_t bg) {
 const char* pick(Language lang,const char* uk,const char* ru,const char* en) {
   return lang==Language::Uk?uk:lang==Language::Ru?ru:en;
 }
-// Copy `text` into `out`, shortened (by whole characters) until it is at
-// most `width` points wide in `font`.
 template <size_t N>
-void fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
-  strlcpy(out,text?text:"",N);
-  size_t len=strlen(out);
-  while(len>0&&uspmini::smoothWidth(font,out)>width) {
-    do {--len;} while(len>0&&(uint8_t(out[len])&0xC0)==0x80);  // UTF-8 tail bytes
-    out[len]=0;
-  }
+int fitText(const SmoothFont& font,const char* text,char (&out)[N],int width) {
+  return uspmini::smoothFit(font,text,out,N,width);
 }
 // Centred text in the 17 px font, or in the 13 px font when it is too wide.
-void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg) {
+void fitCentered(const char* text,int y,uint16_t fg,uint16_t bg,int room=228) {
   using namespace uspmini;
-  if(smoothWidth(kSmoothText,text)<=228)smoothCentered(kSmoothText,text,y,fg,bg);
+  const int width=smoothWidth(kSmoothText,text);
+  if(width<=room)smoothText(kSmoothText,text,(240-width)/2,y,fg,bg);
   else smoothCentered(kSmoothSmall,text,y+2,fg,bg);
 }
 // True when `a` and `b` are the same text if letter case is ignored, for
@@ -149,9 +148,18 @@ bool sameName(const char* a,const char* b) {
 // Number of the built-in city called `name` in any of the three
 // languages, or -1 when no built-in city has that name.
 int cityNamed(const char* name) {
-  for(unsigned i=0;i<uspmini::kCityCount;++i) {
-    const auto c=uspmini::city(i);
-    if(sameName(name,c.uk)||sameName(name,c.ru)||sameName(name,c.en))return int(i);
+  using namespace uspmini;
+  const size_t length=strlen(name);
+  if(!length||length>=kCityLabelSize)return -1;
+  char label[kCityLabelSize];
+  for(unsigned i=0;i<kCityCount;++i) {
+    const auto c=city(i);
+    // The Latin and Cyrillic case mappings above preserve UTF-8 length.
+    for(unsigned j=0;j<3;++j){
+      if(size_t(c.offsets[j+1]-c.offsets[j])!=length)continue;
+      cityLabel(c,Language(j),label);
+      if(sameName(name,label))return int(i);
+    }
   }
   return -1;
 }
@@ -162,8 +170,7 @@ template <size_t N>
 void shownName(Language lang,int index,const char* name,char (&out)[N]) {
   if(index<0)index=cityNamed(name);
   if(index<0) {strlcpy(out,name,N);return;}
-  const auto c=uspmini::city(index);
-  strlcpy(out,pick(lang,c.uk,c.ru,c.en),N);
+  uspmini::cityLabel(uspmini::city(index),lang,out);
 }
 // Name of the main place (the weather place): a city of the built-in list
 // in the screen's language, the name picked in the web page, or "".
@@ -603,8 +610,7 @@ void clockFace(Page page,const tm& now,bool valid,uint16_t bg,bool repaint,int p
   const int second=valid?now.tm_hour*3600+now.tm_min*60+now.tm_sec:-1;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    uspmini::writeClockParts(hm,ss,now);
   }
   int main=page==Page::Alert?3:2;
   int tail=main==3?2:1;
@@ -672,15 +678,16 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
   using namespace uspmini;
   char hm[6]="--:--",ss[4]=":--";
   if(valid) {
-    USP_SNPRINTF(hm,sizeof(hm),"%02u:%02u",unsigned(now.tm_hour)%24,unsigned(now.tm_min)%60);
-    USP_SNPRINTF(ss,sizeof(ss),":%02u",unsigned(now.tm_sec)%60);
+    uspmini::writeClockParts(hm,ss,now);
   }
   const ClockInks k=clockInks(clock,bg);
   const uint8_t format=clock.miniTimeFormat;
   if(format==1) {
-    const int x=(240-smoothWidth(kSmoothBig,hm)-smoothWidth(kSmoothBig,ss))/2;
-    const int after=clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
-    clockText(kSmoothBig,ss,after,at.longClockTop,k.seconds,k.colon,bg);
+    // All ten digits have the same advance, so :SS stays in its cells.
+    const int width=smoothWidth(kSmoothBig,hm);
+    const int x=(240-width-smoothWidth(kSmoothBig,ss))/2;
+    if(minuteChanged)clockText(kSmoothBig,hm,x,at.longClockTop,k.digits,k.colon,bg);
+    clockText(kSmoothBig,ss,x+width,at.longClockTop,k.seconds,k.colon,bg);
     return;
   }
   const auto where=format==2?SecondsPosition(clock.miniSecondsPosition):SecondsPosition::Usual;
@@ -707,14 +714,15 @@ void cityLine(const char* name,const uspmini::TimeLayout& at,uint16_t color,uint
   if(at.large) {
     const SmoothFont* const fonts[]={&kSmoothCity,&kSmoothText};
     for(const SmoothFont* font:fonts) {
-      if(smoothWidth(*font,name)>228)continue;
-      smoothCentered(*font,name,topFor(*font,mid),color,bg);
+      const int width=smoothWidth(*font,name);
+      if(width>228)continue;
+      smoothText(*font,name,(240-width)/2,topFor(*font,mid),color,bg);
       return;
     }
   }
   char shown[sizeof(ClockSettings::weatherName)];
-  fitText(kSmoothSmall,name,shown,at.large?228:200);
-  smoothCentered(kSmoothSmall,shown,topFor(kSmoothSmall,mid),color,bg);
+  const int width=fitText(kSmoothSmall,name,shown,at.large?228:200);
+  smoothText(kSmoothSmall,shown,(240-width)/2,topFor(kSmoothSmall,mid),color,bg);
 }
 // Weather for the date line of the clock screen right now: of the main
 // place while its forecast is fresh, otherwise none (MiniClockWeather.h).
@@ -752,7 +760,7 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kTimeSecondClearY,240-2*kScreenEdge,kTimeSecondClearHeight,bg);
   char name[sizeof(clock.clock2Label)],time[12]="--:--";
-  fitText(kSmoothSmall,clock.clock2Label,name,100);
+  const int nameWidth=fitText(kSmoothSmall,clock.clock2Label,name,100);
   tm there{};
   if(valid&&clockNowIn(clock.clock2Posix,there)) {
     const int day=dayShift(home,there);   // -2..+2, see MiniWorldClock.h
@@ -762,7 +770,7 @@ void drawSecondClock(const ClockSettings& clock,const tm& home,bool valid,uint16
              unsigned(there.tm_min)%60,mark);
   }
   const int gap=name[0]?8:0;
-  int x=(240-smoothWidth(kSmoothSmall,name)-gap-smoothWidth(kSmoothMid,time))/2;
+  int x=(240-nameWidth-gap-smoothWidth(kSmoothMid,time))/2;
   x=smoothText(kSmoothSmall,name,x,kTimeSecondLabelTop,clockInk(clock,ClockRole::City,bg),bg)+gap;
   smoothText(kSmoothMid,time,x,kTimeSecondTimeTop,clockInk(clock,ClockRole::SecondClock,bg),bg);
 }
@@ -945,10 +953,9 @@ void weatherHeadline(Language lang,const uspmini::Weather& w,bool warnIce,int y)
 // the right. `name` may be changed.
 void weatherTitle(char (&name)[sizeof(ClockSettings::weatherName)],float lat,float lon,uint16_t bg) {
   using namespace uspmini;
-  char shown[sizeof(name)];
   if(!name[0])USP_SNPRINTF(name,sizeof(name),"%.3f, %.3f",lat,lon);
-  fitText(kSmoothText,name,shown,kStatusDotX-kStatusDotR-16);
-  smoothText(kSmoothText,shown,kPanelIPX,2,ink(),bg);
+  fitText(kSmoothText,name,name,kStatusDotX-kStatusDotR-16);
+  smoothText(kSmoothText,name,kPanelIPX,2,ink(),bg);
 }
 // A small sun on the horizon, 22 x 12 pixels: half a disc with five rays
 // above a line. `x` is its left edge, `horizon` the row of the line.
@@ -1300,9 +1307,7 @@ void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::Power
   uspmini::copyFlashLabel(line,pick(lang,text.uk,text.ru,text.en));
   gfxDev()->fillRect(16,kPowerCardY+3,208,20,tile());
   // A long line ("ВІДОМЕ ВІДКЛ. ЧЕРЕЗ") takes the smaller font.
-  if(uspmini::smoothWidth(kSmoothText,line)<=208)
-    uspmini::smoothCentered(kSmoothText,line,kPowerCardY+3,text.color,tile());
-  else uspmini::smoothCentered(kSmoothSmall,line,kPowerCardY+5,text.color,tile());
+  fitCentered(line,kPowerCardY+3,text.color,tile(),208);
 }
 // Top of the big countdown "HH:MM": a little higher in the low card.
 int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}
@@ -1319,9 +1324,8 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   // expected return of power during an emergency outage.
   const int restore=title==PowerTitle::EmergencyUntil?powerRestoreMinute(*s,epoch):-1;
   const bool digits=b.valid||restore>=0;
-  char cd[10]="--:--";
-  if(restore>=0)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(restore/60),unsigned(restore%60));
-  else if(b.valid)USP_SNPRINTF(cd,sizeof(cd),"%02u:%02u",unsigned(b.left/60),unsigned(b.left%60));
+  char cd[6]="--:--";
+  if(digits)writePowerTime(cd,restore>=0?unsigned(restore):b.left);
   // "--:--" is narrower than digits, so the old text is cleared first.
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
@@ -1340,8 +1344,8 @@ void powerClock(const tm& now,bool valid,bool minute,bool colon,const uspmini::P
   if(minute){
     char hh[3]="--",mm[3]="--";
     if(valid){
-      USP_SNPRINTF(hh,sizeof(hh),"%02u",unsigned(now.tm_hour)%24);
-      USP_SNPRINTF(mm,sizeof(mm),"%02u",unsigned(now.tm_min)%60);
+      uspmini::writeClockPair(hh,unsigned(now.tm_hour)%24);
+      uspmini::writeClockPair(mm,unsigned(now.tm_min)%60);
     }
     textAt(hh,x,y,2,muted(),tile());
     textAt(mm,x+36,y,2,muted(),tile());
@@ -1370,7 +1374,7 @@ void paintSlots(const uspmini::PowerDay& day,int from,int span,int x0,int y,int 
 void powerBandHours(int half,int y,uint16_t bg){
   for(int i=0;i<=4;++i){
     char t[4];
-    USP_SNPRINTF(t,sizeof(t),"%02d",half*12+i*3);
+    uspmini::writeClockPair(t,half*12+i*3);
     const int x=powerBandX(half*kPowerHalfDay+i*180,half*kPowerHalfDay)-12;
     textAt(t,x<8?8:x>208?208:x,y,2,muted(),bg);
   }
@@ -1413,7 +1417,7 @@ void compareBand(Language lang,const uspmini::PowerDay* plan,uint32_t date,int m
   d->fillRect(7,y,226,40,bg);
   for(int i=0;i<5;++i){
     char hour[4];
-    USP_SNPRINTF(hour,sizeof(hour),"%02d",12*half+3*i);
+    uspmini::writeClockPair(hour,12*half+3*i);
     const int x=compareX+i*compareWidth/4;
     textAt(hour,i==4?208:i==0?compareX:x-12,y,2,muted(),bg);
   }
@@ -1763,11 +1767,12 @@ void powerEventRow(Language lang,const uspmini::PowerEvent& e,int y,uint16_t car
         MINI_LABEL_LITERAL("завтра"),MINI_LABEL_LITERAL("tomorrow")));
     x=smoothText(kSmoothSmall,day,x,y+4,muted(),card)+6;
   }
-  char span[16],length[32];
+  char span[12],length[32];
   // An outage that goes on after midnight ends at a time of the next day.
   const unsigned end=e.end>1440?e.end-1440:e.end;
-  USP_SNPRINTF(span,sizeof(span),"%02u:%02u-%02u:%02u",unsigned(e.start/60),unsigned(e.start%60),
-           end/60,end%60);
+  writePowerTime(span,e.start);
+  span[5]='-';
+  writePowerTime(span+6,end);
   // A possible outage is written in gray, a planned one in white.
   x=smoothText(kSmoothText,span,x,y+2,e.kind==PowerSlot::Off?ink():muted(),card);
   powerDuration(lang,e.end-e.start,length);
@@ -1846,7 +1851,7 @@ void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
   d->fillRect(at.x,at.y,kPowerCellW,g.cellH,powerColor(uspmini::PowerSlot::Unknown));
   if(day)paintSlots(*day,hour*60,60,at.x,at.y,kPowerCellW,g.cellH);
   char number[4];
-  USP_SNPRINTF(number,sizeof(number),"%02d",hour);
+  uspmini::writeClockPair(number,hour);
   // One colour only: the number is drawn over the cell colours, no box.
   // The digits are 14 points high; they stay in the middle of the cell.
   d->setTextSize(2);
@@ -2143,29 +2148,29 @@ enum class AgeWord : uint8_t { Rate, Prices, Schedule };
 void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age,
                  uint32_t ageSec,int secondOfDay,uint16_t bg,AgeWord word=AgeWord::Rate) {
   using namespace uspmini;
-  char when[16]="",format[40],line[56];
+  char when[16]="",line[56];
   const bool official=known&&date&&date[0];
   if(official)strlcpy(when,date,sizeof(when));
   else if(known&&secondOfDay>=0) {
     const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
     USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
   }
-  if(!known)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("немає даних"),
+  if(!known)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("немає даних"),
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
-  else if(age!=RatesAge::Fresh)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("застаріло: %s"),
-      MINI_LABEL_LITERAL("устарело: %s"),MINI_LABEL_LITERAL("old: %s")));
-  else if(word==AgeWord::Prices)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("ціни на %s"),
-      MINI_LABEL_LITERAL("цены на %s"),MINI_LABEL_LITERAL("prices of %s")));
+  else if(age!=RatesAge::Fresh)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("застаріло: "),
+      MINI_LABEL_LITERAL("устарело: "),MINI_LABEL_LITERAL("old: ")));
+  else if(word==AgeWord::Prices)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("ціни на "),
+      MINI_LABEL_LITERAL("цены на "),MINI_LABEL_LITERAL("prices of ")));
 #if USP_MINI_SPORTS
   // Only a build with the sports screen keeps these words.
-  else if(word==AgeWord::Schedule)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("розклад від %s"),
-      MINI_LABEL_LITERAL("расписание от %s"),MINI_LABEL_LITERAL("schedule of %s")));
+  else if(word==AgeWord::Schedule)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("розклад від "),
+      MINI_LABEL_LITERAL("расписание от "),MINI_LABEL_LITERAL("schedule of ")));
 #endif
-  else if(official)copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("курс на %s"),
-      MINI_LABEL_LITERAL("курс на %s"),MINI_LABEL_LITERAL("rate for %s")));
-  else copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("оновлено %s"),
-      MINI_LABEL_LITERAL("обновлено %s"),MINI_LABEL_LITERAL("updated %s")));
-  snprintf(line,sizeof(line),format,when);
+  else if(official)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("курс на "),
+      MINI_LABEL_LITERAL("курс на "),MINI_LABEL_LITERAL("rate for ")));
+  else copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("оновлено "),
+      MINI_LABEL_LITERAL("обновлено "),MINI_LABEL_LITERAL("updated ")));
+  if(when[0])strlcat(line,when,sizeof(line));
   gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   smoothCentered(kSmoothSmall,line,kRateAgeTop,known&&age!=RatesAge::Fresh?C_YELLOW:muted(),bg);
 }
@@ -2208,17 +2213,19 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   const auto color=age==RatesAge::Fresh?ink():muted();
   gfxDev()->fillRect(kScreenEdge,kRateHeadTop,240-2*kScreenEdge,kRateAgeTop-kRateHeadTop,bg);
   int top=kRateRowTop;
-  for(uint8_t i=0;i<kCoinCount;++i) {
-    const int slot=coinSlot(mask,i);
-    if(slot<0)continue;
+  uint8_t slot=0;
+  for(uint8_t i=0;i<kCoinCount&&slot<kCoinSlots;++i) {
+    if(!(mask&(1UL<<i)))continue;
     char price[12]="-";
     if(rates&&rates->mask==mask)formatCoinUsd(*rates,slot,price);
-    const auto coin=coinAt(i);
-    smoothText(kSmoothText,coin.code,kRateCodeX,top+5,accent(),bg);
-    const int codeWidth=smoothWidth(kSmoothText,coin.code);
+    char code[sizeof(CoinEntry::code)];
+    memcpy_P(code,&kCoinCatalog[i].code[0],sizeof(code));
+    smoothText(kSmoothText,code,kRateCodeX,top+5,accent(),bg);
+    const int codeWidth=smoothWidth(kSmoothText,code);
     const auto& font=cryptoLargeFont(codeWidth,smoothWidth(kSmoothCity,price),
                                     kRateCodeX,kRateSellRight)?kSmoothCity:kSmoothText;
     textRightAt(font,price,kRateSellRight,top,color,bg);
+    ++slot;
     top+=kRateRowStep;
   }
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
@@ -2412,16 +2419,19 @@ const char* sportsSessionName(Language lang,uint8_t kind) {
 // session name, cut where the screen ends.
 void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,uint16_t bg) {
   using namespace uspmini;
-  const time_t at=time_t(start);
-  struct tm local;
-  localtime_r(&at,&local);
-  char day[8],line[16],name[40];
-  // The same short week day names as the clock screen's date line.
-  strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
-            sizeof(day));
-  day[sizeof(day)-1]=0;
-  USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
-  smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
+  {
+    const time_t at=time_t(start);
+    struct tm local;
+    localtime_r(&at,&local);
+    char day[8],line[16];
+    // The same short week day names as the clock screen's date line.
+    strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
+              sizeof(day));
+    day[sizeof(day)-1]=0;
+    USP_SNPRINTF(line,sizeof(line),"%s %02d:%02d",day,local.tm_hour,local.tm_min);
+    smoothText(kSmoothSmall,line,kSportsDayX,top,color,bg);
+  }
+  char name[40];
   copyFlashLabel(name,sportsSessionName(lang,kind));
   // Practice 1, 2 or 3: the number after the name.
   if(kind<=uint8_t(SportsSession::Practice3)) {
@@ -2430,9 +2440,8 @@ void sportsRow(Language lang,uint8_t kind,uint32_t start,int top,uint16_t color,
     name[used+1]=char('1'+kind);
     name[used+2]=0;
   }
-  char shown[40];
-  fitText(kSmoothSmall,name,shown,240-kScreenEdge-kSportsSessionX);
-  smoothText(kSmoothSmall,shown,kSportsSessionX,top,color,bg);
+  fitText(kSmoothSmall,name,name,240-kScreenEdge-kSportsSessionX);
+  smoothText(kSmoothSmall,name,kSportsSessionX,top,color,bg);
 }
 // The line under the weekend name: time left until the next session
 // ("через 2 дн 5 год"), that the time is not known yet, or that no
@@ -2453,13 +2462,13 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
   } else {
     // The same short words for days, hours and minutes as the ages on the
     // diagnostics screen: "дн", "год", "хв".
-    char words[4][8],left[24],format[24];
+    char words[4][8];
     ageWords(lang,words);
     const char* const units[3]={words[3],words[2],words[1]};
-    formatSportsCountdown(int64_t(weekend.start[next])-now,units,left,sizeof(left));
-    copyFlashLabel(format,pick(lang,MINI_LABEL_LITERAL("через %s"),
-        MINI_LABEL_LITERAL("через %s"),MINI_LABEL_LITERAL("in %s")));
-    snprintf(line,sizeof(line),format,left);
+    copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("через "),
+        MINI_LABEL_LITERAL("через "),MINI_LABEL_LITERAL("in ")));
+    const size_t used=strlen(line);
+    formatSportsCountdown(int64_t(weekend.start[next])-now,units,line+used,sizeof(line)-used);
   }
   smoothCentered(kSmoothText,line,kSportsCountTop,color,bg);
 }
@@ -2467,9 +2476,11 @@ void sportsCountdown(Language lang,const uspmini::SportsWeekend& weekend,int nex
 void sportsWeekend(Language lang,const uspmini::SportsWeekend& weekend,bool valid,
                    int64_t now,uint16_t bg) {
   using namespace uspmini;
-  char name[kSportsNameBytes];
-  fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
-  smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  {
+    char name[kSportsNameBytes];
+    fitText(kSmoothText,weekend.name,name,240-2*kScreenEdge);
+    smoothCentered(kSmoothText,name,kSportsNameTop,accent(),bg);
+  }
   const int next=valid?sportsNextSession(weekend,now):-1;
   sportsCountdown(lang,weekend,next,valid,now,bg);
   for(int i=0;i<weekend.count;i++) {
@@ -2522,8 +2533,8 @@ void worldLabel(const char* label,const uspmini::WorldTile& at) {
   const bool big=smoothWidth(kSmoothText,label)<=kRoom;
   const SmoothFont& font=big?kSmoothText:kSmoothSmall;
   char shown[sizeof(ZoneClock::label)];
-  fitText(font,label,shown,kRoom);
-  const int x=at.x+(kWorldTileW-smoothWidth(font,shown))/2;
+  const int shownWidth=fitText(font,label,shown,kRoom);
+  const int x=at.x+(kWorldTileW-shownWidth)/2;
   smoothText(font,shown,x,at.y+kWorldLabelTop+(big?0:2),accent(),tile());
 }
 // Fixed parts, drawn once per full repaint: the title, one tile per clock
@@ -2565,8 +2576,7 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
     tm there{};
     char time[6]="--:--";
     const bool known=valid&&clockNowIn(w.posix,there);
-    if(known)USP_SNPRINTF(time,sizeof(time),"%02u:%02u",unsigned(there.tm_hour)%24,
-                      unsigned(there.tm_min)%60);
+    if(known)uspmini::writeClockHM(time,there);
     worldTime(time,known?dayShift(home,there):0,known,worldTile(index++,count));
   }
 }
@@ -2575,6 +2585,294 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
 void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
+#if USP_MINI_AIDA64
+// The colour limits of the owner's settings, set by drawAidaValues() for
+// the helpers below; the limits of a new configuration until then.
+const uspmini::Aida64Limits kAidaDefaultLimits;
+const uspmini::Aida64Limits* s_aidaLimits = &kAidaDefaultLimits;
+
+// Colour of `value` by the limits of `kind`: `usual`, yellow or red.
+uint16_t aidaInk(uspmini::AidaLimit kind, int value, uint16_t usual) {
+  const unsigned level = uspmini::aidaLevel(*s_aidaLimits, kind, value);
+  return level == 2 ? C_RED : level == 1 ? C_YELLOW : usual;
+}
+
+// A temperature as "48°C" in the colour of its level at the right edge
+// `right`; nothing when the PC does not send it.
+void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, uspmini::AidaLimit kind,
+                     int right, int y, uint16_t bg) {
+  using namespace uspmini;
+  if (!(sample.valid & (1u << i))) return;
+  const int value = aidaWhole(sample, i);
+  char text[12];
+  USP_SNPRINTF(text, sizeof(text), "%d\xc2\xb0" "C", value);
+  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
+             aidaInk(kind, value, ink()), bg);
+}
+
+// A pair of readings shown together: a load and, when `temperature` is not
+// negative, a temperature with the kind of its colour limits.
+struct AidaPair {
+  char name[4];
+  uint8_t load;
+  int8_t temperature;
+  uspmini::AidaLimit limit;
+};
+constexpr AidaPair kAidaCpu = {"CPU", 0, 1, uspmini::kAidaLimitCpu};
+constexpr AidaPair kAidaGpu = {"GPU", uspmini::kAidaGpuLoad, int8_t(uspmini::kAidaGpuTemp),
+                               uspmini::kAidaLimitGpu};
+constexpr AidaPair kAidaRam = {"RAM", 3, -1, uspmini::kAidaLimitLoad};
+
+// True when the PC sends the GPU load: the GPU then takes the second card
+// and the memory load moves to the first line under the cards. A GPU
+// temperature alone (graphics built into the CPU often has no load
+// sensor) does not make a card: it would show a dash in large digits.
+bool aidaHasGpu(const uspmini::Aida64Sample& sample) {
+  return sample.valid & (1u << uspmini::kAidaGpuLoad);
+}
+
+// True when a pair would be drawn differently (whole numbers).
+bool aidaPairChanged(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                     const AidaPair& pair) {
+  return uspmini::aidaWholeChanged(old, now, pair.load) ||
+         (pair.temperature >= 0 &&
+          uspmini::aidaWholeChanged(old, now, unsigned(pair.temperature)));
+}
+
+// The temperature of a pair, right-aligned at `right`.
+void aidaPairTemperature(const uspmini::Aida64Sample& sample, const AidaPair& pair,
+                         int right, int y, uint16_t bg) {
+  if (pair.temperature >= 0)
+    aidaTemperature(sample, unsigned(pair.temperature), pair.limit, right, y, bg);
+}
+
+// A load as "15%" in its level colour, right-aligned at `right`; a muted
+// dash when the PC does not send it.
+void aidaLoad(const uspmini::Aida64Sample& sample, unsigned i, int right, int y, uint16_t bg) {
+  using namespace uspmini;
+  const bool known = sample.valid & (1u << i);
+  const int value = known ? aidaWhole(sample, i) : 0;
+  char text[8] = "-";
+  if (known) USP_SNPRINTF(text, sizeof(text), "%d%%", value);
+  const uint16_t color = aidaInk(kAidaLimitLoad, value, ink());
+  smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
+             known ? color : muted(), bg);
+}
+
+// Game layout, top: the frame rate in large digits, the word FPS and, at
+// its sides, the lowest and the average rate of the last minute.
+void aidaFpsHead(Language lang, unsigned fps, uint16_t color, uint16_t bg) {
+  using namespace uspmini;
+  char text[16];
+  USP_SNPRINTF(text, sizeof(text), "%u", fps);
+  gfxDev()->fillRect(0, 54, 240, 61, bg);
+  smoothCentered(kSmoothBig, text, 54, color, bg);
+  smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
+  const auto* history = aida64FpsHistory();
+  const Aida64FpsStats stats = history ? aidaFpsStats(*history) : Aida64FpsStats{};
+  if (!stats.known) return;
+  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "мін", "мин", "min"), unsigned(stats.low));
+  smoothText(kSmoothSmall, text, 8, 98, muted(), bg);
+  USP_SNPRINTF(text, sizeof(text), "%s %u", pick(lang, "сер", "сред", "avg"), unsigned(stats.mean));
+  smoothText(kSmoothSmall, text, 232 - smoothWidth(kSmoothSmall, text), 98, muted(), bg);
+}
+
+// Game layout, middle: the frame rates of the last minute as a line, the
+// newest at the right. The top of the graph is 60 FPS or the highest rate.
+void aidaFpsGraph(uint16_t color, uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kGraphRight = 228, kGraphStep = 3;
+  constexpr int kGraphLeft = kGraphRight - (Aida64FpsHistory::kCount - 1) * kGraphStep;
+  gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
+  const auto* history = aida64FpsHistory();
+  if (!history) return;
+  unsigned peak = 60;
+  const uint8_t count = history->count();
+  for (uint8_t i = 0; i < count; ++i) {
+    const auto v = history->at(i);
+    if (v != history->kMissing && v > peak) peak = v;
+  }
+  int x = kGraphRight - (int(count) - 1) * kGraphStep;
+  int previousY = -1;
+  for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
+    const auto v = history->at(i);
+    const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
+    if (previousY >= 0 && y >= 0)
+      gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
+    previousY = y;
+  }
+}
+
+// Game layout, bottom: one pair in the half of the screen that starts at
+// `x`: its name, load and temperature.
+void aidaGameCell(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
+                  uint16_t bg) {
+  using namespace uspmini;
+  gfxDev()->fillRect(x, 163, 120, 24, bg);
+  smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
+  aidaLoad(sample, pair.load, x + 76, 163, bg);
+  aidaPairTemperature(sample, pair, x + 116, 163, bg);
+}
+
+// What changed since the game layout was drawn last.
+struct AidaGameChanges {
+  bool fps, graph, first, second;
+};
+
+// The game layout in the PC slot, above the alert footer: with a GPU the
+// cells show GPU and CPU, without one CPU and memory.
+void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t bg,
+                    const AidaGameChanges& changed) {
+  using namespace uspmini;
+  const unsigned fps = unsigned(aidaWhole(sample, kAidaFps));
+  const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
+  if (changed.fps || changed.graph) aidaFpsHead(lang, fps, color, bg);
+  if (changed.graph) aidaFpsGraph(color, bg);
+  const bool gpu = aidaHasGpu(sample);
+  if (changed.first) aidaGameCell(sample, gpu ? kAidaGpu : kAidaCpu, 0, bg);
+  if (changed.second) aidaGameCell(sample, gpu ? kAidaCpu : kAidaRam, 120, bg);
+}
+
+// One card of the top row at `x`: the name of the pair, its load in large
+// digits with a bar under it and its temperature in the top right corner.
+// A missing load is a dash and an empty bar.
+void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x) {
+  using namespace uspmini;
+  const uint16_t card = tile();
+  const bool known = sample.valid & (1u << pair.load);
+  const int value = known ? aidaWhole(sample, pair.load) : 0;
+  gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, card);
+  smoothText(kSmoothSmall, pair.name, x + 7, kAidaTop + 4, muted(), card);
+  aidaPairTemperature(sample, pair, x + kAidaCardW - 7, kAidaTop + 4, card);
+  char text[8] = "-";
+  if (known) USP_SNPRINTF(text, sizeof(text), "%d", value);
+  const int width = smoothWidth(kSmoothBig, text);
+  const int left = x + (kAidaCardW - width - 14) / 2;
+  smoothText(kSmoothBig, text, left, kAidaTop + 15, known ? ink() : muted(), card);
+  smoothText(kSmoothText, "%", left + width + 2, kAidaTop + 33, muted(), card);
+  const int room = kAidaCardW - 14;
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * value / 100, 4,
+                     aidaInk(kAidaLimitLoad, value, C_GREEN));
+}
+
+// The two cards: CPU and, when the PC sends GPU readings, GPU; memory
+// otherwise. A card is drawn again only when its whole numbers changed.
+void drawAidaCards(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                   bool repaint) {
+  const AidaPair& second = aidaHasGpu(now) ? kAidaGpu : kAidaRam;
+  if (repaint || aidaPairChanged(old, now, kAidaCpu)) aidaCard(now, kAidaCpu, 8);
+  if (repaint || aidaPairChanged(old, now, second))
+    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW);
+}
+
+// Small arrow of the network lines: down for download, up for upload.
+void aidaArrow(int x, int y, bool down, uint16_t color) {
+  const int tip = down ? y + 11 : y + 3, back = down ? y + 3 : y + 11;
+  gfxDev()->fillTriangle(x, back, x + 10, back, x + 5, tip, color);
+}
+
+// One reading of the lower lines: the value with its unit at the right
+// edge `right`, in `color`; a missing reading is a muted dash.
+void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int right, int y,
+                   uint16_t color, uint16_t bg) {
+  using namespace uspmini;
+  char value[24];
+  aidaValue(sample, i, value);
+  const bool known = sample.valid & (1u << i);
+  smoothText(kSmoothText, value, right - smoothWidth(kSmoothText, value), y,
+             known ? color : muted(), bg);
+}
+
+// The first line under the cards: memory load (only when the GPU took its
+// card), drive temperature and CPU power in whole watts. A PC without one
+// of these sensors gets a line without it.
+void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
+  using namespace uspmini;
+  gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+  int x = 8;
+  if (aidaHasGpu(now)) {
+    smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
+    aidaLoad(now, 3, x + 76, y + 3, bg);
+    x += 84;
+  }
+  if (now.valid & 16) {
+    smoothText(kSmoothSmall, "SSD", x, y + 3, muted(), bg);
+    aidaTemperature(now, 4, kAidaLimitDrive, x + 76, y + 3, bg);
+  }
+  if (!(now.valid & 4)) return;
+  char text[12];
+  USP_SNPRINTF(text, sizeof(text), "%d W", aidaWhole(now, 2));
+  smoothText(kSmoothText, text, 232 - smoothWidth(kSmoothText, text), y, ink(), bg);
+}
+
+// The lines under the cards: the summary line, then download and upload.
+// A line is drawn again when it changed.
+void drawAidaLines(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
+                   uint16_t bg, bool repaint) {
+  using namespace uspmini;
+  const int top = kAidaLinesTop;
+  if (repaint || aidaWholeChanged(old, now, 4) || aidaWholeChanged(old, now, 2) ||
+      aidaWholeChanged(old, now, 3))
+    aidaSummaryLine(now, top, bg);
+  for (unsigned i = 5; i <= 6; ++i) {
+    if (!repaint && !aidaRowChanged(old, now, i)) continue;
+    const int y = top + int(i - 4) * kAidaStep;
+    gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+    aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
+    aidaLineValue(now, i, 232, y, ink(), bg);
+  }
+}
+
+// True while the PC sends a frame rate above zero: the game layout.
+bool aidaGaming(const uspmini::Aida64Sample& sample) {
+  return (sample.valid & (1u << uspmini::kAidaFps)) && sample.values[uspmini::kAidaFps] > 0;
+}
+
+// What the game layout must draw again for `now` after `old`.
+AidaGameChanges aidaGameChanges(const uspmini::Aida64Sample& old,
+                                const uspmini::Aida64Sample& now, bool repaint) {
+  using namespace uspmini;
+  static uint32_t lastStamp = 0;
+  const int oldFps = aidaWhole(old, kAidaFps), newFps = aidaWhole(now, kAidaFps);
+  const bool colorChanged = (oldFps < 30) != (newFps < 30) || (oldFps < 60) != (newFps < 60);
+  const auto* history = aida64FpsHistory();
+  const uint32_t stamp = history ? history->lastSampleMs() : 0;
+  const bool gpu = aidaHasGpu(now);
+  AidaGameChanges changed;
+  changed.fps = repaint || oldFps != newFps;
+  changed.graph = repaint || colorChanged || stamp != lastStamp;
+  changed.first = repaint || aidaPairChanged(old, now, gpu ? kAidaGpu : kAidaCpu);
+  changed.second = repaint || aidaPairChanged(old, now, gpu ? kAidaCpu : kAidaRam);
+  if (changed.graph) lastStamp = stamp;
+  return changed;
+}
+
+// The PC page: the game layout while the PC sends a frame rate, the cards
+// and lines otherwise. Only the parts whose reading changed are drawn again.
+void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t bg,
+                    bool repaint) {
+  using namespace uspmini;
+  s_aidaLimits = &limits;
+  static Aida64Sample previous;
+  Aida64Sample sample;
+  aida64Snapshot(sample);
+  const bool gaming = aidaGaming(sample);
+  // Another layout (game or usual, with or without a GPU): start clean.
+  if (aidaGaming(previous) != gaming || aidaHasGpu(previous) != aidaHasGpu(sample)) {
+    gfxDev()->fillRect(0, kAidaTop, 240, 190 - kAidaTop, bg);
+    repaint = true;
+  }
+  if (gaming) {
+    drawAidaGaming(lang, sample, bg, aidaGameChanges(previous, sample, repaint));
+  } else {
+    drawAidaCards(previous, sample, repaint);
+    drawAidaLines(previous, sample, bg, repaint);
+  }
+  previous = sample;
+}
+#endif
+
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
 // Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
@@ -2867,13 +3165,13 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
   using namespace uspmini;
   for(uint8_t i=0;i<kDiagRows;++i) {
     const DiagRow row=DiagRow(i);
-    char value[24],shown[24];
+    char value[24];
     const DiagTone tone=diagValue(lang,row,c,value);
-    fitText(kSmoothText,value,shown,kDiagRight-kDiagValueLeft);
+    const int width=fitText(kSmoothText,value,value,kDiagRight-kDiagValueLeft);
     const uint16_t color=tone==DiagTone::Warn?C_YELLOW:tone==DiagTone::Off?muted():ink();
     const int top=diagRowTop(row);
     gfxDev()->fillRect(kDiagValueLeft,top,kDiagRight-kDiagValueLeft,kSmoothText.inkBottom,bg);
-    smoothText(kSmoothText,shown,kDiagRight-smoothWidth(kSmoothText,shown),top,color,bg);
+    smoothText(kSmoothText,value,kDiagRight-width,top,color,bg);
   }
 }
 #else
@@ -2984,9 +3282,7 @@ uint16_t activeScreens(const ClockSettings& clock) {
 // True while the backlight should be raised: during an alert and its test.
 bool MiniMode::alertAttention() const { return miniClient.alert()!=Alert::Clear||testAlert_; }
 
-void MiniMode::service(const Settings& settings) {
-  const auto lang=settings.clock.lang=="ru"?Language::Ru:
-      settings.clock.lang=="en"?Language::En:Language::Uk;
+static void configureFeeds(const Settings& settings) {
   miniClient.setAlertRegion(settings.clock.miniAlertRegion);
   miniClient.setAlertDistrict(settings.clock.miniDistrictKey,
                               settings.clock.miniDistrictName);
@@ -3025,6 +3321,18 @@ void MiniMode::service(const Settings& settings) {
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
                           settings.clock.miniSvitlobotOffSec,settings.clock.miniSvitlobotHost);
 #endif
+}
+
+void MiniMode::service(const Settings& settings) {
+  const auto lang=settings.clock.lang=="ru"?Language::Ru:
+      settings.clock.lang=="en"?Language::En:Language::Uk;
+  // Both optional allocations retry on their own timers inside the setters.
+  // Keep those paths live even without a settings save.
+  if(feedsPending_||miniClient.weather2NoMemory()||
+      (miniClient.powerEnabled()&&!miniClient.powerAllocated())) {
+    configureFeeds(settings);
+    feedsPending_=false;
+  }
   render(settings,lang);
   miniClient.service();
   render(settings,lang);
@@ -3035,39 +3343,43 @@ void MiniMode::service(const Settings& settings) {
  * Comparing it with the values kept from the last update tells what changed.
  */
 struct MiniMode::View {
+  // Group fields by alignment to keep the per-frame stack snapshot small.
+  int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
+  const uspmini::PowerSnapshot* power=nullptr;
+#if USP_MINI_AIDA64
+  const uspmini::Aida64Limits* pcLimits=nullptr;   // colour limits of the PC screen
+#endif
+  tm now{};
+  int second=-1,date=-1;               // second of the day, day number
+  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
+  uint32_t revision=0,powerRevision=0;
+  uint32_t shellyRevision=0;
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
+  uint32_t lasted=0;                   // its length in seconds
+  int powerMinute=-1;
+  int agoMinutes=-1;                   // minutes since the last alert ended
+  int curfew=-1;                       // minute when the curfew ends, -1: none now
+  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
+  uint16_t region=0;
+  uint16_t dots=0;
+  uint16_t bg=0;
+  uint16_t frame=0;                    // alert frame colour, 0: no frame
   Language lang=Language::Uk;
   Page page=Page::Time;
-  tm now{};
-  bool valid=false;
-  int second=-1,date=-1;               // second of the day, day number
   Alert alert=Alert::Unknown;
-  uint8_t threats=0;
-  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uspmini::RegionalDisplay regional=uspmini::RegionalDisplay::Unknown;
-  uint16_t region=0;
+  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
+  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
+  uint8_t threats=0;
+  uint8_t alertsToday=0;               // alerts seen today
+  bool valid=false;
   bool alarm=false;
   bool weather=false;                  // weather of the shown weather screen is fresh
   bool weather2=false, combined=false; // independently track second-place expiry
-  uint32_t revision=0,powerRevision=0;
-  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
-  const uspmini::PowerSnapshot* power=nullptr;
-  int64_t powerEpoch=0;
-  int powerMinute=-1;
-  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
-  uint16_t dots=0;
-  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
-  uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
-  int agoMinutes=-1;                   // minutes since the last alert ended
-  int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
-  uint32_t lasted=0;                   // its length in seconds
-  uint8_t alertsToday=0;               // alerts seen today
-  uint16_t bg=0;
-  uint16_t frame=0;                    // alert frame colour, 0: no frame
 };
 
 namespace {
@@ -3152,14 +3464,18 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
 // Which screen is shown now: the next one of the rotation, or the one the
 // web page asked for. The alert screen may join the rotation (see
 // rotationScreens()).
-void MiniMode::readPage(View& v) {
+void MiniMode::readPage(View& v, const Settings& settings) {
   const ClockSettings& c=*v.clock;
-  const uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
+  uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
 #if USP_MINI_WIDGETS
   const uint16_t widgetsSec=widgetsTurnSec();
 #else
   const uint16_t widgetsSec=0;
+#endif
+#if USP_MINI_AIDA64
+  if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
+  v.pcLimits=&settings.aida64.limits;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3188,11 +3504,11 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.alarm=uspmini::alarmVisible(v.alert);
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
-  readPage(v);
+  readPage(v,settings);
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();
-  v.revision=miniClient.revision();
+  v.revision=miniClient.weatherViewRevision(v.page==Page::Weather2,v.combined);
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
@@ -3310,6 +3626,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+#if USP_MINI_AIDA64
+  else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
+#endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
@@ -3348,8 +3667,9 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
   lastUpdateRevision_=update;
-  const bool minute=repaint||lastSecond_<0||v.second<0||lastSecond_/60!=v.second/60;
-  if(repaint||v.second!=lastSecond_)
+  // needsRepaint covers clock sync and loss. Two unset times are unchanged.
+  const bool minute=repaint||lastSecond_/60!=v.second/60;
+  if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
   if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
@@ -3538,6 +3858,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // main one shows sunrise and sunset instead.
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
+#if USP_MINI_AIDA64
+  if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
+#endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
   // The age of the last reading grows between readings: every 10 seconds.

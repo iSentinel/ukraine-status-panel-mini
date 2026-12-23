@@ -130,7 +130,7 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="screenSettings"]').click();
  const order=()=>page.evaluate(()=>screenOrder());
  const shown=()=>page.locator('#screenOrder li:visible').evaluateAll(rows=>rows.map(r=>Number(r.dataset.page)));
- const defaults=[0,11,1,10,3,5,6,7,4,8,9,13,12,15];
+ const defaults=[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2];
  const step=(id,way)=>page.locator('#screenOrder li[data-page="'+id+'"] .move'+way);
  assert.deepEqual(await order(),defaults);
  assert.deepEqual(await shown(),[0,11,1,10,3,5,6,4,8,9]);
@@ -144,18 +144,18 @@ async function check(browser,width,lang,name,chip) {
   refreshOrder();
   document.querySelector('[data-page="10"] .moveDown').click();
  });
- assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9,13,12,15]);
+ assert.deepEqual(await order(),[0,11,1,5,3,10,6,7,4,8,9,13,12,15,2]);
  await page.evaluate(()=>{
   featureShown(['scrPowerBox','scrVoltageBox'],true);
   setScreenOrder([0,0,10,3,5,6,7,4,8,9]);
  });
  assert.deepEqual(await order(),defaults);
  await step(4,'Up').click();
- assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9,13,12,15]);
+ assert.deepEqual(await order(),[0,11,1,10,3,5,4,7,6,8,9,13,12,15,2]);
  await el('resetScreenOrder').click();
  assert.deepEqual(await order(),defaults);
  await step(0,'Down').click();
- const custom=[11,0,1,10,3,5,6,7,4,8,9,13,12,15];
+ const custom=[11,0,1,10,3,5,6,7,4,8,9,13,12,15,2];
  assert.deepEqual(await order(),custom);
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').uncheck();
@@ -163,7 +163,7 @@ async function check(browser,width,lang,name,chip) {
  await page.locator('nav [data-t="screenSettings"]').click();
  // The diagnostics (13), sports (12) and home server (15) rows stay
  // hidden: this panel has no such screens.
- assert.deepEqual(await shown(),custom.filter(id=>id!==12&&id!==13&&id!==15));
+ assert.deepEqual(await shown(),custom.filter(id=>id!==12&&id!==13&&id!==15&&id!==2));
  await page.locator('nav [data-t="alertSettings"]').click();
  await el('miniAlertPriority').check();
  await page.locator('nav [data-t="screenSettings"]').click();

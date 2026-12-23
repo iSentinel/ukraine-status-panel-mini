@@ -9,7 +9,8 @@ a setting, never installs anything and never retries a failed read.
 Kinds of observation (--kind):
     power     schedule (power) requests, one read a minute, up to 30 min
     services  all data sources, one read a minute, up to 30 min
-    day       the full-day check: one read every 5 minutes for 24 hours
+    day       the legacy full-day check: one read every 5 minutes for 24 hours
+    alert-day exact-candidate alert/resource check: one read a minute for 24 h
 
 Each read is appended to --output as one JSON line, so a stopped run
 keeps everything read so far. An existing output file is never
@@ -22,7 +23,7 @@ Examples:
         --version 0.6.0-dev13 --review day.jsonl
 
 Exit codes: 0 summary written (for "day": all gates passed),
-1 invalid input or a failed read, 2 "day" summary is not a full pass.
+1 invalid input or a failed read, 2 a day-kind summary is not a full observed pass.
 
 Needs: Python 3.8+, loguru and requests (pip install loguru requests).
 """
@@ -39,6 +40,7 @@ from loguru import logger
 import observe_power as power
 import observe_services as services
 import service_soak as day
+import alert_soak
 
 MAX_REPLY = 32768  # largest status reply accepted, bytes
 REPLY_SECONDS = 8  # longest time one status reply may take
@@ -68,6 +70,8 @@ KINDS = {
         power.MAX_DURATION,
     ),
     "day": Kind(day.capture, day.summarize, day.INTERVAL, day.DAY, True),
+    "alert-day": Kind(alert_soak.capture, alert_soak.summarize,
+                      alert_soak.INTERVAL, alert_soak.DAY, True),
 }
 
 
@@ -151,6 +155,31 @@ def collect(host, output, duration, interval, make_row):
     return rows
 
 
+def candidate_options(parser):
+    """Add options specific to a candidate alert-day observation."""
+    parser.add_argument("--build", help="full clean source commit (alert-day)")
+    parser.add_argument("--bin-sha256", help="candidate BIN digest (alert-day)")
+    parser.add_argument("--scenario", choices=("normal", "slow"))
+    parser.add_argument("--max-alert-late-ms", type=int)
+    parser.add_argument("--max-alert-age-sec", type=int)
+
+
+def candidate_policy(parser, args):
+    """Validate candidate metadata before opening any network connection."""
+    if args.kind == "alert-day":
+        try:
+            args.alert_policy = alert_soak.policy(
+                args.variant, args.version, args.build, args.bin_sha256,
+                args.scenario, args.max_alert_late_ms, args.max_alert_age_sec)
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif any(value is not None for value in (
+        args.build, args.bin_sha256, args.scenario,
+        args.max_alert_late_ms, args.max_alert_age_sec,
+    )):
+        parser.error("candidate options are only for alert-day")
+
+
 def parse_args(argv=None):
     """Read and check the command line."""
     parser = argparse.ArgumentParser(
@@ -179,7 +208,9 @@ def parse_args(argv=None):
         default=1200,
         help="seconds to observe (power, services)",
     )
+    candidate_options(parser)
     args = parser.parse_args(argv)
+    candidate_policy(parser, args)
     kind = KINDS[args.kind]
     if kind.fixed:
         args.duration = kind.longest
@@ -202,6 +233,8 @@ def main(argv=None):
     kind = KINDS[args.kind]
 
     def make_row(status, elapsed):
+        if args.kind == "alert-day":
+            return kind.row(status, elapsed, args.alert_policy)
         return kind.row(status, args.variant, elapsed, args.version)
 
     try:
@@ -212,7 +245,10 @@ def main(argv=None):
             if args.host
             else day.read_log(args.review)
         )
-        report = kind.summarize(rows, args.variant, args.version)
+        if args.kind == "alert-day":
+            report = kind.summarize(rows, args.alert_policy)
+        else:
+            report = kind.summarize(rows, args.variant, args.version)
     except (
         OSError,
         ImportError,
@@ -224,7 +260,9 @@ def main(argv=None):
         logger.error("FAIL: {}", exc)
         return 1
     print(json.dumps(report, indent=2))
-    if args.kind == "day" and report["status"] != "OBSERVED_GATES_PASS":
+    if args.kind in ("day", "alert-day") and report["status"] not in (
+        "OBSERVED_GATES_PASS", "ALERT_GATES_PASS"
+    ):
         logger.warning("day check is not a full pass: {}", report["status"])
         return 2
     return 0

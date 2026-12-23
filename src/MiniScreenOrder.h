@@ -15,7 +15,8 @@ namespace uspmini {
 //   - world clocks (11): right after the clock screen;
 //   - diagnostics (13): at the end;
 //   - sports (12): at the end;
-//   - home server values (15): at the end.
+//   - home server values (15): at the end;
+//   - AIDA64 (2): at the end.
 
 /** A screen added after the first eight, and where an older list gets it. */
 struct AddedScreen {
@@ -28,7 +29,7 @@ constexpr uint8_t kAtEnd=255;
 // length, so screens made at the same time in other branches may be added
 // in any order.
 // "inline": one copy of the table for the whole firmware.
-inline constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd},{15,kAtEnd}};
+inline constexpr AddedScreen kAddedScreens[]={{9,kAtEnd},{10,1},{11,0},{13,kAtEnd},{12,kAtEnd},{15,kAtEnd},{2,kAtEnd}};
 constexpr unsigned kAddedCount=sizeof(kAddedScreens)/sizeof(kAddedScreens[0]);
 
 /** Put `id` into `ids` (holding `count` entries) right after `after`. */
@@ -50,7 +51,7 @@ inline void insertAfter(uint8_t* ids,unsigned& count,uint8_t after,uint8_t id) {
 inline bool readScreenOrder(JsonVariantConst value,ScreenOrder& result) {
   const JsonArrayConst slots=value.as<JsonArrayConst>();
   if(slots.size()<kOrderSize-kAddedCount||slots.size()>kOrderSize)return false;
-  const uint16_t known=kPageMask|kAlertPageMask;
+  const uint16_t known=kPageMask|kAlertPageMask|4u;
   uint16_t base=known;   // the first eight screens: every list has them
   for(const AddedScreen& added:kAddedScreens)base&=uint16_t(~(1u<<added.id));
   uint8_t ids[kOrderSize];

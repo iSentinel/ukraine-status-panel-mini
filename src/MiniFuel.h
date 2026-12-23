@@ -132,6 +132,19 @@ constexpr uint8_t shownFuelList(uint8_t list) {
   return (list & kFuelChoosable) ? uint8_t(list & kFuelChoosable) : kFuelDefault;
 }
 
+#if USP_MINI_FUEL_AVERAGE
+// Snapshot of the average file's own request (not the combined fuel
+// status). Constructed only for the status reply; no persistent counters.
+struct FuelAverageReceipt {
+  bool selected;
+  bool tried;
+  bool lastOk;
+  int16_t http;
+  uint32_t fileAt;
+  uint32_t dataAt;
+};
+#endif
+
 struct FuelPrices {
   uint32_t at = 0;                                // when the file was made
   // When each chain was really read. The collector keeps the prices of a
@@ -195,27 +208,31 @@ inline void forgetFuelRows(FuelPrices& prices, uint8_t mask) {
 // later than tomorrow, or no usable price at all.
 inline bool parseFuel(JsonVariantConst root, int64_t now, FuelPrices& out,
                       uint8_t mask = kFuelChainMask) {
-  if (!root[USP_KEY("v")].is<int>() || root[USP_KEY("v")].as<int>() != 1) return false;
-  if (!root[USP_KEY("t")].is<uint32_t>()) return false;
-  // The rows of this file are filled anew: no row keeps old prices. With
-  // a single file every row is its own, so the rows start empty.
-  FuelPrices next = kFuelFileCount > 1 ? out : FuelPrices{};
-  if (kFuelFileCount > 1) forgetFuelRows(next, mask);
-  next.at = root[USP_KEY("t")].as<uint32_t>();
-  if (!next.at || int64_t(next.at) > now + 86400) return false;
+  const JsonVariantConst version = root[USP_KEY("v")], made = root[USP_KEY("t")];
+  if (!version.is<int>() || version.as<int>() != 1 || !made.is<uint32_t>()) return false;
+  const uint32_t at = made.as<uint32_t>();
+  if (!at || int64_t(at) > now + 86400) return false;
   const auto chains = root[USP_KEY("n")].as<JsonObjectConst>();
-  int found = 0;
+  bool found = false;
   for (int chain = 0; chain < kFuelChains; chain++) {
     if (!(mask & (1u << chain))) continue;
     const auto prices = chains[kFuelChainList[chain].key].as<JsonObjectConst>();
-    if (!validFuelChainTime(prices[USP_KEY("t")], next.at)) continue;
-    const int taken = parseFuelChain(prices, next.price[chain]);
-    if (taken) next.chainAt[chain] = prices[USP_KEY("t")].as<uint32_t>();
-    found += taken;
+    const JsonVariantConst stamp = prices[USP_KEY("t")];
+    if (!validFuelChainTime(stamp, at)) continue;
+    uint16_t row[kFuelKinds] = {};
+    if (!parseFuelChain(prices, row)) continue;
+    // A valid row guarantees success. Later invalid rows are skipped.
+    // Until this point a rejected file must leave every old row intact.
+    if (!found) {
+      if (kFuelFileCount > 1) forgetFuelRows(out, mask);
+      else out = FuelPrices{};
+      out.at = at;
+      found = true;
+    }
+    out.chainAt[chain] = stamp.as<uint32_t>();
+    for (int kind = 0; kind < kFuelKinds; kind++) out.price[chain][kind] = row[kind];
   }
-  if (!found) return false;
-  out = next;
-  return true;
+  return found;
 }
 
 // How many chains of the choice `list` have at least one price.

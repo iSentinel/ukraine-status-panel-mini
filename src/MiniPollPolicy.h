@@ -1,8 +1,15 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "MiniAlertState.h"   // Alert: the state of the air alert
 #include "MiniFlashText.h"   // textEmpty(), textStartsWith(): reasons may be in flash
 namespace uspmini {
+// Keep expired samples stale even after the 32-bit clock wraps again.
+constexpr uint32_t kWeatherFreshMs = 2700000UL;
+inline bool weatherSampleFresh(bool seen, bool& expired, uint32_t now, uint32_t good) {
+  if (seen && uint32_t(now-good)>=kWeatherFreshMs) expired=true;
+  return seen && !expired;
+}
 inline uint32_t retryDelay(int status, bool alert, bool ok) {
   if (status==403 || status==429) return 120000UL;
   if (alert) return ok ? 10000UL : 30000UL;
@@ -122,6 +129,29 @@ inline bool fitsBeforeCheck(uint32_t now, uint32_t lastAt, uint32_t delay,
 inline bool networkGapHolds(bool alertDue, bool tried, uint32_t now, uint32_t doneAt) {
   return !alertDue && !pauseOver(tried, now, doneAt, kNetworkGapMs);
 }
+/**
+ * True when the optional sources (schedule, second weather place, rates
+ * and the like) may be asked in this alert state.
+ *
+ * They also run during an alert that is checked on time: a long alert
+ * must not leave their data hours old. They wait only while the alert
+ * state itself is unknown or old: then the alert answer comes first.
+ * Each request still has to fit before the next alert check.
+ */
+inline bool backgroundAllowed(Alert state) {
+  return state==Alert::Clear || state==Alert::Active;
+}
+// Pick the first due bit at or above first, wrapping to the lowest bit.
+// Only a granted turn advances the cursor. A zero cursor also starts at bit 0.
+inline uint8_t nextBackground(uint8_t due,uint8_t& first) {
+  if(!due)return 0;
+  const uint8_t higher=due&~(first-1);
+  const uint8_t candidates=higher?higher:due;
+  const uint8_t selected=candidates&-candidates;
+  first=uint8_t(selected<<1);
+  return selected;
+}
+
 inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;

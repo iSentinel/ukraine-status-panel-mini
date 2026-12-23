@@ -1,4 +1,9 @@
+#include "MiniAida64.h"
 #include "WebPortal.h"
+#include "PortalJsonReply.h"
+#ifdef USP_POWER_CONNECT_TRACE
+#include "MiniPowerConnectTrace.h"
+#endif
 #include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
 #include "config.h"
 #include "MiniApPolicy.h"
@@ -100,6 +105,13 @@ class PortalServer : public WebServerClass {
 #endif
   }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  // The body is appended to the argument array by core 3.1.2. Reading
+  // it by name would also match an earlier URL argument named "plain".
+  const String* plainBody() const {
+    const auto* arg = bodyrelease::plainArgument(_currentArgs, _currentArgCount,
+                                                 _currentArgsHavePlain);
+    return arg ? &arg->value : nullptr;
+  }
   // One round of the web server, in place of the core's handleClient().
   // The core starts to read a request as soon as its first byte is there
   // and then waits for the rest, and the panel does nothing else in that
@@ -129,6 +141,41 @@ static PortalServer     server(80);
 static Settings*        S = nullptr;
 static bool             g_reboot = false;
 static uint32_t         g_rebootAt = 0;
+
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+// Only the latest qualifying event of each kind, never request text or headers.
+enum class PortalMemReason : uint8_t {
+  Intake = 1, AlertRoom, EmptyPlain, JsonNoMemory,
+};
+struct PortalDiag {
+  intake::HeaderTiming head;
+  uint32_t headSeq = 0;
+  uint32_t memSeq = 0;
+  uint32_t bodyBytes = 0;
+  uint32_t heap = 0;
+  uint32_t block = 0;
+  PortalMemReason reason = PortalMemReason(0);
+};
+static PortalDiag g_portalDiag;
+static uint32_t g_portalBodyBytes = 0;
+
+static void recordPortalMemory(PortalMemReason reason, uint32_t bytes) {
+  // Capture before sending the error or releasing the body.
+  ++g_portalDiag.memSeq;
+  g_portalDiag.reason = reason;
+  g_portalDiag.bodyBytes = bytes;
+  g_portalDiag.heap = platformFreeHeap();
+  g_portalDiag.block = platformMaxFreeBlock();
+}
+
+static void recordPortalHeader(const intake::Intake& request) {
+  const auto t = request.headerTiming();
+  // Usual status polling must not overwrite the slow-header probe.
+  if (t.elapsedMs < reqrules::kHeaderMs) return;
+  ++g_portalDiag.headSeq;
+  g_portalDiag.head = t;
+}
+#endif
 
 static void scheduleReboot(uint32_t inMs) {
   g_reboot = true;
@@ -346,18 +393,23 @@ static void sendBytes(int code, const char* type, const char* data, size_t size)
 #endif
 }
 
+// Share the flash literals across routes, including builds without widgets.
+static void sendOk() {
+  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+}
+
+static void sendJsonMemoryError() {
+  server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+}
+
 static void sendJson(JsonDocument& doc, int code = 200) {
-  // On a low heap the document can drop members, or the String can stop
-  // growing part way. Either would reach the page as a 200 with incomplete
-  // settings, so refuse it and let the page show the error instead.
-  String out;
-  size_t expected = measureJson(doc);
-  if (doc.overflowed() || !out.reserve(expected) ||
-      serializeJson(doc, out) != expected || out.length() != expected) {
-    server.send_P(503, "application/json", PSTR("{\"error\":\"not enough memory to send this, try again\"}"));
+  size_t size;
+  auto out = smalltv::takeJsonReply(doc, size);
+  if (!out) {
+    sendJsonMemoryError();
     return;
   }
-  sendBytes(code, "application/json", out.c_str(), out.length());
+  sendBytes(code, "application/json; charset=utf-8", out.get(), size);
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
@@ -445,6 +497,19 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
 using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;
 using smalltv::statusout::memberReason;
+
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+__attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
+  member(out, PSTR(",\"portalDiagHeaderSeq\":"), g_portalDiag.headSeq);
+  member(out, PSTR(",\"portalDiagHeaderMs\":"), g_portalDiag.head.elapsedMs);
+  member(out, PSTR(",\"portalDiagHeaderAwayMs\":"), g_portalDiag.head.discountedMs);
+  member(out, PSTR(",\"portalDiagMemorySeq\":"), g_portalDiag.memSeq);
+  member(out, PSTR(",\"portalDiagMemoryReason\":"), unsigned(g_portalDiag.reason));
+  member(out, PSTR(",\"portalDiagMemoryBodyBytes\":"), g_portalDiag.bodyBytes);
+  member(out, PSTR(",\"portalDiagMemoryHeap\":"), g_portalDiag.heap);
+  member(out, PSTR(",\"portalDiagMemoryBlock\":"), g_portalDiag.block);
+}
+#endif
 
 // JSON keys of one request's details (uspmini::FetchDiag) in /api/status.
 // Each key is a PSTR literal with its comma and quotes; nullptr leaves the
@@ -550,6 +615,13 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
                       PSTR(",\"miniPowerBodyBytes\":"), nullptr,
                       PSTR(",\"miniPowerElapsedMs\":"), PSTR(",\"miniPowerHandshakeMs\":")};
   statusDiag(out, keys, c.powerDiag());
+#ifdef USP_POWER_CONNECT_TRACE
+  const auto& trace = uspmini::powerConnectTrace;
+  member(out, PSTR(",\"miniPowerConnectStage\":"), uint8_t(trace.stage));
+  member(out, PSTR(",\"miniPowerBeforeTcpMs\":"), trace.beforeMs);
+  member(out, PSTR(",\"miniPowerTcpMs\":"), trace.tcpMs);
+  member(out, PSTR(",\"miniPowerAfterTcpMs\":"), trace.afterMs);
+#endif
   smalltv::writePowerAdmission(out, c.powerAdmission());
 }
 
@@ -599,7 +671,13 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
 // Weather place, freshness and the last weather request.
 __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   const auto& c = uspmini::miniClient;
-  member(out, PSTR(",\"miniWeatherCity\":"), uspmini::validCity(S->clock.weatherCity) ? uspmini::city(S->clock.weatherCity).en : S->clock.weatherName);
+  {
+    char label[uspmini::kCityLabelSize];
+    const auto index=S->clock.weatherCity;
+    const bool preset=uspmini::validCity(index);
+    if(preset)uspmini::cityLabel(uspmini::city(index),uspmini::Language::En,label);
+    member(out, PSTR(",\"miniWeatherCity\":"), preset?label:S->clock.weatherName);
+  }
   member(out, PSTR(",\"miniWeatherFresh\":"), c.weatherFresh());
   memberReason(out, PSTR(",\"miniWeatherError\":"), c.weatherError());
   member(out, PSTR(",\"miniWeatherSeen\":"), c.weatherSeen());
@@ -621,6 +699,9 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
     member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
+    member(out, PSTR(",\"miniWeather2Seen\":"), second && second->seen);
+    member(out, PSTR(",\"miniWeather2AgeSec\":"), second && second->seen ? uint32_t(millis()-second->good)/1000 : 0);
+    member(out, PSTR(",\"miniWeather2BodyBytes\":"), second ? second->diag.bodyBytes : 0);
     memberReason(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
@@ -641,6 +722,35 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     member(out, PSTR(",\"miniAirAgeSec\":"), c.airAgeSec());
   }
 }
+
+#if USP_MINI_AIDA64
+__attribute__((noinline)) static void statusAida64(StatusOut& out) {
+  const auto aida = uspmini::aida64Diagnostics();
+  member(out, PSTR(",\"miniAida64Connected\":"), aida.connected);
+  member(out, PSTR(",\"miniAida64Frames\":"), aida.frames);
+  member(out, PSTR(",\"miniAida64Retries\":"), aida.retries);
+  member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
+  out.writeFlash(PSTR(",\"miniAida64Error\":"));
+  out.writeFlash(uspmini::aida64ProblemJson(aida.problem));
+  member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
+  member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
+  member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
+  uspmini::Aida64Sample sample;
+  const bool fresh = uspmini::aida64Snapshot(sample);
+  member(out, PSTR(",\"miniAida64Fresh\":"), fresh);
+  member(out, PSTR(",\"miniAida64Mask\":"), unsigned(sample.valid));
+  if (sample.valid & 1) member(out, PSTR(",\"miniAida64CpuLoad100\":"), sample.values[0]);
+  if (sample.valid & 2) member(out, PSTR(",\"miniAida64CpuTemp100\":"), sample.values[1]);
+  if (sample.valid & 4) member(out, PSTR(",\"miniAida64CpuPower100\":"), sample.values[2]);
+  if (sample.valid & 8) member(out, PSTR(",\"miniAida64RamLoad100\":"), sample.values[3]);
+  if (sample.valid & 16) member(out, PSTR(",\"miniAida64SsdTemp100\":"), sample.values[4]);
+  if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
+  if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
+  if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
+  if (sample.valid & 256) member(out, PSTR(",\"miniAida64GpuLoad100\":"), sample.values[8]);
+  if (sample.valid & 512) member(out, PSTR(",\"miniAida64GpuTemp100\":"), sample.values[9]);
+}
+#endif
 
 // Home devices: the Shelly voltage and SvitloBot.
 __attribute__((noinline)) static void statusHome(StatusOut& out) {
@@ -848,6 +958,8 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
 #if USP_MINI_FUEL_AVERAGE
   member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+  uspmini::writeFuelAverageReceipt(out, c.fuelAverageReceipt(),
+                                  int64_t(time(nullptr)), clockSynced());
 #endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
@@ -892,40 +1004,72 @@ __attribute__((noinline)) static void statusFlash(StatusOut& out) {
   member(out, PSTR(",\"freeSketchBytes\":"), ESP.getFreeSketchSpace());
 }
 
-// GET /api/status (see the note above statusTls).
-static void handleStatus() {
-  if (!requireAuth()) return;
-  const String ssid = netSSID(), ip = netIP();
-  const String clockText = clockTimeStr();
-  char sunText[24] = "";
-  smalltv::StatusData d;
-  statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
-  server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  server.send(200, "application/json", "");
-  server.client().setTimeout(StatusSendTimeoutMs);
+// Keep one framing decision for the entire response. HTTP/1.0 sends
+// bare pieces and closes the connection without a final zero chunk.
+struct PortalStream {
   StatusClient client;
-  // An HTTP/1.0 client gets no chunked reply from the web server, so the
-  // pieces go out unframed there (JsonStream.h, ChunkedSink).
-  smalltv::ChunkedSink<StatusClient> sink(client, !server.requestIsHttp10());
-  StatusOut out(sink);
-  smalltv::writeStatusHead(out, d);
-  PlatformCrashRecord cr;   // last crash, kept in RTC memory until cleared or power-cycled
-  if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);   // the record as it is: no second copy on the stack
-  statusTls(out);
-  statusScreen(out);
-  statusPower(out);
-  statusAlert(out);
-  statusWeather(out);
-  statusHome(out);
-  statusMqtt(out);
-  statusRates(out);
-  statusFlash(out);
-  statusReadings(out);
-  smalltv::writeStatusEnd(out);
+  const bool framed;
+  smalltv::ChunkedSink<StatusClient> sink;
+  StatusOut out;
+
+  PortalStream() : framed(!server.requestIsHttp10()), sink(client, framed), out(sink) {
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+    server.send(200, "application/json; charset=utf-8", "");
+    server.client().setTimeout(StatusSendTimeoutMs);
+  }
+};
+
+// Drop the piece buffer before the web server builds the terminating chunk.
+__attribute__((noinline)) static bool streamStatus() {
+  PortalStream stream;
+  StatusOut& out = stream.out;
+  {
+    const String ssid = netSSID(), ip = netIP();
+    const String clockText = clockTimeStr();
+    char sunText[24] = "";
+    smalltv::StatusData d;
+    statusDevice(d, ssid, ip, clockText, sunText, sizeof(sunText));
+    smalltv::writeStatusHead(out, d);
+  }
+  if (out.sent()) {
+    PlatformCrashRecord cr;
+    if (platformCrashRecordGet(cr)) smalltv::writeStatusCrash(out, cr);
+  }
+  // Stop collecting telemetry after a short write. endReply still closes
+  // the failed connection exactly once.
+  if (out.sent()) statusTls(out);
+  if (out.sent()) statusScreen(out);
+  if (out.sent()) statusPower(out);
+  if (out.sent()) statusAlert(out);
+  if (out.sent()) statusWeather(out);
+#if USP_MINI_AIDA64
+  if (out.sent()) statusAida64(out);
+#endif
+  if (out.sent()) statusHome(out);
+  if (out.sent()) statusMqtt(out);
+  if (out.sent()) statusRates(out);
+  if (out.sent()) statusFlash(out);
+  if (out.sent()) statusReadings(out);
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+  if (out.sent()) statusPortalDiag(out);
+#endif
+  if (out.sent()) smalltv::writeStatusEnd(out);
   // A piece the client did not take ended the reply and gave the connection
   // up; otherwise the web server writes the last chunk (a chunked reply only:
   // an HTTP/1.0 reply just ends when the connection closes).
-  if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
+  return smalltv::endReply(out, stream.sink) && stream.framed;
+}
+
+// The server's final chunk needs its own temporary stream. Keep it off
+// both handler frames until the payload writer has returned.
+__attribute__((noinline)) static void finishJsonStream() {
+  server.sendContent("", 0);
+}
+
+// GET /api/status
+static void handleStatus() {
+  if (!requireAuth()) return;
+  if (streamStatus()) finishJsonStream();
   // The lows a crash records are not reset here: they cover the time since
   // boot or since the last crash clear, however often the status is read.
 }
@@ -938,10 +1082,25 @@ static void handleStatus() {
 // as that: on the ESP8266 it is the usual cause, and "bad json" sent people
 // looking for a syntax error that was not there.
 static void sendParseError(DeserializationError err) {
-  if (err == DeserializationError::NoMemory)
-    server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"not enough memory\"}"));
-  else
-    server.send(400, "application/json", String("{\"ok\":false,\"error\":\"bad json (") + err.c_str() + ")\"}");
+  // Avoid allocating a temporary String while recovering from a bad request.
+  PGM_P message;
+  switch (err.code()) {
+    case DeserializationError::NoMemory:
+      server.send_P(503, "application/json", PSTR(R"({"ok":false,"error":"not enough memory"})"));
+      return;
+    case DeserializationError::EmptyInput:
+      message = PSTR(R"json({"ok":false,"error":"bad json (EmptyInput)"})json");
+      break;
+    case DeserializationError::IncompleteInput:
+      message = PSTR(R"json({"ok":false,"error":"bad json (IncompleteInput)"})json");
+      break;
+    case DeserializationError::TooDeep:
+      message = PSTR(R"json({"ok":false,"error":"bad json (TooDeep)"})json");
+      break;
+    default:
+      message = PSTR(R"json({"ok":false,"error":"bad json (InvalidInput)"})json");
+  }
+  server.send_P(400, "application/json", message);
 }
 
 // Refuse the settings: answer 400 with `body` (a JSON text kept in flash)
@@ -1087,6 +1246,11 @@ static bool validMqtt(const JsonDocument& doc,bool restoring) {
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
+#if USP_MINI_AIDA64
+  auto endpoint = S->aida64;
+  if (!endpoint.apply(doc[USP_KEY("aida64")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+#endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&
@@ -1108,22 +1272,54 @@ static bool readSettingsBody(JsonDocument& doc) {
   // copy of every text, and the save and the next alert check need that
   // memory (BodyRelease.h, #131).
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!server.hasArg("plain")) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
-  const String& body = server.arg("plain");
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  if (!plain) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  const String& body = *plain;
+#else
+  const String key("plain");
+  if (!server.hasArg(key)) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  const String& body = server.arg(key);
+#endif
   // The core adds "plain" only for a request with a body, so an empty one
   // means its copy found no free memory (seen on an Ultra with 8 KB).
-  if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
+  if (!body.length()) {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+    recordPortalMemory(PortalMemReason::EmptyPlain, g_portalBodyBytes);
+#endif
+    sendParseError(DeserializationError::NoMemory);
+    return false;
+  }
   if (body.length() > kMaxSettingsBytes) {
+    release.now();
     server.send_P(413, "application/json", PSTR("{\"ok\":false,\"error\":\"settings too large\"}"));
     return false;
   }
-  if (DeserializationError err = deserializeJson(doc, body)) { sendParseError(err); return false; }
+  if (DeserializationError err = deserializeJson(doc, body)) {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+    if (err == DeserializationError::NoMemory)
+      recordPortalMemory(PortalMemReason::JsonNoMemory, g_portalBodyBytes);
+#endif
+    doc.clear();
+    release.now();
+    sendParseError(err);
+    return false;
+  }
   return true;
 }
 
-static bool persistWebSettings(const Settings& settings){
-  return saveSettings(settings);
+// A failed rollback allocation skips the apply callback. Free the request
+// before sending the error even when that callback never ran.
+static inline __attribute__((always_inline)) void sendSettingsFailure(JsonDocument& doc) {
+  doc.clear();
+  server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
 }
+
+static inline __attribute__((always_inline)) void rebootAfterSave() {
+  scheduleReboot(800);
+  server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
+}
+
 static void handlePostConfig() {
   if (!requireAuth()) return;
   JsonDocument doc;
@@ -1136,13 +1332,14 @@ static void handlePostConfig() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();return uspmini::settingsUsable(settings);
+          doc.clear();
+          return true;  // checkedSettingsTransaction checks settingsUsable next.
         },
-        [](const Settings& settings) { return persistWebSettings(settings); },
+        [](const Settings& settings) { return saveSettings(settings); },
         [&](const Settings& before,const Settings& after) {
           wifiChanged=before.apBlocked!=after.apBlocked||!uspmini::sameNetworkIdentity(before,after);
         })) {
-    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    sendSettingsFailure(doc);
     return;
   }
 
@@ -1151,43 +1348,62 @@ static void handlePostConfig() {
 
   // Fixed response: no second JSON document or response allocation.
   if(wifiChanged){
-    scheduleReboot(800);
-    server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
+    rebootAfterSave();
   }else if(!liveApplied){
     server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));
   }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
 }
 
-static void handleScan() {
-  if (!requireAuth()) return;
-  int n = WiFi.scanNetworks();
-  JsonDocument doc;
+// Keep the chunk buffer off the stack during Wi-Fi scan and JSON construction.
+__attribute__((noinline)) static bool sendScan(const JsonDocument& doc) {
+  PortalStream stream;
+  return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.framed;
+}
+
+__attribute__((noinline)) static void collectScan(JsonDocument& doc) {
+  const int n = std::min<int>(WiFi.scanNetworks(), 25);
   JsonArray arr = doc.to<JsonArray>();
-  for (int i = 0; i < n && i < 25; i++) {
+  for (int i = 0; i < n && !doc.overflowed(); i++) {
     JsonObject o = arr.add<JsonObject>();
     o[USP_KEY("ssid")] = WiFi.SSID(i);
     o[USP_KEY("rssi")] = WiFi.RSSI(i);
     o[USP_KEY("enc")] = !platformScanIsOpen(i);
   }
   WiFi.scanDelete();
-  sendJson(doc);
+}
+
+// The Wi-Fi temporaries and the chunk writer use separate stack frames.
+static void handleScan() {
+  if (!requireAuth()) return;
+  JsonDocument doc;
+  collectScan(doc);
+  if (doc.overflowed()) {
+    doc.clear();
+    sendJsonMemoryError();
+    return;
+  }
+  doc.shrinkToFit();
+  const bool finish = sendScan(doc);
+  doc.clear();
+  if (finish) finishJsonStream();
 }
 
 static void handleReboot() {
   if (!requireAuth()) return;
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
   scheduleReboot(400);
 }
 
 // Seconds from the "sec" argument, kept between 3 and 60 (10 without it).
 static uint8_t requestSeconds() {
-  const long sec = server.hasArg(F("sec")) ? server.arg(F("sec")).toInt() : 10;
+  const String key(F("sec"));
+  const long sec = server.hasArg(key) ? server.arg(key).toInt() : 10;
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|widgets
+//        fuel|sports|diag|widgets
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -1203,15 +1419,17 @@ static void handleScreen() {
     }
     g_miniMode.showPage(page);
   }
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 // True when `text` can be shown as a message: 1..96 bytes, no control
 // characters (a line break would not be drawn).
 static bool validNotice(const String& text) {
-  if (!text.length() || text.length() >= MiniMode::kNoticeSize) return false;
-  for (size_t i = 0; i < text.length(); ++i)
-    if (uint8_t(text[i]) < 32 || text[i] == 127) return false;
+  const size_t size = text.length();
+  if (!size || size >= MiniMode::kNoticeSize) return false;
+  const char* bytes = text.c_str();
+  for (size_t i = 0; i < size; ++i)
+    if (uint8_t(bytes[i]) < 32 || bytes[i] == 127) return false;
   return true;
 }
 
@@ -1220,13 +1438,13 @@ static bool validNotice(const String& text) {
 // An alert, and the test alert, remove it at once.
 static void handleNotify() {
   if (!requireAuth()) return;
-  const String text = server.arg(F("text"));
+  const String& text = server.arg(F("text"));
   if (!validNotice(text)) {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;
   }
   g_miniMode.showNotice(text.c_str(), requestSeconds());
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 #if USP_MINI_WIDGETS
@@ -1261,14 +1479,27 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 // (maxBody in kRoutes, receive limits below); put() checks the length again.
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  if (!plain) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    return;
+  }
+  const String& body = *plain;
+#else
   const String& body = server.arg("plain");
+#endif
   const auto error = g_miniMode.widgets().put(body.c_str(), body.length(), millis());
+  // put() owns its snapshot, not any pointer into the input. Release it
+  // before sending a reply that may take time on a slow connection.
+  server.releaseBody();
   if (error == uspmini::WidgetError::None) {
-    server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+    sendOk();
     return;
   }
   String answer = F("{\"ok\":false,\"error\":\"");
@@ -1330,7 +1561,7 @@ static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
   platformCrashLowsReset();   // a new record starts with new lows
-  server.send_P(200, "application/json", PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 static void handleFactory() {
@@ -1342,7 +1573,7 @@ static void handleFactory() {
   }
   // Block any further request before sending success with cleared auth.
   scheduleReboot(400);
-  server.send_P(200,"application/json",PSTR("{\"ok\":true}"));
+  sendOk();
 }
 
 // Settings backup as a file. The usual copy has no secrets: no Wi-Fi, hotspot
@@ -1374,15 +1605,15 @@ static void handleImport() {
   if (!uspmini::checkedSettingsTransaction(*S,
         [&](Settings& settings) {
           settingsApplyJson(settings,doc.as<JsonObjectConst>());
-          doc.clear();return uspmini::settingsUsable(settings);
+          doc.clear();
+          return true;  // checkedSettingsTransaction checks settingsUsable next.
         },
-        [](const Settings& settings) { return persistWebSettings(settings); },
+        [](const Settings& settings) { return saveSettings(settings); },
         [](const Settings&,const Settings&){})) {
-    server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
+    sendSettingsFailure(doc);
     return;
   }
-  scheduleReboot(800);
-  server.send_P(200, "application/json", PSTR("{\"ok\":true,\"reboot\":true}"));
+  rebootAfterSave();
 }
 
 // Ordinary Web OTA, protected by the web password.
@@ -1504,7 +1735,7 @@ static void handleUpdateDone() {
   }
   if (g_updateRefused) {
     g_updateRefused = false;
-    char msg[200];
+    char msg[updatebuf::kRefusalCapacity];
     updatebuf::refusalText(msg, sizeof(msg), g_refusedFree, g_refusedBlock);
     server.sendHeader("Connection", "close");
     server.send(500, "text/plain", msg);
@@ -1722,7 +1953,8 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
       delay(1);
       continue;
     }
-    const size_t wanted = size_t(ready) < sizeof(scrap) ? size_t(ready) : sizeof(scrap);
+    const size_t wanted = portalbody::drainReadSize(
+        uint32_t(ready), sizeof(scrap), kDrainBytes - dropped);
     const int got = client.read(scrap, wanted);
     if (got > 0) {
       dropped += uint32_t(got);
@@ -1933,6 +2165,9 @@ void PortalServer::makeRoom() {
     return;
   }
   if (!takingLargeBody()) return;
+#if USP_MINI_PORTAL_DIAG
+  recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
+#endif
   refuseRequest(portalbody::Verdict::NoMemory);
   dropClient();
 }
@@ -1947,6 +2182,9 @@ bool PortalServer::answerRequest() {
   // releaseBody() would write past the end of that list (heap damage and a
   // crash on the Ultra, issue #131). Cleared before every request.
   _currentArgsHavePlain = 0;
+#if USP_MINI_PORTAL_DIAG
+  g_portalBodyBytes = _request.declaredBodyBytes();
+#endif
   const ClientFuture next = _parseRequest(_currentClient);
   _request.release();   // the core has its own copy: free ours before the page works
   switch (next) {
@@ -1981,6 +2219,11 @@ bool PortalServer::readRound() {
   const intake::Step step = _request.feed(_currentClient, millis(), routeLimit, [] {
     return portalbody::Room{platformFreeHeap(), platformMaxFreeBlock()};
   });
+#if USP_MINI_PORTAL_DIAG
+  if (step != intake::Step::Wait) recordPortalHeader(_request);
+  if (step == intake::Step::Refused && _request.refusal() == portalbody::Verdict::NoMemory)
+    recordPortalMemory(PortalMemReason::Intake, _request.declaredBodyBytes());
+#endif
   bool keep = false;
   if (step == intake::Step::Ready) {
     keep = answerRequest();

@@ -26,19 +26,21 @@ static void roundTrips() {
   unsigned ids[]={0,1,3,4,5,6,7,8,9,10};
   unsigned count=0;
   do {
-    unsigned full[14];
+    unsigned full[15];
     std::copy(ids,ids+10,full);
     insertAt(full,10,count%11,11);         // world clocks: one of 11 places
     insertAt(full,11,count/11%12,13);      // diagnostics: one of 12 places
     insertAt(full,12,count/132%13,12);     // sports: one of 13 places
     insertAt(full,13,count/1716%14,15);    // home server: one of 14 places
+    insertAt(full,14,count%15,2);
     ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<14;++i)packed|=ScreenOrder(full[i])<<(4*i);
+    for(unsigned i=0;i<15;++i)packed|=ScreenOrder(full[i])<<(4*i);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
-    for(unsigned i=0;i<14;++i){
-      assert(pageBit(screenAt(kPageMask|kAlertPageMask,i,restored))==(1u<<full[i]));
+    for(unsigned i=0,j=0;i<15;++i){
+      if(full[i]==2)continue;
+      assert(pageBit(screenAt(kPageMask|kAlertPageMask,j++,restored))==(1u<<full[i]));
     }
     ++count;
   } while(std::next_permutation(ids,ids+10));
@@ -50,8 +52,8 @@ static void invalidOrders() {
       "[0,1,3,5,6,7,4,4]","[0,1,3,5,6,7,4,2]","[0,1,3,5,6,7,4,-1]",
       "[0,1,3,5,6,7,4,255]","[0,1,3,5,6,7,4,true]","[0,1,3,5,6,7,4,8.5]",
       "[0,1,3,5,6,7,4,\"8\"]","[0,1,3,5,6,7,4,9]",
-      "[0,1,3,5,6,7,4,8,2]","[0,1,3,5,6,7,4,8,9,9]",
-      "[0,1,3,5,6,7,4,10]","[0,1,10,3,5,6,7,4,8,9,10]","[0,1,10,3,5,6,7,4,8,2]",
+      "[0,1,3,5,6,7,4,8,9,9]",
+      "[0,1,3,5,6,7,4,10]","[0,1,10,3,5,6,7,4,8,9,10]",
       "[0,11,1,10,3,5,6,7,4,8,9,11]",
       "[0,11,1,10,3,5,6,7,4,8,9,12,12]","[0,11,1,10,3,5,6,7,4,8,9,13,13]",
       "[0,11,1,10,3,5,6,7,4,8,9,16]","[0,11,1,10,3,5,6,7,4,8,9,13,14]",
@@ -153,7 +155,7 @@ int main() {
   assert(pageByName("sports",named)&&named==Page::Sports&&pageBit(Page::Sports)==kSportsPageMask);
   assert(screenAt(kTimePageMask|kWidgetsPageMask,1)==Page::Widgets);
   assert(pageByName("widgets",named)&&named==Page::Widgets&&pageBit(Page::Widgets)==kWidgetsPageMask);
-  assert(screenId(kDefaultScreenOrder,kOrderSize-1)==15);
+  assert(screenId(kDefaultScreenOrder,kOrderSize-1)==2);
   assert(screenCount(kPageMask)==13);
   printf("PASS: 3628800 order permutations (world clock, diagnostics, sports and home server screen in other places), invalid input, live changes, touch and alert priority\n");
 }

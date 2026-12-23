@@ -28,6 +28,26 @@
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
+#include "MiniAida64Display.h"
+
+namespace uspmini {
+static Aida64Sample pc;
+bool aida64Fresh() { return pc.valid != 0; }
+const Aida64FpsHistory* aida64FpsHistory() {
+  static Aida64FpsHistory history;
+  history.clear();
+  Aida64Sample point = pc;
+  for (unsigned i = 0; i < 60; ++i) {
+    point.values[7] = 3000 + (i % 13) * 300;
+    history.update(i * 1000, point);
+  }
+  return &history;
+}
+bool aida64Snapshot(Aida64Sample& out) {
+  out = pc;
+  return aida64Fresh();
+}
+}  // namespace uspmini
 
 namespace {
 
@@ -321,6 +341,59 @@ const Case kCases[] = {
        s.clock.miniAlertFrame = true;
        kyivAlert(Drone);
      }},
+    // A shorter reading and a missing sensor must erase the previous digits.
+    {"aida64-live", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-partial", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Yellow from the warning limits, red from the high ones.
+    {"aida64-hot-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{9300, 8800, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps-stop", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, []() { pc.values[7] = 0; },
+     [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Limits changed by the owner: 48 °C is red, a load of 8 % yellow.
+    {"aida64-own-limits", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.limits.warn[kAidaLimitCpu] = 40;
+       s.aida64.limits.high[kAidaLimitCpu] = 45;
+       s.aida64.limits.warn[kAidaLimitLoad] = 5;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A GPU temperature without a GPU load (graphics built into the CPU):
+    // the screen stays as without a GPU.
+    {"aida64-gpu-temp-only", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900, 0, 0, 4600}, 127 | 512};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420, 0, 0, 4600}, 127 | 512};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // With GPU readings the GPU takes the second card and the memory
+    // load moves to the first line; the game layout shows GPU and CPU.
+    {"aida64-gpu", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-gpu-fps-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {
@@ -512,6 +585,7 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
 
 /** Draw one case, save its picture and check the full repaint. */
 bool drawCase(const Case& c, const char* folder) {
+  pc = {};
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
@@ -539,6 +613,27 @@ bool drawCase(const Case& c, const char* folder) {
   return false;
 }
 
+/** A settings save reconfigures feeds. Idle turns still poll the network. */
+bool checkFeedSettings() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  for (int turn = 0; turn < 10; ++turn) mode.service(s);
+  if (world.feedConfigurations != 1 || world.serviceCalls != 10 ||
+      !miniClient.alertsEnabled()) return false;
+  s.clock.miniAlertsOn = false;
+  mode.invalidate(s);
+  mode.service(s);
+  mode.service(s);
+  return world.feedConfigurations == 2 && world.serviceCalls == 12 &&
+         !miniClient.alertsEnabled();
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -546,6 +641,50 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   gfxApplyColors(s);   // no colour gains left from the last case
   c.draw();
   return save(picture(), folder, c.name, "");
+}
+
+/** Check redraw traffic as well as pixels. Rewriting the same glyphs is
+ *  invisible in the reference pictures but still occupies the SPI bus. */
+bool checkClockWrites() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniTimeFormat = 1;
+  strlcpy(s.clock.clock2Label, "WARSAW", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  world.clockSet = false;
+  mode.service(s);
+  const auto unset = picture();
+  gfxDev()->smoothWindows = 0;
+  mode.service(s);
+  if (gfxDev()->smoothWindows != 0 || picture() != unset) return false;
+
+  world.clockSet = true;
+  mode.service(s);
+  if (picture() == unset) return false;
+  // Start at 14:25:00. Cover every seconds digit and the next minute.
+  for (int second = 1; second <= 60; ++second) {
+    wait(1);
+    gfxDev()->smoothWindows = 0;
+    mode.service(s);
+    if (second < 60 && gfxDev()->smoothWindows != 3) return false;  // :SS
+    const auto incremental = picture();
+    mode.invalidate(s);
+    mode.service(s);
+    if (picture() != incremental) return false;
+  }
+  world.clockSet = false;
+  mode.service(s);
+  const auto lost = picture();
+  mode.invalidate(s);
+  mode.service(s);
+  return picture() == lost;
 }
 
 /** True when `name` is one of the names asked for (all when none is asked). */
@@ -583,6 +722,10 @@ int main(int argc, char** argv) {
   Settings start;
   start.setDefaults();
   gfxBegin(start);   // the panel starts as in the firmware
+  if (!checkFeedSettings()) {
+    std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
+    return 1;
+  }
   int drawn = 0, failed = 0;
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
@@ -593,6 +736,10 @@ int main(int argc, char** argv) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
     failed += !drawStatusCase(c, folder);
+  }
+  if (!checkClockWrites()) {
+    std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
   }
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;

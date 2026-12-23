@@ -63,6 +63,22 @@ def git_out(folder, *words):
                           capture_output=True, text=True).stdout.strip()
 
 
+class ProvenanceTests(unittest.TestCase):
+    def test_identifies_ci_and_local_publishers(self):
+        revision = "a" * 64
+        for flag, expected in (("true", "github-actions"), ("false", "local")):
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": flag}), \
+                    mock.patch.object(publisher, "git", return_value=revision):
+                self.assertEqual(publisher.publisher_provenance(),
+                                 f"Publisher: {expected}\nCheckout: {revision}")
+
+    def test_missing_or_invalid_checkout_is_unknown(self):
+        with mock.patch.object(publisher, "git", side_effect=publisher.GitError("missing")):
+            self.assertIn("Checkout: unknown", publisher.publisher_provenance())
+        with mock.patch.object(publisher, "git", return_value="not-a-sha"):
+            self.assertIn("Checkout: unknown", publisher.publisher_provenance())
+
+
 class CommitTests(unittest.TestCase):
     def test_one_commit_with_the_file(self):
         with tempfile.TemporaryDirectory() as parent:
@@ -77,6 +93,9 @@ class CommitTests(unittest.TestCase):
             self.assertEqual(git_out(folder, "ls-files"), "fuel.json")
             self.assertEqual(git_out(folder, "log", "-1", "--format=%s"),
                              "Fuel prices of 2026-12-15T01:17Z")
+            body = git_out(folder, "log", "-1", "--format=%b")
+            self.assertIn("Publisher:", body)
+            self.assertIn("Checkout:", body)
 
     def test_failed_git_command_does_not_name_the_address(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -217,6 +236,14 @@ class TwoPublishersTests(unittest.TestCase):
     def test_nothing_read_publishes_nothing(self):
         self.assertEqual(self.publish(None), 1)
         self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_success_logs_the_published_commit_and_files(self):
+        with mock.patch.object(publisher.logger, "success") as success:
+            self.assertEqual(self.publish({"wog": self.record(0)},
+                                          {"ua": self.record(0)}), 0)
+        head = git_out(self.remote, "rev-parse", "fuel-data")
+        self.assertEqual(success.call_args.args[-2:],
+                         (head, "fuel-average.json, fuel.json"))
 
     def test_average_is_a_file_of_its_own(self):
         self.publish({"wog": self.record(0)}, {"ua": self.record(0, a95=8165)})

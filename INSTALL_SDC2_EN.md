@@ -118,17 +118,20 @@ USB-serial adapter (not 5 V):
 | GND | `G` or any ground |
 | — | hold `IO9` to ground while powering on (download mode) |
 
+The commands are written for esptool 5 or newer. An older esptool
+wants `_` in place of `-` in the command names (`read_flash`).
+
 Read the whole flash (4 MB) before step 1:
 
 ```
-python -m esptool --chip esp32c2 --port <port> read_flash 0x0 0x400000 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <port> read-flash 0x0 0x400000 sdc2-backup.bin
 ```
 
 Read it twice and compare the two files. Keep the copy private: it holds
 your Wi-Fi password. To write it back:
 
 ```
-python -m esptool --chip esp32c2 --port <port> write_flash 0x0 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <port> write-flash 0x0 sdc2-backup.bin
 ```
 
 Then release `IO9` and power-cycle the clock.

@@ -70,8 +70,10 @@ Done in `main`:
   (F08, PR #73);
 - fuel: a second source with the daily average prices of Ukraine (AZS24,
   PR #76), published also when every chain fails (PR #112);
-- off by default: MQTT and Home Assistant, the panel only reports its
-  state (PR #74); the "Formula 1" screen (PR #75);
+- off by default: MQTT and Home Assistant (outbound state, PR #74;
+  inbound widgets, templates, notifications and discovery through PR #155,
+  issue #108); the "Formula 1" screen (PR #75). Runtime qualification is
+  tracked separately from the merged functionality; see the firmware matrix;
 - alerts: a weather download starts only when it is expected to end
   before the next alert check, and a due alert check no longer waits for
   the 2 s pause after a download (PR #113, issue #110). A weather request
@@ -116,19 +118,22 @@ Left before the release:
    `tools/record_tested.py`. The release is published only after the
    owner says so.
 
-Open work found after the list was made (not yet decided whether each one
-must be done before the release):
+Open work after the release list was made (status audited 2026-12-19):
 
-- Issue #115: on 800bb38 (the tested head of PR #113, based on `main`
-  of 2026-12-18) the Ultra skipped 6 of about 275 alert checks with "TLS
-  heap after trust"; each was retried and passed about 3 s later.
-- Limits for web page requests: PR #93 (issue #79), then issue #95. PR #93
-  must not be merged as it is: in its Run 7 on the Ultra both idle runs
-  showed the alert checks getting late (a blocking alert regression).
-  This is separate from the owner's decision whether PR #93 is needed for
-  0.6.1.
-- Issue #105: the release tools must refuse a version suffix given in the
-  build flags.
+- Issues #115, #79, #95 and #105 are closed; PR #93 is merged.
+  Closure does not replace the exact-release hardware gate in #83.
+- Issue #141 and PR #152: reproduce the outstanding ESP8266 web-request
+  memory and latency findings on the exact candidate; keep limits and
+  alert priority unchanged. ESP32 bounded parser work #136 remains deferred
+  until the board is available.
+- Issue #146: Ultra monobank direct TLS is experimental; no default
+  enablement before device qualification and owner decision.
+- Issue #130 and PR #156: fuel publisher provenance; the legacy home
+  job was identified, but changing it requires the owner's decision.
+- Issue #108: all planned MQTT phases are implemented in main; real
+  broker, Home Assistant and long-run qualification remain.
+- Issue #86: [optimization work plan](docs/OPTIMIZATION_NEXT_20261219.md).
+  First small code step is PR #157 (weather repaint invalidation).
 
 ## 0.6.2: measurements and ease of use
 
@@ -143,16 +148,10 @@ F01, F02, F03, F05 and F08, planned here before, are already in `main`
 (see 0.6.1 above), and so is the second fuel source with the average
 prices of Ukraine (docs/FUEL_PRICES.md).
 
-A "Home server" screen with values from the home network: the local
-`/api/widgets` part is started, see "Show values from a home server" in
-[docs/LOCAL_API.md](docs/LOCAL_API.md); values from one MQTT topic are in
-work (PR #114, issue #108).
-Room, by the owner's choices of 18.12.2026: the SDC2 and C2 builds do
-not have the screen (the main builds keep less than the 8 KB floor free
-with it, the `-nopower` builds do next to MQTT, PR 74). The main NM-TV-154
-build does not have it either (192 B over the floor, no room for PR 93);
-its `-nopower` builds have it and leave out the diagnostics screen of
-PR 96 instead.
+The Home server screen and MQTT integration are implemented; see
+[local API](docs/LOCAL_API.md) and the current [firmware matrix](docs/FIRMWARE_MATRIX.md)
+for the per-build availability. Do not add widgets to constrained builds
+without flash and runtime memory evidence. Issue #108 tracks acceptance.
 
 ## Postponed work, in order of priority
 
@@ -173,16 +172,12 @@ its own pull request, resource check and test on hardware. Details are in
    SmallTV and SDPro, whenever an owner of such a board can help. A board
    counts as tested only with a test of the exact 0.6.x file on it.
 4. **MQTT and Home Assistant** ([proposal](docs/proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md)):
-   first step merged (PR #74, owner decision of 2026-12-17): the panel
-   reports its state to a broker ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md)),
-   off by default. Still to do: the memory check on a device; it stays
-   off by default until free memory on the ESP8266 is shown to stay above
-   the limits of `WifiReserve.h` with it running. Showing MQTT values on
-   the panel is issue #108 (PR #114): phase 1, the "Home server"
-   screen from one MQTT topic (Ultra and Pro); templates, notifications
-   and Home Assistant discovery of these screens are later steps.
+   implemented through PR #155, off by default. Issue #108 tracks hardware,
+   real broker and HA qualification. Keep current feature profiles and
+   memory limits; add usage examples without expanding the firmware.
 5. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
-   after the size report per build (0.6.2), so each step shows its cost.
+   after size reports are collected per change (tool added in PR #117),
+   so each step shows its cost.
    Splitting large source files (A14) goes only in small steps together
    with other work.
 6. **Sports and events** ([proposal](docs/proposals/SPORTS_EVENTS_PROPOSAL.md),
@@ -191,6 +186,39 @@ its own pull request, resource check and test on hardware. Details are in
    of SPT-02; PR #75, [docs/SPORTS.md](docs/SPORTS.md)). The other steps
    start only after a separate owner decision and a stability and
    resource review.
+
+7. **PC & Server Monitor (AIDA64 and other sources)**: future optional
+   feature, approved for planning on 2026-12-22; not a release blocker.
+   Reuse the Home server screen and MQTT/local widgets infrastructure
+   where possible. First validate AIDA64 RemoteSensor HTTP (including
+   whether `/see` is available and stable) on a real Windows installation.
+   Alternatively use an optional Windows bridge reading
+   `AIDA64_SensorValues` shared memory, publishing bounded telemetry via
+   MQTT or local HTTP. Evaluate Rust for the bridge; keep the panel
+   independent of a mandatory agent. Later consider LibreHardwareMonitor,
+   HWiNFO, ServerLab, Proxmox and Home Assistant adapters.
+   Show CPU/GPU temperature, load, clocks, power, RAM, storage and fans
+   where available; missing or stale values must be visibly distinct.
+   Initial targets (not measured): 128–256 B messages, <=256 B cached
+   telemetry, <=512 B temporary buffer, 2–5 s updates, 15 s stale timeout,
+   no periodic flash writes. No unbounded XML parsing on the panel.
+   Off by default; preserve alert priority, TLS and Wi-Fi reserves, and
+   all existing features. Require per-board size/RAM/stack reports,
+   malformed/stale/offline tests and a 24-hour hardware soak before enabling.
+   Implementation follows current optimization and a separate review.
+
+### Backup source for outage schedules
+
+Keep SvitloPulse primary. Reserve [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua)
+for a future fallback when the primary schedule is unavailable or stale.
+The firmware currently reads only SvitloPulse.
+
+Before enabling fallback, verify the operator and group mapping, Kyiv date,
+source timestamp and freshness. An upstream failure can leave an old file
+online. Treat a missing day as unknown and never infer live mains status
+from a schedule. Test Cherkasy group 2.1, missing tomorrow, stale data,
+and recovery to the primary source. Measure heap, stack, flash and alert
+latency with a bounded streaming JSON parser on ESP8266.
 
 Version numbers are a plan, not a promise.
 

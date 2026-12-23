@@ -43,8 +43,8 @@ class MiniMode {
    */
   uspmini::WidgetStore& widgets() { return widgets_; }
 #endif
-  /** Settings changed: redraw the whole screen on the next service(). */
-  void invalidate(const Settings&) { drawn_=false; }
+  /** Settings changed: reconfigure feeds and redraw on the next service(). */
+  void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
@@ -57,7 +57,7 @@ class MiniMode {
   // to be drawn again, draw what changed, keep the values for next time.
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
-  void readPage(View&);
+  void readPage(View&, const Settings&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
@@ -85,6 +85,7 @@ class MiniMode {
   bool lastShowDuration_=false;
   bool lastAlertFrame_=false;
   bool drawn_=false;
+  bool feedsPending_=true;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
   uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)

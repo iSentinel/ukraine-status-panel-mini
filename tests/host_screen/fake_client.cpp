@@ -21,6 +21,7 @@ void MiniClient::setAlertsEnabled(bool enabled) { alertsEnabled_ = enabled; }
 void MiniClient::setAlertRegion(uint16_t region) { regional_.select(region); }
 
 void MiniClient::setAlertDistrict(const char* key, const char* name) {
+  ++world.feedConfigurations;
   strlcpy(alertDistrict_, key ? key : "", sizeof(alertDistrict_));
   strlcpy(alertDistrictName_, name ? name : "", sizeof(alertDistrictName_));
 }
@@ -61,7 +62,7 @@ void MiniClient::setWeatherLocation(float, float, uint32_t, uint8_t days) {
   weather_ = world.weather;
   weather_.forecastDays = days;   // the service sends the days asked for
   weatherSeen_ = world.weatherSeen;
-  revision_ = world.revision;
+  weatherRevisions_ = WeatherRevisions(world.revision, world.weather2Revision);
 }
 bool MiniClient::weatherFresh() const { return weatherSeen_ && world.weatherFresh; }
 
@@ -180,6 +181,14 @@ void MiniClient::setBetaUpdates(bool) {
   strlcpy(updateVersion_, world.updateVersion.c_str(), sizeof(updateVersion_));
   updateRevision_ = world.revision;
 }
-void MiniClient::service() {}   // nothing to download
+void MiniClient::service() {
+  ++world.serviceCalls;
+  // The meter keeps reporting even when settings have not changed.
+  const uint32_t reading = uint32_t(millis() - 12000);
+  if (shellyHost_[0] && shelly_.goodAt != reading) {
+    shelly_.goodAt = reading;
+    ++shellyRevision_;
+  }
+}
 
 }  // namespace uspmini

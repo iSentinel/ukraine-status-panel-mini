@@ -49,6 +49,8 @@ WIDTH = HEIGHT = 240             # the panel's size in points
 SAME_AS = {
     "notice-then-test-alert": "alert-test-uk",
     "notice-then-alert": "alert-kyiv-ballistic-uk",
+    # A GPU temperature without a GPU load does not change the PC screen.
+    "aida64-gpu-temp-only": "aida64-live",
 }
 
 # The cases, the stand-ins and the firmware code they draw with.
@@ -87,7 +89,8 @@ def build(binary, arduinojson):
     firmware code gives a few harmless warnings on a computer.
     """
     # As in every release build: the kinds of targets of a region are read.
-    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1"]
+    command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1",
+               "-DUSP_MINI_AIDA64=1"]
     for folder in INCLUDES + [arduinojson]:
         command += ["-I", str(folder)]
     command += [str(source) for source in SOURCES] + ["-o", str(binary)]

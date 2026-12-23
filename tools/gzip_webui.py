@@ -173,7 +173,7 @@ def read_lf(path: pathlib.Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
-def source(src: str, off=frozenset()) -> bytes:
+def source(src: str, off=frozenset(), *, minify=False) -> bytes:
     """The page as it is served.
 
     Its file with every include line filled in, the parts of the features
@@ -189,7 +189,11 @@ def source(src: str, off=frozenset()) -> bytes:
 
     page = INCLUDE.sub(include, read_lf(ROOT / "src" / src))
     page = without_parts(src, page, with_needed(off))
-    return SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
+    page = SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
+    if minify:
+        from webui_minify import STYLE, minify_script, minify_style
+        page = STYLE.sub(minify_style, SCRIPT.sub(minify_script, page))
+    return page
 
 
 def without_parts(src: str, page: bytes, off) -> bytes:
@@ -242,7 +246,7 @@ def flags_off(defines, flags) -> set:
 
     `defines` is the build's list of macros as SCons keeps them
     (CPPDEFINES): "NAME", ("NAME", value) or ["NAME", value]. A flag is
-    off only when the build sets it to 0 itself; a flag the build does
+    off when the build sets it to 0. AIDA64 defaults to off. Otherwise a flag the build does
     not set keeps its part, as the full page does, unless it needs a flag
     that is off (with_needed). A flag of `flags` set
     twice with different values raises ValueError: which one the
@@ -258,6 +262,7 @@ def flags_off(defines, flags) -> set:
         if name in flags and values.get(name, value) != value:
             raise ValueError(f"{name} is set twice, to {values[name]} and to {value}")
         values[name] = value
+    values.setdefault("USP_MINI_AIDA64", "0")
     off = {name for name in flags if values.get(name) == "0"}
     return with_needed(off) & set(flags)
 
@@ -334,7 +339,7 @@ def header_text(src: str, name: str, what: str, raw: bytes) -> tuple:
     return "".join(lines), blob
 
 
-def page_header(out: pathlib.Path, off) -> int:
+def page_header(out: pathlib.Path, off, *, minify=False) -> int:
     """Write the settings page without the parts in `off` to `out`.
 
     For a build that turns features off (see extra_script.py). The array
@@ -345,14 +350,14 @@ def page_header(out: pathlib.Path, off) -> int:
     """
     src, _, name, what = FILES[0]
     note = f"{what}\n// Built without the parts of: {', '.join(sorted(off))}."
-    text, blob = header_text(src, name, note, source(src, off))
+    text, blob = header_text(src, name, note, source(src, off, minify=minify))
     out.parent.mkdir(parents=True, exist_ok=True)
     if not out.exists() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8", newline="\n")
     return len(blob)
 
 
-def build_page(defines, folder: pathlib.Path) -> set:
+def build_page(defines, folder: pathlib.Path, *, minify=False) -> set:
     """Make the settings page of one firmware build (see extra_script.py).
 
     `defines` are the build's macros (see flags_off()). When the build
@@ -365,8 +370,8 @@ def build_page(defines, folder: pathlib.Path) -> set:
     """
     out = pathlib.Path(folder) / CUT_HEADER
     off = flags_off(defines, page_flags(FILES[0][0]))
-    if off:
-        page_header(out, off)
+    if off or minify:
+        page_header(out, off, minify=minify)
     elif out.exists():
         out.unlink()
     return off
