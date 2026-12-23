@@ -452,6 +452,43 @@ const Case kCases[] = {
      }, []() {
        pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
      }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The priority PC screen (Aida64Settings::priority): with fresh
+    // readings the PC screen is drawn without any request, and a screen
+    // asked from the web page does not replace it. Both pictures must be
+    // exactly those of "aida64-live" (SAME_AS in tests/test_screens.py).
+    {"aida64-priority", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.priority = true;
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, 1},
+    {"aida64-priority-asked", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.priority = true;
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Time); }, 1},
+    // Without fresh readings the box changes nothing: the clock, exactly
+    // as in "clock-uk".
+    {"aida64-priority-stale", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+     }},
+    // An alert with the priority alert screen, and the test alert, take
+    // the screen from the priority PC screen: exactly the alert pictures.
+    {"aida64-priority-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+       kyivAlert(Ballistic);
+     }},
+    {"aida64-priority-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     {"aida64-partial", [](Settings& s) {
        show(s, kTimePageMask);
        pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};

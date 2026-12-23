@@ -51,6 +51,13 @@ SAME_AS = {
     "notice-then-alert": "alert-kyiv-ballistic-uk",
     # A GPU temperature without a GPU load does not change the PC screen.
     "aida64-gpu-temp-only": "aida64-live",
+    # The priority PC screen: the PC screen with fresh readings, also when
+    # another screen is asked for; the clock without them; the alert first.
+    "aida64-priority": "aida64-live",
+    "aida64-priority-asked": "aida64-live",
+    "aida64-priority-stale": "clock-uk",
+    "aida64-priority-alert": "alert-kyiv-ballistic-uk",
+    "aida64-priority-test-alert": "alert-test-uk",
 }
 
 # The cases, the stand-ins and the firmware code they draw with.

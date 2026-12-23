@@ -231,6 +231,22 @@ inline bool interruptRotation(Alert alert,bool priority) {
   return priority && alarmVisible(alert);
 }
 
+#if USP_MINI_AIDA64
+/**
+ * The "priority PC screen" of the AIDA64 settings: while PC readings are
+ * fresh the PC screen stays instead of the screen the rotation chose. The
+ * alert screen keeps its place, both as the priority alert screen and as
+ * its turn in the rotation, so an alert is never hidden by the PC screen.
+ *
+ * @param chosen   the screen the rotation chose (Rotation::update()).
+ * @param priority the "aida64.priority" setting.
+ * @param fresh    true while PC readings are fresh.
+ */
+inline Page pcScreenFirst(Page chosen,bool priority,bool fresh) {
+  return priority && fresh && chosen!=Page::Alert ? Page::Aida64 : chosen;
+}
+#endif
+
 /**
  * Screens to rotate through, with the alert screen added when the owner
  * wants it in the rotation ("miniAlertInRotation") and an alert is on.
