@@ -2,7 +2,27 @@
 #include <cassert>
 #include <cstdio>
 using namespace uspmini;
+// Lowest and average rate of the kept minute; missing seconds are left out.
+static void stats() {
+  Aida64FpsHistory h;
+  assert(!aidaFpsStats(h).known);
+  Aida64Sample s;
+  s.valid = 128;
+  const int rates[] = {60, 30, 91};
+  for (int i = 0; i < 3; ++i) {
+    s.values[7] = rates[i] * 100;
+    h.update(1000u * i, s);
+  }
+  auto st = aidaFpsStats(h);
+  assert(st.known && st.low == 30 && st.mean == 60);  // 181 / 3 = 60.3
+  s.values[7] = 12000;
+  h.update(6000, s);   // seconds 3 to 5 are missing
+  st = aidaFpsStats(h);
+  assert(h.count() == 7 && st.low == 30 && st.mean == 75);  // 301 / 4 = 75.25
+}
+
 int main() {
+  stats();
   Aida64FpsHistory h;
   Aida64Sample s;
   s.valid = 128;

@@ -13,9 +13,14 @@
 namespace uspmini {
 
 // Values in hundredths of the displayed unit; validity is per complete event.
+// Places of the readings: 0 CPU load, 1 CPU temperature, 2 CPU power,
+// 3 memory load, 4 drive temperature, 5 download, 6 upload, 7 FPS,
+// 8 GPU load, 9 GPU temperature. Bit `i` of `valid` belongs to place `i`.
+constexpr unsigned kAidaReadings = 10;
+constexpr unsigned kAidaFps = 7, kAidaGpuLoad = 8, kAidaGpuTemp = 9;
 struct Aida64Sample {
-  int32_t values[8]{};
-  uint8_t valid = 0;
+  int32_t values[kAidaReadings]{};
+  uint16_t valid = 0;
 };
 
 class Aida64Stream {
@@ -83,7 +88,17 @@ class Aida64Stream {
     return ready;
   }
 
-  static bool number(const char* p, const char* unit, int32_t& out) {
+  // AIDA64 writes temperatures as "48\u00b0C". A profile kept in plain
+  // ASCII writes " C" instead, so both spellings are read: an optional
+  // space and an optional degree sign before the letter.
+  static const char* skipDegree(const char* p) {
+    if (*p == ' ') ++p;
+    if (p[0] == '\xc2' && p[1] == '\xb0') p += 2;
+    return p;
+  }
+
+  static bool number(const char* p, const char* unit, int32_t& out,
+                     bool temperature = false) {
     bool negative = *p == '-';
     if (negative) ++p;
     unsigned digit = *p - '0';
@@ -105,10 +120,30 @@ class Aida64Stream {
         ++p;
       }
     }
+    if (temperature) p = skipDegree(p);
     // No sensor unit starts with a digit, so this also rejects extra decimals.
     if (strcmp(p, unit)) return false;
     out = negative ? -n : n;
     return true;
+  }
+
+  // What a reading measures; it decides the unit and the allowed range.
+  enum Kind : uint8_t { kPercent, kTemperature, kWatt, kRate, kFrames };
+  static Kind kindOf(unsigned i) {
+    return i == 0 || i == 3 || i == kAidaGpuLoad ? kPercent :
+           i == 1 || i == 4 || i == kAidaGpuTemp ? kTemperature :
+           i == 2 ? kWatt : i == kAidaFps ? kFrames : kRate;
+  }
+
+  // Read the value after a known label into `n` (hundredths); false when
+  // the text is not a number with the unit of `kind` inside its range.
+  static bool valueOf(const char* text, Kind kind, int32_t& n) {
+    const char* unit = kind == kPercent ? "%" : kind == kTemperature ? "C" :
+        kind == kWatt ? " W" : kind == kFrames ? " FPS" : " KB/s";
+    if (!number(text, unit, n, kind == kTemperature)) return false;
+    if (kind == kPercent) return n >= 0 && n <= 10000;
+    if (kind == kFrames) return n >= 0 && n <= 1000000;
+    return kind == kTemperature || n >= 0;
   }
 
   static bool parseField(char* p, Aida64Sample& out, uint8_t& seen) {
@@ -118,9 +153,9 @@ class Aida64Stream {
         PROGMEM
 #endif
         = {"CPU_LOAD ", "CPU_TEMP ", "CPU_POWER ", "RAM_LOAD ",
-           "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS "};
+           "SSD_TEMP ", "NET_RX ", "NET_TX ", "FPS ", "GPU_LOAD ", "GPU_TEMP "};
 
-    static_assert(sizeof(keys) / sizeof(keys[0]) == 8, "one label per validity bit");
+    static_assert(sizeof(keys) / sizeof(keys[0]) == kAidaReadings, "one label per validity bit");
     char* value = strchr(p, '|');
     if (value) {
       ++value;
@@ -132,23 +167,20 @@ class Aida64Stream {
       if (!space) return true;
       const size_t len = space + 1 - value;
       if (len >= sizeof(keys[0])) return true;
-      for (uint8_t i = 0; i < 8; ++i) {
+      for (uint8_t i = 0; i < kAidaReadings; ++i) {
 #if defined(ARDUINO_ARCH_ESP8266)
         if (strncmp_P(value, keys[i], len)) continue;
 #else
         if (strncmp(value, keys[i], len)) continue;
 #endif
-        const uint8_t bit = uint8_t(1u << i);
-        if (seen & bit) return false;
-        seen |= bit;
+        const uint16_t bit = uint16_t(1u << i);
+        seen = 1;  // The line holds a known label, so it is not "ReLoad".
         int32_t n;
-        const char* unit = i == 0 || i == 3 ? "%" :
-            i == 1 || i == 4 ? "\xc2\xb0" "C" :
-            i == 2 ? " W" : i == 7 ? " FPS" : " KB/s";
-        if (number(value + len, unit, n) &&
-            ((i != 0 && i != 3) || (n >= 0 && n <= 10000)) &&
-            ((i == 1 || i == 4) || n >= 0) && (i != 7 || n <= 1000000)) {
-          out.values[i] = n;
+        if (valueOf(value + len, kindOf(i), n)) {
+          // One reading may be sent by several sensors (the ready profile
+          // names the CPU and its package, and every network adapter, since
+          // a PC has only some of them): the largest value is shown.
+          if (!(out.valid & bit) || n > out.values[i]) out.values[i] = n;
           out.valid |= bit;
         }
         break;  // Sensor keys are mutually exclusive.

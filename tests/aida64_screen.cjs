@@ -49,7 +49,7 @@ async function save(page) {
 
 (async()=>{
  const browser=await chromium.launch();
- const on={enabled:true,inRotation:true,host:'192.168.1.10',port:8080};
+ const on={enabled:true,inRotation:true,host:'192.168.1.10',port:8080,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}};
  // 1. The row has a name in each language of the page.
  const names={en:'PC sensors (AIDA64)',uk:'Датчики ПК (AIDA64)',ru:'Датчики ПК (AIDA64)'};
  for(const lang of Object.keys(names)){
@@ -74,7 +74,7 @@ async function save(page) {
  //    saved screens of the other pages do not change.
  await page.locator('#scrAida').uncheck();
  await save(page);
- assert.deepEqual({...writes[1].aida64},{enabled:true,host:'192.168.1.10',port:8080,inRotation:false});
+ assert.deepEqual({...writes[1].aida64},{enabled:true,host:'192.168.1.10',port:8080,inRotation:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
  assert.equal(writes[1].clock.miniScreens,writes[0].clock.miniScreens);
  assert.deepEqual(writes[1].clock.miniScreenOrder,LEGACY_ORDER.concat(2));
  // 4. Put back and moved up one place: the new place is saved.
