@@ -107,6 +107,29 @@ def pack_levels(levels):
     return [(levels[i] << 4) | levels[i + 1] for i in range(0, len(levels), 2)]
 
 
+def pack_rle(data):
+    """Encode runs of three or more equal bytes, otherwise literals."""
+    out = []
+    i = 0
+    while i < len(data):
+        j = i + 1
+        while j < len(data) and data[j] == data[i] and j - i < 128:
+            j += 1
+        if j - i >= 3:
+            out.extend((128 + j - i - 1, data[i]))
+            i = j
+            continue
+        start = i
+        i += 1
+        while i < len(data) and i - start < 128:
+            if i + 2 < len(data) and data[i] == data[i+1] == data[i+2]:
+                break
+            i += 1
+        out.append(i - start - 1)
+        out.extend(data[start:i])
+    return out
+
+
 def build_font(path, name, size, chars):
     """Return the C text of one font and its size in bytes."""
     font = ImageFont.truetype(path, size)
@@ -128,7 +151,7 @@ def build_font(path, name, size, chars):
             f"  {{0x{ord(char):04x}, {width}, {height}, {dx}, {dy}, "
             f"{advance}, {len(data)}}},"
         )
-        data.extend(pack_levels(levels))
+        data.extend(pack_rle(pack_levels(levels)))
     lines = [
         f"// {name}: {size} px, {len(rows)} characters",
         f"static const SmoothGlyph {name}Glyphs[] PROGMEM = {{",
