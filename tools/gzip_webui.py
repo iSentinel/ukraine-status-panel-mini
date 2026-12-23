@@ -246,7 +246,7 @@ def flags_off(defines, flags) -> set:
 
     `defines` is the build's list of macros as SCons keeps them
     (CPPDEFINES): "NAME", ("NAME", value) or ["NAME", value]. A flag is
-    off only when the build sets it to 0 itself; a flag the build does
+    off when the build sets it to 0. AIDA64 defaults to off. Otherwise a flag the build does
     not set keeps its part, as the full page does, unless it needs a flag
     that is off (with_needed). A flag of `flags` set
     twice with different values raises ValueError: which one the
@@ -262,6 +262,7 @@ def flags_off(defines, flags) -> set:
         if name in flags and values.get(name, value) != value:
             raise ValueError(f"{name} is set twice, to {values[name]} and to {value}")
         values[name] = value
+    values.setdefault("USP_MINI_AIDA64", "0")
     off = {name for name in flags if values.get(name) == "0"}
     return with_needed(off) & set(flags)
 

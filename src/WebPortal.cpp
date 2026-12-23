@@ -1,3 +1,4 @@
+#include "MiniAida64.h"
 #include "WebPortal.h"
 #include "PortalJsonReply.h"
 #ifdef USP_POWER_CONNECT_TRACE
@@ -373,7 +374,7 @@ static void sendJson(JsonDocument& doc, int code = 200) {
     sendJsonMemoryError();
     return;
   }
-  sendBytes(code, "application/json", out.get(), size);
+  sendBytes(code, "application/json; charset=utf-8", out.get(), size);
 }
 
 // The settings page. The browser may keep a copy, but must ask every time
@@ -650,6 +651,9 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     const uspmini::SecondWeather* second = c.weather2();
     member(out, PSTR(",\"miniWeather2City\":"), S->clock.weather2Name);
     member(out, PSTR(",\"miniWeather2Fresh\":"), c.weather2Fresh());
+    member(out, PSTR(",\"miniWeather2Seen\":"), second && second->seen);
+    member(out, PSTR(",\"miniWeather2AgeSec\":"), second && second->seen ? uint32_t(millis()-second->good)/1000 : 0);
+    member(out, PSTR(",\"miniWeather2BodyBytes\":"), second ? second->diag.bodyBytes : 0);
     memberReason(out, PSTR(",\"miniWeather2Error\":"), second ? second->error : c.weather2NoMemory() ? "no memory" : "disabled");
     member(out, PSTR(",\"miniWeather2Status\":"), second ? second->diag.status : 0);
     member(out, PSTR(",\"miniWeather2ElapsedMs\":"), second ? second->diag.elapsedMs : 0);
@@ -670,6 +674,33 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
     member(out, PSTR(",\"miniAirAgeSec\":"), c.airAgeSec());
   }
 }
+
+#if USP_MINI_AIDA64
+__attribute__((noinline)) static void statusAida64(StatusOut& out) {
+  const auto aida = uspmini::aida64Diagnostics();
+  member(out, PSTR(",\"miniAida64Connected\":"), aida.connected);
+  member(out, PSTR(",\"miniAida64Frames\":"), aida.frames);
+  member(out, PSTR(",\"miniAida64Retries\":"), aida.retries);
+  member(out, PSTR(",\"miniAida64RetryInMs\":"), aida.retryInMs);
+  out.writeFlash(PSTR(",\"miniAida64Error\":"));
+  out.writeFlash(uspmini::aida64ProblemJson(aida.problem));
+  member(out, PSTR(",\"miniAida64AgeMs\":"), aida.ageMs);
+  member(out, PSTR(",\"miniAida64ServiceMaxMs\":"), aida.serviceMaxMs);
+  member(out, PSTR(",\"miniAida64HeapMin\":"), aida.heapMin);
+  uspmini::Aida64Sample sample;
+  const bool fresh = uspmini::aida64Snapshot(sample);
+  member(out, PSTR(",\"miniAida64Fresh\":"), fresh);
+  member(out, PSTR(",\"miniAida64Mask\":"), unsigned(sample.valid));
+  if (sample.valid & 1) member(out, PSTR(",\"miniAida64CpuLoad100\":"), sample.values[0]);
+  if (sample.valid & 2) member(out, PSTR(",\"miniAida64CpuTemp100\":"), sample.values[1]);
+  if (sample.valid & 4) member(out, PSTR(",\"miniAida64CpuPower100\":"), sample.values[2]);
+  if (sample.valid & 8) member(out, PSTR(",\"miniAida64RamLoad100\":"), sample.values[3]);
+  if (sample.valid & 16) member(out, PSTR(",\"miniAida64SsdTemp100\":"), sample.values[4]);
+  if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
+  if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
+  if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
+}
+#endif
 
 // Home devices: the Shelly voltage and SvitloBot.
 __attribute__((noinline)) static void statusHome(StatusOut& out) {
@@ -933,7 +964,7 @@ struct PortalStream {
 
   PortalStream() : framed(!server.requestIsHttp10()), sink(client, framed), out(sink) {
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-    server.send(200, "application/json", "");
+    server.send(200, "application/json; charset=utf-8", "");
     server.client().setTimeout(StatusSendTimeoutMs);
   }
 };
@@ -961,6 +992,9 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
   if (out.sent()) statusWeather(out);
+#if USP_MINI_AIDA64
+  if (out.sent()) statusAida64(out);
+#endif
   if (out.sent()) statusHome(out);
   if (out.sent()) statusMqtt(out);
   if (out.sent()) statusRates(out);
@@ -1159,6 +1193,11 @@ static bool validMqtt(const JsonDocument& doc,bool restoring) {
 // Checks the settings sent by the web page before anything is changed.
 // On the first wrong value it answers 400 with the reason and returns false.
 static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
+#if USP_MINI_AIDA64
+  auto endpoint = S->aida64;
+  if (!endpoint.apply(doc[USP_KEY("aida64")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+#endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
   return validMiniLooks(clock)&&validMiniSources(clock,restoring)&&

@@ -139,6 +139,9 @@ THEME_MEDIA.onchange=applyTheme;
  <!--@if USP_MINI_MQTT-->
  <button data-t="mqttSettings" id="navMqtt" hidden>MQTT</button>
  <!--@endif-->
+ <!--@if USP_MINI_AIDA64-->
+ <button data-t="aidaSettings" id="navAida" hidden>AIDA64</button>
+ <!--@endif-->
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -177,7 +180,21 @@ THEME_MEDIA.onchange=applyTheme;
    <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label>No password (open hotspot)</label></div>
    <small class="hint">The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.</small>
   </div>
+
  </section>
+
+  <!--@if USP_MINI_AIDA64-->
+ <section id="aidaSettings" class="tab" hidden>
+  <div class="card" id="aidaCard"><h2>AIDA64 RemoteSensor</h2>
+   <div class="chk"><input id="aidaOn" type="checkbox"><label for="aidaOn">Read PC sensors / Зчитувати датчики ПК / Читать датчики ПК</label></div>
+   <small class="hint">The PC screen appears while readings are fresh / Екран ПК з’являється за наявності свіжих даних / Экран ПК появляется при наличии свежих данных</small>
+   <label for="aidaHost">PC IPv4 / IPv4 ПК</label>
+   <input id="aidaHost" type="text" maxlength="15" autocomplete="off">
+   <label for="aidaPort">Port / Порт</label>
+   <input id="aidaPort" type="number" min="1" max="65535" value="8080">
+  </div>
+ </section>
+  <!--@endif-->
 
  <!-- PLACE: one location drives weather, sun times, time zone, alert region and power operator -->
  <!-- SCREENS: what the panel shows and how -->
@@ -199,6 +216,7 @@ THEME_MEDIA.onchange=applyTheme;
      <li data-page="12" id="scrSportsBox"><label><input id="scrSports" type="checkbox">Formula 1 / Формула 1 / Формула 1</label></li>
      <li data-page="13" id="scrDiagBox" hidden><label><input id="scrDiag" type="checkbox">Diagnostics / Діагностика / Диагностика</label></li>
      <li data-page="15" id="scrWidgetsBox" hidden><label><input id="scrWidgets" type="checkbox">Home server / Домашній сервер / Домашний сервер</label></li>
+     <li data-page="2" id="scrAidaBox" hidden><label><input id="scrAida" type="checkbox" checked>PC sensors (AIDA64) / Датчики ПК (AIDA64) / Датчики ПК (AIDA64)</label></li>
     </ol>
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -1625,7 +1643,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,12,15];
+var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1634,6 +1652,7 @@ function openRateScreen(id){
 }
 function setScreenOrder(ids){
  var list=$('screenOrder');
+ if(Array.isArray(ids)&&ids.length===defaultOrder.length-1&&!ids.includes(2))ids=ids.concat(2);
  if(!Array.isArray(ids)||ids.length!==defaultOrder.length||!defaultOrder.every(n=>ids.includes(n)))ids=defaultOrder;
  ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
  refreshOrder();
@@ -1763,6 +1782,12 @@ function loadConfig(){
  //@if USP_MINI_MQTT
  mqttFeature(c.mqtt!==undefined);mqttLoad(c.mqtt||{});
  //@endif
+ //@if USP_MINI_AIDA64
+ featureShown(['navAida','aidaSettings','scrAidaBox'],!!c.aida64);
+ sc('scrAida',!c.aida64||c.aida64.inRotation!==false);
+ if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
+ if(c.aida64){sc('aidaOn',c.aida64.enabled);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port)}
+ //@endif
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
@@ -1860,6 +1885,9 @@ function collect(){
   wifi:collectWifi()};
  //@if USP_MINI_MQTT
  if(hasMqtt())o.mqtt=mqttSettings();
+ //@endif
+ //@if USP_MINI_AIDA64
+ if(C.aida64)o.aida64=aidaSettings();
  //@endif
  // Web UI password: same blank-keeps-stored rule as everywhere else. A saved
  // password is the lock, so there is no "enabled" to send; removing it is its
@@ -2117,6 +2145,23 @@ function svitlobotSettings(){
  if(key)o.key=key;
  return o;
 }
+//@endif
+//@if USP_MINI_AIDA64
+function aidaSettings(){
+ var enabled=gc('aidaOn'),host=gv('aidaHost').trim(),port=Number(gv('aidaPort')),first=Number(host.split('.')[0]);
+ if((enabled&&!host)||(host&&(!ipv4(host)||/(^|\.)0\d/.test(host)||!first||first===127||first>=224)))
+  throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
+ if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
+ return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida')}}
+function aidaStatus(s){
+ if(!C.aida64||!C.aida64.enabled||s.miniAida64Fresh===undefined)return '';
+ if(!s.miniAida64Fresh)return s.miniAida64Connected?'Waiting / Очікування / Ожидание':'Offline';
+ var rows=[],labels=['CPU','CPU','CPU','RAM','SSD','RX','TX','FPS'],
+     units=['%',' °C',' W','%',' °C',' KB/s',' KB/s',''];
+ ['CpuLoad','CpuTemp','CpuPower','RamLoad','SsdTemp','Rx','Tx','Fps'].forEach(function(k,i){
+  var n=s['miniAida64'+k+'100'];
+  if(Number.isFinite(n))rows.push(labels[i]+' '+n/100+units[i])});
+ return rows.join(' · ')}
 //@endif
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
 // is then hidden. A page built without the tab has none of this code.
@@ -2396,6 +2441,9 @@ function showStatus(s){
   (s.mqtt&&s.mqtt!=='off'?kv('MQTT',s.mqtt+(s.mqttError?' / '+s.mqttError:'')+(s.mqttSent?' / sent '+s.mqttSent:'')):'')+
   (s.mqttListen&&s.mqttListen!=='off'?kv('MQTT Home server topic',s.mqttListen+(s.mqttHeard?' / received '+s.mqttHeard:'')+(s.mqttHeardError?' / '+s.mqttHeardError:'')):'')+
   (s.mqttCommands&&s.mqttCommands!=='off'?kv('MQTT commands',s.mqttCommands+(s.mqttCommandsHeard?' / received '+s.mqttCommandsHeard:'')+(s.mqttCommandsError?' / '+s.mqttCommandsError:'')):'')+
+  //@endif
+  //@if USP_MINI_AIDA64
+  (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+

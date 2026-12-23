@@ -39,6 +39,20 @@ static void testParse() {
               "\"wind_speed_10m\":900", w) && w.wind < 0);
 }
 
+static void testCachePreservation() {
+  Weather w;
+  w.temp = 17;
+  w.feels = 15;
+  w.humidity = 64;
+  w.code = 3;
+  w.wind = 4;
+  const bool accepted = parse("\"temperature_2m\":2,\"apparent_temperature\":1,"
+                              "\"relative_humidity_2m\":101,\"weather_code\":61", w);
+  check("invalid response preserves cached weather", !accepted &&
+        w.temp == 17 && w.feels == 15 && w.humidity == 64 &&
+        w.code == 3 && w.wind == 4);
+}
+
 static Weather weather(float temp, uint8_t code) {
   Weather w;
   w.temp = temp;
@@ -78,6 +92,7 @@ static void testUrl() {
 
 int main() {
   testParse();
+  testCachePreservation();
   testIce();
   testLines();
   testUrl();

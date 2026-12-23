@@ -25,6 +25,6 @@ int main() {
   // the clock.
   assert(visibleScreens(kSportsPageMask | kWeatherPageMask) == kWeatherPageMask);
   assert(visibleScreens(kSportsPageMask) == kTimePageMask);
-  assert(kOrderSize == 14 && screenId(kDefaultScreenOrder, 12) == 12);
+  assert(kOrderSize == 15 && screenId(kDefaultScreenOrder, 12) == 12);
   std::puts("PASS: no sports build: name unknown, screen hidden, saved bit and order slot kept");
 }

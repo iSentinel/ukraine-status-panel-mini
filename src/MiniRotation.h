@@ -12,7 +12,11 @@ namespace uspmini {
 // diagnostics screen (MiniDiagScreen.h). Widgets shows the values from a
 // home server (MiniWidget.h). Number 14 is kept for a screen being made
 // in another task.
-enum class Page : uint8_t { Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
+enum class Page : uint8_t {
+#if USP_MINI_AIDA64
+  Aida64=2,  // runtime only, never restored from the retired settings bit
+#endif
+  Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
                             Weather2=10, World=11, Sports=12, Diag=13, Widgets=15, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
@@ -53,11 +57,22 @@ constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating
 // alert, Shelly, SvitloBot, fuel, diagnostics, sports, home server values.
-// Fourteen slots need 56 bits, so the order is a 64-bit number. Screens
+// Fifteen slots need 60 bits, so the order is a 64-bit number. Screens
 // added over time and how older saved orders get them: MiniScreenOrder.h.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0xFCD9847653A1B0ull;
-constexpr uint8_t kOrderSize=14;
+constexpr ScreenOrder kDefaultScreenOrder=0x2FCD9847653A1B0ull;
+constexpr uint8_t kOrderSize=15;
+static_assert(kOrderSize*4<=sizeof(ScreenOrder)*8, "screen order overflow");
+// The PC slot is ordered persistently but enabled only at runtime.
+#if USP_MINI_AIDA64
+constexpr uint16_t kAida64LiveMask=4;
+static_assert(!(kPageMask & kAida64LiveMask), "live slot overlaps saved screen");
+constexpr uint8_t kRuntimeSlots=kOrderSize;
+constexpr uint16_t kTransientMask=kAlertPageMask|kAida64LiveMask;
+#else
+constexpr uint8_t kRuntimeSlots=kOrderSize;
+constexpr uint16_t kTransientMask=kAlertPageMask;
+#endif
 constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
@@ -116,14 +131,14 @@ inline uint16_t visibleScreens(uint16_t mask) {
 /** Number of screens switched on in `mask` (at least one). */
 inline uint8_t screenCount(uint16_t mask) {
   uint8_t count=0;
-  for(unsigned i=0;i<kOrderSize;++i)
+  for(unsigned i=0;i<kRuntimeSlots;++i)
     if(mask&pageBit(orderedPage(kDefaultScreenOrder,i)))++count;
   return count?count:1;
 }
 
 /** Enabled screen at an index in the selected order. */
 inline Page screenAt(uint16_t mask,uint8_t index,ScreenOrder order=kDefaultScreenOrder) {
-  for(unsigned i=0;i<kOrderSize;++i){
+  for(unsigned i=0;i<kRuntimeSlots;++i){
     const auto page=orderedPage(order,i);
     if(!(mask&pageBit(page)))continue;
     if(!index)return page;
@@ -156,6 +171,9 @@ inline const char* pageName(Page page) {
 #if !defined(USP_MINI_WIDGETS) || USP_MINI_WIDGETS
     case Page::Widgets:return "widgets";
 #endif
+#if USP_MINI_AIDA64
+    case Page::Aida64:return "aida64";
+#endif
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -182,6 +200,9 @@ inline bool namedPage(uint8_t index,Page& out) {
 #endif
 #if !defined(USP_MINI_WIDGETS) || USP_MINI_WIDGETS
                                   Page::Widgets,
+#endif
+#if USP_MINI_AIDA64
+                                  Page::Aida64,
 #endif
                                   };
   if(index>=sizeof(kPages)/sizeof(kPages[0]))return false;
@@ -243,7 +264,7 @@ class Rotation {
               uint16_t widgetsSec=0) {
     sec=screenInterval(sec);
     const uint16_t screens=visibleScreens(mask);
-    mask=uint16_t(screens|(mask&kAlertPageMask));
+    mask=uint16_t(screens|(mask&kTransientMask));
     if(alarm){interrupted_=true;return Page::Alert;}
     // Track the physical slot rather than the rank among active pages.
     // A transient alert before this slot must not move the current screen.
@@ -268,7 +289,7 @@ class Rotation {
    */
   bool show(uint32_t now,uint16_t mask,Page page) {
     if(!started_||interrupted_||!(mask&pageBit(page)))return false;
-    for(unsigned i=0;i<kOrderSize;++i){
+    for(unsigned i=0;i<kRuntimeSlots;++i){
       if(orderedPage(order_,i)!=page)continue;
       slot_=uint8_t(i);at_=now;
       return true;
@@ -284,8 +305,8 @@ class Rotation {
   }
   void select(uint32_t now,uint16_t mask,unsigned first){
     at_=now;
-    for(unsigned i=0;i<kOrderSize;++i){
-      slot_=uint8_t((first+i)%kOrderSize);
+    for(unsigned i=0;i<kRuntimeSlots;++i){
+      slot_=uint8_t((first+i)%kRuntimeSlots);
       if(mask&pageBit(orderedPage(order_,slot_)))return;
     }
   }

@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,7 +136,7 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
+    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
              "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page without the outage schedule leaves out too.
@@ -147,7 +148,7 @@ class RealPage(unittest.TestCase):
         so no piece of the Power tab is left without its section."""
         self.assertEqual(generator.with_needed({"USP_MINI_POWER"}), self.POWER_PARTS)
         self.assertEqual(generator.with_needed({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
-        self.assertEqual(generator.flags_off(["USP_MINI_POWER=0"], self.FLAGS),
+        self.assertEqual(generator.flags_off(["USP_MINI_POWER=0", "USP_MINI_AIDA64=1"], self.FLAGS),
                          self.POWER_PARTS)
         page = generator.source("webui.html", {"USP_MINI_POWER"})
         self.assertEqual(page, generator.source("webui.html", self.POWER_PARTS))
@@ -205,14 +206,15 @@ class BuildPage(unittest.TestCase):
         build; a build with nothing off removes the old file."""
         folder = self.out.parent
         off = generator.build_page([("USP_MINI_FUEL", "0")], folder)
-        self.assertEqual(off, {"USP_MINI_FUEL"})
+        self.assertEqual(off, {"USP_MINI_FUEL", "USP_MINI_AIDA64"})
+        self.assertNotIn(b"aidaCard", self.page())
         self.assertEqual(self.page(), generator.source("webui.html", off))
         for name in ("webui.html", "web/sha256.js"):
             path = generator.ROOT / "src" / name
             path.write_bytes(path.read_bytes() + b"\n<!-- edited -->")
             generator.build_page(["USP_MINI_FUEL=0"], folder)
             self.assertEqual(self.page(), generator.source("webui.html", off))
-        self.assertEqual(generator.build_page(["USP_MINI_FUEL=1"], folder), set())
+        self.assertEqual(generator.build_page(["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1"], folder), set())
         self.assertFalse(self.out.exists())
 
 
@@ -253,6 +255,12 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
+        # Only the build for test runs with AIDA64 has the AIDA64 tab; it
+        # gets the page with every part.
+        self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
+        for flags in off.values():
+            self.assertIn("USP_MINI_AIDA64", flags)
+        off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
@@ -282,8 +290,8 @@ class Variants(unittest.TestCase):
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - {"USP_MINI_WIDGETS"})
-        self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
+                         RealPage.FLAGS - {"USP_MINI_WIDGETS", "USP_MINI_AIDA64"})
+        self.assertIn(frozenset({"USP_MINI_SHELLY", "USP_MINI_AIDA64"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 
     def test_check_image(self):
@@ -300,14 +308,15 @@ class Variants(unittest.TestCase):
             self.assertEqual(page_builds.check_image(variant, image, build), [])
             image.write_bytes(b"code")
             self.assertEqual(len(page_builds.check_image(variant, image, build)), 1)
-            full = page_builds.header_blob(ROOT / "src/webui.h")
-            image.write_bytes(full)
-            self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
-            # The same build folder built again as a full build (cut -> full):
-            # the build removes the old page file, and the check passes.
-            generator.build_page(["USP_MINI_TARGETS=1"], build / "webui")
-            self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
-            self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])
+            with patch.object(page_builds, "variants_off", return_value={"usp_mini_release": set()}):
+                full = page_builds.header_blob(ROOT / "src/webui.h")
+                image.write_bytes(full)
+                self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
+                # The same build folder built again as a full build (cut -> full):
+                # the build removes the old page file, and the check passes.
+                generator.build_page(["USP_MINI_AIDA64=1"], build / "webui")
+                self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
+                self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])
 
 
 if __name__ == "__main__":

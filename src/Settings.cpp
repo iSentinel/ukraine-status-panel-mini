@@ -692,6 +692,9 @@ void Settings::setDefaults() {
 #if USP_MINI_MQTT
   mqtt.setDefaults();
 #endif
+#if USP_MINI_AIDA64
+  aida64 = {};
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -975,7 +978,56 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 #if USP_MINI_MQTT
   s.mqtt.toJson(root[USP_KEY("mqtt")].to<JsonObject>(), includeSecrets);
 #endif
+#if USP_MINI_AIDA64
+  auto aida = root[USP_KEY("aida64")].to<JsonObject>();
+  aida[USP_KEY("enabled")] = s.aida64.enabled;
+  aida[USP_KEY("inRotation")] = s.aida64.inRotation;
+  aida[USP_KEY("host")] = s.aida64.host;
+  aida[USP_KEY("port")] = s.aida64.port;
+#endif
 }
+
+#if USP_MINI_AIDA64
+// Validate the resulting endpoint before committing any part of the update.
+bool Aida64Settings::apply(JsonVariantConst value) {
+  if (value.isUnbound()) return true;
+  if (!value.is<JsonObjectConst>()) return false;
+  Aida64Settings next = *this;
+  const auto rotation = value[USP_KEY("inRotation")];
+  if (!rotation.isUnbound()) {
+    if (!rotation.is<bool>()) return false;
+    next.inRotation = rotation.as<bool>();
+  }
+  const auto on = value[USP_KEY("enabled")];
+  const auto ip = value[USP_KEY("host")];
+  const auto number = value[USP_KEY("port")];
+  if (!on.isUnbound()) {
+    if (!on.is<bool>()) return false;
+    next.enabled = on.as<bool>();
+  }
+  if (!ip.isUnbound()) {
+    if (!ip.is<const char*>()) return false;
+    const auto str = ip.as<JsonString>();
+    const char* p = str.c_str();
+    if (str.size() >= sizeof(host) || strlen(p) != str.size()) return false;
+    if (*p) {
+      if (!uspmini::validShellyHost(p)) return false;
+      const int first = atoi(p);
+      if (!first || first == 127 || first >= 224) return false;
+      for (const char* q = p; *q; ++q)
+        if ((q == p || q[-1] == '.') && *q == '0' && isdigit(q[1])) return false;
+    }
+    memcpy(next.host, p, str.size() + 1);
+  }
+  if (!number.isUnbound()) {
+    if (!number.is<uint16_t>() || !number.as<uint16_t>()) return false;
+    next.port = number.as<uint16_t>();
+  }
+  if (next.enabled && !next.host[0]) return false;
+  *this = next;
+  return true;
+}
+#endif
 
 // Apply only the keys that are present (partial update friendly). Accepts both
 // the nested layout and the legacy flat layout (feature keys at the top level).
@@ -1023,6 +1075,10 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
   // in a stored file it is left out, so a broken MQTT setting never stops
   // the panel from starting.
   if (root[USP_KEY("mqtt")].is<JsonObjectConst>()) s.mqtt.fromJson(root[USP_KEY("mqtt")].as<JsonObjectConst>());
+#endif
+
+#if USP_MINI_AIDA64
+  s.aida64.apply(root[USP_KEY("aida64")]);
 #endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not

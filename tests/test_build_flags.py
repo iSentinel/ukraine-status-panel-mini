@@ -43,6 +43,9 @@ EXPECTED = {
     "usp_mini_pro_noshelly": {"SHELLY"},
     "usp_mini_pro_nopower": {"SHELLY", "POWER"},
     "usp_mini_pro_noshelly_touch": {"SHELLY"},
+    # Test runs on the Ultra with the AIDA64 screen (docs/AIDA64.md): the
+    # Ultra build with every feature. Not a release.
+    "usp_mini_ultra_soak": set(),
 }
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}

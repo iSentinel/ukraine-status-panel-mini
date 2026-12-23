@@ -4,6 +4,12 @@
 #include "MiniAlertState.h"   // Alert: the state of the air alert
 #include "MiniFlashText.h"   // textEmpty(), textStartsWith(): reasons may be in flash
 namespace uspmini {
+// Keep expired samples stale even after the 32-bit clock wraps again.
+constexpr uint32_t kWeatherFreshMs = 2700000UL;
+inline bool weatherSampleFresh(bool seen, bool& expired, uint32_t now, uint32_t good) {
+  if (seen && uint32_t(now-good)>=kWeatherFreshMs) expired=true;
+  return seen && !expired;
+}
 inline uint32_t retryDelay(int status, bool alert, bool ok) {
   if (status==403 || status==429) return 120000UL;
   if (alert) return ok ? 10000UL : 30000UL;

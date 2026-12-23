@@ -1,4 +1,7 @@
 #include "MiniMode.h"
+#if USP_MINI_AIDA64
+#include "MiniAida64Display.h"
+#endif
 #include "config.h"
 #include "Clock.h"
 #include "Gfx.h"
@@ -2582,6 +2585,106 @@ void drawWorldTimes(const ClockSettings& clock,const tm& home,bool valid) {
 void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
+#if USP_MINI_AIDA64
+// Reuse the transient PC slot for gaming, preserving the alert footer.
+void drawAidaGaming(const uspmini::Aida64Sample& sample, uint16_t bg,
+                    bool fpsChanged, bool graphChanged, bool cpuChanged, bool ramChanged) {
+  using namespace uspmini;
+  const unsigned fps = unsigned((sample.values[7] + 50) / 100);
+  const uint16_t color = fps < 30 ? C_RED : fps < 60 ? C_YELLOW : C_GREEN;
+  if (fpsChanged) {
+    char value[12];
+    USP_SNPRINTF(value, sizeof(value), "%u", fps);
+    gfxDev()->fillRect(0, 54, 240, 61, bg);
+    smoothCentered(kSmoothBig, value, 54, color, bg);
+    smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
+  }
+  const auto* history = graphChanged ? uspmini::aida64FpsHistory() : nullptr;
+  constexpr int kGraphRight = 228, kGraphStep = 3;
+  constexpr int kGraphLeft = kGraphRight - (Aida64FpsHistory::kCount - 1) * kGraphStep;
+  if (graphChanged)
+    gfxDev()->fillRect(kGraphLeft, 115, kGraphRight - kGraphLeft + 1, 37, bg);
+  if (history) {
+    unsigned peak = 60;
+    const uint8_t count = history->count();
+    for (uint8_t i = 0; i < count; ++i) {
+      const auto v = history->at(i);
+      if (v != history->kMissing && v > peak) peak = v;
+    }
+    int x = kGraphRight - (int(count) - 1) * kGraphStep;
+    int previousY = -1;
+    for (uint8_t i = 0; i < count; ++i, x += kGraphStep) {
+      const auto v = history->at(i);
+      const int y = v == history->kMissing ? -1 : 151 - int(v * 36u / peak);
+      if (previousY >= 0 && y >= 0)
+        gfxDev()->drawLine(x - kGraphStep, previousY, x, y, color);
+      previousY = y;
+    }
+  }
+  char valueText[24];
+  if (cpuChanged) {
+    gfxDev()->fillRect(0, 163, 120, 24, bg);
+    aidaValue(sample, 0, valueText);
+    smoothText(kSmoothSmall, "CPU", 8, 163, muted(), bg);
+    smoothText(kSmoothSmall, valueText, 50, 163, ink(), bg);
+  }
+  if (ramChanged) {
+    gfxDev()->fillRect(120, 163, 120, 24, bg);
+    aidaValue(sample, 3, valueText);
+    smoothText(kSmoothSmall, "RAM", 126, 163, muted(), bg);
+    smoothText(kSmoothSmall, valueText, 176, 163, ink(), bg);
+  }
+}
+
+// Fixed labels and seven independent value cells between clock and footer.
+void drawAidaValues(uint16_t bg, bool repaint) {
+  using namespace uspmini;
+  static Aida64Sample previous;
+  Aida64Sample sample;
+  aida64Snapshot(sample);
+  static uint32_t lastGamingSample = 0;
+  const bool gaming = (sample.valid & 128) && sample.values[7] > 0;
+  const bool wasGaming = (previous.valid & 128) && previous.values[7] > 0;
+  if (wasGaming != gaming) {
+    gfxDev()->fillRect(0, kAidaTop, 240, kAidaStep * kAidaRows, bg);
+    repaint = true;
+  }
+  if (gaming) {
+    const int oldFps = (previous.values[7] + 50) / 100;
+    const int newFps = (sample.values[7] + 50) / 100;
+    const bool fpsChanged = repaint || oldFps != newFps;
+    const bool colorChanged = (oldFps < 30) != (newFps < 30) ||
+                              (oldFps < 60) != (newFps < 60);
+    const auto* history = aida64FpsHistory();
+    const uint32_t stamp = history ? history->lastSampleMs() : 0;
+    const bool graphChanged = repaint || colorChanged || stamp != lastGamingSample;
+    drawAidaGaming(sample, bg, fpsChanged, graphChanged,
+                    repaint || aidaRowChanged(previous, sample, 0),
+                    repaint || aidaRowChanged(previous, sample, 3));
+    if (graphChanged) lastGamingSample = stamp;
+    previous = sample;
+    return;
+  }
+  static constexpr char labels[kAidaRows][10] USP_FLASH = {
+      "CPU", "CPU Temp", "CPU Power", "RAM", "SSD Temp", "Net RX", "Net TX"};
+  for (unsigned i = 0; i < kAidaRows; ++i) {
+    if (!repaint && !aidaRowChanged(previous, sample, i)) continue;
+    const int y = kAidaTop + i * kAidaStep;
+    if (repaint) {
+      char label[10];
+      memcpy_P(label, labels[i], sizeof(label));
+      smoothText(kSmoothSmall, label, 8, y, muted(), bg);
+    } else gfxDev()->fillRect(92, y, 140, kAidaStep, bg);
+    char value[24];
+    aidaValue(sample, i, value);
+    const int x = 232 - smoothWidth(kSmoothSmall, value);
+    const bool known = sample.valid & (1u << i);
+    smoothText(kSmoothSmall, value, x, y, known ? ink() : muted(), bg);
+  }
+  previous = sample;
+}
+#endif
+
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
 // Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
@@ -3052,39 +3155,40 @@ void MiniMode::service(const Settings& settings) {
  * Comparing it with the values kept from the last update tells what changed.
  */
 struct MiniMode::View {
+  // Group fields by alignment to keep the per-frame stack snapshot small.
+  int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
+  const uspmini::PowerSnapshot* power=nullptr;
+  tm now{};
+  int second=-1,date=-1;               // second of the day, day number
+  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
+  uint32_t revision=0,powerRevision=0;
+  uint32_t shellyRevision=0;
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
+  uint32_t lasted=0;                   // its length in seconds
+  int powerMinute=-1;
+  int agoMinutes=-1;                   // minutes since the last alert ended
+  int curfew=-1;                       // minute when the curfew ends, -1: none now
+  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
+  uint16_t region=0;
+  uint16_t dots=0;
+  uint16_t bg=0;
+  uint16_t frame=0;                    // alert frame colour, 0: no frame
   Language lang=Language::Uk;
   Page page=Page::Time;
-  tm now{};
-  bool valid=false;
-  int second=-1,date=-1;               // second of the day, day number
   Alert alert=Alert::Unknown;
-  uint8_t threats=0;
-  uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uspmini::RegionalDisplay regional=uspmini::RegionalDisplay::Unknown;
-  uint16_t region=0;
+  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
+  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
+  uint8_t threats=0;
+  uint8_t alertsToday=0;               // alerts seen today
+  bool valid=false;
   bool alarm=false;
   bool weather=false;                  // weather of the shown weather screen is fresh
   bool weather2=false, combined=false; // independently track second-place expiry
-  uint32_t revision=0,powerRevision=0;
-  uspmini::PowerViewState powerState=uspmini::PowerViewState::Unknown;
-  const uspmini::PowerSnapshot* power=nullptr;
-  int64_t powerEpoch=0;
-  int powerMinute=-1;
-  uspmini::PowerGeometry powerLook{};  // sizes of the power page parts
-  uint16_t dots=0;
-  uspmini::ShellyView shelly=uspmini::ShellyView::Off;   // voltage screen
-  uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
-  int agoMinutes=-1;                   // minutes since the last alert ended
-  int curfew=-1;                       // minute when the curfew ends, -1: none now
   bool test=false;                     // the test alert asked from the web page
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
-  uint32_t lasted=0;                   // its length in seconds
-  uint8_t alertsToday=0;               // alerts seen today
-  uint16_t bg=0;
-  uint16_t frame=0;                    // alert frame colour, 0: no frame
 };
 
 namespace {
@@ -3169,14 +3273,17 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
 // Which screen is shown now: the next one of the rotation, or the one the
 // web page asked for. The alert screen may join the rotation (see
 // rotationScreens()).
-void MiniMode::readPage(View& v) {
+void MiniMode::readPage(View& v, const Settings& settings) {
   const ClockSettings& c=*v.clock;
-  const uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
+  uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
 #if USP_MINI_WIDGETS
   const uint16_t widgetsSec=widgetsTurnSec();
 #else
   const uint16_t widgetsSec=0;
+#endif
+#if USP_MINI_AIDA64
+  if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3205,7 +3312,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.alarm=uspmini::alarmVisible(v.alert);
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
-  readPage(v);
+  readPage(v,settings);
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();
@@ -3327,6 +3434,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+#if USP_MINI_AIDA64
+  else if(v.page==Page::Aida64)screenTitle("AIDA64",accent(),v.bg);
+#endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
 #if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
@@ -3556,6 +3666,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // main one shows sunrise and sunset instead.
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
+#if USP_MINI_AIDA64
+  if(v.page==Page::Aida64)drawAidaValues(v.bg,repaint);
+#endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
   // The age of the last reading grows between readings: every 10 seconds.
