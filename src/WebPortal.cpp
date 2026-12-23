@@ -2253,7 +2253,9 @@ bool PortalServer::readRound() {
 #endif
   bool keep = false;
   if (step == intake::Step::Ready) {
-    keep = answerRequest();
+    // status() says CLOSED as soon as the client has closed its side.
+    const bool clientClosed = _currentClient.status() == CLOSED;
+    keep = intake::worthAnswering(clientClosed, _request.takesBody()) && answerRequest();
   } else if (step == intake::Step::Refused) {
     refuseRequest(_request.refusal());
   } else if (_request.started()) {

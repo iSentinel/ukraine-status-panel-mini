@@ -12,6 +12,17 @@
   is still no SDC2 file with Shelly. Checked by build and host tests
   only: no SDC2 panel was at hand. After the update enter the MQTT
   settings on the MQTT tab: the older main file did not store them.
+- **An impatient program on the network no longer costs alert checks**
+  (issue 307, Ultra and the other ESP8266 files). A program that asks the
+  panel for its status with a short timeout (1.5 s in the case found),
+  gives up and asks again could keep the panel busy without end when it
+  was already asking while the panel started: the panel spent one second
+  on every request the program had already given up, the list of waiting
+  connections stayed full, and about half of the alert checks were
+  skipped for lack of memory until the program stopped. The panel now
+  drops a read request (GET) whose sender has already closed the
+  connection, without spending that second. A request that changes
+  something (POST) is still carried out as before.
 - **Back on Wi-Fi sooner after a power cut** (issue 298). When the panel
   starts before the router is ready, it opens the setup hotspot and tries
   the saved networks again. The pauses between these tries are now 15, 30,
