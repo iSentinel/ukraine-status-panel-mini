@@ -37,7 +37,7 @@ static void check(const char* what, bool ok) {
 constexpr uint32_t kMinuteMs = 60000UL;
 constexpr uint32_t kHourMs = 60 * kMinuteMs;
 constexpr uint32_t kAlertPauseMs = 10000UL;     // retryDelay(200, true, true)
-constexpr uint32_t kAlertErrorPauseMs = 30000UL;
+constexpr uint32_t kAlertErrorPauseMs = 30000UL;   // after the first short pauses
 constexpr uint32_t kAlertTakesMs = 1500UL;
 constexpr uint32_t kWeatherTakesMs = 1700UL;    // measured on the Ultra (#110)
 constexpr uint32_t kShellyPollMs = 15000UL;     // as in MiniClient.cpp
@@ -113,6 +113,7 @@ struct Panel {
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
   AlertSuccess alertSuccess;        // the last valid alert answer
+  AlertRetry alertRetry;            // failed alert checks in a row
   uint32_t dice = 12345;            // state of the failure generator
   bool alertTried = false, networkTried = false;
   uint8_t firstBackground = 1;
@@ -169,7 +170,8 @@ static void alertCheck(Panel& p) {
     p.alertSuccess.note(p.now - p.start);
   }
   p.alertAt = p.now;
-  p.alertDelay = answered ? kAlertPauseMs : kAlertErrorPauseMs;
+  p.alertDelay = answered ? alertRetryDelay(200, "", p.alertRetry)
+                          : alertRetryDelay(-1, "no answer", p.alertRetry);
 }
 
 // The schedule: a summary, then the group. As MiniClient::servicePower()
@@ -445,13 +447,13 @@ static uint32_t firstDataMs(const Panel& p) {
 
 // True when no alert check was left out in a play of `playMs`: while the
 // alert server answers, a check comes at least every pause plus its own
-// time plus the slack; while it is silent, every check fails and no more
-// often than the pause after an error.
+// time plus the slack; while it is silent, every check fails and, after the
+// first short pauses, no more often than the usual pause after an error.
 static bool alertChecksKept(const Panel& p, uint32_t playMs) {
   const uint32_t downMs = p.plan.alertDownForMs;
   const uint32_t cycleMs = kAlertPauseMs + kAlertTakesMs + kPowerAlertSlackMs;
   const uint32_t leastGood = (playMs - downMs) / cycleMs - 1;
-  const uint32_t mostFailed = downMs / kAlertErrorPauseMs + 1;
+  const uint32_t mostFailed = downMs / kAlertErrorPauseMs + 1 + kShortAlertErrors;
   return p.alertGood >= leastGood && p.alertFailed <= mostFailed &&
          (downMs == 0 || p.alertFailed > 0);
 }

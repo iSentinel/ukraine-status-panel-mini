@@ -1083,6 +1083,7 @@ void MiniClient::setAlertsEnabled(bool enabled) {
 void MiniClient::resetAlerts(const char* reason) {
   alerts_=AlertState{};
   alertTried_=false;
+  alertRetry_.errors=0;     // failures of the old place do not lengthen the pause
   alertRx_=4096;
   alertSession.clear();
   alertDiag_=FetchDiag{};
@@ -1180,6 +1181,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherSeen_=false;
     weatherExpired_=false;
     weatherTried_=false;
+    weatherErrors_=0;
     weatherError_=PSTR("city changed");
     weatherDiag_=FetchDiag{};
     if(airEnabled_)forgetAir(PSTR("city changed"));
@@ -2039,7 +2041,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
   networkTried_=true;
-  alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
+  alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 }
 
 /** One request to the regional alert list (NEPTUN). */
@@ -2086,7 +2088,6 @@ struct MiniClient::ForecastJob {
   const char*& error;         // "" after a good answer
   uint16_t& rx;
   TlsGateReceipt* receipt;    // memory check details, or nullptr
-  bool shortDeadline;         // a low priority request: give up sooner
 };
 
 /**
@@ -2108,7 +2109,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   FetchRequest rq{nullptr,trust,job.rx,&weatherSession};
   rq.ownedUrl=&url;
   rq.admission=job.receipt;
-  if(job.shortDeadline)useShortDeadline(rq);
+  useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
@@ -2136,7 +2137,7 @@ USP_STEP void MiniClient::serviceWeather() {
   receipt=&weatherAdmission_;
 #endif
   int status=0;
-  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt,false};
+  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt};
   if (fetchForecast(job,status)) {
     weatherSeen_=true;
     weatherExpired_=false;
@@ -2144,7 +2145,7 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
-  weatherDelay_=retryDelay(status,false,textEmpty(weatherError_));
+  weatherDelay_=weatherRetryDelay(status,weatherError_,weatherErrors_);
 }
 
 // ---- Second weather place ---------------------------------------------------
@@ -2194,7 +2195,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   int status=0;
   w.tried=true;
   ++weather2Requests_;
-  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr};
   if (fetchForecast(job,status)) {
     w.seen=true;
     w.expired=false;
@@ -2204,7 +2205,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.at=networkDone_;
   weather2Asked_=true;
   weather2AskedAt_=networkDone_;
-  w.delay=retryDelay(status,false,textEmpty(w.error));
+  w.delay=weatherRetryDelay(status,w.error,w.errors);
 }
 
 // Select one optional feed. Keep selection scratch off the network stack.

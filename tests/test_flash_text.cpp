@@ -43,14 +43,14 @@ static void testStartsWith() {
 // The alert retry rules read the reason through these helpers, so a reason
 // kept in flash gives the same pause as one in RAM.
 static void testAlertRetry() {
-  uint8_t skips = 0;
+  AlertRetry retry;
   check("flash memory reason is a skip",
         skippedForMemory(PSTR("TLS heap before trust")));
   check("flash memory reason gives the quick retry",
-        alertRetryDelay(0, PSTR("TLS heap after trust"), skips) == kQuickAlertRetryMs &&
-            skips == 1);
+        alertRetryDelay(0, PSTR("TLS heap after trust"), retry) == kQuickAlertRetryMs &&
+            retry.skips == 1);
   check("good answer clears the skips",
-        alertRetryDelay(200, "", skips) == retryDelay(200, true, true) && skips == 0);
+        alertRetryDelay(200, "", retry) == retryDelay(200, true, true) && retry.skips == 0);
 }
 
 int main() {
