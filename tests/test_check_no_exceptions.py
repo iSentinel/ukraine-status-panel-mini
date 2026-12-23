@@ -62,8 +62,10 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(len(self.problems("")), 4)
 
     def test_other_delete_fails(self):
-        self.assertEqual(len(self.problems(
-            GOOD.replace("<free>", "<heap_caps_free_other>"))), 1)
+        # The second delete goes through the first, so both are wrong.
+        self.assertEqual(self.problems(GOOD.replace("<free>", "<other>")), [
+            "_ZdlPv goes to ['other'], expected free",
+            "_ZdlPvj goes to ['_ZdlPv'], expected free"])
 
     def test_other_array_delete_fails(self):
         problems = self.problems(
