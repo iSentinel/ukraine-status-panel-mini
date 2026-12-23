@@ -91,6 +91,15 @@ void svitlobotScreen(Settings& s, SvitlobotMode mode, const char* lang) {
   strlcpy(s.clock.miniSvitlobotHost, "192.168.1.60", sizeof(s.clock.miniSvitlobotHost));
 }
 
+/** The SvitloBot screen without power for the largest length the panel
+ *  can count, with the longest service line (the oldest age). */
+void longestOutage(Settings& s, const char* lang) {
+  svitlobotScreen(s, SvitlobotMode::Host, lang);
+  world.mains = Mains::Off;
+  world.mainsMinutes = UINT32_MAX;
+  world.svitlobotSentAt = kStartMillis - (kAgeDaysFromSec - 1) * 1000;   // "47 h"
+}
+
 /** A Shelly of `type` (uspmini::ShellyType) on the voltage screen. */
 void voltageScreen(Settings& s, ShellyType type, const char* lang) {
   show(s, kVoltagePageMask, lang);
@@ -322,6 +331,20 @@ const Case kCases[] = {
        world.clockSet = false;        // no time yet: no "since" line
        world.svitlobotStatus = 429;   // the service asks to slow down
      }},
+    {"svitlobot-clock-comes-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.clockSet = false;        // "або більше" at first ...
+     }, [] { world.clockSet = true; }},   // ... then the start with "або раніше"
+    {"svitlobot-source-late-ru", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Shelly, "ru");
+       world.sourceCheckedAt = kStartMillis - 130 * 1000;   // late checks: said before ...
+       world.svitlobotStatus = 403;   // ... the report that was not taken
+     }},
+    // The largest length the panel can count, in every language: the
+    // digits and the words must stay inside the card.
+    {"svitlobot-longest-uk", [](Settings& s) { longestOutage(s, "uk"); }},
+    {"svitlobot-longest-ru", [](Settings& s) { longestOutage(s, "ru"); }},
+    {"svitlobot-longest-en", [](Settings& s) { longestOutage(s, "en"); }},
     {"svitlobot-disabled-ru", [](Settings& s) {
        show(s, kSvitlobotPageMask, "ru");   // no key: SvitloBot is off
      }},

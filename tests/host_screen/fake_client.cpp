@@ -161,19 +161,26 @@ ShellyView MiniClient::shellyView() const {
 // known since the start (so its length is "or earlier"); with it the panel
 // saw the change from the other state. The last report ("no power" during
 // an outage) went out at world.svitlobotSentAt, and the source was checked
-// 12 seconds ago unless world.sourceChecked is false.
+// at world.sourceCheckedAt unless world.sourceChecked is false.
 void MiniClient::setSvitlobot(uint8_t mode, const char* key, uint16_t offSec, const char*) {
   svitloMode_ = validSvitlobotKey(key) ? SvitlobotMode(mode) : SvitlobotMode::Off;
   svitloOffMs_ = uint32_t(offSec) * 1000;
   mainsSince_ = MainsSince{};
   const uint32_t now = uint32_t(millis());
-  const uint32_t start = now - world.mainsMinutes * 60000;
   const Mains mains = svitlobotMains();
-  if (world.mainsSeen) mainsSince_.update(mains == Mains::On ? Mains::Off : Mains::On, start - 1);
-  mainsSince_.update(mains, start);
-  mainsSince_.update(mains, now);
+  // The length is fed in steps of at most 1000 hours, which millis() can
+  // hold, so a case may ask for any length up to the largest number.
+  uint32_t at = 0;
+  if (world.mainsSeen) mainsSince_.update(mains == Mains::On ? Mains::Off : Mains::On, at);
+  mainsSince_.update(mains, at);
+  for (uint32_t left = world.mainsMinutes; left;) {
+    const uint32_t step = left < 60000 ? left : 60000;
+    at += step * 60000;
+    mainsSince_.update(mains, at);
+    left -= step;
+  }
   mains_ = MainsWatch{};
-  if (world.sourceChecked) mains_.note(mains != Mains::Off, now - 12000);
+  if (world.sourceChecked) mains_.note(mains != Mains::Off, uint32_t(world.sourceCheckedAt));
   svitlo_ = SvitlobotSender{};
   svitlo_.sent(mains == Mains::Off ? SvitlobotSend::PingOff : SvitlobotSend::Ping,
                world.svitlobotStatus == 200, uint32_t(world.svitlobotSentAt),

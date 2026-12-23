@@ -4,7 +4,9 @@
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
   when ("з 11:14", with the date after a day; "або раніше" when the panel
-  did not see the state begin). The three service lines became one at the
+  did not see the state begin, or "або більше" while the panel does not
+  know the time). Very long states are shown in whole hours, then in
+  whole days. The three service lines became one at the
   bottom: a green dot and "Прийнято 3 хв тому" while all is well, a gold
   line when something needs a look (the channel key, no answer from the
   service, the request limit, a Shelly or ping device not checked). The

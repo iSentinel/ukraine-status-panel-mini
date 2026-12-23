@@ -73,6 +73,7 @@ struct FakeWorld {
   unsigned long svitlobotSentAt = kStartMillis - 2 * 60 * 1000;   // last report
   int svitlobotStatus = 200;             // HTTP answer to it
   bool sourceChecked = true;             // the Shelly or ping device was checked
+  unsigned long sourceCheckedAt = kStartMillis - 12 * 1000;   // its last check
 
   // ---- other ----
   std::string updateVersion;             // a newer firmware on GitHub, "" for none

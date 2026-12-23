@@ -184,6 +184,7 @@ int testReview() {
 bool lengthIs(uint32_t minutes, const char* expected) {
   const MainsLength length = mainsLength(minutes);
   char hours[16] = "", mins[16] = "", text[40];
+  if (length.showDays) snprintf(hours, sizeof(hours), "%lu D", (unsigned long)length.days);
   if (length.showHours) snprintf(hours, sizeof(hours), "%lu H", (unsigned long)length.hours);
   if (length.showMinutes) snprintf(mins, sizeof(mins), "%u MIN", unsigned(length.minutes));
   snprintf(text, sizeof(text), "%s%s%s", hours, hours[0] && mins[0] ? " " : "", mins);
@@ -219,6 +220,14 @@ int testSince() {
   failed += check("length: last minute with minutes", lengthIs(5999, "99 H 59 MIN"));
   failed += check("length: hours only from 100 hours", lengthIs(6000, "100 H"));
   failed += check("length: a year in hours", lengthIs(525600, "8760 H"));
+  failed += check("length: last hour in hours", lengthIs(599999, "9999 H"));
+  failed += check("length: days only from 10000 hours", lengthIs(600000, "416 D"));
+  failed += check("length: the largest number", lengthIs(0xFFFFFFFFu, "2982616 D"));
+  failed += check("start: the length back from now",
+                  mainsStartEpoch(true, 1798000000, 192) == 1798000000 - 192 * 60);
+  failed += check("start: not known without the clock", mainsStartEpoch(false, 1798000000, 192) == 0);
+  failed += check("start: not known before the zero of the clock",
+                  mainsStartEpoch(true, 1798000000, 0xFFFFFFFFu) == 0);
   return failed;
 }
 
@@ -340,6 +349,11 @@ int testServiceNote() {
                   note(SvitlobotMode::Panel, 200, 10000 + 120000) == ServiceNote::Accepted);
   s.sent(SvitlobotSend::Ping, false, 71000, 403);
   failed += check("note: wrong key", note(SvitlobotMode::Panel, 403, 72000) == ServiceNote::CheckKey);
+  failed += check("note: late checks come before a report not taken",
+                  note(SvitlobotMode::Shelly, 403, 10000 + 120000) == ServiceNote::SourceLate);
+  w.note(false, 10000 + 125000);
+  failed += check("note: checks back: the report not taken",
+                  note(SvitlobotMode::Shelly, 403, 10000 + 126000) == ServiceNote::CheckKey);
   s.reset(true);
   failed += check("note: same key saved again",
                   note(SvitlobotMode::Panel, 0, 73000) == ServiceNote::WaitingToSend);

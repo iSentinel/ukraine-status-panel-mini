@@ -256,22 +256,28 @@ class MainsSince {
   bool exact_ = false;
 };
 
-/** From this length on the screen shows whole hours only ("126 h"), so
- *  the large digits always fit. */
+/** From this length on the screen shows whole hours only ("126 h"). */
 constexpr uint32_t kMainsHoursOnlyMin = 100u * 60u;
+
+/** From this length on the screen shows whole days only ("417 d"), so the
+ *  large digits fit the card up to the largest length the panel counts. */
+constexpr uint32_t kMainsDaysOnlyMin = 10000u * 60u;
 
 /** The length of a mains state, in the parts the screen shows. */
 struct MainsLength {
+  uint32_t days;     // whole days
   uint32_t hours;    // whole hours
   uint8_t minutes;   // minutes above the whole hours, 0 to 59
-  bool showHours;    // false below one hour: "47 min"
-  bool showMinutes;  // false from kMainsHoursOnlyMin on: "126 h"
+  bool showDays;     // from kMainsDaysOnlyMin on, alone: "417 d"
+  bool showHours;    // from one hour on: "3 h 12 min", "126 h"
+  bool showMinutes;  // below kMainsHoursOnlyMin: "47 min"
 };
 
-/** Split `minutes` into the parts to show: "3 h 12 min" style. */
+/** Split `minutes` into the parts to show. */
 inline MainsLength mainsLength(uint32_t minutes) {
-  return {minutes / 60, uint8_t(minutes % 60), minutes >= 60,
-          minutes < kMainsHoursOnlyMin};
+  const bool days = minutes >= kMainsDaysOnlyMin;
+  return {minutes / 1440, minutes / 60, uint8_t(minutes % 60), days,
+          minutes >= 60 && !days, minutes < kMainsHoursOnlyMin};
 }
 
 /** From this age on, formatShortAge() counts in days, not hours. */
@@ -529,6 +535,20 @@ inline NoteTone noteTone(ServiceNote note) {
 /** From this length on the start is shown with its date ("21.12 11:13"),
  *  not only the time of day. */
 constexpr uint32_t kMainsStartDateMin = 24u * 60u;
+
+/**
+ * Unix time when the present mains state began, or 0 when the screen
+ * cannot tell it: the clock is not set, or the length reaches back before
+ * the zero of the clock.
+ *
+ * @param clock   true when the panel knows the time
+ * @param now     Unix time now
+ * @param minutes length of the present state (MainsSince::minutes())
+ */
+inline int64_t mainsStartEpoch(bool clock, int64_t now, uint32_t minutes) {
+  const int64_t start = now - int64_t(minutes) * 60;
+  return clock && start > 0 ? start : 0;
+}
 
 /** Short English name of a mains state, for /api/status. */
 inline const char* mainsName(Mains mains) {

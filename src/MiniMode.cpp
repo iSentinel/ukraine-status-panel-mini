@@ -1615,25 +1615,35 @@ int svitlobotLengthPart(unsigned long value,const char* word,int x,bool draw){
   return smoothText(kSmoothText,word,x,kSvitloLengthTop+kSvitloWordDrop,muted(),tile());
 }
 // The length of the present state from `x` on (uspmini::mainsLength()):
-// "3 год 12 хв", "47 хв" or "126 год". With `draw` false it is only
-// measured. Returns the x after it.
+// "3 год 12 хв", "47 хв", "126 год" or "417 дн". With `draw` false it is
+// only measured. Returns the x after it.
 int svitlobotLengthRow(Language lang,int x,bool draw){
   const auto length=uspmini::mainsLength(miniClient.mainsSince().minutes());
   char words[4][8];
   ageWords(lang,words);
+  if(length.showDays)x=svitlobotLengthPart(length.days,words[3],x,draw);
   if(length.showHours)x=svitlobotLengthPart(length.hours,words[2],x,draw);
   if(length.showHours&&length.showMinutes)x+=10;   // room between the two
   if(length.showMinutes)x=svitlobotLengthPart(length.minutes,words[1],x,draw);
   return x;
 }
-// Since when the present state lasts: "з 11:14", with the date from a day
-// on ("з 21.12 11:14"), and "або раніше" when the state began before the
-// panel could see it.
-void svitlobotSince(Language lang){
+// The line under the length. Since when the present state lasts:
+// "з 11:14", with the date from a day on ("з 21.12 11:14"), and "або
+// раніше" when the state began before the panel could see it. When the
+// start cannot be told (`clock` false: the time is not known), a state
+// that began before the panel could see it still says "або більше".
+void svitlobotSince(Language lang,bool clock){
   using namespace uspmini;
   const auto& since=miniClient.mainsSince();
-  const time_t start=time(nullptr)-time_t(since.minutes())*60;
-  char when[16],word[8],tail[16]="",line[48];
+  const time_t start=time_t(mainsStartEpoch(clock,int64_t(time(nullptr)),since.minutes()));
+  char when[16],word[8],tail[32]="",line[64]="";
+  if(!since.exact())
+    copyFlashLabel(tail,start?SV_TEXT(" або раніше"," или раньше"," or earlier"):
+        SV_TEXT("або більше","или больше","or more"));
+  if(!start){
+    fitCentered(tail,kSvitloSinceTop,ink(),tile(),kSvitloRoom);
+    return;
+  }
   if(since.minutes()>=kMainsStartDateMin)dayAndTime(uint32_t(start),when);
   else{
     struct tm local;
@@ -1641,7 +1651,6 @@ void svitlobotSince(Language lang){
     USP_SNPRINTF(when,sizeof(when),"%02d:%02d",local.tm_hour,local.tm_min);
   }
   copyFlashLabel(word,SV_TEXT("з","с","since"));
-  if(!since.exact())copyFlashLabel(tail,SV_TEXT(" або раніше"," или раньше"," or earlier"));
   USP_SNPRINTF(line,sizeof(line),"%s %s%s",word,when,tail);
   fitCentered(line,kSvitloSinceTop,ink(),tile(),kSvitloRoom);
 }
@@ -1718,7 +1727,7 @@ uint32_t svitlobotKey(){
          (miniClient.mainsSince().minutes()&0x3FFFFFFFu);
 }
 // The whole page. `clock` is false while the panel does not know the
-// time: then the line "since when" is left out.
+// time: then the start of the state is not shown.
 void drawSvitlobot(Language lang,uint16_t bg,bool clock){
   using namespace uspmini;
   gfxDev()->fillRect(7,28,226,171,bg);
@@ -1730,7 +1739,7 @@ void drawSvitlobot(Language lang,uint16_t bg,bool clock){
     if(copyFlashLabel(line,problem))powerText(line,10,kSvitloProblemTop,220,2,powerGold(),tile());
   }else{
     svitlobotLengthRow(lang,(240-svitlobotLengthRow(lang,0,false))/2,true);
-    if(clock)svitlobotSince(lang);
+    svitlobotSince(lang,clock);
   }
   svitlobotNote(lang);
 }
