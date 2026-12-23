@@ -1390,12 +1390,13 @@ void powerBandHours(int half,int y,uint16_t bg){
     textAt(t,x<8?8:x>208?208:x,y,2,muted(),bg);
   }
 }
-// True when the plan of today (or of tomorrow) may be shown as current
-// information: it came from a fresh, checked server answer for that date.
+// True when the plan of today (or of tomorrow) may be drawn: it came from
+// a checked server answer for that date. An old plan of the same date
+// stays on the screen; the card title then says that the data is old.
 bool powerDayKnown(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
     int64_t epoch,bool tomorrow){
-  return s&&state==uspmini::PowerViewState::Reported&&
-      uspmini::powerDayReported(*s,tomorrow,epoch,true);
+  return s&&state!=uspmini::PowerViewState::Unknown&&
+      uspmini::powerDayKept(*s,tomorrow,epoch);
 }
 // One 12-hour band of today's plan: half 0 is 00-12, half 1 is 12-24.
 void powerBand(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,

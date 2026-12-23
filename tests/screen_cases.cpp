@@ -259,6 +259,19 @@ const Case kCases[] = {
        s.clock.miniPowerLargeCells = true;   // no progress bar and no note
        world.power.tomorrow = PowerDay{};    // no plan of tomorrow: the largest cells
      }},
+    {"power-bands-old-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.fresh = false;   // the last request failed: the plan stays
+     }},
+    {"power-list-old-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       world.power.snapshotAt -= 3 * 3600;   // no answer for three hours
+     }},
+    {"power-old-other-day", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       world.power.fresh = false;
+       wait(86400);   // the kept plan is of other days now: it is not drawn
+     }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        world.power = PowerSnapshot{};   // no plan came
