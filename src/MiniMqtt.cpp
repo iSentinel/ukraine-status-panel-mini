@@ -121,9 +121,11 @@ class PanelPort final : public MqttPort {
     const MqttDevice device{id, netHostname(), FW_VARIANT, FW_VERSION_FULL, url};
 #if USP_MINI_MQTT_WIDGETS
     if (mqttIsControl(index)) {
-      char options[160];   // the screen names of this build (about 110 bytes)
-      if (!mqttScreenOptions(options, sizeof(options))) return 0;
-      return mqttControlJson(index, device, base, options, out, cap);
+      return mqttControlJsonWith(index, device, base,
+          [](size_t control, char* dst, size_t size, size_t& used) {
+            if (control == 1) return mqttScreenControlFields(dst, size, used);
+            return mqttAdded(mqttControlFields(control, "", dst + used, size - used), size, used);
+          }, out, cap);
     }
 #endif
     return mqttDiscoveryJson(index, device, base, out, cap);

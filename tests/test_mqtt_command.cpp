@@ -90,10 +90,30 @@ static void testScreenOptions() {
   check("too small a buffer", !mqttScreenOptions(out, 20));
 }
 
+static void testDirectDiscovery() {
+  char options[256], expected[kMqttPayloadMax], actual[kMqttPayloadMax];
+  const MqttDevice d{"usp_test", "panel", "esp8266", "0.6.1", "http://192.168.1.1/"};
+  check("options fit", mqttScreenOptions(options, sizeof(options)));
+  bool equal = true;
+  for (size_t index = kMqttSensorCount; index < kMqttDiscoveryCount; ++index) {
+    for (size_t cap = 0; cap <= sizeof(actual); ++cap) {
+      const size_t a = mqttControlJson(index, d, "usp-mini/test", options, expected, cap);
+      const size_t b = mqttControlJsonWith(index, d, "usp-mini/test",
+          [](size_t control, char* dst, size_t size, size_t& used) {
+            if (control == 1) return mqttScreenControlFields(dst, size, used);
+            return mqttAdded(mqttControlFields(control, "", dst + used, size - used), size, used);
+          }, actual, cap);
+      equal = equal && a == b && (!a || !strcmp(expected, actual));
+    }
+  }
+  check("direct discovery matches at every capacity", equal);
+}
+
 int main() {
   testGood();
   testRefused();
   testScreenOptions();
+  testDirectDiscovery();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }
