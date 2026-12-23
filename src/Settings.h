@@ -18,6 +18,7 @@
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
+#include "MiniAida64Limits.h"       // colour limits of the PC screen
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
 // joins the strongest visible one at boot (hidden SSIDs are tried last).
@@ -209,6 +210,7 @@ struct Aida64Settings {
   bool inRotation = true;
   char host[16] = {};
   uint16_t port = 8080;
+  uspmini::Aida64Limits limits;   // yellow and red levels of the PC screen
   bool apply(JsonVariantConst value);
 };
 #endif

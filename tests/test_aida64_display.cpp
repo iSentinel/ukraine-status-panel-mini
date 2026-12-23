@@ -142,12 +142,17 @@ static void wholeNumbers() {
   assert(aidaWholeChanged(sample, next, 0));
   next.valid &= ~2u;      // a reading that went missing is a change
   assert(aidaWholeChanged(sample, next, 1) && !aidaWholeChanged(sample, next, 4));
-  assert(aidaLevel(kAidaLoadWarn - 1, kAidaLoadWarn, kAidaLoadHigh) == 0);
-  assert(aidaLevel(kAidaLoadWarn, kAidaLoadWarn, kAidaLoadHigh) == 1);
-  assert(aidaLevel(kAidaLoadHigh - 1, kAidaLoadWarn, kAidaLoadHigh) == 1);
-  assert(aidaLevel(kAidaLoadHigh, kAidaLoadWarn, kAidaLoadHigh) == 2);
-  assert(aidaLevel(-5, kAidaCpuWarn, kAidaCpuHigh) == 0);
-  assert(kAidaDriveWarn < kAidaDriveHigh && kAidaCpuWarn < kAidaCpuHigh);
+  Aida64Limits limits;
+  for (unsigned kind = 0; kind < kAidaLimitCount; ++kind)
+    assert(aidaLimitsValid(kind, limits.warn[kind], limits.high[kind]));
+  assert(aidaLevel(limits, kAidaLimitLoad, 69) == 0 && aidaLevel(limits, kAidaLimitLoad, 70) == 1);
+  assert(aidaLevel(limits, kAidaLimitLoad, 89) == 1 && aidaLevel(limits, kAidaLimitLoad, 90) == 2);
+  assert(aidaLevel(limits, kAidaLimitCpu, -5) == 0 && aidaLevel(limits, kAidaLimitGpu, 88) == 2);
+  limits.warn[kAidaLimitDrive] = 40;
+  limits.high[kAidaLimitDrive] = 45;
+  assert(aidaLevel(limits, kAidaLimitDrive, 44) == 1 && aidaLevel(limits, kAidaLimitDrive, 45) == 2);
+  assert(!aidaLimitsValid(kAidaLimitLoad, 70, 101) && aidaLimitsValid(kAidaLimitCpu, 70, 150));
+  assert(!aidaLimitsValid(kAidaLimitCpu, 0, 50) && !aidaLimitsValid(kAidaLimitCpu, 80, 80));
 }
 
 int main() {

@@ -65,10 +65,11 @@ The profile is made by the settings page (`aidaProfile()` in
 `tests/aida64_profile.cjs` compares with the page; after a change of the
 profile run that test with `--update` to write the file again.
 
-Not checked yet: an import of this file into a real AIDA64 on Windows.
-The layout of the file follows RemoteSensor layouts published by other
-projects. Until the import is confirmed on a PC, a layout made by hand
-with the labels and units of the table works the same.
+Checked on 23.12.2026: the owner's AIDA64 on Windows imported the file
+(LCD Items, Import) and listed every item. A sensor the PC lacks is sent
+as `N/A` in place of the number, and a network adapter the PC lacks is
+not sent at all; the panel passes over both. Not checked yet on a device:
+the readings of this profile on the panel itself.
 
 ## The PC screen on the panel
 
@@ -80,8 +81,12 @@ with the labels and units of the table works the same.
   upload rate.
 - Colours: a load turns yellow from 70 % and red from 90 %, the CPU
   temperature from 70 and 85 °C, the GPU temperature from 75 and 88 °C,
-  the drive temperature from 55 and 70 °C (`kAida...Warn` and
-  `kAida...High` in `src/MiniAida64Display.h`).
+  the drive temperature from 55 and 70 °C. The owner changes these
+  limits in the card "Colours on the PC screen" of the AIDA64 tab. They
+  are saved as `aida64.limits`, for example `{"cpu":[70,85]}` (yellow
+  from, red from), with 1 <= yellow < red and red at most 100 for a load
+  and 150 for a temperature. Settings saved before this change get the
+  values above.
 - A reading the PC does not send: a dash in its card, or its place on
   the line stays empty.
 - Game layout (while FPS is above zero): the frame rate, its lowest and

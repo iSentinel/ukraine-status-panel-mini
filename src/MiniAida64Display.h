@@ -1,5 +1,6 @@
 #pragma once
 #include "MiniAida64Fps.h"
+#include "MiniAida64Limits.h"
 #include "MiniFlashText.h"
 
 namespace uspmini {
@@ -30,15 +31,6 @@ inline bool aidaWholeChanged(const Aida64Sample& old, const Aida64Sample& now, u
          ((now.valid & bit) && aidaWhole(old, i) != aidaWhole(now, i));
 }
 
-// 0 for a usual value, 1 from `warn` (drawn yellow), 2 from `high` (red).
-inline unsigned aidaLevel(int value, int warn, int high) {
-  return value >= high ? 2 : value >= warn ? 1 : 0;
-}
-// Limits of the levels: load in percent, temperatures in °C.
-constexpr int kAidaLoadWarn = 70, kAidaLoadHigh = 90;
-constexpr int kAidaCpuWarn = 70, kAidaCpuHigh = 85;
-constexpr int kAidaGpuWarn = 75, kAidaGpuHigh = 88;
-constexpr int kAidaDriveWarn = 55, kAidaDriveHigh = 70;
 
 inline bool aidaRowChanged(const Aida64Sample& old, const Aida64Sample& now, unsigned i) {
   const unsigned bit = 1u << i;

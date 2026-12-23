@@ -82,6 +82,9 @@ td{padding:6px 4px}
 .color-controls input[type=color]{width:100%;height:42px;padding:4px;cursor:pointer}
 small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .chip{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;letter-spacing:.03em;background:var(--acc2);color:#fff;vertical-align:middle}
+/*@if USP_MINI_AIDA64*/
+#aidaLimits input{width:90px;margin:2px 0}#aidaLimits th{font-size:12px;font-weight:400;color:var(--mut);text-align:left}
+/*@endif*/
 #screenOrder{padding:0;margin:10px 0 14px;counter-reset:pos}
 #screenOrder li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--bd);padding:4px 0;counter-increment:pos}
 #screenOrder li:before{content:counter(pos);width:17px;color:var(--mut);font:12px monospace}
@@ -196,6 +199,16 @@ THEME_MEDIA.onchange=applyTheme;
   </div>
   <div class="card"><h2>Readings now / Показання зараз / Показания сейчас</h2>
    <div id="aidaLive" role="status" class="muted">Loading...</div>
+  </div>
+  <div class="card"><h2>Colours on the PC screen / Кольори на екрані ПК / Цвета на экране ПК</h2>
+   <small class="hint">From the first value a reading turns yellow, from the second red. / Від першого значення показання стає жовтим, від другого червоним. / С первого значения показание становится жёлтым, со второго красным.</small>
+   <table id="aidaLimits">
+    <tr><th></th><th>Yellow from / Жовтий від / Жёлтый с</th><th>Red from / Червоний від / Красный с</th></tr>
+    <tr><td>Load, % / Навантаження, % / Загрузка, %</td><td><input id="aidaWarn_load" type="number" min="1" max="99"></td><td><input id="aidaHigh_load" type="number" min="2" max="100"></td></tr>
+    <tr><td>CPU temperature, °C / Температура CPU, °C / Температура CPU, °C</td><td><input id="aidaWarn_cpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_cpu" type="number" min="2" max="150"></td></tr>
+    <tr><td>GPU temperature, °C / Температура GPU, °C / Температура GPU, °C</td><td><input id="aidaWarn_gpu" type="number" min="1" max="149"></td><td><input id="aidaHigh_gpu" type="number" min="2" max="150"></td></tr>
+    <tr><td>Drive temperature, °C / Температура диска, °C / Температура диска, °C</td><td><input id="aidaWarn_drive" type="number" min="1" max="149"></td><td><input id="aidaHigh_drive" type="number" min="2" max="150"></td></tr>
+   </table>
   </div>
   <div class="card"><h2>Set up AIDA64 on the PC / Налаштування AIDA64 на ПК / Настройка AIDA64 на ПК</h2>
    <ol id="aidaSteps">
@@ -1801,7 +1814,7 @@ function loadConfig(){
  featureShown(['navAida','aidaSettings','scrAidaBox'],!!c.aida64);
  sc('scrAida',!c.aida64||c.aida64.inRotation!==false);
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
- if(c.aida64){sc('aidaOn',c.aida64.enabled);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port)}
+ if(c.aida64){sc('aidaOn',c.aida64.enabled);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
  firstStepsShow(c.clock);
  // shared
@@ -2162,12 +2175,28 @@ function svitlobotSettings(){
 }
 //@endif
 //@if USP_MINI_AIDA64
+// The colour limits of the PC screen: the key of the settings and the
+// largest red limit (100 for a load, 150 for a temperature).
+var AIDA_LIMITS=[['load',100],['cpu',150],['gpu',150],['drive',150]];
+// Put the saved limits {load:[70,90],...} into the table of the tab.
+function aidaLimitsShow(limits){
+ AIDA_LIMITS.forEach(function(r){var pair=limits[r[0]]||[];
+  sv('aidaWarn_'+r[0],pair[0]);sv('aidaHigh_'+r[0],pair[1])})}
+// Read the table: whole numbers with 1 <= yellow < red <= the largest.
+function aidaLimitsRead(){
+ var out={};
+ AIDA_LIMITS.forEach(function(r){
+  var warn=Number(gv('aidaWarn_'+r[0])),high=Number(gv('aidaHigh_'+r[0]));
+  if(!Number.isInteger(warn)||!Number.isInteger(high)||warn<1||warn>=high||high>r[1])
+   throw Error('AIDA64: Colours: yellow must be below red, at most '+r[1]+' / Кольори: жовтий має бути меншим за червоний, не більше '+r[1]+' / Цвета: жёлтый должен быть меньше красного, не больше '+r[1]);
+  out[r[0]]=[warn,high]});
+ return out}
 function aidaSettings(){
  var enabled=gc('aidaOn'),host=gv('aidaHost').trim(),port=Number(gv('aidaPort')),first=Number(host.split('.')[0]);
  if((enabled&&!host)||(host&&(!ipv4(host)||/(^|\.)0\d/.test(host)||!first||first===127||first>=224)))
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
- return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida')}}
+ return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida'),limits:aidaLimitsRead()}}
 // The readings of the panel: the key of /api/status, the short name
 // for the Status line, the unit, the full name and the label that the PC
 // sends (the same labels as in src/MiniAida64Stream.h).

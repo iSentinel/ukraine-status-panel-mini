@@ -2584,14 +2584,20 @@ void drawWorldFrame(Language,const ClockSettings&,uint16_t) {}
 void drawWorldTimes(const ClockSettings&,const tm&,bool) {}
 #endif  // USP_MINI_WORLD_CLOCK
 #if USP_MINI_AIDA64
-// Colour of a level of aidaLevel(): `usual`, yellow or red.
-uint16_t aidaInk(unsigned level, uint16_t usual) {
+// The colour limits of the owner's settings, set by drawAidaValues() for
+// the helpers below; the limits of a new configuration until then.
+const uspmini::Aida64Limits kAidaDefaultLimits;
+const uspmini::Aida64Limits* s_aidaLimits = &kAidaDefaultLimits;
+
+// Colour of `value` by the limits of `kind`: `usual`, yellow or red.
+uint16_t aidaInk(uspmini::AidaLimit kind, int value, uint16_t usual) {
+  const unsigned level = uspmini::aidaLevel(*s_aidaLimits, kind, value);
   return level == 2 ? C_RED : level == 1 ? C_YELLOW : usual;
 }
 
-// A CPU or drive temperature as "48°C" in its level colour at the right
-// edge `right`; nothing when the PC does not send it.
-void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, int warn, int high,
+// A temperature as "48°C" in the colour of its level at the right edge
+// `right`; nothing when the PC does not send it.
+void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, uspmini::AidaLimit kind,
                      int right, int y, uint16_t bg) {
   using namespace uspmini;
   if (!(sample.valid & (1u << i))) return;
@@ -2599,21 +2605,21 @@ void aidaTemperature(const uspmini::Aida64Sample& sample, unsigned i, int warn, 
   char text[12];
   USP_SNPRINTF(text, sizeof(text), "%d\xc2\xb0" "C", value);
   smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
-             aidaInk(aidaLevel(value, warn, high), ink()), bg);
+             aidaInk(kind, value, ink()), bg);
 }
 
 // A pair of readings shown together: a load and, when `temperature` is not
-// negative, a temperature with the limits of its yellow and red levels.
+// negative, a temperature with the kind of its colour limits.
 struct AidaPair {
   char name[4];
   uint8_t load;
   int8_t temperature;
-  uint8_t warn, high;
+  uspmini::AidaLimit limit;
 };
-constexpr AidaPair kAidaCpu = {"CPU", 0, 1, uspmini::kAidaCpuWarn, uspmini::kAidaCpuHigh};
+constexpr AidaPair kAidaCpu = {"CPU", 0, 1, uspmini::kAidaLimitCpu};
 constexpr AidaPair kAidaGpu = {"GPU", uspmini::kAidaGpuLoad, int8_t(uspmini::kAidaGpuTemp),
-                               uspmini::kAidaGpuWarn, uspmini::kAidaGpuHigh};
-constexpr AidaPair kAidaRam = {"RAM", 3, -1, 0, 0};
+                               uspmini::kAidaLimitGpu};
+constexpr AidaPair kAidaRam = {"RAM", 3, -1, uspmini::kAidaLimitLoad};
 
 // True when the PC sends a GPU reading: the GPU then takes the second
 // card and the memory load moves to the first line under the cards.
@@ -2633,7 +2639,7 @@ bool aidaPairChanged(const uspmini::Aida64Sample& old, const uspmini::Aida64Samp
 void aidaPairTemperature(const uspmini::Aida64Sample& sample, const AidaPair& pair,
                          int right, int y, uint16_t bg) {
   if (pair.temperature >= 0)
-    aidaTemperature(sample, unsigned(pair.temperature), pair.warn, pair.high, right, y, bg);
+    aidaTemperature(sample, unsigned(pair.temperature), pair.limit, right, y, bg);
 }
 
 // A load as "15%" in its level colour, right-aligned at `right`; a muted
@@ -2644,7 +2650,7 @@ void aidaLoad(const uspmini::Aida64Sample& sample, unsigned i, int right, int y,
   const int value = known ? aidaWhole(sample, i) : 0;
   char text[8] = "-";
   if (known) USP_SNPRINTF(text, sizeof(text), "%d%%", value);
-  const uint16_t color = aidaInk(aidaLevel(value, kAidaLoadWarn, kAidaLoadHigh), ink());
+  const uint16_t color = aidaInk(kAidaLimitLoad, value, ink());
   smoothText(kSmoothSmall, text, right - smoothWidth(kSmoothSmall, text), y,
              known ? color : muted(), bg);
 }
@@ -2743,7 +2749,7 @@ void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x) 
   const int room = kAidaCardW - 14;
   gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
   gfxDev()->fillRect(x + 7, kAidaTop + 59, room * value / 100, 4,
-                     aidaInk(aidaLevel(value, kAidaLoadWarn, kAidaLoadHigh), C_GREEN));
+                     aidaInk(kAidaLimitLoad, value, C_GREEN));
 }
 
 // The two cards: CPU and, when the PC sends GPU readings, GPU; memory
@@ -2788,7 +2794,7 @@ void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
   }
   if (now.valid & 16) {
     smoothText(kSmoothSmall, "SSD", x, y + 3, muted(), bg);
-    aidaTemperature(now, 4, kAidaDriveWarn, kAidaDriveHigh, x + 76, y + 3, bg);
+    aidaTemperature(now, 4, kAidaLimitDrive, x + 76, y + 3, bg);
   }
   if (!(now.valid & 4)) return;
   char text[12];
@@ -2840,8 +2846,10 @@ AidaGameChanges aidaGameChanges(const uspmini::Aida64Sample& old,
 
 // The PC page: the game layout while the PC sends a frame rate, the cards
 // and lines otherwise. Only the parts whose reading changed are drawn again.
-void drawAidaValues(Language lang, uint16_t bg, bool repaint) {
+void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t bg,
+                    bool repaint) {
   using namespace uspmini;
+  s_aidaLimits = &limits;
   static Aida64Sample previous;
   Aida64Sample sample;
   aida64Snapshot(sample);
@@ -3325,6 +3333,9 @@ struct MiniMode::View {
   int64_t powerEpoch=0;
   const ClockSettings* clock=nullptr;
   const uspmini::PowerSnapshot* power=nullptr;
+#if USP_MINI_AIDA64
+  const uspmini::Aida64Limits* pcLimits=nullptr;   // colour limits of the PC screen
+#endif
   tm now{};
   int second=-1,date=-1;               // second of the day, day number
   uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
@@ -3450,6 +3461,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
 #if USP_MINI_AIDA64
   if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
+  v.pcLimits=&settings.aida64.limits;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3832,7 +3844,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
 #if USP_MINI_AIDA64
-  if(v.page==Page::Aida64)drawAidaValues(v.lang,v.bg,repaint);
+  if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
 #endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
