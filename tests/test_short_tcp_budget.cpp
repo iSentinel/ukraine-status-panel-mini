@@ -35,4 +35,14 @@ int main() {
   assert(!prepareHttpWrite(&tcp, 2010, 10, kPowerHttpMs));
   assert(!prepareHttpWrite(&tcp, 2011, 10, kPowerHttpMs));
   assert(tcp.timeout == 1);
+
+  // Before the TLS handshake the core sets 15 s. The wait gets only what
+  // name lookup and TCP left of the limit, and does not start without it.
+  tcp.timeout = 15000;
+  assert(prepareHttpWrite(&tcp, 1510, 10, kPowerHandshakeMs));
+  assert(tcp.timeout == 6500);
+  tcp.timeout = 15000;
+  assert(prepareHttpWrite(&tcp, 1510, 10, 10000));   // an alert check
+  assert(tcp.timeout == 8500);
+  assert(!prepareHttpWrite(&tcp, 8010, 10, kPowerHandshakeMs));
 }

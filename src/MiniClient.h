@@ -19,6 +19,7 @@
 #endif
 #include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
+#include "MiniPollPolicy.h"
 #include "MiniCryptoRates.h"
 #include "MiniTlsAdmission.h"
 
@@ -46,6 +47,7 @@ struct SecondWeather {
   mutable bool expired=false;      // `data` is too old to show
   uint32_t at=0, good=0;           // millis() of the last request and the last good one
   uint32_t delay=0;                // wait before the next request, ms
+  uint8_t errors=0;                // requests in a row that failed
   uint16_t rx=4096;                // grows when a TLS record does not fit
   FetchDiag diag;                  // details of the last request
   const char* error="not checked"; // "" after a good answer, else a short reason
@@ -113,7 +115,7 @@ class MiniClient {
   const AlertSkip& alertSkip() const { return alertSkip_; }
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
-  bool alertStarved() const { return alertMemorySkips_ > 0; }
+  bool alertStarved() const { return alertRetry_.skips > 0; }
   /**
    * True when a home network step that takes at most `worstMs` (even when
    * the other side hangs) ends before the next alert check. Used by the
@@ -406,7 +408,8 @@ class MiniClient {
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
-  uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
+  AlertRetry alertRetry_;          // how the last alert checks ended
+  uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
