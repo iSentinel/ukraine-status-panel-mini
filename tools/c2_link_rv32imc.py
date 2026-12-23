@@ -22,3 +22,16 @@ env.Append(LINKFLAGS=C2_ISA_FLAGS, ASFLAGS=C2_ISA_FLAGS)  # noqa: F821
 # SIZE-03A-R1: LTO for application objects only, not ESP-IDF.
 if env.subst("$PIOENV") == "usp_mini_sdc2_noshelly":
     env.AppendUnique(LINKFLAGS=["-flto=auto"])
+
+# SIZE-03A-R2: only the two explicitly selected dependency trees.
+def dependency_lto(build_env, node):
+    parts = node.srcnode().get_abspath().replace('\\', '/').split('/')
+    if 'libdeps' in parts and any(name in parts for name in
+                                  ('ArduinoJson', 'GFX Library for Arduino')):
+        cloned = build_env.Clone()
+        cloned.AppendUnique(CCFLAGS=['-flto=auto', '-ffat-lto-objects'])
+        return cloned.Object(node)[0]
+    return node
+
+if env.subst('$PIOENV') == 'usp_mini_sdc2_noshelly':
+    env.AddBuildMiddleware(dependency_lto)
