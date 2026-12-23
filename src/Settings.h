@@ -7,6 +7,9 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include "config.h"
+#ifndef USP_MINI_AIDA64
+#define USP_MINI_AIDA64 0
+#endif
 #include "MiniRegionalEvidence.h"   // district sizes
 #include "MiniSvitlobot.h"          // SvitloBot key size
 #include "MiniClockLook.h"          // clock screen colours and seconds place
@@ -60,7 +63,7 @@ struct ClockSettings {
   uint8_t miniWeatherLayout; // 0 separate, 1 compact pair, 2 main + summary
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power, 32768 home server)
   uint16_t miniRotateSec;
-  uspmini::ScreenOrder miniScreenOrder;  // thirteen packed slot IDs, including disabled screens
+  uspmini::ScreenOrder miniScreenOrder;  // fifteen packed slot IDs, including disabled screens
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -200,6 +203,16 @@ struct DisplaySettings {
 // config export/import round-trips across boards. sensitivity is the touch press
 // threshold as a percent of the idle baseline; shortAction/longAction are BTN_ACT_*.
 // ---- Top-level settings ----------------------------------------------------
+#if USP_MINI_AIDA64
+struct Aida64Settings {
+  bool enabled = false;
+  bool inRotation = true;
+  char host[16] = {};
+  uint16_t port = 8080;
+  bool apply(JsonVariantConst value);
+};
+#endif
+
 struct Settings {
   // --- WiFi station networks (the device joins one of these) ---
   WifiCred wifi[MAX_WIFI_NETS];
@@ -228,6 +241,9 @@ struct Settings {
   MqttSettings    mqtt;      // optional MQTT / Home Assistant report
 #endif
 
+#if USP_MINI_AIDA64
+  Aida64Settings aida64;
+#endif
   void setDefaults();
 };
 

@@ -207,7 +207,20 @@ static void testBackgroundTurns() {
         nextBackground(5,first)==1&&nextBackground(4,first)==4);
 }
 
+static void testWeatherFreshness() {
+  bool expired=false;
+  const uint32_t good=0xfffff000UL;
+  check("unseen weather is not fresh", !weatherSampleFresh(false,expired,good,good));
+  check("weather remains fresh across rollover", weatherSampleFresh(true,expired,good+10000u,good));
+  check("weather is fresh just before expiry", weatherSampleFresh(true,expired,good+kWeatherFreshMs-1u,good));
+  check("weather expires at 45 minutes", !weatherSampleFresh(true,expired,good+kWeatherFreshMs,good));
+  check("expired weather stays stale after another rollover", !weatherSampleFresh(true,expired,good+1u,good));
+  expired=false;
+  check("successful refresh clears expiry", weatherSampleFresh(true,expired,good+1u,good+1u));
+}
+
 int main() {
+  testWeatherFreshness();
   testBackgroundTurns();
   testWeatherTiming();
   testAlertBeforeWeather();

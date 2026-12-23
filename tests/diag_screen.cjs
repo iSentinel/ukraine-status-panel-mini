@@ -64,7 +64,7 @@ async function withScreen(browser) {
   const row = page.locator('#scrDiagBox');
   await page.waitForFunction(() => !document.getElementById('scrDiagBox').hidden);
   assert(!await page.locator('#scrDiag').isChecked());
-  assert.deepEqual(await page.evaluate(() => screenOrder()), ORDER);
+  assert.deepEqual(await page.evaluate(() => screenOrder()), [...ORDER, 2]);
   // Switched on and moved up by one: the bit and the new order are saved.
   // The rows of screens this panel lacks are hidden and skipped, so the
   // diagnostics screen changes places with the crypto screen (6).
@@ -72,7 +72,7 @@ async function withScreen(browser) {
   await row.locator('.moveUp').click();
   await save(page);
   assert.equal(writes[0].clock.miniScreens, 3 | DIAG);
-  assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 13, 7, 4, 8, 9, 6, 12, 15]);
+  assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 13, 7, 4, 8, 9, 6, 12, 15,2]);
   // "Show now" asks the panel for the screen by its name.
   await row.locator('.peek').click();
   await page.waitForFunction(() => document.getElementById('toast').classList.contains('show'));
@@ -92,7 +92,7 @@ async function withoutScreen(browser) {
   assert(await page.locator('#scrDiagBox').isHidden());
   await save(page);
   assert.equal(writes[0].clock.miniScreens, 3 | DIAG);
-  assert.deepEqual(writes[0].clock.miniScreenOrder, ORDER);
+  assert.deepEqual(writes[0].clock.miniScreenOrder, [...ORDER, 2]);
   await page.close();
 }
 
