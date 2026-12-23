@@ -182,6 +182,40 @@ static void testWeatherTiming() {
         quick.weatherStart < kQuickAlertRetries * 4500 + 11500);
 }
 
+// Model two due cities during a sustained alert, with the same network
+// gap and weather admission window as MiniClient::service().
+static void testTwoCitiesDuringAlert() {
+  uint32_t alertAt=0, doneAt=0, next[2]={0,0};
+  unsigned reads[2]={0,0}, alerts=0;
+  uint32_t late=0;
+  for(uint32_t now=0;now<3600000;) {
+    const bool due=alertCheckDue(true,alerts!=0,now,alertAt,10000);
+    if(due) {
+      if(alerts && alertLateMs(now,alertAt,10000)>late)
+        late=alertLateMs(now,alertAt,10000);
+      ++alerts;
+      now+=1500;
+      alertAt=doneAt=now;
+      continue;
+    }
+    if(!networkGapHolds(false,true,now,doneAt) &&
+       fitsBeforeCheck(now,alertAt,10000,kWeatherFitMs)) {
+      const int city=now>=next[0]?0:now>=next[1]?1:-1;
+      if(city>=0) {
+        ++reads[city];
+        now+=1700;
+        doneAt=now;
+        next[city]=now+900000;
+        continue;
+      }
+    }
+    now+=10;
+  }
+  check("both cities refresh four times during a one-hour alert model",
+        reads[0]==4 && reads[1]==4);
+  check("two-city model keeps alert checks on time",alerts>300 && late==0);
+}
+
 static void testBackgroundTurns() {
   uint8_t first=4;
   check("idle turn preserves the next source",nextBackground(0,first)==0&&first==4);
@@ -223,6 +257,7 @@ int main() {
   testWeatherFreshness();
   testBackgroundTurns();
   testWeatherTiming();
+  testTwoCitiesDuringAlert();
   testAlertBeforeWeather();
   testNetworkGap();
   testAllocRetry();
