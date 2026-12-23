@@ -416,8 +416,11 @@ static void sendJson(JsonDocument& doc, int code = 200) {
 // whether it is still current ("no-cache" + ETag). When the page has not
 // changed since that copy, the answer is a short "304 Not Modified" instead
 // of about 23 KB, which saves time and memory while the panel starts up.
+static uint32_t g_openedAt = 0;   // webPortalOpenedAt()
+
 static void handleRoot() {
   if (!requireAuth()) return;
+  g_openedAt = millis();
   server.sendHeader("Cache-Control", "no-cache");
   server.sendHeader("ETag", WEBUI_HTML_GZ_ETAG);
   if (server.header("If-None-Match") == WEBUI_HTML_GZ_ETAG) {
@@ -2334,6 +2337,8 @@ bool webPortalTakingLargeBody() {
   return false;
 #endif
 }
+
+uint32_t webPortalOpenedAt() { return g_openedAt; }
 
 bool webPortalRebootDue() {
   return g_reboot && (int32_t)(millis() - g_rebootAt) >= 0;

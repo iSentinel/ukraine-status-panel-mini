@@ -1,5 +1,18 @@
 # Next version (not released yet)
 
+- **The panel recovers by itself after a crash.** After a crash it used to
+  stay on the CRASH screen, without alerts and clock, until someone
+  restarted it. Now it restarts normally after 3 minutes. Opening the
+  settings page gives 3 more minutes for a firmware update, up to 15
+  minutes in all. The crash stays on the status page as before.
+- **A lost alert answer is asked for again sooner.** After a failed alert
+  check the next one now comes after 5 seconds, then 10, 20 and 30 (was
+  always 30), so one lost answer usually no longer turns the screen to
+  "state unknown". When the server refuses the panel (HTTP 403 or 429) the
+  pause stays 2 minutes.
+- **A silent weather server holds the panel less.** The panel gives up on
+  a weather request after about 10 seconds instead of 16, and tries again
+  after 1, 2 and then every 5 minutes instead of every minute.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
