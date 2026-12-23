@@ -1,7 +1,9 @@
 # AIDA64 RemoteSensor on Ultra
 
-The next 24-hour Ultra candidate should include -DUSP_MINI_AIDA64=1.
-Normal builds omit the client and its web controls. A new configuration
+The screen is in a firmware only when it is built with
+`-D USP_MINI_AIDA64=1`. The variant `usp_mini_ultra_soak` in
+`platformio.ini` is such a build for test runs on the Ultra; it is not a
+release. Normal builds omit the client and its web controls. A new configuration
 leaves monitoring off until the owner enables it.
 
 ## Setup
@@ -9,17 +11,47 @@ leaves monitoring off until the owner enables it.
 1. Enable RemoteSensor on the PC. Use a trusted LAN since the stream is plain HTTP.
 2. Configure Page0 with text labels CPU_LOAD (%), CPU_TEMP (°C), CPU_POWER (W),
    RAM_LOAD (%), SSD_TEMP (°C), NET_RX (KB/s) and NET_TX (KB/s).
-3. On the WiFi tab enable AIDA64 RemoteSensor, enter the PC's IPv4 address
-   and TCP port (default 8080), then use Save settings.
+3. Open the AIDA64 tab of the settings page (shown only by a firmware
+   built with the screen), switch on "Read PC sensors", enter the PC's IPv4
+   address and TCP port (default 8080), then use Save settings.
 4. Open Status and check the readings. Missing sensors are omitted. A stale
-   stream stops showing values after 15 seconds. The LCD page joins the end
-   of the rotation automatically while readings are fresh. The saved screen
-   order stays unchanged. Missing readings show a dash. Zero remains visible.
-   An alert with priority enabled takes over the display immediately.
+   stream stops showing values after 15 seconds. Missing readings show a
+   dash. Zero remains visible. An alert with priority enabled takes over
+   the display immediately.
+
+## The PC screen in the rotation
+
+The screen has a row of its own, "PC sensors (AIDA64)", in the list
+Screens -> Screen rotation:
+
+- The box of the row decides whether the screen takes its turn. It is on
+  by default. With the box off the sensors are still read and shown on
+  Status; only the screen leaves the rotation. This choice is saved as
+  `aida64.inRotation`, apart from the other screens (`miniScreens`).
+- The arrows move the row like any other. The place is saved with the
+  screen order.
+- The screen takes its turn only while readings are fresh. With no fresh
+  readings the rotation skips it and the other screens keep their order.
+
+### Screen order saved by an older firmware
+
+The screen order now has 15 places (14 before). An order saved by a
+firmware without this screen is read as it is and the PC screen is put
+last; no other screen moves (`kAddedScreens` in `src/MiniScreenOrder.h`,
+tests `tests/test_screen_order.cpp` and `tests/test_aida64_display.cpp`).
+This holds for every build, also for one without AIDA64: such a build
+keeps the place in the saved order and never shows the screen.
+
+A firmware older than this change does not know the new place. After a
+downgrade it refuses a saved order that names it and uses its default
+order until the order is saved again.
 
 ## Acceptance for the next Ultra soak
 
-Check that the built image contains the enabled controls. Verify that a reboot
+Check that the built image contains the AIDA64 tab and the row "PC
+sensors (AIDA64)" in the screen order. Switch the row off, save and check
+that the screen leaves the rotation while Status still shows readings;
+switch it on again and check that it returns in its saved place. Verify that a reboot
 retains the endpoint and that an invalid update leaves all settings unchanged. Check that the LCD
 page appears, updates individual readings and yields to a priority alert.
 Compare Status with the PC under idle and load. Interrupt RemoteSensor and

@@ -255,6 +255,9 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
+        # Only the build for test runs with AIDA64 has the AIDA64 tab; it
+        # gets the page with every part.
+        self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
         for flags in off.values():
             self.assertIn("USP_MINI_AIDA64", flags)
         off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}

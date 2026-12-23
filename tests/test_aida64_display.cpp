@@ -1,7 +1,7 @@
 // Exercise the transient LCD slot together with normal rotation and alerts.
 #define USP_MINI_AIDA64 1
 #include "MiniAida64Display.h"
-#include "MiniRotation.h"
+#include "MiniScreenOrder.h"
 #include <cassert>
 #include <cstdio>
 
@@ -30,6 +30,57 @@ static void rotation() {
   assert(r.update(20005, alert, 5, false) == Page::Alert);
   assert(r.update(25005, alert, 5, false) == Page::Aida64);
   assert(r.update(30005, live, 5, false) == Page::Time);
+}
+
+/** Read a saved screen order from its JSON list. */
+static ScreenOrder savedOrder(const char* text) {
+  JsonDocument doc;
+  assert(!deserializeJson(doc, text));
+  ScreenOrder order = 0;
+  assert(readScreenOrder(doc.as<JsonVariantConst>(), order));
+  return order;
+}
+
+// An order the owner arranged on a firmware without the PC screen (14
+// slots) keeps every screen in its place; the PC screen goes last.
+static void legacyOrder() {
+  const uint8_t legacy[] = {9, 8, 7, 4, 6, 5, 3, 10, 1, 0, 11, 13, 12, 15};
+  const ScreenOrder order = savedOrder("[9,8,7,4,6,5,3,10,1,0,11,13,12,15]");
+  for (unsigned i = 0; i < 14; ++i) assert(screenId(order, i) == legacy[i]);
+  assert(screenId(order, 14) == 2 && kOrderSize == 15);
+  // Saved again by this firmware, the list reads back unchanged.
+  JsonDocument doc;
+  writeScreenOrder(doc.to<JsonArray>(), order);
+  ScreenOrder again = 0;
+  assert(doc.as<JsonArrayConst>().size() == 15);
+  assert(readScreenOrder(doc.as<JsonVariantConst>(), again) && again == order);
+  // The place the owner then gives the PC screen is kept as well.
+  const ScreenOrder moved = savedOrder("[9,2,8,7,4,6,5,3,10,1,0,11,13,12,15]");
+  assert(screenId(moved, 1) == 2 && screenId(moved, 0) == 9);
+}
+
+// "Show in rotation" switched off and on again (Aida64Settings::inRotation
+// decides whether the live bit is set, MiniMode::readPage()): the screen
+// leaves the rotation, the other screens keep their order, and it comes
+// back in the place the saved order gives it.
+static void rotationSwitch() {
+  const ScreenOrder order = savedOrder("[9,2,8,7,4,6,5,3,10,1,0,11,13,12,15]");
+  const uint16_t regular = kFuelPageMask | kTimePageMask;
+  const uint16_t live = regular | kAida64LiveMask;
+  const auto none = ScreenAction::None;
+  Rotation r;
+  assert(r.update(0, live, 5, false, none, order) == Page::Fuel);
+  assert(r.update(5000, live, 5, false, none, order) == Page::Aida64);
+  // Switched off while it is shown: the next screen comes at once.
+  assert(r.update(6000, regular, 5, false, none, order) == Page::Time);
+  assert(r.update(11000, regular, 5, false, none, order) == Page::Fuel);
+  assert(r.update(16000, regular, 5, false, none, order) == Page::Time);
+  // Switched on again: back between the fuel and the clock screens.
+  assert(r.update(21000, live, 5, false, none, order) == Page::Fuel);
+  assert(r.update(26000, live, 5, false, none, order) == Page::Aida64);
+  assert(r.update(31000, live, 5, false, none, order) == Page::Time);
+  // The switch never reaches the saved screens of the settings.
+  assert(savedScreens(live) == regular);
 }
 
 static void values() {
@@ -80,6 +131,8 @@ static void values() {
 
 int main() {
   rotation();
+  legacyOrder();
+  rotationSwitch();
   values();
   std::puts("PASS AIDA64 display, freshness transitions and alert priority");
 }
