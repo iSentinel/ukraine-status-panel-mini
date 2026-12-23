@@ -56,6 +56,8 @@ import pathlib
 import re
 import sys
 
+from feature_list import with_dependents
+
 try:
     # Optional: smaller gzip bytes, see compress()
     import zopfli.gzip as zopfli_gzip
@@ -111,18 +113,12 @@ PART_MARK = re.compile(
     rb"^[ \t]*(?:<!--|//|/\*)@(?:if ([A-Z][A-Z0-9_]*)|endif)(?:-->|\*/)?[ \t]*$"
 )
 
-# Parts that work only together with another feature. A page without the
-# outage schedule (USP_MINI_POWER 0) has no use for the Shelly card, the
-# hint about today's totals or the Shelly and SvitloBot diagnostics: a
-# firmware without the schedule has none of them. So these parts go with
-# it, also when the build does not set their own flags to 0. This also
-# lets the Power tab hold the Shelly and totals parts: the Power part is
-# cut around them, never with them left alone.
-NEEDS = {
-    "USP_MINI_SHELLY": "USP_MINI_POWER",
-    "USP_MINI_POWER_TOTALS": "USP_MINI_POWER",
-    "USP_MINI_HOME_DIAG": "USP_MINI_POWER",
-}
+# A feature that is off takes the features that need it along
+# (with_dependents() of tools/feature_list.py). A page without the outage
+# schedule also loses the Shelly card, the hint about today's totals and
+# the home diagnostics, even when the build does not set their flags to 0:
+# a firmware without the schedule has none of them. This is why the Power
+# tab can hold these parts.
 
 # File name of the settings page of a build that turns features off, in
 # the folder that build_page() is given.
@@ -177,7 +173,7 @@ def source(src: str, off=frozenset(), *, minify=False) -> bytes:
     """The page as it is served.
 
     Its file with every include line filled in, the parts of the features
-    named in `off` and of the parts that need them (NEEDS) left out (see
+    named in `off` and of the parts that need them left out (see
     PART_MARK) and every comment-only script
     line left out (see COMMENT_LINE). With `off` empty the page keeps
     every part.
@@ -188,7 +184,7 @@ def source(src: str, off=frozenset(), *, minify=False) -> bytes:
         return read_lf(ROOT / "src" / match.group(1).decode()).rstrip(b"\n")
 
     page = INCLUDE.sub(include, read_lf(ROOT / "src" / src))
-    page = without_parts(src, page, with_needed(off))
+    page = without_parts(src, page, with_dependents(off))
     page = SCRIPT.sub(lambda m: m[1] + script_without_comments(src, m[2]) + m[3], page)
     if minify:
         from webui_minify import STYLE, minify_script, minify_style
@@ -236,11 +232,6 @@ def page_flags(src: str) -> set:
     }
 
 
-def with_needed(off) -> set:
-    """`off` and every part that needs one of its flags (NEEDS)."""
-    return set(off) | {part for part, need in NEEDS.items() if need in off}
-
-
 def flags_off(defines, flags) -> set:
     """The flags of `flags` that a build turns off.
 
@@ -248,7 +239,7 @@ def flags_off(defines, flags) -> set:
     (CPPDEFINES): "NAME", ("NAME", value) or ["NAME", value]. A flag is
     off when the build sets it to 0. AIDA64 defaults to off. Otherwise a flag the build does
     not set keeps its part, as the full page does, unless it needs a flag
-    that is off (with_needed). A flag of `flags` set
+    that is off (with_dependents). A flag of `flags` set
     twice with different values raises ValueError: which one the
     compiler keeps is not something to rely on.
     """
@@ -264,7 +255,7 @@ def flags_off(defines, flags) -> set:
         values[name] = value
     values.setdefault("USP_MINI_AIDA64", "0")
     off = {name for name in flags if values.get(name) == "0"}
-    return with_needed(off) & set(flags)
+    return with_dependents(off) & set(flags)
 
 
 def script_without_comments(src: str, script: bytes) -> bytes:
@@ -393,11 +384,11 @@ def main() -> None:
 
 def show_saving(off) -> int:
     """Print how many bytes the settings page saves without the parts in
-    `off` and of the parts that need them (with_needed); writes nothing.
+    `off` and of the parts that need them (with_dependents); writes nothing.
     Returns 1 for an unknown flag name."""
     src = FILES[0][0]
     unknown = set(off) - page_flags(src)
-    off = with_needed(off)
+    off = with_dependents(off)
     if unknown:
         print(f"{src} has no parts of: {', '.join(sorted(unknown))}")
         return 1
