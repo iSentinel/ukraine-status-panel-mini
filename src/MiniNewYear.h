@@ -3,8 +3,9 @@
 //
 // It comes and goes by the panel's own clock, there is no setting for it:
 //   31 December   garland, fir trees, snow and the time left until midnight
-//   00:00         for one minute a greeting screen with fireworks
-//   1 January     the same as on 31 December, with a greeting
+//   1 January     the same with a greeting; from 00:00 to 01:00, and then for
+//                 one minute in every ten, a greeting screen with fireworks
+//                 in place of any screen of the rotation
 //   2 January     the usual look again, from 00:00
 // The usual look also stays while an alert is on (the test alert too) and
 // while the time is not known.
@@ -24,7 +25,10 @@
 
 namespace uspmini {
 /** Which part of the New Year look is on. */
-enum class NewYear : uint8_t { Off, Eve, Midnight, Day };
+enum class NewYear : uint8_t { Off, Eve, Greeting, Day };
+// On 1 January the greeting screen comes back for the first minute of
+// every so many minutes.
+constexpr int kGreetingEveryMin = 10;
 
 /** The part for the panel's local time `now`. `valid`: the time is known.
  *  `alarm`: an alert or the test alert is on. */
@@ -32,7 +36,8 @@ inline NewYear newYearNow(const tm& now, bool valid, bool alarm) {
   if (!USP_MINI_NEW_YEAR || !valid || alarm) return NewYear::Off;
   if (now.tm_mon == 11 && now.tm_mday == 31) return NewYear::Eve;   // months count from 0
   if (now.tm_mon != 0 || now.tm_mday != 1) return NewYear::Off;
-  return now.tm_hour == 0 && now.tm_min == 0 ? NewYear::Midnight : NewYear::Day;
+  const bool greeting = now.tm_hour == 0 || now.tm_min % kGreetingEveryMin == 0;
+  return greeting ? NewYear::Greeting : NewYear::Day;
 }
 
 /** Seconds from the local time `now` of 31 December to midnight. */

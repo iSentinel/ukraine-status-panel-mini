@@ -19,7 +19,7 @@ constexpr uint16_t kSnow = 0xEF9F;
 constexpr uint16_t kWire = 0x4C89;
 constexpr uint16_t kFirGreen = 0x2D07;
 constexpr uint16_t kTrunk = 0x7A84;
-constexpr uint16_t kYear = 0xEF7D;   // the light grey of the clock digits
+constexpr uint16_t kDigits = 0xEF7D;   // the light grey of the clock digits
 
 constexpr int kGarlandAboveRule = 6;   // the garland replaces the line under the clock
 constexpr int kLights = 14;
@@ -120,15 +120,22 @@ void greetingLine(Language lang, int year, int mid, uint16_t bg) {
   titleLine(text, mid, bg);
 }
 
-// The greeting screen of the first minute: the year and a greeting.
+// The greeting screen: the year and a greeting.
 void greetingScreen(Language lang, int year, uint16_t bg) {
   char text[32];
   USP_SNPRINTF(text, sizeof(text), "%d", year);
-  smoothCentered(kSmoothHuge, text, 66, gfxTint(kYear), bg);
+  smoothCentered(kSmoothHuge, text, 66, gfxTint(kDigits), bg);
   copyFlashLabel(text, lang == Language::Uk ? MINI_LABEL_LITERAL("З Новим роком!")
                      : lang == Language::Ru ? MINI_LABEL_LITERAL("С Новым годом!")
                                             : MINI_LABEL_LITERAL("Happy New Year!"));
-  smoothCentered(kSmoothCity, text, 148, gfxTint(kGold), bg);
+  smoothCentered(kSmoothCity, text, 141, gfxTint(kGold), bg);
+}
+
+// The time under the greeting, so that the panel stays a clock.
+void greetingClock(const tm& now, uint16_t bg) {
+  char text[12];
+  USP_SNPRINTF(text, sizeof(text), "%02d:%02d:%02d", now.tm_hour, now.tm_min, now.tm_sec);
+  smoothCentered(kSmoothText, text, 171, gfxTint(kDigits), bg);
 }
 
 // One firework: 16 rays of the same length around (x, y), drawn between
@@ -160,7 +167,7 @@ void fireworks(int second, uint16_t bg) {
 
 void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& at, uint16_t bg) {
   footerSnow();
-  if (part == NewYear::Midnight) {
+  if (part == NewYear::Greeting) {
     greetingScreen(lang, now.tm_year + 1900, bg);
     return;
   }
@@ -173,8 +180,9 @@ void drawNewYear(Language lang, NewYear part, const tm& now, const TimeLayout& a
 
 void drawNewYearSecond(Language lang, NewYear part, const tm& now, const TimeLayout& at,
                        uint16_t bg) {
-  if (part == NewYear::Midnight) {
+  if (part == NewYear::Greeting) {
     fireworks(now.tm_sec, bg);
+    greetingClock(now, bg);
     return;
   }
   const Fir fir = firFor(at);

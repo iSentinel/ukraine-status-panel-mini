@@ -650,10 +650,15 @@ const Case kCases[] = {
     {"new-year-midnight-over-weather-ru", [](Settings& s) {
        show(s, kWeatherPageMask, "ru");
        world.now = kNewYear - 30;
-     }, nullptr, nullptr, 89},                      // 00:00:59, its last second
+     }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
+    // At 12:10 the greeting comes back, at 12:11 the clock is there again.
+    {"new-year-greeting-again-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600 + 9 * 60 + 59;
+     }, nullptr, nullptr, 2},
     {"new-year-day-uk", [](Settings& s) {
        show(s, kTimePageMask);
-       world.now = kNewYear;                        // the greeting screen goes at 00:01
+       world.now = kNewYear + 12 * 3600 + 10 * 60;
      }, nullptr, nullptr, 60},
     {"new-year-day-second-city-ru", [](Settings& s) {
        show(s, kTimePageMask, "ru");

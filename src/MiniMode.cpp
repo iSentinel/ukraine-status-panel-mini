@@ -753,7 +753,7 @@ void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,
   const uspmini::TimeLayout& at=timeLayout(clock);
   if(USP_MINI_NEW_YEAR&&newYear!=uspmini::NewYear::Off) {
     uspmini::drawNewYear(lang,newYear,now,at,bg);
-    if(newYear==uspmini::NewYear::Midnight)return;
+    if(newYear==uspmini::NewYear::Greeting)return;
   } else {
     char name[sizeof(clock.weatherName)];
     placeName(lang,clock,name);
@@ -3533,10 +3533,10 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
-  // For its one minute the New Year greeting takes the place of any screen
-  // but an alert (then it is off) and the priority PC screen.
+  // The New Year greeting takes the place of any screen but an alert (then
+  // it is off) and the priority PC screen.
   v.newYear=uspmini::newYearNow(v.now,v.valid,v.alarm||v.test);
-  if(v.newYear==uspmini::NewYear::Midnight)v.page=Page::Time;
+  if(v.newYear==uspmini::NewYear::Greeting)v.page=Page::Time;
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
 #endif
@@ -3727,7 +3727,7 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   lastUpdateRevision_=update;
   if(USP_MINI_NEW_YEAR&&v.newYear!=uspmini::NewYear::Off&&(repaint||v.second!=lastSecond_))
     uspmini::drawNewYearSecond(v.lang,v.newYear,v.now,timeLayout(c),v.bg);
-  if(v.newYear==uspmini::NewYear::Midnight)return;   // the greeting has no clock
+  if(v.newYear==uspmini::NewYear::Greeting)return;   // it draws its own clock
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
   if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
