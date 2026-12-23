@@ -100,6 +100,13 @@ static void testReleaseOnExit() {
   assert(server.released == 1);
   assert(handler(server, true) == 200);
   assert(server.released == 2);
+  {
+    bodyrelease::ReleaseOnExit<FakeServer> release(server);
+    release.now();
+    assert(server.released == 3);
+    release.now();
+  }
+  assert(server.released == 3);
 }
 
 int main() {

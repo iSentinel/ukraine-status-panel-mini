@@ -76,7 +76,14 @@ constexpr uint32_t kMqttYieldResetMs = 1800000;  // online this long: earlier yi
 // which an open connection is given up (the caller adds WifiReserve.h).
 constexpr uint32_t kMqttConnectHeap = 12000;
 constexpr int kMqttReadBatch = 64;               // bytes read from the broker per call
-constexpr size_t kMqttConnectMax = 256;          // CONNECT packet with the longest settings
+// CONNECT uses only the availability topic. The base capacity includes its NUL.
+constexpr size_t kMqttWillSize = kMqttTopicSize + sizeof("/availability") - 1;
+// MQTT 3.1.1 variable header and five length-prefixed strings, without NULs.
+constexpr size_t kMqttConnectBodyMax = 10 + 5 * 2 +
+    (kMqttIdSize - 1) + (kMqttWillSize - 1) + (sizeof("offline") - 1) +
+    (kMqttUserSize - 1) + (kMqttPassSize - 1);
+static_assert(kMqttConnectBodyMax < 16384, "CONNECT needs a wider Remaining Length");
+constexpr size_t kMqttConnectMax = 1 + 2 + kMqttConnectBodyMax;
 constexpr size_t kMqttStateMax = 192;            // the state message
 
 /** Where the connection stands (shown in /api/status as "mqtt"). */
@@ -274,7 +281,7 @@ class MqttSession {
   bool leave(const MqttInputs& in, MqttPort& port) {
     if (open_ && link_ == MqttLink::Online) {
       if (!in.sendFits) return false;
-      if (publishText(port, "availability", "offline", true))
+      if (publishAvailability(port, "offline", true))
         port.send(kMqttDisconnectPacket, sizeof(kMqttDisconnectPacket));
     }
     drop(port);
@@ -321,7 +328,7 @@ class MqttSession {
     strncpy(id_, in.id, sizeof(id_) - 1);
     open_ = port.open();
     if (!open_) { fail(in, port, MqttProblem::Unreachable); return; }
-    char will[kMqttTopicMax];
+    char will[kMqttWillSize];
     mqttTopic(base_, "availability", will, sizeof(will));
     MqttConnectInfo info;
     info.clientId = id_;
@@ -390,8 +397,7 @@ class MqttSession {
 
   // True when the command topic "<base>/set" is the "Home server" topic too.
   bool topicsClash(const MqttInputs& in) const {
-    char name[kMqttListenTopicMax + 1];
-    return topicName(in, MqttTopicKind::Commands, name) && !strcmp(name, in.listen);
+    return commandTopicMatches(in.listen, strlen(in.listen));
   }
 
   // True when SUBSCRIBE for topic `kind` went out and its answer has not
@@ -429,14 +435,13 @@ class MqttSession {
     else fail(in, port, MqttProblem::BadAnswer);
   }
 
-  // The exact topic of `kind`; false when there is none or it does not fit.
-  bool topicName(const MqttInputs& in, MqttTopicKind kind,
-                 char (&out)[kMqttListenTopicMax + 1]) const {
-    if (kind == MqttTopicKind::Commands)
-      return mqttTopic(base_, kMqttCommandLeaf, out, sizeof(out));
-    if (strlen(in.listen) >= sizeof(out)) return false;
-    strcpy(out, in.listen);
-    return out[0] != 0;
+  // Compare the command topic without constructing a temporary string.
+  bool commandTopicMatches(const char* name, size_t size) const {
+    const size_t baseSize = strlen(base_);
+    const size_t leafSize = strlen(kMqttCommandLeaf);
+    return size == baseSize + 1 + leafSize && size <= kMqttListenTopicMax &&
+        !memcmp(name, base_, baseSize) && name[baseSize] == '/' &&
+        !memcmp(name + baseSize + 1, kMqttCommandLeaf, leafSize);
   }
 
   // True while messages on topic `kind` are taken: once SUBSCRIBE has gone
@@ -456,10 +461,13 @@ class MqttSession {
       kind = MqttTopicKind(i);
       if (!listening(kind)) continue;
       if (!m.topic) return true;
-      char name[kMqttListenTopicMax + 1];
-      if (topicName(in, kind, name) && m.topicSize == strlen(name) &&
-          !memcmp(m.topic, name, m.topicSize))
-        return true;
+      if (kind == MqttTopicKind::Commands) {
+        if (commandTopicMatches(m.topic, m.topicSize)) return true;
+      } else {
+        const size_t size = strlen(in.listen);
+        if (size && size <= kMqttListenTopicMax && m.topicSize == size &&
+            !memcmp(m.topic, in.listen, size)) return true;
+      }
     }
     return false;
   }
@@ -486,12 +494,28 @@ class MqttSession {
 
   // Sends SUBSCRIBE for topic `kind` (packet id 1 or 2).
   MqttSent subscribe(const MqttInputs& in, MqttPort& port, MqttTopicKind kind) {
-    char name[kMqttListenTopicMax + 1];
-    if (!topicName(in, kind, name)) return MqttSent::TooLong;   // never with checked settings
-    uint8_t packet[2 + 2 + 2 + kMqttListenTopicMax + 1];
+    static_assert(kMqttListenTopicMax + 5 < 128, "SUBSCRIBE needs a wider Remaining Length");
+    uint8_t packet[7 + kMqttListenTopicMax];
+    char* name = reinterpret_cast<char*>(packet + 6);
+    size_t n = 0;
+    if (kind == MqttTopicKind::Commands) {
+      if (!mqttTopic(base_, kMqttCommandLeaf, name, kMqttListenTopicMax + 1))
+        return MqttSent::TooLong;
+      n = strlen(name);
+    } else {
+      n = strlen(in.listen);
+      if (!n || n > kMqttListenTopicMax) return MqttSent::TooLong;
+      memcpy(name, in.listen, n);
+    }
     const uint16_t id = uint16_t(kMqttSubscribeId + uint8_t(kind));
-    const size_t size = mqttSubscribePacket(name, id, packet, sizeof(packet));
-    if (!size) return MqttSent::TooLong;
+    packet[0] = kMqttSubscribe;
+    packet[1] = uint8_t(n + 5);
+    packet[2] = uint8_t(id >> 8);
+    packet[3] = uint8_t(id);
+    packet[4] = uint8_t(n >> 8);
+    packet[5] = uint8_t(n);
+    packet[6 + n] = 0;
+    const size_t size = 7 + n;
     return taken(port.send(packet, size));
   }
 
@@ -513,7 +537,7 @@ class MqttSession {
     MqttSent got;
     MqttTopicKind kind = MqttTopicKind::Screen;
     if (availabilityDue_) {
-      got = taken(publishText(port, "availability", "online", true));
+      got = taken(publishAvailability(port, "online", true));
       availabilityDue_ = got != MqttSent::Yes;
     } else if (subscribeDue(kind)) {
       Listened& t = topics_[uint8_t(kind)];
@@ -571,36 +595,44 @@ class MqttSession {
 
   // Sends the message whose payload (`size` bytes) is already in `frame`
   // behind the room for its header: one packet, one piece.
-  bool sendFrame(MqttPort& port, const char* topic, uint8_t* frame, size_t size, bool retain) {
-    size_t start = 0;
-    const size_t total = mqttPublishFrame(topic, size, retain, frame, start);
-    if (!total || !port.send(frame + start, total)) return false;
+  MqttSent sendPrepared(MqttPort& port, uint8_t* frame, size_t n, size_t size, bool retain) {
+    const size_t body = 2 + n + size;
+    const size_t start = body < 128 ? 1 : 0;
+    uint8_t* header = frame + start;
+    *header++ = uint8_t(kMqttPublish | (retain ? 1 : 0));
+    if (body >= 128) *header++ = uint8_t((body & 127) | 128);
+    *header++ = uint8_t(body < 128 ? body : body >> 7);
+    *header++ = uint8_t(n >> 8);
+    *header = uint8_t(n);
+    if (!port.send(frame + start, 5 + n + size - start)) return taken(false);
     ++sent_;
     sentAt_ = now_;
-    return true;
+    return taken(true);
   }
 
-  // Sends the short text `payload` under <base>/<leaf>.
-  bool publishText(MqttPort& port, const char* leaf, const char* payload, bool retain) {
-    char topic[kMqttTopicMax];
-    if (!mqttTopic(base_, leaf, topic, sizeof(topic))) return false;
-    uint8_t frame[kMqttTopicMax + 5 + 8];
-    const size_t size = strlen(payload);
+  // Sends the short availability text under <base>/availability.
+  bool publishAvailability(MqttPort& port, const char* payload, bool retain) {
+    uint8_t frame[kMqttWillSize + 5 + 8];
+    char* name = reinterpret_cast<char*>(frame + 5);
+    if (!mqttTopic(base_, "availability", name, kMqttWillSize)) return false;
+    const size_t n = strlen(name), size = strlen(payload);
     if (size > 8) return false;
-    memcpy(frame + mqttPublishRoom(topic), payload, size);
-    return sendFrame(port, topic, frame, size, retain);
+    static_assert(kMqttWillSize + 2 + 8 < 128, "availability length fits one byte");
+    memcpy(frame + 5 + n, payload, size);
+    return sendPrepared(port, frame, n, size, retain) == MqttSent::Yes;
   }
 
   // The state message (not retained: an old state is never shown as new).
   MqttSent publishState(MqttPort& port) {
-    char topic[kMqttTopicMax];
-    if (!mqttTopic(base_, "state", topic, sizeof(topic))) return MqttSent::TooLong;
-    const size_t room = mqttPublishRoom(topic);
+    const size_t n = strlen(base_) + sizeof("/state") - 1;
+    const size_t room = 5 + n;
     std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + kMqttStateMax]);
     if (!frame) return MqttSent::NoMemory;
+    char* name = reinterpret_cast<char*>(frame.get() + 5);
+    if (!mqttTopic(base_, "state", name, n + 1)) return MqttSent::TooLong;
     const size_t size = port.stateJson(reinterpret_cast<char*>(frame.get() + room), kMqttStateMax);
-    if (!size) return MqttSent::TooLong;
-    return taken(sendFrame(port, topic, frame.get(), size, false));
+    if (!size || size >= kMqttStateMax) return MqttSent::TooLong;
+    return sendPrepared(port, frame.get(), n, size, false);
   }
 
   // Discovery message number `index`: its config, or, with discovery off
@@ -609,19 +641,19 @@ class MqttSession {
   MqttSent publishDiscovery(const MqttInputs& in, MqttPort& port, uint8_t index) {
     const bool controls =
         in.commands && topic(MqttTopicKind::Commands).state != MqttListen::Clash;
-    char topic[kMqttTopicMax];
-    if (!mqttDiscoveryTopic(id_, index, topic, sizeof(topic))) return MqttSent::TooLong;
     const bool announce = in.discovery && (!mqttIsControl(index) || controls);
-    const size_t room = mqttPublishRoom(topic);
     const size_t cap = announce ? kMqttPayloadMax : 1;
-    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[room + cap]);
+    std::unique_ptr<uint8_t[]> frame(new (std::nothrow) uint8_t[5 + kMqttTopicMax + cap]);
     if (!frame) return MqttSent::NoMemory;
+    char* name = reinterpret_cast<char*>(frame.get() + 5);
+    if (!mqttDiscoveryTopic(id_, index, name, kMqttTopicMax)) return MqttSent::TooLong;
+    const size_t n = strlen(name), room = 5 + n;
     size_t size = 0;
     if (announce) {
       size = port.discoveryJson(index, base_, id_, reinterpret_cast<char*>(frame.get() + room), cap);
-      if (!size) return MqttSent::TooLong;   // never with checked settings
+      if (!size || size >= cap) return MqttSent::TooLong;
     }
-    return taken(sendFrame(port, topic, frame.get(), size, true));
+    return sendPrepared(port, frame.get(), n, size, true);
   }
 
   MqttReader reader_;
