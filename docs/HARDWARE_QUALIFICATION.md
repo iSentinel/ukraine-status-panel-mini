@@ -65,6 +65,18 @@ only to the degraded play, where every request takes its whole time limit
 and a quarter of them fail; such a link is not a pass condition for
 hardware. The model does not replace this check.
 
+SvitloBot screen (on builds with the power screens, with SvitloBot
+switched on): look at the screen on the panel itself and keep a photo of
+each state that can be reached: power on with the start time, and on a
+panel with a Shelly or a ping device also "no power" and the return of
+power. Check that the colour band, the large digits and the line about
+the service are whole and inside the card, that the length grows every
+minute, and that a wrong channel key turns the bottom line to the warning
+colour. Record `contstk` and `miniStackNow` from `/api/status` while the
+screen is shown and compare them with the same panel on another screen.
+The pictures of `tests/screens/` come from a stand-in of the display and
+do not replace this check.
+
 Record at least 24 hours of uninterrupted soak with no unexpected reboot,
 watchdog reset or observed alert failure. Use timestamped logs and record
 coverage; a missing alert event is not automatically a PASS. Review actual

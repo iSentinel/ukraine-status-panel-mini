@@ -180,10 +180,14 @@ int testReview() {
   return failed;
 }
 
-// True when formatMainsLength() writes `expected` for `minutes`.
+// True when mainsLength() shows `minutes` as `expected` ("3 H 12 MIN").
 bool lengthIs(uint32_t minutes, const char* expected) {
-  char text[24];
-  formatMainsLength(text, sizeof(text), minutes, "H", "MIN");
+  const MainsLength length = mainsLength(minutes);
+  char hours[16] = "", mins[16] = "", text[40];
+  if (length.showDays) snprintf(hours, sizeof(hours), "%lu D", (unsigned long)length.days);
+  if (length.showHours) snprintf(hours, sizeof(hours), "%lu H", (unsigned long)length.hours);
+  if (length.showMinutes) snprintf(mins, sizeof(mins), "%u MIN", unsigned(length.minutes));
+  snprintf(text, sizeof(text), "%s%s%s", hours, hours[0] && mins[0] ? " " : "", mins);
   return !strcmp(text, expected);
 }
 
@@ -213,6 +217,17 @@ int testSince() {
   failed += check("length: minutes only", lengthIs(12, "12 MIN"));
   failed += check("length: hours and minutes", lengthIs(192, "3 H 12 MIN"));
   failed += check("length: days as hours", lengthIs(3000, "50 H 0 MIN"));
+  failed += check("length: last minute with minutes", lengthIs(5999, "99 H 59 MIN"));
+  failed += check("length: hours only from 100 hours", lengthIs(6000, "100 H"));
+  failed += check("length: a year in hours", lengthIs(525600, "8760 H"));
+  failed += check("length: last hour in hours", lengthIs(599999, "9999 H"));
+  failed += check("length: days only from 10000 hours", lengthIs(600000, "416 D"));
+  failed += check("length: the largest number", lengthIs(0xFFFFFFFFu, "2982616 D"));
+  failed += check("start: the length back from now",
+                  mainsStartEpoch(true, 1798000000, 192) == 1798000000 - 192 * 60);
+  failed += check("start: not known without the clock", mainsStartEpoch(false, 1798000000, 192) == 0);
+  failed += check("start: not known before the zero of the clock",
+                  mainsStartEpoch(true, 1798000000, 0xFFFFFFFFu) == 0);
   return failed;
 }
 
@@ -269,15 +284,7 @@ int testDiagnostics() {
   return failed;
 }
 
-// Glyphs in a UTF-8 text (letters, digits, spaces), as the screen counts them.
-size_t glyphs(const char* text) {
-  size_t count = 0;
-  for (const char* p = text; *p; ++p)
-    if ((uint8_t(*p) & 0xC0) != 0x80) ++count;
-  return count;
-}
-
-// The lines of the SvitloBot screen through the changes of the settings:
+// What the SvitloBot screen knows through the changes of the settings:
 // the same key saved again, another key, another source, checks that stop
 // and come back.
 int testScreenLines() {
@@ -320,36 +327,59 @@ int testScreenLines() {
   return failed;
 }
 
-// The longest texts must fit one line of the screen in the large letters:
-// 220 points, 12 points a letter, so 18 letters.
-int testLineWidths() {
+// The one line about the service at the bottom of the screen.
+int testServiceNote() {
   int failed = 0;
-  static const char* const kWords[3][4] = {
-      {"ХВ", "ХВ", "ГОД", "ДН"}, {"МИН", "МИН", "Ч", "ДН"}, {"MIN", "MIN", "H", "D"}};
-  static const char* const kLabels[] = {"НАДІСЛАНО", "ОТПРАВЛЕНО", "SENT", "ПРИЙНЯТО",
-                                        "ПРИНЯТО", "ACCEPTED"};
-  size_t widest = 0;
-  for (const auto& words : kWords) {
-    char age[16], line[48];
-    // 47 hours is the longest age text ("47 ГОД"), longer than "49 ДН".
-    formatShortAge(age, sizeof(age), kAgeDaysFromSec - 1, words);
-    for (const char* label : kLabels) {
-      snprintf(line, sizeof(line), "%s: %s", label, age);
-      if (glyphs(line) > widest) widest = glyphs(line);
-    }
-    snprintf(line, sizeof(line), "IP PING - %s", age);
-    if (glyphs(line) > widest) widest = glyphs(line);
-  }
-  failed += check("width: the longest ages fit 18 letters", widest <= 18);
-  failed += check("width: waiting to send fits", glyphs("ЧЕКАЄ НАДСИЛАННЯ") <= 18);
-  failed += check("width: none accepted fits", glyphs("ЩЕ НЕ ПРИЙНЯТО") <= 18);
+  SvitlobotSender s;
+  MainsWatch w;
+  const auto note = [&](SvitlobotMode mode, int http, uint32_t now) {
+    return serviceNote(mode, w, s, http, now);
+  };
+  failed += check("note: off: no line", note(SvitlobotMode::Off, 0, 0) == ServiceNote::None);
+  failed += check("note: panel: nothing sent yet",
+                  note(SvitlobotMode::Panel, 0, 0) == ServiceNote::NotSent);
+  failed += check("note: Shelly not checked comes first",
+                  note(SvitlobotMode::Shelly, 0, 5000) == ServiceNote::SourceWaiting);
+  w.note(true, 10000);
+  s.sent(SvitlobotSend::Ping, true, 11000, 200);
+  failed += check("note: report taken", note(SvitlobotMode::Shelly, 200, 20000) == ServiceNote::Accepted);
+  failed += check("note: late checks come before the report",
+                  note(SvitlobotMode::Shelly, 200, 10000 + 120000) == ServiceNote::SourceLate);
+  failed += check("note: the panel itself is never late",
+                  note(SvitlobotMode::Panel, 200, 10000 + 120000) == ServiceNote::Accepted);
+  s.sent(SvitlobotSend::Ping, false, 71000, 403);
+  failed += check("note: wrong key", note(SvitlobotMode::Panel, 403, 72000) == ServiceNote::CheckKey);
+  failed += check("note: late checks come before a report not taken",
+                  note(SvitlobotMode::Shelly, 403, 10000 + 120000) == ServiceNote::SourceLate);
+  w.note(false, 10000 + 125000);
+  failed += check("note: checks back: the report not taken",
+                  note(SvitlobotMode::Shelly, 403, 10000 + 126000) == ServiceNote::CheckKey);
+  s.reset(true);
+  failed += check("note: same key saved again",
+                  note(SvitlobotMode::Panel, 0, 73000) == ServiceNote::WaitingToSend);
+
+  failed += check("problem: 429", reportProblem(429) == ServiceNote::RateLimited);
+  for (int http : {400, 401, 403, 404})
+    failed += check("problem: key codes", reportProblem(http) == ServiceNote::CheckKey);
+  failed += check("problem: no answer", reportProblem(-1) == ServiceNote::Unreachable &&
+                                        reportProblem(0) == ServiceNote::Unreachable);
+  failed += check("problem: other answers", reportProblem(500) == ServiceNote::ServiceError);
+
+  failed += check("tone: taken is good", noteTone(ServiceNote::Accepted) == NoteTone::Good);
+  failed += check("tone: not sent yet is plain",
+                  noteTone(ServiceNote::NotSent) == NoteTone::Plain &&
+                  noteTone(ServiceNote::WaitingToSend) == NoteTone::Plain);
+  for (ServiceNote problem : {ServiceNote::SourceWaiting, ServiceNote::SourceLate,
+                              ServiceNote::RateLimited, ServiceNote::CheckKey,
+                              ServiceNote::Unreachable, ServiceNote::ServiceError})
+    failed += check("tone: problems", noteTone(problem) == NoteTone::Problem);
   return failed;
 }
 
 int main() {
   const int failed = testKeys() + testUrls() + testMains() + testSender() +
                      testReview() + testSince() + testDiagnostics() +
-                     testScreenLines() + testLineWidths();
+                     testScreenLines() + testServiceNote();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

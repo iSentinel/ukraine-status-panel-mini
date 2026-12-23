@@ -83,6 +83,23 @@ void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   s.clock.miniPowerLayout = uint8_t(layout);
 }
 
+/** The SvitloBot screen with a made-up channel key, reporting by `mode`. */
+void svitlobotScreen(Settings& s, SvitlobotMode mode, const char* lang) {
+  show(s, kSvitlobotPageMask, lang);
+  s.clock.miniSvitlobotMode = uint8_t(mode);
+  strlcpy(s.clock.miniSvitlobotKey, "test-key-123", sizeof(s.clock.miniSvitlobotKey));
+  strlcpy(s.clock.miniSvitlobotHost, "192.168.1.60", sizeof(s.clock.miniSvitlobotHost));
+}
+
+/** The SvitloBot screen without power for the largest length the panel
+ *  can count, with the longest service line (the oldest age). */
+void longestOutage(Settings& s, const char* lang) {
+  svitlobotScreen(s, SvitlobotMode::Host, lang);
+  world.mains = Mains::Off;
+  world.mainsMinutes = UINT32_MAX;
+  world.svitlobotSentAt = kStartMillis - (kAgeDaysFromSec - 1) * 1000;   // "47 h"
+}
+
 /** A Shelly of `type` (uspmini::ShellyType) on the voltage screen. */
 void voltageScreen(Settings& s, ShellyType type, const char* lang) {
   show(s, kVoltagePageMask, lang);
@@ -282,10 +299,54 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Bands, "uk");
        world.power = PowerSnapshot{};   // no plan came
      }},
-    {"svitlobot-uk", [](Settings& s) {
-       show(s, kSvitlobotPageMask);
-       s.clock.miniSvitlobotMode = uint8_t(SvitlobotMode::Panel);
-       strlcpy(s.clock.miniSvitlobotKey, "test-key-123", sizeof(s.clock.miniSvitlobotKey));
+    // ---- SvitloBot screen ----
+    {"svitlobot-uk", [](Settings& s) { svitlobotScreen(s, SvitlobotMode::Panel, "uk"); }},
+    {"svitlobot-off-ru", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Host, "ru");
+       world.mains = Mains::Off;      // the panel saw the power go 47 minutes ago
+       world.mainsSeen = true;
+       world.mainsMinutes = 47;
+       world.svitlobotSentAt = kStartMillis - 46 * 60 * 1000;   // "no power" went out then
+     }},
+    {"svitlobot-days-en", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "en");
+       world.mainsMinutes = 26 * 60 + 22;   // over a day: the start has its date
+     }},
+    {"svitlobot-hours-only-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.mainsMinutes = 126 * 60 + 5;   // from 100 hours on: no minutes
+     }},
+    {"svitlobot-key-error-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.mainsSeen = true;
+       world.svitlobotStatus = 403;   // the service does not know the key
+     }},
+    {"svitlobot-waiting-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Host, "uk");
+       world.mains = Mains::Unknown;  // the ping device was not checked yet
+       world.sourceChecked = false;
+     }},
+    {"svitlobot-no-clock-en", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "en");
+       world.clockSet = false;        // no time yet: no "since" line
+       world.svitlobotStatus = 429;   // the service asks to slow down
+     }},
+    {"svitlobot-clock-comes-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.clockSet = false;        // "або більше" at first ...
+     }, [] { world.clockSet = true; }},   // ... then the start with "або раніше"
+    {"svitlobot-source-late-ru", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Shelly, "ru");
+       world.sourceCheckedAt = kStartMillis - 130 * 1000;   // late checks: said before ...
+       world.svitlobotStatus = 403;   // ... the report that was not taken
+     }},
+    // The largest length the panel can count, in every language: the
+    // digits and the words must stay inside the card.
+    {"svitlobot-longest-uk", [](Settings& s) { longestOutage(s, "uk"); }},
+    {"svitlobot-longest-ru", [](Settings& s) { longestOutage(s, "ru"); }},
+    {"svitlobot-longest-en", [](Settings& s) { longestOutage(s, "en"); }},
+    {"svitlobot-disabled-ru", [](Settings& s) {
+       show(s, kSvitlobotPageMask, "ru");   // no key: SvitloBot is off
      }},
     // ---- voltage screens ----
     {"voltage-3-phases-uk", [](Settings& s) { voltageScreen(s, ShellyType::ThreePhase, "uk"); }},
