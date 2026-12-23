@@ -62,7 +62,7 @@ struct PowerWatch {
 };
 static PowerWatch* watched = nullptr;
 
-// DNS and TLS receive the same host pointer from the synchronous connect.
+// The name lookup receives the host pointer of the synchronous connect.
 // Zero means expired. Unrelated requests keep the core's default behavior.
 static constexpr uint32_t kUnwatched = UINT32_MAX;
 static __attribute__((noinline)) uint32_t powerTimeLeft(
@@ -102,20 +102,34 @@ extern "C" int __wrap__ZN10WiFiClient7connectE9IPAddresst(
   return ok;
 }
 
-// Core 3.1.2 resets the context timeout to 15 s in _freeSSL().
-// The reset below is the last external call before _wait_for_handshake().
-// Keep the original SNI, session and verification path intact.
+#endif
+
+#if defined(ARDUINO_ARCH_ESP8266)
+namespace uspmini {
+namespace {
+// The secure connection a download is opening now, with its time limit.
+// Null at any other time, so all other connections keep the core's limit.
+struct HandshakeLimit {
+  WiFiClient* tcp;
+  uint32_t start, budget;
+};
+const HandshakeLimit* handshakeLimit = nullptr;
+}  // namespace
+}  // namespace uspmini
+
+// Core 3.1.2 sets the time limit back to 15 s after the TCP connection
+// opens, so a server that accepts it and then stays silent would hold the
+// panel for 15 s. The core calls this function of the TLS library just
+// before it waits for the handshake: the last place to set our own limit.
+// The linker sends the call here (--wrap in platformio.ini).
 extern "C" int __real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
   const int ok = __real_br_ssl_client_reset(ctx, name, resume);
-  if (!ok) return 0;
-  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::AfterTcp);
-  if (left == kUnwatched) return ok;
-  if (!left) return 0;
-  watched->tcp->setTimeout(left);
-  return ok;
+  const HandshakeLimit* limit = handshakeLimit;
+  if (!ok || !limit) return ok;
+  return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
 }
 #endif
 
@@ -357,7 +371,10 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
       watched = &watch;
     }
 #endif
+    const HandshakeLimit limit{_owned,state_.start,state_.budget};
+    handshakeLimit=&limit;
     const int ok=WiFiClientSecure::connect(host,port);
+    handshakeLimit=nullptr;
 #ifdef USP_POWER_CONNECT_TRACE
     if (tracingPower) {
       watched = nullptr;
@@ -1087,6 +1104,7 @@ void MiniClient::setAlertsEnabled(bool enabled) {
 void MiniClient::resetAlerts(const char* reason) {
   alerts_=AlertState{};
   alertTried_=false;
+  alertRetry_=AlertRetry{};   // the new place starts with the short pauses
   alertRx_=4096;
   alertSession.clear();
   alertDiag_=FetchDiag{};
@@ -1175,6 +1193,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     // Another number of forecast days: the second place is asked again.
     if(forecastDays_!=days&&weather2_){
       weather2_->tried=false;
+      weather2_->errors=0;
       weatherRevisions_.secondaryChanged();
     }
     forecastDays_=days;
@@ -1184,6 +1203,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherSeen_=false;
     weatherExpired_=false;
     weatherTried_=false;
+    weatherErrors_=0;
     weatherError_=PSTR("city changed");
     weatherDiag_=FetchDiag{};
     if(airEnabled_)forgetAir(PSTR("city changed"));
@@ -2095,7 +2115,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
   networkTried_=true;
-  alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
+  alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 }
 
 /** One request to the regional alert list (NEPTUN). */
@@ -2150,7 +2170,6 @@ struct MiniClient::ForecastJob {
   const char*& error;         // "" after a good answer
   uint16_t& rx;
   TlsGateReceipt* receipt;    // memory check details, or nullptr
-  bool shortDeadline;         // a low priority request: give up sooner
 };
 
 /**
@@ -2172,7 +2191,7 @@ USP_STEP bool MiniClient::fetchForecast(const ForecastJob& job,int& status) {
   FetchRequest rq{nullptr,trust,job.rx,&weatherSession};
   rq.ownedUrl=&url;
   rq.admission=job.receipt;
-  if(job.shortDeadline)useShortDeadline(rq);
+  useShortDeadline(rq);
   if (!url || !weatherUrl(job.lat,job.lon,url.get(),capacity,forecastDays_)) {
     job.diag=FetchDiag{};
     job.error=PSTR("weather URL");
@@ -2200,7 +2219,7 @@ USP_STEP void MiniClient::serviceWeather() {
   receipt=&weatherAdmission_;
 #endif
   int status=0;
-  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt,false};
+  const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt};
   if (fetchForecast(job,status)) {
     weatherSeen_=true;
     weatherExpired_=false;
@@ -2208,7 +2227,7 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
-  weatherDelay_=retryDelay(status,false,textEmpty(weatherError_));
+  weatherDelay_=weatherRetryDelay(status,weatherError_,weatherErrors_);
 }
 
 // ---- Second weather place ---------------------------------------------------
@@ -2258,7 +2277,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   int status=0;
   w.tried=true;
   ++weather2Requests_;
-  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr,true};
+  const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr};
   if (fetchForecast(job,status)) {
     w.seen=true;
     w.expired=false;
@@ -2268,7 +2287,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.at=networkDone_;
   weather2Asked_=true;
   weather2AskedAt_=networkDone_;
-  w.delay=retryDelay(status,false,textEmpty(w.error));
+  w.delay=weatherRetryDelay(status,w.error,w.errors);
 }
 
 // Select one optional feed. Keep selection scratch off the network stack.

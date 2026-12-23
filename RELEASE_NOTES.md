@@ -11,6 +11,21 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Files for the other boards do not have the map yet.
+- **The panel recovers by itself after a crash.** After a crash it used to
+  stay on the CRASH screen, without alerts and clock, until someone
+  restarted it. Now it restarts normally after 3 minutes. Using the
+  settings page gives 3 more minutes each time, for example for a firmware
+  update, up to 15 minutes in all. The crash stays on the status page as before.
+- **A lost alert answer is asked for again sooner.** After a failed alert
+  check the next one now comes after 5 seconds, then 10, 20 and 30 (was
+  always 30), so one lost answer usually no longer turns the screen to
+  "state unknown". A server that fails again and again keeps the 30
+  seconds, so that the other data still gets its turn. When the server refuses the panel (HTTP 403 or 429) the
+  pause stays 2 minutes.
+- **A silent weather server holds the panel less.** The panel gives up on
+  a weather request after about 10 seconds instead of 16, also when the
+  server takes the connection and then says nothing, and tries again
+  after 1, 2 and then every 5 minutes instead of every minute.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since

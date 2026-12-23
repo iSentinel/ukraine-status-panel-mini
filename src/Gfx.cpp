@@ -316,6 +316,6 @@ void gfxCrash(const char* epc, const char* addr, const char* ip) {
   gfxDrawCentered(epc && epc[0] ? epc : "-", 80, 3, C_WHITE);
   gfxDrawCentered("addr", 124, 2, C_GRAY);
   gfxDrawCentered(addr && addr[0] ? addr : "-", 146, 2, C_WHITE);
-  gfxDrawCentered("OTA flash to fix:", 182, 2, C_GRAY);
+  gfxDrawCentered("Restart in 3 min", 182, 2, C_GRAY);
   gfxDrawCentered(ip && ip[0] ? ip : "-", 204, 2, C_GREEN);
 }
