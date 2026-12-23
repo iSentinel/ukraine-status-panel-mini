@@ -981,6 +981,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
 #if USP_MINI_AIDA64
   auto aida = root[USP_KEY("aida64")].to<JsonObject>();
   aida[USP_KEY("enabled")] = s.aida64.enabled;
+  aida[USP_KEY("inRotation")] = s.aida64.inRotation;
   aida[USP_KEY("host")] = s.aida64.host;
   aida[USP_KEY("port")] = s.aida64.port;
 #endif
@@ -992,6 +993,11 @@ bool Aida64Settings::apply(JsonVariantConst value) {
   if (value.isUnbound()) return true;
   if (!value.is<JsonObjectConst>()) return false;
   Aida64Settings next = *this;
+  const auto rotation = value[USP_KEY("inRotation")];
+  if (!rotation.isUnbound()) {
+    if (!rotation.is<bool>()) return false;
+    next.inRotation = rotation.as<bool>();
+  }
   const auto on = value[USP_KEY("enabled")];
   const auto ip = value[USP_KEY("host")];
   const auto number = value[USP_KEY("port")];

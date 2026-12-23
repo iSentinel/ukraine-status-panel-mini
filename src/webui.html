@@ -216,6 +216,7 @@ THEME_MEDIA.onchange=applyTheme;
      <li data-page="12" id="scrSportsBox"><label><input id="scrSports" type="checkbox">Formula 1 / Формула 1 / Формула 1</label></li>
      <li data-page="13" id="scrDiagBox" hidden><label><input id="scrDiag" type="checkbox">Diagnostics / Діагностика / Диагностика</label></li>
      <li data-page="15" id="scrWidgetsBox" hidden><label><input id="scrWidgets" type="checkbox">Home server / Домашній сервер / Домашний сервер</label></li>
+     <li data-page="2" id="scrAidaBox" hidden><label><input id="scrAida" type="checkbox" checked>AIDA64 / Датчики ПК / Датчики ПК</label></li>
     </ol>
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -1642,7 +1643,7 @@ function setGain(id,lab,v){var n=(v!=null?v:100);sv(id,n);var e=$(lab);if(e)e.te
 function resetColors(){setGain('rGain','rgVal',100);setGain('gGain','ggVal',100);setGain('bGain','bgVal',100);
  toast('Gains reset — press Save settings to apply')}
 // Keep all IDs, including hidden features. Rates have their own save action.
-var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,12,15];
+var defaultOrder=[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2];
 function screenOrder(){return Array.from($('screenOrder').children,row=>Number(row.dataset.page))}
 function openRateScreen(id){
  $('navRates').click();
@@ -1651,6 +1652,7 @@ function openRateScreen(id){
 }
 function setScreenOrder(ids){
  var list=$('screenOrder');
+ if(Array.isArray(ids)&&ids.length===defaultOrder.length-1&&!ids.includes(2))ids=ids.concat(2);
  if(!Array.isArray(ids)||ids.length!==defaultOrder.length||!defaultOrder.every(n=>ids.includes(n)))ids=defaultOrder;
  ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
  refreshOrder();
@@ -1781,7 +1783,8 @@ function loadConfig(){
  mqttFeature(c.mqtt!==undefined);mqttLoad(c.mqtt||{});
  //@endif
  //@if USP_MINI_AIDA64
- featureShown(['navAida','aidaSettings'],!!c.aida64);
+ featureShown(['navAida','aidaSettings','scrAidaBox'],!!c.aida64);
+ sc('scrAida',!c.aida64||c.aida64.inRotation!==false);
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
  if(c.aida64){sc('aidaOn',c.aida64.enabled);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port)}
  //@endif
@@ -2149,7 +2152,7 @@ function aidaSettings(){
  if((enabled&&!host)||(host&&(!ipv4(host)||/(^|\.)0\d/.test(host)||!first||first===127||first>=224)))
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
- return {enabled:enabled,host:host,port:port}}
+ return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida')}}
 function aidaStatus(s){
  if(!C.aida64||!C.aida64.enabled||s.miniAida64Fresh===undefined)return '';
  if(!s.miniAida64Fresh)return s.miniAida64Connected?'Waiting / Очікування / Ожидание':'Offline';

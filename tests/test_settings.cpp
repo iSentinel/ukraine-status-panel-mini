@@ -656,7 +656,7 @@ const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":37129,
 // True when `s` has the screens and the whole order of kChosen.
 bool hasChosen(const Settings& s) {
   // The order of kChosen packed four bits per screen, first screen lowest.
-  constexpr uspmini::ScreenOrder kChosenOrder = 0xD947653A1B08FCull;
+  constexpr uspmini::ScreenOrder kChosenOrder = 0x2D947653A1B08FCull;
   return s.clock.miniScreens == 37129 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
@@ -761,10 +761,12 @@ static void remoteSensor() {
     expect("no partial update", !s.aida64.enabled && s.aida64.port == 65535 &&
            !strcmp(s.aida64.host, "192.168.1.10"));
   }
-  apply(s, R"({"aida64":{"enabled":true}})");
+  expect("rotation defaults on", s.aida64.inRotation);
+  apply(s, R"({"aida64":{"enabled":true,"inRotation":false}})");
   Settings copy = fresh();
   apply(copy, text(s, true).c_str());
   apply(copy, "{}");
+  expect("rotation survives save and partial update", !copy.aida64.inRotation);
   expect("endpoint survives save and partial update", copy.aida64.enabled &&
          !strcmp(copy.aida64.host, "192.168.1.10") && copy.aida64.port == 65535);
   apply(copy, R"({"aida64":{"host":"","enabled":false}})");

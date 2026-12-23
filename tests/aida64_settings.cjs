@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const page = fs.readFileSync(process.env.WEBUI_HTML || 'src/webui.html', 'utf8');
-const fields = {aidaOn:true, aidaHost:'192.168.1.10', aidaPort:'8080'};
+const fields = {aidaOn:true, scrAida:true, aidaHost:'192.168.1.10', aidaPort:'8080'};
 const ctx = {gv:k=>fields[k], gc:k=>fields[k], C:{}};
 for (const name of ['ipv4', 'aidaSettings', 'aidaStatus']) {
   const start = page.indexOf('function ' + name + '(');
@@ -12,7 +12,9 @@ for (const name of ['ipv4', 'aidaSettings', 'aidaStatus']) {
   const body = page.slice(start).split(/\n(?=function |\/\/|<)/)[0];
   vm.runInNewContext(body, ctx);
 }
-assert.deepEqual({...ctx.aidaSettings()}, {enabled:true, host:'192.168.1.10', port:8080});
+assert.deepEqual({...ctx.aidaSettings()}, {enabled:true, host:'192.168.1.10', port:8080, inRotation:true});
+fields.scrAida = false;
+assert.equal(ctx.aidaSettings().inRotation, false);
 for (const host of ['', 'localhost', '127.0.0.1', '10.1.2.256', '010.0.0.1', '224.1.2.3']) {
   fields.aidaHost = host;
   assert.throws(ctx.aidaSettings, /IPv4/);

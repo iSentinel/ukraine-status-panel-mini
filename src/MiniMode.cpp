@@ -3279,7 +3279,7 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
 // Which screen is shown now: the next one of the rotation, or the one the
 // web page asked for. The alert screen may join the rotation (see
 // rotationScreens()).
-void MiniMode::readPage(View& v) {
+void MiniMode::readPage(View& v, const Settings& settings) {
   const ClockSettings& c=*v.clock;
   uint16_t screens=uspmini::rotationScreens(uspmini::weatherRotationMask(activeScreens(c),c.miniWeatherLayout),v.alert,
       c.miniAlertPriority,c.miniAlertInRotation);
@@ -3289,7 +3289,7 @@ void MiniMode::readPage(View& v) {
   const uint16_t widgetsSec=0;
 #endif
 #if USP_MINI_AIDA64
-  if(uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
+  if(settings.aida64.inRotation && uspmini::aida64Fresh())screens|=uspmini::kAida64LiveMask;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3318,7 +3318,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   v.alarm=uspmini::alarmVisible(v.alert);
   duration_.update(v.alarm,v.region,millis());
   noteAlertEnd(v);
-  readPage(v);
+  readPage(v,settings);
   v.weather=v.page==Page::Weather2?miniClient.weather2Fresh():miniClient.weatherFresh();
   v.combined=v.page==Page::Weather&&uspmini::combinedWeather(activeScreens(settings.clock),settings.clock.miniWeatherLayout);
   v.weather2=v.combined&&miniClient.weather2Fresh();

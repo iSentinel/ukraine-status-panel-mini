@@ -57,17 +57,17 @@ constexpr uint16_t kDefaultScreens=kTimePageMask|kWeatherPageMask|kPowerPageMask
 // Four bits per slot, least significant first: clock, world clocks,
 // weather, second weather, power, currency, crypto, optional rotating
 // alert, Shelly, SvitloBot, fuel, diagnostics, sports, home server values.
-// Fourteen slots need 56 bits, so the order is a 64-bit number. Screens
+// Fifteen slots need 60 bits, so the order is a 64-bit number. Screens
 // added over time and how older saved orders get them: MiniScreenOrder.h.
 using ScreenOrder=uint64_t;
-constexpr ScreenOrder kDefaultScreenOrder=0xFCD9847653A1B0ull;
-constexpr uint8_t kOrderSize=14;
-// Append the live PC after the saved slots. Its presence must never restart
-// the owner's rotation or change the stored four-bit screen order.
+constexpr ScreenOrder kDefaultScreenOrder=0x2FCD9847653A1B0ull;
+constexpr uint8_t kOrderSize=15;
+static_assert(kOrderSize*4<=sizeof(ScreenOrder)*8, "screen order overflow");
+// The PC slot is ordered persistently but enabled only at runtime.
 #if USP_MINI_AIDA64
 constexpr uint16_t kAida64LiveMask=4;
 static_assert(!(kPageMask & kAida64LiveMask), "live slot overlaps saved screen");
-constexpr uint8_t kRuntimeSlots=kOrderSize+1;
+constexpr uint8_t kRuntimeSlots=kOrderSize;
 constexpr uint16_t kTransientMask=kAlertPageMask|kAida64LiveMask;
 #else
 constexpr uint8_t kRuntimeSlots=kOrderSize;
@@ -77,9 +77,6 @@ constexpr uint8_t screenId(ScreenOrder order,unsigned pos) {
   return uint8_t((order>>(4*pos))&15u);
 }
 constexpr Page orderedPage(ScreenOrder order,unsigned pos) {
-#if USP_MINI_AIDA64
-  if(pos==kOrderSize)return Page::Aida64;
-#endif
   return screenId(order,pos)==7?Page::Alert:Page(screenId(order,pos));
 }
 
