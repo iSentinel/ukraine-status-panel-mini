@@ -103,6 +103,23 @@ static int testKeptPlan() {
   const int64_t nextNoon = kNow + 86400;
   failed += check("the next day: yesterday's plan is not drawn as today's",
                   !powerDayKept(s, false, nextNoon) && !powerDayKept(s, true, nextNoon));
+  // An old plan is only drawn: it gives no countdown and no "now" mark
+  // for the comparison with the mains.
+  failed += check("old plan: no next outage is counted down",
+                  !nextDisplayPowerBoundary(s, kNow, true).valid);
+  failed += check("old plan: no minute mark",
+                  powerMarkerMinute(PowerViewState::Stale, 12 * 3600) == -1);
+  // kNow is noon in Kyiv: the day changes 12 hours later.
+  const int64_t midnight = kNow + 12 * 3600;
+  failed += check("the last second of the day: today's plan is still drawn",
+                  powerDayKept(s, false, midnight - 1));
+  failed += check("midnight: the plan of the day that ended is not drawn",
+                  !powerDayKept(s, false, midnight));
+  failed += check("midnight: the plan kept for tomorrow is not shown as today's",
+                  !powerDayKept(s, true, midnight));
+  failed += check("a clock that is not set: nothing is drawn",
+                  !powerDayKept(s, false, 0) && !powerDayKept(s, true, 0) &&
+                      powerView(s, 0, true) == PowerViewState::Unknown);
   s.reportedPlan = false;
   failed += check("an unchecked plan is never drawn", !powerDayKept(s, false, kNow));
   return failed;

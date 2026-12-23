@@ -1095,13 +1095,21 @@ void compactForecast(const uspmini::Weather& w,int y,uint16_t bg) {
 // Second city of the "main city + summary" layout, one row under the
 // divider at `top`: name on the left, picture and temperature on the right.
 // Without any weather the "no data" text goes under the name instead; old
-// weather stays, with a grey temperature.
-//   name    y top+16..top+37, x 8..119
+// weather stays, with a grey temperature and the yellow word "old" under
+// the name (the name then moves up to make room).
+//   name    y top+16..top+37 (old: top+8..top+29), x 8..119
+//   "old"   y top+34..top+41, x 8, only for old weather
 //   picture y top+6..top+46,  x 124..164; temperature x 170, 16 rows high
 void secondSummaryRow(Language lang,const char* name,const uspmini::SecondWeather* second,
                       bool fresh,int top,uint16_t bg) {
-  const bool shown=second&&second->seen;
-  compactPlaceName(name,shown?top+16:top+3,shown?112:224,bg);
+  const bool shown=second&&second->seen,old=shown&&!fresh;
+  compactPlaceName(name,old?top+8:shown?top+16:top+3,shown?112:224,bg);
+  if(old) {
+    char mark[24];
+    uspmini::copyFlashLabel(mark,pick(lang,MINI_LABEL_LITERAL("ЗАСТАРІЛО"),
+        MINI_LABEL_LITERAL("УСТАРЕЛО"),MINI_LABEL_LITERAL("OLD")));
+    miniUaText(mark,8,top+34,1,C_YELLOW);
+  }
   compactWeather(lang,second?&second->data:nullptr,fresh,second&&second->seen,
                  124,shown?top+6:top+16,2,bg);
 }

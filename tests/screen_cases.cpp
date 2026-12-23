@@ -227,6 +227,12 @@ const Case kCases[] = {
        world.weatherFresh = false;    // both forecasts are old: still shown
        world.weather2Fresh = false;
      }},
+    {"weather-place-and-summary-old-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weather2Fresh = false;   // only the second place is old
+     }},
     {"weather2-ru-old", [](Settings& s) {
        show(s, kWeather2PageMask, "ru");
        secondPlace(s, "Одесса", 46.48f, 30.73f);

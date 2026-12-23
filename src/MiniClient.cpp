@@ -1539,6 +1539,7 @@ void MiniClient::serviceCrypto() {
 void MiniClient::expireCrypto(uint32_t now) {
   // Only fresh prices can become old. Old ones stay old until a new answer,
   // also when millis() wraps around; Expired means that none came yet.
+  cryptoGoodAt_ = heldDataTime(now, cryptoGoodAt_);
   if (cryptoAge_ != RatesAge::Fresh) return;
   const RatesAge age = tickerAge(now-cryptoGoodAt_);
   if (age == cryptoAge_) return;
@@ -1799,6 +1800,7 @@ void MiniClient::serviceCurrency() {
 // Tell the screen when the rates become old. They stay on the screen, and
 // stay old until a new answer, also when millis() wraps around.
 void MiniClient::expireRates(uint32_t now) {
+  ratesAt_=heldDataTime(now,ratesAt_);   // the shown age never starts again
   if(!ratesKnown_||ratesShownAge_!=RatesAge::Fresh)return;
   const RatesAge age=ratesAge(now-ratesAt_);
   if(age==ratesShownAge_)return;

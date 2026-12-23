@@ -145,7 +145,8 @@ class MiniClient {
    *  (MiniAir.h). It is asked only while the weather is downloaded too. */
   void setAir(bool enabled);
   /** The last air quality values, or nullptr when there are none: switched
-   *  off, not asked yet, or no good answer for 3 hours. */
+   *  off or no good answer yet. Values without a good answer for 3 hours
+   *  stay, and airOld() is then true. */
   const Air* air() const { return airKnown_?&air_:nullptr; }
   /** True when the air values are more than 3 hours old: shown as old. */
   bool airOld() const { return airOld_; }

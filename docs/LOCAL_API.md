@@ -31,7 +31,7 @@ Returns JSON. Useful fields:
 | `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
 | `miniFuelAverageReceipt` | Independent average-file evidence, only on builds supporting the average row: see below |
 | `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
-| `miniFuelPrices` | the prices themselves, for the generator cost on the web page: `{"wog":{"old":false,"a95":8190,"dp":9490,"lpg":5990}}`, whole kopecks per litre. A chain older than a week is left out, `old` is true after 36 hours (by the panel's clock), a fuel without a price is left out. Left out while the panel has no prices |
+| `miniFuelPrices` | the prices themselves, for the generator cost on the web page: `{"wog":{"old":false,"a95":8190,"dp":9490,"lpg":5990}}`, whole kopecks per litre. `old` is true after 36 hours (by the panel's clock); a chain older than a week is still sent with `old` true (earlier builds left it out), a fuel without a price is left out. Left out while the panel has no prices |
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
 | `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
@@ -95,7 +95,10 @@ diagnostics. For issue #130, use the additive object
   `dataTime`: timestamp of the underlying average record. Both are
   Unix seconds, or 0 when none. They are independent of chain prices.
 - `age`: `disabled`, `missing`, `unknown` (clock not synced),
-  `fresh`, `stale` (at least 36 h) or `expired` (at least 7 days).
+  `fresh` or `stale` (at least 36 h). Earlier builds gave `expired` for a record of at least
+  7 days; it now stays `stale`, because old prices are
+  kept on the screen. A reader that looks for `expired` should use
+  `dataTime` to judge the age itself.
   A failed refresh can leave previously accepted data in memory.
 
 No average prices are inserted into `miniFuelPrices`, and no extra

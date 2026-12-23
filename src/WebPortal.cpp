@@ -716,7 +716,10 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
                      PSTR(",\"miniAirHandshakeMs\":")};
   statusDiag(out, air, c.airDiag());
   member(out, PSTR(",\"miniAirTime\":"), c.airTime());
-  if (const uspmini::Air* air = c.air()) {
+  // Old values stay on the screen but are not sent: a reader of the status
+  // gets only fresh ones, as before.
+  const uspmini::Air* air = c.airOld() ? nullptr : c.air();
+  if (air) {
     member(out, PSTR(",\"miniAirIndex\":"), unsigned(air->index));
     if (air->pm25 >= 0) member(out, PSTR(",\"miniAirPm25\":"), air->pm25);
     member(out, PSTR(",\"miniAirAgeSec\":"), c.airAgeSec());
