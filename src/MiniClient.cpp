@@ -62,7 +62,7 @@ struct PowerWatch {
 };
 static PowerWatch* watched = nullptr;
 
-// DNS and TLS receive the same host pointer from the synchronous connect.
+// The name lookup receives the host pointer of the synchronous connect.
 // Zero means expired. Unrelated requests keep the core's default behavior.
 static constexpr uint32_t kUnwatched = UINT32_MAX;
 static __attribute__((noinline)) uint32_t powerTimeLeft(
