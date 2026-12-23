@@ -84,10 +84,11 @@ static void testAge() {
   check("a chain older than 36 hours is marked old",
         doc["miniFuelPrices"]["klo"]["old"] == true &&
         doc["miniFuelPrices"]["wog"]["old"] == false);
-  // Eight days later everything is older than a week: nothing is sent.
+  // Eight days later everything is older than a week: still sent, as old.
   doc = reply(sample(), int64_t(kFileAt) + 8 * 86400);
-  check("prices older than a week are left out",
-        doc["miniFuelPrices"].is<JsonObjectConst>() && doc["miniFuelPrices"].size() == 0);
+  check("prices older than a week are still sent and marked old",
+        doc["miniFuelPrices"].size() == 2 &&
+        doc["miniFuelPrices"]["wog"]["old"] == true);
 }
 
 static void testLargest() {
@@ -160,7 +161,8 @@ static void testAverageReceipt() {
         doc["miniFuelAverageReceipt"]["http"] == -1 &&
         doc["miniFuelAverageReceipt"]["age"] == "stale");
   doc = averageReply(r, int64_t(r.dataAt) + kFuelKeepSec);
-  check("expiry boundary", doc["miniFuelAverageReceipt"]["age"] == "expired");
+  check("a week old average is still stale, never expired",
+        doc["miniFuelAverageReceipt"]["age"] == "stale");
   doc = averageReply(r, kNow, false);
   check("unsynced clock never claims fresh",
         doc["miniFuelAverageReceipt"]["age"] == "unknown");

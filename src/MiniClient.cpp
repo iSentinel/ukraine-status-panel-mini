@@ -1537,7 +1537,10 @@ void MiniClient::serviceCrypto() {
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
-  if (cryptoAge_ == RatesAge::Expired) return;
+  // Only fresh prices can become old. Old ones stay old until a new answer,
+  // also when millis() wraps around; Expired means that none came yet.
+  cryptoGoodAt_ = heldDataTime(now, cryptoGoodAt_);
+  if (cryptoAge_ != RatesAge::Fresh) return;
   const RatesAge age = tickerAge(now-cryptoGoodAt_);
   if (age == cryptoAge_) return;
   cryptoAge_ = age;
@@ -1555,6 +1558,7 @@ void MiniClient::setAir(bool enabled) {
 void MiniClient::forgetAir(const char* reason) {
   if(airKnown_)weatherRevisions_.primaryChanged();   // the weather screen drops its air line
   airKnown_=false;
+  airOld_=false;
   airTried_=false;
   airDiag_=FetchDiag{};
   airTime_[0]=0;
@@ -1590,6 +1594,7 @@ USP_STEP void MiniClient::serviceAir() {
     airError_=parseAir(root,air_);
     if(textEmpty(airError_)) {
       airKnown_=true;
+      airOld_=false;
       airGood_=millis();
       weatherRevisions_.primaryChanged();   // the weather screen draws the new values
     }
@@ -1603,11 +1608,13 @@ USP_STEP void MiniClient::serviceAir() {
   networkTried_=true;
   airDelay_=currencyDelay(textEmpty(airError_),airDiag_.status);
 }
-// Stop showing air values when no request has worked for 3 hours. Called
-// on every service() pass, so they also go away while the panel is offline.
+// Mark the air values as old when no request has worked for 3 hours. They
+// stay on the screen (owner's choice of 2026-12-23), and stay old until a
+// new answer, also when millis() wraps around. Called on every service()
+// pass, so it also happens while the panel is offline.
 void MiniClient::expireAir(uint32_t now) {
-  if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
-  airKnown_=false;
+  if(!airKnown_||airOld_||uint32_t(now-airGood_)<kAirFreshMs)return;
+  airOld_=true;
   weatherRevisions_.primaryChanged();
 }
 
@@ -1790,14 +1797,14 @@ void MiniClient::serviceCurrency() {
   networkTried_=true;
   currencyDelay_=currencyDelay(textEmpty(currencyError_),currencyDiag_.status);
 }
-// Tell the screen when the rates become old, and forget them after a day
-// (they then stay forgotten until a new answer, even when millis() wraps).
+// Tell the screen when the rates become old. They stay on the screen, and
+// stay old until a new answer, also when millis() wraps around.
 void MiniClient::expireRates(uint32_t now) {
-  if(!ratesKnown_)return;
+  ratesAt_=heldDataTime(now,ratesAt_);   // the shown age never starts again
+  if(!ratesKnown_||ratesShownAge_!=RatesAge::Fresh)return;
   const RatesAge age=ratesAge(now-ratesAt_);
   if(age==ratesShownAge_)return;
   ratesShownAge_=age;
-  if(age==RatesAge::Expired)ratesKnown_=false;
   ++currencyRevision_;
 }
 // Same capability as the settings validator and the rates screen.
