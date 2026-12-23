@@ -9,8 +9,8 @@ tests) fails when:
 2. the script would accept a page without its marker lines.
 It also checks how features are worked out: a flag set to 0 turns its
 feature off, a part that needs the outage schedule goes with it, and
-MQTT input requires both MQTT and Widgets. Standard ESP8266 builds omit
-monobank.
+MQTT input requires both MQTT and Widgets. Every release build has
+monobank; an ESP8266 build without its flag would not.
 
 Run: python3 tests/test_firmware_matrix.py (no device, no network, no
 build). Needs: loguru (pip install loguru).
@@ -69,11 +69,11 @@ class FirmwareMatrixTests(unittest.TestCase):
         columns = [cell.strip() for cell in header.strip("|").split("|")]
         for row in rows:
             with self.subTest(variant=row[0]):
-                on_esp8266 = row[0].startswith("`esp8266")
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
-                self.assertEqual(cells["monobank"] == "—", on_esp8266)
-                self.assertEqual(cells["AIDA64"] == "Yes", on_esp8266)
+                self.assertEqual(cells["monobank"], "Yes")
+                self.assertEqual(cells["AIDA64"] == "Yes",
+                                 row[0].startswith("`esp8266"))
                 variant = row[0].strip("`")
                 listens = variant.startswith(("esp8266", "pro"))
                 widgets = listens or variant == "nmtv-nopower"
@@ -81,6 +81,15 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")
                 self.assertEqual(cells["MQTT in"], "Yes" if listens else "—")
                 self.assertEqual(cells["MQTT out"], "Yes" if publishes else "—")
+
+    def test_monobank_needs_its_flag_on_esp8266(self):
+        flag = [matrix.MONOBANK_FLAG]
+        self.assertTrue(matrix.has_monobank("esp8266-noshelly", flag))
+        self.assertFalse(matrix.has_monobank("esp8266-noshelly", []))
+        self.assertFalse(matrix.has_monobank(
+            "esp8266", ["USP_MINI_MONO_IRAM=0"]))
+        self.assertTrue(matrix.has_monobank("pro", []))
+        self.assertTrue(matrix.has_monobank("sdc2-nopower", []))
 
     def test_version_is_shown(self):
         self.assertIn(f"`{matrix.source_version()}`", matrix.builds_text())

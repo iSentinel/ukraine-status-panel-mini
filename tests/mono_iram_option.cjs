@@ -1,7 +1,8 @@
 // Offline Chromium test of the monobank choice on the rates tab.
-// A regular ESP8266 cannot fetch monobank, so the page greys the choice out.
-// The experimental Ultra image (docs/ULTRA_MONOBANK_IRAM.md) sends
-// "monoIram": true in /api/config, and then the choice is offered as a beta.
+// An ESP8266 build without the second memory area cannot fetch monobank, so
+// the page greys the choice out. The release builds have that area
+// (docs/ULTRA_MONOBANK_IRAM.md) and send "monoIram": true in /api/config:
+// the choice is then offered like on the other boards.
 // Point WEBUI_HTML at the decompressed build asset.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -50,9 +51,9 @@ async function check(browser, chip, monoIram, disabled, label) {
  }
  const browser = await chromium.launch(launch);
  try {
-  await check(browser, 'esp8266', undefined, true, 'monobank');     // regular image
+  await check(browser, 'esp8266', undefined, true, 'monobank');     // build without the flags
   await check(browser, 'esp8266', false, true, 'monobank');         // flag present but off
-  await check(browser, 'esp8266', true, false, 'monobank (IRAM beta)');
+  await check(browser, 'esp8266', true, false, 'monobank');         // release build
   await check(browser, 'esp32', undefined, false, 'monobank');
   console.log('mono_iram_option: OK');
  } finally { await browser.close(); }

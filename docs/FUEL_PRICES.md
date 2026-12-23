@@ -30,8 +30,9 @@ and three columns: A-95, diesel, gas. The bottom line says
 when the prices were collected. While the screen is switched off the
 panel does not download the file; the chosen chains stay saved.
 
-Prices older than 36 hours are grey and marked as old; after a week they
-are hidden. A chain the file does not have shows dashes.
+Prices older than 36 hours are grey and marked as old. They stay on the
+screen however old they get, until newer ones come. A chain the file does
+not have shows dashes.
 
 The prices are the average of each chain, as its own site shows them. The
 price at one filling station can differ.
@@ -49,8 +50,7 @@ consumption is never more exact than that.
   [docs/LOCAL_API.md](LOCAL_API.md)), so the fuel screen must be on for
   the panel to have them. Without prices, consumption or hours the page
   shows no cost, only what is missing.
-- A chain older than 36 hours is grey and marked as old; after a week it
-  is left out, as on the screen.
+- A chain older than 36 hours is grey and marked as old, as on the screen.
 - The three values stay in the browser that typed them (`localStorage`),
   not on the panel and not in its backup.
 - The panel itself does nothing new: no extra requests, no screen, no
@@ -121,10 +121,10 @@ the time they were really read. A kept chain whose time is not a whole
 number, is in the future or is older than a day is dropped, and the other
 chains are written as usual. When no chain at all can be read, `fuel.json`
 is not changed (see the next section for the average) and the run fails;
-the panel then shows the prices as old (after 36 hours) and hides them
-after a week. The panel counts the age of
+the panel then shows the prices as old (after 36 hours) and keeps them
+on the screen. The panel counts the age of
 each chain from its own `n.<chain>.t`: a kept chain is grey beside fresh
-ones once it is 36 hours old, its row shows dashes after a week, and a
+ones once it is 36 hours old, and a
 chain without a usable `t` is not shown. The bottom line of the screen
 gives the time the file was made.
 
@@ -199,7 +199,7 @@ The panel downloads `fuel-average.json` only while the row "Average" is
 chosen, about every three hours, as a separate request after the file of
 the chains (each in its own free moment between the alert checks). The
 row has a grey name, so it is not taken for a chain, and the same age
-rules: grey after 36 hours, dashes after a week. The settings page names
+rule: grey after 36 hours. The settings page names
 the source and the licence beside the choice.
 
 AZS24 asks for the source to be named: "Джерело: АЗС24 (azs24.com.ua)".

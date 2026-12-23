@@ -94,8 +94,8 @@ constexpr bool kCurrencyOnEsp8266 = false;
 // The currencies a source can give, as bits of "miniCurrency.list"
 // (review CUR-01):
 //   PrivatBank card rates: USD and EUR only, its list has no PLN.
-//   monobank: all three on ESP32 and on the experimental Ultra build.
-//     A regular ESP8266 lacks room for the large TLS record.
+//   monobank: all three. An ESP8266 build without USP_MINI_MONO_IRAM
+//     lacks room for the large TLS record and gets none.
 //   National Bank: all three.
 constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
   return source == CurrencySource::Privat ? uint8_t(3)
@@ -287,10 +287,10 @@ class CurrencyScan {
 // How old the rates are.
 enum class RatesAge : uint8_t { Fresh, Stale, Expired };
 constexpr uint32_t kRatesFreshMs = 3UL * 3600 * 1000;    // up to 3 hours: as is
-constexpr uint32_t kRatesStaleMs = 24UL * 3600 * 1000;   // up to a day: marked old
+// Older rates are marked as old and stay on the screen (owner's choice of
+// 2026-12-23): RatesAge::Expired only means that no rates came yet.
 inline RatesAge ratesAge(uint32_t ageMs) {
-  return ageMs < kRatesFreshMs ? RatesAge::Fresh :
-         ageMs < kRatesStaleMs ? RatesAge::Stale : RatesAge::Expired;
+  return ageMs < kRatesFreshMs ? RatesAge::Fresh : RatesAge::Stale;
 }
 
 // Wait before the next request: an hour after a good answer, 10 minutes

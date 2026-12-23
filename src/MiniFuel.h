@@ -54,7 +54,10 @@ constexpr uint32_t kFuelPollMs = 3UL * 3600 * 1000;   // ask every 3 hours
 // GitHub keeps a copy of the file for some minutes; the collector writes a
 // new one every four hours, so a copy up to 10 minutes old is still good.
 constexpr uint32_t kFuelMaxAgeSec = 600;
-// Prices are shown as old after 36 hours and hidden after a week.
+// Prices are shown as old after 36 hours. They stay on the screen however
+// old they get (owner's choice of 2026-12-23). A file may not bring a
+// price of a chain that is more than a week older than the file itself
+// (validFuelChainTime()).
 constexpr uint32_t kFuelFreshSec = 36UL * 3600;
 constexpr uint32_t kFuelKeepSec = 7UL * 86400;
 // A price outside 5..200 UAH is a mistake (the collector's own limits).
@@ -156,8 +159,7 @@ struct FuelPrices {
 // How old the prices are by the panel's clock (`now`, Unix seconds).
 inline RatesAge fuelAge(int64_t now, uint32_t at) {
   const int64_t age = now - int64_t(at);
-  return age < int64_t(kFuelFreshSec) ? RatesAge::Fresh :
-         age < int64_t(kFuelKeepSec) ? RatesAge::Stale : RatesAge::Expired;
+  return age < int64_t(kFuelFreshSec) ? RatesAge::Fresh : RatesAge::Stale;
 }
 
 // How old the prices of one chain are; Expired when it has none.

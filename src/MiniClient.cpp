@@ -1300,15 +1300,18 @@ const char* MiniClient::powerBlockReason() {
   if(!clockTrusted()||currentStack()<kPowerStackGate||
      ESP.getFreeHeap()<kPowerHeapGate||platformMaxFreeBlock()<8192)
     return PSTR("resource or clock gate");
-  // Alerts come first: while the alert answer is old, the schedule is
-  // fetched only when the panel has no current one (for example after a
-  // restart during the alert). During an alert that is checked on time the
-  // schedule is fetched as usual, so a long alert does not leave it hours
-  // old (#290). A panel that has no alert answer yet (Alert::Unknown) is
-  // not held back here, as before: this rule is only for the schedule, the
-  // other optional sources wait (backgroundAllowed()). The caller already
-  // makes sure the request ends before the next alert check.
-  if(alert()==Alert::StaleActive&&powerState()==PowerViewState::Reported)
+  // Alerts come first: in the first minutes after the alert answer got old
+  // (backgroundAllowed()) the schedule is fetched only when the panel has
+  // no current one (for example after a restart during the alert). During
+  // an alert that is checked on time, and when the alert server stays
+  // silent for longer, the schedule is fetched as usual, so it does not get
+  // hours old (#290). A panel that has no alert answer yet (Alert::Unknown)
+  // is not held back here, as before: this rule is only for the schedule.
+  // The caller already makes sure the request ends before the next alert
+  // check.
+  const Alert state=alert();
+  if(state==Alert::StaleActive&&!backgroundAllowed(state,alertSilentMs())&&
+     powerState()==PowerViewState::Reported)
     return PSTR("paused: alert answer is old");
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)
     return PSTR("paused after fault restart");
@@ -1419,13 +1422,19 @@ bool MiniClient::servicePower(uint32_t now) {
 bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
+// The time without a valid alert answer, in milliseconds: since the last
+// one, or since the start of the panel when none came yet.
+uint32_t MiniClient::alertSilentMs() const {
+  return alertSuccess_.silentMs(millis());
+}
 // True when a request that is only "nice to have" (firmware check, exchange
-// rates) may run: with a trusted clock, a known and current alert state
-// (backgroundAllowed()), not in the first 15 minutes after a crash restart,
-// and with as much free memory and stack as a power schedule request.
+// rates) may run: with a trusted clock, an alert state that lets optional
+// sources run (backgroundAllowed()), not in the first 15 minutes after a
+// crash restart, and with as much free memory and stack as a power
+// schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(!backgroundAllowed(alert()))return false;
+  if(!backgroundAllowed(alert(),alertSilentMs()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
@@ -1528,7 +1537,10 @@ void MiniClient::serviceCrypto() {
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
-  if (cryptoAge_ == RatesAge::Expired) return;
+  // Only fresh prices can become old. Old ones stay old until a new answer,
+  // also when millis() wraps around; Expired means that none came yet.
+  cryptoGoodAt_ = heldDataTime(now, cryptoGoodAt_);
+  if (cryptoAge_ != RatesAge::Fresh) return;
   const RatesAge age = tickerAge(now-cryptoGoodAt_);
   if (age == cryptoAge_) return;
   cryptoAge_ = age;
@@ -1546,6 +1558,7 @@ void MiniClient::setAir(bool enabled) {
 void MiniClient::forgetAir(const char* reason) {
   if(airKnown_)weatherRevisions_.primaryChanged();   // the weather screen drops its air line
   airKnown_=false;
+  airOld_=false;
   airTried_=false;
   airDiag_=FetchDiag{};
   airTime_[0]=0;
@@ -1581,6 +1594,7 @@ USP_STEP void MiniClient::serviceAir() {
     airError_=parseAir(root,air_);
     if(textEmpty(airError_)) {
       airKnown_=true;
+      airOld_=false;
       airGood_=millis();
       weatherRevisions_.primaryChanged();   // the weather screen draws the new values
     }
@@ -1594,11 +1608,13 @@ USP_STEP void MiniClient::serviceAir() {
   networkTried_=true;
   airDelay_=currencyDelay(textEmpty(airError_),airDiag_.status);
 }
-// Stop showing air values when no request has worked for 3 hours. Called
-// on every service() pass, so they also go away while the panel is offline.
+// Mark the air values as old when no request has worked for 3 hours. They
+// stay on the screen (owner's choice of 2026-12-23), and stay old until a
+// new answer, also when millis() wraps around. Called on every service()
+// pass, so it also happens while the panel is offline.
 void MiniClient::expireAir(uint32_t now) {
-  if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
-  airKnown_=false;
+  if(!airKnown_||airOld_||uint32_t(now-airGood_)<kAirFreshMs)return;
+  airOld_=true;
   weatherRevisions_.primaryChanged();
 }
 
@@ -1781,14 +1797,14 @@ void MiniClient::serviceCurrency() {
   networkTried_=true;
   currencyDelay_=currencyDelay(textEmpty(currencyError_),currencyDiag_.status);
 }
-// Tell the screen when the rates become old, and forget them after a day
-// (they then stay forgotten until a new answer, even when millis() wraps).
+// Tell the screen when the rates become old. They stay on the screen, and
+// stay old until a new answer, also when millis() wraps around.
 void MiniClient::expireRates(uint32_t now) {
-  if(!ratesKnown_)return;
+  ratesAt_=heldDataTime(now,ratesAt_);   // the shown age never starts again
+  if(!ratesKnown_||ratesShownAge_!=RatesAge::Fresh)return;
   const RatesAge age=ratesAge(now-ratesAt_);
   if(age==ratesShownAge_)return;
   ratesShownAge_=age;
-  if(age==RatesAge::Expired)ratesKnown_=false;
   ++currencyRevision_;
 }
 // Same capability as the settings validator and the rates screen.

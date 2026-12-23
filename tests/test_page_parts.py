@@ -255,13 +255,12 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        # The AIDA64 tab is in every Ultra build and in no build of
-        # another board. The build for test runs gets the page with every
-        # part, as the main Ultra build does.
+        # The AIDA64 tab is in every Ultra panel build and in no other
+        # build (the loader has no settings page). The build for test runs
+        # gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
         for name, flags in off.items():
-            ultra = "_release" in name or name.endswith("_loader")
-            self.assertEqual("USP_MINI_AIDA64" not in flags, ultra, name)
+            self.assertEqual("USP_MINI_AIDA64" not in flags, "_release" in name, name)
         off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],

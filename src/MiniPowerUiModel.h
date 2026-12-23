@@ -17,6 +17,15 @@ inline bool powerDayReported(const PowerSnapshot& s,bool tomorrow,int64_t now,bo
   const auto& d=tomorrow?s.tomorrow:s.today;
   return reportOnlyDay(d,date);
 }
+// True when the stored plan of today (or of tomorrow) may still be drawn,
+// although it may be old: it is a checked plan made for exactly that date.
+// A plan of another day is never drawn, so yesterday's plan cannot pass
+// for today's. The caller says separately that the data is old.
+inline bool powerDayKept(const PowerSnapshot& s,bool tomorrow,int64_t now) {
+  if(!powerEpochValid(now)||!s.matchingSummary||!s.reportedPlan)return false;
+  const auto date=tomorrow?nextDay(kyivDay(now)):kyivDay(now);
+  return reportOnlyDay(tomorrow?s.tomorrow:s.today,date);
+}
 inline uint8_t powerProgressPercent(const PowerBoundary& b,int minute) {
   if(!b.valid||!b.active||b.tomorrow||b.end<=b.start||minute<b.start)return 0;
   const unsigned elapsed=minute>=b.end?b.end-b.start:minute-b.start;

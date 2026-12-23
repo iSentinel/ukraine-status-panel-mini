@@ -214,6 +214,30 @@ const Case kCases[] = {
        show(s, kWeatherPageMask, "ru");
        world.weatherFresh = false;
      }},
+    {"weather-en-old-air", [](Settings& s) {
+       show(s, kWeatherPageMask, "en");
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+       world.airOld = true;   // kept on the screen with a "?" mark
+     }},
+    {"weather-two-places-old", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weatherFresh = false;    // both forecasts are old: still shown
+       world.weather2Fresh = false;
+     }},
+    {"weather-place-and-summary-old-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weather2Fresh = false;   // only the second place is old
+     }},
+    {"weather2-ru-old", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
+       world.weather2Fresh = false;
+     }},
     {"weather-two-places", [](Settings& s) {
        show(s, kWeatherPageMask | kWeather2PageMask);
        s.clock.miniWeatherLayout = 1;
@@ -240,6 +264,19 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Grid, "uk");
        s.clock.miniPowerLargeCells = true;   // no progress bar and no note
        world.power.tomorrow = PowerDay{};    // no plan of tomorrow: the largest cells
+     }},
+    {"power-bands-old-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.fresh = false;   // the last request failed: the plan stays
+     }},
+    {"power-list-old-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       world.power.snapshotAt -= 3 * 3600;   // no answer for three hours
+     }},
+    {"power-old-other-day", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       world.power.fresh = false;
+       wait(86400);   // the kept plan is of other days now: it is not drawn
      }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
@@ -273,6 +310,12 @@ const Case kCases[] = {
        show(s, kCurrencyPageMask, "ru");
        world.ratesAge = RatesAge::Stale;
        world.ratesAt = kStartMillis - 5 * 3600 * 1000UL;
+     }},
+    {"currency-days-old-uk", [](Settings& s) {
+       show(s, kCurrencyPageMask);
+       world.ratesAge = RatesAge::Stale;   // three days without an answer
+       world.ratesAt = kStartMillis;
+       wait(3 * 86400);
      }},
     {"crypto-uk", [](Settings& s) { show(s, kCryptoPageMask); }},
     {"crypto-small-prices-en", [](Settings& s) {
