@@ -124,6 +124,16 @@ build with the flag `-D USP_MINI_CLOCK_WEATHER=0`: the clock screen then
 shows only the week day and the date, as before 0.6.1. No published
 build uses it now.
 
+The New Year look of the clock screen (`src/MiniNewYear.h`) can be left out
+of any build with the flag `-D USP_MINI_NEW_YEAR=0`. It comes on 31 December
+at 00:00 and goes on 2 January at 00:00 by the panel's own clock, without a
+setting: a garland, fir trees, snow and a countdown, for the first minute
+of the year a greeting screen, then a greeting line. An alert, the test
+alert and an unknown time always give the usual screens. It takes about
+2.2 KB of flash, so the main SDC2 build, which has no room for it, leaves
+it out. `tests/test_new_year.cpp` checks the dates, the `new-year-*` cases
+of `tests/screen_cases.cpp` the pictures.
+
 - **Wi-Fi**: saved networks, device name, setup hotspot.
 - **Place**: find your city (weather and sunrise/sunset use it); it can
   also set the time zone, the alert region and the power operator for you.

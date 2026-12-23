@@ -745,13 +745,21 @@ void drawClockDate(Language lang,const ClockSettings& clock,const tm& now,bool v
   dateLine(lang,now,valid,top,clock.miniDateFormat,weather,
            clockInk(clock,uspmini::ClockRole::Date,bg),bg);
 }
-// Static parts of the clock screen: main city name, line and date.
-void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg) {
+// Static parts of the clock screen: main city name, line and date. The New
+// Year look (MiniNewYear.h) takes the place of the city name and the line;
+// its greeting screen has no date either.
+void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg,
+              uspmini::NewYear newYear) {
   const uspmini::TimeLayout& at=timeLayout(clock);
-  char name[sizeof(clock.weatherName)];
-  placeName(lang,clock,name);
-  cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
-  gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
+  if(USP_MINI_NEW_YEAR&&newYear!=uspmini::NewYear::Off) {
+    uspmini::drawNewYear(lang,newYear,now,at,bg);
+    if(newYear==uspmini::NewYear::Midnight)return;
+  } else {
+    char name[sizeof(clock.weatherName)];
+    placeName(lang,clock,name);
+    cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
+    gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
+  }
   drawClockDate(lang,clock,now,valid,clockWeatherNow(),bg);
 }
 // Second clock under the date: a small city name and its time, such as
@@ -3415,6 +3423,7 @@ struct MiniMode::View {
   bool test=false;                     // the test alert asked from the web page
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
+  uspmini::NewYear newYear=uspmini::NewYear::Off;   // New Year look of the clock screen
 };
 
 namespace {
@@ -3524,6 +3533,10 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+  // For its one minute the New Year greeting takes the place of any screen
+  // but an alert (then it is off) and the priority PC screen.
+  v.newYear=uspmini::newYearNow(v.now,v.valid,v.alarm||v.test);
+  if(v.newYear==uspmini::NewYear::Midnight)v.page=Page::Time;
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
 #endif
@@ -3639,6 +3652,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
+  if(v.newYear!=lastNewYear_)return true;
   if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
@@ -3662,7 +3676,7 @@ void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
   if(v.page==Page::Alert){drawAlertParts(v);return;}
-  if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
+  if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
@@ -3711,6 +3725,9 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
   lastUpdateRevision_=update;
+  if(USP_MINI_NEW_YEAR&&v.newYear!=uspmini::NewYear::Off&&(repaint||v.second!=lastSecond_))
+    uspmini::drawNewYearSecond(v.lang,v.newYear,v.now,timeLayout(c),v.bg);
+  if(v.newYear==uspmini::NewYear::Midnight)return;   // the greeting has no clock
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
   if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
@@ -3819,6 +3836,7 @@ void MiniMode::remember(const View& v) {
   lastNearest_=v.nearest;
   lastBg_=v.bg; lastFrame_=v.frame;
   lastAllClear_=v.allClear;
+  lastNewYear_=v.newYear;
   lastCurfew_=v.curfew;
   lastWeather_=v.weather; lastWeather2_=v.weather2; lastCombined_=v.combined;
   lastWeatherLayout_=c.miniWeatherLayout; lastRevision_=v.revision;

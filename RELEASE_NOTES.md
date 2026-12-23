@@ -1,5 +1,11 @@
 # Next version (not released yet)
 
+- **A small New Year surprise.** From 31 December to 1 January the clock
+  screen gets a garland, fir trees and snow, counts down to midnight and
+  greets you with fireworks for the first minute of the year. It comes and
+  goes by itself; on 2 January the usual screen is back. Any alert always
+  shows the usual alert screen. Not in the main SD PRO (SDC2) file, which
+  has no room left for it.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
