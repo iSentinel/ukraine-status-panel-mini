@@ -12,12 +12,20 @@ at the finished program, firmware.elf:
    no memory;
 3. it has no new (std::nothrow) with a wish for alignment: that one is not
    in src/NothrowNew.cpp and would restart the panel too;
-4. delete gives the memory back to free(), the partner of malloc().
+4. every kind of delete gives the memory back to free(), the partner of
+   malloc();
+5. the checks inside the libraries (assert) are still there, without their
+   texts: a known function of FreeRTOS still restarts the panel when it is
+   used wrongly.
+
+It also reads sdkconfig.h, the options the ESP-IDF libraries were built
+with.
 
 Usage:
     python3 tools/check_no_exceptions.py \\
         --elf .pio/build/usp_mini_sdc2_noshelly/firmware.elf \\
-        --objdump <path of riscv32-esp-elf-objdump>
+        --objdump <path of riscv32-esp-elf-objdump> \\
+        --sdkconfig <path of sdkconfig.h of the libraries>
 
 Exit code: 0 when all is good, 1 when a check failed, 2 when the check
 could not run. Needs: loguru (pip install loguru).
@@ -39,7 +47,20 @@ EXCEPTION_TABLES = (".eh_frame", ".gcc_except_table")
 MEMORY_FUNCTIONS = {
     "_ZnwjRKSt9nothrow_t": "malloc",  # new (std::nothrow) T
     "_ZnajRKSt9nothrow_t": "malloc",  # new (std::nothrow) T[n]
-    "_ZdlPv": "free",                 # delete
+}
+
+# Start of the compiler name of every kind of delete: T, T[n].
+DELETE_NAMES = ("_ZdlPv", "_ZdaPv")
+
+# A function of FreeRTOS that checks its arguments with assert. Without
+# the checks it never calls abort().
+CHECKED_FUNCTION = "xQueueGenericSend"
+
+# Options of the libraries: True for on, False for off.
+LIBRARY_OPTIONS = {
+    "CONFIG_COMPILER_CXX_EXCEPTIONS": False,
+    "CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT": True,
+    "CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE": False,
 }
 
 # Part of the compiler name of every new (std::nothrow) with alignment.
@@ -73,6 +94,38 @@ def table_problems(sections):
             for name in EXCEPTION_TABLES if sections.get(name)]
 
 
+def option_problems(header):
+    """Return the problems of the library options in sdkconfig.h."""
+    on = set(re.findall(r"^#define (\w+) 1$", header, re.MULTILINE))
+    return [f"sdkconfig.h: {name} is {'off' if wanted else 'on'}"
+            for name, wanted in LIBRARY_OPTIONS.items()
+            if (name in on) != wanted]
+
+
+def delete_problems(functions):
+    """Return the problems of the delete functions of the program.
+
+    Each one may call free() or hand the work to another delete.
+    """
+    deletes = {name for name in functions if name.startswith(DELETE_NAMES)}
+    problems = [f"{name} goes to {functions[name]}, expected free"
+                for name in sorted(deletes)
+                if not functions[name]
+                or set(functions[name]) - deletes - {"free"}]
+    if not deletes:
+        problems.append("the program has no delete")
+    return problems
+
+
+def check_problems(functions):
+    """Return a problem when the library checks are not in the program."""
+    targets = functions.get(CHECKED_FUNCTION, [])
+    if "abort" in targets:
+        return []
+    return [f"{CHECKED_FUNCTION} never calls abort(), only "
+            f"{sorted(set(targets))}: the library checks are missing"]
+
+
 def memory_problems(functions):
     """Return the problems of the functions that ask for memory."""
     problems = []
@@ -97,6 +150,8 @@ def parse_args():
                              ".pio/build/ENV/firmware.elf")
     parser.add_argument("--objdump", required=True,
                         help="objdump of the compiler that built it")
+    parser.add_argument("--sdkconfig", required=True, type=Path,
+                        help="sdkconfig.h of the ESP-IDF libraries")
     return parser.parse_args()
 
 
@@ -105,6 +160,7 @@ def main():
     args = parse_args()
     try:
         sections, _ = read_elf(args.elf)
+        header = args.sdkconfig.read_text(encoding="utf-8")
         disassembly = subprocess.run(
             [args.objdump, "-d", str(args.elf)], capture_output=True,
             text=True, check=True).stdout
@@ -112,14 +168,13 @@ def main():
         logger.error(f"cannot check: {error}")
         return 2
     functions = jump_targets(disassembly)
-    problems = table_problems(sections) + memory_problems(functions)
+    problems = (option_problems(header) + table_problems(sections)
+                + memory_problems(functions) + delete_problems(functions)
+                + check_problems(functions))
     for problem in problems:
         logger.error(problem)
-    # A failed library check ends in abort(): the number shows that the
-    # checks are still in the program.
-    aborts = sum(names.count("abort") for names in functions.values())
-    logger.info(f"{len(functions)} functions read, abort() is called from "
-                f"{aborts} places")
+    logger.info(f"{len(functions)} functions read, "
+                f"{len(problems)} problems")
     return 1 if problems else 0
 
 

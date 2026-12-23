@@ -27,6 +27,12 @@ GOOD = """
 
 420ec3a0 <_ZdlPv>:
 420ec3a4:\t2d830067          \tjr\t728(t1) # 40389680 <free>
+
+420ec3a8 <_ZdlPvj>:
+420ec3a8:\tbfe5                \tj\t420ec3a0 <_ZdlPv>
+
+40386000 <xQueueGenericSend>:
+40386010:\t2a01                \tjal\t40386120 <abort>
 """
 # The C++ library's own version: it goes through the ordinary new.
 LIBRARY = GOOD.replace(
@@ -37,8 +43,11 @@ class ProgramTests(unittest.TestCase):
     """The sections and the functions of a program are judged."""
 
     def problems(self, disassembly):
-        """Problems of the memory functions in `disassembly`."""
-        return cne.memory_problems(cne.jump_targets(disassembly))
+        """Problems of the functions in `disassembly`."""
+        functions = cne.jump_targets(disassembly)
+        return (cne.memory_problems(functions)
+                + cne.delete_problems(functions)
+                + cne.check_problems(functions))
 
     def test_good_program_passes(self):
         self.assertEqual(self.problems(GOOD), [])
@@ -49,11 +58,34 @@ class ProgramTests(unittest.TestCase):
         self.assertIn("_Znwj", problems[0])
 
     def test_missing_function_fails(self):
-        self.assertEqual(len(self.problems("")), len(cne.MEMORY_FUNCTIONS))
+        # Both new, any delete and the function with the library checks.
+        self.assertEqual(len(self.problems("")), 4)
 
     def test_other_delete_fails(self):
         self.assertEqual(len(self.problems(
             GOOD.replace("<free>", "<heap_caps_free_other>"))), 1)
+
+    def test_other_array_delete_fails(self):
+        problems = self.problems(
+            GOOD + "\n420ec410 <_ZdaPvj>:\n420ec410:\tx\tj\t1 <other>\n")
+        self.assertEqual(problems, [
+            "_ZdaPvj goes to ['other'], expected free"])
+
+    def test_missing_library_checks_fail(self):
+        problems = self.problems(GOOD.replace("<abort>", "<vTaskDelay>"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("library checks are missing", problems[0])
+
+    def test_library_options(self):
+        good = ("#define CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT 1\n"
+                "#define CONFIG_COMPILER_OPTIMIZATION_ASSERTION_LEVEL 1\n")
+        self.assertEqual(cne.option_problems(good), [])
+        self.assertEqual(cne.option_problems(""), [
+            "sdkconfig.h: CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT "
+            "is off"])
+        self.assertEqual(cne.option_problems(
+            good + "#define CONFIG_COMPILER_CXX_EXCEPTIONS 1\n"),
+            ["sdkconfig.h: CONFIG_COMPILER_CXX_EXCEPTIONS is on"])
 
     def test_aligned_nothrow_fails(self):
         name = "_ZnwjSt11align_val_tRKSt9nothrow_t"
