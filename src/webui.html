@@ -139,6 +139,9 @@ THEME_MEDIA.onchange=applyTheme;
  <!--@if USP_MINI_MQTT-->
  <button data-t="mqttSettings" id="navMqtt" hidden>MQTT</button>
  <!--@endif-->
+ <!--@if USP_MINI_AIDA64-->
+ <button data-t="aidaSettings" id="navAida" hidden>AIDA64</button>
+ <!--@endif-->
  <button data-t="update">System</button>
 </nav>
 <main>
@@ -177,8 +180,12 @@ THEME_MEDIA.onchange=applyTheme;
    <div class="chk"><input id="apOpen" type="checkbox" onchange="apOpenChanged()"><label>No password (open hotspot)</label></div>
    <small class="hint">The AP appears when no WiFi is configured or the connection fails. Like the WiFi passwords above, leaving the field blank keeps the stored one; tick the box to clear it and leave the hotspot open.</small>
   </div>
+
+ </section>
+
   <!--@if USP_MINI_AIDA64-->
-  <div class="card" id="aidaCard" hidden><h2>AIDA64 RemoteSensor</h2>
+ <section id="aidaSettings" class="tab" hidden>
+  <div class="card" id="aidaCard"><h2>AIDA64 RemoteSensor</h2>
    <div class="chk"><input id="aidaOn" type="checkbox"><label for="aidaOn">Read PC sensors / Зчитувати датчики ПК / Читать датчики ПК</label></div>
    <small class="hint">The PC screen appears while readings are fresh / Екран ПК з’являється за наявності свіжих даних / Экран ПК появляется при наличии свежих данных</small>
    <label for="aidaHost">PC IPv4 / IPv4 ПК</label>
@@ -186,8 +193,8 @@ THEME_MEDIA.onchange=applyTheme;
    <label for="aidaPort">Port / Порт</label>
    <input id="aidaPort" type="number" min="1" max="65535" value="8080">
   </div>
-  <!--@endif-->
  </section>
+  <!--@endif-->
 
  <!-- PLACE: one location drives weather, sun times, time zone, alert region and power operator -->
  <!-- SCREENS: what the panel shows and how -->
@@ -1774,7 +1781,8 @@ function loadConfig(){
  mqttFeature(c.mqtt!==undefined);mqttLoad(c.mqtt||{});
  //@endif
  //@if USP_MINI_AIDA64
- featureShown(['aidaCard'],!!c.aida64);
+ featureShown(['navAida','aidaSettings'],!!c.aida64);
+ if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
  if(c.aida64){sc('aidaOn',c.aida64.enabled);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port)}
  //@endif
  firstStepsShow(c.clock);
