@@ -1169,7 +1169,10 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
   if(!validForecastDays(days))return;
   if (latitude_!=lat || longitude_!=lon || locationId_!=id || forecastDays_!=days) {
     // Another number of forecast days: the second place is asked again.
-    if(forecastDays_!=days&&weather2_)weather2_->tried=false;
+    if(forecastDays_!=days&&weather2_){
+      weather2_->tried=false;
+      weatherRevisions_.secondaryChanged();
+    }
     forecastDays_=days;
     latitude_=lat;
     longitude_=lon;
@@ -1183,7 +1186,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
 #if defined(ARDUINO_ARCH_ESP8266)
     weatherAdmission_=WeatherAdmission{};
 #endif
-    ++revision_;
+    weatherRevisions_.primaryChanged();
   }
 }
 
@@ -1297,13 +1300,16 @@ const char* MiniClient::powerBlockReason() {
   if(!clockTrusted()||currentStack()<kPowerStackGate||
      ESP.getFreeHeap()<kPowerHeapGate||platformMaxFreeBlock()<8192)
     return PSTR("resource or clock gate");
-  // Alerts come first: while an alert is on, the schedule is fetched only
-  // when the panel has no current one (for example after a restart during
-  // the alert). The caller already makes sure the request ends before the
-  // next alert check.
-  const Alert current=alert();
-  if((current==Alert::Active||current==Alert::StaleActive)&&
-     powerState()==PowerViewState::Reported)return PSTR("paused during alert");
+  // Alerts come first: while the alert answer is old, the schedule is
+  // fetched only when the panel has no current one (for example after a
+  // restart during the alert). During an alert that is checked on time the
+  // schedule is fetched as usual, so a long alert does not leave it hours
+  // old (#290). A panel that has no alert answer yet (Alert::Unknown) is
+  // not held back here, as before: this rule is only for the schedule, the
+  // other optional sources wait (backgroundAllowed()). The caller already
+  // makes sure the request ends before the next alert check.
+  if(alert()==Alert::StaleActive&&powerState()==PowerViewState::Reported)
+    return PSTR("paused: alert answer is old");
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)
     return PSTR("paused after fault restart");
   return nullptr;
@@ -1414,12 +1420,12 @@ bool MiniClient::updateDue(uint32_t now) const {
   return uint32_t(now-updateAt_)>=updateDelay_;
 }
 // True when a request that is only "nice to have" (firmware check, exchange
-// rates) may run: with a trusted clock, no alert (and its state known), not
-// in the first 15 minutes after a crash restart, and with as much free
-// memory and stack as a power schedule request.
+// rates) may run: with a trusted clock, a known and current alert state
+// (backgroundAllowed()), not in the first 15 minutes after a crash restart,
+// and with as much free memory and stack as a power schedule request.
 bool MiniClient::lowPriorityReady() const {
   if(!clockTrusted())return false;
-  if(alert()!=Alert::Clear)return false;   // an alert, or its state unknown
+  if(!backgroundAllowed(alert()))return false;
   if(restartedAfterFault()&&millis()<kPowerFaultHoldMs)return false;
   if(currentStack()<kPowerStackGate)return false;
   return ESP.getFreeHeap()>=kPowerHeapGate&&platformMaxFreeBlock()>=8192;
@@ -1538,7 +1544,7 @@ void MiniClient::setAir(bool enabled) {
 // Forget the air values (another place, or switched off or on) and note
 // why; the next request then starts as soon as a low priority one may run.
 void MiniClient::forgetAir(const char* reason) {
-  if(airKnown_)++revision_;   // the weather screen drops its air line
+  if(airKnown_)weatherRevisions_.primaryChanged();   // the weather screen drops its air line
   airKnown_=false;
   airTried_=false;
   airDiag_=FetchDiag{};
@@ -1576,7 +1582,7 @@ USP_STEP void MiniClient::serviceAir() {
     if(textEmpty(airError_)) {
       airKnown_=true;
       airGood_=millis();
-      ++revision_;   // the weather screen draws the new values
+      weatherRevisions_.primaryChanged();   // the weather screen draws the new values
     }
   }
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -1593,7 +1599,7 @@ USP_STEP void MiniClient::serviceAir() {
 void MiniClient::expireAir(uint32_t now) {
   if(!airKnown_||uint32_t(now-airGood_)<kAirFreshMs)return;
   airKnown_=false;
-  ++revision_;
+  weatherRevisions_.primaryChanged();
 }
 
 #if USP_MINI_FUEL
@@ -2119,7 +2125,7 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherSeen_=true;
     weatherExpired_=false;
     weatherGood_=millis();
-    ++revision_;
+    weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
   weatherDelay_=retryDelay(status,false,textEmpty(weatherError_));
@@ -2132,7 +2138,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
     weather2NoMemory_=false;
     if(!old)return;          // off already
     weather2_.reset();
-    ++revision_;
+    weatherRevisions_.secondaryChanged();
     return;
   }
   if(old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
@@ -2150,7 +2156,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
   weather2_->lat=lat;
   weather2_->lon=lon;
   weather2_->id=id;
-  ++revision_;   // the screen of the second place is drawn again
+  weatherRevisions_.secondaryChanged();   // the screen of the second place is drawn again
 }
 bool MiniClient::weather2Fresh() const {
   const SecondWeather* w=weather2_.get();
@@ -2177,7 +2183,7 @@ USP_STEP void MiniClient::serviceWeather2() {
     w.seen=true;
     w.expired=false;
     w.good=millis();
-    ++revision_;
+    weatherRevisions_.secondaryChanged();
   }
   w.at=networkDone_;
   weather2Asked_=true;
@@ -2204,17 +2210,22 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   return nextBackground(due,firstBackground_);
 }
 
-/** Power first, then one optional feed in a free alert and weather window. */
-USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
+/**
+ * Power first, then one optional feed in a free alert and weather window.
+ *
+ * @return true when this free time is used or kept for the schedule
+ */
+USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   // A TLS connect can run past its deadline, so a schedule request starts
   // only when it fits before the next alert (and weather) check.
   const bool alertClear=!alertsEnabled_||powerWindow(now,alertAt_,alertDelay_);
   const bool weatherClear=!weatherEnabled_||powerWindow(now,weatherAt_,weatherDelay_);
-  if(!alertClear||!weatherClear)return;
+  if(!alertClear||!weatherClear)return false;
   // Give a due schedule first use of this window. An unfinished Summary
   // expires inside servicePower, even when the other feeds are also due.
-  if(servicePower(now))return;
-  switch(backgroundTurn(now)){
+  if(servicePower(now))return true;
+  const uint8_t turn=backgroundTurn(now);
+  switch(turn){
     case RunCity2: serviceWeather2();break;
     case RunUpdate: serviceUpdate();break;
     case RunCurrency: serviceCurrency();break;
@@ -2231,6 +2242,7 @@ USP_STEP void MiniClient::serviceLowPriority(uint32_t now) {
     case RunSports: serviceSports();break;
 #endif
   }
+  return turn!=0;
 }
 
 /** One alert check (Kyiv or the region) that is due now. */
@@ -2282,6 +2294,11 @@ void MiniClient::service() {
     serviceWeather();
     return;
   }
+  // The second request of a schedule update has to follow the first within
+  // 15 s, so it does not wait for the Shelly: the free time between two
+  // alert checks has room for one of them only (#290).
+  const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
+  if (groupWaits && serviceLowPriority(now)) return;
   if (serviceLan(now,true)) return;
   serviceLowPriority(now);
 }

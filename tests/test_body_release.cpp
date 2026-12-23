@@ -50,6 +50,25 @@ static void testFreesPlain() {
   assert(args[0].value.data.size() == 10 && args[1].value.data.size() == 20);
 }
 
+// The core's query argument lookup would return the first named "plain".
+// Selecting by the core's body slot must never read or release that text.
+static void testSelectActualBody() {
+  struct RequestArg { std::string key, value; };
+  RequestArg args[] = {{"plain", "query"}, {"other", "value"}, {"plain", "body"}};
+  const RequestArg* readOnly = args;
+  const auto* body = bodyrelease::plainArgument(readOnly, 2, 1);
+  assert(body == &args[2] && body->value == "body");
+  bodyrelease::releasePlain(args, 2, 1);
+  assert(args[0].value == "query" && args[1].value == "value");
+  assert(body->value.empty());
+  // An empty actual body is still distinguishable from a missing body.
+  assert(bodyrelease::plainArgument(readOnly, 2, 1) == &args[2]);
+  assert(bodyrelease::plainArgument(readOnly, 2, 0) == nullptr);
+  assert(bodyrelease::plainArgument(readOnly, 2, 2) == nullptr);
+  assert(bodyrelease::plainArgument(readOnly, -1, 1) == nullptr);
+  assert(bodyrelease::plainArgument<RequestArg>(nullptr, 0, 1) == nullptr);
+}
+
 // A request without a body has no "plain": nothing is touched.
 static void testNoPlain() {
   Arg args[2];
@@ -112,6 +131,7 @@ static void testReleaseOnExit() {
 int main() {
   testReleaseOnExit();
   testFreesPlain();
+  testSelectActualBody();
   testNoPlain();
   testNothingToFree();
   testTwice();

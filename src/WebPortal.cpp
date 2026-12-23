@@ -105,6 +105,13 @@ class PortalServer : public WebServerClass {
 #endif
   }
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  // The body is appended to the argument array by core 3.1.2. Reading
+  // it by name would also match an earlier URL argument named "plain".
+  const String* plainBody() const {
+    const auto* arg = bodyrelease::plainArgument(_currentArgs, _currentArgCount,
+                                                 _currentArgsHavePlain);
+    return arg ? &arg->value : nullptr;
+  }
   // One round of the web server, in place of the core's handleClient().
   // The core starts to read a request as soon as its first byte is there
   // and then waits for the rest, and the panel does nothing else in that
@@ -903,6 +910,8 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   member(out, PSTR(",\"miniFuelHttp\":"), c.fuelStatus());
 #if USP_MINI_FUEL_AVERAGE
   member(out, PSTR(",\"miniFuelAverage\":"), true);   // the page offers the row
+  uspmini::writeFuelAverageReceipt(out, c.fuelAverageReceipt(),
+                                  int64_t(time(nullptr)), clockSynced());
 #endif
   if (const uspmini::FuelPrices* fuel = c.fuel()) {
     member(out, PSTR(",\"miniFuelTime\":"), fuel->at);
@@ -1212,9 +1221,15 @@ static bool readSettingsBody(JsonDocument& doc) {
   // copy of every text, and the save and the next alert check need that
   // memory (BodyRelease.h, #131).
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  if (!plain) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
+  const String& body = *plain;
+#else
   const String key("plain");
   if (!server.hasArg(key)) { server.send_P(400, "text/plain", PSTR("no body")); return false; }
   const String& body = server.arg(key);
+#endif
   // The core adds "plain" only for a request with a body, so an empty one
   // means its copy found no free memory (seen on an Ultra with 8 KB).
   if (!body.length()) { sendParseError(DeserializationError::NoMemory); return false; }
@@ -1327,7 +1342,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|widgets
+//        fuel|sports|diag|widgets
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -1403,12 +1418,25 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 // (maxBody in kRoutes, receive limits below); put() checks the length again.
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
   if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  if (!plain) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    return;
+  }
+  const String& body = *plain;
+#else
   const String& body = server.arg("plain");
+#endif
   const auto error = g_miniMode.widgets().put(body.c_str(), body.length(), millis());
+  // put() owns its snapshot, not any pointer into the input. Release it
+  // before sending a reply that may take time on a slow connection.
+  server.releaseBody();
   if (error == uspmini::WidgetError::None) {
     sendOk();
     return;
@@ -1864,7 +1892,8 @@ static void refuseBody(Client& client, portalbody::Verdict verdict) {
       delay(1);
       continue;
     }
-    const size_t wanted = size_t(ready) < sizeof(scrap) ? size_t(ready) : sizeof(scrap);
+    const size_t wanted = portalbody::drainReadSize(
+        uint32_t(ready), sizeof(scrap), kDrainBytes - dropped);
     const int got = client.read(scrap, wanted);
     if (got > 0) {
       dropped += uint32_t(got);

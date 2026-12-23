@@ -132,6 +132,19 @@ constexpr uint8_t shownFuelList(uint8_t list) {
   return (list & kFuelChoosable) ? uint8_t(list & kFuelChoosable) : kFuelDefault;
 }
 
+#if USP_MINI_FUEL_AVERAGE
+// Snapshot of the average file's own request (not the combined fuel
+// status). Constructed only for the status reply; no persistent counters.
+struct FuelAverageReceipt {
+  bool selected;
+  bool tried;
+  bool lastOk;
+  int16_t http;
+  uint32_t fileAt;
+  uint32_t dataAt;
+};
+#endif
+
 struct FuelPrices {
   uint32_t at = 0;                                // when the file was made
   // When each chain was really read. The collector keeps the prices of a

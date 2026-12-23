@@ -303,6 +303,28 @@ jobs:
           python3 tools/compare_build_size.py --variant "$VARIANT" --base-commit "$BASE_SHA" \
             --new build.log --base base.log --new-dir . --base-dir "$base_dir" | tee compare.txt
 
+      - name: Save machine-readable size evidence
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          args=(--variant "$VARIANT" --commit "$GITHUB_SHA"
+                --root . --log build.log --output size-report.json)
+          if [ -n "$BASE_SHA" ]; then
+            args+=(--base-commit "$BASE_SHA")
+            if [ -f base.log ]; then
+              args+=(--base-log base.log --base-root "$RUNNER_TEMP/base")
+            fi
+          fi
+          python3 tools/report_build_size.py "${args[@]}"
+
+      - name: Keep size evidence with the CI run
+        uses: actions/upload-artifact@v7
+        with:
+          name: size-report-${{ matrix.variant }}
+          path: size-report.json
+          if-no-files-found: error
+
       - name: Write the memory use to the summary
         run: |
           {
@@ -319,7 +341,7 @@ jobs:
       # One variant with a cut page is built again after an edit of the
       # page, without cleaning the build folder: the new page must reach
       # the image (docs/WEB_PAGE_PARTS.md). It runs last in the job (this
-      # job keeps no files of the build), and the edited page files are put
+      # job keeps only size evidence), and the edited page files are put
       # back when it ends, whether it passed or not.
       - name: Check that an edited page reaches an incremental build
         if: matrix.variant == 'usp_mini_release_noshelly'
