@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include "MiniAlertState.h"
+#include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
 #include "MiniData.h"
 #include "MiniWeatherRevision.h"
@@ -108,6 +109,8 @@ class MiniClient {
   /** The last valid alert answer: when it came and how many came since
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
+  /** The last alert check that was not sent for lack of memory. */
+  const AlertSkip& alertSkip() const { return alertSkip_; }
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertMemorySkips_ > 0; }
@@ -407,6 +410,7 @@ class MiniClient {
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
+  AlertSkip alertSkip_;            // the last check not sent for lack of memory
   WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

@@ -2039,6 +2039,8 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
+  const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
+  alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertMemorySkips_);
 }

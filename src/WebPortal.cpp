@@ -694,6 +694,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
   // Valid alert answers since boot, and seconds since the last one.
   smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
+  smalltv::writeAlertSkip(out, c.alertSkip());
 }
 
 // Weather place, freshness and the last weather request.

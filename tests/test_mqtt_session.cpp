@@ -1048,6 +1048,97 @@ int testAlertsFirst() {
   return failed;
 }
 
+// Inputs after a skipped alert check that was only a short moment: checks
+// succeed again and there is memory to spare.
+MqttInputs recovered(uint32_t now) {
+  MqttInputs in = healthy(now);
+  in.returnHeap = in.heap;
+  in.alertsGood = kMqttEarlyGoodChecks;
+  return in;
+}
+
+// Time from `from` until a connection is opened with the inputs `make`
+// gives, or `limitMs` when none is.
+template <class Make>
+uint32_t msUntilOpenWith(MqttSession& s, FakePort& port, uint32_t from, uint32_t limitMs, Make make) {
+  const int opens = port.opens;
+  for (uint32_t waited = 0; waited < limitMs; waited += 1000) {
+    s.service(make(from + waited), port);
+    if (port.opens != opens) return waited;
+  }
+  return limitMs;
+}
+
+// Starts a session that is online at `now` and then closed for an alert check.
+void onlineThenStarved(MqttSession& s, FakePort& port, uint32_t now) {
+  port.accepts = true;
+  run(s, port, healthy(now), now, 200);
+  starve(s, port, now + 1000);
+}
+
+int testEarlyReturn() {
+  int failed = 0;
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
+    failed += check("checks good and memory free: MQTT is back after 30 s, not 5 minutes",
+                    waited == kMqttEarlyMinMs);
+    run(s, port, recovered(40000), 40000, 200);
+    starve(s, port, 60000);
+    const uint32_t second = msUntilOpenWith(s, port, 60000, 2 * kMqttYieldMs + 5000, recovered);
+    failed += check("closed again soon after: the full 10 minutes, no early return",
+                    second == 2 * kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.alertsGood = kMqttEarlyGoodChecks - 1;
+      return in;
+    });
+    failed += check("too few good alert checks: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.returnHeap = in.heap + 1;
+      return in;
+    });
+    failed += check("too little free memory: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    // Online for long enough: the earlier close is forgotten.
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
+    run(s, port, recovered(40000), 40000, 200);
+    const uint32_t later = 40000 + kMqttYieldResetMs + 60000;
+    starve(s, port, later);
+    failed += check("half an hour online in between: an early return is possible again",
+                    msUntilOpenWith(s, port, later, kMqttYieldMs, recovered) == kMqttEarlyMinMs);
+  }
+  {
+    // Another failure keeps its own wait.
+    MqttSession s;
+    FakePort port;
+    port.accepts = false;
+    s.service(recovered(1000), port);
+    s.service(recovered(1000), port);
+    const int opens = port.opens;
+    s.service(recovered(1500), port);
+    failed += check("no early return after another kind of failure", port.opens == opens);
+  }
+  return failed;
+}
+
 int testAlertsFirstReset() {
   int failed = 0;
   MqttSession s;
@@ -1072,7 +1163,7 @@ int main() {
   int failed = testLongestConnect() + testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
-               testListenReconnect() + testListenAfterYield() + testSubAckRules() +
+               testListenReconnect() + testEarlyReturn() + testListenAfterYield() + testSubAckRules() +
                testMissingSubAck() + testCommandSubscribe() + testCommandMessages() +
                testCommandSubAckMissing() + testCommandTopicClash() +
                testAlertsFirst() + testAlertsFirstReset();

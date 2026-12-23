@@ -12,6 +12,7 @@
 #include "CrashRecord.h"   // CrashSnapshot: the record of the last crash, written as it is
 
 #include "MiniTlsAdmission.h"
+#include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
 
 namespace smalltv {
@@ -200,6 +201,23 @@ void writeAlertSuccess(Out& out, bool enabled, const uspmini::AlertSuccess& s, u
   statusout::member(out, PSTR(",\"miniAlertGoodChecks\":"), s.count);
   if (enabled && s.known)
     statusout::member(out, PSTR(",\"miniAlertGoodAgeSec\":"), s.ageSec(now));
+}
+
+// The last alert check that was not sent for lack of memory
+// (MiniAlertSkip.h, issue #307): when (seconds since the start), at which
+// of the two memory checks, what it saw, and how long the next good check
+// took. Nothing before the first skip; no "goodAfterMs" before a good check.
+template <class Out> void writeAlertSkip(Out& out, const uspmini::AlertSkip& s) {
+  if (!s.known) return;
+  using statusout::member;
+  member(out, PSTR(",\"miniAlertSkip\":{\"at\":"), s.at / 1000);
+  member(out, PSTR(",\"stage\":"),
+         uspmini::admissionName(s.afterTrust ? uspmini::TlsAdmissionStage::PostTrust
+                                             : uspmini::TlsAdmissionStage::PreTrust));
+  member(out, PSTR(",\"free\":"), s.free);
+  member(out, PSTR(",\"block\":"), s.block);
+  if (!s.waiting) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
+  jsonout::raw(out, PSTR("}"));
 }
 
 // Closes the object and sends the last piece.
