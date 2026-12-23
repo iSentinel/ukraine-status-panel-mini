@@ -113,12 +113,12 @@ class SetupRetry {
 
  private:
   uint8_t next() const { return uint8_t((current_ + 1) % count_); }
-  bool bit(uint8_t mask, uint8_t index) const { return (mask >> index) & 1; }
+  bool inMask(uint8_t mask, uint8_t index) const { return (mask >> index) & 1; }
 
   // Wait before the next attempt; short only when the next network was not
   // found by the boot scan.
   void pause(uint32_t now) {
-    timer_.retryLater(now, count_ && !bit(inRange_, next()));
+    timer_.retryLater(now, count_ && !inMask(inRange_, next()));
   }
 
   // No attempt is running: start one when the pause is over and nobody is
@@ -126,7 +126,7 @@ class SetupRetry {
   SetupStep idleStep(uint32_t now, bool busy) {
     if (busy || !timer_.expired(now)) return SetupStep::None;
     current_ = next();
-    timer_.start(now, bit(longJoin_, current_) ? kWifiJoinBudgetMs
+    timer_.start(now, inMask(longJoin_, current_) ? kWifiJoinBudgetMs
                                                : kWifiUnseenBudgetMs);
     active_ = true;
     return SetupStep::Join;
