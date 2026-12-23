@@ -108,6 +108,7 @@ static void testLargest() {
 
 // The average of Ukraine is not a chain: it is never sent with the
 // chains, even when the panel has it.
+#if USP_MINI_FUEL_AVERAGE
 static void testAverageLeftOut() {
   FuelPrices prices = sample();
   prices.chainAt[kFuelAverage] = kFileAt;
@@ -117,11 +118,75 @@ static void testAverageLeftOut() {
         doc["miniFuelPrices"].size() == 2 && !doc["miniFuelPrices"]["ua"].is<JsonObjectConst>());
 }
 
+static JsonDocument averageReply(const FuelAverageReceipt& r, int64_t now,
+                                 bool clockReady = true, size_t* size = nullptr) {
+  Capture sink;
+  smalltv::PieceWriter<17> out(sink);
+  smalltv::jsonout::raw(out, "{\"fw\":\"USP Mini\"");
+  writeFuelAverageReceipt(out, r, now, clockReady);
+  smalltv::jsonout::raw(out, "}");
+  out.flush();
+  if (size) *size = sink.body.size();
+  JsonDocument doc;
+  if (deserializeJson(doc, sink.body)) doc.clear();
+  return doc;
+}
+
+static void testAverageReceipt() {
+  size_t size = 0;
+  FuelAverageReceipt r{true, true, true, 200, kFileAt, kFileAt - 3600};
+  JsonDocument doc = averageReply(r, kNow, true, &size);
+  auto a = doc["miniFuelAverageReceipt"];
+  check("separate average receipt is valid JSON",
+        a.is<JsonObjectConst>() && a.size() == 7);
+  check("successful response distinguished from capability",
+        a["selected"] == true && a["tried"] == true &&
+        a["http"] == 200 && a["lastOk"] == true);
+  check("publication and data times are independent",
+        a["fileTime"] == kFileAt && a["dataTime"] == kFileAt - 3600);
+  check("actual data age", a["age"] == "fresh");
+  check("receipt adds <= 160 bytes", size - std::string("{\"fw\":\"USP Mini\"}").size() <= 160);
+
+  r.lastOk = false;
+  r.http = 404;
+  doc = averageReply(r, kNow);
+  check("cached good data is retained after HTTP 404",
+        doc["miniFuelAverageReceipt"]["http"] == 404 &&
+        doc["miniFuelAverageReceipt"]["lastOk"] == false &&
+        doc["miniFuelAverageReceipt"]["age"] == "fresh");
+  r.http = -1;
+  doc = averageReply(r, int64_t(r.dataAt) + kFuelFreshSec);
+  check("signed transport error and stale boundary",
+        doc["miniFuelAverageReceipt"]["http"] == -1 &&
+        doc["miniFuelAverageReceipt"]["age"] == "stale");
+  doc = averageReply(r, int64_t(r.dataAt) + kFuelKeepSec);
+  check("expiry boundary", doc["miniFuelAverageReceipt"]["age"] == "expired");
+  doc = averageReply(r, kNow, false);
+  check("unsynced clock never claims fresh",
+        doc["miniFuelAverageReceipt"]["age"] == "unknown");
+  doc = averageReply({true, false, false, 0, 0, 0}, kNow);
+  check("selected before first request",
+        doc["miniFuelAverageReceipt"]["age"] == "missing" &&
+        doc["miniFuelAverageReceipt"]["tried"] == false);
+  doc = averageReply({false, false, false, 0, 0, 0}, kNow);
+  check("feature present but row disabled",
+        doc["miniFuelAverageReceipt"]["age"] == "disabled");
+  doc = averageReply({true, true, false, 200, 0, 0}, kNow);
+  check("HTTP 200 with invalid contents not counted as success",
+        doc["miniFuelAverageReceipt"]["http"] == 200 &&
+        doc["miniFuelAverageReceipt"]["lastOk"] == false &&
+        doc["miniFuelAverageReceipt"]["age"] == "missing");
+}
+#endif
+
 int main() {
   testFresh();
   testAge();
   testLargest();
+#if USP_MINI_FUEL_AVERAGE
   testAverageLeftOut();
+  testAverageReceipt();
+#endif
   std::printf("%s\n", failed ? "FAILED" : "all passed");
   return failed ? 1 : 0;
 }

@@ -172,6 +172,16 @@ class MiniClient {
   const char* fuelError() const { return fuelFeeds_[fuelShown()].error; }
   /** HTTP code of the last request of that same file (0: none yet). */
   int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
+#if USP_MINI_FUEL_AVERAGE
+  /** Independent evidence of the average row, including cached data age. */
+  FuelAverageReceipt fuelAverageReceipt() const {
+    static_assert(kFuelFiles[1].mask == kFuelAverageMask, "average file index");
+    const auto& feed = fuelFeeds_[1];
+    return {bool(fuelList_ & kFuelAverageMask), feed.tried,
+            feed.tried && textEmpty(feed.error), feed.status,
+            feed.made, fuel_.chainAt[kFuelAverage]};
+  }
+#endif
 #endif
 #if USP_MINI_SPORTS
   /** Download the sports calendar file (MiniSports.h) while `enabled`. */
