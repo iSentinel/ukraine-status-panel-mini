@@ -15,7 +15,8 @@ default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
 A part that needs the outage schedule (the Shelly meter, today's totals,
 the home diagnostics) is off whenever the schedule is off (NEEDS): their
 code is built only with the schedule. MQTT input needs both MQTT and Widgets.
-Standard ESP8266 release builds do not enable monobank.
+An ESP8266 build has monobank only with the flag USP_MINI_MONO_IRAM=1
+(docs/ULTRA_MONOBANK_IRAM.md); the ESP32 builds always have it.
 
 Each table sits between its own marker lines in the page (marker()).
 
@@ -59,8 +60,10 @@ FEATURES = {
     "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
 }
-# The board whose panels never ask monobank (MiniClient::monoTooLarge).
-NO_MONOBANK_BOARD = "esp8266"
+# The board whose panels ask monobank only when the build has MONOBANK_FLAG
+# (MiniClient::monoTooLarge, src/MiniMonoIram.h).
+MONOBANK_FLAG_BOARD = "esp8266"
+MONOBANK_FLAG = "USP_MINI_MONO_IRAM=1"
 
 
 def source_version():
@@ -101,6 +104,12 @@ def release_builds():
     return builds
 
 
+def has_monobank(variant, defines):
+    """True when the build of status `variant` can ask monobank."""
+    return (not variant.startswith(MONOBANK_FLAG_BOARD)
+            or MONOBANK_FLAG in defines)
+
+
 def mark(present):
     """A table cell: "Yes" or a dash."""
     return "Yes" if present else "—"
@@ -110,11 +119,12 @@ def build_rows(ini):
     """One table row (a list of cells) per update file of the source."""
     rows = []
     for env, (suffix, variant) in release_builds().items():
-        on = features_on(page_builds.effective_defines(ini, env))
+        defines = page_builds.effective_defines(ini, env)
+        on = features_on(defines)
         cells = [f"`{variant}`", f"`usp-mini-<v>{suffix}.bin`"]
         cells += [mark(flag in on) for flag in FEATURES.values()]
-        monobank = not variant.startswith(NO_MONOBANK_BOARD)
-        cells.insert(2 + list(FEATURES).index("MQTT out"), mark(monobank))
+        cells.insert(2 + list(FEATURES).index("MQTT out"),
+                     mark(has_monobank(variant, defines)))
         rows.append(cells)
     return rows
 

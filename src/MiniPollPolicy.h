@@ -146,6 +146,14 @@ constexpr uint32_t kAlertSilenceHoldMs = 120000UL;
  * @param state    the alert state now.
  * @param silentMs the time without a valid alert answer, in milliseconds.
  */
+// Old data stays on the screen with its age. millis() starts again after
+// 49.7 days, so the age is held at this largest value (24.8 days): the
+// time of the data is moved along once the age gets there. Call it in
+// every pass of the service loop with the time the data came.
+constexpr uint32_t kDataAgeCapMs = 0x80000000UL;
+inline uint32_t heldDataTime(uint32_t now, uint32_t at) {
+  return uint32_t(now - at) >= kDataAgeCapMs ? now - kDataAgeCapMs : at;
+}
 inline bool backgroundAllowed(Alert state, uint32_t silentMs) {
   if (state==Alert::Clear || state==Alert::Active) return true;
   return silentMs >= kAlertSilenceHoldMs;

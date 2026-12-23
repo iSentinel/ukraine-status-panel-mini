@@ -55,7 +55,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🌦️ Weather | temperature, "feels like", humidity, wind, an ice warning, a forecast for 2–3 days and, if switched on, the air quality |
 | ⚡ Power | planned outages of your group today and tomorrow, time to the next change |
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
-| 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank (not on the ESP8266 models) or the National Bank |
+| 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the main SD PRO and SmallTV (ESP32-C2) files (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
@@ -143,7 +143,7 @@ What depends on the model:
 
 | | Ultra, SmallTV, SDPro (ESP8266) | SD PRO (SDC2) | SmallTV (ESP32-C2) | NM-TV-154 | SmallTV Pro |
 |---|:-:|:-:|:-:|:-:|:-:|
-| 💱 monobank rates | — ¹ | ✅ | ✅ | ✅ | ✅ |
+| 💱 monobank rates | ✅ ¹ | ✅ | ✅ | ✅ | ✅ |
 | ⛽ Fuel prices and the generator running cost on the web page | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | ⛽ Average fuel price of Ukraine (the row "Average") | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🩺 Shelly and SvitloBot diagnostics: age of the data, failures in a row, last report taken (screens and status page) | ✅ | ✅ | ✅ | — ⁴ | ✅ |
@@ -155,7 +155,7 @@ What depends on the model:
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
 
-¹ The monobank reply needs more memory than the ESP8266 has; PrivatBank and the National Bank work.
+¹ From the version after 0.6.1. In 0.6.1 and older the ESP8266 models have no monobank: PrivatBank and the National Bank work.
 
 ² The Ultra has it. The other ESP8266 models run the same firmware; whether they have the sensor is not checked.
 

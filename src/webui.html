@@ -401,7 +401,7 @@ THEME_MEDIA.onchange=applyTheme;
      <label><input type="checkbox" id="curEUR" checked>EUR</label>
      <label><input type="checkbox" id="curPLN">PLN</label>
     </div>
-    <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate and needs ESP32 or Ultra IRAM beta. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN і потребує ESP32 або Ultra IRAM beta. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN и требует ESP32 или Ultra IRAM beta.</small>
+    <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN.</small>
    </div>
    <div class="card">
     <h2>Crypto · USD / Криптовалюти · USD / Криптовалюты · USD</h2>
@@ -1841,12 +1841,10 @@ function loadConfig(){
  $('otaControls').hidden=c.manualOta===false;
  $('otaUnavailable').hidden=c.manualOta!==false;
  var chE=$('chip'); if(chE&&chipName){chE.textContent=chipName;chE.style.display='inline-block';}
- // The experimental Ultra image advertises its second heap explicitly.
+ // An ESP8266 build can ask monobank only with its second memory area
+ // (USP_MINI_MONO_IRAM, on in the release builds); it then says so.
  var mono=document.querySelector('#miniCurrencySource option[value="1"]');
- if(mono){
-   mono.disabled=c.chip==='esp8266'&&c.monoIram!==true;
-   mono.textContent=c.monoIram===true?'monobank (IRAM beta)':'monobank';
- }
+ if(mono)mono.disabled=c.chip==='esp8266'&&c.monoIram!==true;
  // clock slice
  fillTz(); var ck=c.clock||{};
  tzSelect('tz',ck.tz||'',ck.tzPosix); zoneClockLoad('clock2',ck.clock2); worldClocksLoad(ck.worldClocks); sv('lang',ck.lang||'en'); applyLang(gv('lang')); sc('nightEnabled',!!ck.nightEnabled);
@@ -2090,7 +2088,8 @@ function selectedCoins(){
 // The ticked currencies as bits: 1 USD, 2 EUR, 4 PLN.
 function chosenCurrencies(){return (gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0)}
 // The currencies the chosen source gives, as the same bits (review CUR-01):
-// PrivatBank has no PLN card rate; monobank is switched off on the ESP8266.
+// PrivatBank has no PLN card rate; monobank is switched off on an ESP8266
+// build without its second memory area.
 function currencyGiven(){
  var sel=$('miniCurrencySource'),opt=sel.options[sel.selectedIndex];
  return opt&&opt.disabled?0:Number(sel.value)===0?3:7}

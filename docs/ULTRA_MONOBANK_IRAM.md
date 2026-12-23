@@ -1,28 +1,39 @@
-# Ultra monobank IRAM experiment
+# monobank on the Ultra (ESP8266): a second heap in IRAM
 
-This opt-in image tests a direct HTTPS request to monobank on the ESP8266.
-Standard builds keep their previous source restrictions. No service, token
-or change to the settings file format is required.
+The ESP8266 panel builds ask monobank with a direct HTTPS request. No
+service, token or change to the settings file format is required.
 
-## Build on a clean checkout
+## Builds
+
+The three panel builds (`usp_mini_release`, `usp_mini_release_noshelly`,
+`usp_mini_release_nopower`) and the test build `usp_mini_ultra_soak` take
+the four flags from the section `[usp_mini_mono_iram_flags]` of
+[platformio.ini](../platformio.ini). The loader does not: it asks no
+bank. The flags only work together (tests/test_build_flags.py).
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DUSP_MINI_MONO_IRAM=1 -DPIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED -DUMM_STATS_FULL -DUMM_INFO" \
-  pio run -e usp_mini_release
+pio run -e usp_mini_release
 ```
 
-Keep this image separate from normal release artifacts. It uses the same
-environment name. Build again without the flags for the normal version.
-Before reverting, select PrivatBank or NBU so the saved source remains
-available in the standard firmware.
+A build without the flags never asks monobank: the settings page greys
+the choice out, and a saved monobank choice shows "monobank needs more
+memory than the ESP8266 has". So before going back to a version without
+monobank (0.6.1 or older), select PrivatBank or NBU.
+
+Status: the feature is in the builds of the source by the owner's
+decision of 2026-12-23. The day-long run and the low-memory, lost-network
+and HTTP 429 checks of [issue 146](https://github.com/isentinel/ukraine-status-panel-mini/issues/146)
+are done on the release candidate, before a release is published.
 
 ## Why a second heap
 
 The ESP8266 Arduino core 3.1.2 prefers IRAM for BearSSL I/O buffers in
 `WiFiClientSecureCtx::_alloc_iobuf` when the secondary heap is enabled.
 This profile trades 16 KiB of instruction cache for IRAM. It affects
-the whole image, including alert TLS operations. The impact on timing
-must be measured on the device.
+the whole image, including alert TLS operations. Measured on an Ultra on
+2026-12-19 (one hour per image, issue 146): the worst lateness of an
+alert check was 350 ms with the flags against 113 ms without, with no
+skipped alert checks and no restarts on either image.
 
 The first monobank request uses 9,216 B RX. A TLS record-size error
 selects 10,240 B for the next scheduled attempt. The other sources start
@@ -41,9 +52,7 @@ does not reserve memory. So after the handshake the panel compares the
 drop in free IRAM with RX. A smaller drop means the receive buffer went
 to DRAM: the connection is closed at once and the error reads
 "monobank RX not in IRAM". The buffer is then held in DRAM only for the
-handshake, not while the answer is read. This is an experimental
-allocation model. Keep the feature off in releases until placement and
-low-water marks have been verified under load.
+handshake, not while the answer is read.
 
 `UMM_STATS_FULL` (about 132 B of IRAM) makes the core keep the lowest
 free heap. The panel resets it before each rates request and reports the
@@ -53,8 +62,8 @@ statistics flag turns off the core's default `UMM_INFO`, which
 
 ## Qualification
 
-1. Compare to a normal Ultra on the same network and settings. Confirm
-   `monoIram: true` in `/api/config`, then select monobank (IRAM beta) and
+1. Compare to an Ultra build without the flags on the same network and
+   settings. Confirm `monoIram: true` in `/api/config`, then select monobank and
    USD, EUR and PLN. Expect buy/sell for USD and EUR and a PLN cross rate.
 2. Capture `/api/status` after each scheduled attempt. Check
    `miniCurrencyRx`, `miniMonoIramBlock` (last check), `miniMonoIramUsed`

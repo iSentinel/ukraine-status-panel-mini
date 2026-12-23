@@ -57,10 +57,10 @@ static_assert(USP_SPORTS_POLL_MIN >= 5 && USP_SPORTS_POLL_MIN <= 1440,
               "ask the calendar every 5 minutes to every day");
 // GitHub keeps a copy of the file for some minutes; that copy is good too.
 constexpr uint32_t kSportsMaxAgeSec = 600;
-// The calendar is shown as old after two days and hidden after two weeks
-// (a cancelled or moved race may then be on the screen).
+// The calendar is shown as old after two days (a cancelled or moved race
+// may then be on the screen). It stays on the screen however old it gets
+// (owner's choice of 2026-12-23).
 constexpr uint32_t kSportsFreshSec = 2UL * 86400;
-constexpr uint32_t kSportsKeepSec = 14UL * 86400;
 // A weekend stays on the screen for three hours after its last session
 // (the race) starts; then the next weekend of the file is shown.
 constexpr uint32_t kSportsAfterRaceSec = 3UL * 3600;
@@ -214,8 +214,7 @@ inline bool parseSports(JsonVariantConst root, int64_t now, SportsSchedule& out)
 /** How old the calendar is by the panel's clock (`now`, Unix seconds). */
 inline RatesAge sportsAge(int64_t now, uint32_t at) {
   const int64_t age = now - int64_t(at);
-  return age < int64_t(kSportsFreshSec) ? RatesAge::Fresh :
-         age < int64_t(kSportsKeepSec) ? RatesAge::Stale : RatesAge::Expired;
+  return age < int64_t(kSportsFreshSec) ? RatesAge::Fresh : RatesAge::Stale;
 }
 
 /**

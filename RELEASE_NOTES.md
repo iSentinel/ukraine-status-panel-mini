@@ -10,6 +10,14 @@
   is still no SDC2 file with Shelly. Checked by build and host tests
   only: no SDC2 panel was at hand. After the update enter the MQTT
   settings on the MQTT tab: the older main file did not store them.
+- **monobank rates on the Ultra and the other ESP8266 models** (issue
+  146). The exchange rates can now come from monobank on these panels
+  too, with USD, EUR and a PLN cross rate. The answer of monobank needs a
+  9 KB receive buffer, so the panel builds now keep a second memory area
+  for it, taken from the instruction cache. Alerts still come first: the
+  rates are asked in the same low-priority turn as before. Before going
+  back to 0.6.1 or older, choose PrivatBank or the National Bank. See
+  [docs/ULTRA_MONOBANK_IRAM.md](docs/ULTRA_MONOBANK_IRAM.md).
 - **Commands from Home Assistant** (issue 108, phase 4). Off by default:
   with "Take commands from Home Assistant" on the MQTT tab, the panel
   listens to `<topic>/set` and takes only three commands: brightness

@@ -85,6 +85,7 @@ bool MiniClient::weather2Fresh() const {
 
 void MiniClient::setAir(bool enabled) {
   airKnown_ = enabled && world.airKnown;
+  airOld_ = world.airOld;
   air_ = world.air;
 }
 
