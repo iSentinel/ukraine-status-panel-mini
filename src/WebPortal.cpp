@@ -993,6 +993,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
   }
 #endif
+#if USP_MINI_ALERT_MAP
+  // Alert map (MiniAlertMap.h): "disabled" while its screen is off, "" after
+  // a good list; how old the levels are and how many areas have an alert.
+  memberReason(out, PSTR(",\"miniMapError\":"), c.alertMapError());
+  member(out, PSTR(",\"miniMapHttp\":"), c.alertMapStatus());
+  if (const uspmini::AlertMap* map = c.alertMap()) {
+    member(out, PSTR(",\"miniMapAgeSec\":"), c.alertMapAgeMs() / 1000);
+    member(out, PSTR(",\"miniMapAlerts\":"), unsigned(map->alerts()));
+  }
+#endif
 }
 
 // Flash size as the chip reports it and as the image was built for.
@@ -1406,7 +1416,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets
+//        fuel|sports|diag|widgets|map
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.

@@ -235,6 +235,9 @@ struct SessionCache {
 };
 #endif
 SessionCache alertSession, weatherSession, tickerSession;
+#if USP_MINI_ALERT_MAP
+SessionCache mapSession;   // NEPTUN, for a panel that checks Kyiv elsewhere
+#endif
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 #if USP_MINI_MONO_IRAM
@@ -2030,6 +2033,62 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
   unplaced_=found;
 }
 #endif  // USP_MINI_TARGETS
+#if USP_MINI_ALERT_MAP
+// ---- Alert map (MiniAlertMap.h) --------------------------------------------
+// The map's own request keeps the limits of the target list (kTargets...):
+// it never delays an alert check.
+#if !USP_MINI_TARGETS
+#error "USP_MINI_ALERT_MAP needs USP_MINI_TARGETS=1"
+#endif
+// Switched off: the levels are forgotten. Switched on: they come with the
+// next check of the region, or with the map's own first request.
+void MiniClient::setAlertMap(bool enabled) {
+  if(enabled==mapEnabled_)return;
+  mapEnabled_=enabled;
+  if(mapKnown_)++mapRevision_;
+  mapKnown_=mapTried_=false;
+  mapStatus_=0;
+  mapError_=enabled?PSTR("not checked"):PSTR("disabled");
+}
+// Keep the levels of a list that was read to its end without an error.
+void MiniClient::noteAlertMap(const AlertMap& seen) {
+  if(!mapKnown_||!(map_==seen))++mapRevision_;
+  map_=seen;
+  mapKnown_=true;
+  mapGood_=millis();
+  mapError_="";
+}
+// True when the map should ask for the list itself now: nothing else reads
+// it, the wait after the last request is over, the request surely ends
+// before the next alert check, and there is enough free memory.
+bool MiniClient::alertMapDue(uint32_t now) const {
+  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_))return false;
+  if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
+  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
+  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request of the map to the regional alert list (NEPTUN). */
+USP_STEP void MiniClient::serviceAlertMap() {
+  RegionalFrame frame;   // the answer for one region: not used here
+  AlertMap seen;
+  FetchDiag diag;
+  bool tooLarge=false;
+  RegionalChoice all;
+  all.map=&seen;
+  ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
+      PSTR("regional body incomplete or invalid"));
+  FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
+  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.httpMs=uint16_t{kTargetsHttpMs};
+  if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen);
+  else mapSession.clear();
+  mapRx_=nextRx(mapRx_,tooLarge);
+  mapStatus_=int16_t(diag.status);
+  mapTried_=networkTried_=true;
+  mapAt_=networkDone_=millis();
+  mapDelay_=mapDelay(diag.status);
+}
+#endif  // USP_MINI_ALERT_MAP
 
 /** Book-keeping after any alert request: buffer size, timing, next check,
  *  and the time of the last valid answer (no error left: the answer was
@@ -2049,15 +2108,23 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   alertDiag_=FetchDiag{};
   alertDiag_.rx=alertRx_;
   const uint32_t started=millis();
-  ParserSink<RegionalParser,RegionalFrame> sink(
-      RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
+  RegionalChoice choice(alertRegion(),alertDistrict_);
+#if USP_MINI_ALERT_MAP
+  AlertMap seen;   // the same answer has the levels of all regions
+  if(mapEnabled_)choice.map=&seen;
+#endif
+  ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,
       "regional body incomplete or invalid");
   const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
-    if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
-    else alertError_=PSTR("regional conflicting frame");
+    if(regional_.observe(alertRegion(),frame,millis())) {
+      alertError_="";
+#if USP_MINI_ALERT_MAP
+      if(mapEnabled_)noteAlertMap(seen);
+#endif
+    } else alertError_=PSTR("regional conflicting frame");
   } else alertSession.clear();
   finishAlert(alertDiag_.status,tooLarge);
 }
@@ -2283,6 +2350,9 @@ void MiniClient::service() {
   expireCrypto(now);
   expireAir(now);
   alertSuccess_.tick(now);   // a very old answer stays very old
+#if USP_MINI_ALERT_MAP
+  mapGood_=heldDataTime(now,mapGood_);   // the age of the map never starts again
+#endif
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
@@ -2311,10 +2381,13 @@ void MiniClient::service() {
     return;
   }
   // The second request of a schedule update has to follow the first within
-  // 15 s, so it does not wait for the Shelly: the free time between two
-  // alert checks has room for one of them only (#290).
+  // 15 s, so it does not wait for the alert map or the Shelly: the free time
+  // between two alert checks has room for one of them only (#290).
   const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
   if (groupWaits && serviceLowPriority(now)) return;
+#if USP_MINI_ALERT_MAP
+  if (alertMapDue(now)) { serviceAlertMap(); return; }
+#endif
   if (serviceLan(now,true)) return;
   serviceLowPriority(now);
 }

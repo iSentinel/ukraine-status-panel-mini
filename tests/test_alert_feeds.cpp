@@ -12,7 +12,9 @@
 //     none yet), and after that the other data is updated again, also when
 //     the alert server stays silent for days,
 //   - the same holds in the regional mode (for example Zaporizhzhia), where
-//     the list of targets is read as well during an alert.
+//     the list of targets is read as well during an alert,
+//   - the same holds in Kyiv with the alert map on, which reads the list of
+//     all regions once a minute (MiniAlertMap.h).
 // The model is not a measurement. On the panel a TLS connection can run
 // past its time limit (see MiniClient::serviceLowPriority()), so the real
 // delay of an alert check has to be measured on the device. The model also
@@ -21,6 +23,7 @@
 // which optional requests may not start.
 // Build: g++ -std=c++17 -I src tests/test_alert_feeds.cpp
 #include <cstdio>
+#include "MiniAlertMap.h"
 #include "MiniAlertSuccess.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
@@ -98,6 +101,7 @@ struct Scenario {
   uint32_t lowMemoryForMs = 0;      //   optional request, for this long
   bool regional = false;            // alerts of a region, with its targets
   uint32_t targetsTakesMs = kTargetsTakesMs;   // a good targets request
+  bool alertMap = false;            // Kyiv with the alert map screen on
   uint32_t failPercent = 0;         // this share of the optional requests
                                     //   fails after its full time limits
 };
@@ -112,13 +116,15 @@ struct Panel {
   uint32_t doneAt = 0;
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
+  uint32_t mapWithoutAlerts = 0;    // map requests while the alert server
+                                    //   is silent, after the hold
   AlertSuccess alertSuccess;        // the last valid alert answer
   uint32_t dice = 12345;            // state of the failure generator
   bool alertTried = false, networkTried = false;
   uint8_t firstBackground = 1;
   AlertState alert;
   PowerPoll powerPoll;
-  Feed weather, shelly, power, targets, background[kBackgroundCount];
+  Feed weather, shelly, power, targets, map, background[kBackgroundCount];
 
   bool alertServerUp() const {
     return uint32_t(now - start - plan.alertDownFromMs) >= plan.alertDownForMs;
@@ -229,6 +235,18 @@ static bool targetsStep(Panel& p) {
   p.targets.done(p.now, ok);
   return true;
 }
+// The map's own request, as MiniClient::alertMapDue(): it keeps the same
+// time limits as the targets.
+static bool mapStep(Panel& p) {
+  if (!p.plan.alertMap || !p.map.due(p.now) ||
+      !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kTargetsWorstMs) ||
+      !backgroundAllowed(p.alert.state(p.now), p.silentMs()) || !p.memoryFree()) return false;
+  if (!backgroundAllowed(p.alert.state(p.now), 0)) ++p.mapWithoutAlerts;
+  const bool ok = p.lucky();
+  p.spend(ok ? p.plan.targetsTakesMs : kTargetsWorstMs);
+  p.map.done(p.now, ok);
+  return true;
+}
 static bool shellyStep(Panel& p) {
   if (!p.shelly.due(p.now) ||
       !fitsBeforeCheck(p.now, p.alertAt, p.alertDelay, kShellyWorstMs)) return false;
@@ -250,6 +268,7 @@ static void pass(Panel& p) {
   // A waiting schedule group keeps the free time, so the Shelly is not
   // asked in this pass even when the group itself could not start.
   if (p.powerPoll.groupNext() && lowPriority(p, state)) return;
+  if (mapStep(p)) return;
   if (shellyStep(p)) return;
   lowPriority(p, state);
 }
@@ -267,6 +286,7 @@ static void setPauses(Panel& p) {
   p.shelly.period = kShellyPollMs;
   p.targets.period = kTargetsPollMs;
   p.targets.retry = kTargetsRetryMs;
+  p.map.period = p.map.retry = mapDelay(200);
   Feed* b = p.background;
   b[kCity2].period = 15 * kMinuteMs;   b[kCity2].retry = kMinuteMs;
   b[kUpdate].period = 12 * kHourMs;    b[kUpdate].retry = kHourMs;
@@ -513,6 +533,37 @@ static void testStartDuringAlert() {
         startInAlert("region, bad link", bad) <= 30 * kMinuteMs);
 }
 
+// Kyiv with the alert map on. The map must stay fresh, and neither the
+// alert checks nor the other sources may notice it.
+static void testAlertMap() {
+  Scenario plan;
+  plan.alertMap = true;
+  const Panel p = play(plan);
+  std::printf("alert map: list %u s, schedule %u s, alert late %u ms\n",
+              unsigned(p.map.worstGap / 1000), unsigned(p.power.worstGap / 1000),
+              unsigned(p.alertLateMax));
+  check("alert map: alert checks are on time", p.alertLateMax == 0);
+  check("alert map: the map never gets old",
+        p.map.answered && p.map.worstWait(p.start, p.now) < kMapFreshMs);
+  check("alert map: every source keeps its usual pace (3 minutes of slack)",
+        allUpdated(p, 3 * kMinuteMs));
+  check("alert map: the Shelly data never gets old", shellyFresh(p));
+
+  Scenario slow = plan;   // every request of the map takes its whole limit
+  slow.targetsTakesMs = kTargetsWorstMs;
+  const Panel s = play(slow);
+  check("alert map, slow NEPTUN: alert checks are on time", s.alertLateMax == 0);
+  check("alert map, slow NEPTUN: every source is still updated (5 minutes of slack)",
+        allUpdated(s, 5 * kMinuteMs));
+
+  Scenario down = plan;   // the alert server is silent for a minute and a half
+  down.hours = 1;
+  down.alertDownFromMs = 20 * kMinuteMs;
+  down.alertDownForMs = 90000;
+  check("alert map: no request in the first minutes of a silent alert server",
+        play(down).mapWithoutAlerts == 0);
+}
+
 // An alert of five days in the regional mode (for example Zaporizhzhia):
 // the targets of the region are read every 90 s on top of everything else.
 static void testRegionalAlertForDays() {
@@ -578,6 +629,7 @@ int main() {
   testAlertServerDownForDays();
   testStartWithoutAlertState();
   testStartDuringAlert();
+  testAlertMap();
   testRegionalAlertForDays();
   testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);

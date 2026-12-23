@@ -1,5 +1,16 @@
 # Next version (not released yet)
 
+- **Alert map of Ukraine on the Ultra and the other ESP8266 models**
+  (issue 313). A new screen, off until switched on in the settings
+  (Screens tab): every region in the colour of its alert, red or yellow,
+  with stripes when only some districts have one, and a white line around
+  your own region. It says how many regions have an alert and when the list
+  came; levels older than three minutes turn grey. The map is for
+  information only and never changes the panel's own alert. A panel that
+  watches a region takes the map from the list it reads anyway; a panel
+  that watches Kyiv asks for the list once a minute, only when that fits
+  before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
+  Files for the other boards do not have the map yet.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
