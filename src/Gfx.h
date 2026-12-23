@@ -33,10 +33,9 @@ void         gfxSetBrightnessSteps(uint8_t steps, bool inverted);   // 0..255, t
 // afterwards — already-drawn pixels keep the previous correction.
 void         gfxApplyColors(const Settings& s);
 Arduino_GFX* gfxDev();                 // shared draw target for the screens
-// Write a w x h rectangle row by row: gfxWindowBegin(), then h calls of
-// gfxWindowRow() with w colours each, then gfxWindowEnd(). Faster than
-// single points; used by the smooth fonts (MiniSmoothText.cpp). Nothing
-// else may draw between gfxWindowBegin() and gfxWindowEnd(): the display
+// Write a w x h rectangle in row order. Calls to gfxWindowRow() may group
+// consecutive rows and must total w * h pixels before gfxWindowEnd().
+// Nothing else may draw between gfxWindowBegin() and gfxWindowEnd(): the display
 // library's startWrite()/endWrite() do not nest.
 void gfxWindowBegin(int x, int y, int w, int h);
 void gfxWindowRow(uint16_t* colours, int w);   // may change `colours`

@@ -21,7 +21,7 @@ constexpr uint32_t kAirFreshMs = 3UL * 3600 * 1000;
 // The service works the values out once an hour, so an answer kept by a
 // cache for up to an hour is still the current one.
 constexpr uint32_t kAirMaxAgeSec = 3600;
-constexpr unsigned kAirUrlSize = 160;   // room for the longest request address
+constexpr unsigned kAirUrlSize = 128;   // room for the longest request address
 constexpr unsigned kAirTimeSize = 17;   // "2026-12-15T13:00" and the end byte
 
 struct Air {

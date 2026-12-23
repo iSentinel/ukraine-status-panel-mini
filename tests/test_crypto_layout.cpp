@@ -13,7 +13,7 @@ static int width(const SmoothFont& font,const char* s) {
   for(;*s;++s){
     bool found=false;
     for(unsigned i=0;i<font.count;++i)
-      if(font.glyphs[i].cp==uint8_t(*s)){
+      if(font.codes[i]==uint8_t(*s)){
         n+=font.glyphs[i].advance;found=true;break;
       }
     assert(found);
