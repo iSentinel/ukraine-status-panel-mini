@@ -68,11 +68,12 @@ choice of 17.12.2026).
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. Every SDC2 and C2 build
-uses it (shared flags `[usp_mini_sdc2_flags]` and `[usp_mini_c2_flags]`):
-with the screen the main builds keep less than the required 8 KB of the
-program slot free, and the `_nopower` builds do next to MQTT (owner's
-choices of 18.12.2026, PR 77). The main NM-TV-154 build uses it too (no
+there, and the web page hides the screen. Every C2 build
+uses it (shared flags `[usp_mini_c2_flags]`):
+with the screen the main build keeps less than the required 8 KB of the
+program slot free, and the `_nopower` build does next to MQTT (owner's
+choices of 18.12.2026, PR 77). The SDC2 builds have the screen again
+(measured in PR 300). The main NM-TV-154 build uses it too (no
 room for it next to the outage schedule); its `_nopower` builds have the
 screen and leave out the diagnostics screen instead. All other builds
 have the screen. Panels without it keep its

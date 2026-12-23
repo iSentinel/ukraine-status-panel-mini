@@ -1,5 +1,15 @@
 # Next version (not released yet)
 
+- **SDC2: MQTT and the Home server screen in every build.** The main
+  SD PRO (SDC2) file now has the MQTT report to a broker and Home
+  Assistant, the "Home server" screen (`/api/widgets`) and its MQTT
+  topic with short messages and commands, as the Ultra and Pro files do.
+  The `-nopower` file gets the screen and its topic too. The notes below
+  that name only Ultra and Pro for these features now hold for SDC2 as
+  well. The Formula 1 screen stays only in the `-nopower` file, and there
+  is still no SDC2 file with Shelly. Checked by build and host tests
+  only: no SDC2 panel was at hand. After the update enter the MQTT
+  settings on the MQTT tab: the older main file did not store them.
 - **Commands from Home Assistant** (issue 108, phase 4). Off by default:
   with "Take commands from Home Assistant" on the MQTT tab, the panel
   listens to `<topic>/set` and takes only three commands: brightness

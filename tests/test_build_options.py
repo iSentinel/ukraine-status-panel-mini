@@ -32,7 +32,7 @@ KEPT = ("platform", "board", "framework", "board_build.partitions",
         "build_src_filter", "lib_deps", "lib_ignore", "extra_scripts",
         "custom_sdkconfig")
 # The builds without MQTT (docs/MQTT_HOME_ASSISTANT.md).
-NO_MQTT = {"usp_mini_sdc2_noshelly", "usp_mini_c2_noshelly", "usp_mini_nmtv_noshelly",
+NO_MQTT = {"usp_mini_c2_noshelly", "usp_mini_nmtv_noshelly",
            "usp_mini_nmtv_nopower_touch"}
 
 

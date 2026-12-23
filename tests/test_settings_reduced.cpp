@@ -1,6 +1,6 @@
 // The settings host test (tests/test_settings.cpp) in a build without the
 // screens a build can leave out: the home server screen
-// (-D USP_MINI_WIDGETS=0, as in the full SDC2, C2 and NM-TV builds), the
+// (-D USP_MINI_WIDGETS=0, as in the full C2 and NM-TV builds), the
 // Formula 1 screen (-D USP_MINI_SPORTS=0, as in the main SDC2 and C2
 // builds) and the power and SvitloBot screens (-D USP_MINI_POWER=0, as in
 // the _nopower builds). No real build turns off all three; one binary

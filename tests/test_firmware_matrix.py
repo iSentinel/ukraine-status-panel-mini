@@ -70,7 +70,7 @@ class FirmwareMatrixTests(unittest.TestCase):
                 cells = dict(zip(columns, row))
                 self.assertEqual(cells["monobank"] == "—", on_esp8266)
                 variant = row[0].strip("`")
-                listens = variant.startswith(("esp8266", "pro"))
+                listens = variant.startswith(("esp8266", "pro", "sdc2"))
                 widgets = listens or variant == "nmtv-nopower"
                 publishes = listens or variant.endswith("-nopower")
                 self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")

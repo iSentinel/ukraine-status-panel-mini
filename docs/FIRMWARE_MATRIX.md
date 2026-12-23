@@ -67,8 +67,8 @@ Version in the source: `0.6.1-dev2`.
 | `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
 | `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
 | `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes |
-| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
-| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
+| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | — |
+| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes |
 | `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
 | `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
 | `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes |
@@ -88,9 +88,9 @@ English, backup and web update. Device diagnostics are optional and separate fro
 - **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. Select NBU for PLN on Ultra. On ESP32 monobank also offers PLN as a cross rate.
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
-- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra and Pro profiles support it. On NM-TV only NoPower includes it.
-- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra and Pro. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
-- **F1** shows the next race weekend and session countdown. On SDC2 and C2 choose NoPower for MQTT output or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
+- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra, Pro and SDC2 profiles support it. On NM-TV only NoPower includes it.
+- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra, Pro and SDC2. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **F1** shows the next race weekend and session countdown. On SDC2 choose NoPower for F1. On C2 choose NoPower for MQTT output or F1. To keep the schedule on these boards, choose standard. NM-TV standard keeps F1.
 
 ### What happens when RAM is low?
 
