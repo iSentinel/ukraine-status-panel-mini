@@ -255,11 +255,12 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        # Only the build for test runs with AIDA64 has the AIDA64 tab; it
-        # gets the page with every part.
+        # The AIDA64 tab is in every Ultra panel build and in no other
+        # build (the loader has no settings page). The build for test runs
+        # gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
-        for flags in off.values():
-            self.assertIn("USP_MINI_AIDA64", flags)
+        for name, flags in off.items():
+            self.assertEqual("USP_MINI_AIDA64" not in flags, "_release" in name, name)
         off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
@@ -291,6 +292,7 @@ class Variants(unittest.TestCase):
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
                          RealPage.FLAGS - {"USP_MINI_WIDGETS", "USP_MINI_AIDA64"})
+        self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertIn(frozenset({"USP_MINI_SHELLY", "USP_MINI_AIDA64"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 

@@ -749,6 +749,11 @@ static void remoteSensor() {
   Settings s = fresh();
 #if USP_MINI_AIDA64
   expect("off by default", !s.aida64.enabled && s.aida64.port == 8080);
+  // Settings saved by a firmware without the screen have no "aida64"
+  // object: after the update the panel must not read any PC.
+  apply(s, R"({"brightness":150,"clock":{"miniRotateSec":30}})");
+  expect("old settings keep it off", !s.aida64.enabled && !s.aida64.host[0]);
+  expect("old settings save it off", has(text(s, false), "\"aida64\":{\"enabled\":false"));
   apply(s, R"({"aida64":{"enabled":true}})");
   expect("host required", !s.aida64.enabled);
   apply(s, R"({"aida64":{"host":"192.168.1.10","port":65535}})");
