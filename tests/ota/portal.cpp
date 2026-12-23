@@ -8,6 +8,7 @@
 #include <vector>
 #include "config.h"
 #include "UploadLatch.h"
+#include "UpdateBuffer.h"
 #include "ImageCheck.h"
 #include "ImageTarget.h"
 #define PROGMEM
@@ -66,8 +67,7 @@ struct Platform {
 } ESP;
 namespace WiFiUDP { void stopAll() {} }
 namespace updatebuf {
-bool uploadCanStart(uint32_t, uint32_t) { return mode != "heap"; }
-void refusalText(char* p, size_t, uint32_t, uint32_t) { *p = 0; }
+bool testUploadCanStart(uint32_t, uint32_t) { return mode != "heap"; }
 }
 struct Config { struct Auth { std::string pass = "set"; } auth; } settings;
 Config* S = &settings;
@@ -93,7 +93,9 @@ struct Web {
   void handleClient();
 } server;
 
+#define uploadCanStart testUploadCanStart
 #include "callbacks.inc"
+#undef uploadCanStart
 
 void Web::handleClient() {
   if (mode == "empty") { handleUpdateDone(); return; }

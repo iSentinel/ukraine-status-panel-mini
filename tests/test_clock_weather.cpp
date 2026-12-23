@@ -38,7 +38,7 @@ static int check(const char* name, bool ok) {
 // True when `font` has a picture for the character `cp`.
 static bool hasGlyph(const SmoothFont& font, uint16_t cp) {
   for (uint16_t i = 0; i < font.count; ++i)
-    if (font.glyphs[i].cp == cp) return true;
+    if (font.codes[i] == cp) return true;
   return false;
 }
 
@@ -56,7 +56,7 @@ static int textWidth(const SmoothFont& font, const char* text) {
   while (*text) {
     const uint16_t cp = nextGlyph(text);
     for (uint16_t i = 0; i < font.count; ++i)
-      if (font.glyphs[i].cp == cp) width += font.glyphs[i].advance;
+      if (font.codes[i] == cp) width += font.glyphs[i].advance;
   }
   return width;
 }

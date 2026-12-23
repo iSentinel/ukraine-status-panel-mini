@@ -22,7 +22,8 @@ const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 
 const HINT = 'id="planTodayHint"';
-const CODE = "$('planTodayHint')";
+// Terser may normalize quote style and remove whitespace.
+const CODE = /\$\(\s*(['"])planTodayHint\1\s*\)/;
 
 // Opens the page against a mock panel with the Power screen, Shelly and
 // the saved layout. The status always says the panel has the totals.
@@ -72,7 +73,7 @@ async function checkLayout(browser, layout) {
 
 (async () => {
   const hint = html.includes(HINT);
-  assert.equal(html.includes(CODE), hint,
+  assert.equal(CODE.test(html), hint,
     'the hint and its script line come and go together');
   if (hint) {
     console.log('PASS: page with the totals hint (see power_totals_hint.cjs)');
