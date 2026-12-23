@@ -127,7 +127,25 @@ static void bulkRead() {
   }
 }
 
+struct InvalidCountPort : Port {
+  using Port::read;
+  size_t read(uint8_t*, size_t capacity) override { return capacity + 1; }
+};
+
+static void invalidBulkCount() {
+  InvalidCountPort port;
+  port.result = Aida64Connect::Ready;
+  Aida64Session session;
+  session.service(100, true, port);
+  assert(session.link() == Aida64Link::Waiting);
+  assert(session.problem() == Aida64Problem::Closed);
+  assert(session.retryInMs(100) == 5000);
+  assert(port.closes == 1);
+  assert(session.frames() == 0 && !session.fresh(100));
+}
+
 int main() {
+  invalidBulkCount();
   static_assert(sizeof(Aida64Session) <= 320, "AIDA64 session RAM budget");
   bulkRead();
   backoff();
