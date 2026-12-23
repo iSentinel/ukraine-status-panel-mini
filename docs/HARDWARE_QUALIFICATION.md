@@ -27,6 +27,19 @@ rotation and the optional currency screen when enabled. Keep official alert
 channels independent. Exercise source failures with controlled fixtures,
 not live emergency simulations.
 
+Start during an alert (mandatory, owner's decision of 2026-12-23):
+restart the panel while an alert for its place is already on, with every
+optional source of the build switched on (for Ultra: monobank as the
+bank). Read `/api/status` until every source has its first data and
+record the time of each from the start, the alert check counters and the
+lowest heap. Pass: every source has data within 10 minutes of the first
+valid alert answer (the check for new firmware within 15), no alert check
+is missed, and no screen stays on "no data". Repeat once in the regional
+mode. A real alert is preferred; the test alert counts only if the record
+shows that it sets the same `miniAlert` state. The host model of this
+case is `tests/test_alert_feeds.cpp` (`testStartDuringAlert`), which CI
+runs on every change; it does not replace this check.
+
 Record at least 24 hours of uninterrupted soak with no unexpected reboot,
 watchdog reset or observed alert failure. Use timestamped logs and record
 coverage; a missing alert event is not automatically a PASS. Review actual
