@@ -53,7 +53,15 @@ struct AlertSuccess {
   // largest value once it gets there, so the counter wrapping around later
   // cannot make it small again.
   void tick(uint32_t now) {
-    if (known && now - at >= kAlertAgeCapMs) capped = true;
+    if ((known ? now - at : now) >= kAlertAgeCapMs) capped = true;
+  }
+  // Milliseconds without a valid answer, at most kAlertAgeCapMs: since
+  // the last one, or since the start of the panel when none came yet
+  // (millis() starts at 0). tick() keeps a very long silence long when
+  // the counter wraps around.
+  uint32_t silentMs(uint32_t now) const {
+    const uint32_t ms = known ? now - at : now;
+    return capped || ms >= kAlertAgeCapMs ? kAlertAgeCapMs : ms;
   }
   // Seconds since the last valid answer, at most kAlertAgeCapMs / 1000.
   // Only meaningful while `known`.

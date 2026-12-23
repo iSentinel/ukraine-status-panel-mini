@@ -214,6 +214,30 @@ const Case kCases[] = {
        show(s, kWeatherPageMask, "ru");
        world.weatherFresh = false;
      }},
+    {"weather-en-old-air", [](Settings& s) {
+       show(s, kWeatherPageMask, "en");
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+       world.airOld = true;   // kept on the screen with a "?" mark
+     }},
+    {"weather-two-places-old", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weatherFresh = false;    // both forecasts are old: still shown
+       world.weather2Fresh = false;
+     }},
+    {"weather-place-and-summary-old-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weather2Fresh = false;   // only the second place is old
+     }},
+    {"weather2-ru-old", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
+       world.weather2Fresh = false;
+     }},
     {"weather-two-places", [](Settings& s) {
        show(s, kWeatherPageMask | kWeather2PageMask);
        s.clock.miniWeatherLayout = 1;
@@ -240,6 +264,19 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Grid, "uk");
        s.clock.miniPowerLargeCells = true;   // no progress bar and no note
        world.power.tomorrow = PowerDay{};    // no plan of tomorrow: the largest cells
+     }},
+    {"power-bands-old-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.fresh = false;   // the last request failed: the plan stays
+     }},
+    {"power-list-old-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       world.power.snapshotAt -= 3 * 3600;   // no answer for three hours
+     }},
+    {"power-old-other-day", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       world.power.fresh = false;
+       wait(86400);   // the kept plan is of other days now: it is not drawn
      }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
@@ -273,6 +310,12 @@ const Case kCases[] = {
        show(s, kCurrencyPageMask, "ru");
        world.ratesAge = RatesAge::Stale;
        world.ratesAt = kStartMillis - 5 * 3600 * 1000UL;
+     }},
+    {"currency-days-old-uk", [](Settings& s) {
+       show(s, kCurrencyPageMask);
+       world.ratesAge = RatesAge::Stale;   // three days without an answer
+       world.ratesAt = kStartMillis;
+       wait(3 * 86400);
      }},
     {"crypto-uk", [](Settings& s) { show(s, kCryptoPageMask); }},
     {"crypto-small-prices-en", [](Settings& s) {
@@ -354,6 +397,11 @@ const Case kCases[] = {
      }, []() {
        pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
      }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Yellow from the warning limits, red from the high ones.
+    {"aida64-hot-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{9300, 8800, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-fps", [](Settings& s) {
        show(s, kTimePageMask, "en");
        pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
@@ -363,6 +411,32 @@ const Case kCases[] = {
        pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
      }, []() { pc.values[7] = 0; },
      [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Limits changed by the owner: 48 °C is red, a load of 8 % yellow.
+    {"aida64-own-limits", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.limits.warn[kAidaLimitCpu] = 40;
+       s.aida64.limits.high[kAidaLimitCpu] = 45;
+       s.aida64.limits.warn[kAidaLimitLoad] = 5;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A GPU temperature without a GPU load (graphics built into the CPU):
+    // the screen stays as without a GPU.
+    {"aida64-gpu-temp-only", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900, 0, 0, 4600}, 127 | 512};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420, 0, 0, 4600}, 127 | 512};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // With GPU readings the GPU takes the second card and the memory
+    // load moves to the first line; the game layout shows GPU and CPU.
+    {"aida64-gpu", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-gpu-fps-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     // ---- home server values (src/MiniWidget.h, issue 108) ----
     {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {

@@ -112,9 +112,10 @@ static int helpers() {
   failed += check("11.0196 shown with 4 decimals", !strcmp(text, "11.0196"));
   formatRate(494999, 2, text);
   failed += check("49.4999 shown as 49.50", !strcmp(text, "49.50"));
-  failed += check("rates fresh, stale, expired",
+  failed += check("rates fresh, then old; never taken off for their age",
                   ratesAge(0) == RatesAge::Fresh && ratesAge(kRatesFreshMs) == RatesAge::Stale &&
-                      ratesAge(kRatesStaleMs) == RatesAge::Expired);
+                      ratesAge(24UL * 3600 * 1000) == RatesAge::Stale &&
+                      ratesAge(UINT32_MAX) == RatesAge::Stale);
   failed += check("wait: hour after success, 10 min after failure",
                   currencyDelay(true, 200) == 3600000UL && currencyDelay(false, 500) == 600000UL &&
                       currencyDelay(false, 429) == 3600000UL);

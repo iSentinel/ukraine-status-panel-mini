@@ -64,7 +64,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 <tr><td>🌦️ <b>Weather</b> now and for up to 3 days (Open-Meteo)</td><td>🕐 <b>Clock</b> with the date and a second time zone</td></tr>
 <tr><td>⚡ <b>Power outage schedule</b> for your group (SvitloPulse)</td><td>🔌 <b>Mains voltage</b> from a Shelly meter (optional)</td></tr>
 <tr><td>🌐 <b>Web settings</b> in Ukrainian, Russian and English</td><td>🌙 Night mode and sunrise / sunset brightness</td></tr>
-<tr><td>💱 <b>Exchange rates</b>: PrivatBank, monobank (not on the ESP8266 models) or the National Bank</td><td>🔲 Alert frame round the other screens</td></tr>
+<tr><td>💱 <b>Exchange rates</b>: PrivatBank, monobank or the National Bank</td><td>🔲 Alert frame round the other screens</td></tr>
 <tr><td>🔄 Firmware update over Wi‑Fi from the web page</td><td>🛟 Rescue mode if the panel keeps restarting</td></tr>
 </table>
 

@@ -716,9 +716,12 @@ __attribute__((noinline)) static void statusWeather(StatusOut& out) {
                      PSTR(",\"miniAirHandshakeMs\":")};
   statusDiag(out, air, c.airDiag());
   member(out, PSTR(",\"miniAirTime\":"), c.airTime());
-  if (const uspmini::Air* air = c.air()) {
-    member(out, PSTR(",\"miniAirIndex\":"), unsigned(air->index));
-    if (air->pm25 >= 0) member(out, PSTR(",\"miniAirPm25\":"), air->pm25);
+  // Old values stay on the screen but are not sent: a reader of the status
+  // gets only fresh ones, as before.
+  const uspmini::Air* values = c.airOld() ? nullptr : c.air();
+  if (values) {
+    member(out, PSTR(",\"miniAirIndex\":"), unsigned(values->index));
+    if (values->pm25 >= 0) member(out, PSTR(",\"miniAirPm25\":"), values->pm25);
     member(out, PSTR(",\"miniAirAgeSec\":"), c.airAgeSec());
   }
 }
@@ -747,6 +750,8 @@ __attribute__((noinline)) static void statusAida64(StatusOut& out) {
   if (sample.valid & 32) member(out, PSTR(",\"miniAida64Rx100\":"), sample.values[5]);
   if (sample.valid & 64) member(out, PSTR(",\"miniAida64Tx100\":"), sample.values[6]);
   if (sample.valid & 128) member(out, PSTR(",\"miniAida64Fps100\":"), sample.values[7]);
+  if (sample.valid & 256) member(out, PSTR(",\"miniAida64GpuLoad100\":"), sample.values[8]);
+  if (sample.valid & 512) member(out, PSTR(",\"miniAida64GpuTemp100\":"), sample.values[9]);
 }
 #endif
 

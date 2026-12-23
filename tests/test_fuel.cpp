@@ -64,7 +64,7 @@ static void testAverage() {
                  "\"a95\":8165}}}", one, kFuelAverageMask) &&
            fuelChainAge(one, kFuelAverage, kNow) == RatesAge::Fresh &&
            fuelChainAge(one, kFuelAverage, int64_t(day) + 36 * 3600) == RatesAge::Stale &&
-           fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Expired;
+           fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Stale;
   }());
   check("a file with no valid row preserves prices and timestamps of both feeds",
         !parse(R"({"v":1,"t":1797261000,"n":{"wog":{"t":1797261000,"dp":1}}})", fuel) &&
@@ -157,10 +157,12 @@ static void testAge() {
   check("fresh for 36 hours, also when the panel's clock is a little behind",
         fuelAge(at - 600, at) == RatesAge::Fresh && fuelAge(at, at) == RatesAge::Fresh &&
         fuelAge(int64_t(at) + 36 * 3600 - 1, at) == RatesAge::Fresh);
-  check("old from 36 hours to a week",
+  check("old from 36 hours on",
         fuelAge(int64_t(at) + 36 * 3600, at) == RatesAge::Stale &&
         fuelAge(int64_t(at) + 7 * 86400 - 1, at) == RatesAge::Stale);
-  check("hidden after a week", fuelAge(int64_t(at) + 7 * 86400, at) == RatesAge::Expired);
+  check("still shown as old after a week and after a year",
+        fuelAge(int64_t(at) + 7 * 86400, at) == RatesAge::Stale &&
+        fuelAge(int64_t(at) + 365 * 86400, at) == RatesAge::Stale);
 }
 
 // Each chain keeps the time it was really read: the collector keeps the
@@ -181,8 +183,8 @@ static void testChainTimes() {
         fuelChainAge(fuel, 1, later) == RatesAge::Fresh);
   check("a chain without prices is hidden",
         fuelChainAge(fuel, 2, later) == RatesAge::Expired);
-  check("a chain read a week ago is hidden while the file is still shown",
-        fuelChainAge(fuel, 0, int64_t(1797177200) + 7 * 86400) == RatesAge::Expired &&
+  check("a chain read a week ago is still shown as old, like the file",
+        fuelChainAge(fuel, 0, int64_t(1797177200) + 7 * 86400) == RatesAge::Stale &&
         fuelAge(int64_t(1797177200) + 7 * 86400, fuel.at) == RatesAge::Stale);
   // A chain without a usable time of its own is skipped; the others stay.
   for (const char* bad : {"", ",\"t\":0", ",\"t\":\"1797260000\"", ",\"t\":-5",

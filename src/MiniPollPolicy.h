@@ -129,17 +129,34 @@ inline bool fitsBeforeCheck(uint32_t now, uint32_t lastAt, uint32_t delay,
 inline bool networkGapHolds(bool alertDue, bool tried, uint32_t now, uint32_t doneAt) {
   return !alertDue && !pauseOver(tried, now, doneAt, kNetworkGapMs);
 }
+// When the alert server stops answering, the optional sources wait this
+// long, so the first tries to get the alert answer back have the panel to
+// themselves. After that they run again: an alert server that is silent
+// for hours must not stop the other data (#290).
+constexpr uint32_t kAlertSilenceHoldMs = 120000UL;
 /**
  * True when the optional sources (schedule, second weather place, rates
- * and the like) may be asked in this alert state.
+ * and the like) may be asked.
  *
- * They also run during an alert that is checked on time: a long alert
- * must not leave their data hours old. They wait only while the alert
- * state itself is unknown or old: then the alert answer comes first.
- * Each request still has to fit before the next alert check.
+ * They run without an alert and during an alert that is checked on time:
+ * a long alert must not leave their data hours old. While the alert state
+ * is unknown or old they wait, but only for kAlertSilenceHoldMs. Each
+ * request still has to fit before the next alert check.
+ *
+ * @param state    the alert state now.
+ * @param silentMs the time without a valid alert answer, in milliseconds.
  */
-inline bool backgroundAllowed(Alert state) {
-  return state==Alert::Clear || state==Alert::Active;
+// Old data stays on the screen with its age. millis() starts again after
+// 49.7 days, so the age is held at this largest value (24.8 days): the
+// time of the data is moved along once the age gets there. Call it in
+// every pass of the service loop with the time the data came.
+constexpr uint32_t kDataAgeCapMs = 0x80000000UL;
+inline uint32_t heldDataTime(uint32_t now, uint32_t at) {
+  return uint32_t(now - at) >= kDataAgeCapMs ? now - kDataAgeCapMs : at;
+}
+inline bool backgroundAllowed(Alert state, uint32_t silentMs) {
+  if (state==Alert::Clear || state==Alert::Active) return true;
+  return silentMs >= kAlertSilenceHoldMs;
 }
 // Pick the first due bit at or above first, wrapping to the lowest bit.
 // Only a granted turn advances the cursor. A zero cursor also starts at bit 0.

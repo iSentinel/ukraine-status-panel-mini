@@ -50,7 +50,7 @@ void writeFuelPrices(Out& out, const FuelPrices& prices, int64_t now) {
   for (int chain = 0; chain < kFuelChains; chain++) {
     if (chain == kFuelAverage) continue;   // not a chain (no such row without it)
     const RatesAge age = fuelChainAge(prices, chain, now);
-    if (age == RatesAge::Expired) continue;   // older than a week: hidden
+    if (age == RatesAge::Expired) continue;   // the chain has no price
     writeFuelChain(out, prices, chain, age == RatesAge::Stale, first);
     first = false;
   }
@@ -79,13 +79,9 @@ void writeFuelAverageReceipt(Out& out, const FuelAverageReceipt& r,
   if (!r.selected) smalltv::jsonout::raw(out, PSTR("\"disabled\""));
   else if (!r.dataAt) smalltv::jsonout::raw(out, PSTR("\"missing\""));
   else if (!clockReady) smalltv::jsonout::raw(out, PSTR("\"unknown\""));
-  else {
-    switch (fuelAge(now, r.dataAt)) {
-      case RatesAge::Fresh: smalltv::jsonout::raw(out, PSTR("\"fresh\"")); break;
-      case RatesAge::Stale: smalltv::jsonout::raw(out, PSTR("\"stale\"")); break;
-      default: smalltv::jsonout::raw(out, PSTR("\"expired\"")); break;
-    }
-  }
+  else if (fuelAge(now, r.dataAt) == RatesAge::Fresh)
+    smalltv::jsonout::raw(out, PSTR("\"fresh\""));
+  else smalltv::jsonout::raw(out, PSTR("\"stale\""));   // kept however old
   smalltv::jsonout::raw(out, PSTR("}"));
 }
 #endif

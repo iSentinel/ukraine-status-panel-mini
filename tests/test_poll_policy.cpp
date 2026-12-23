@@ -219,7 +219,26 @@ static void testWeatherFreshness() {
   check("successful refresh clears expiry", weatherSampleFresh(true,expired,good+1u,good+1u));
 }
 
+// The age of old data that stays on the screen (heldDataTime()).
+static void testHeldDataTime() {
+  const uint32_t at = 5000;
+  check("young data: its time is not moved", heldDataTime(at + 3600000UL, at) == at);
+  check("just under the largest age: not moved",
+        heldDataTime(at + kDataAgeCapMs - 1, at) == at);
+  // The service loop calls it in every pass, so the age never gets past
+  // the largest value and cannot start again when millis() wraps.
+  uint32_t held = at;
+  bool everSmall = false;
+  for (uint32_t step = 1; step <= 40; ++step) {
+    const uint32_t now = at + step * 0x10000000UL;   // 40 steps: 2.5 wraps
+    held = heldDataTime(now, held);
+    if (step >= 8 && uint32_t(now - held) != kDataAgeCapMs) everSmall = true;
+  }
+  check("data older than the largest age keeps that age across millis() wraps", !everSmall);
+}
+
 int main() {
+  testHeldDataTime();
   testWeatherFreshness();
   testBackgroundTurns();
   testWeatherTiming();

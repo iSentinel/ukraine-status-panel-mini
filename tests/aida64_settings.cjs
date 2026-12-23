@@ -14,7 +14,7 @@ async function openPage(browser) {
  const page=await browser.newPage({viewport:{width:900,height:880}});
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
   clock:{lang:'en',weatherCity:0,miniScreens:3},
-  aida64:{enabled:false,inRotation:true,host:'',port:8080}};
+  aida64:{enabled:false,inRotation:true,host:'',port:8080,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}}};
  page.on('pageerror',e=>{throw e});
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -50,7 +50,7 @@ function statusLine(page,enabled,data) {
  const page=await openPage(browser);
  const fields={on:true,rotation:true,host:'192.168.1.10',port:'8080'};
  assert.deepEqual((await settings(page,fields)).saved,
-  {enabled:true,host:'192.168.1.10',port:8080,inRotation:true});
+  {enabled:true,host:'192.168.1.10',port:8080,inRotation:true,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
  fields.rotation=false;
  assert.equal((await settings(page,fields)).saved.inRotation,false);
  // Switched on, the address must be a usable IPv4 address of a computer.
@@ -64,6 +64,19 @@ function statusLine(page,enabled,data) {
  for(const port of ['0','65536','1.5','']){
   fields.port=port;
   assert.match((await settings(page,fields)).error,/Port/);
+ }
+ // Colour limits: what the table holds is saved; yellow must stay below
+ // red and red inside the range of the reading.
+ fields.port='8080';
+ const limit=async(id,value)=>{
+  await page.evaluate(([i,v])=>{document.getElementById(i).value=v},[id,value]);
+  return settings(page,fields)};
+ assert.deepEqual((await limit('aidaWarn_cpu','60')).saved.limits.cpu,[60,85]);
+ for(const [id,value] of [['aidaWarn_cpu','85'],['aidaWarn_cpu','0'],['aidaWarn_cpu','60.5'],
+                          ['aidaWarn_cpu',''],['aidaHigh_load','101'],['aidaHigh_gpu','151']]){
+  const before=await page.evaluate(i=>document.getElementById(i).value,id);
+  assert.match((await limit(id,value)).error,/Colours/,id+'='+value);
+  await limit(id,before);
  }
  // Status: nothing while the sensors are off, then the fresh readings.
  const data={miniAida64Fresh:true,miniAida64CpuLoad100:0,miniAida64CpuPower100:1045};

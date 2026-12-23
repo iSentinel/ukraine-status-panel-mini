@@ -47,6 +47,15 @@ EXPECTED = {
     # Ultra build with every feature. Not a release.
     "usp_mini_ultra_soak": set(),
 }
+# monobank on the ESP8266 (docs/ULTRA_MONOBANK_IRAM.md): the flag of the
+# panel and the three flags of the core that give it a second memory area.
+# They only work together, so a build has all four or none.
+MONO_IRAM = {"USP_MINI_MONO_IRAM=1",
+             "PIO_FRAMEWORK_ARDUINO_MMU_CACHE16_IRAM48_SECHEAP_SHARED",
+             "UMM_STATS_FULL", "UMM_INFO"}
+# The ESP8266 panel builds: all of them ask monobank.
+MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
+                    "usp_mini_release_nopower", "usp_mini_ultra_soak"}
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 
@@ -87,6 +96,14 @@ class BuildFlagTests(unittest.TestCase):
             if board in BOARDS:
                 with self.subTest(env=env):
                     self.assertIn("USP_BOARD_" + BOARDS[board], defines_of(self.ini, env))
+
+    def test_monobank_flags_only_in_the_esp8266_panel_builds(self):
+        # The loader asks no bank and the ESP32 boards need no second area.
+        for env in self.envs:
+            wanted = MONO_IRAM if env in MONO_IRAM_BUILDS else set()
+            with self.subTest(env=env):
+                found = set(defines_of(self.ini, env)) & MONO_IRAM
+                self.assertEqual(found, wanted)
 
     def test_no_flag_twice(self):
         for env in EXPECTED:

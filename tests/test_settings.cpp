@@ -762,6 +762,23 @@ static void remoteSensor() {
            !strcmp(s.aida64.host, "192.168.1.10"));
   }
   expect("rotation defaults on", s.aida64.inRotation);
+  expect("default limits", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 70 &&
+         s.aida64.limits.high[uspmini::kAidaLimitDrive] == 70);
+  apply(s, R"({"aida64":{"limits":{"cpu":[60,95],"load":[50,100]}}})");
+  expect("limits applied, others kept", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 60 &&
+         s.aida64.limits.high[uspmini::kAidaLimitCpu] == 95 &&
+         s.aida64.limits.high[uspmini::kAidaLimitLoad] == 100 &&
+         s.aida64.limits.warn[uspmini::kAidaLimitGpu] == 75);
+  for (auto bad : {R"({"limits":[]})", R"({"limits":{"cpu":[60]}})", R"({"limits":{"cpu":[95,60]}})",
+                   R"({"limits":{"cpu":[0,60]}})", R"({"limits":{"load":[50,101]}})",
+                   R"({"limits":{"gpu":[70,151]}})", R"({"limits":{"drive":["50",60]}})",
+                   R"({"limits":{"drive":[50.5,60]}})", R"({"port":8081,"limits":{"gpu":[80,80]}})"}) {
+    JsonDocument doc;
+    expect("invalid limits rejected", !deserializeJson(doc, bad) && !s.aida64.apply(doc.as<JsonVariantConst>()));
+    expect("limits unchanged", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 60 &&
+           s.aida64.limits.warn[uspmini::kAidaLimitGpu] == 75 && s.aida64.port == 65535);
+  }
+  expect("limits saved", has(text(s, false), R"("limits":{"load":[50,100],"cpu":[60,95],"gpu":[75,88],"drive":[55,70]})"));
   apply(s, R"({"aida64":{"enabled":true,"inRotation":false}})");
   Settings copy = fresh();
   apply(copy, text(s, true).c_str());
