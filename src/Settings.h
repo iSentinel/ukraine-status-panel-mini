@@ -208,6 +208,7 @@ struct DisplaySettings {
 struct Aida64Settings {
   bool enabled = false;
   bool inRotation = true;
+  bool priority = false;   // the PC screen stays while readings are fresh
   char host[16] = {};
   uint16_t port = 8080;
   uspmini::Aida64Limits limits;   // yellow and red levels of the PC screen

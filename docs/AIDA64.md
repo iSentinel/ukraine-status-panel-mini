@@ -21,6 +21,11 @@ from an older firmware keeps it off too.
 4. Let AIDA64 through the Windows firewall for private networks only.
 5. On the AIDA64 tab switch on "Read PC sensors", enter the PC's IPv4
    address and TCP port (default 8080), then use Save settings.
+   The panel takes only an IPv4 address, not the name of the PC: finding
+   a name in the network would make the panel wait and could delay an
+   alert check. Reserve the address for the PC in the router (DHCP
+   reservation, "static lease"), otherwise it can change after a restart
+   of the PC or the router and the readings stop.
 6. The card "Readings now" of the tab shows the state of the link and one
    row for every reading, a few seconds after saving. A reading the PC
    does not send is named there with its label. Without a link the card
@@ -106,6 +111,28 @@ layout, and the look of the screen on a photo.
   average value of the last minute and its graph, then GPU and CPU with
   load and temperature (CPU and memory load on a PC without GPU
   readings).
+
+## Priority PC screen
+
+The box "Priority PC screen" of the AIDA64 tab (`aida64.priority`, off by
+default) keeps the PC screen in view while readings are fresh: the other
+screens wait and come back by themselves 15 seconds after the readings
+stop, for example when the PC is switched off. It works also with the
+box of the row "PC sensors (AIDA64)" off.
+
+An alert is never hidden by it:
+
+- With "Priority alert screen" on (Alerts tab) the alert takes the whole
+  screen, as without AIDA64.
+- With "Alert in rotation" the alert screen keeps its turn and the PC
+  screen is shown in the turns of the other screens.
+- Otherwise the alert is shown by the colour and the icon, as on any
+  other screen.
+
+A screen asked for from the web page ("show this screen") is not shown
+while the PC screen has priority, as during a priority alert. This is on
+purpose: the box means "only the PC screen". The test alert of the web
+page is shown.
 
 ## The PC screen in the rotation
 

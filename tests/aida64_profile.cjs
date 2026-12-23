@@ -126,6 +126,8 @@ function checkProfile(text) {
  assert.match(shown,/Навантаження CPU\s+8%/);
  assert.match(shown,/немає датчика «FPS»/);
  assert.match(shown,/немає датчика «GPU_LOAD»/);
+ // 7. The advice to reserve the address stands under the address field.
+ assert.match(await page.textContent('#aidaCard'),/Закріпіть цю адресу за ПК в роутері/);
  await browser.close();
  console.log('PASS AIDA64 profile and readings');
 })().catch(e=>{console.error(e);process.exit(1)});
