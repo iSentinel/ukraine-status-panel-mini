@@ -12,6 +12,8 @@ always describe the current firmware:
 
 A feature is on when its flag is not set to 0 by the build and its
 default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
+The AIDA64 screen has the default 0, so it is on only where a build sets
+its flag to 1.
 A part that needs the outage schedule (the Shelly meter, today's totals,
 the home diagnostics) is off whenever the schedule is off (NEEDS): their
 code is built only with the schedule. MQTT input needs both MQTT and Widgets.
@@ -58,6 +60,7 @@ FEATURES = {
     "Widgets": "USP_MINI_WIDGETS",
     "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
+    "AIDA64": "USP_MINI_AIDA64",
 }
 # The board whose panels never ask monobank (MiniClient::monoTooLarge).
 NO_MONOBANK_BOARD = "esp8266"

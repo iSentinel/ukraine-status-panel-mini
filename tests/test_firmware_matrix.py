@@ -42,7 +42,11 @@ class FirmwareMatrixTests(unittest.TestCase):
 
     def test_features_of_flags(self):
         all_on = set(matrix.FEATURES.values())
+        # The AIDA64 screen is off unless a build asks for it.
+        all_on.discard("USP_MINI_AIDA64")
         self.assertEqual(matrix.features_on([]), all_on)
+        self.assertEqual(matrix.features_on(["USP_MINI_AIDA64=1"]),
+                         all_on | {"USP_MINI_AIDA64"})
         self.assertNotIn("USP_MINI_FUEL",
                          matrix.features_on(["USP_MINI_FUEL=0"]))
         # Without the outage schedule its parts are off too.
@@ -69,6 +73,7 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
                 self.assertEqual(cells["monobank"] == "—", on_esp8266)
+                self.assertEqual(cells["AIDA64"] == "Yes", on_esp8266)
                 variant = row[0].strip("`")
                 listens = variant.startswith(("esp8266", "pro"))
                 widgets = listens or variant == "nmtv-nopower"

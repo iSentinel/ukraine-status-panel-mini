@@ -62,20 +62,20 @@ published only by the owner's decision.
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
 Version in the source: `0.6.1-dev2`.
 
-| Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
-| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
-| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes |
-| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
-| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
-| `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
-| `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
-| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes |
-| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes | — | Yes |
-| `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes |
+| Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes | Yes |
+| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes | Yes |
+| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes | Yes |
+| `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — | — |
+| `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes | — |
+| `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — | — |
+| `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes | — |
+| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes | — |
+| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes | — | Yes | — |
+| `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | — |
+| `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | — |
+| `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | — |
 <!-- END builds: tools/firmware_matrix.py -->
 
 **All builds in the table** include Kyiv or regional alerts, threat details and nearest targets where available,
