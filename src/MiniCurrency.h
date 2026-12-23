@@ -94,8 +94,8 @@ constexpr bool kCurrencyOnEsp8266 = false;
 // The currencies a source can give, as bits of "miniCurrency.list"
 // (review CUR-01):
 //   PrivatBank card rates: USD and EUR only, its list has no PLN.
-//   monobank: all three on ESP32 and on the experimental Ultra build.
-//     A regular ESP8266 lacks room for the large TLS record.
+//   monobank: all three. An ESP8266 build without USP_MINI_MONO_IRAM
+//     lacks room for the large TLS record and gets none.
 //   National Bank: all three.
 constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
   return source == CurrencySource::Privat ? uint8_t(3)

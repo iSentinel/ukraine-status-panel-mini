@@ -64,9 +64,9 @@ Version in the source: `0.6.1-dev2`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
-| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | — | Yes | Yes | Yes | Yes |
-| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | — | Yes | Yes | Yes | Yes |
+| `esp8266-noshelly` | `usp-mini-<v>.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `esp8266` | `usp-mini-<v>-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `esp8266-nopower` | `usp-mini-<v>-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes |
 | `sdc2-noshelly` | `usp-mini-<v>-sdc2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
 | `sdc2-nopower` | `usp-mini-<v>-sdc2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | — | — | Yes |
 | `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | — | — | — | — |
@@ -86,7 +86,7 @@ English, backup and web update. Device diagnostics are optional and separate fro
 
 - **Power + bot** includes schedules, SvitloBot panel or ping reporting and comparison with an IP estimate. An unreachable host alone cannot prove an outage. Shelly adds voltage, meter comparison and reporting by meter. Totals are estimates for today and keep unknown time separate.
 - **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
-- **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. Select NBU for PLN on Ultra. On ESP32 monobank also offers PLN as a cross rate.
+- **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. NBU offers PLN too, and monobank offers it as a cross rate.
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
 - **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra and Pro profiles support it. On NM-TV only NoPower includes it.
 - **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra and Pro. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.

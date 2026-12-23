@@ -126,8 +126,9 @@ Open work after the release list was made (status audited 2026-12-19):
   memory and latency findings on the exact candidate; keep limits and
   alert priority unchanged. ESP32 bounded parser work #136 remains deferred
   until the board is available.
-- Issue #146: Ultra monobank direct TLS is experimental; no default
-  enablement before device qualification and owner decision.
+- Issue #146: Ultra monobank direct TLS is on in the panel builds of the
+  source (owner's decision of 2026-12-23). The day-long run and the
+  low-memory, lost-network and HTTP 429 checks remain before a release.
 - Issue #130 and PR #156: fuel publisher provenance; the legacy home
   job was identified, but changing it requires the owner's decision.
 - Issue #108: all planned MQTT phases are implemented in main; real
