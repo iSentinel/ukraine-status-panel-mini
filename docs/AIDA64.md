@@ -36,6 +36,10 @@ A stale stream stops showing values after 15 seconds. Zero remains
 visible. An alert with priority enabled takes over the display
 immediately.
 
+Without AIDA64: `tools/pc_sensors.py` gives the panel the readings of
+LibreHardwareMonitor or HWiNFO in the same way, see
+[SERVER_SCREENS.md](SERVER_SCREENS.md).
+
 ## The ready profile
 
 The profile is a RemoteSensor layout with one text item for every sensor.
