@@ -128,33 +128,65 @@ static void testNext() {
 }
 
 static void testReminders() {
-  Reminders r;
+  ReminderMark mark;
   const time_t start = at(2027, 1, 5, 18, 30);
-  const auto due = [&](time_t now) { r.begin(now); return r.offer(start, 30); };
+  const auto due = [&](time_t now) { return ReminderSearch(mark, now).offer(start, 30); };
   check("not yet", !due(start - 1801));
-  check("due", due(start - 1800) && r.found());
+  check("due", due(start - 1800));
   check("still due while nothing showed it", due(start + 299));
-  check("too late", !due(start + 300) && !r.found());
-  check("due again", due(start - 100));
-  r.shown();
+  check("too late", !due(start + 300));
+  ReminderSearch search(mark, start - 100);
+  check("nothing found before the first offer", !search.found());
+  check("due again", search.offer(start, 30) && search.found());
+  search.shown();
   check("shown only once", !due(start - 90));
 
-  r.begin(start);
-  check("no reminder wanted", !r.offer(start + 60, -1));
-  const bool first = r.offer(start, 0), second = r.offer(start, 0);
+  ReminderSearch same(mark, start);
+  check("no reminder wanted", !same.offer(start + 60, -1));
+  const bool first = same.offer(start, 0), second = same.offer(start, 0);
   check("two at the same moment: the first", first && !second);
-  r.shown();
-  r.begin(start + 1);
-  check("then the second", !r.offer(start, -1) && !r.offer(start, 0) && r.offer(start, 0));
+  same.shown();
+  ReminderSearch next(mark, start + 1);
+  check("then the second", !next.offer(start, -1) && !next.offer(start, 0) && next.offer(start, 0));
 
-  Reminders later;
-  later.begin(start - 600);   // switched on after the moment of the reminder
-  check("nothing from before the panel was switched on", !later.offer(start, 30));
-  Reminders order;
-  order.begin(start - 7200);
-  order.begin(start);
+  ReminderMark later;   // switched on after the moment of the reminder
+  check("nothing from before the panel was switched on",
+        !ReminderSearch(later, start - 600).offer(start, 30));
+  ReminderMark exact;   // switched on just at it
+  check("due at the first search", ReminderSearch(exact, start - 1800).offer(start, 30));
+  ReminderMark early;
+  ReminderSearch(early, start - 7200);
+  ReminderSearch order(early, start);
   check("the earliest one comes first",
         order.offer(start + 600, 20) && order.offer(start + 600, 30) && !order.offer(start + 600, 15));
+}
+
+// eventTime() gives what mktime() gives, on every hour of two years. The
+// hours a clock change skips or repeats have no single answer: left out.
+static void testTimeOfZones() {
+  const char* const zones[] = {"EET-2EEST,M3.5.0/3,M10.5.0/4", "UTC0", "IST-5:30",
+                               "EST5EDT,M3.2.0,M11.1.0", "AEST-10AEDT,M10.1.0,M4.1.0/3",
+                               "<+14>-14", "<-11>11"};
+  int wrong = 0;
+  for (const char* zone : zones) {
+    setenv("TZ", zone, 1);
+    tzset();
+    for (int hour = 0; hour < 2 * 366 * 24; ++hour) {
+      struct tm local = {};
+      local.tm_year = 2027 - 1900;
+      local.tm_mday = 1;
+      local.tm_hour = hour;
+      local.tm_isdst = -1;
+      const time_t right = mktime(&local);
+      struct tm before, after;
+      const time_t earlier = right - 7200, later = right + 7200;
+      localtime_r(&earlier, &before);
+      localtime_r(&later, &after);
+      if (before.tm_isdst != after.tm_isdst) continue;
+      wrong += eventTime(2027, 1, 1, hour * 60) != right;
+    }
+  }
+  check("eventTime() is mktime() in seven zones", !wrong);
 }
 
 int main() {
@@ -166,6 +198,7 @@ int main() {
   testRepeats();
   testNext();
   testReminders();
+  testTimeOfZones();
   if (failed) std::printf("%d checks failed\n", failed);
   else std::puts("all checks passed");
   return failed ? 1 : 0;

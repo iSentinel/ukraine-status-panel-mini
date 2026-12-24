@@ -38,10 +38,10 @@ class MiniMode {
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
 #if USP_MINI_EVENTS
   /** Events from a home server (/api/events, MiniEvents.h): the whole list,
-   *  already checked. "" drops them. They are lost with a restart. */
-  void setHomeEvents(const String& list) { homeEvents_=list; homeEventsAt_=millis(); ++eventsRevision_; }
-  const String& homeEvents() const { return homeEvents_; }
-  uint32_t eventsRevision() const { return eventsRevision_; }
+   *  already checked. "" drops them. They are lost with a restart. False:
+   *  no memory for them. */
+  bool setHomeEvents(const String& list);
+  const char* homeEvents() const { return homeEvents_?homeEvents_->list.c_str():""; }
 #endif
 #if USP_MINI_WIDGETS
   /**
@@ -81,7 +81,7 @@ class MiniMode {
 #if USP_MINI_EVENTS
   void expireHomeEvents();
   void remindEvents(const View&);
-  void offerReminders(const View&,uspmini::Reminder& best);
+  void offerReminders(const View&,uspmini::ReminderSearch&,uspmini::Reminder& best);
 #endif
   uspmini::Rotation rotation_;
   uspmini::SportsTurns sportsTurns_;   // which view the sports screen shows
@@ -143,10 +143,9 @@ class MiniMode {
   bool noticeDrawn_=false;
   bool noticeUpdate_=false;     // the message shown is the update reminder
 #if USP_MINI_EVENTS
-  String homeEvents_;           // events a home server sent; "" = none
-  uint32_t homeEventsAt_=0;     // millis() when they came
-  uint32_t eventsRevision_=0;   // grows with every change of them
-  uspmini::Reminders reminders_;   // which reminders were shown
+  struct HomeEvents { String list; uint32_t at; };   // `at`: millis() when it came
+  std::unique_ptr<HomeEvents> homeEvents_;   // events a home server sent; empty = none
+  uspmini::ReminderMark lastReminder_;
   uint32_t remindersAt_=0;      // millis() of the last look at them
 #endif
   uspmini::UpdateReminder updateReminder_;   // when to show "new version" again

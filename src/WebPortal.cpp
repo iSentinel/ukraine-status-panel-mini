@@ -1650,8 +1650,8 @@ static void handleEventsPost() {
     server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"up to 8 lines: 2027-01-05 18:30 n 30 Text\"}"));
     return;
   }
-  g_miniMode.setHomeEvents(drop ? String() : body);
-  sendOk();
+  if (g_miniMode.setHomeEvents(drop ? String() : body)) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"no memory\"}"));
 }
 #endif  // USP_MINI_EVENTS
 

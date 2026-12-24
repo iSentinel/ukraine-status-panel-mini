@@ -26,7 +26,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#include "MiniJsonText.h"   // validUtf8Text()
+#include "MiniJsonText.h"        // validUtf8Text()
+#include "MiniPowerCalendar.h"   // dayIndex(), monthDays()
 
 // A build with -D USP_MINI_EVENTS=0 has no events and no reminders, and
 // neither has one without the sports screen that shows them.
@@ -62,6 +63,9 @@ struct PanelEvent {
   char repeat = 'n';                  // n, d, w, m or y
   int before = -1;                    // reminder, minutes before; -1: none
   char text[kEventTextBytes + 1] = "";
+  // Without a constructor of its own the compiler keeps a ready copy of
+  // the values above in RAM, one for each source file that uses them.
+  PanelEvent() {}
 };
 
 /** An event at its next time. */
@@ -81,26 +85,27 @@ inline int eventNumber(const char* at, int digits) {
   return value;
 }
 
-/**
- * The time of a minute of a day by the panel's clock; `day` may be past the
- * end of the month. An hour that the change to summer time skips is moved
- * by the C library.
- */
-inline time_t eventTime(int year, int month, int day, int minute) {
-  struct tm local = {};
-  local.tm_year = year - 1900;
-  local.tm_mon = month - 1;
-  local.tm_mday = day;
-  local.tm_hour = minute / 60;
-  local.tm_min = minute % 60;
-  local.tm_isdst = -1;
-  return mktime(&local);
+/** The date and time of `local` counted in seconds, as if it were UTC. */
+inline int64_t localSeconds(const struct tm& local) {
+  return dayIndex({local.tm_year + 1900, local.tm_mon + 1, local.tm_mday}) * 86400 +
+         local.tm_hour * 3600L + local.tm_min * 60 + local.tm_sec;
 }
 
-/** Days of a month, `month` 1..12. */
-inline int daysOfMonth(int year, int month) {
-  if (month == 2) return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 29 : 28;
-  return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+/**
+ * The time of a minute of a day by the panel's clock; `day` may be past the
+ * end of the month. In place of mktime(), whose tables take RAM.
+ */
+inline time_t eventTime(int year, int month, int day, int minute) {
+  const int64_t wanted = (dayIndex({year, month, 1}) + day - 1) * 86400 + minute * 60L;
+  time_t at = time_t(wanted);
+  // Correct by what the panel's clock shows then. The second round is for
+  // a change to or from summer time between the two moments.
+  for (int round = 0; round < 2; ++round) {
+    struct tm local;
+    localtime_r(&at, &local);
+    at += time_t(wanted - localSeconds(local));
+  }
+  return at;
 }
 
 /** Read the number of minutes, or "-", between `at` and `end`. */
@@ -123,7 +128,7 @@ inline bool readEventLine(const char* line, size_t size, PanelEvent& out) {
   out.month = eventNumber(line + 5, 2);
   out.day = eventNumber(line + 8, 2);
   if (out.year < 2020 || out.year > 2099 || out.month < 1 || out.month > 12 || out.day < 1 ||
-      out.day > daysOfMonth(out.year, out.month)) return false;
+      out.day > monthDays(out.year, out.month)) return false;
   out.minute = -1;
   if (memcmp(line + 11, "--:--", 5) != 0) {
     const int hour = eventNumber(line + 11, 2), minute = eventNumber(line + 14, 2);
@@ -197,7 +202,7 @@ inline time_t eventStart(const PanelEvent& event, time_t after) {
   // At most 8 steps: 29 February comes after 8 years at the latest.
   for (int step = 0; step <= 8; ++step) {
     const bool days = event.repeat == 'd' || event.repeat == 'w';
-    if ((days || day <= daysOfMonth(year, month)) &&
+    if ((days || day <= monthDays(year, month)) &&
         eventTime(year, month, day, endMinute) > after)
       return eventTime(year, month, day, minute);
     if (event.repeat == 'd') ++day;
@@ -245,22 +250,26 @@ struct Reminder {
   char text[80] = "";  // an event, or the longest race name with its session
 };
 
+/** The last reminder shown: all that is kept between two searches. */
+struct ReminderMark {
+  uint32_t moment = 0;   // when it was due, Unix seconds; 0: no search yet
+  uint32_t key = 0;      // its place among those offered
+};
+
 /**
- * Remembers which reminders were shown. Offer it everything that has a
+ * One search for the reminder to show now. Offer it everything that has a
  * reminder; it keeps the earliest one that is due and was not shown yet.
  *
  * A reminder that could not be shown in time, for example during an alert,
  * stays due until five minutes after the start. What was due before the
- * panel was switched on is not shown.
+ * first search, when the panel was switched on, is not shown.
  */
-class Reminders {
+class ReminderSearch {
  public:
-  /** Begin a search at `now`. */
-  void begin(time_t now) {
-    now_ = now;
-    if (!since_) since_ = now;   // the first time the clock is known
-    index_ = 0;
-    found_ = false;
+  ReminderSearch(ReminderMark& last, time_t now) : last_(last), now_(now) {
+    if (last.moment) return;
+    last.moment = uint32_t(now - 1);
+    last.key = UINT32_MAX;
   }
   /**
    * Offer what starts at `start`, reminded `before` minutes earlier.
@@ -271,26 +280,25 @@ class Reminders {
   bool offer(time_t start, int before) {
     const uint32_t key = index_++;
     const time_t moment = start - time_t(before) * 60;
-    if (before < 0 || moment > now_ || moment < since_) return false;
-    if (now_ >= start + time_t(kReminderLateSec)) return false;
-    if (moment < doneMoment_ || (moment == doneMoment_ && key <= doneKey_)) return false;
-    if (found_ && moment >= moment_) return false;
-    found_ = true;
+    if (before < 0 || moment > now_ || now_ >= start + time_t(kReminderLateSec)) return false;
+    const time_t shown = time_t(last_.moment);
+    if (moment < shown || (moment == shown && key <= last_.key)) return false;
+    if (found() && moment >= moment_) return false;
     moment_ = moment;
     key_ = key;
     return true;
   }
-  bool found() const { return found_; }
+  bool found() const { return moment_ != 0; }
   /** The found reminder is on the screen: do not offer it again. */
   void shown() {
-    doneMoment_ = moment_;
-    doneKey_ = key_;
-    found_ = false;
+    last_.moment = uint32_t(moment_);
+    last_.key = key_;
   }
 
  private:
-  time_t now_ = 0, since_ = 0, moment_ = 0, doneMoment_ = 0;
-  uint32_t index_ = 0, key_ = 0, doneKey_ = 0;
-  bool found_ = false;
+  ReminderMark& last_;
+  const time_t now_;
+  time_t moment_ = 0;
+  uint32_t index_ = 0, key_ = 0;
 };
 }  // namespace uspmini

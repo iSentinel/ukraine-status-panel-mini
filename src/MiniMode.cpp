@@ -2709,10 +2709,7 @@ void drawEventRow(Language lang,const uspmini::NextEvent& event,time_t now,int t
   char line[40];
   weekDayAndDate(lang,local,!event.wholeDay,line);
   int x=smoothText(kSmoothSmall,line,kSportsDayX,top,muted(),bg);
-  // From noon to noon, so a change to summer time does not matter.
-  const time_t noon=eventTime(local.tm_year+1900,local.tm_mon+1,local.tm_mday,720);
-  const time_t todayNoon=eventTime(today.tm_year+1900,today.tm_mon+1,today.tm_mday,720);
-  const long days=(long(noon-todayNoon)+43200)/86400;
+  const long days=long(localSeconds(local)/86400-localSeconds(today)/86400);
   if(days==0)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL(" · сьогодні"),
       MINI_LABEL_LITERAL(" · сегодня"),MINI_LABEL_LITERAL(" · today")));
   else if(days==1)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL(" · завтра"),
@@ -2728,7 +2725,7 @@ void drawEvents(Language lang,const ClockSettings& clock,bool valid,uint16_t bg)
   using namespace uspmini;
   const time_t now=time(nullptr);
   NextEvent events[kMatchRows];
-  const int count=valid?nextEvents(clock.miniEvents.c_str(),g_miniMode.homeEvents().c_str(),now,events):0;
+  const int count=valid?nextEvents(clock.miniEvents.c_str(),g_miniMode.homeEvents(),now,events):0;
   for(int i=0;i<count;i++)drawEventRow(lang,events[i],now,kMatchTop+i*kMatchStep,bg);
   if(count)return;
   char line[48];
@@ -3809,15 +3806,6 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
 }
 
-// Changes with the events of a home server, to draw the sports screen again.
-static uint32_t homeEventsKey() {
-#if USP_MINI_EVENTS
-  return g_miniMode.eventsRevision()<<16;
-#else
-  return 0;
-#endif
-}
-
 MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   View v;
   v.clock=&settings.clock;
@@ -3856,7 +3844,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #if USP_MINI_ALERT_MAP
       v.page==Page::AlertMap?mapDrawKey():
 #endif
-      v.page==Page::Sports?sportsDrawKey(v.sports)+homeEventsKey():miniClient.currencyRevision();
+      v.page==Page::Sports?sportsDrawKey(v.sports):miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -4186,18 +4174,24 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 }
 
 #if USP_MINI_EVENTS
+bool MiniMode::setHomeEvents(const String& list) {
+  homeEvents_.reset(list.length()?new(std::nothrow) HomeEvents{list,millis()}:nullptr);
+  if(lastPage_==Page::Sports)drawn_=false;   // draw the new events
+  return strlen(homeEvents())==list.length();
+}
+
 // A list of a home server that was not renewed for a day is dropped, and
 // one is dropped at once when an alert check was short of memory, as the
 // values of the home server screen are: alerts come first.
 void MiniMode::expireHomeEvents() {
-  if(!homeEvents_.length())return;
+  if(!homeEvents_)return;
   const bool starved=miniClient.alertsEnabled()&&miniClient.alertStarved();
-  if(starved||uint32_t(millis()-homeEventsAt_)>=uspmini::kHomeEventsMs)setHomeEvents(String());
+  if(starved||uint32_t(millis()-homeEvents_->at)>=uspmini::kHomeEventsMs)setHomeEvents(String());
 }
 
-// Offer the start of an event to the search in `reminders_`; its text goes
+// Offer the start of an event to the `search`; its text goes
 // to `best` when it is the one to show so far.
-static void offerReminder(uspmini::Reminders& search,uspmini::Reminder& best,time_t start,
+static void offerReminder(uspmini::ReminderSearch& search,uspmini::Reminder& best,time_t start,
                           int before,bool wholeDay,const char* text) {
   if(!search.offer(start,before))return;
   best.start=start;
@@ -4208,18 +4202,17 @@ static void offerReminder(uspmini::Reminders& search,uspmini::Reminder& best,tim
 // Everything that may have a reminder: both lists of events, and with the
 // owner's choice the race, the qualifying and the sprint of the calendar
 // and the football matches the panel has.
-void MiniMode::offerReminders(const View& v,uspmini::Reminder& best) {
+void MiniMode::offerReminders(const View& v,uspmini::ReminderSearch& search,uspmini::Reminder& best) {
   using namespace uspmini;
   const time_t now=time(nullptr);
-  reminders_.begin(now);
-  const char* const lists[]={v.clock->miniEvents.c_str(),homeEvents_.c_str()};
+  const char* const lists[]={v.clock->miniEvents.c_str(),homeEvents()};
   for(const char* at:lists) {
     PanelEvent event;
     while(nextEventLine(at,event)) {
       const bool wholeDay=event.minute<0;
       time_t start=eventStart(event,wholeDay?now:now-time_t(kReminderLateSec));
       if(start&&wholeDay)start+=kWholeDayHour*3600;
-      if(start)offerReminder(reminders_,best,start,event.before,wholeDay,event.text);
+      if(start)offerReminder(search,best,start,event.before,wholeDay,event.text);
     }
   }
 #if USP_MINI_SPORTS
@@ -4233,12 +4226,12 @@ void MiniMode::offerReminders(const View& v,uspmini::Reminder& best) {
     char session[40];
     copyFlashLabel(session,sportsSessionName(v.lang,weekend->kind[i]));
     USP_SNPRINTF(text,sizeof(text),"%s, %s",weekend->name,session);
-    offerReminder(reminders_,best,weekend->start[i],before,false,text);
+    offerReminder(search,best,weekend->start[i],before,false,text);
   }
   const FootballBoard* board=miniClient.football();
   for(int i=0;board&&i<board->count;i++) {
     USP_SNPRINTF(text,sizeof(text),"%s - %s",board->matches[i].home,board->matches[i].away);
-    offerReminder(reminders_,best,board->matches[i].start,before,false,text);
+    offerReminder(search,best,board->matches[i].start,before,false,text);
   }
 #endif
 }
@@ -4250,16 +4243,17 @@ __attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
   if(!v.valid||v.alarm||v.test||notice_)return;
   if(uint32_t(millis()-remindersAt_)<10000)return;
   remindersAt_=millis();
+  uspmini::ReminderSearch search(lastReminder_,time(nullptr));
   uspmini::Reminder best;
-  offerReminders(v,best);
-  if(!reminders_.found())return;
+  offerReminders(v,search,best);
+  if(!search.found())return;
   char text[kNoticeSize];
   struct tm local;
   localtime_r(&best.start,&local);
   char when[40];
   weekDayAndDate(v.lang,local,!best.wholeDay,when);
   USP_SNPRINTF(text,sizeof(text),"%s %s",when,best.text);
-  if(showNotice(text,uspmini::kReminderShownSec))reminders_.shown();
+  if(showNotice(text,uspmini::kReminderShownSec))search.shown();
 }
 #endif
 
