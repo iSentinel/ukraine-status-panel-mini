@@ -33,6 +33,18 @@ The panel sees the mains in one of these ways:
 For the length of power cuts the panel, the router and the meter must keep
 running without the mains, for example from a UPS or a power bank.
 
+## Statistics of the mains power
+
+The Power tab has the card **Power statistics**: for each day, week or
+month the time without power, the number of outages and the time that is
+not known. A green and a red bar show the time with and without power, a
+grey one the rest. The browser counts it from the history, so nothing more
+is stored on the panel.
+
+A week begins on Monday. Days follow the time zone of the panel, also on
+the two days when the clocks change. An outage is counted in the day it
+began, its hours in the days they belong to.
+
 ## Time without records
 
 While the panel is off or has no answer from the meter, it does not know
@@ -69,7 +81,8 @@ hour.
 - Connection to the panel: `src/MiniHistory.cpp`. A record is written only
   when the write surely ends before the next alert check. Up to six
   records wait in memory until then.
-- Card of the settings page: `tests/event_history.cjs`.
+- Card of the settings page: `tests/event_history.cjs`; statistics:
+  `tests/power_stats.cjs`.
 - Requests: [LOCAL_API.md](LOCAL_API.md#event-history).
 - `-D USP_MINI_HISTORY=0` builds the firmware without the history and
   without its card.

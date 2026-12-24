@@ -96,7 +96,7 @@ def features_on(defines):
     if not {"USP_MINI_MQTT", "USP_MINI_WIDGETS"} <= on:
         on.discard("USP_MINI_MQTT_WIDGETS")
     # A part that needs a flag that is off is off too.
-    return {flag for flag in on if NEEDS.get(flag, flag) in on}
+    return {flag for flag in on if on.issuperset(NEEDS.get(flag, ()))}
 
 
 def release_builds():
