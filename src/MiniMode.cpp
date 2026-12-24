@@ -2462,21 +2462,20 @@ uspmini::RatesAge sportsShownAge(uspmini::SportsView view) {
 uint32_t sportsDrawKey(uspmini::SportsView view) {
   return (miniClient.sportsRevision()<<2)|uint32_t(sportsShownAge(view));
 }
-// Name of a football competition in the screen's language.
+// The football competitions (uspmini::Football) in Ukrainian, Russian and
+// English. A table in flash: a switch() over them would take RAM.
+const char kFootballNames[uspmini::kFootballCount][3][33] PROGMEM={
+  {"Ліга чемпіонів","Лига чемпионов","Champions League"},
+  {"Єврокубки","Еврокубки","Ukraine in Europe"},
+  {"Ліга Європи","Лига Европы","Europa League"},
+  {"Ліга конференцій","Лига конференций","Conference League"},
+  {"Premier League","Premier League","Premier League"},
+  {"Bundesliga","Bundesliga","Bundesliga"},
+};
+// Name of a football competition in the screen's language, in flash.
 const char* footballName(Language lang,uint8_t football) {
-  using uspmini::Football;
-  switch(Football(football)) {
-    case Football::UkraineInEurope:return pick(lang,MINI_LABEL_LITERAL("Єврокубки"),
-        MINI_LABEL_LITERAL("Еврокубки"),MINI_LABEL_LITERAL("Ukraine in Europe"));
-    case Football::EuropaLeague:return pick(lang,MINI_LABEL_LITERAL("Ліга Європи"),
-        MINI_LABEL_LITERAL("Лига Европы"),MINI_LABEL_LITERAL("Europa League"));
-    case Football::ConferenceLeague:return pick(lang,MINI_LABEL_LITERAL("Ліга конференцій"),
-        MINI_LABEL_LITERAL("Лига конференций"),MINI_LABEL_LITERAL("Conference League"));
-    case Football::PremierLeague:return MINI_LABEL_LITERAL("Premier League");
-    case Football::Bundesliga:return MINI_LABEL_LITERAL("Bundesliga");
-    default:return pick(lang,MINI_LABEL_LITERAL("Ліга чемпіонів"),
-        MINI_LABEL_LITERAL("Лига чемпионов"),MINI_LABEL_LITERAL("Champions League"));
-  }
+  const auto& names=kFootballNames[football<uspmini::kFootballCount?football:0];
+  return pick(lang,names[0],names[1],names[2]);
 }
 void sportsTitle(Language lang,uspmini::SportsView view,uint8_t football,uint16_t bg) {
   char title[40];

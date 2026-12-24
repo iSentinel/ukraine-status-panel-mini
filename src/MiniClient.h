@@ -521,6 +521,9 @@ class MiniClient {
     bool tried = false;
     DataFileTrustPolicy trust;            // certificates to load (ESP8266)
     const char* error = "disabled";
+    // Without a constructor of its own the compiler keeps a ready copy of
+    // the values above in RAM, one for each place that sets them.
+    SportsFeed() {}
   };
   SportsSchedule sports_;
   std::unique_ptr<F1Tables> f1Tables_;
