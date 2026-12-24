@@ -5,7 +5,8 @@
 //   /tmp/test_power_stats
 //
 // Checks that midnight is found also when the clocks change, that a state
-// is split at midnight, and that time without records is not counted. Every
+// is split at midnight, that time without records is not counted, and that
+// a full history is read in small steps which never hold up the panel. Every
 // check prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstdlib>
@@ -97,20 +98,117 @@ void gaps() {
   expect("no records: nothing is known", !StatsCounter(statsBounds(time_t(kNow))).finish().period.known());
 }
 
-void files() {
-  LittleFS = HostFs();
-  int count = 0;
-  bool inOrder = true;
-  const auto look = [&](const EventRecord& r) { inOrder = inOrder && r.at == uint32_t(count++); };
-  forEachEvent(LittleFS, look);
-  expect("no files: no records", count == 0);
-  constexpr uint32_t kAll = kEventFileBytes / sizeof(EventRecord) + 50;
-  for (uint32_t i = 0; i < kAll; ++i) {
-    const EventRecord r = record(i, EventKind::Check, Mains::On);
-    saveEvents(LittleFS, &r, 1);
+/** One record saved in the history. */
+void store(uint32_t at, EventKind kind, Mains mains) {
+  const EventRecord r = record(at, kind, mains);
+  saveEvents(LittleFS, &r, 1);
+}
+
+constexpr int kFullSteps = 2 * (kEventFileBytes / sizeof(EventRecord) / kStatsPart + 1);
+
+/** Steps until new totals are ready; 0 when none came in 200 steps. */
+int stepsToCount(StatsKeeper& keeper, uint32_t ms, uint32_t epoch) {
+  const uint8_t before = keeper.revision();
+  for (int step = 1; step <= 200; ++step) {
+    keeper.step(LittleFS, ms, time_t(epoch));
+    if (keeper.revision() != before) return step;
   }
-  forEachEvent(LittleFS, look);
-  expect("both files are read, the older one first", inOrder && count == int(kAll));
+  return 0;
+}
+
+/** Two full files: a record a minute, the power is off all the time. */
+void fullHistory() {
+  LittleFS = HostFs();
+  constexpr uint32_t kAll = 2 * kEventFileBytes / sizeof(EventRecord);
+  for (uint32_t i = 0; i < kAll; ++i) store(kNow - 60 * (kAll - i), EventKind::Check, Mains::Off);
+}
+
+void fullCount() {
+  fullHistory();
+  StatsKeeper keeper;
+  LittleFS.opens = LittleFS.bytesRead = 0;
+  size_t mostOpens = 0, mostBytes = 0;
+  int steps = 0;
+  while (!keeper.revision() && steps < 200) {
+    const size_t opens = LittleFS.opens, bytes = LittleFS.bytesRead;
+    keeper.step(LittleFS, 1000, time_t(kNow));
+    ++steps;
+    if (LittleFS.opens - opens > mostOpens) mostOpens = LittleFS.opens - opens;
+    if (LittleFS.bytesRead - bytes > mostBytes) mostBytes = LittleFS.bytesRead - bytes;
+  }
+  expect("a full history of 32 KB: one file and 512 bytes in a step",
+         mostOpens == 1 && mostBytes == 512 && LittleFS.bytesRead == 2 * kEventFileBytes);
+  expect("and a known number of steps", steps > 0 && steps <= kFullSteps);
+  expect("both files are counted", keeper.totals().period.off == 2 * 2048 * 60);
+}
+
+void recounts() {
+  fullHistory();
+  StatsKeeper keeper;
+  stepsToCount(keeper, 1000, kNow);
+  LittleFS.opens = 0;
+  for (uint32_t ms = 1000; ms < 1000 + kStatsAgainMs; ms += 1000) keeper.step(LittleFS, ms, time_t(kNow));
+  expect("no new records: the files are not read for ten minutes", LittleFS.opens == 0);
+  expect("then once more", stepsToCount(keeper, 1000 + kStatsAgainMs, kNow + 600) > 0);
+
+  // A record that comes in the middle of a count, with a full file.
+  keeper.changed();
+  for (int i = 0; i < 10; ++i) keeper.step(LittleFS, 700000, time_t(kNow));
+  const uint32_t before = keeper.totals().period.off;
+  store(kNow, EventKind::Change, Mains::On);
+  keeper.changed();
+  expect("during a count the last totals stay", keeper.totals().period.off == before && before);
+  expect("a new record starts the count again", stepsToCount(keeper, 700000, kNow + 60) > 0 &&
+                                                     keeper.totals().days[0].on == 60);
+}
+
+void newDay() {
+  LittleFS = HostFs();
+  store(kToday + 23 * kHour, EventKind::Check, Mains::Off);
+  StatsKeeper keeper;
+  const uint32_t late = kToday + kDay - 30;
+  stepsToCount(keeper, 1000, late);
+  expect("before midnight", keeper.totals().days[0].off == kHour - 30);
+  keeper.step(LittleFS, 2000, time_t(late + 1));
+  LittleFS.opens = 0;
+  expect("at midnight a new count begins at once", stepsToCount(keeper, 40000, kToday + kDay + 5) > 0);
+  expect("yesterday is yesterday", keeper.totals().days[0].off == 5 && keeper.totals().days[1].off == kHour);
+}
+
+void deleted() {
+  fullHistory();
+  StatsKeeper keeper;
+  stepsToCount(keeper, 1000, kNow);
+  const uint8_t shown = keeper.revision();
+  deleteEvents(LittleFS);
+  keeper.clear();
+  // No step has run: the next count may have to wait for an alert check.
+  expect("a deleted history: the totals are gone at once",
+         !keeper.totals().period.known() && !keeper.totals().days[0].known());
+  expect("and the screen is told", keeper.revision() != shown);
+  stepsToCount(keeper, 2000, kNow);
+  expect("the next count finds nothing", !keeper.totals().period.known());
+}
+
+void failedWrites() {
+  LittleFS = HostFs();
+  store(kToday, EventKind::Check, Mains::Off);
+  StatsKeeper keeper;
+  stepsToCount(keeper, 1000, kNow);
+  LittleFS.writeLimit = 12;   // the disk is full: half a record
+  store(kToday + kHour, EventKind::Check, Mains::Off);
+  keeper.interrupt();
+  LittleFS.opens = 0;
+  for (int i = 0; i < 100; ++i) keeper.step(LittleFS, 2000, time_t(kNow));
+  expect("a failed write alone starts no count", LittleFS.opens == 0);
+  keeper.changed();
+  keeper.step(LittleFS, 2000, time_t(kNow));   // the older file is done, the newer one is not
+  LittleFS.writeLimit = SIZE_MAX;
+  store(kToday + kHour, EventKind::Check, Mains::Off);   // puts the damaged file away
+  keeper.interrupt();
+  expect("files that moved during a count: it begins again", stepsToCount(keeper, 3000, kNow) > 0);
+  expect("every whole record counts once",
+         keeper.totals().days[0].off == kHour + kEventHoldSec);
 }
 }  // namespace
 
@@ -120,7 +218,11 @@ int main() {
   midnights();
   days();
   gaps();
-  files();
+  fullCount();
+  recounts();
+  newDay();
+  deleted();
+  failedWrites();
   std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
   return failures ? 1 : 0;
 }

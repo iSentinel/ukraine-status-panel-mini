@@ -73,6 +73,7 @@ inline StatsBounds statsBounds(time_t now) {
 /** Counts the totals: add() for each record, the oldest first, then finish(). */
 class StatsCounter {
  public:
+  StatsCounter() = default;
   explicit StatsCounter(const StatsBounds& bounds) : bounds_(bounds) {}
 
   /** The next record of the history. A damaged one is left out. */
@@ -112,11 +113,104 @@ class StatsCounter {
     if (end > begin) (mains_ == Mains::On ? time.on : time.off) += end - begin;
   }
 
-  const StatsBounds bounds_;
+  StatsBounds bounds_ = {};
   PowerStats stats_;
   uint32_t from_ = 0;              // time of the last record
   Mains mains_ = Mains::Unknown;   // its state
   bool holds_ = false;             // the state holds after that record
+};
+
+// Records read in one step(). A step opens one file and reads 512 bytes, so
+// an alert check is never kept waiting for the whole history.
+constexpr uint8_t kStatsPart = 64;
+// Without new records the totals are counted again this often.
+constexpr uint32_t kStatsAgainMs = 600000;
+
+/**
+ * Keeps the totals up to date, a small part of the history at a time. The
+ * totals of the last full count stay on the screen until the next one is
+ * ready.
+ */
+class StatsKeeper {
+ public:
+  const PowerStats& totals() const { return totals_; }
+  /** Changes whenever totals() does. */
+  uint8_t revision() const { return revision_; }
+
+  /** The files may have moved: a count that is running begins again. */
+  void interrupt() { counting_ = false; }
+
+  /** The history has new records: count again from its beginning. */
+  void changed() {
+    interrupt();
+    ready_ = false;
+  }
+
+  /** The history was deleted: the totals are gone at once. */
+  void clear() {
+    changed();
+    publish(PowerStats());
+  }
+
+  /**
+   * One small step, when there is something to do.
+   *
+   * @param ms    millis().
+   * @param epoch Unix time; it must be right.
+   */
+  template <class FileSystem>
+  void step(FileSystem& fs, uint32_t ms, time_t epoch) {
+    if (!counting_) {
+      if (!due(ms, epoch)) return;
+      begin(epoch);
+    }
+    EventRecord part[kStatsPart];
+    const size_t bytes = readEvents(fs, old_, from_, reinterpret_cast<uint8_t*>(part), sizeof part);
+    const uint8_t count = uint8_t(bytes / sizeof(EventRecord));
+    for (uint8_t i = 0; i < count; ++i) counter_.add(part[i]);
+    from_ += count;
+    if (count == kStatsPart) return;
+    from_ = 0;
+    if (old_) {
+      old_ = false;   // the older file is done, the newer one is next
+      return;
+    }
+    counting_ = false;
+    ready_ = true;
+    readyAt_ = ms;
+    publish(counter_.finish());
+  }
+
+ private:
+  // A day has 23 hours or more, so midnight is looked up only after that.
+  bool due(uint32_t ms, time_t epoch) const {
+    if (!ready_ || uint32_t(ms - readyAt_) >= kStatsAgainMs) return true;
+    return uint32_t(epoch) - today_ >= 23 * 3600u && dayStart(epoch, 0) != today_;
+  }
+
+  void begin(time_t epoch) {
+    const StatsBounds bounds = statsBounds(epoch);
+    today_ = bounds.days[0];
+    counter_ = StatsCounter(bounds);
+    counting_ = true;
+    old_ = true;
+    from_ = 0;
+  }
+
+  void publish(const PowerStats& totals) {
+    totals_ = totals;
+    ++revision_;
+  }
+
+  StatsCounter counter_;     // the count that is running
+  PowerStats totals_;        // the last full count
+  uint32_t readyAt_ = 0;     // millis() of the last full count
+  uint32_t today_ = 0;       // midnight before the count
+  uint16_t from_ = 0;        // next record of the file
+  uint8_t revision_ = 0;
+  bool old_ = false;         // the older file is being read
+  bool counting_ = false;    // a count is running
+  bool ready_ = false;       // totals_ has all records
 };
 
 }  // namespace uspmini

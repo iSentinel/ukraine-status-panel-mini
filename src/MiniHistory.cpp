@@ -20,10 +20,9 @@ namespace {
 constexpr uint32_t kWriteWorstMs = 1000;
 // After a failed write the next try comes a minute later.
 constexpr uint32_t kRetryMs = 60000;
-// Reading the whole history (32 KB) and counting it, with a large reserve.
-constexpr uint32_t kCountWorstMs = 500;
-// The totals are counted again after a new record and at least this often.
-constexpr uint32_t kCountMs = 600000;
+// One step of the totals: a file is opened and 512 bytes are read, a few
+// milliseconds. The rest is reserve for a slow or worn flash chip.
+constexpr uint32_t kCountWorstMs = 100;
 // Opening a file needs a little memory; alert checks need it more.
 constexpr uint32_t kMinBlock = 4096;
 
@@ -91,22 +90,14 @@ void MiniHistory::service(const Settings& settings) {
   }
 #if USP_MINI_POWER_STATS
   if (settings.clock.miniPowerLayout == uint8_t(PowerLayout::Stats) && clockTrusted() &&
-      (!statsReady_ || uint32_t(millis() - statsAt_) >= kCountMs) &&
       miniClient.lanStepFits(kCountWorstMs))
-    countStats();
+    stats_.step(LittleFS, millis(), time(nullptr));
 #endif
 }
 
 #if USP_MINI_POWER_STATS
-const PowerStats& MiniHistory::stats() const { return stats_; }
-
-void MiniHistory::countStats() {
-  StatsCounter counter(statsBounds(time(nullptr)));
-  forEachEvent(LittleFS, [&counter](const EventRecord& record) { counter.add(record); });
-  stats_ = counter.finish();
-  statsAt_ = millis();
-  statsReady_ = true;
-}
+const PowerStats& MiniHistory::stats() const { return stats_.totals(); }
+uint8_t MiniHistory::statsRevision() const { return stats_.revision(); }
 #endif
 
 void MiniHistory::save() {
@@ -114,11 +105,14 @@ void MiniHistory::save() {
   if (failed_) {
     failedAt_ = millis();
     if (failures_ < UINT16_MAX) ++failures_;
+#if USP_MINI_POWER_STATS
+    stats_.interrupt();
+#endif
     return;
   }
   log_.saved();
 #if USP_MINI_POWER_STATS
-  statsReady_ = false;
+  stats_.changed();
 #endif
 }
 
@@ -136,7 +130,7 @@ void MiniHistory::clear() {
   log_.clear();
   deleteEvents(LittleFS);
 #if USP_MINI_POWER_STATS
-  statsReady_ = false;
+  stats_.clear();
 #endif
 }
 }  // namespace uspmini

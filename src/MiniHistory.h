@@ -39,16 +39,14 @@ class MiniHistory {
 #if USP_MINI_POWER_STATS
   /** Totals of the mains; counted only while the Power screen shows them. */
   const PowerStats& stats() const;
+  /** Changes whenever stats() does. */
+  uint8_t statsRevision() const;
 #endif
 
  private:
   void save();
 #if USP_MINI_POWER_STATS
-  void countStats();
-
-  PowerStats stats_;
-  uint32_t statsAt_ = 0;     // millis() of the last count
-  bool statsReady_ = false;  // stats_ has all records
+  StatsKeeper stats_;
 #endif
 
   EventLog log_;

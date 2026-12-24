@@ -1,0 +1,139 @@
+// Tries the event history as the panel runs it (src/MiniHistory.cpp) on a
+// computer: made-up alert checks every 15 seconds, a slow file system and a
+// flash that refuses writes. Neither may keep an alert check waiting.
+//
+// Build and run from the repository folder (ArduinoJson 7.4.3 in $AJ):
+//   g++ -std=c++17 -Wall -Wextra -I src -I tests/host_settings -I $AJ tests/test_history_service.cpp -o /tmp/test_history_service
+//   /tmp/test_history_service
+//
+// Every check prints PASS or FAIL; the program ends with 1 when any check
+// failed.
+#include <cstdio>
+#include <cstdlib>
+#include "MiniHistory.cpp"
+
+using namespace uspmini;
+
+HostFs LittleFS;
+HostEsp ESP;
+HostSerial Serial;
+
+namespace {
+constexpr uint32_t kAlertEvery = 15000;   // time between two alert checks
+constexpr uint32_t kEpoch = 1798106400;   // 24.12.2026 12:00 in Kyiv
+
+uint32_t alertDue = 0;       // millis() of the next alert check
+uint32_t alertLate = 0;      // the longest an alert check had to wait
+int failures = 0;
+
+void expect(const char* what, bool ok) {
+  std::printf("%s: %s\n", ok ? "PASS" : "FAIL", what);
+  if (!ok) ++failures;
+}
+}  // namespace
+
+// The parts of the panel that the history asks.
+bool clockTrusted() { return true; }
+extern "C" time_t time(time_t* out) noexcept {
+  const time_t now = time_t(kEpoch + hostMillis / 1000);
+  if (out) *out = now;
+  return now;
+}
+namespace uspmini {
+MiniClient miniClient;
+Alert MiniClient::alert() const { return Alert::Clear; }
+Mains MiniClient::svitlobotMains() const { return Mains::Unknown; }
+ShellyView MiniClient::shellyView() const { return ShellyView::Off; }
+bool MiniClient::lanStepFits(uint32_t worstMs) const { return hostMillis + worstMs <= alertDue; }
+}  // namespace uspmini
+
+namespace {
+/** The main loop for `ms`: alert checks on time, the history in between. */
+void run(const Settings& settings, uint32_t ms) {
+  const uint32_t end = hostMillis + ms;
+  while (int32_t(end - hostMillis) > 0) {
+    if (int32_t(hostMillis - alertDue) >= 0) {
+      if (hostMillis - alertDue > alertLate) alertLate = hostMillis - alertDue;
+      alertDue = hostMillis + kAlertEvery;
+    }
+    miniHistory.service(settings);
+    hostMillis += 5;
+  }
+}
+
+/** A new file system with two full files, the power off all the time. */
+void fullHistory() {
+  LittleFS = HostFs();
+  constexpr uint32_t kAll = 2 * kEventFileBytes / sizeof(EventRecord);
+  for (uint32_t i = 0; i < kAll; ++i) {
+    EventRecord record = {kEpoch - 60 * (kAll - i), uint8_t(EventKind::Check), uint8_t(Mains::Off), 0, 0};
+    record.check = eventCheck(record);
+    saveEvents(LittleFS, &record, 1);
+  }
+}
+
+void switchedOff(Settings& settings) {
+  LittleFS.opens = 0;
+  run(settings, 60000);
+  expect("switched off: no file is touched", LittleFS.opens == 0 && LittleFS.files.empty());
+}
+
+void slowFiles(Settings& settings) {
+  fullHistory();
+  LittleFS.openMs = 90;   // as long as a step may take
+  settings.clock.miniHistory = true;
+  settings.clock.miniPowerLayout = uint8_t(PowerLayout::Stats);
+  alertLate = 0;
+  run(settings, 60000);
+  expect("a slow file system: the totals of a full history are ready in a minute",
+         miniHistory.stats().period.off > 100000);
+  expect("and no alert check waited", alertLate <= 5);
+}
+
+void layoutNotUsed(Settings& settings) {
+  settings.clock.miniPowerLayout = uint8_t(PowerLayout::List);
+  LittleFS.opens = 0;
+  run(settings, 20 * 60000);
+  expect("another layout: the history is not read", LittleFS.opens == 0);
+  settings.clock.miniPowerLayout = uint8_t(PowerLayout::Stats);
+}
+
+void cleared() {
+  alertDue = hostMillis;   // no step fits before the alert check
+  const uint8_t shown = miniHistory.statsRevision();
+  miniHistory.clear();
+  expect("a deleted history: the shown totals are gone before the next count",
+         !miniHistory.stats().period.known() && miniHistory.statsRevision() != shown);
+}
+
+void refusedWrites(const Settings& settings) {
+  LittleFS = HostFs();
+  LittleFS.openMs = 90;
+  LittleFS.writeLimit = 0;
+  alertLate = 0;
+  run(settings, 60000);
+  LittleFS.opens = 0;
+  const unsigned before = miniHistory.failures();
+  run(settings, 10 * 60000);
+  const unsigned tries = miniHistory.failures() - before;
+  expect("a flash that refuses writes is tried once a minute", tries >= 9 && tries <= 11);
+  expect("and starts no count after each try", LittleFS.opens < 40);
+  expect("and no alert check waited", alertLate <= 5);
+  LittleFS.writeLimit = SIZE_MAX;
+  run(settings, 2 * 60000);
+  expect("then the waiting records are saved", LittleFS.files[USP_EVENT_FILE].size() > 0);
+}
+}  // namespace
+
+int main() {
+  setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
+  tzset();
+  static Settings settings;
+  switchedOff(settings);
+  slowFiles(settings);
+  layoutNotUsed(settings);
+  cleared();
+  refusedWrites(settings);
+  std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
+  return failures ? 1 : 0;
+}

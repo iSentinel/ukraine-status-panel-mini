@@ -51,7 +51,8 @@ and under it how long there was no power today, a bar for each of the last
 7 days (today on the right) and the total hours without power in 7 and in
 30 days. In a bar orange is time without power, green time with power,
 gray not known or still to come. The numbers are counted again after each
-event and every 10 minutes.
+event, at midnight and every 10 minutes, a small part of the history at a
+time, so alert checks do not wait for it.
 
 ## Time without records
 
@@ -86,7 +87,8 @@ hour.
 ## For developers
 
 - Rules and file format: `src/MiniEventLog.h` (`tests/test_event_log.cpp`).
-- Connection to the panel: `src/MiniHistory.cpp`. A record is written only
+- Connection to the panel: `src/MiniHistory.cpp`
+  (`tests/test_history_service.cpp`). A record is written only
   when the write surely ends before the next alert check. Up to six
   records wait in memory until then.
 - Card of the settings page: `tests/event_history.cjs`; statistics:

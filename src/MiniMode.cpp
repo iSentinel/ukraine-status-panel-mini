@@ -3939,8 +3939,10 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
 #if USP_MINI_POWER_STATS
   if(layout==uspmini::PowerLayout::Stats){
     // Also without a plan for today, so not only when its marker moves.
-    if(update.minute||update.timeline)
+    const uint8_t revision=uspmini::miniHistory.statsRevision();
+    if(update.minute||update.timeline||revision!=lastStatsRevision_)
       powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
+    lastStatsRevision_=revision;
     return;
   }
 #endif
