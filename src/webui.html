@@ -157,6 +157,7 @@ THEME_MEDIA.onchange=applyTheme;
    <!--@if USP_MINI_POWER-->
    <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
    <!--@endif-->
+   <div class="kv" id="firstStepsPass"><span>Advice: set a password, so that only you can change the settings / Порада: задайте пароль, щоб змінювати налаштування могли лише ви / Совет: задайте пароль, чтобы менять настройки могли только вы</span><button class="btn sec" type="button" onclick="openTab('update');$('authPass').focus()">Open / Відкрити / Открыть</button></div>
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
@@ -1890,6 +1891,7 @@ function authProblem(){
 // Shows what the device says: is a password set? Clears both fields.
 function authShow(set){
  var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
+ $('firstStepsPass').hidden=set;   // no advice when there is a password
  sv('authPass','');sv('authPass2','');
  var p=$('authPass');if(p)p.placeholder=set?'(unchanged)':'set a password';
  var p2=$('authPass2');if(p2)p2.placeholder=set?'(unchanged)':'type it again';
