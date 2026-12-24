@@ -19,7 +19,7 @@ struct ArrayStore {
 // The 128 RTC user words of the ESP8266 and a view of them that starts at
 // one word, as Platform.cpp gives the journal words 43..75.
 static const unsigned kJournalWord = 43;   // Platform.cpp, WIFI_LOG_WORD
-static const unsigned kFlagWord = 42;      // kept for the setup-mode fix
+static const unsigned kFlagWord = 42;      // spare word, used by later code
 static const unsigned kCrashWord = 76;     // CrashRecord.h, CRASH_RTC_WORD
 static const uint32_t kOldMagic = 0x574C4731;   // layout 1, words 42..75
 
@@ -169,8 +169,8 @@ static void rollbackSeesNoJournal() {
   assert(!(rtc[kFlagWord] == kOldMagic && wl::stateNext(oldState) < 32));
 }
 
-// The journal writes only words 43..75: the flag in word 42 and the crash
-// record from word 76 stay as they were, and the flag does not upset it.
+// The journal writes only words 43..75: a value in the spare word 42 and
+// the crash record from word 76 stay as they were, and 42 does not upset it.
 static void journalKeepsToItsWords() {
   uint32_t rtc[128];
   for (auto& v : rtc) v = 0x5A5A5A5A;
@@ -179,7 +179,7 @@ static void journalKeepsToItsWords() {
   wl::begin(now);
   for (unsigned i = 0; i < 3 * wl::kSlots; i++) {
     wl::add(now, i, wl::kJoin, uint8_t(i));
-    rtc[kFlagWord] = i;   // the fix writes its flag in between
+    rtc[kFlagWord] = i;   // other code writes word 42 in between
   }
   wl::begin(now);
   assert(wl::valid(now) && wl::count(now) == wl::kSlots);

@@ -71,13 +71,12 @@ sent line by line, without extra memory.
 
 ESP8266: RTC user words 43..75, between the quick restart counter (40..41)
 and the crash record (76..100); words 0..31 belong to the update hand-off
-and are never touched. Word 42 is left free for
-the setup-mode Wi-Fi fix.
+and are never touched. Word 42 is left free as a
+spare word for later use.
 
-The journal survives a restart, including the planned restart of the
-setup-mode fix. One failed join takes about 4 to 6 lines (`join`, one
+The journal survives a restart. One failed join takes about 4 to 6 lines (`join`, one
 `disc` for each new reason, `fail`), so the first failed join stays in
-the 31 slots across that restart unless more than about 25 later events
+the 31 slots across a restart unless more than about 25 later events
 push it out.
 
 **Layout change and updates.** Builds before the journal moved (layout 1,
@@ -86,8 +85,7 @@ each other's journal. After an update in either direction the panel sees
 no valid journal and starts an empty one, so the events from before that
 update are lost once. Layout 2 uses a new magic word that no stored event
 can equal, so an old journal is never shown as garbage. Going back to a
-layout 1 build overwrites word 42, which then loses the flag of the
-setup-mode fix; a layout 1 build does not use that flag anyway. The journal is kept best-effort: a reset in the
+layout 1 build overwrites the spare word 42 as well. The journal is kept best-effort: a reset in the
 middle of writing one event loses that event (or, with all 31 slots used,
 puts it in place of the oldest one); the rest stays readable. The code is in `src/WifiLog.h` (format, host test
 `tests/test_wifi_log.cpp`) and `src/Net.cpp` (where events are written).
