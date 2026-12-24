@@ -145,9 +145,9 @@ void limits() {
 
   Run full = started();
   for (int i = 0; i < 20; ++i) full.step(kSecond, state(i % 2 ? Mains::On : Mains::Off, Alert::Clear));
-  expect("records that cannot be written: the newest six wait",
-         full.log.waitingCount() == 6 && full.last().at == full.epoch() &&
-             full.log.waiting()[0].at == full.epoch() - 5);
+  expect("records that cannot be written: the newest four wait",
+         full.log.waitingCount() == 4 && full.last().at == full.epoch() &&
+             full.log.waiting()[0].at == full.epoch() - 3);
 
   // millis() starts again from 0 after 49.7 days.
   Run turn;
