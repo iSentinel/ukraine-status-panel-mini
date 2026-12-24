@@ -47,6 +47,7 @@
 #include "MiniPowerLayout.h"
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
+#include "MiniPowerKeep.h"            // backupPlanHolds()
 #include "MiniScreenOrder.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
