@@ -1,0 +1,41 @@
+# Temporary, only on this check branch: the size of the currency screen and
+# of the crypto screen in two builds, and that every mix of the two compiles.
+name: Size of the rates screens
+on:
+  push:
+    branches: ['claude/rates-size-check']
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [usp_mini_sdc2_noshelly, usp_mini_release, usp_mini_nmtv_noshelly]
+    env:
+      VARIANT: ${{ matrix.variant }}
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet platformio loguru zopfli==0.4.3
+      - name: Build each mix of the two flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mix in "1 1" "1 0" "0 1" "0 0"; do
+            read -r currency crypto <<< "$mix"
+            export PLATFORMIO_BUILD_FLAGS="-D USP_MINI_CURRENCY=$currency -D USP_MINI_CRYPTO=$crypto"
+            pio run -e "$VARIANT" > build.log 2>&1 || { tail -60 build.log; exit 1; }
+            echo "RESULT $VARIANT currency=$currency crypto=$crypto file=$(stat -c %s ".pio/build/$VARIANT/firmware.bin") $(grep -E '^(RAM|Flash):' build.log | tail -2 | grep -oE '(RAM|Flash):|used [0-9]+' | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -E 'Settings page without|src/.*warning:' build.log | sort -u || true
+          done
