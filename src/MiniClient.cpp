@@ -2162,6 +2162,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();
+  sourceFails_.note(Source::Map,textEmpty(mapError_));
 #if defined(ARDUINO_ARCH_ESP8266)
   neptunTrust_.finish(diag.status,diag.tls);
 #endif

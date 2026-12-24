@@ -15,12 +15,13 @@ namespace uspmini {
 // To add a source: a name here and in kSourceNames, and a call of note() where
 // its request ends.
 enum class Source : uint8_t {
-  Weather, Weather2, Air, Power, Targets, Currency, Crypto, Fuel, Sports, Update, Shelly, SvitloBot
+  Weather, Weather2, Air, Power, Targets, Map, Currency, Crypto, Fuel, Sports, Update, Shelly,
+  SvitloBot
 };
 constexpr uint8_t kSourceCount = uint8_t(Source::SvitloBot) + 1;
 // Their names in /api/status and on the web page, kept in flash.
 constexpr char kSourceNames[kSourceCount][10] USP_FLASH = {
-    "weather", "weather2", "air", "power", "targets", "currency",
+    "weather", "weather2", "air", "power", "targets", "map", "currency",
     "crypto", "fuel", "sports", "update", "shelly", "svitlobot"};
 
 class SourceFails {
