@@ -15,6 +15,10 @@
   a weather request after about 10 seconds instead of 16, also when the
   server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
+- **Fuel prices need less memory on the Ultra.** Their request now loads
+  only the certificate that its server uses, as the sports calendar does.
+  Before, it was sometimes skipped for lack of memory, and the prices came
+  later or stayed old.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
