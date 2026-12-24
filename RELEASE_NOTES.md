@@ -7,7 +7,10 @@
   "emergency outages", or "uncertain" when the source does not confirm it.
   A countdown is still shown only for a current schedule. After midnight
   the schedule already received for "tomorrow" is shown as today's. The
-  screen is empty only when the panel has no schedule for that day.
+  screen is empty only when the panel has no schedule for that day; it says
+  "no plan yet" while the operator has not published one. Emergency
+  outages are now also recognised in Kyiv (DTEK): the source reports them
+  in a field the panel did not read.
 - **The panel recovers by itself after a crash.** After a crash it used to
   stay on the CRASH screen, without alerts and clock, until someone
   restarted it. Now it restarts normally after 3 minutes. Using the

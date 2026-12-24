@@ -163,7 +163,8 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,PowerSpan g,co
   s.reportedPlan=s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
   // Emergency outages replace the plan. "restore_at" is sent only while the
   // power is off; w.start is free here (the intervals are read later).
-  s.emergency=s.fresh&&s.matchingSummary&&spanEqual(cls,"emergency");
+  s.emergency=s.fresh&&s.matchingSummary&&(spanEqual(plan,"emergency")||spanEqual(cls,"emergency"));
+  s.waiting=s.matchingSummary&&spanEqual(plan,"waiting");
   s.restoreAt=spanStamp(spanField(g,"restore_at"),w.start)?w.start.epoch:0;
   return true;
 }

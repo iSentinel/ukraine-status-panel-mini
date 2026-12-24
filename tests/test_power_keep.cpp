@@ -4,8 +4,11 @@
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_power_keep.cpp -o /tmp/test_power_keep
 //   /tmp/test_power_keep
 //
-// The answers follow the shape of a real one (2026-12-14, 03:10 in Kyiv).
-// The old, emergency and empty ones are made up from it.
+// The answers follow the shape of real ones. During emergency outages
+// (dtek-kem, 2026-12-24) the source sent "class":"planned" with
+// "plan_status":"emergency" and two empty days; an operator without a plan
+// for the day (rivneoblenergo, the same night) had "plan_status":"waiting",
+// two empty days and "stale":true.
 #include <cstdio>
 #include <string>
 #include "MiniPowerSpan.h"
@@ -36,6 +39,7 @@ const char kTomorrow[] =
 // What the source says in one answer.
 struct Answer {
   const char* cls = "planned";
+  const char* status = "applies";
   bool stale = false;
   const char* today = kToday;
   const char* tomorrow = kTomorrow;
@@ -46,7 +50,7 @@ std::string text(const Answer& a) {
   return std::string("{\"at\":\"2026-12-14T01:10:33Z\",\"group\":{\"key\":\"yasno:1.1\","
                      "\"operator_id\":\"yasno\",\"group\":\"1.1\",\"class\":\"") + a.cls +
          "\",\"today\":[" + a.today + "],\"tomorrow\":[" + a.tomorrow +
-         "],\"plan_status\":\"applies\"},\"operator\":{\"id\":\"yasno\","
+         "],\"plan_status\":\"" + a.status + "\"},\"operator\":{\"id\":\"yasno\","
          "\"updated_at\":\"" + (a.stale ? "2026-12-13T20:00:00Z" : "2026-12-14T01:05:59Z") +
          "\",\"stale\":" + (a.stale ? "true" : "false") + "},\"rev\":" + std::to_string(a.rev) + "}";
 }
@@ -118,6 +122,37 @@ int testEmergency() {
   return failed;
 }
 
+// The two answers the source really sent (see the top of this file).
+int testRealAnswers() {
+  Answer emergency;
+  emergency.status = "emergency";
+  emergency.today = emergency.tomorrow = "";
+  PowerSnapshot s;
+  int failed = check("Kyiv, after a start: the title says emergency",
+                     read(emergency, s) && s.emergency && title(s, kNow) == PowerTitle::Emergency);
+  s = goodPlan();
+  failed += check("Kyiv, with a plan before: emergency, the plan stays",
+                  read(emergency, s) && drawn(s, kNow, 0) && title(s, kNow) == PowerTitle::Emergency);
+
+  Answer waiting;
+  waiting.status = "waiting";
+  waiting.stale = true;
+  waiting.today = waiting.tomorrow = "";
+  PowerSnapshot empty;
+  failed += check("Rivne, after a start: the plan is not published yet",
+                  read(waiting, empty) && title(empty, kNow) == PowerTitle::Waiting);
+  failed += check("an hour later without an answer: no data",
+                  title(empty, kNow + 3600) == PowerTitle::NoData);
+  s = goodPlan();
+  failed += check("Rivne, with a plan before: it stays, marked old",
+                  read(waiting, s) && drawn(s, kNow, 0) && title(s, kNow) == PowerTitle::Stale);
+  s = goodPlan();
+  failed += check("a new plan after it is in force again",
+                  read(emergency, s) && read(Answer{}, s) && !s.emergency &&
+                      powerView(s, kNow, true) == PowerViewState::Reported);
+  return failed;
+}
+
 int testOtherAnswers() {
   Answer local;
   local.cls = "local";
@@ -169,7 +204,8 @@ int testMidnight() {
 }  // namespace
 
 int main() {
-  const int failed = testOldAnswer() + testEmergency() + testOtherAnswers() + testMidnight();
+  const int failed = testOldAnswer() + testEmergency() + testRealAnswers() +
+                     testOtherAnswers() + testMidnight();
   std::printf("%s: %d failed\n", failed ? "FAILED" : "ALL PASSED", failed);
   return failed ? 1 : 0;
 }

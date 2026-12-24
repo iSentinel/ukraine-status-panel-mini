@@ -1310,6 +1310,8 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
     return {MINI_LABEL_LITERAL("ПЛАН НЕПОВНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕПОЛНЫЙ"),MINI_LABEL_LITERAL("PLAN INCOMPLETE"),muted()};
   if(title==PowerTitle::Unsure)
     return {MINI_LABEL_LITERAL("ПЛАН НЕЯСНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕЯСЕН"),MINI_LABEL_LITERAL("UNCERTAIN"),muted()};
+  if(title==PowerTitle::Waiting)
+    return {MINI_LABEL_LITERAL("ЧЕКАЄМО ГРАФІК"),MINI_LABEL_LITERAL("ЖДЁМ ГРАФИК"),MINI_LABEL_LITERAL("NO PLAN YET"),muted()};
   return {MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),MINI_LABEL_LITERAL("NO DATA"),muted()};
 }
 

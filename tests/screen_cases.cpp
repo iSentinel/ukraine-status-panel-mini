@@ -310,6 +310,12 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "uk");
        world.power.reportedPlan = false;   // the source does not confirm the plan
      }},
+    {"power-waiting-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.today.count = world.power.tomorrow.count = 0;
+       world.power.reportedPlan = false;
+       world.power.waiting = true;   // the operator has not published the plan yet
+     }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        world.power = PowerSnapshot{};   // no plan came
