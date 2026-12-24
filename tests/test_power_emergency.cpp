@@ -121,8 +121,8 @@ int testEmergencyNoTime() {
   failed += check("title: emergency", title(s, kAt + 5) == PowerTitle::Emergency);
   PowerSnapshot local;
   failed += check("local outage answer is read", read(answer("local", true), local));
-  failed += check("local outage: no emergency, no data",
-                  !local.emergency && title(local, kAt + 5) == PowerTitle::NoData);
+  failed += check("local outage: no emergency, the plan is unsure",
+                  !local.emergency && title(local, kAt + 5) == PowerTitle::Unsure);
   return failed;
 }
 

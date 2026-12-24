@@ -1,7 +1,7 @@
-// The choice of certificates for the sports calendar on the ESP8266
-// (DataFileTrustPolicy, src/MiniWeatherTrust.h): X1 first, the full list
-// only for the one request after a chain X1 could not check (TLS error
-// 62), then X1 again, whatever that request gave.
+// The choice of certificates for the fuel prices and the sports calendar
+// on the ESP8266 (DataFileTrustPolicy, src/MiniWeatherTrust.h): X1 first,
+// the full list only for the one request after a chain X1 could not check
+// (TLS error 62), then X1 again, whatever that request gave.
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>

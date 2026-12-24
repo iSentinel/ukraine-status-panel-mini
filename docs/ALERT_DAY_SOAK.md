@@ -62,3 +62,21 @@ The tool cannot prove physical alert rendering, sub-sample heap/stack
 minima, provider refresh behaviour outside alerts, settings-import
 reboots or a controlled TLS scenario. These remain separate #83
 acceptance items. No changes to legacy version whitelists.
+
+## Known limit: large TLS records of an alert server
+
+A server sends its answer in encrypted pieces (TLS records), and the panel
+must hold one whole record in memory. An alert check starts with a buffer for
+4,096 bytes of data (4,421 with the encryption). When a record does not fit, the next check asks for 8,192
+bytes, so it needs 4,096 bytes more free memory (31,060 bytes after the
+certificates are loaded, instead of 26,964).
+
+- **Real server:** NEPTUN sent records of 1.4 KB, and of 4,229 bytes with
+  the encryption after about 55 KB of one answer. Both fit the usual buffer.
+- **Practice server, 24 December 2026, Ultra:** records of 8,192 bytes
+  together with a long region list gave no good answer in 7 checks, for lack
+  of memory.
+
+So a server that changes to 8 KB records can stop the alert checks of an
+Ultra. The panel then says that its alert data is old. `miniAlertSkip` in
+`/api/status` shows the missing memory.

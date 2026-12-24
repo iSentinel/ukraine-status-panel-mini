@@ -29,6 +29,7 @@
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
+#include <StackThunk.h>   // the second stack of the TLS library
 #if USP_MINI_MONO_IRAM
 #include <umm_malloc/umm_malloc.h>
 #include <umm_malloc/umm_heap_select.h>
@@ -131,11 +132,21 @@ extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
 // panel for 15 s. The core calls this function of the TLS library just
 // before it waits for the handshake: the last place to set our own limit.
 // The linker sends the call here (--wrap in platformio.ini).
+//
+// The function also builds the first TLS message, which takes about 1.7 KB
+// of stack. The core runs every other step of the handshake on a second
+// stack, but this one on the main stack of 4 KB, where it left only about
+// 800 bytes free (#324). make_stack_thunk() of the core makes
+// thunk_...(), the same call on the second stack. That stack exists as
+// long as any secure connection object does, and only one call at a time
+// uses it: the core calls this function from the main stack.
 extern "C" int __real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
+make_stack_thunk(__real_br_ssl_client_reset);
+extern "C" int thunk___real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
-  const int ok = __real_br_ssl_client_reset(ctx, name, resume);
+  const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
   return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
@@ -675,25 +686,31 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
     rx=4096;
   }
 #endif
-  const uint32_t blockNeed=max(uint32_t(TLS_LARGEST_BLOCK),rx+1024);
-  const uint32_t reserve=TLS_HANDSHAKE_COST+WifiReserveFreeHeap;
-  const bool preReady=tlsHeapReady(rx+4096,blockNeed);
+  const uint32_t blockNeed=tlsBlockNeed(rx);
+  uint32_t trustHeap=kTlsTrustHeap;
+#if defined(ARDUINO_ARCH_ESP8266)
+  // The short alert list needs less room. The check after loading, which
+  // protects the handshake itself, stays the same for every list.
+  if(rq.trust==kAlertGoogleRoots)trustHeap=kTlsShortTrustHeap;
+#endif
+  const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->before(g.free,g.block,rx+4096+reserve,blockNeed);
+    rq.admission->before(g.free,g.block,tlsFreeNeed(rx,trustHeap),blockNeed);
   }
   if(!preReady){error=PSTR("TLS heap before trust");return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
+  const uint32_t reserve=TLS_HANDSHAKE_COST+WifiReserveFreeHeap;
   const auto count=roots.load(rq.trust);
   if(!count){
     if(rq.admission)rq.admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
-                                        rx+2048+reserve,0);
+                                        rx+kTlsTrustMargin+reserve,0);
     error=PSTR("trust anchors unavailable");return false;
   }
-  const bool postReady=tlsHeapReady(rx+2048,blockNeed);
+  const bool postReady=tlsHeapReady(rx+kTlsTrustMargin,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->after(g.free,g.block,rx+2048+reserve,count);
+    rq.admission->after(g.free,g.block,rx+kTlsTrustMargin+reserve,count);
   }
   if(!postReady){error=PSTR("TLS heap after trust");return false;}
 #if USP_MINI_MONO_IRAM
@@ -1045,8 +1062,8 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  * @param doc       the file, read as JSON, after a good answer.
  * @param error     "" after a good answer, else a short English reason.
  * @param status    HTTP code, negative for a transport error.
- * @param choice    nullptr: the full list of certificates. Else, on the
- *                  ESP8266, its choice: only ISRG Root X1 (the root of
+ * @param choice    which certificates to load on the ESP8266, updated
+ *                  after the request: only ISRG Root X1 (the root of
  *                  raw.githubusercontent.com today, about 1.8 KB less
  *                  memory during the request than the full list), and the
  *                  full list for the one request after a chain X1
@@ -1055,12 +1072,12 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  */
 __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
                                              JsonDocument& doc,const char*& error,int& status,
-                                             DataFileTrustPolicy* choice=nullptr) {
+                                             DataFileTrustPolicy& choice) {
   FetchDiag diag;
   bool tooLarge=false;
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(choice&&choice->profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
+  if(choice.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
   FetchRequest rq{url,trust,rx,nullptr};
   useShortDeadline(rq);
@@ -1068,7 +1085,7 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
   const bool ok=fetch(rq,doc,FetchReport{diag,error,tooLarge});
   status=diag.status;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(choice)choice->finish(status,diag.tls);
+  choice.finish(status,diag.tls);
 #else
   (void)choice;
 #endif
@@ -1131,6 +1148,7 @@ void MiniClient::resetAlerts(const char* reason) {
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
+  alertSkip_.placeChanged();
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
@@ -1725,7 +1743,8 @@ USP_STEP void MiniClient::serviceFuel(int file) {
   FuelFeed& feed=fuelFeeds_[file];
   JsonDocument doc;
   int status=0;
-  if(fetchDataFile(kFuelFiles[file].url,kFuelMaxAgeSec,feed.rx,doc,feed.error,status)) {
+  if(fetchDataFile(kFuelFiles[file].url,kFuelMaxAgeSec,feed.rx,doc,feed.error,status,
+                   feed.trust)) {
     if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_,
                  kFuelFiles[file].mask)) {
       feed.made=fuel_.at;   // parseFuel() set the time of this file
@@ -1766,7 +1785,7 @@ USP_STEP void MiniClient::serviceSports() {
   JsonDocument doc;
   int status=0;
   if(fetchDataFile(kSportsUrl,kSportsMaxAgeSec,sportsRx_,doc,sportsError_,status,
-                   &sportsTrust_)) {
+                   sportsTrust_)) {
     if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
       sportsKnown_=true;
       ++sportsRevision_;
@@ -2004,6 +2023,16 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 }
 
 #endif  // USP_MINI_POWER
+/** The certificates for the next request to an alert server: NEPTUN (the
+ *  regions and the targets) or Kyiv Digital. */
+const char* MiniClient::alertRoots(bool neptun) const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(!(neptun?neptunTrust_:kyivTrust_).full())return kAlertGoogleRoots;
+#else
+  (void)neptun;
+#endif
+  return kAlertRoots;
+}
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
   targets_=0;
@@ -2035,7 +2064,7 @@ void MiniClient::serviceTargets() {
   FetchDiag diag;
   diag.rx=kTargetsRx;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
+  FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&alertSession};
   rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
@@ -2045,6 +2074,9 @@ void MiniClient::serviceTargets() {
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
   if(ok) {
     targets_=found.bits;
 #if USP_MINI_NEAREST
@@ -2115,11 +2147,14 @@ USP_STEP void MiniClient::serviceAlertMap() {
   all.map=&seen;
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
-  FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
+  FetchRequest rq{kRegionalUrl,alertRoots(true),mapRx_,&mapSession};
   rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
   mapRx_=nextRx(mapRx_,tooLarge);
   mapStatus_=int16_t(diag.status);
   mapTried_=networkTried_=true;
@@ -2133,8 +2168,13 @@ USP_STEP void MiniClient::serviceAlertMap() {
  *  read and understood). */
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
+#if defined(ARDUINO_ARCH_ESP8266)
+  (regionalMode()?neptunTrust_:kyivTrust_).finish(status,alertDiag_.tls);
+#endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
+  const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
+  alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 }
@@ -2153,7 +2193,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 #endif
   ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
+  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
@@ -2171,7 +2211,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,&alertSession},doc,
+  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(false),alertRx_,&alertSession},doc,
                       FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
@@ -2394,6 +2434,9 @@ void MiniClient::service() {
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
 #endif
+  // Also without a network: the new day starts with the plan known for it.
+  if(powerRuntime_&&clockSynced()&&startPowerDay(powerRuntime_->snapshot,int64_t(time(nullptr))))
+    ++powerRevision_;
   if (!netConnected()) return;
   // Without the right time only the requests in plain HTTP run (Shelly and
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
@@ -2407,6 +2450,16 @@ void MiniClient::service() {
   if (networkGapHolds(alertDue,networkTried_,now,networkDone_)) return;
   if (!synced) { loopdiag::mark('L'); serviceLan(now,false); return; }
   if (alertDue) { loopdiag::mark('A'); serviceAlertCheck(now); return; }  // no simultaneous TLS clients
+  // The second request of a schedule update has to follow the first within
+  // 15 s, so it does not wait for the target list or the Shelly: the free
+  // time between two alert checks has room for one of them only (#290,
+  // #326). The list then comes after the next alert check. A group that
+  // cannot start gives up after these 15 s and holds nothing back.
+  const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
+  if (groupWaits) {
+    loopdiag::mark('P');
+    if (serviceLowPriority(now)) return;
+  }
 #if USP_MINI_TARGETS
   if (targetsDue(now)) { loopdiag::mark('T'); serviceTargets(); return; }
 #endif
@@ -2418,12 +2471,6 @@ void MiniClient::service() {
     serviceWeather();
     return;
   }
-  // The second request of a schedule update has to follow the first within
-  // 15 s, so it does not wait for the alert map or the Shelly: the free time
-  // between two alert checks has room for one of them only (#290).
-  const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
-  loopdiag::mark('P');
-  if (groupWaits && serviceLowPriority(now)) return;
 #if USP_MINI_ALERT_MAP
   if (alertMapDue(now)) { loopdiag::mark('M'); serviceAlertMap(); return; }
 #endif
