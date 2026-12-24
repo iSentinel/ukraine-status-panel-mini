@@ -105,7 +105,7 @@ const char* const kFull = R"({
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniAlertFrame": true, "miniTheme": 2, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
@@ -321,6 +321,20 @@ void colours() {
   expect("an empty colour gives the usual one back",
          s.clock.miniBackground == kDefaultBackground &&
              s.clock.miniClockColors[0] == uspmini::kNoOwnColor);
+}
+
+// The colour theme. A build without the themes (-D USP_MINI_THEMES=0)
+// always has the usual one.
+void themes() {
+  Settings s = fresh();
+  expect("a new panel has the usual theme", s.clock.miniTheme == 0);
+  apply(s, R"({"clock":{"miniTheme":3}})");
+  const uint8_t chosen = USP_MINI_THEMES ? 3 : 0;
+  expect("a theme is taken", s.clock.miniTheme == chosen);
+  for (const char* json : {R"({"clock":{"miniTheme":5}})", R"({"clock":{"miniTheme":-1}})",
+                           R"({"clock":{"miniTheme":"1"}})", R"({"clock":{"miniTheme":null}})"})
+    apply(s, json);
+  expect("an unknown theme keeps the old one", s.clock.miniTheme == chosen);
 }
 
 // A value of a wrong kind in a text or a group: the settings are not trusted.
@@ -832,6 +846,7 @@ int main(int argc, char** argv) {
   ownFile();
   wrongNumbers();
   colours();
+  themes();
   wrongKinds();
   places();
   alertPlace();

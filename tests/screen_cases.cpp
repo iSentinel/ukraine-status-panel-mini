@@ -27,6 +27,7 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
+#include "MiniTheme.h"
 #include "fake_world.h"
 #include "MiniAida64Display.h"
 
@@ -246,6 +247,35 @@ const Case kCases[] = {
        s.display.gGain = 95;
        s.display.bGain = 70;
      }},
+    // ---- colour themes (src/MiniTheme.h) ----
+    {"theme-contrast-clock-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Contrast);
+     }},
+    {"theme-blue-yellow-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+       s.clock.miniTheme = uint8_t(Theme::BlueYellow);
+     }},
+    {"theme-forest-power-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       s.clock.miniTheme = uint8_t(Theme::Forest);
+     }},
+    {"theme-warm-currency-uk", [](Settings& s) {
+       show(s, kCurrencyPageMask);
+       world.rates = nbuRates();
+       s.clock.miniTheme = uint8_t(Theme::Warm);
+     }},
+    // An alert and its test look the same in every theme.
+    {"theme-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Contrast);
+       kyivAlert(Ballistic);
+     }},
+    {"theme-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniTheme = uint8_t(Theme::Warm);
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     // ---- weather screens ----
     {"weather-uk-forecast", [](Settings& s) {
        show(s, kWeatherPageMask);

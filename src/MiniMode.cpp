@@ -11,6 +11,7 @@
 #include "MiniWeatherCodes.h"
 #include "MiniFont.h"
 #include "MiniSetup.h"
+#include "MiniTheme.h"
 #include "MiniTimeHeaderLayout.h"
 #include "MiniNewYearDraw.h"
 #include "MiniClockDigits.h"
@@ -47,11 +48,14 @@ namespace {
 // never clear it (only a full repaint does), so the optional alert frame
 // drawn there stays whole and does not flicker.
 constexpr int kScreenEdge=4;
-uint16_t ink() { return gfxTint(0xEF7D); }
-uint16_t base() { return gfxTint(0x0842); }
-uint16_t tile() { return gfxTint(0x1925); }
-uint16_t accent() { return gfxTint(0x4DFF); }
-uint16_t muted() { return gfxTint(0x9D36); }
+// The colour theme of the screen drawn now (MiniTheme.h), set in read().
+uint8_t s_theme=0;
+uint16_t themed(uspmini::ThemeColor color) { return gfxTint(uspmini::themeColor(s_theme,color)); }
+uint16_t ink() { return themed(uspmini::ThemeColor::Ink); }
+uint16_t base() { return themed(uspmini::ThemeColor::Base); }
+uint16_t tile() { return themed(uspmini::ThemeColor::Tile); }
+uint16_t accent() { return themed(uspmini::ThemeColor::Accent); }
+uint16_t muted() { return themed(uspmini::ThemeColor::Muted); }
 struct AlarmPalette { uint16_t bg,card,fg; };
 // True while the whole background has an alert colour (set in read()).
 // Some texts are drawn lighter then; on any other background they keep
@@ -3653,6 +3657,8 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   s_alarmScreen=(v.alarm&&!frame)||v.test;
+  // Under the colours of an alert every theme gives way to the usual one.
+  s_theme=s_alarmScreen?0:settings.clock.miniTheme;
   // The owner's background (or the usual dark one) everywhere, except when
   // an alert colours the whole screen.
   v.bg=s_alarmScreen?alarmPalette(v.threats).bg:quietBackground(settings.clock);

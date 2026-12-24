@@ -115,6 +115,10 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
+with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
+colours, and the web page hides the list. Every published build has them.
+
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the

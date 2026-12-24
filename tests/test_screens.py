@@ -58,6 +58,9 @@ SAME_AS = {
     "aida64-priority-stale": "clock-uk",
     "aida64-priority-alert": "alert-kyiv-ballistic-uk",
     "aida64-priority-test-alert": "alert-test-uk",
+    # Under an alert every colour theme gives way to the usual one.
+    "theme-alert": "alert-kyiv-ballistic-uk",
+    "theme-test-alert": "alert-test-uk",
     # The New Year look leaves no trace with the test alert or an unknown time.
     "new-year-test-alert": "alert-test-uk",
     "new-year-no-time": "clock-no-wifi-no-time",
