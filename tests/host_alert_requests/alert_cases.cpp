@@ -40,7 +40,7 @@ const char kTargetsUrl[] = "targets";
 constexpr size_t kRegionalMax = 65535;
 constexpr uint16_t kTargetsRx = 4096;
 constexpr uint32_t kTargetsPollMs = 90000, kUnplacedWaitMs = 60000;
-constexpr uint32_t kTargetsRetryMs = 180000, kTargetsBudgetMs = 7000;
+constexpr uint32_t kTargetsRetryMs = 180000, kTargetsConnectMs = 3000;
 constexpr uint32_t kTargetsHttpMs = 4000;
 
 struct Session {
