@@ -57,7 +57,8 @@ enum class Football : uint8_t { ChampionsLeague, UkraineInEurope, EuropaLeague,
                                 ConferenceLeague, PremierLeague, Bundesliga };
 constexpr uint8_t kFootballCount = 6;
 // The end of the file name of each: "football-<key>.json".
-constexpr char kFootballKeys[kFootballCount][5] = {"ucl", "ua", "uel", "uecl", "pl", "bl1"};
+constexpr char kFootballKeys[kFootballCount][5] USP_FLASH = {
+    "ucl", "ua", "uel", "uecl", "pl", "bl1"};
 
 inline bool validSportsViews(int views) { return views >= 1 && views <= kSportsViewsAll; }
 inline bool validFootball(int football) { return football >= 0 && football < kFootballCount; }
@@ -138,7 +139,9 @@ inline void sportsTablesUrl(SportsFile file, uint8_t football, char (&out)[kSpor
     USP_SNPRINTF(out, sizeof(out), USP_SPORTS_BASE "%s-tables.json", "f1");
     return;
   }
-  const char* key = kFootballKeys[football < kFootballCount ? football : 0];
+  const char* saved = kFootballKeys[football < kFootballCount ? football : 0];   // in flash
+  char key[sizeof(kFootballKeys[0])];
+  for (size_t i = 0; i < sizeof(key); ++i) key[i] = char(USP_TEXT_BYTE(saved, i));
   USP_SNPRINTF(out, sizeof(out), USP_SPORTS_BASE "football-%s.json", key);
 }
 
