@@ -17,10 +17,11 @@ constexpr uint32_t kWifiUnseenBudgetMs = 8000;
 // attempt (start), or the pause before the next attempt (retryLater).
 // SetupRetry below uses it for the setup-mode attempts.
 struct WifiRetryPolicy {
-  // Pause before the next setup-mode attempt: short at first, doubled after
-  // every attempt, never longer than the 90 s the panel always used.
+  // Pause before a setup-mode attempt: 15 s before the first one, 30 s
+  // before every later one. In setup mode the panel shows no alerts, so it
+  // must notice soon that the network works again (issue 42).
   static constexpr uint32_t kFirstPauseMs = 15000;
-  static constexpr uint32_t kMaxPauseMs = 90000;
+  static constexpr uint32_t kNextPauseMs = 30000;
   // Extra wait, given once per attempt, when the router has accepted the
   // panel but has not handed out an address yet.
   static constexpr uint32_t kDhcpGraceMs = 30000;
@@ -50,13 +51,10 @@ struct WifiRetryPolicy {
     return true;
   }
 
-  // The attempt is over: wait before the next one. With `soon` the pause
-  // starts short and doubles each time; without it the long pause is used
-  // from now on.
-  void retryLater(uint32_t now, bool soon) {
-    if (!soon) pause = kMaxPauseMs;
+  // The attempt is over: wait before the next one.
+  void retryLater(uint32_t now) {
     deadline = now + pause;
-    pause = pause >= kMaxPauseMs / 2 ? kMaxPauseMs : pause * 2;
+    pause = kNextPauseMs;
   }
 };
 
@@ -73,23 +71,20 @@ enum class SetupStep : uint8_t {
 // the background, one at a time. This class decides when; the caller talks
 // to the Wi-Fi driver (netLoop in Net.cpp).
 //
-// A network the boot scan did not find (a router that is still starting
-// after a power cut) is tried again soon. One that was found and still
-// refused the panel (wrong password, no address) waits the long pause:
-// every attempt takes the radio off the hotspot channel, and the owner
-// needs the hotspot to fix the settings.
+// Every attempt takes the radio off the hotspot channel for a few seconds,
+// and the owner needs the hotspot to fix the settings. So there is a pause
+// between attempts, and none starts while a phone is on the hotspot.
 class SetupRetry {
  public:
   // Setup mode starts. `count` saved networks (at most 8). Bit i of
-  // `inRange`: the boot scan found network i. Bit i of `longJoin`: its
-  // join gets the long time limit, as it did at boot.
-  void begin(uint32_t now, uint8_t count, uint8_t inRange, uint8_t longJoin) {
+  // `longJoin`: the join of network i gets the long time limit, as it did
+  // at boot.
+  void begin(uint32_t now, uint8_t count, uint8_t longJoin) {
     count_ = count;
-    inRange_ = inRange;
     longJoin_ = longJoin;
     active_ = false;
     current_ = count ? uint8_t(count - 1) : 0;   // the first attempt is network 0
-    pause(now);
+    timer_.retryLater(now);
   }
 
   // The network of the last Join or Fail.
@@ -107,19 +102,13 @@ class SetupRetry {
       if (!timer_.expired(now)) return SetupStep::None;
     }
     active_ = false;
-    pause(now);
+    timer_.retryLater(now);
     return busy ? SetupStep::Abort : SetupStep::Fail;
   }
 
  private:
   uint8_t next() const { return uint8_t((current_ + 1) % count_); }
   bool inMask(uint8_t mask, uint8_t index) const { return (mask >> index) & 1; }
-
-  // Wait before the next attempt; short only when the next network was not
-  // found by the boot scan.
-  void pause(uint32_t now) {
-    timer_.retryLater(now, count_ && !inMask(inRange_, next()));
-  }
 
   // No attempt is running: start one when the pause is over and nobody is
   // on the hotspot.
@@ -135,7 +124,6 @@ class SetupRetry {
   WifiRetryPolicy timer_;
   uint8_t count_ = 0;
   uint8_t current_ = 0;
-  uint8_t inRange_ = 0;
   uint8_t longJoin_ = 0;
   bool active_ = false;
 };

@@ -2,6 +2,9 @@
 #if USP_MINI_AIDA64
 #include "MiniAida64Display.h"
 #endif
+#if USP_MINI_ALERT_MAP
+#include "MiniAlertMapDraw.h"
+#endif
 #include "config.h"
 #include "Clock.h"
 #include "Gfx.h"
@@ -9,6 +12,7 @@
 #include "MiniFont.h"
 #include "MiniSetup.h"
 #include "MiniTimeHeaderLayout.h"
+#include "MiniNewYearDraw.h"
 #include "MiniClockDigits.h"
 #include "MiniFlashLabel.h"
 #include "MiniPowerUiClock.h"
@@ -21,6 +25,7 @@
 #include "MiniStatusDots.h"
 #include "MiniNoticeText.h"
 #include "Net.h"
+#include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
 #include "Platform.h"
@@ -627,9 +632,11 @@ void unavailable(Language lang,int y,bool seen) {
     labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА ЗАСТАРІЛА"),MINI_LABEL_LITERAL("ПОГОДА УСТАРЕЛА"),MINI_LABEL_LITERAL("WEATHER STALE"),y,2,C_YELLOW);
   else labelFlash(lang,MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("ПОГОДА НЕДОСТУПНА"),MINI_LABEL_LITERAL("WEATHER: NO DATA"),y,2,muted());
 }
-// Layout of the clock screen: roomier when no second clock is set.
-const uspmini::TimeLayout& timeLayout(const ClockSettings& clock) {
-  return clock.clock2Posix[0]?uspmini::kTimeWithSecondClock:uspmini::kTimeAlone;
+// Layout of the clock screen: roomier when no second clock is set. On 1
+// January the greeting takes the place of the second clock.
+const uspmini::TimeLayout& timeLayout(const ClockSettings& clock,uspmini::NewYear newYear) {
+  const bool second=clock.clock2Posix[0]&&newYear!=uspmini::NewYear::Day;
+  return second?uspmini::kTimeWithSecondClock:uspmini::kTimeAlone;
 }
 // Top of a text cell that puts the letters of `font` around row `mid`.
 int topFor(const SmoothFont& font,int mid) {
@@ -738,20 +745,28 @@ uspmini::ClockWeather clockWeatherNow() {
 // (see clockWeatherNow()). The row is cleared first, so a shorter line
 // leaves nothing of the longer one.
 void drawClockDate(Language lang,const ClockSettings& clock,const tm& now,bool valid,
-                   const uspmini::ClockWeather& weather,uint16_t bg) {
-  const int top=timeLayout(clock).dateTop;
+                   const uspmini::ClockWeather& weather,uint16_t bg,uspmini::NewYear newYear) {
+  const int top=timeLayout(clock,newYear).dateTop;
   gfxDev()->fillRect(kScreenEdge,top,240-2*kScreenEdge,kSmoothText.lineHeight,bg);
   dateLine(lang,now,valid,top,clock.miniDateFormat,weather,
            clockInk(clock,uspmini::ClockRole::Date,bg),bg);
 }
-// Static parts of the clock screen: main city name, line and date.
-void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg) {
-  const uspmini::TimeLayout& at=timeLayout(clock);
-  char name[sizeof(clock.weatherName)];
-  placeName(lang,clock,name);
-  cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
-  gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
-  drawClockDate(lang,clock,now,valid,clockWeatherNow(),bg);
+// Static parts of the clock screen: main city name, line and date. The New
+// Year look (MiniNewYear.h) takes the place of the city name and the line;
+// with the fireworks there is no date either.
+void drawTime(Language lang,const ClockSettings& clock,const tm& now,bool valid,uint16_t bg,
+              uspmini::NewYear newYear) {
+  const uspmini::TimeLayout& at=timeLayout(clock,newYear);
+  if(USP_MINI_NEW_YEAR&&newYear!=uspmini::NewYear::Off) {
+    uspmini::drawNewYear(lang,newYear,now,at,bg);
+    if(newYear==uspmini::NewYear::Fireworks)return;
+  } else {
+    char name[sizeof(clock.weatherName)];
+    placeName(lang,clock,name);
+    cityLine(name,at,clockInk(clock,uspmini::ClockRole::City,bg),bg);
+    gfxDev()->drawFastHLine(32,at.ruleY,176,tile());
+  }
+  drawClockDate(lang,clock,now,valid,clockWeatherNow(),bg,newYear);
 }
 // Second clock under the date: a small city name and its time, such as
 // "ПЕКІН 21:47 +1". "+1" or "-1" means that city already has the next (or
@@ -1307,6 +1322,10 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
   // Some time ahead is not in the plan: nothing is promised, gray like "no data".
   if(title==PowerTitle::Incomplete)
     return {MINI_LABEL_LITERAL("ПЛАН НЕПОВНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕПОЛНЫЙ"),MINI_LABEL_LITERAL("PLAN INCOMPLETE"),muted()};
+  if(title==PowerTitle::Unsure)
+    return {MINI_LABEL_LITERAL("ПЛАН НЕЯСНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕЯСЕН"),MINI_LABEL_LITERAL("UNCERTAIN"),muted()};
+  if(title==PowerTitle::Waiting)
+    return {MINI_LABEL_LITERAL("ЧЕКАЄМО ГРАФІК"),MINI_LABEL_LITERAL("ЖДЁМ ГРАФИК"),MINI_LABEL_LITERAL("NO PLAN YET"),muted()};
   return {MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),MINI_LABEL_LITERAL("NO DATA"),muted()};
 }
 
@@ -1399,23 +1418,21 @@ void powerBandHours(int half,int y,uint16_t bg){
   }
 }
 // True when the plan of today (or of tomorrow) may be drawn: it came from
-// a checked server answer for that date. An old plan of the same date
-// stays on the screen; the card title then says that the data is old.
-bool powerDayKnown(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,bool tomorrow){
-  return s&&state!=uspmini::PowerViewState::Unknown&&
-      uspmini::powerDayKept(*s,tomorrow,epoch);
+// a checked server answer for that date. An old plan of the same date, or
+// one that emergency outages have put off, stays on the screen; the card
+// title then says so. Without the time `epoch` is 0: nothing is drawn.
+bool powerDayKnown(const uspmini::PowerSnapshot* s,int64_t epoch,bool tomorrow){
+  return s&&uspmini::powerDayKept(*s,tomorrow,epoch);
 }
 // One 12-hour band of today's plan: half 0 is 00-12, half 1 is 12-24.
-void powerBand(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,int half,uint16_t bg){
+void powerBand(const uspmini::PowerSnapshot* s,int64_t epoch,int half,uint16_t bg){
   using namespace uspmini;
   auto* d=gfxDev();
   const int y=kPowerBandY+half*kPowerBandStep,bar=y+kPowerBandBar,from=half*kPowerHalfDay;
   d->fillRect(kPowerClearX,y,kPowerClearW,kPowerBandBar+kPowerBandH+4,bg);
   powerBandHours(half,y,bg);
   d->fillRect(8,bar,224,kPowerBandH,powerColor(PowerSlot::Unknown));
-  const bool reported=powerDayKnown(s,state,epoch,false);
+  const bool reported=powerDayKnown(s,epoch,false);
   // The day was validated above; slots are ordered and do not overlap.
   if(reported)paintSlots(s->today,from,kPowerHalfDay,8,bar,224,kPowerBandH);
   d->drawRect(7,bar-1,226,kPowerBandH+2,ink());
@@ -1753,11 +1770,11 @@ void powerPlanNote(Language lang,uint16_t bg){
 // Bottom of the power page: tomorrow's plan as one thin 24-hour band when
 // it is published, otherwise the note that this is a plan, not a measurement.
 void powerTomorrow(Language lang,const uspmini::PowerSnapshot* s,
-    uspmini::PowerViewState state,int64_t epoch,uint16_t bg){
+    int64_t epoch,uint16_t bg){
   using namespace uspmini;
   auto* d=gfxDev();
   d->fillRect(kPowerClearX,kPowerTomorrowY,kPowerClearW,kPowerTomorrowH,bg);
-  const bool known=powerDayKnown(s,state,epoch,true)&&s->tomorrow.count>0;
+  const bool known=powerDayKnown(s,epoch,true)&&s->tomorrow.count>0;
   if(!known){powerPlanNote(lang,bg);return;}
   char text[24];
   copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("завтра"),
@@ -1874,13 +1891,13 @@ void powerListRows(Language lang,const uspmini::PowerEventList& list,uint16_t ca
 
 /** "List" layout: the next outages and today's 24-hour band. */
 void powerList(Language lang,const uspmini::PowerSnapshot* s,
-    uspmini::PowerViewState state,int64_t epoch,uint16_t bg){
+    int64_t epoch,uint16_t bg){
   using namespace uspmini;
   gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
   // No reliable plan for today: nothing is listed, only the note.
-  if(!powerDayKnown(s,state,epoch,false)){powerPlanNote(lang,bg);return;}
+  if(!powerDayKnown(s,epoch,false)){powerPlanNote(lang,bg);return;}
   const int minute=kyivPowerMinute(epoch);
-  const bool tomorrow=powerDayKnown(s,state,epoch,true);
+  const bool tomorrow=powerDayKnown(s,epoch,true);
   const auto list=powerEvents(&s->today,tomorrow?&s->tomorrow:nullptr,minute);
   // Rows stand out from the background: dark rows on the dark alert card.
   powerListRows(lang,list,bg==tile()?base():tile());
@@ -1920,11 +1937,11 @@ void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
  * to tomorrow's band (or to the footer when there is no band), so a change
  * of the cell size leaves no old pixels. Tomorrow's band is drawn after it.
  */
-void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,const uspmini::PowerGeometry& g,uint16_t bg){
+void powerGrid(const uspmini::PowerSnapshot* s,int64_t epoch,
+    const uspmini::PowerGeometry& g,uint16_t bg){
   const int top=g.cellY-1,end=g.bottomLine?kPowerTomorrowY:uspmini::kPowerAreaEnd-1;
   gfxDev()->fillRect(kPowerClearX,top,kPowerClearW,end-top,bg);
-  const bool known=powerDayKnown(s,state,epoch,false);
+  const bool known=powerDayKnown(s,epoch,false);
   const int hour=known?uspmini::kyivPowerMinute(epoch)/60:-1;
   for(int h=0;h<24;++h)powerGridCell(known?&s->today:nullptr,h,h==hour,g);
 }
@@ -1938,12 +1955,12 @@ void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
  * @param oldMinute  minute of the day of the last drawn marker, -1 for none.
  * @param minute     minute of the day now, -1 for none.
  */
-bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,int oldMinute,int minute,const uspmini::PowerGeometry& g,uint16_t bg){
+bool powerGridHour(const uspmini::PowerSnapshot* s,int64_t epoch,
+    int oldMinute,int minute,const uspmini::PowerGeometry& g,uint16_t bg){
   if(oldMinute<0||minute<0||minute<oldMinute)return false;
   const int before=oldMinute/60,hour=minute/60;
   if(before==hour)return true;   // same hour: nothing on the grid changed
-  if(!powerDayKnown(s,state,epoch,false))return false;
+  if(!powerDayKnown(s,epoch,false))return false;
   // The frame is drawn 1 pixel outside the cell: clear it with the background.
   const auto at=powerCellAt(g,before);
   gfxDev()->drawRect(at.x-1,at.y-1,kPowerCellW+2,g.cellH+2,bg);
@@ -2551,6 +2568,65 @@ uint32_t sportsDrawKey() { return 0; }
 void sportsTitle(Language,uint16_t) {}
 void drawSports(Language,bool,uint16_t) {}
 #endif  // USP_MINI_SPORTS
+#if USP_MINI_ALERT_MAP
+// ---------------------------------------------------------------------------
+// Alert map page, 240 x 240 (MiniAlertMap.h, docs/ALERT_MAP.md):
+//   y   2..22   title "Тривоги" (left), HH:MM, status dots (right)
+//   y  26..179  Ukraine; every region in the colour of its alert, the
+//               panel's own region with a white line around it. In the empty
+//               corner below on the left: "8/26" (areas with an alert) and
+//               the name of the source
+//   y 183..198  when the levels came: "оновлено 14:25"
+// Without levels, or with old ones, the whole map is grey: a level that may
+// have changed is not shown.
+// ---------------------------------------------------------------------------
+constexpr int kMapTop=26,kMapLeft=kScreenEdge;
+constexpr int kMapClockX=112,kMapClockY=5;
+constexpr int kMapNoteX=8,kMapCountTop=140,kMapSourceTop=162;
+
+// Changes whenever the map has to be drawn again: other levels, or levels
+// that came or became old.
+uint32_t mapDrawKey() {
+  return miniClient.alertMapRevision()<<1|uint32_t(miniClient.alertMapFresh());
+}
+void mapTitle(Language lang,uint16_t bg) {
+  char title[24];
+  uspmini::copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Тривоги"),
+      MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts")));
+  screenTitle(title,ink(),bg);
+}
+// The map and the notes in its corner.
+void drawMap(uint16_t bg) {
+  using namespace uspmini;
+  const bool fresh=miniClient.alertMapFresh();
+  const uint16_t grey=gfxTint(0x2945);
+  MapInks inks{bg,gfxTint(0x528A),muted(),{grey,grey,grey}};
+  if(fresh)inks={bg,gfxTint(0x6BD1),C_WHITE,
+                 {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)}};
+  const AlertMap* map=miniClient.alertMap();
+  drawAlertMap(map?*map:AlertMap{},inks,mapArea(miniClient.alertRegion()),kMapLeft,kMapTop);
+  smoothText(kSmoothSmall,"NEPTUN",kMapNoteX,kMapSourceTop,muted(),bg);
+  if(!fresh)return;
+  char count[8];
+  USP_SNPRINTF(count,sizeof(count),"%u/%u",unsigned(map->alerts()),unsigned(kMapAreas));
+  smoothText(kSmoothText,count,kMapNoteX,kMapCountTop,ink(),bg);
+}
+// The parts below the title. `minute` is true when the minute changed,
+// `data` when mapDrawKey() did.
+void drawMapParts(Language lang,const tm& now,int second,bool minute,bool data,uint16_t bg) {
+  using namespace uspmini;
+  if(minute) {
+    char hm[6]="--:--",ss[4];
+    if(second>=0)writeClockParts(hm,ss,now);
+    textAt(hm,kMapClockX,kMapClockY,2,ink(),bg);
+  }
+  if(data)drawMap(bg);
+  if(minute||data)
+    rateAgeLine(lang,miniClient.alertMap(),nullptr,
+                miniClient.alertMapFresh()?RatesAge::Fresh:RatesAge::Stale,
+                miniClient.alertMapAgeMs()/1000,second,bg);
+}
+#endif  // USP_MINI_ALERT_MAP
 #if USP_MINI_WORLD_CLOCK
 // ---- World clock screen (MiniWorldClock.h) ----------------------------------
 void worldTitle(Language lang,uint16_t bg) {
@@ -3338,6 +3414,9 @@ static void configureFeeds(const Settings& settings) {
 #if USP_MINI_SPORTS
   miniClient.setSports(screens&uspmini::kSportsPageMask);
 #endif
+#if USP_MINI_ALERT_MAP
+  miniClient.setAlertMap(screens&uspmini::kAlertMapPageMask);
+#endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.
 #if USP_MINI_POWER
@@ -3367,9 +3446,9 @@ void MiniMode::service(const Settings& settings) {
     configureFeeds(settings);
     feedsPending_=false;
   }
-  render(settings,lang);
-  miniClient.service();
-  render(settings,lang);
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
+  { loopdiag::Scope timed(loopdiag::Downloads); miniClient.service(); }
+  { loopdiag::Scope timed(loopdiag::Screens); render(settings,lang); }
 }
 
 /**
@@ -3389,7 +3468,7 @@ struct MiniMode::View {
   uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uint32_t revision=0,powerRevision=0;
   uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel, home server or map
   uint32_t lasted=0;                   // its length in seconds
   int powerMinute=-1;
   int agoMinutes=-1;                   // minutes since the last alert ended
@@ -3414,6 +3493,7 @@ struct MiniMode::View {
   bool test=false;                     // the test alert asked from the web page
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
+  uspmini::NewYear newYear=uspmini::NewYear::Off;   // New Year look of the clock screen
 };
 
 namespace {
@@ -3434,12 +3514,12 @@ void readPower(MiniMode::View& v) {
   v.powerState=miniClient.powerState();
   v.powerRevision=miniClient.powerRevision();
   usePowerClock(v,epoch);
-  v.powerEpoch=v.valid&&clockTrusted()?epoch:0;
+  // The panel's own clock is good enough to place the kept plan while the
+  // time servers do not answer; powerState then says it is not current.
+  v.powerEpoch=v.valid?epoch:0;
   v.power=miniClient.power();
-  const bool today=v.power&&v.powerState==uspmini::PowerViewState::Reported&&
-      uspmini::powerDayReported(*v.power,false,v.powerEpoch,true);
-  v.powerMinute=today?uspmini::powerMarkerMinute(v.powerState,v.second):-1;
-  const bool tomorrow=powerDayKnown(v.power,v.powerState,v.powerEpoch,true)&&
+  v.powerMinute=uspmini::powerMarkerMinute(powerDayKnown(v.power,v.powerEpoch,false),v.second);
+  const bool tomorrow=powerDayKnown(v.power,v.powerEpoch,true)&&
       v.power->tomorrow.count>0;
   v.powerLook=uspmini::powerGeometry(uspmini::PowerLayout(v.clock->miniPowerLayout),
       {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
@@ -3523,6 +3603,10 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+  // The New Year fireworks take the place of any screen but an alert (then
+  // they are off) and the priority PC screen.
+  v.newYear=uspmini::newYearNow(v.now,v.valid,v.alarm||v.test);
+  if(v.newYear==uspmini::NewYear::Fireworks)v.page=Page::Time;
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
 #endif
@@ -3559,6 +3643,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       v.page==Page::Fuel?fuelDrawKey(settings.clock):
 #if USP_MINI_WIDGETS
       v.page==Page::Widgets?widgetsKey():
+#endif
+#if USP_MINI_ALERT_MAP
+      v.page==Page::AlertMap?mapDrawKey():
 #endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
@@ -3638,6 +3725,7 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
+  if(v.newYear!=lastNewYear_)return true;
   if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
@@ -3661,7 +3749,7 @@ void MiniMode::drawFull(const View& v) {
   const auto& c=*v.clock;
   gfxDev()->fillScreen(v.bg);
   if(v.page==Page::Alert){drawAlertParts(v);return;}
-  if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg);
+  if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
@@ -3669,6 +3757,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+#if USP_MINI_ALERT_MAP
+  else if(v.page==Page::AlertMap)mapTitle(v.lang,v.bg);
+#endif
 #if USP_MINI_AIDA64
   else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
 #endif
@@ -3710,17 +3801,21 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
     drawPanelIP(ip,miniClient.updateVersion(),v.bg);
   lastPanelIP_=ip;
   lastUpdateRevision_=update;
+  if(USP_MINI_NEW_YEAR&&v.newYear!=uspmini::NewYear::Off&&(repaint||v.second!=lastSecond_))
+    uspmini::drawNewYearSecond(v.lang,v.newYear,v.now,timeLayout(c,v.newYear),v.bg);
+  const bool ownClock=v.newYear==uspmini::NewYear::Fireworks||v.newYear==uspmini::NewYear::Day;
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
-  if(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_))
-    timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c));
-  if(c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
+  if(!ownClock&&(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_)))
+    timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c,v.newYear));
+  if(!ownClock&&c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
   // Another temperature or picture, or a forecast that came or became
   // stale: only the date line is drawn again (a full repaint has just
   // drawn it).
   const uspmini::ClockWeather weather=clockWeatherNow();
-  if(!repaint&&weather!=lastClockWeather_)drawClockDate(v.lang,c,v.now,v.valid,weather,v.bg);
+  if(!repaint&&weather!=lastClockWeather_&&v.newYear!=uspmini::NewYear::Fireworks)
+    drawClockDate(v.lang,c,v.now,v.valid,weather,v.bg,v.newYear);
   lastClockWeather_=weather;
 #endif
 }
@@ -3750,7 +3845,7 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     const uint16_t chart=powerChartBg(v.bg);
     const int now=uspmini::kyivPowerMinute(v.powerEpoch);
     const auto date=now>=0?uspmini::dateId(uspmini::kyivDay(v.powerEpoch)):0;
-    const auto* plan=powerDayKnown(v.power,v.powerState,v.powerEpoch,false)?&v.power->today:nullptr;
+    const auto* plan=powerDayKnown(v.power,v.powerEpoch,false)?&v.power->today:nullptr;
     for(int half=0;half<2;++half){
       if(update.minute||update.timeline||now/kPowerHalfDay==half)
         compareBand(v.lang,plan,date,now,half,chart,host);
@@ -3766,19 +3861,19 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
   if(layout==uspmini::PowerLayout::List){
-    powerList(v.lang,v.power,v.powerState,v.powerEpoch,chart);
+    powerList(v.lang,v.power,v.powerEpoch,chart);
     return;
   }
   if(layout==uspmini::PowerLayout::Grid){
     // Each minute only the hour frame may move; the rest stays as drawn.
-    if(!repaint&&powerGridHour(v.power,v.powerState,v.powerEpoch,lastPowerMinute_,v.powerMinute,g,chart))
+    if(!repaint&&powerGridHour(v.power,v.powerEpoch,lastPowerMinute_,v.powerMinute,g,chart))
       return;
-    powerGrid(v.power,v.powerState,v.powerEpoch,g,chart);
+    powerGrid(v.power,v.powerEpoch,g,chart);
   }else{
-    powerBand(v.power,v.powerState,v.powerEpoch,0,chart);
-    powerBand(v.power,v.powerState,v.powerEpoch,1,chart);
+    powerBand(v.power,v.powerEpoch,0,chart);
+    powerBand(v.power,v.powerEpoch,1,chart);
   }
-  if(g.bottomLine)powerTomorrow(v.lang,v.power,v.powerState,v.powerEpoch,chart);
+  if(g.bottomLine)powerTomorrow(v.lang,v.power,v.powerEpoch,chart);
 }
 
 // Status dots, the "last alert" footer line and the alert duration.
@@ -3818,6 +3913,7 @@ void MiniMode::remember(const View& v) {
   lastNearest_=v.nearest;
   lastBg_=v.bg; lastFrame_=v.frame;
   lastAllClear_=v.allClear;
+  lastNewYear_=v.newYear;
   lastCurfew_=v.curfew;
   lastWeather_=v.weather; lastWeather2_=v.weather2; lastCombined_=v.combined;
   lastWeatherLayout_=c.miniWeatherLayout; lastRevision_=v.revision;
@@ -3896,6 +3992,12 @@ void MiniMode::render(const Settings& settings,Language lang) {
       drawSvitlobot(v.lang,v.bg,v.valid);
     lastMainsKey_=mains;
   }
+#endif
+#if USP_MINI_ALERT_MAP
+  // The map has no seconds: its clock stands beside the title.
+  else if(v.page==Page::AlertMap)
+    drawMapParts(v.lang,v.now,v.second,repaint||v.second/60!=lastSecond_/60,
+                 repaint||v.currencyRevision!=lastCurrencyRevision_,v.bg);
 #endif
   // The weather pages have no clock (owner's choice): the top row of the
   // main one shows sunrise and sunset instead.

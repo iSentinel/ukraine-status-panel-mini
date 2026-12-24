@@ -46,6 +46,8 @@ FEATURES = (
             ("USP_MINI_FUEL",)),
     Feature("USP_MINI_SPORTS", "Formula 1 screen"),
     Feature("USP_MINI_AIDA64", "PC sensors screen (AIDA64)"),
+    Feature("USP_MINI_ALERT_MAP", "Alert map of Ukraine"),
+    Feature("USP_MINI_NEW_YEAR", "New Year look of the clock screen"),
     Feature("USP_MINI_NEAREST", "Nearest targets"),
     Feature("USP_MINI_WORLD_CLOCK", "World clocks"),
     Feature("USP_MINI_CLOCK_WEATHER", "Weather on the clock screen"),

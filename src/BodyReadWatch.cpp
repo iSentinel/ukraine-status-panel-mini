@@ -9,6 +9,12 @@ Stream* g_client = nullptr;           // the connection being watched
 bodyread::Check g_check = nullptr;    // what to run before its body is read
 bodyread::Body g_body = nullptr;      // hands over the body kept in memory
 bodyread::Stop g_stop = nullptr;      // what to run when the core cannot take it
+#if !defined(USP_MINI_LOADER)
+// The answer guard. The loader build has almost no memory to spare and
+// never watches a request, so it is left out there.
+Print* g_answerTo = nullptr;          // where the web server sends its answers
+bodyread::Gone g_gone = nullptr;      // says when nobody reads them any more
+#endif
 
 }  // namespace
 
@@ -18,6 +24,13 @@ void bodyread::watch(Stream* client, Check check, Body body, Stop stop) {
   g_body = body;
   g_stop = stop;
 }
+
+#if !defined(USP_MINI_LOADER)
+void bodyread::watchAnswers(Print* client, Gone gone) {
+  g_answerTo = client;
+  g_gone = gone;
+}
+#endif
 
 // The name below is how the compiler spells
 //   size_t Stream::sendGeneric(Print* to, ssize_t len, int readUntilChar,
@@ -46,6 +59,13 @@ extern "C" size_t __wrap__ZN6Stream11sendGenericEP5Printiij(
       return done;
     }
   }
+#if !defined(USP_MINI_LOADER)
+  // An answer for a client that has already closed: no byte can be
+  // written, so the send ends here instead of at its timeout. A client
+  // that closes later, while the send below is under way, is not seen
+  // here: that one send still ends at its timeout (BodyReadWatch.h).
+  if (to && to == g_answerTo && g_gone && g_gone()) return 0;
+#endif
   return __real__ZN6Stream11sendGenericEP5Printiij(self, to, len, readUntilChar,
                                                    timeoutMs);
 }

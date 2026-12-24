@@ -12,8 +12,8 @@ always describe the current firmware:
 
 A feature is on when its flag is not set to 0 by the build and its
 default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
-The AIDA64 screen has the default 0, so it is on only where a build sets
-its flag to 1.
+The AIDA64 screen and the alert map have the default 0, so they are on
+only where a build sets their flag to 1.
 A feature that needs another one (tools/feature_list.py) is off whenever
 that one is off, for example the Shelly meter without the outage schedule.
 An ESP8266 build has monobank only with the flag USP_MINI_MONO_IRAM=1
@@ -59,6 +59,7 @@ FEATURES = {
     "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
     "AIDA64": "USP_MINI_AIDA64",
+    "Alert map": "USP_MINI_ALERT_MAP",
 }
 # The board whose panels ask monobank only when the build has MONOBANK_FLAG
 # (MiniClient::monoTooLarge, src/MiniMonoIram.h).

@@ -58,6 +58,9 @@ SAME_AS = {
     "aida64-priority-stale": "clock-uk",
     "aida64-priority-alert": "alert-kyiv-ballistic-uk",
     "aida64-priority-test-alert": "alert-test-uk",
+    # The New Year look leaves no trace with the test alert or an unknown time.
+    "new-year-test-alert": "alert-test-uk",
+    "new-year-no-time": "clock-no-wifi-no-time",
 }
 
 # The cases, the stand-ins and the firmware code they draw with.
@@ -66,6 +69,7 @@ SOURCES = [
     TESTS / "host_screen" / "fake_world.cpp",
     TESTS / "host_screen" / "fake_client.cpp",
     ROOT / "src" / "MiniMode.cpp",
+    ROOT / "src" / "MiniAlertMapDraw.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
     ROOT / "src" / "Gfx.cpp",
@@ -97,7 +101,7 @@ def build(binary, arduinojson):
     """
     # As in every release build: the kinds of targets of a region are read.
     command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1",
-               "-DUSP_MINI_AIDA64=1"]
+               "-DUSP_MINI_AIDA64=1", "-DUSP_MINI_ALERT_MAP=1"]
     for folder in INCLUDES + [arduinojson]:
         command += ["-I", str(folder)]
     command += [str(source) for source in SOURCES] + ["-o", str(binary)]

@@ -94,12 +94,11 @@ BUILD_FILES = {
     **board_builds("sdc2"),
 }
 # Builds that are no longer made, from the release RETIRED_FROM on: the
-# SDC2, C2 and NM-TV-154 have no Shelly build, the program slot had no
-# room left (owner's choice of 17.12.2026 for SDC2 and C2; NM-TV-154 by
-# the project rule that Shelly is dropped first). Their releases have no file for these
-# builds and the update lists no entry, so a panel running one is offered
+# NM-TV-154 has no Shelly build, the program slot had no room left (project
+# rule that Shelly is dropped first). Its releases have no file for this
+# build and the update list no entry, so a panel running it is offered
 # nothing; its owner installs the main build by hand (RELEASE_NOTES.md).
-RETIRED_BUILDS = ("sdc2", "c2", "nmtv")
+RETIRED_BUILDS = ("nmtv",)
 RETIRED_FROM = (0, 6, 1)
 # The full set of files is checked from this version on; older releases
 # had other sets (no SDC2, no own loader).

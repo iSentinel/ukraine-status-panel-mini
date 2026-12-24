@@ -10,9 +10,12 @@ struct PowerSnapshot {
   bool fresh=false,matchingSummary=false,reportedPlan=false;
   uint32_t snapshotNanos=0;
   // Emergency outages: the operator switched the hourly plan off for this
-  // group ("class":"emergency"). restoreAt is the expected return of power
+  // group ("plan_status":"emergency" or "class":"emergency"). restoreAt is the expected return of power
   // (UTC seconds), 0 when the server gives none.
   int64_t restoreAt=0;
   bool emergency=false;
+  // The operator has not published the plan of today yet
+  // ("plan_status":"waiting").
+  bool waiting=false;
 };
 }

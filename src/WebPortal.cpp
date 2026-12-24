@@ -63,6 +63,7 @@
 #include "RequestIntake.h"
 #endif
 #include "Net.h"
+#include "LoopDiag.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
 #include "BuildId.h"
@@ -154,6 +155,8 @@ struct PortalDiag {
   uint32_t bodyBytes = 0;
   uint32_t heap = 0;
   uint32_t block = 0;
+  uint32_t taken = 0;      // connections taken from the waiting list
+  uint32_t answered = 0;   // requests handed to the web server
   PortalMemReason reason = PortalMemReason(0);
 };
 static PortalDiag g_portalDiag;
@@ -361,9 +364,21 @@ static bool loginPassed() {
   return false;
 }
 
+static uint32_t g_usedAt = 0;   // webPortalUsedAt()
+
+// Requests that a program or an open page repeats by itself.
+static bool repeatedRequest() {
+  const String& uri = server.uri();
+  return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+         uri == F("/api/screen");
+}
+
 // Returns true when the request may proceed; on false it has already answered.
 static bool requireAuth() {
-  if (guardRequest() && loginPassed()) return true;
+  if (guardRequest() && loginPassed()) {
+    if (!repeatedRequest()) g_usedAt = millis();
+    return true;
+  }
   // The refused request is not read any further: free its body now, not
   // at the next request (BodyRelease.h, #131).
   server.releaseBody();
@@ -499,6 +514,30 @@ using smalltv::statusout::member;
 using smalltv::statusout::memberReason;
 
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
+// Where the main loop spends its time (LoopDiag.h): sums since boot, and the
+// longest single run of each part since the last status read.
+__attribute__((noinline)) static void statusLoopDiag(StatusOut& out) {
+  loopdiag::Totals& t = loopdiag::totals();
+  member(out, PSTR(",\"loopPasses\":"), t.passes);
+  member(out, PSTR(",\"loopWebTaken\":"), g_portalDiag.taken);
+  member(out, PSTR(",\"loopWebAnswered\":"), g_portalDiag.answered);
+  member(out, PSTR(",\"loopNetMs\":"), t.sumMs[loopdiag::Net]);
+  member(out, PSTR(",\"loopWebMs\":"), t.sumMs[loopdiag::Web]);
+  member(out, PSTR(",\"loopScreensMs\":"), t.sumMs[loopdiag::Screens]);
+  member(out, PSTR(",\"loopDownloadsMs\":"), t.sumMs[loopdiag::Downloads]);
+  member(out, PSTR(",\"loopAida64Ms\":"), t.sumMs[loopdiag::Aida64]);
+  member(out, PSTR(",\"loopMqttMs\":"), t.sumMs[loopdiag::Mqtt]);
+  member(out, PSTR(",\"loopNetMaxMs\":"), t.maxMs[loopdiag::Net]);
+  member(out, PSTR(",\"loopWebMaxMs\":"), t.maxMs[loopdiag::Web]);
+  member(out, PSTR(",\"loopScreensMaxMs\":"), t.maxMs[loopdiag::Screens]);
+  member(out, PSTR(",\"loopDownloadsMaxMs\":"), t.maxMs[loopdiag::Downloads]);
+  member(out, PSTR(",\"loopAida64MaxMs\":"), t.maxMs[loopdiag::Aida64]);
+  member(out, PSTR(",\"loopMqttMaxMs\":"), t.maxMs[loopdiag::Mqtt]);
+  member(out, PSTR(",\"loopSlowDownload\":"), unsigned(t.slowDownload));
+  for (uint32_t& longest : t.maxMs) longest = 0;
+  t.slowDownload = '-';   // it belongs to the longest run just reported
+}
+
 __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagHeaderSeq\":"), g_portalDiag.headSeq);
   member(out, PSTR(",\"portalDiagHeaderMs\":"), g_portalDiag.head.elapsedMs);
@@ -508,6 +547,7 @@ __attribute__((noinline)) static void statusPortalDiag(StatusOut& out) {
   member(out, PSTR(",\"portalDiagMemoryBodyBytes\":"), g_portalDiag.bodyBytes);
   member(out, PSTR(",\"portalDiagMemoryHeap\":"), g_portalDiag.heap);
   member(out, PSTR(",\"portalDiagMemoryBlock\":"), g_portalDiag.block);
+  statusLoopDiag(out);
 }
 #endif
 
@@ -666,6 +706,7 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
   // Valid alert answers since boot, and seconds since the last one.
   smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
+  smalltv::writeAlertSkip(out, c.alertSkip());
 }
 
 // Weather place, freshness and the last weather request.
@@ -991,6 +1032,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
   if (const uspmini::SportsSchedule* sports = c.sports()) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
+  }
+#endif
+#if USP_MINI_ALERT_MAP
+  // Alert map (MiniAlertMap.h): "disabled" while its screen is off, "" after
+  // a good list; how old the levels are and how many areas have an alert.
+  memberReason(out, PSTR(",\"miniMapError\":"), c.alertMapError());
+  member(out, PSTR(",\"miniMapHttp\":"), c.alertMapStatus());
+  if (const uspmini::AlertMap* map = c.alertMap()) {
+    member(out, PSTR(",\"miniMapAgeSec\":"), c.alertMapAgeMs() / 1000);
+    member(out, PSTR(",\"miniMapAlerts\":"), unsigned(map->alerts()));
   }
 #endif
 }
@@ -1406,7 +1457,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets
+//        fuel|sports|diag|widgets|map
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -2081,6 +2132,12 @@ static ESP8266WebServer::ClientFuture watchBody(const String&, const String&,
   return ESP8266WebServer::CLIENT_REQUEST_CAN_CONTINUE;
 }
 
+// True when the client of the request in hand has closed its side of the
+// connection: the core reports that state as CLOSED (bodyread::Gone).
+static bool answerClientGone() {
+  return server.client().status() == CLOSED;
+}
+
 // The next byte of the request line and the headers of the request in
 // hand, which wait in memory (lineread::HeadByte).
 static int keptHeadByte() {
@@ -2123,6 +2180,9 @@ static uint32_t routeLimit(const reqrules::Target& target) {
 bool PortalServer::takeNextClient() {
   WiFiClient client = _server.accept();
   if (!client) return false;
+#if USP_MINI_PORTAL_DIAG
+  ++g_portalDiag.taken;
+#endif
   _currentClient = client;
   _currentStatus = HC_WAIT_READ;
   _statusChange = millis();
@@ -2180,6 +2240,7 @@ bool PortalServer::answerRequest() {
   _currentArgsHavePlain = 0;
 #if USP_MINI_PORTAL_DIAG
   g_portalBodyBytes = _request.declaredBodyBytes();
+  ++g_portalDiag.answered;
 #endif
   const ClientFuture next = _parseRequest(_currentClient);
   _request.release();   // the core has its own copy: free ours before the page works
@@ -2280,6 +2341,9 @@ void webPortalBegin(Settings& settings) {
 #else
   server.addHook(watchBody);
   server.onNotFound(handleRequest);
+  // An answer to a client that has closed its connection is not waited for
+  // (BodyReadWatch.h, issue #307).
+  bodyread::watchAnswers(&server.client(), answerClientGone);
   // The lines of every request (request line, headers, form lines) are read
   // under the rules of RequestRules.h. The connection object stays the same
   // for every request.
@@ -2334,6 +2398,8 @@ bool webPortalTakingLargeBody() {
   return false;
 #endif
 }
+
+uint32_t webPortalUsedAt() { return g_usedAt; }
 
 bool webPortalRebootDue() {
   return g_reboot && (int32_t)(millis() - g_rebootAt) >= 0;

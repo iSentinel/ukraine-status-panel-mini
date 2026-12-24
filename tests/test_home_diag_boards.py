@@ -2,10 +2,7 @@
 """Check which builds have the Shelly and SvitloBot diagnostics (PR 71).
 
 The owner chose (17.12.2026) to leave the diagnostics out where the flash
-slot has no room for them: every NM-TV-154 build. The full builds of C2
-and SDC2 that had no room either are no longer made (Shelly was dropped
-there, see RETIRED_BUILDS in tools/check_release_dir.py); their builds
-without Shelly keep the diagnostics. A build leaves them out with
+slot has no room for them: every NM-TV-154 build. A build leaves them out with
 -D USP_MINI_HOME_DIAG=0.
 
 The flags of each build are read with tools/page_builds.py, the same

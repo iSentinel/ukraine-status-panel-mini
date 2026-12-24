@@ -28,6 +28,7 @@ struct FakeWorld {
   // ---- clock and network ----
   time_t now = 1797423900;               // 16.12.2026 12:25:00 UTC, 14:25 in Kyiv
   bool clockSet = true;                  // false: the clock was never set
+  bool clockConfirmed = true;            // false: no time server answered lately
   std::string zone = DEFAULT_TZ_POSIX;   // the main time zone (settings)
   bool wifi = true;
   uint32_t ip = 0xC0A80139;              // 192.168.1.57; 0 without Wi-Fi
@@ -62,6 +63,11 @@ struct FakeWorld {
   // ---- Formula 1 calendar (src/MiniSports.h) ----
   bool sportsKnown = true;
   uspmini::SportsSchedule sports;        // two weekends, see fake_world.cpp
+
+  // ---- alert map (src/MiniAlertMap.h) ----
+  bool mapKnown = true;
+  uspmini::AlertMap map;                 // no alerts; the cases note them
+  unsigned long mapAt = kStartMillis - 5 * 1000;   // millis() when it came
 
   // ---- power: outage plan, Shelly voltage and SvitloBot ----
   uspmini::PowerSnapshot power;          // plan of today and tomorrow

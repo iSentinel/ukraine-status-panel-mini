@@ -20,9 +20,27 @@
 // client. When the text the core reads into cannot take the body (no free
 // memory), that is reported (Stop), so the page can answer 503.
 //
-// Any other use of sendGeneric (answers sent by the web server, secure
-// connections) passes straight through, and so does everything while
-// nothing is watched. The loader links this file too, and never watches.
+// The same step also guards the answers of the web server (issue #307).
+// The core cannot write to a connection whose client has closed its side:
+// every write takes 0 bytes. The connection still reports room to write,
+// so sendGeneric() keeps trying until its timeout ends: 1 second for the
+// headers of every answer, and up to 4 seconds more for a page. The panel
+// does nothing else in that time. A client with a short timeout that gave
+// up and asked again kept the panel busy this way without end, and alert
+// checks were skipped for lack of memory. With watchAnswers() a send to
+// such a connection ends at once with 0 bytes, which is what the wait
+// ended with before. The request is still carried out as before.
+//
+// The guard looks only at the start of a send. A client that closes while
+// a send is under way is not covered: that one send still ends at its
+// timeout, as before. It happens once for a connection at most, because
+// every later send to it starts with the client already gone.
+//
+// Any other use of sendGeneric (secure connections, answers to a client
+// that is still there) passes straight through, and so does everything
+// while nothing is watched. The loader links this file too and never
+// watches a request; its build (USP_MINI_LOADER in platformio.ini) leaves
+// the answer guard out, because the loader has almost no memory to spare.
 #pragma once
 #include <Arduino.h>
 
@@ -44,6 +62,14 @@ using Body = size_t (*)(Print& to, size_t len);
 // Called when the core could not take the whole body (no free memory).
 // Answers the request and closes it.
 using Stop = void (*)(Stream& client);
+
+// Says whether the client of the answers has closed its connection.
+using Gone = bool (*)();
+
+// From now on a send to `client` (the web server's connection: its address
+// stays the same for every request) ends at once while `gone` says yes.
+// nullptr stops watching. Not in the loader build.
+void watchAnswers(Print* client, Gone gone);
 
 // Runs `check` before the next body read from `client`, hands over the
 // body that `body` gives, and runs `stop` if the core cannot take it. A

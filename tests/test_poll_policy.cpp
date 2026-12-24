@@ -25,23 +25,75 @@ static void testMemorySkips() {
         skippedForMemory("TLS heap before trust") && skippedForMemory("TLS heap after trust") &&
         !skippedForMemory("") && !skippedForMemory("TLS connect failed") &&
         !skippedForMemory(nullptr));
-  uint8_t skips = 0;
+  AlertRetry retry;
   bool quick = true;
   for (int i = 0; i < kQuickAlertRetries; i++)
-    quick = quick && alertRetryDelay(0, "TLS heap after trust", skips) == kQuickAlertRetryMs;
+    quick = quick && alertRetryDelay(0, "TLS heap after trust", retry) == kQuickAlertRetryMs;
   check("a check skipped for memory is tried again soon", quick);
   check("after several skips in a row the usual error pause is back",
-        alertRetryDelay(0, "TLS heap after trust", skips) == 30000UL &&
-        alertRetryDelay(0, "TLS heap before trust", skips) == 30000UL);
+        alertRetryDelay(0, "TLS heap after trust", retry) == 30000UL &&
+        alertRetryDelay(0, "TLS heap before trust", retry) == 30000UL);
   check("a good answer gives the usual pause and clears the count",
-        alertRetryDelay(200, "", skips) == 10000UL && skips == 0);
+        alertRetryDelay(200, "", retry) == 10000UL && retry.skips == 0);
   check("the next skip is tried again soon once more",
-        alertRetryDelay(0, "TLS heap before trust", skips) == kQuickAlertRetryMs && skips == 1);
+        alertRetryDelay(0, "TLS heap before trust", retry) == kQuickAlertRetryMs && retry.skips == 1);
   check("another error clears the count too",
-        alertRetryDelay(-1, "TLS connect failed", skips) == 30000UL && skips == 0);
-  skips = 2;
+        alertRetryDelay(-1, "TLS connect failed", retry) == kFirstAlertErrorMs && retry.skips == 0);
+  retry.skips = 2;
   check("a refusal of the server keeps its 2 minutes",
-        alertRetryDelay(429, "HTTP status", skips) == 120000UL && skips == 0);
+        alertRetryDelay(429, "HTTP status", retry) == 120000UL && retry.skips == 0);
+}
+
+// One lost answer must not turn the screen to "state unknown": the next good
+// answer has to come before the last one is 30 s old.
+static void testAlertErrors() {
+  AlertRetry retry;
+  const auto fail = [&retry] { return alertRetryDelay(-1, "TLS connect failed", retry); };
+  check("failed checks: 5, 10, 20 s, then 30 s for good",
+        fail() == 5000UL && fail() == 10000UL && fail() == 20000UL &&
+        fail() == 30000UL && fail() == 30000UL);
+  check("a check skipped for memory does not start the pauses over",
+        alertRetryDelay(0, "TLS heap after trust", retry) == kQuickAlertRetryMs &&
+        fail() == 30000UL);
+  check("a refusal in between keeps 2 minutes and the pauses go on",
+        alertRetryDelay(403, "HTTP status", retry) == 120000UL && fail() == 30000UL);
+  const auto good = [&retry](int times) {
+    uint32_t pause = 0;
+    while (times-- > 0) pause = alertRetryDelay(200, "", retry);
+    return pause;
+  };
+  check("a server that fails every now and then keeps the usual 30 s",
+        good(1) == 10000UL && fail() == 30000UL && good(kSteadyAnswers - 1) == 10000UL &&
+        fail() == 30000UL);
+  check("after steady good answers the first pause is short again",
+        good(kSteadyAnswers) == 10000UL && fail() == 5000UL && fail() == 10000UL);
+
+  // Good answer, one failed check that takes `failMs`, good answer.
+  const auto goodGap = [](uint32_t failMs) {
+    const uint32_t answerMs = 1500;
+    AlertRetry one;
+    return alertRetryDelay(200, "", one) + failMs +
+           alertRetryDelay(-1, "TLS connect failed", one) + answerMs;
+  };
+  check("one failed check of up to 13 s leaves the alert state known",
+        goodGap(200) < AlertState::kFreshMs && goodGap(13000) < AlertState::kFreshMs);
+}
+
+// A silent weather server must not stop the screen every minute.
+static void testWeatherErrors() {
+  uint8_t errors = 0;
+  const auto fail = [&errors](int status) {
+    return weatherRetryDelay(status, "HTTP status", errors);
+  };
+  check("weather: 1, 2 and then 5 minutes after failed requests",
+        fail(500) == 60000UL && fail(-1) == 120000UL && fail(-1) == 300000UL &&
+        fail(-1) == 300000UL);
+  check("weather: a request not sent for lack of memory waits a minute and is not counted",
+        weatherRetryDelay(0, "TLS heap after trust", errors) == 60000UL && errors == 3);
+  check("weather: a good answer gives 15 minutes and clears the count",
+        weatherRetryDelay(200, "", errors) == 900000UL && errors == 0);
+  check("weather: a refusal waits 2 minutes at least",
+        fail(429) == 120000UL && fail(429) == 120000UL && fail(429) == 300000UL);
 }
 
 static void testAlertLate() {
@@ -167,14 +219,14 @@ static void testWeatherTiming() {
     weatherSoon = weatherSoon && usual.weatherStart >= due &&
                   usual.weatherStart - due <= 11500 + 10;   // one cycle at most
     slowBound = slowBound && simulate(due, 9000).lateMax <= 9000 - kWeatherFitMs;
-    failBound = failBound && simulate(due, 16000).lateMax <= 16000 - kWeatherFitMs;
+    failBound = failBound && simulate(due, 10000).lateMax <= 10000 - kWeatherFitMs;
   }
   check("a usual weather download never makes an alert check late", onTime);
   check("the weather still starts within one alert cycle", weatherSoon);
   check("a slow weather download (9 s) makes the check at most 3 s late", slowBound);
-  // A model only: 16 s is the sum of the handshake and HTTP timeouts, not
+  // A model only: 10 s is the sum of the handshake and HTTP timeouts, not
   // a proven limit for a whole request on the device.
-  check("in the model a 16 s weather download makes it at most 10 s late",
+  check("in the model a 10 s weather download makes it at most 4 s late",
         failBound);
   const WeatherRun quick = simulate(2000, 1700, kQuickAlertRetries);
   check("during the short 3 s alert pauses the weather waits, then it starts",
@@ -248,6 +300,8 @@ int main() {
   testWeather2Gap();
   testUsualPauses();
   testMemorySkips();
+  testAlertErrors();
+  testWeatherErrors();
   testAlertLate();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
