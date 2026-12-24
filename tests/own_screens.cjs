@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
 const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
+// A page cut without USP_MINI_WIDGETS never offers values of a home server.
+const HOME_VALUES = html.includes('ownHomeShown(s.miniWidgets');
 
 // Open the Screens tab of a panel with these own screens (undefined: a
 // firmware without them). `writes` collects what the page saves.
@@ -69,7 +71,8 @@ async function build(browser) {
   await page.locator('#ownTitle').fill('Ser|ver');
   await page.locator('#ownAdd').click();
   assert.match(await problem(page), /text row is empty/);
-  await choose(page, 0, 0, '2');
+  const kind = HOME_VALUES ? '2' : 'w';
+  await choose(page, 0, 0, kind);
   await choose(page, 0, 1, '3');
   await choose(page, 0, 2, '3');
   await row(page, 0).locator('input').fill('Load|');
@@ -79,7 +82,7 @@ async function build(browser) {
   assert.equal(await problem(page), '');
   await page.locator('#scrOwn2').check();
   await save(page);
-  assert.deepEqual(writes[0].miniOwn[1], {on: true, at: 17, layout: 'Server|t20Garage|233Load'});
+  assert.deepEqual(writes[0].miniOwn[1], {on: true, at: 17, layout: `Server|t20Garage|${kind}33Load`});
   assert.deepEqual(writes[0].miniOwn[0], SAVED[0], 'the other screen stays');
   await row(page, 0).locator('button').last().click();    // remove
   await row(page, 0).locator('button').last().click();
@@ -121,7 +124,7 @@ async function preview(browser) {
   });
   assert.equal(await ink(), 0);
   await page.locator('#ownAdd').click();
-  for (const kind of ['c', 'd', 'w', '1', '4']) {
+  for (const kind of ['c', 'd', 'w', ...(HOME_VALUES ? ['1', '4'] : [])]) {
     await choose(page, 0, 0, kind);
     assert(await ink() > 50, `nothing drawn for ${kind}`);
   }
