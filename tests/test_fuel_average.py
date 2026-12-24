@@ -296,7 +296,7 @@ class FileTests(unittest.TestCase):
         # The file has the time of collection, the record that of the data.
         self.assertGreater(data["t"], day)
 
-    def test_previous_average_is_kept_for_a_day(self):
+    def test_previous_average_is_kept(self):
         previous = self.folder / "old.json"
         made = int(time.time()) - 3600
         previous.write_text(json.dumps({"v": 1, "t": made, "n": {
@@ -306,6 +306,18 @@ class FileTests(unittest.TestCase):
                                            "--previous", str(previous)), 0)
         record = json.loads(self.out.read_text(encoding="utf-8"))["n"]["ua"]
         self.assertEqual(record, {"t": made, "a95": 8100})
+
+    def test_kept_as_long_as_the_site_would_be_believed(self):
+        # The last second at which the CSV of 17 December is still read is
+        # also the last second at which its average is kept.
+        for later, current in ((date(2026, 12, 19), True), (date(2026, 12, 20), False)):
+            with self.subTest(day=later):
+                newest = average.latest_averages(TWO_DAYS, later)
+                self.assertEqual(bool(newest), current)
+                now = average.day_start(later) + (86399 if current else 0)
+                kept = average.merge_chains(["ua"], {}, {"ua": {"t": DEC_17, "a95": 8165}},
+                                            now, average.AVERAGE_KEEP_HOURS * 3600)
+                self.assertEqual(bool(kept), current)
 
     def test_nothing_read_writes_nothing(self):
         with mock.patch.object(average, "read_average", return_value=None):

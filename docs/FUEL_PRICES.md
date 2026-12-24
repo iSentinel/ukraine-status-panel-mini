@@ -170,11 +170,15 @@ and the source of the numbers in `src`:
 ```
 
 The publisher (`tools/publish_fuel_prices.py`) runs both collectors and
-publishes both files in one commit. The average follows the rules of a
-chain: when it cannot be read it keeps its last value while its time
-`t` is less than a day old (since `t` is the start of the day of the
-data, that is to the end of that day), then the file is left out and the
-panel keeps what it has, ageing by the same `t`.
+publishes both files in one commit. When the average cannot be read it
+keeps its last value while its time `t` is less than 72 hours old. `t` is
+the start of the day of the data, so that is to the end of the second day
+after it: exactly as long as the same day would still be taken from the
+site (see "Data more than two days old" above). Then the file is left out
+and the panel keeps what it has. The kept average keeps its `t`, so the
+panel shows it as old after 36 hours, and every firmware with the row
+"Average" accepts it (their own limit is a week). A chain is kept for a
+day, because its time is the moment of reading, not the start of a day.
 
 When no chain at all can be read but the average was read now, only the
 average is renewed: the commit holds the new `fuel-average.json` and the
@@ -388,12 +392,9 @@ When the published prices cannot be kept either, the next line gives the
 reason:
 
 ```
-ua: the previous prices are not kept: they are 24.5 hours old, the limit is 24 hours
+ua: the previous prices are not kept: they are 72.5 hours old, the limit is 72 hours
 ```
 
 The age of the average is counted from the start of its day (00:00 UTC),
-not from the time it was read. So an average of the day before is always
-over the limit after 00:00 UTC (02:00 in Kyiv in winter, 03:00 in summer).
-If a run after that hour cannot read the file, `fuel-average.json` is left
-out until the next successful run. `ua` is the name of the average; the
-same line is written for a chain.
+not from the time it was read. `ua` is the name of the average; the same
+line is written for a chain, with its limit of 24 hours.
