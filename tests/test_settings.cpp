@@ -197,6 +197,13 @@ void ownScreens() {
   expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
   apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
   expect("not for a screen that is off", !s.clock.wantsHomeValues() && !s.clock.ownSlots().on);
+#if USP_MINI_OWN_SCREENS
+  // A copy of the settings that lost a text for lack of memory is noticed.
+  Settings copy = s;
+  expect("a copy has the same texts", uspmini::sameSettingsStrings(s, copy));
+  copy.clock.miniOwn[0].layout = "";
+  expect("a lost own screen is noticed", !uspmini::sameSettingsStrings(s, copy));
+#endif
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by

@@ -3,7 +3,7 @@
 // (Rotation and OwnSlots of src/MiniRotation.h).
 //
 //   g++ -std=c++17 -Wall -Wextra -I src -I <ArduinoJson folder>
-//     tests/test_own_screen.cpp -o /tmp/t && /tmp/t
+//     -I tests/host_settings tests/test_own_screen.cpp -o /tmp/t && /tmp/t
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -94,13 +94,15 @@ void json() {
   JsonDocument doc;
   OwnScreen screens[kOwnScreens], copy[kOwnScreens];
   uint8_t at[kOwnScreens] = {4, 9}, places[kOwnScreens] = {};
-  std::strcpy(screens[1].layout, "Дім|c30");
+  screens[1].layout = "Дім|c30";
   screens[1].on = true;
   writeOwnScreens(doc.to<JsonArray>(), screens, at);
   check("what is written is accepted", validOwnScreens(doc.as<JsonVariantConst>()));
   readOwnScreens(doc.as<JsonVariantConst>(), copy, places);
-  check("and read back", !copy[0].on && copy[1].on && !std::strcmp(copy[1].layout, "Дім|c30") &&
+  check("and read back", !copy[0].on && copy[1].on && copy[1].layout == "Дім|c30" &&
         places[0] == 4 && places[1] == 9);
+  // The settings are always in memory, a screen nobody built must cost little.
+  check("the text is not kept inside", sizeof(OwnScreen) < kOwnBytes);
 }
 
 /** The rotation with a turn of 10 seconds; `turn` 0, 1, 2 and so on. */

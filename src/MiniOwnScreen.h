@@ -4,7 +4,8 @@
 // top to the bottom. A row shows one thing: a text, the time, the date, the
 // temperature outside, a value from the home server or the days left to a
 // date. The web page writes a screen as one short text, and the panel only
-// checks and draws it: no scripts, no addresses, no memory taken for it.
+// checks and draws it: no scripts and no addresses. The text takes memory
+// only on a panel whose owner has built the screen.
 //
 //     Дім|c31|d12|w20Надворі|n1420270101До Нового року
 //
@@ -21,8 +22,9 @@
 // title and the alert footer, so nothing can cover the footer. A screen
 // whose rows are too high for that place is refused.
 //
-// Plain C++ without the chip: tested on a computer (tests/test_own_screen.cpp).
+// Tested on a computer (tests/test_own_screen.cpp).
 #pragma once
+#include <Arduino.h>
 #include <ArduinoJson.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -31,6 +33,7 @@
 #include "MiniFlashText.h"   // USP_KEY()
 #include "MiniJsonText.h"
 #include "MiniRotation.h"    // OwnSlots
+#include "MiniSettingsIntegrity.h"   // checkedText()
 
 namespace uspmini {
 
@@ -42,8 +45,8 @@ constexpr int kOwnBottom = 196;
 
 /** One screen as it is saved. */
 struct OwnScreen {
-  char layout[kOwnBytes] = "";   // "" while the owner has not built it
-  bool on = false;               // in the rotation
+  String layout;     // "" while the owner has not built it
+  bool on = false;   // in the rotation
 };
 
 /** One row, read from the text. */
@@ -190,15 +193,18 @@ inline bool validOwnScreens(JsonVariantConst v) {
   return true;
 }
 
-/** Take a list that validOwnScreens() has accepted. */
-inline void readOwnScreens(JsonVariantConst v, OwnScreen (&screens)[kOwnScreens],
+/** Take a list that validOwnScreens() has accepted; false when there is no
+ *  memory for a text. */
+inline bool readOwnScreens(JsonVariantConst v, OwnScreen (&screens)[kOwnScreens],
                            uint8_t (&places)[kOwnScreens]) {
   for (unsigned i = 0; i < kOwnScreens; ++i) {
     const JsonVariantConst one = v[i];
     screens[i].on = one[USP_KEY("on")].as<bool>();
     places[i] = one[USP_KEY("at")].as<uint8_t>();
-    copyText(screens[i].layout, one[USP_KEY("layout")]);
+    const auto text = one[USP_KEY("layout")].as<JsonString>();
+    if (!checkedText(screens[i].layout, text.c_str(), text.size())) return false;
   }
+  return true;
 }
 
 inline void writeOwnScreens(JsonArray list, const OwnScreen (&screens)[kOwnScreens],
@@ -207,7 +213,7 @@ inline void writeOwnScreens(JsonArray list, const OwnScreen (&screens)[kOwnScree
     const JsonObject one = list.add<JsonObject>();
     one[USP_KEY("on")] = screens[i].on;
     one[USP_KEY("at")] = places[i];
-    one[USP_KEY("layout")] = (const char*)screens[i].layout;
+    one[USP_KEY("layout")] = screens[i].layout;
   }
 }
 

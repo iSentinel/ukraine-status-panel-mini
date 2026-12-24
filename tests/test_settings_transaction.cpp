@@ -36,6 +36,10 @@ struct FakeWifi {
 };
 struct FakeClock {
   FakeText tz, tzPosix, lang;
+  bool sameTexts(const FakeClock& other) const {
+    return tz.value == other.tz.value && tzPosix.value == other.tzPosix.value &&
+           lang.value == other.lang.value;
+  }
 };
 struct FakeAuth {
   FakeText user, pass;

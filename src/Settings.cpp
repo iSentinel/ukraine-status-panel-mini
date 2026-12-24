@@ -476,16 +476,26 @@ uspmini::OwnSlots ClockSettings::ownSlots() const {
 #if USP_MINI_OWN_SCREENS
   for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
     slots.at[i] = miniOwnAt[i];
-    if (miniOwn[i].on && miniOwn[i].layout[0]) slots.on |= uint8_t(1u << i);
+    if (miniOwn[i].on && miniOwn[i].layout.length()) slots.on |= uint8_t(1u << i);
   }
 #endif
   return slots;
 }
 
+bool ClockSettings::sameTexts(const ClockSettings& other) const {
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
+#endif
+  return uspmini::sameNetworkText(tz, other.tz) &&
+         uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
+         uspmini::sameNetworkText(lang, other.lang);
+}
+
 bool ClockSettings::ownNeeds(char first, char last) const {
 #if USP_MINI_OWN_SCREENS
   for (const uspmini::OwnScreen& own : miniOwn)
-    if (own.on && uspmini::ownHasKind(own.layout, first, last)) return true;
+    if (own.on && uspmini::ownHasKind(own.layout.c_str(), first, last)) return true;
 #else
   (void)first; (void)last;
 #endif
@@ -496,7 +506,7 @@ bool ClockSettings::wantsHomeValues() const {
   return (miniScreens & uspmini::kWidgetsPageMask) || ownNeeds('1', '4');
 }
 
-void ClockSettings::screensFromJson(JsonObjectConst o) {
+bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readBool(o[USP_KEY("nightEnabled")], nightEnabled);
   if (o[USP_KEY("nightStart")].is<const char*>()) nightStartMin = hhmmToMin(o[USP_KEY("nightStart")], nightStartMin);
   if (o[USP_KEY("nightEnd")].is<const char*>())   nightEndMin = hhmmToMin(o[USP_KEY("nightEnd")], nightEndMin);
@@ -534,13 +544,14 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     uspmini::readScreenPlan(o[USP_KEY("miniRotation")],miniScreenPlan);
 #endif
 #if USP_MINI_OWN_SCREENS
-  if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")]))
-    uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt);
+  if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
+     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
 #endif
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
 #endif
+  return true;
 }
 
 // Alert display and the alert region and district.
@@ -629,8 +640,7 @@ void ClockSettings::weather2FromJson(JsonVariantConst loc) {
 }
 
 bool ClockSettings::fromJson(JsonObjectConst o) {
-  if (!textFromJson(o)) return false;
-  screensFromJson(o);
+  if (!textFromJson(o) || !screensFromJson(o)) return false;
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);

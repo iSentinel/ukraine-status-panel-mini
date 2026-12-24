@@ -175,9 +175,11 @@ struct ClockSettings {
   // includeSecrets: also write the SvitloBot key (config file, not web API).
   void toJson(JsonObject o, bool includeSecrets) const;
   bool fromJson(JsonObjectConst o);
+  /** True when every text (String) here is the same as in `other`. */
+  bool sameTexts(const ClockSettings& other) const;
   // The parts of fromJson(), one group of settings each.
   bool textFromJson(JsonObjectConst o);
-  void screensFromJson(JsonObjectConst o);
+  bool screensFromJson(JsonObjectConst o);
   void alertFromJson(JsonObjectConst o);
   void powerFromJson(JsonObjectConst o);
   void weatherFromJson(JsonObjectConst o);

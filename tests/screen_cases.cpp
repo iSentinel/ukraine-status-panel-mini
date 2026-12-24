@@ -70,7 +70,7 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
 /** The owner's first screen (src/MiniOwnScreen.h), pinned. */
 void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   show(s, kTimePageMask, lang);
-  strlcpy(s.clock.miniOwn[0].layout, layout, kOwnBytes);
+  s.clock.miniOwn[0].layout = layout;
   s.clock.miniOwn[0].on = true;
   s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
 }

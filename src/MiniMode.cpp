@@ -3286,7 +3286,7 @@ void drawOwnRow(const uspmini::OwnRow& row,const OwnTexts& t,int top,int height,
 // The rows, in the middle between the title and the footer.
 void drawOwnRows(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
   using namespace uspmini;
-  const char* at=c.miniOwn[page==Page::Own2].layout;
+  const char* at=c.miniOwn[page==Page::Own2].layout.c_str();
   int top=(kOwnTop+kOwnBottom-ownHeight(at))/2;
   OwnRow row;
   OwnTexts texts;
@@ -3299,7 +3299,7 @@ void drawOwnRows(Language lang,const ClockSettings& c,Page page,const tm& now,bo
   }
 }
 void drawOwnScreen(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
-  const char* layout=c.miniOwn[page==Page::Own2].layout;
+  const char* layout=c.miniOwn[page==Page::Own2].layout.c_str();
   char title[uspmini::kOwnTextBytes];
   const size_t length=uspmini::ownTitleLength(layout);   // checked: it fits
   memcpy(title,layout,length);
