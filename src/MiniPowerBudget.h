@@ -14,13 +14,12 @@ constexpr uint32_t kPowerAlertSlackMs=3000;
 // ESP8266 core 3.1.2 opens TCP through the secure client's owned
 // WiFiClient. Its timeout is independent of the wrapper and TLS engine.
 // Return false before subtraction if setup already consumed the budget.
-// Requests with a longer limit keep the core's own TCP timeout.
 template <class Transport>
 inline bool prepareTcp(Transport* transport, uint32_t now, uint32_t start,
                        uint32_t budget) {
   const uint32_t elapsed = now - start;
   if (elapsed >= budget) return false;
-  if (budget <= kPowerHandshakeMs && transport)
+  if (budget == kPowerHandshakeMs && transport)
     transport->setTimeout(budget - elapsed);
   return true;
 }
@@ -38,6 +37,24 @@ inline bool prepareHttpWrite(Transport* transport, uint32_t now, uint32_t start,
   if (transport && transport->getTimeout() > left)
     transport->setTimeout(left);
   return true;
+}
+
+/**
+ * Look up the address of a server within the time limit of a request.
+ *
+ * @param transport  the TCP client; its time limit becomes what is left.
+ * @param start      millis() when the request started.
+ * @param budget     time limit for address, connection and handshake.
+ * @param now        returns the current millis().
+ * @param lookup     looks the address up, waiting at most the given time.
+ * @return true when the address is known and there is time left.
+ */
+template <class Transport, class Clock, class Lookup>
+inline bool lookupInTime(Transport* transport, uint32_t start, uint32_t budget,
+                         Clock now, Lookup lookup) {
+  const uint32_t elapsed = now() - start;
+  if (elapsed >= budget || !lookup(budget - elapsed)) return false;
+  return prepareHttpWrite(transport, now(), start, budget);
 }
 
 /**

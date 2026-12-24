@@ -74,19 +74,6 @@ static __attribute__((noinline)) uint32_t powerTimeLeft(
 }
 }
 
-// The two-argument lookup in core 3.1.2 waits up to 10 seconds.
-// Use the same resolver with a timeout only for this power connection.
-extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass*, const char*, IPAddress&);
-extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
-  using namespace uspmini;
-  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
-  if (left == kUnwatched)
-    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  return left ? self->hostByName(name, ip, left) : 0;
-}
-
 // ESP8266 Arduino 3.1.2 resolves the hostname before this call and
 // starts TLS only after it succeeds. Forward the original IP and port.
 extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress, uint16_t);
@@ -117,6 +104,27 @@ struct HandshakeLimit {
 const HandshakeLimit* handshakeLimit = nullptr;
 }  // namespace
 }  // namespace uspmini
+
+// The two-argument lookup of a server's address in core 3.1.2 waits up to
+// 10 seconds, whatever the limit of the download is. A download waits only
+// as long as its own limit allows, and TCP then gets what is left of it.
+// The linker sends the call here (--wrap in platformio.ini).
+extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass*, const char*, IPAddress&);
+extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
+  using namespace uspmini;
+#ifdef USP_POWER_CONNECT_TRACE
+  // The schedule request measures its steps and shares out the time itself.
+  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
+  if (left != kUnwatched) return left ? self->hostByName(name, ip, left) : 0;
+#endif
+  const HandshakeLimit* limit = handshakeLimit;
+  if (!limit)
+    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
+  return lookupInTime(limit->tcp, limit->start, limit->budget, millis,
+                      [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+}
 
 // Core 3.1.2 sets the time limit back to 15 s after the TCP connection
 // opens, so a server that accepts it and then stays silent would hold the
@@ -358,8 +366,7 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   int connect(const char* host,uint16_t port) override {
     // HTTPClient connects on a clone. Set the actual TCP timeout here.
     const uint32_t started=millis();
-    if (!findServer(host)) return 0;
-    if (!prepareTcp(_owned, millis(), state_.start, state_.budget)) return 0;
+    if (!prepareTcp(_owned, started, state_.start, state_.budget)) return 0;
     setTimeout(state_.budget);
 #if USP_MINI_MONO_IRAM
     // HTTPClient clones this client. Check again on the clone immediately
@@ -421,15 +428,6 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   /** The last TLS error code (0: none). */
   int lastTlsError() { return getLastSSLError(); }
  private:
-  // Core 3.1.2 waits up to 10 s for the server's address, whatever our own
-  // limit is. A request with a short limit asks for the address first and
-  // waits no longer than that; the core then finds it in its memory.
-  bool findServer(const char* host) {
-    if (state_.budget>=kPowerHandshakeMs) return true;
-    const uint32_t elapsed=millis()-state_.start;
-    IPAddress address;
-    return elapsed<state_.budget&&WiFi.hostByName(host,address,state_.budget-elapsed);
-  }
   bool prepareWrite() {
     return prepareHttpWrite(_owned,millis(),state_.start,state_.budget);
   }
