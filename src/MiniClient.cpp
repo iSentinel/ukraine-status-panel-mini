@@ -7,6 +7,7 @@
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
 #include "MiniHttpBody.h"
+#include "MiniBlockReader.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
 #include "MiniTickerStream.h"
@@ -73,19 +74,6 @@ static __attribute__((noinline)) uint32_t powerTimeLeft(
 }
 }
 
-// The two-argument lookup in core 3.1.2 waits up to 10 seconds.
-// Use the same resolver with a timeout only for this power connection.
-extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass*, const char*, IPAddress&);
-extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
-  using namespace uspmini;
-  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
-  if (left == kUnwatched)
-    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  return left ? self->hostByName(name, ip, left) : 0;
-}
-
 // ESP8266 Arduino 3.1.2 resolves the hostname before this call and
 // starts TLS only after it succeeds. Forward the original IP and port.
 extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress, uint16_t);
@@ -116,6 +104,27 @@ struct HandshakeLimit {
 const HandshakeLimit* handshakeLimit = nullptr;
 }  // namespace
 }  // namespace uspmini
+
+// The two-argument lookup of a server's address in core 3.1.2 waits up to
+// 10 seconds, whatever the limit of the download is. A download waits only
+// as long as its own limit allows, and TCP then gets what is left of it.
+// The linker sends the call here (--wrap in platformio.ini).
+extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass*, const char*, IPAddress&);
+extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
+  using namespace uspmini;
+#ifdef USP_POWER_CONNECT_TRACE
+  // The schedule request measures its steps and shares out the time itself.
+  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
+  if (left != kUnwatched) return left ? self->hostByName(name, ip, left) : 0;
+#endif
+  const HandshakeLimit* limit = handshakeLimit;
+  if (!limit)
+    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
+  return lookupInTime(limit->tcp, limit->start, limit->budget, millis,
+                      [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+}
 
 // Core 3.1.2 sets the time limit back to 15 s after the TCP connection
 // opens, so a server that accepts it and then stays silent would hold the
@@ -176,9 +185,11 @@ constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
 constexpr uint32_t kUnplacedWaitMs=60000;    // how long a missile without a region counts
 constexpr uint32_t kTargetsRetryMs=180000;   // after a failed request
 constexpr uint32_t kTargetsFreshMs=300000;   // older kinds are no longer shown
-constexpr uint32_t kTargetsBudgetMs=7000;    // whole request, hard limit
-constexpr uint32_t kTargetsHttpMs=4000;      // waiting for one answer
-constexpr uint32_t kTargetsWorstMs=7500;     // budget plus closing the link
+constexpr uint32_t kTargetsConnectMs=3000;   // address, connection and TLS handshake
+constexpr uint32_t kTargetsHttpMs=4000;      // the whole answer
+constexpr uint32_t kTargetsWorstMs=7500;     // both, plus closing the link
+static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
+              "a request must end within the time kept free for it");
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_SHELLY
@@ -527,16 +538,26 @@ class ParserSink final : public BodySink {
       : BodySink(failure),selected_(selected),out_(out),limit_(limit) {}
   size_t limit() const override { return limit_; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,limit_);
-    // The parser lives on the heap: the main stack is small.
-    std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-    if(parser)parser->setChoice(selected_);
-    const bool ok=parser&&parser->parse(selected_.region,out_)&&framed.complete();
-    seen_=framed.bytes();
+    // On the heap: the main stack is small.
+    std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
+    if(!list)return -1;
+    list->parser.setChoice(selected_);
+    const bool ok=list->parser.parse(selected_.region,out_)&&list->framed.complete();
+    seen_=list->framed.bytes();
     return ok?int(seen_):-1;
   }
  private:
+  // The body is taken from the connection in blocks. One byte at a time a
+  // list of 40 KB (an alert in the whole country) took more than 4 seconds.
+  struct Reading {
+    using Blocks=BlockReader<DeadlineClient>;
+    Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
+        : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
+          parser(framed) {}
+    Blocks blocks;
+    FramedReader<Blocks> framed;
+    Parser<FramedReader<Blocks>> parser;
+  };
   RegionalChoice selected_;
   Out& out_;
   size_t limit_;
@@ -2016,7 +2037,7 @@ void MiniClient::serviceTargets() {
   diag.rx=kTargetsRx;
   bool tooLarge=false;
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
   RegionalChoice place(alertRegion());
@@ -2096,7 +2117,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
   FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();
