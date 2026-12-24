@@ -39,6 +39,10 @@ TWO_DAYS = HEADER + """\
 """
 
 
+# What fuel_prices.fetch says about an answer of the site.
+FACTS = "HTTP status 200, type 'text/csv', 512 bytes received, length announced: '512'"
+
+
 def prices(newest):
     """Only the prices of {fuel: (day, price)}."""
     return {fuel: price for fuel, (_, price) in newest.items()}
@@ -181,14 +185,55 @@ class ReadAverageTests(unittest.TestCase):
 
     def test_site_is_not_read_when_robots_forbid(self):
         with mock.patch.object(average, "robots_allow", return_value=False), \
-                mock.patch.object(average, "download") as download:
+                mock.patch.object(average, "fetch") as fetch:
             self.assertIsNone(average.read_average(None, TODAY))
-        download.assert_not_called()
+        fetch.assert_not_called()
 
     def test_site_is_read_when_robots_allow(self):
         with mock.patch.object(average, "robots_allow", return_value=True), \
-                mock.patch.object(average, "download", return_value=TWO_DAYS):
+                mock.patch.object(average, "fetch", return_value=(TWO_DAYS, FACTS)):
             self.assertEqual(average.read_average(None, TODAY)["a95"], 8165)
+
+    def warning_for(self, text):
+        """The line in the log when the site answers with this text."""
+        lines = []
+        sink = average.logger.add(lines.append, format="{message}", level="WARNING")
+        self.addCleanup(average.logger.remove, sink)
+        with mock.patch.object(average, "robots_allow", return_value=True), \
+                mock.patch.object(average, "fetch", return_value=(text, FACTS)):
+            self.assertIsNone(average.read_average(None, TODAY))
+        self.assertEqual(len(lines), 1)
+        return lines[0].rstrip("\n")
+
+    def test_log_says_what_came_instead_of_the_file(self):
+        for name, text, shown in (
+                ("empty", "", "0 characters, title '', starts with ''"),
+                ("refusal", "Too many requests", "starts with 'Too many requests'"),
+                ("cut in the header", "date,fuel,fuel_na", "starts with 'date,fuel,fuel_na'"),
+                ("HTML", "<html><title>Just a moment</title></html>",
+                 "title 'Just a moment'"),
+                ("one endless field", "x" * 200000, "200000 characters")):
+            with self.subTest(answer=name):
+                line = self.warning_for(text)
+                self.assertTrue(line.startswith("average prices not read: "), line)
+                self.assertIn(FACTS, line)
+                self.assertIn(shown, line)
+
+    def test_log_line_is_short_and_has_no_control_characters(self):
+        line = self.warning_for("no\n::error::access\x1b[31m" + " {x} <red>" * 5000)
+        self.assertLess(len(line), 700)
+        self.assertTrue(line.isprintable())
+
+    def test_log_of_a_file_without_current_prices(self):
+        self.assertEqual(self.warning_for(HEADER),
+                         f"no current average prices in the file ({FACTS})")
+
+    def test_file_cut_in_its_last_row_gives_no_wrong_price(self):
+        # The last row is lost with its number of prices: the day before is
+        # taken for that fuel, never a part of a number.
+        text = TWO_DAYS[:TWO_DAYS.index("42.90") + 4]
+        self.assertEqual(average.latest_averages(text, TODAY)["lpg"],
+                         (date(2026, 12, 16), 42.60))
 
     def test_record_time_is_not_later_than_now(self):
         record = average.read_average(self.saved(TWO_DAYS.replace("2026-12-1", "2026-11-1")),

@@ -45,9 +45,9 @@ from pathlib import Path
 
 from loguru import logger
 
-from fuel_prices import (KEEP_HOURS, MAX_PRICE, MIN_PRICE, PageError, download,
+from fuel_prices import (KEEP_HOURS, MAX_PRICE, MIN_PRICE, PageError, fetch,
                          file_text, kopecks, load_previous, merge_chains,
-                         robots_allow, write_file)
+                         page_summary, robots_allow, write_file)
 
 # The open data file of AZS24: one row per day and fuel, for all of Ukraine.
 SOURCE_URL = "https://azs24.com.ua/vidkryti-dani/tsiny-ukraina.csv"
@@ -193,37 +193,45 @@ def utc_today():
 
 
 def read_source(saved):
-    """The text of the CSV: from the file `saved`, or from the site.
+    """The text of the CSV, from the file `saved` or from the site, and
+    where it came from, in words for the log.
 
     Returns None when robots.txt of the site does not allow reading it.
     """
     if saved:
-        return Path(saved).read_text(encoding="utf-8")
+        return Path(saved).read_text(encoding="utf-8"), "saved copy"
     if not robots_allow(SOURCE_URL):
         logger.warning("robots.txt of the site does not allow reading, skipped")
         return None
-    return download(SOURCE_URL)
+    return fetch(SOURCE_URL)
 
 
 def read_average(saved=None, today=None):
     """The record of the average prices of Ukraine (see average_record),
     or None when it cannot be read.
 
-    `saved` is a saved copy of the CSV to read in place of the site.
+    `saved` is a saved copy of the CSV to read in place of the site. When
+    the answer has no usable prices, the log says what came instead.
     """
     try:
-        text = read_source(saved)
-        if text is None:
-            return None
-        day = today or utc_today()
-        diagnostics = new_diagnostics(text, day)
-        record = average_record(latest_averages(text, day, diagnostics))
-        logger.info("AZS24 evidence: {}", json.dumps(diagnostics, sort_keys=True))
-    except (OSError, ValueError) as error:   # network, bad file
+        source = read_source(saved)
+    except (OSError, ValueError) as error:   # network, HTTP error, too long
         logger.warning("average prices not read: {}", error)
         return None
+    if source is None:
+        return None
+    text, facts = source
+    day = today or utc_today()
+    diagnostics = new_diagnostics(text, day)
+    try:
+        record = average_record(latest_averages(text, day, diagnostics))
+    except (ValueError, csv.Error) as error:   # not the expected file
+        logger.warning("average prices not read: {} ({}; {})", error, facts,
+                       page_summary(text))
+        return None
+    logger.info("AZS24 evidence: {}", json.dumps(diagnostics, sort_keys=True))
     if not record:
-        logger.warning("no current average prices in the file")
+        logger.warning("no current average prices in the file ({})", facts)
         return None
     logger.info("average of Ukraine: {}", record)
     return record

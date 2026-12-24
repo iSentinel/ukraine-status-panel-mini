@@ -30,6 +30,7 @@ in tools/LICENSE-UKRAINE-FUEL-PRICES).
 """
 
 import argparse
+import http.client
 import json
 import re
 import sys
@@ -54,7 +55,12 @@ MAX_ROBOTS_BYTES = 512 * 1024
 # reading is allowed. Any other error (no access, too many requests, the
 # site is down) means the page is not read this time.
 ROBOTS_MISSING = (404, 410)
-SUMMARY_CHARS = 200   # visible text of a page shown in the log
+SUMMARY_CHARS = 200   # visible text of a page (or of an error) shown in the log
+# The summary of a page looks at this many characters from its start. The
+# time it takes grows with the square of the length on a page of "<" only:
+# about a second for these, half an hour for a page of MAX_PAGE_BYTES.
+SUMMARY_SCAN_CHARS = 50_000
+HEADER_CHARS = 80     # part of an HTTP header shown in the log
 FORMAT_VERSION = 1
 KEEP_HOURS = 24       # how long a chain keeps prices that cannot be read anew
 # The fuels the panel shows, as they are named in the file.
@@ -81,9 +87,11 @@ def page_summary(body):
     Says how long the page is, its title and its first visible words, so
     the log shows what a site answered when no price was found in it (for
     example a page that asks the visitor to prove they are not a program).
+    Only the first SUMMARY_SCAN_CHARS are looked at.
     """
-    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
-    visible = re.sub(r"<(script|style)\b.*?</\1>", " ", body,
+    start = body[:SUMMARY_SCAN_CHARS]
+    title = re.search(r"<title[^>]*>(.*?)</title>", start, re.IGNORECASE | re.DOTALL)
+    visible = re.sub(r"<(script|style)\b.*?</\1>", " ", start,
                      flags=re.IGNORECASE | re.DOTALL)
     return "{} characters, title {!r}, starts with {!r}".format(
         len(body), page_text(title.group(1)) if title else "",
@@ -226,25 +234,47 @@ CHAINS = {
 }
 
 
-def download(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
-    """The body of `url` as text.
+def answer_facts(answer, size):
+    """What the log says about an answer of a site besides its text: the
+    HTTP status, the type, and the bytes received and announced.
+
+    Fewer bytes received than announced mean the answer was cut short.
+    """
+    kind = answer.headers.get("Content-Type", "none")[:HEADER_CHARS]
+    announced = answer.headers.get("Content-Length", "not given")[:HEADER_CHARS]
+    return (f"HTTP status {answer.status}, type {kind!r}, {size} bytes received, "
+            f"length announced: {announced!r}")
+
+
+def fetch(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
+    """The body of `url` as text, and the facts of the answer for the log
+    (see answer_facts).
 
     `user_agent` is the name the script gives to the site (the sports
     collector, tools/sports_events.py, gives its own).
 
     Raises PageError when the answer is longer than `limit` bytes: such a
-    page is not cut and read in part, it is not read at all.
+    page is not cut and read in part, it is not read at all. An answer
+    that breaks off or is not valid HTTP is a PageError too.
     """
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as answer:
-        declared = answer.headers.get("Content-Length", "")
-        if declared.isdigit() and int(declared) > limit:
-            raise PageError(f"the answer is {declared} bytes, more than {limit}")
-        body = answer.read(limit + 1)   # one byte more shows a longer answer
-        if len(body) > limit:
-            raise PageError(f"the answer is longer than {limit} bytes")
-        charset = answer.headers.get_content_charset() or "utf-8"
-        return body.decode(charset, "replace")
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as answer:
+            declared = answer.headers.get("Content-Length", "")
+            if declared.isdigit() and int(declared) > limit:
+                raise PageError(f"the answer is {declared} bytes, more than {limit}")
+            body = answer.read(limit + 1)   # one byte more shows a longer answer
+            if len(body) > limit:
+                raise PageError(f"the answer is longer than {limit} bytes")
+            charset = answer.headers.get_content_charset() or "utf-8"
+            return body.decode(charset, "replace"), answer_facts(answer, len(body))
+    except http.client.HTTPException as error:
+        raise PageError(f"broken answer: {repr(error)[:SUMMARY_CHARS]}") from error
+
+
+def download(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
+    """Only the body of `url` as text; see fetch for the limits and errors."""
+    return fetch(url, limit, user_agent)[0]
 
 
 def robots_allow(url):
@@ -344,6 +374,15 @@ def valid_cached_chain(record, now, keep_sec):
     return {"t": taken, **prices} if prices else None
 
 
+def dropped_reason(record, now, keep_sec):
+    """Why valid_cached_chain refused `record`, in words for the log."""
+    taken = record.get("t") if isinstance(record, dict) else None
+    if type(taken) is int and 0 <= taken <= now - keep_sec:
+        return (f"they are {(now - taken) / 3600:.1f} hours old, "
+                f"the limit is {keep_sec / 3600:g} hours")
+    return "the record is not valid"
+
+
 def merge_chains(names, chains, other, now, keep_sec):
     """The records of `chains`, plus what the file `other` knows better.
 
@@ -360,7 +399,8 @@ def merge_chains(names, chains, other, now, keep_sec):
             merged[name] = old
             logger.info("{}: kept the prices of the previous file", name)
         elif name in other and name not in merged:
-            logger.warning("{}: the previous prices are too old or not valid", name)
+            logger.warning("{}: the previous prices are not kept: {}", name,
+                           dropped_reason(other[name], now, keep_sec))
     return merged
 
 
