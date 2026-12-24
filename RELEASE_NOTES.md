@@ -41,6 +41,20 @@
   a weather request after about 10 seconds instead of 16, also when the
   server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
+- **MQTT is back sooner after a short lack of memory** (issue 307, mainly
+  the Ultra). When an alert check cannot start for lack of memory, the
+  panel closes the MQTT connection to free some. It then stayed away for
+  5 minutes, even when the check succeeded 3 seconds later. Now it comes
+  back after 30 seconds, once three alert checks in a row were good and
+  enough memory is free. If that happens again soon, the long waits stay.
+  `/api/status` keeps the last such check as `miniAlertSkip`: when it
+  was, how much memory it saw and how long the next good check took.
+- **Alert checks need less memory on the Ultra** (issue 307). They now load
+  the two certificates that the alert servers use instead of three, so a
+  check is less often skipped for lack of memory. If a server changes to
+  another chain, the next check uses all three again.
+  The panel also asks for less free memory before it loads these two, as
+  they need less room; the check right before the connection is unchanged.
 - **Fuel prices need less memory on the Ultra.** Their request now loads
   only the certificate that its server uses, as the sports calendar does.
   Before, it was sometimes skipped for lack of memory, and the prices came

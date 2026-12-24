@@ -662,25 +662,31 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
     rx=4096;
   }
 #endif
-  const uint32_t blockNeed=max(uint32_t(TLS_LARGEST_BLOCK),rx+1024);
-  const uint32_t reserve=TLS_HANDSHAKE_COST+WifiReserveFreeHeap;
-  const bool preReady=tlsHeapReady(rx+4096,blockNeed);
+  const uint32_t blockNeed=tlsBlockNeed(rx);
+  uint32_t trustHeap=kTlsTrustHeap;
+#if defined(ARDUINO_ARCH_ESP8266)
+  // The short alert list needs less room. The check after loading, which
+  // protects the handshake itself, stays the same for every list.
+  if(rq.trust==kAlertGoogleRoots)trustHeap=kTlsShortTrustHeap;
+#endif
+  const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->before(g.free,g.block,rx+4096+reserve,blockNeed);
+    rq.admission->before(g.free,g.block,tlsFreeNeed(rx,trustHeap),blockNeed);
   }
   if(!preReady){error=PSTR("TLS heap before trust");return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
+  const uint32_t reserve=TLS_HANDSHAKE_COST+WifiReserveFreeHeap;
   const auto count=roots.load(rq.trust);
   if(!count){
     if(rq.admission)rq.admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
-                                        rx+2048+reserve,0);
+                                        rx+kTlsTrustMargin+reserve,0);
     error=PSTR("trust anchors unavailable");return false;
   }
-  const bool postReady=tlsHeapReady(rx+2048,blockNeed);
+  const bool postReady=tlsHeapReady(rx+kTlsTrustMargin,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->after(g.free,g.block,rx+2048+reserve,count);
+    rq.admission->after(g.free,g.block,rx+kTlsTrustMargin+reserve,count);
   }
   if(!postReady){error=PSTR("TLS heap after trust");return false;}
 #if USP_MINI_MONO_IRAM
@@ -1118,6 +1124,7 @@ void MiniClient::resetAlerts(const char* reason) {
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
+  alertSkip_.placeChanged();
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
@@ -1992,6 +1999,16 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 }
 
 #endif  // USP_MINI_POWER
+/** The certificates for the next request to an alert server: NEPTUN (the
+ *  regions and the targets) or Kyiv Digital. */
+const char* MiniClient::alertRoots(bool neptun) const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(!(neptun?neptunTrust_:kyivTrust_).full())return kAlertGoogleRoots;
+#else
+  (void)neptun;
+#endif
+  return kAlertRoots;
+}
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
   targets_=0;
@@ -2023,7 +2040,7 @@ void MiniClient::serviceTargets() {
   FetchDiag diag;
   diag.rx=kTargetsRx;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
+  FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&alertSession};
   rq.handshakeMs=uint16_t{kTargetsBudgetMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
@@ -2033,6 +2050,9 @@ void MiniClient::serviceTargets() {
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
   if(ok) {
     targets_=found.bits;
 #if USP_MINI_NEAREST
@@ -2069,8 +2089,13 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
  *  read and understood). */
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
+#if defined(ARDUINO_ARCH_ESP8266)
+  (regionalMode()?neptunTrust_:kyivTrust_).finish(status,alertDiag_.tls);
+#endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
+  const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
+  alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
   alertDelay_=alertRetryDelay(status,alertError_,alertRetry_);
 }
@@ -2085,7 +2110,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   ParserSink<RegionalParser,RegionalFrame> sink(
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
+  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
@@ -2099,7 +2124,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,&alertSession},doc,
+  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(false),alertRx_,&alertSession},doc,
                       FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;

@@ -19,5 +19,18 @@ int main() {
     assert(weather.profile()!=profile && last.profile==profile);
     assert(power.profile()==PowerTrustProfile::Compact);
   }
-  std::puts("PASS: weather trust fallback, retained receipt and independent power policy");
+  // Alert servers: the short list first; the full one stays while it works.
+  AlertTrustPolicy alert;
+  assert(!alert.full());
+  alert.finish(0,0);            // refused for memory: nothing is learned
+  alert.finish(-1,54);          // another TLS error
+  alert.finish(200,0);
+  assert(!alert.full());
+  alert.finish(-1,62);          // this chain does not end at the short list
+  assert(alert.full());
+  for(int status : {200,0,-1,503})alert.finish(status,0);
+  assert(alert.full());
+  alert.finish(-1,62);          // not trusted by the full list either
+  assert(!alert.full());
+  std::puts("PASS: weather and alert trust fallback, retained receipt and independent power policy");
 }

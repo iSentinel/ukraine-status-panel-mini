@@ -18,6 +18,9 @@ class TrustSubset(unittest.TestCase):
         self.assertEqual(len(full), 4)
         self.assertEqual(anchors("kWeatherX1"), [full[3]])
         self.assertEqual(compact, [full[0], full[2]])
+        alert = anchors("kAlertRoots")
+        self.assertEqual(len(alert), 3)
+        self.assertEqual(anchors("kAlertGoogleRoots"), alert[:2])
 
 
 if __name__ == "__main__":
