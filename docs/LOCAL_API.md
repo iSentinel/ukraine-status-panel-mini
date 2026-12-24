@@ -274,6 +274,10 @@ values. Run it every minute (cron); `--help` explains the options.
 python3 tools/ups_to_panel.py --ups ups@localhost --panel http://PANEL
 ```
 
+The load of a Proxmox server and the state of a GitHub repository come to
+this screen in the same way, with `tools/server_to_panel.py`: see
+[SERVER_SCREENS.md](SERVER_SCREENS.md).
+
 ### Rules and answers
 
 Other fields are left alone. The same text can also come over MQTT, on
