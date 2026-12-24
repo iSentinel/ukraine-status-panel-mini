@@ -89,9 +89,15 @@ int testOldAnswer() {
   failed += check("old answer: the title says the data is old", title(s, kNow) == PowerTitle::Stale);
   failed += check("old answer: no countdown", !nextDisplayPowerBoundary(s, kNow, true).valid);
 
+  // `old` was updated at 22:00 in Kyiv the day before, the good plan at 03:05.
   s = goodPlan();
   old.today = kOtherToday;
-  failed += check("old answer with a plan replaces the plan before", read(old, s) && drawn(s, kNow, 480));
+  failed += check("old answer does not replace a newer plan",
+                  read(old, s) && drawn(s, kNow, 0) && title(s, kNow) == PowerTitle::Stale);
+  s = goodPlan();
+  s.operatorAt = kAt - 12 * 3600;   // the plan before is older than `old`
+  failed += check("old answer replaces a plan that is still older",
+                  read(old, s) && drawn(s, kNow, 480));
 
   s = goodPlan();
   old.today = old.tomorrow = "";
@@ -134,6 +140,10 @@ int testRealAnswers() {
   failed += check("Kyiv, with a plan before: emergency, the plan stays",
                   read(emergency, s) && drawn(s, kNow, 0) && title(s, kNow) == PowerTitle::Emergency);
 
+  failed += check("Kyiv, the network is lost: emergency for 45 minutes, then old",
+                  title(s, kNow + 60, false) == PowerTitle::Emergency &&
+                      title(s, kNow + 2700, false) == PowerTitle::Stale);
+
   Answer waiting;
   waiting.status = "waiting";
   waiting.stale = true;
@@ -172,6 +182,15 @@ int testOtherAnswers() {
                   read(mismatch, empty) && !powerDayKept(empty, false, kNow) &&
                       title(empty, kNow) == PowerTitle::NoData);
 
+  // The request names the group; an answer of another one is not read at all.
+  s = goodPlan();
+  const std::string other = text(Answer{});
+  const PowerSummary summary{kRev, kAt, true, 0};
+  failed += check("answer of another group: refused, the plan before stays",
+                  !spanGroup(other.data(), other.size(), "yasno", "2.1", kNow, summary, s) &&
+                      !spanGroup(other.data(), other.size(), "dtek-kem", "1.1", kNow, summary, s) &&
+                      drawn(s, kNow, 0) && s.fresh);
+
   s = goodPlan();
   Answer cleared;
   cleared.today = "";
@@ -181,6 +200,10 @@ int testOtherAnswers() {
   s = goodPlan();
   failed += check("no network: old, still drawn",
                   drawn(s, kNow, 0) && title(s, kNow, false) == PowerTitle::Stale);
+  // The time servers do not answer: MiniClient::powerState() gives Unknown.
+  failed += check("clock not confirmed: old, no countdown title",
+                  powerTitle(&s, PowerViewState::Unknown, kNow, PowerBoundary{}) ==
+                      PowerTitle::Stale);
   return failed;
 }
 
@@ -193,6 +216,21 @@ int testMidnight() {
   failed += check("it is moved once", !startPowerDay(s, kMidnight + 60));
   failed += check("without a new answer it is marked old",
                   title(s, kMidnight) == PowerTitle::Stale);
+  // An answer five minutes before midnight is within the 45 minutes: the
+  // countdown to the outage at 02:00 goes on over midnight without a jump.
+  s = goodPlan();
+  s.snapshotAt = s.operatorAt = kMidnight - 300;
+  failed += check("23:59: two hours and a minute to the outage of tomorrow",
+                  nextDisplayPowerBoundary(s, kMidnight - 60, true).left == 121);
+  failed += check("00:01: the countdown goes on",
+                  startPowerDay(s, kMidnight) &&
+                      powerView(s, kMidnight + 60, true) == PowerViewState::Reported &&
+                      nextDisplayPowerBoundary(s, kMidnight + 60, true).left == 119);
+  const int64_t limit = kMidnight - 300 + 2700;
+  failed += check("the answer gets 45 minutes old: marked, no countdown",
+                  powerView(s, limit, true) == PowerViewState::Reported &&
+                      title(s, limit + 1) == PowerTitle::Stale && drawn(s, limit + 1, 120) &&
+                      !nextDisplayPowerBoundary(s, limit + 1, true).valid);
   s = goodPlan();
   failed += check("two days later nothing is moved or drawn",
                   !startPowerDay(s, kMidnight + 86400) && !powerDayKept(s, false, kMidnight + 86400));
