@@ -139,7 +139,7 @@ class PanelsTest(unittest.TestCase):
         """Two panels with one network name are reported."""
         self.write(A=self.panel(), B=self.panel())
         self.run_tool("list")
-        self.assertIn("usp-ultra-000001 is used more than once",
+        self.assertIn("'usp-ultra-000001' is used more than once",
                       self.log.getvalue())
         self.assertNotIn("different firmware", self.log.getvalue())
 
@@ -169,6 +169,57 @@ class PanelsTest(unittest.TestCase):
                        "Huge: reply exceeds size", "Refused: the panel ref",
                        "Moved: the panel answered HTTP 302"):
             self.assertIn(reason, self.log.getvalue())
+
+    def test_malformed_status(self):
+        """A wrong type in one status does not hide the other panels."""
+        for change in ({"uptime": "invalid"}, {"uptime": None},
+                       {"uptime": -1}, {"uptime": 1.5}, {"version": ["x"]},
+                       {"version": None}, {"build": {}}, {"hostname": 5},
+                       {"variant": 1}, {"miniUpdate": []},
+                       {"miniUpdateError": {}}):
+            with self.subTest(change):
+                self.write(Bad=self.panel(change), Good=self.panel())
+                code, text = self.run_tool("list")
+                self.assertEqual(code, 2)
+                self.assertRegex(text, r"Bad .* no answer\n")
+                self.assertRegex(text, r"Good .* esp8266 +0\.6\.1 ")
+                key = next(iter(change))
+                self.assertIn(f'Bad: wrong value of "{key}"',
+                              self.log.getvalue())
+
+    def test_malformed_settings(self):
+        """A wrong settings copy does not stop the comparison of others."""
+        for change in ({"mqtt": "x"}, {"mqtt": None}, {"mqtt": [1]},
+                       {"mqtt": {"enabled": True, "topic": ["a"]}},
+                       {"mqtt": {"enabled": True, "topic": "a", "host": {}}},
+                       {"mqtt": {"port": "1883"}}, {"clock": [1]}):
+            with self.subTest(change):
+                bad = self.panel(config={**DEFAULT_CONFIG, **change})
+                self.write(Bad=bad, A=self.panel(), B=self.panel())
+                self.assertEqual(self.run_tool("compare"), (
+                    2, "Compared: A, B. Different settings: 0\n"))
+
+    def test_too_deep(self):
+        """Settings nested without end are refused as unreadable."""
+        bad = self.panel()
+        bad.answers["/api/export"] = (b'{"clock":' + b'{"a":' * 5000 + b"1"
+                                      + b"}" * 5001)
+        self.write(Bad=bad, A=self.panel(), B=self.panel())
+        self.assertEqual(self.run_tool("compare")[0], 2)
+        self.assertIn("Bad: the answer cannot be read", self.log.getvalue())
+
+    def test_odd_values(self):
+        """Odd values and control characters are shown, never a crash."""
+        config = copy.deepcopy(DEFAULT_CONFIG)
+        config["clock"]["miniScreenOrder"] = [[1], "x"]
+        config["clock"]["lang"] = "\ud800\x1b[2J\u202e"
+        config["new\x1bkey"] = 1
+        self.write(A=self.panel(config=config), B=self.panel())
+        code, text = self.run_tool("compare")
+        self.assertEqual(code, 0)
+        self.assertIn('[[1], "x"]', text)
+        text.encode()  # fails for a letter that cannot be printed
+        self.assertNotRegex(text, "[\x1b\u202e]")
 
     def test_compare(self):
         """Only settings that differ are shown, with plain names."""
@@ -206,7 +257,8 @@ class PanelsTest(unittest.TestCase):
         self.write(A=self.panel(config=config), B=self.panel(config=config))
         self.run_tool("compare")
         self.assertIn("'home/cube' is used by more", self.log.getvalue())
-        for change in ({"topic": ""}, {"enabled": False}, {"host": "other"}):
+        for change in ({"topic": ""}, {"enabled": False}, {"host": "other"},
+                       {"port": 1884}):
             other = {"mqtt": {**config["mqtt"], **change}}
             self.assertEqual(panel_settings.shared_topics([config, other]), [])
 

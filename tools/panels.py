@@ -62,6 +62,9 @@ MAX_PANELS = 32  # more than a home has; keeps one run short
 PASSWORD_VARIABLE = "USP_PANEL_PASSWORD"
 COLUMNS = ("Name", "Address", "Firmware", "Version", "Commit",
            "Network name", "Running", "Newer version")
+# Fields of /api/status that the list shows as text.
+STATUS_TEXTS = ("variant", "version", "build", "hostname", "miniUpdate",
+                "miniUpdateError")
 
 
 class Panel(NamedTuple):
@@ -149,24 +152,40 @@ def read_json(panel, path):
     return read_once(panel, path, asked)
 
 
-def read_all(panels, path, marker):
+def check_status(status):
+    """Make sure that the fields shown in the list have the right types.
+
+    Raises ValueError for another device or a damaged answer. A field
+    that is missing (older firmware) is fine.
+    """
+    require("miniAlert" in status, "this is not a panel with USP Mini")
+    for key in STATUS_TEXTS:
+        require(isinstance(status.get(key, ""), str),
+                f'wrong value of "{key}" in the status')
+    uptime = status.get("uptime", 0)
+    require(type(uptime) is int and uptime >= 0,
+            'wrong value of "uptime" in the status')
+
+
+def read_all(panels, path, check):
     """Read `path` from every panel, one after another.
 
-    `marker` is a key that every right answer has. Returns a list of
-    (panel, answer); the answer is None for a panel that could not be
-    read, and the reason is logged.
+    `check` raises ValueError for an answer that cannot be used. Returns
+    a list of (panel, answer); the answer is None for a panel that could
+    not be read or gave a wrong answer, and the reason is logged. So one
+    bad panel never hides the others.
     """
     answers = []
     for panel in panels:
         answer = None
         try:
             data = read_json(panel, path)
-            require(marker in data, "this is not a panel with USP Mini")
+            check(data)
             answer = data
         except requests.RequestException as error:
             logger.warning("{}: no answer from {} ({})", panel.name,
                            panel.host, type(error).__name__)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
             logger.warning("{}: the answer cannot be read", panel.name)
         except ValueError as error:
             logger.warning("{}: {}", panel.name, error)
@@ -176,7 +195,7 @@ def read_all(panels, path, marker):
 
 def running_text(seconds):
     """Time since the start of the panel: "3 d 4 h" or "4 h 05 min"."""
-    minutes = int(seconds or 0) // 60
+    minutes = seconds // 60
     days, hours = minutes // 1440, minutes // 60 % 24
     if days:
         return f"{days} d {hours} h"
@@ -190,17 +209,20 @@ def newer_text(status):
     return "not known" if status.get("miniUpdateError") else "no"
 
 
+def printable(text):
+    """Text of a panel without control characters, safe for a terminal."""
+    return "".join(letter for letter in text if letter.isprintable())
+
+
 def list_row(panel, status):
     """One row of the list, a text for each of COLUMNS."""
     if status is None:
         return [panel.name, panel.host, "no answer"] + [""] * 5
     cells = [panel.name, panel.host, status.get("variant", ""),
-             status.get("version", ""), str(status.get("build", ""))[:12],
-             status.get("hostname", ""), running_text(status.get("uptime")),
-             newer_text(status)]
-    # A panel's text goes to the terminal: drop control characters.
-    return ["".join(c for c in str(cell) if c.isprintable())
-            for cell in cells]
+             status.get("version", ""), status.get("build", "")[:12],
+             status.get("hostname", ""),
+             running_text(status.get("uptime", 0)), newer_text(status)]
+    return [printable(cell) for cell in cells]
 
 
 def print_table(rows):
@@ -213,14 +235,14 @@ def print_table(rows):
 
 def same_names(answers):
     """Network names that more than one of the panels uses."""
-    names = [str(status["hostname"]).lower() for _, status in answers
+    names = [status["hostname"].lower() for _, status in answers
              if status and status.get("hostname")]
     return sorted({name for name in names if names.count(name) > 1})
 
 
 def show_list(panels):
     """Print the list of panels; returns the exit code."""
-    answers = read_all(panels, "/api/status", "miniAlert")
+    answers = read_all(panels, "/api/status", check_status)
     print_table([COLUMNS] + [list_row(*one) for one in answers])
     alive = [status for _, status in answers if status]
     versions = {(status.get("version"), status.get("build"))
@@ -228,7 +250,7 @@ def show_list(panels):
     if len(versions) > 1:
         logger.warning("the panels run different firmware versions")
     for name in same_names(answers):
-        logger.warning("network name {} is used more than once: two panels "
+        logger.warning("network name {!r} is used more than once: two panels "
                        "with one name, or one panel written twice", name)
     return 0 if len(alive) == len(panels) else 2
 
@@ -240,14 +262,15 @@ def print_settings(title, rows, names):
     width = max(map(len, names))
     print(f"\n== {title} ==")
     for key, values in rows.items():
-        print(f"\n{settings.setting_name(key)}")
+        print(f"\n{printable(settings.setting_name(key))}")
         for name, value in zip(names, values):
-            print(f"  {name.ljust(width)}  {settings.value_text(key, value)}")
+            text = printable(settings.value_text(key, value))
+            print(f"  {name.ljust(width)}  {text}")
 
 
 def show_differences(panels):
     """Print the settings that differ; returns the exit code."""
-    answers = read_all(panels, "/api/export", "clock")
+    answers = read_all(panels, "/api/export", settings.check)
     read = [(panel.name, copy) for panel, copy in answers if copy]
     if len(read) < 2:
         logger.error("nothing to compare: fewer than two panels answered")

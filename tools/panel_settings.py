@@ -122,6 +122,24 @@ SCREENS = {
 }
 
 
+def check(copy):
+    """Make sure that `copy` can be compared and shown.
+
+    Raises ValueError when it is not a settings copy of this firmware or
+    a part used below has a wrong type. Text that JSON cannot nest any
+    deeper raises RecursionError here, not later.
+    """
+    if not isinstance(copy.get("clock"), dict):
+        raise ValueError("this is not a panel with USP Mini")
+    mqtt = copy.get("mqtt", {})
+    if not isinstance(mqtt, dict):
+        raise ValueError('wrong value of "mqtt" in the settings')
+    for key, kind in (("host", str), ("topic", str), ("port", int)):
+        if not isinstance(mqtt.get(key, kind()), kind):
+            raise ValueError(f'wrong value of "mqtt.{key}" in the settings')
+    json.dumps(flatten(copy))
+
+
 def flatten(settings, path=""):
     """Turn nested settings into one flat dictionary.
 
@@ -192,7 +210,8 @@ def value_text(key, value):
         return MISSING
     if key == "clock.miniScreens" and isinstance(value, int):
         return screen_names(n for n in range(32) if value >> n & 1)
-    if key == "clock.miniScreenOrder" and isinstance(value, list):
+    if key == "clock.miniScreenOrder" and isinstance(value, list) \
+            and all(isinstance(number, int) for number in value):
         return screen_names(value)
     if value is None or value == "" or value == []:
         return "(empty)"
@@ -206,14 +225,15 @@ def value_text(key, value):
 def shared_topics(copies):
     """MQTT topics typed by hand that more than one panel writes to.
 
+    `copies` are settings copies that passed check().
+
     Two panels with one topic on one MQTT server overwrite each other's
     values in the smart home. An empty topic is the automatic one, which
     is different on every panel.
     """
     used = []
     for copy in copies:
-        mqtt = copy.get("mqtt") or {}
+        mqtt = copy.get("mqtt", {})
         if mqtt.get("enabled") and mqtt.get("topic"):
-            used.append((mqtt.get("host"), mqtt["topic"]))
-    return sorted({topic for host, topic in used
-                   if used.count((host, topic)) > 1})
+            used.append((mqtt.get("host"), mqtt.get("port"), mqtt["topic"]))
+    return sorted({one[-1] for one in used if used.count(one) > 1})
