@@ -1982,10 +1982,13 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 }
 
 #endif  // USP_MINI_POWER
-/** The certificates for the next request to an alert server. */
-const char* MiniClient::alertRoots() const {
+/** The certificates for the next request to an alert server: NEPTUN (the
+ *  regions and the targets) or Kyiv Digital. */
+const char* MiniClient::alertRoots(bool neptun) const {
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!alertTrust_.full())return kAlertGoogleRoots;
+  if(!(neptun?neptunTrust_:kyivTrust_).full())return kAlertGoogleRoots;
+#else
+  (void)neptun;
 #endif
   return kAlertRoots;
 }
@@ -2020,7 +2023,7 @@ void MiniClient::serviceTargets() {
   FetchDiag diag;
   diag.rx=kTargetsRx;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,alertRoots(),kTargetsRx,&alertSession};
+  FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&alertSession};
   rq.handshakeMs=uint16_t{kTargetsBudgetMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
@@ -2030,6 +2033,9 @@ void MiniClient::serviceTargets() {
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
   if(ok) {
     targets_=found.bits;
 #if USP_MINI_NEAREST
@@ -2067,7 +2073,7 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
 #if defined(ARDUINO_ARCH_ESP8266)
-  alertTrust_.finish(status,alertDiag_.tls);
+  (regionalMode()?neptunTrust_:kyivTrust_).finish(status,alertDiag_.tls);
 #endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
@@ -2087,7 +2093,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   ParserSink<RegionalParser,RegionalFrame> sink(
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(),alertRx_,&alertSession},
+  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
@@ -2101,7 +2107,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(),alertRx_,&alertSession},doc,
+  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(false),alertRx_,&alertSession},doc,
                       FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;

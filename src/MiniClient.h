@@ -355,7 +355,7 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
-  const char* alertRoots() const;
+  const char* alertRoots(bool neptun) const;
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -408,7 +408,7 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
-  AlertTrustPolicy alertTrust_;
+  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
