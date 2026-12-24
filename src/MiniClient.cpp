@@ -175,6 +175,7 @@ constexpr uint32_t kPowerFaultHoldMs=900000;
 /** Return true when the last restart came from a watchdog or a crash. */
 bool restartedAfterFault() { return platformRestartedAfterFault(); }
 constexpr size_t kRegionalMax=65535;
+#if USP_MINI_CURRENCY
 // Exchange rate sources (MiniCurrency.h), in CurrencySource order.
 constexpr char kPrivatUrl[] USP_FLASH =
     "https://api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=11";
@@ -186,6 +187,7 @@ constexpr const char* kCurrencyUrls[]={kPrivatUrl,kMonoUrl,kNbuUrl};
 // up to an hour old, which is fine for a rate set once a day.
 constexpr uint32_t kCurrencyMaxAgeSec=3600;
 constexpr char kMonoTooLarge[] USP_FLASH="monobank needs more memory than the ESP8266 has";
+#endif  // USP_MINI_CURRENCY
 #if USP_MINI_TARGETS
 // NEPTUN target list, read during a regional alert (MiniRegionalTargets.h).
 // It is a "nice to have": it never delays an alert check, never runs when
@@ -271,7 +273,10 @@ struct SessionCache {
   void clear() { initialized=false; }
 };
 #endif
-SessionCache alertSession, weatherSession, tickerSession;
+SessionCache alertSession, weatherSession;
+#if USP_MINI_CRYPTO
+SessionCache tickerSession;
+#endif
 #if USP_MINI_ALERT_MAP
 SessionCache mapSession;   // NEPTUN, for a panel that checks Kyiv elsewhere
 #endif
@@ -574,6 +579,7 @@ class ParserSink final : public BodySink {
   size_t limit_;
 };
 
+#if USP_MINI_CRYPTO
 /** Read crypto prices (MiniTickerStream.h) while they stream in. */
 class TickerSink final : public BodySink {
  public:
@@ -594,7 +600,9 @@ class TickerSink final : public BodySink {
  private:
   CryptoRates& out_;
 };
+#endif  // USP_MINI_CRYPTO
 
+#if USP_MINI_CURRENCY
 /** Check a bank rates answer byte by byte (MiniCurrency.h), without storing it. */
 class CurrencySink final : public BodySink {
  public:
@@ -620,6 +628,7 @@ class CurrencySink final : public BodySink {
   CurrencySource source_;
   std::unique_ptr<CurrencyScan>& scan_;
 };
+#endif  // USP_MINI_CURRENCY
 
 /**
  * Keep a small JSON body (at most kBodyMax bytes) in a buffer of its own
@@ -1551,6 +1560,7 @@ void MiniClient::serviceUpdate() {
 void MiniClient::expireUpdateNotice(uint32_t now) {
   if(updateChecked_ && uint32_t(now-updateGood_)>=kUpdateNoticeMs) showUpdate("");
 }
+#if USP_MINI_CRYPTO
 // Up to three selected USD prices form one atomic snapshot. The existing HTTPS path
 // limits the body to 2048 bytes. Only a complete, timely snapshot is published.
 void MiniClient::setCrypto(bool enabled,uint32_t mask) {
@@ -1609,6 +1619,7 @@ void MiniClient::expireCrypto(uint32_t now) {
   cryptoAge_ = age;
   ++cryptoRevision_;
 }
+#endif  // USP_MINI_CRYPTO
 
 // ---- Air quality (MiniAir.h) -----------------------------------------------
 void MiniClient::setAir(bool enabled) {
@@ -1802,6 +1813,7 @@ USP_STEP void MiniClient::serviceSports() {
 }
 #endif  // USP_MINI_SPORTS
 
+#if USP_MINI_CURRENCY
 // ---- Exchange rates (MiniCurrency.h) ---------------------------------------
 void MiniClient::setCurrency(bool enabled,uint8_t source) {
   const auto chosen=validCurrencySource(source)?CurrencySource(source):CurrencySource::Privat;
@@ -1876,6 +1888,7 @@ bool MiniClient::monoTooLarge() const {
   return currencySource_==CurrencySource::Mono &&
          !currencySupported(currencySource_, kCurrencyOnEsp8266);
 }
+#endif  // USP_MINI_CURRENCY
 
 // Show `version` as the newer firmware ("" shows none).
 void MiniClient::showUpdate(const char* version) {
@@ -2356,8 +2369,12 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   uint8_t due=0;
   if(weather2Due(now))due|=RunCity2;
   if(updateDue(now))due|=RunUpdate;
+#if USP_MINI_CURRENCY
   if(currencyDue(now))due|=RunCurrency;
+#endif
+#if USP_MINI_CRYPTO
   if(cryptoDue(now))due|=RunCrypto;
+#endif
   if(airDue(now))due|=RunAir;
 #if USP_MINI_FUEL
   const int fuelFile=fuelDue(now);
@@ -2388,8 +2405,12 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   switch(turn){
     case RunCity2: serviceWeather2();break;
     case RunUpdate: serviceUpdate();break;
+#if USP_MINI_CURRENCY
     case RunCurrency: serviceCurrency();break;
+#endif
+#if USP_MINI_CRYPTO
     case RunCrypto: serviceCrypto();break;
+#endif
     case RunAir: serviceAir();break;
 #if USP_MINI_FUEL
     case RunFuel: {
@@ -2423,8 +2444,12 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
 void MiniClient::service() {
   uint32_t now=millis();
   expireUpdateNotice(now);
+#if USP_MINI_CURRENCY
   expireRates(now);
+#endif
+#if USP_MINI_CRYPTO
   expireCrypto(now);
+#endif
   expireAir(now);
   alertSuccess_.tick(now);   // a very old answer stays very old
 #if USP_MINI_ALERT_MAP

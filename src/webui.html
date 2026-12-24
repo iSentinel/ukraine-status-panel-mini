@@ -23,9 +23,11 @@ nav button.active{background:var(--card);color:var(--fg)}
 main{padding:16px;max-width:680px;margin:0 auto}
 [hidden]{display:none!important}
 .rateChoices{display:flex;gap:6px;margin:0 0 14px}
+/*@if USP_MINI_CRYPTO*/
 #ratesSettings .coinGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #ratesSettings .coinGrid label{margin:0;min-height:40px}
 #ratesSettings .coinGrid label:has(:disabled){opacity:.48;cursor:default}
+/*@endif*/
 .rateChoices label{flex:1;min-width:0;border:1px solid var(--bd);border-radius:9px;min-height:42px;color:var(--fg);background:var(--card);font:inherit;cursor:pointer}
 #saveRates{width:100%;min-height:44px}
 /*@if USP_MINI_FUEL*/
@@ -238,8 +240,8 @@ THEME_MEDIA.onchange=applyTheme;
      <li data-page="1"><label><input id="rotWeather" type="checkbox" onchange="rotationWeather(this,'scrWeather')">Weather / Погода / Погода</label></li>
      <li data-page="10"><label><input id="rotWeather2" type="checkbox" onchange="rotationWeather(this,'scrWeather2')">Weather, city 2 / Погода, місто 2 / Погода, город 2</label></li>
      <li data-page="3" id="scrPowerBox"><label><input id="scrPower" type="checkbox" checked onchange="offAbroad&=~2">Power / Електрика / Электричество</label></li>
-     <li data-page="5"><button id="openCurrency" type="button" class="orderLink" onclick="openRateScreen('scrCurrency')">Currency rates / Курси валют / Курсы валют</button></li>
-     <li data-page="6"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
+     <li data-page="5" id="scrCurrencyBox"><button id="openCurrency" type="button" class="orderLink" onclick="openRateScreen('scrCurrency')">Currency rates / Курси валют / Курсы валют</button></li>
+     <li data-page="6" id="scrCryptoBox"><button id="openCrypto" type="button" class="orderLink" onclick="openRateScreen('scrCrypto')">Crypto / Криптовалюти / Криптовалюты</button></li>
      <li data-page="7" id="orderAlert" hidden><button type="button" class="orderLink" onclick="$('navAlerts').click()">Active alert / Активна тривога / Активная тревога</button></li>
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
      <li data-page="8" id="scrSvitlobotBox" hidden><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
@@ -398,6 +400,7 @@ THEME_MEDIA.onchange=applyTheme;
  </section>
 
  <section id="ratesSettings" class="tab" aria-labelledby="navRates">
+  <!--@if USP_MINI_CURRENCY-->
    <div class="card">
     <h2>Exchange rates · UAH / Курси валют · UAH / Курсы валют · UAH</h2>
     <div class="chk"><input id="scrCurrency" type="checkbox"><label for="scrCurrency">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
@@ -410,6 +413,8 @@ THEME_MEDIA.onchange=applyTheme;
     </div>
     <small class="hint">Hourly. PrivatBank has no PLN card rate. monobank shows a PLN cross rate. / Щогодини. ПриватБанк не дає карткового курсу PLN. monobank показує крос-курс PLN. / Раз в час. У ПриватБанка нет карточного курса PLN. monobank показывает кросс-курс PLN.</small>
    </div>
+  <!--@endif-->
+  <!--@if USP_MINI_CRYPTO-->
    <div class="card">
     <h2>Crypto · USD / Криптовалюти · USD / Криптовалюты · USD</h2>
     <div class="chk"><input id="scrCrypto" type="checkbox"><label for="scrCrypto">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
@@ -445,6 +450,7 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint"><span id="coinSelectedCount">3</span>/3</small>
     <small class="hint">Kraken · Every 5 min. Stale after 15 min, hidden after 1 h. / Kraken · Кожні 5 хв. Через 15 хв ціни застарівають, за годину зникають. / Kraken · Каждые 5 мин. Через 15 мин цены устаревают, через час скрываются.</small>
    </div>
+  <!--@endif-->
   <!--@if USP_MINI_FUEL-->
   <div class="card" id="miniFuelCard"><h2>Fuel prices / Ціни на пальне / Цены на топливо</h2>
     <div class="chk"><input id="scrFuel" type="checkbox" onchange="refreshOrder()"><label for="scrFuel">Show in rotation / Показувати в ротації / Показывать в ротации</label></div>
@@ -1864,13 +1870,11 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); ratesLoad(ck.miniCurrency||{},scr);
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
  setScreenOrder(ck.miniScreenOrder);
- var coins=cur.crypto||7;
- coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
@@ -2032,16 +2036,52 @@ function shellySettings(){
 // True for a plain IPv4 address such as 192.168.1.50 (the panel takes no names).
 function ipv4(t){return /^\d{1,3}(\.\d{1,3}){3}$/.test(t)&&t.split('.').every(function(p){return Number(p)<=255})}
 function checkRates(){
- var bad=coinCount()>3?'coinSearch':gc('scrCurrency')&&!(chosenCurrencies()&currencyGiven())?(currencyGiven()?'curUSD':'miniCurrencySource'):
-         gc('scrCrypto')&&(!selectedCoins()||coinCount()>3)?'coinSearch':'';
+ var bad='';
+ //@if USP_MINI_CRYPTO
+ if(coinCount()>3||gc('scrCrypto')&&!selectedCoins())bad='coinSearch';
+ //@endif
+ //@if USP_MINI_CURRENCY
+ if(gc('scrCurrency')&&!(chosenCurrencies()&currencyGiven()))bad=currencyGiven()?'curUSD':'miniCurrencySource';
+ //@endif
  if(!bad)return true;
  $('navRates').click();
  $(bad).focus();
  toast(T('Select at least one item for each enabled screen / Виберіть хоча б один пункт для кожного увімкненого екрана / Выберите хотя бы один пункт для каждого включённого экрана'),true);
  return false;
 }
-['scrCurrency','scrCrypto'].forEach(id=>$(id).addEventListener('change',refreshOrder));
-function rateBits(){return (gc('scrCurrency')?32:0)|(gc('scrCrypto')?64:0)}
+// A build without one of these two screens has no card for it here. Its row
+// in the screen order is then hidden, and the saved order keeps it.
+['scrCurrency','scrCrypto'].forEach(function(id){
+ var box=$(id);
+ if(box)box.addEventListener('change',refreshOrder);
+ else $(id+'Box').hidden=true;
+});
+$('saveRates').hidden=!$('scrCurrency')&&!$('scrCrypto');
+$('navRates').hidden=$('saveRates').hidden&&!$('scrFuel');
+function rateBits(){return screenBit('scrCurrency',32)|screenBit('scrCrypto',64)}
+// Fills the two cards from the panel's "miniCurrency" settings `cur` and
+// its screen choice `scr`.
+function ratesLoad(cur,scr){
+ sc('scrCurrency',scr&32); sc('scrCrypto',scr&64);
+ //@if USP_MINI_CURRENCY
+ var list=cur.list||3;
+ sv('miniCurrencySource',cur.source||0); sc('curUSD',list&1); sc('curEUR',list&2); sc('curPLN',list&4);
+ //@endif
+ //@if USP_MINI_CRYPTO
+ var coins=cur.crypto||7;
+ coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))});
+ //@endif
+ ratesShown();
+}
+// Greys out the choices of the two cards that cannot be taken now.
+function ratesShown(){
+ //@if USP_MINI_CURRENCY
+ currencyBoxes();
+ //@endif
+ //@if USP_MINI_CRYPTO
+ coinChoicesChanged();
+ //@endif
+}
 // The values of every field of one tab, and putting them back.
 function tabValues(id){
  return Array.from($(id).querySelectorAll('input,select')).map(function(el){
@@ -2057,7 +2097,7 @@ function tabRestore(values){
 var REREAD_MS=2000;
 function rereadConfig(){
  var rates=tabValues('ratesSettings');
- function shown(){tabRestore(rates);currencyBoxes();coinChoicesChanged();refreshOrder()}
+ function shown(){tabRestore(rates);ratesShown();refreshOrder()}
  return loadConfig().then(shown,function(){
   return new Promise(function(done){setTimeout(done,REREAD_MS)}).then(loadConfig).then(shown,function(){});
  });
@@ -2080,6 +2120,7 @@ function saveRatesOnly(fuelOnly=false){
  }).catch(function(e){toast(T('Save failed / Помилка збереження / Ошибка сохранения')+' — '+e.message,true)})
  .finally(function(){settingsSaving=false;btn.disabled=!configReady;$('saveSettings').disabled=!configReady;$('saveRates').disabled=!configReady});
 }
+//@if USP_MINI_CRYPTO
 function coinInputs(){return Array.from(document.querySelectorAll('#coinChoices input[data-coin-bit]'))}
 function coinCount(){return coinInputs().filter(function(el){return el.checked}).length}
 function coinChoicesChanged(){
@@ -2093,6 +2134,8 @@ function coinChoicesChanged(){
 function selectedCoins(){
  return coinInputs().reduce(function(mask,el){return mask+(el.checked?Number(el.dataset.coinBit):0)},0)
 }
+//@endif
+//@if USP_MINI_CURRENCY
 // The ticked currencies as bits: 1 USD, 2 EUR, 4 PLN.
 function chosenCurrencies(){return (gc('curUSD')?1:0)|(gc('curEUR')?2:0)|(gc('curPLN')?4:0)}
 // The currencies the chosen source gives, as the same bits (review CUR-01):
@@ -2107,11 +2150,21 @@ function currencyBoxes(){
  var given=currencyGiven();
  [['curUSD',1],['curEUR',2],['curPLN',4]].forEach(function(c){$(c[0]).disabled=!(given&c[1])})}
 $('miniCurrencySource').addEventListener('change',currencyBoxes);
+//@endif
 // The "miniCurrency" object: source and all ticked currencies, also those
 // the source does not give: the panel shows only the given ones, and the
 // others come back with another source. USD when nothing is ticked.
+// The panel takes the object only as a whole, so a page without one of the
+// two cards sends back what the panel has stored for it.
 function currencySettings(){
- return {source:Number(gv('miniCurrencySource'))||0,list:chosenCurrencies()||1,crypto:selectedCoins()||7}}
+ var o=Object.assign({source:0,list:3,crypto:7},C.clock&&C.clock.miniCurrency);
+ //@if USP_MINI_CURRENCY
+ o.source=Number(gv('miniCurrencySource'))||0;o.list=chosenCurrencies()||1;
+ //@endif
+ //@if USP_MINI_CRYPTO
+ o.crypto=selectedCoins()||7;
+ //@endif
+ return o}
 // Parts of the clock screen that can have their own colour: JSON name,
 // label and the usual colour (the colour picker starts from it).
 var clockRoles=[['digits','Hours and minutes / Години й хвилини / Часы и минуты','#efeeef'],

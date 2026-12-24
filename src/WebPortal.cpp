@@ -967,18 +967,22 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
 // answer), age and the details of the last request.
 __attribute__((noinline)) static void statusRates(StatusOut& out) {
   const auto& c = uspmini::miniClient;
+#if USP_MINI_CRYPTO
   memberReason(out, PSTR(",\"miniCryptoError\":"), c.cryptoError());
   member(out, PSTR(",\"miniCryptoAgeSec\":"), c.cryptoAgeSec());
   const DiagKeys crypto{PSTR(",\"miniCryptoHttp\":"), PSTR(",\"miniCryptoTls\":"), nullptr,
                         PSTR(",\"miniCryptoBytes\":"), nullptr, PSTR(",\"miniCryptoMs\":"),
                         PSTR(",\"miniCryptoHandshakeMs\":")};
   statusDiag(out, crypto, c.cryptoDiag());
+#endif
+#if USP_MINI_CURRENCY
   memberReason(out, PSTR(",\"miniCurrencyError\":"), c.currencyError());
   member(out, PSTR(",\"miniCurrencyAgeSec\":"), c.currencyAgeSec());
   const DiagKeys currency{PSTR(",\"miniCurrencyHttp\":"), PSTR(",\"miniCurrencyTls\":"), nullptr,
                           PSTR(",\"miniCurrencyBytes\":"), nullptr, PSTR(",\"miniCurrencyMs\":"),
                           PSTR(",\"miniCurrencyHandshakeMs\":")};
   statusDiag(out, currency, c.currencyDiag());
+#endif
 #if USP_MINI_MONO_IRAM
   member(out, PSTR(",\"miniCurrencyRx\":"), uint32_t(c.currencyDiag().rx));
   member(out, PSTR(",\"miniMonoIramBlock\":"), uspmini::monoiram::lastBlock);
@@ -1218,11 +1222,13 @@ static bool validMiniLooks(JsonObjectConst clock) {
 // uspmini::currencySaveAllowed). A request without one, such as a save of
 // other settings, is not checked, so a panel restored with only PLN and
 // PrivatBank can still save everything else. Values missing from the
-// request are the saved ones.
+// request are the saved ones. A build without the currency screen shows no
+// rates, so it takes every choice: its page sends the saved one back
+// together with the coins.
 static bool currencyGiven(JsonObjectConst clock,bool restoring) {
   const ClockSettings& stored=S->clock;
   const auto currency=clock[USP_KEY("miniCurrency")];
-  if(currency.isUnbound())return true;
+  if(!USP_MINI_CURRENCY||currency.isUnbound())return true;
   const int screens=clock[USP_KEY("miniScreens")]|int(stored.miniScreens);
   const auto source=uspmini::CurrencySource(currency[USP_KEY("source")]|int(stored.miniCurrencySource));
   const uint8_t list=uint8_t(currency[USP_KEY("list")]|int(stored.miniCurrencyList));

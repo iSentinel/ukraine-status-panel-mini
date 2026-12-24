@@ -136,7 +136,8 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
+    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_CURRENCY", "USP_MINI_CRYPTO",
+             "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
              "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page has only when the build sets their flag to 1.
@@ -288,7 +289,8 @@ class Variants(unittest.TestCase):
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET - {"USP_MINI_WIDGETS"})
+                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET
+                         - {"USP_MINI_WIDGETS", "USP_MINI_CURRENCY", "USP_MINI_CRYPTO"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 
