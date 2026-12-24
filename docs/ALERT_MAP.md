@@ -72,8 +72,8 @@ how the map is doing: `miniMapError`, `miniMapHttp`, `miniMapAgeSec` and
   Data Exchange (HDX).
 - **Licence:** [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/).
   The page of the data set names it "Creative Commons Attribution for
-  Intergovernmental Organisations" (looked at on 2026-12-23 in a stored copy
-  of the page; look at the page itself once more before a release).
+  Intergovernmental Organisations (CC BY-IGO)" (the owner looked at the page
+  on 2026-12-24).
   It asks to name the source and to say what was changed. The settings page
   and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) do that.
 - **Changed:** the shapes were drawn as points and made smaller, and
@@ -107,7 +107,9 @@ A build without it keeps the owner's choice in the settings, so the screen is
 back after a change to a build that has it.
 
 Tests: `tests/test_alert_map.cpp` (levels and rules, and that the panel's own
-alert is the same with and without the map), `tests/test_alert_feeds.cpp`
+alert is the same with and without the map), `tests/test_block_reader.cpp`
+(a very long list, and answers that break off or come too late),
+`tests/test_alert_feeds.cpp`
 (the alert checks stay on time next to the map's requests),
 `tests/screen_cases.cpp` (pictures) and `tests/alert_map_screen.cjs` (settings
 page).

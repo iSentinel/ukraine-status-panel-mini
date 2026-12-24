@@ -23,6 +23,12 @@ int main() {
   assert(!prepareTcp(&tcp, 10010, 10, 10000));
   assert(tcp.timeout == 1);
 
+  // The alert map and the target list: 3 seconds to connect in all.
+  tcp.timeout = 5000;
+  assert(prepareTcp(&tcp, 510, 10, 3000));
+  assert(tcp.timeout == 2500);
+  assert(!prepareTcp(&tcp, 3010, 10, 3000));
+
   tcp.timeout = 5000;  // Core reset after a successful handshake.
   assert(prepareHttpWrite(&tcp, 10, 10, 6000));
   assert(tcp.timeout == 5000);

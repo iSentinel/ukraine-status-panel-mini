@@ -3,7 +3,7 @@
 // Reads the body of an answer from the connection in small blocks. Asking the
 // TLS connection for each byte takes about a tenth of a millisecond, which is
 // too slow for a list of 40 KB. Used for the crypto prices, the alert list
-// and the target list. Tests: tests/test_alert_map.cpp.
+// and the target list. Tests: tests/test_block_reader.cpp.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -12,6 +12,8 @@ namespace uspmini {
 
 // Read only bytes reported as immediately available. The connection is never
 // reused. A short TLS read is normal, even with a larger requested block.
+// When the time is up, the rest of the current block (at most 127 bytes) may
+// still come: whoever uses the answer checks the time once more at its end.
 template<class Client> class BlockReader {
  public:
   BlockReader(Client& client, void (*idle)()) : client_(client), idle_(idle) {}

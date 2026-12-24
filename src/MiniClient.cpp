@@ -177,9 +177,11 @@ constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
 constexpr uint32_t kUnplacedWaitMs=60000;    // how long a missile without a region counts
 constexpr uint32_t kTargetsRetryMs=180000;   // after a failed request
 constexpr uint32_t kTargetsFreshMs=300000;   // older kinds are no longer shown
-constexpr uint32_t kTargetsBudgetMs=7000;    // whole request, hard limit
-constexpr uint32_t kTargetsHttpMs=4000;      // waiting for one answer
-constexpr uint32_t kTargetsWorstMs=7500;     // budget plus closing the link
+constexpr uint32_t kTargetsConnectMs=3000;   // address, connection and TLS handshake
+constexpr uint32_t kTargetsHttpMs=4000;      // the whole answer
+constexpr uint32_t kTargetsWorstMs=7500;     // both, plus closing the link
+static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
+              "a request must end within the time kept free for it");
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_SHELLY
@@ -356,7 +358,8 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   int connect(const char* host,uint16_t port) override {
     // HTTPClient connects on a clone. Set the actual TCP timeout here.
     const uint32_t started=millis();
-    if (!prepareTcp(_owned, started, state_.start, state_.budget)) return 0;
+    if (!findServer(host)) return 0;
+    if (!prepareTcp(_owned, millis(), state_.start, state_.budget)) return 0;
     setTimeout(state_.budget);
 #if USP_MINI_MONO_IRAM
     // HTTPClient clones this client. Check again on the clone immediately
@@ -418,6 +421,15 @@ class DeadlineClient final : public BearSSL::WiFiClientSecure {
   /** The last TLS error code (0: none). */
   int lastTlsError() { return getLastSSLError(); }
  private:
+  // Core 3.1.2 waits up to 10 s for the server's address, whatever our own
+  // limit is. A request with a short limit asks for the address first and
+  // waits no longer than that; the core then finds it in its memory.
+  bool findServer(const char* host) {
+    if (state_.budget>=kPowerHandshakeMs) return true;
+    const uint32_t elapsed=millis()-state_.start;
+    IPAddress address;
+    return elapsed<state_.budget&&WiFi.hostByName(host,address,state_.budget-elapsed);
+  }
   bool prepareWrite() {
     return prepareHttpWrite(_owned,millis(),state_.start,state_.budget);
   }
@@ -2026,7 +2038,7 @@ void MiniClient::serviceTargets() {
   diag.rx=kTargetsRx;
   bool tooLarge=false;
   FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
   RegionalChoice place(alertRegion());
@@ -2106,8 +2118,7 @@ USP_STEP void MiniClient::serviceAlertMap() {
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
   FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
-  // Both limits together are what alertMapDue() keeps free.
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs-kTargetsHttpMs};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();
