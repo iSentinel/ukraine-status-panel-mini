@@ -2855,10 +2855,8 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;
 // the file offered by "Install"
 var onlineFile=null;
-// Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
-// and the Pro (8 MB flash, one 2.125 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
+// The builds, their file names and sizes: tools/build_names.py.
+//@include web/update_builds.js
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
@@ -2922,14 +2920,6 @@ function fetchWithin(url,ms,read){
  return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
   .finally(function(){clearTimeout(timer)});
 }
-// The end of each build's file name after "usp-mini-<version>". The panel
-// has the same table (MiniUpdateCheck.h, updateBuild).
-var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly'};
-// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
-// "-<board>", "-<board>-shelly" and "-<board>-nopower".
-['sdc2','c2','nmtv','pro'].forEach(function(b){
- BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){

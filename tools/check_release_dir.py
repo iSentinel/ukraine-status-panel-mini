@@ -60,6 +60,8 @@ from pathlib import Path
 
 from loguru import logger
 
+from build_names import board_builds, listed_builds
+
 VERSION = re.compile(
     r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})"
 )
@@ -69,30 +71,8 @@ VERSION = re.compile(
 # the tool before it writes anything (issue #68).
 BUILD_VERSION = re.compile(VERSION.pattern + r"(?:-dev[0-9]+)?")
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
-
-
-def board_builds(board):
-    """Return the three builds of one ESP32 board, as in BUILD_FILES.
-
-    For example board "c2" gives c2-noshelly -> "-c2", c2 -> "-c2-shelly"
-    and c2-nopower -> "-c2-nopower".
-    """
-    return {
-        f"{board}-noshelly": f"-{board}",
-        board: f"-{board}-shelly",
-        f"{board}-nopower": f"-{board}-nopower",
-    }
-
-
-# Build name in latest.json -> end of its file name after "usp-mini-<version>".
-# The panel (src/MiniUpdateCheck.h) and the web page use the same table.
-BUILD_FILES = {
-    "esp8266-noshelly": "",
-    "esp8266": "-shelly",
-    "esp8266-nopower": "-nopower",
-    "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
-    **board_builds("sdc2"),
-}
+# The builds in latest.json: build name -> end of its file name.
+BUILD_FILES = {**listed_builds("esp8266"), **listed_builds("sdc2")}
 # Builds that are no longer made, from the release RETIRED_FROM on: the
 # SDC2, C2 and NM-TV-154 have no Shelly build, the program slot had no
 # room left (owner's choice of 17.12.2026 for SDC2 and C2; NM-TV-154 by
