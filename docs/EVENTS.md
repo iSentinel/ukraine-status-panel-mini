@@ -147,9 +147,9 @@ Your own list, written on the settings page, is the text `miniEvents` of
 
 ## Build without events
 
-A build without the sports screen (`-D USP_MINI_SPORTS=0`: the main SDC2 and
-C2 builds, no room) has no events and no reminders either; the page hides
-the card. `-D USP_MINI_EVENTS=0` leaves out only the events.
+A build without the sports screen (`-D USP_MINI_SPORTS=0`) has no events
+and no reminders either; the page hides the card. Every published build has
+them. `-D USP_MINI_EVENTS=0` leaves out only the events.
 
 The checks: `tests/test_events.cpp` (the format, repeats, which reminder is
 due), `tests/test_calendar_push.py` (the script, with a stand-in panel),

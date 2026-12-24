@@ -17,7 +17,7 @@ The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
     usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
-Since 0.6.1 the SDC2, C2 and NM-TV-154 have no -shelly file: these builds are no
+Since 0.6.1 the NM-TV-154 has no -shelly file: this build is no
 longer made (RETIRED_BUILDS in tools/check_release_dir.py).
 
 And one factory file for each of C2, NM-TV-154 and Pro: the main build
