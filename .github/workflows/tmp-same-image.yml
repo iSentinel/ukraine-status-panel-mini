@@ -1,0 +1,54 @@
+# Temporary, only on this check branch: shows that pull request 318 does not
+# change the builds of the Ultra and the NM-TV-154.
+name: Same image check
+on:
+  push:
+    branches: ['claude/same-image-check']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [usp_mini_ultra_soak, usp_mini_release, usp_mini_release_noshelly, usp_mini_release_nopower, usp_mini_nmtv_noshelly, usp_mini_nmtv_nopower, usp_mini_nmtv_nopower_touch]
+    env:
+      # main with #315, and the last commit of #318
+      BASE: 7ff59320cba6c9e3c88364ebbfd541f8d48a686f066ce454253ef93441f5d4e5
+      HEAD: c3c79f29cbd5c7eada59206148dc0b3e0f76f77c2aab9dcc405cfb5175f973d8
+      VARIANT: ${{ matrix.variant }}
+      PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+    steps:
+      - uses: actions/checkout@v4
+        env:
+          GIT_DEFAULT_HASH: sha256
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install platformio loguru
+      # The sources are unpacked without git into one folder and built with
+      # one fixed time. So both images get the build commit "unknown", the
+      # same paths and the same time, and must be equal byte for byte.
+      - name: Build both commits in the same way and require equal files
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SOURCE_DATE_EPOCH=1700000000
+          for name in BASE HEAD; do
+            rm -rf /tmp/source
+            mkdir /tmp/source
+            git archive "${!name}" | tar -x -C /tmp/source
+            pio run -d /tmp/source -e "$VARIANT" > build.log 2>&1 \
+              || { tail -40 build.log; exit 1; }
+            cp "/tmp/source/.pio/build/$VARIANT/firmware.bin" "/tmp/$name.bin"
+          done
+          sha256sum /tmp/BASE.bin /tmp/HEAD.bin
+          # cmp stops the job when the length or any byte differs.
+          cmp /tmp/BASE.bin /tmp/HEAD.bin
+          echo "$VARIANT: equal, $(stat -c %s /tmp/HEAD.bin) bytes" | tee -a "$GITHUB_STEP_SUMMARY"
