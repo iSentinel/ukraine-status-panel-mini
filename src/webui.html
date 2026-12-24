@@ -2318,9 +2318,10 @@ function mqttSettings(){
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
-  var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  var d=await r.json();if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
+  // At most 5 seconds, as in the place search: picking a place waits for it.
+  var d=await fetchWithin('https://svitlopulse.andrewboyko.name/api/v1/operators',5000,
+   function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()});
+  if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
   var list=$('miniPowerOperators');list.textContent='';
   var valid=d.operators.filter(function(v){
    return typeof v.id==='string'&&v.id.length<=40&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v.id)});
