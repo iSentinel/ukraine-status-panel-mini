@@ -1,0 +1,200 @@
+"""Checks of the collector of sports tables (tools/sports_tables.py).
+
+The answers here are short hand-made pieces in the layout of Jolpica F1 and
+OpenLigaDB; the services are not asked. Run:
+    python3 tests/test_sports_tables.py
+
+With --update the two sample files in tests/samples/ that the panel's
+reader is tested with (tests/test_sports_tables.cpp) are written again.
+"""
+import json
+import sys
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+TESTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS.parent / "tools"))
+import sports_tables as st
+
+st.logger.remove()   # the checks need no log lines
+
+NOW = 1800000000   # 2027-01-15 08:00 UTC
+DAY = 86400
+
+
+def driver(place, name, laps=58, **more):
+    """One line of a race result or of the standings."""
+    return {"position": str(place), "Driver": {"familyName": name}, "laps": str(laps),
+            "status": "Finished", **more}
+
+
+RESULTS = [driver(1, "Norris", Time={"time": "1:26:07.469"}, points="25"),
+           driver(2, "Hülkenberg", Time={"time": "+12.594"}),
+           driver(3, "Pérez", 57, status="Lapped")]
+RACE = {"season": "2026", "raceName": "São Paulo Grand Prix", "Results": RESULTS}
+TEAM = {"points": "833", "Constructor": {"name": "Haas F1 Team"}}
+
+
+def answer(**content):
+    """An answer of Jolpica F1."""
+    return json.dumps({"MRData": content})
+
+
+def f1_pages(folder, year=2026, race=RACE):
+    """Saved F1 answers: season `year` with one race, the next one empty."""
+    pages = {
+        f"f1-{year + 1}-last-results": answer(RaceTable={"Races": []}),
+        f"f1-{year}-last-results": answer(RaceTable={"Races": [race]}),
+        f"f1-{year}-driverstandings": answer(StandingsTable={"StandingsLists": [
+            {"DriverStandings": [driver(1, "Norris", points="423.5")]}]}),
+        f"f1-{year}-constructorstandings": answer(StandingsTable={"StandingsLists": [
+            {"ConstructorStandings": [TEAM]}]}),
+    }
+    for name, text in pages.items():
+        (Path(folder) / f"{name}.json").write_text(text, encoding="utf-8")
+
+
+def match(hours, home, away, goals=None, order=1, extra=None):
+    """One match of OpenLigaDB that starts `hours` from NOW."""
+    start = datetime.fromtimestamp(NOW + hours * 3600, timezone.utc)
+    results = []
+    if goals:
+        results = [{"resultName": "Halbzeit", "pointsTeam1": 0, "pointsTeam2": 0},
+                   {"resultName": "Endergebnis", "pointsTeam1": goals[0], "pointsTeam2": goals[1]}]
+    if extra:
+        results.append({"resultName": "nach Verlängerung",
+                        "pointsTeam1": extra[0], "pointsTeam2": extra[1]})
+    return {"matchDateTimeUTC": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "group": {"groupOrderID": order}, "matchIsFinished": bool(goals),
+            "team1": {"teamName": home, "shortName": home[:15]},
+            "team2": {"teamName": away, "shortName": away[:15]}, "matchResults": results}
+
+
+SEASON = [
+    match(-400, "Arsenal", "SSC Neapel", (3, 0)),
+    match(-399, "Schachtar Donezk", "AC Mailand", (2, 1)),
+    match(-48, "Arsenal", "AC Mailand", (1, 1), 2),
+    match(-47, "SSC Neapel", "1. FC Köln", (0, 2), 2),
+    match(-46, "Schachtar Donezk", "Chelsea", (0, 0), 2),
+    match(-1, "Chelsea", "Arsenal", None, 3),
+    match(100, "AC Mailand", "SSC Neapel", None, 3),
+    match(101, "Arsenal", "1. FC Köln", None, 3),
+    match(102, "Real Madrid CF", "Schachtar Donezk", None, 3),
+    match(900, "Schachtar Donezk", "Arsenal", None, 9),
+]
+
+
+class F1Tests(unittest.TestCase):
+    def test_tables(self):
+        """In January the tables are those of the year before."""
+        with tempfile.TemporaryDirectory() as folder:
+            f1_pages(folder)
+            made = st.f1_file(NOW, folder)
+        self.assertEqual(made["race"], {"n": "Sao Paulo GP", "rows": [
+            ["Norris", "1:26:07.469"], ["Hulkenberg", "+12.594"], ["Perez", "+1 lap"]]})
+        self.assertEqual(made["drivers"], {"n": "2026", "rows": [["Norris", "423.5"]]})
+        self.assertEqual(made["teams"], {"n": "2026", "rows": [["Haas", "833"]]})
+        self.assertIn("CC BY-NC-SA", made["src"])
+
+    def test_gap(self):
+        first = driver(1, "A", 58)
+        self.assertEqual(st.race_gap(driver(5, "B", 56), first), "+2 laps")
+        self.assertEqual(st.race_gap(driver(5, "B", 58, status="Retired"), first), "Retired")
+
+    def test_bad_answer(self):
+        """A driver without a name: no file, the others are not touched."""
+        with tempfile.TemporaryDirectory() as folder:
+            f1_pages(folder, race={**RACE, "Results": [driver(1, "")]})
+            self.assertEqual(st.main(["--out", folder, "--pages", folder, "--now", str(NOW),
+                                      "--only", "f1"]), 1)
+            self.assertFalse((Path(folder) / "f1-tables.json").exists())
+
+
+class FootballTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.pages = Path(folder.name)
+
+    def save(self, key, matches):
+        text = json.dumps(matches)
+        (self.pages / f"football-{key}.json").write_text(text, encoding="utf-8")
+
+    def test_league(self):
+        self.save("ucl", SEASON)
+        made = st.league_file("ucl", NOW, self.pages)
+        self.assertEqual(made["table"], {"n": "2026/27", "rows": [
+            ["Arsenal", "4"], ["Shakhtar", "4"], ["1. FC Koln", "3"], ["Chelsea", "1"],
+            ["Milan", "1"]]})
+        # Two begun ones (Ukrainian club, then the leader), two planned ones.
+        self.assertEqual(made["m"], [
+            [NOW - 46 * 3600, "Shakhtar", "Chelsea", 0, 0], [NOW - 3600, "Chelsea", "Arsenal"],
+            [NOW + 101 * 3600, "Arsenal", "1. FC Koln"],
+            [NOW + 102 * 3600, "Real Madrid", "Shakhtar"]])
+
+    def test_goals(self):
+        cup = match(-5, "A", "B", (1, 1), 1, (2, 1))
+        self.assertEqual(st.final_goals(cup), [2, 1])
+        self.assertIsNone(st.final_goals(match(-1, "A", "B")))
+        cup["matchResults"] = []   # over, but nobody wrote the result
+        self.assertIsNone(st.final_goals(cup))
+        self.assertIsNone(st.final_goals(match(-5, "A", "B", (100, 0))))
+
+    def test_ukrainian_clubs(self):
+        self.save("ucl", SEASON)
+        for key in ("uel", "uecl"):
+            self.save(key, [match(5, "A", "B")])
+        made = st.ukrainian_file(NOW, self.pages)
+        self.assertEqual(made["table"]["rows"], [])
+        self.assertTrue(made["m"])
+        self.assertTrue(all("Shakhtar" in item for item in made["m"]))
+
+    def test_no_ukrainian_club(self):
+        for key in st.CUPS:
+            self.save(key, [match(5, "A", "B")])
+        self.assertEqual(st.ukrainian_file(NOW, self.pages)["m"], [])
+
+    def test_one_failure(self):
+        """A broken competition leaves the others alone."""
+        self.save("pl", SEASON)
+        out = self.pages / "out"
+        out.mkdir()
+        (out / "football-bl1.json").write_text("old", encoding="utf-8")
+        (self.pages / "football-bl1.json").write_text("[]", encoding="utf-8")
+        code = st.main(["--out", str(out), "--pages", str(self.pages), "--now", str(NOW),
+                        "--only", "bl1", "pl"])
+        self.assertEqual(code, 1)
+        self.assertEqual((out / "football-bl1.json").read_text(encoding="utf-8"), "old")
+        self.assertTrue((out / "football-pl.json").exists())
+
+
+class SampleTests(unittest.TestCase):
+    """The files the panel's reader is tested with are what the script
+    writes now."""
+
+    def test_samples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in samples(folder).items():
+                self.assertEqual((TESTS / "samples" / name).read_text(encoding="utf-8"), text)
+                self.assertLess(len(text), 1024)
+
+
+def samples(folder):
+    """Make the sample files; returns their texts by name."""
+    f1_pages(folder)
+    (Path(folder) / "football-ucl.json").write_text(json.dumps(SEASON), encoding="utf-8")
+    out = Path(folder) / "out"
+    out.mkdir()
+    st.main(["--out", str(out), "--pages", folder, "--now", str(NOW), "--only", "f1", "ucl"])
+    return {path.name: path.read_text(encoding="utf-8") for path in out.iterdir()}
+
+
+if __name__ == "__main__":
+    if "--update" in sys.argv:
+        with tempfile.TemporaryDirectory() as work:
+            for sample_name, sample_text in samples(work).items():
+                (TESTS / "samples" / sample_name).write_text(sample_text, encoding="utf-8")
+    else:
+        unittest.main()

@@ -63,6 +63,8 @@ struct FakeWorld {
   // ---- Formula 1 calendar (src/MiniSports.h) ----
   bool sportsKnown = true;
   uspmini::SportsSchedule sports;        // two weekends, see fake_world.cpp
+  uspmini::F1Tables f1;                  // a race result and the standings
+  uspmini::FootballBoard football;       // four matches and a league table
 
   // ---- alert map (src/MiniAlertMap.h) ----
   bool mapKnown = true;

@@ -24,7 +24,7 @@ SPORTS_OFF = "USP_MINI_SPORTS=0"   # read_envs() gives "NAME=VALUE" macros
 WITHOUT = {"usp_mini_sdc2_noshelly", "usp_mini_c2_noshelly"}
 # Settings for a check on a device only: a published build keeps the
 # real calendar address and the six-hour wait of src/MiniSports.h.
-TEST_ONLY = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
+TEST_ONLY = ("USP_SPORTS_URL", "USP_SPORTS_BASE", "USP_SPORTS_POLL_MIN")
 
 
 def main():

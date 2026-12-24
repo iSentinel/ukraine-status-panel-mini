@@ -67,6 +67,12 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** One view of the sports screen (src/MiniSportsTables.h). */
+void showSports(Settings& s, SportsView view, const char* lang = "uk") {
+  show(s, kSportsPageMask, lang);
+  s.clock.miniSportsViews = sportsViewBit(view);
+}
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
@@ -499,6 +505,20 @@ const Case kCases[] = {
        show(s, kSportsPageMask);
        wait(9 * 86400);   // the sprint weekend, before its first session
        world.sports.at = uint32_t(world.now - 3600);
+     }},
+    {"sports-race-uk", [](Settings& s) { showSports(s, SportsView::Race); }},
+    {"sports-drivers-ru", [](Settings& s) { showSports(s, SportsView::Drivers, "ru"); }},
+    {"sports-teams-en", [](Settings& s) { showSports(s, SportsView::Teams, "en"); }},
+    {"sports-matches-uk", [](Settings& s) { showSports(s, SportsView::Matches); }},
+    {"sports-league-ru", [](Settings& s) { showSports(s, SportsView::League, "ru"); }},
+    {"sports-matches-none-en", [](Settings& s) {
+       showSports(s, SportsView::Matches, "en");
+       s.clock.miniFootball = uint8_t(Football::UkraineInEurope);
+       world.football.count = 0;   // no Ukrainian club plays in Europe now
+     }},
+    {"sports-tables-none-uk", [](Settings& s) {
+       showSports(s, SportsView::Drivers);
+       world.sportsKnown = false;   // no file has come yet
      }},
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");

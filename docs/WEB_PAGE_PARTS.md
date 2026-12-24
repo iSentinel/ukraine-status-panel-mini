@@ -52,6 +52,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
+| `USP_MINI_SPORTS` | The Sport card (Screens tab): the views of the sports screen and the football competition. Its code stays and works without the card |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_WIDGETS` | The code that shows the "Home server" row of the screen order and its "show now" name; the row itself stays, hidden (PR 77) |
 | `USP_MINI_POWER_TOTALS` | Hint about today's power totals under the Power screen layout (Power tab) and the line of code that shows it |
@@ -75,11 +76,10 @@ a build with the schedule.
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.
 
-`USP_MINI_SPORTS` (Formula 1, docs/SPORTS.md) has no marked part: its only
-piece of the page is its row in the screen order, which stays by the rule
-above. A build with `-D USP_MINI_SPORTS=0` therefore gets the same page as
-before; the row is hidden, and "Save settings" sends back the stored bit
-4096 and the stored place of screen 12 (`tests/page_parts.cjs`).
+In a build with `-D USP_MINI_SPORTS=0` (docs/SPORTS.md) the row of the
+screen order is hidden, "Save settings" sends back the stored bit 4096 and
+the stored place of screen 12 (`tests/page_parts.cjs`), and without the
+card no `miniSports` is sent, so the panel keeps the stored views.
 
 Bytes of compressed page saved (gzip, page of 17.12.2026, with the
 generator cost calculator):

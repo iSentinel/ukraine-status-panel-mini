@@ -8,6 +8,7 @@
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
+#include "MiniSportsTables.h"
 #include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
@@ -195,26 +196,39 @@ class MiniClient {
 #endif
 #endif
 #if USP_MINI_SPORTS
-  /** Download the sports calendar file (MiniSports.h) while `enabled`. */
-  void setSports(bool enabled);
+  /**
+   * Download the files of the sports screen that its `views` need
+   * (MiniSportsTables.h); 0: the screen is off.
+   *
+   * @param football the competition of the football views (uspmini::Football).
+   */
+  void setSports(uint8_t views, uint8_t football);
   /** The last calendar read, or nullptr when there is none. How old it is
    *  is told by its own time: see uspmini::sportsAge(). */
   const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
-  /** Grows each time a new calendar comes or goes, so the screen redraws. */
+  /** The last Formula 1 tables and football board read, or nullptr. */
+  const F1Tables* f1Tables() const { return f1Tables_.get(); }
+  const FootballBoard* football() const { return football_.get(); }
+  /** Grows each time a file comes or goes, so the screen redraws. */
   uint32_t sportsRevision() const { return sportsRevision_; }
-  /** Why the last request failed ("" after a good one). */
-  const char* sportsError() const { return sportsError_; }
-  /** HTTP code of the last sports request (0: none yet). */
-  int sportsStatus() const { return sportsStatus_; }
+  /** Why the last request of this file failed ("" after a good one,
+   *  "disabled" while no view needs it). */
+  const char* sportsError(SportsFile file=SportsFile::Calendar) const {
+    return sportsFeeds_[int(file)].error;
+  }
+  /** HTTP code of the last request of this file (0: none yet). */
+  int sportsStatus(SportsFile file=SportsFile::Calendar) const {
+    return sportsFeeds_[int(file)].status;
+  }
 #if USP_SPORTS_CUSTOM
   /** Device-check builds only (docs/SPORTS.md): calendar requests that
    *  have ended so far, good or not (a request the memory check refused
    *  counts too), and milliseconds since the last one ended. The second
    *  means nothing while the first is 0. */
   uint32_t sportsTries() const { return sportsTries_; }
-  uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
+  uint32_t sportsSinceMs() const { return millis()-sportsFeeds_[0].at; }
   /** Certificates the next calendar request loads: "x1" or "full". */
-  const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
+  const char* sportsTrust() const { return weatherTrustName(sportsFeeds_[0].trust.profile()); }
 #endif
 #endif
 #if USP_MINI_ALERT_MAP
@@ -345,8 +359,10 @@ class MiniClient {
   int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
 #endif
 #if USP_MINI_SPORTS
-  inline bool sportsDue(uint32_t now) const;
-  void serviceSports();
+  int sportsDue(uint32_t now) const;
+  void serviceSports(int file);
+  bool readSportsFile(SportsFile file, JsonVariantConst root);
+  void forgetSports(SportsFile file, bool wanted);
 #endif
 #if USP_MINI_ALERT_MAP
   bool alertMapDue(uint32_t now) const;
@@ -495,14 +511,25 @@ class MiniClient {
   uint32_t fuelRevision_ = 0;
 #endif
 #if USP_MINI_SPORTS
-  // Sports calendar (MiniSports.h).
+  // Sports screen: the race calendar (MiniSports.h), the tables and the
+  // matches (MiniSportsTables.h). The last two take memory only while a
+  // view that shows them is chosen.
+  struct SportsFeed {                     // the requests of one file
+    uint32_t at = 0, delay = 0;           // last request and the wait after it
+    uint16_t rx = 4096;                   // grows when a TLS record does not fit
+    int16_t status = 0;                   // HTTP code of the last request
+    bool tried = false;
+    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
+    const char* error = "disabled";
+  };
   SportsSchedule sports_;
-  bool sportsEnabled_ = false, sportsTried_ = false, sportsKnown_ = false;
-  int16_t sportsStatus_ = 0;              // HTTP code of the last request
-  uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
-  uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
-  const char* sportsError_ = "disabled";
-  DataFileTrustPolicy sportsTrust_;       // certificates to load (ESP8266)
+  std::unique_ptr<F1Tables> f1Tables_;
+  std::unique_ptr<FootballBoard> football_;
+  SportsFeed sportsFeeds_[kSportsFileCount];   // in the order of SportsFile
+  uint8_t sportsFiles_ = 0;               // files in use, one bit each
+  uint8_t footballChoice_ = 0;            // uspmini::Football
+  bool sportsKnown_ = false;              // sports_ holds a calendar
+  uint32_t sportsRevision_ = 0;
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)
 #endif

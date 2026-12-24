@@ -1760,45 +1760,87 @@ USP_STEP void MiniClient::serviceFuel(int file) {
 #endif  // USP_MINI_FUEL
 
 #if USP_MINI_SPORTS
-// ---- Sports calendar (MiniSports.h) ----------------------------------------
-// Switched off: the calendar is forgotten. Switched on: the first request
-// starts as soon as a low priority one may run.
-void MiniClient::setSports(bool enabled) {
-  if(enabled==sportsEnabled_)return;
-  sportsEnabled_=enabled;
-  if(sportsKnown_)++sportsRevision_;
-  sportsKnown_=false;
-  sportsTried_=false;
-  sportsStatus_=0;
-  sportsError_=enabled?PSTR("not checked"):PSTR("disabled");
+// ---- Sports screen (MiniSports.h, MiniSportsTables.h) -----------------------
+// Its three files (calendar, Formula 1 tables, football) are asked apart
+// from each other, and only while a chosen view needs them.
+
+// What was read from a file is forgotten and its requests start again. When
+// the file is `wanted`, the first request comes as soon as a low priority
+// one may run.
+void MiniClient::forgetSports(SportsFile file,bool wanted) {
+  if(file==SportsFile::Calendar)sportsKnown_=false;
+  else if(file==SportsFile::F1)f1Tables_.reset();
+  else football_.reset();
+  SportsFeed& feed=sportsFeeds_[int(file)];
+  feed=SportsFeed{};
+  feed.error=wanted?PSTR("not checked"):PSTR("disabled");
+  ++sportsRevision_;
 }
-// True when the calendar file should be asked now: the screen is on, the
-// wait after the last request is over.
-bool MiniClient::sportsDue(uint32_t now) const {
-  if(!sportsEnabled_)return false;
-  return !sportsTried_||uint32_t(now-sportsAt_)>=sportsDelay_;
+void MiniClient::setSports(uint8_t views,uint8_t football) {
+  const uint8_t files=sportsFiles(views);
+  const uint8_t footballBit=1u<<int(SportsFile::Football);
+  uint8_t changed=files^sportsFiles_;
+  if(football!=footballChoice_)changed|=files&footballBit;   // another competition
+  sportsFiles_=files;
+  footballChoice_=football;
+  for(int file=0;file<kSportsFileCount;file++)
+    if(changed&(1u<<file))forgetSports(SportsFile(file),files&(1u<<file));
 }
-// Download the calendar file once. A good file replaces the old calendar
-// whole; after a failure the old one stays and the screen marks it as old
-// by its age (uspmini::sportsAge()).
-USP_STEP void MiniClient::serviceSports() {
-  JsonDocument doc;
-  int status=0;
-  if(fetchDataFile(kSportsUrl,kSportsMaxAgeSec,sportsRx_,doc,sportsError_,status,
-                   sportsTrust_)) {
-    if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
-      sportsKnown_=true;
-      ++sportsRevision_;
-    } else sportsError_=PSTR("invalid sports data");
+// The file that should be asked now, or -1: a view needs it, the wait
+// after its last request is over.
+int MiniClient::sportsDue(uint32_t now) const {
+  for(int file=0;file<kSportsFileCount;file++) {
+    const SportsFeed& feed=sportsFeeds_[file];
+    if(!(sportsFiles_&(1u<<file)))continue;
+    if(!feed.tried||uint32_t(now-feed.at)>=feed.delay)return file;
   }
-  sportsStatus_=int16_t(status);
+  return -1;
+}
+// Take over what a downloaded file holds. A good file replaces the old
+// data whole; false, and the old data kept, for a file that is not good or
+// when there is no memory for it.
+bool MiniClient::readSportsFile(SportsFile file,JsonVariantConst root) {
+  const int64_t now=int64_t(time(nullptr));
+  if(file==SportsFile::Calendar) {
+    if(!parseSports(root,now,sports_))return false;
+    sportsKnown_=true;
+  } else if(file==SportsFile::F1) {
+    std::unique_ptr<F1Tables> next(new(std::nothrow) F1Tables);
+    if(!next||!parseF1Tables(root,now,*next))return false;
+    f1Tables_=std::move(next);
+  } else {
+    std::unique_ptr<FootballBoard> next(new(std::nothrow) FootballBoard);
+    if(!next||!parseFootball(root,now,*next))return false;
+    football_=std::move(next);
+  }
+  ++sportsRevision_;
+  return true;
+}
+// Download one file once. After a failure the old data stays and the
+// screen marks it as old by its age (uspmini::sportsAge()).
+USP_STEP void MiniClient::serviceSports(int file) {
+  const SportsFile which=SportsFile(file);
+  SportsFeed& feed=sportsFeeds_[file];
+  JsonDocument doc;
+  char address[kSportsUrlBytes];
+  const char* url=kSportsUrl;
+  if(which!=SportsFile::Calendar) {
+    sportsTablesUrl(which,footballChoice_,address);
+    url=address;
+  }
+  int status=0;
+  if(fetchDataFile(url,kSportsMaxAgeSec,feed.rx,doc,feed.error,status,feed.trust)&&
+     !readSportsFile(which,doc.as<JsonVariantConst>()))
+    feed.error=PSTR("invalid sports data");
+  feed.status=int16_t(status);
 #if USP_SPORTS_CUSTOM
-  ++sportsTries_;
+  if(which==SportsFile::Calendar)++sportsTries_;
 #endif
-  sportsTried_=true;
-  sportsAt_=networkDone_=millis();
+  feed.tried=true;
+  feed.at=networkDone_=millis();
   networkTried_=true;
-  sportsDelay_=textEmpty(sportsError_)?kSportsPollMs:currencyDelay(false,status);
+  const uint32_t poll=which==SportsFile::Football?kFootballPollMs:kSportsPollMs;
+  feed.delay=textEmpty(feed.error)?poll:currencyDelay(false,status);
 }
 #endif  // USP_MINI_SPORTS
 
@@ -2364,7 +2406,7 @@ USP_STEP uint8_t MiniClient::backgroundTurn(uint32_t now) {
   if(fuelFile>=0)due|=RunFuel;
 #endif
 #if USP_MINI_SPORTS
-  if(sportsDue(now))due|=RunSports;
+  if(sportsDue(now)>=0)due|=RunSports;
 #endif
   if(!due||!lowPriorityReady())return 0;
   return nextBackground(due,firstBackground_);
@@ -2399,7 +2441,11 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
     }
 #endif
 #if USP_MINI_SPORTS
-    case RunSports: serviceSports();break;
+    case RunSports: {
+      const int file=sportsDue(now);
+      if(file>=0)serviceSports(file);
+      break;
+    }
 #endif
   }
   return turn!=0;

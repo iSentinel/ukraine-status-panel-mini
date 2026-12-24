@@ -33,6 +33,7 @@ FUNCTIONS = (
     "__attribute__((noinline)) bool fetchDataFile(",
     "void MiniClient::fuelNewest(",
     "USP_STEP void MiniClient::serviceFuel(",
+    "bool MiniClient::readSportsFile(",
     "USP_STEP void MiniClient::serviceSports(",
 )
 # Folders of header files; the stand-ins of the chip come first.

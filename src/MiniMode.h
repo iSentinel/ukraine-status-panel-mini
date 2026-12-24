@@ -72,6 +72,7 @@ class MiniMode {
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
   uspmini::Rotation rotation_;
+  uspmini::SportsTurns sportsTurns_;   // which view the sports screen shows
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
   uint32_t lastDuration_=UINT32_MAX;
@@ -89,6 +90,7 @@ class MiniMode {
   bool feedsPending_=true;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
+  uspmini::SportsView lastSports_=uspmini::SportsView::Calendar;
   uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)
   int lastDate_=-2;
   int lastSecond_=-2;

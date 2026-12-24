@@ -1033,6 +1033,16 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniSportsTime\":"), sports->at);
     member(out, PSTR(",\"miniSportsWeekends\":"), unsigned(sports->count));
   }
+  // The tables of Formula 1 and the football file (MiniSportsTables.h), in
+  // the same way: why the last request failed, its HTTP code, when the
+  // file was made.
+  using uspmini::SportsFile;
+  memberReason(out, PSTR(",\"miniF1TablesError\":"), c.sportsError(SportsFile::F1));
+  member(out, PSTR(",\"miniF1TablesHttp\":"), c.sportsStatus(SportsFile::F1));
+  if (c.f1Tables()) member(out, PSTR(",\"miniF1TablesTime\":"), c.f1Tables()->at);
+  memberReason(out, PSTR(",\"miniFootballError\":"), c.sportsError(SportsFile::Football));
+  member(out, PSTR(",\"miniFootballHttp\":"), c.sportsStatus(SportsFile::Football));
+  if (c.football()) member(out, PSTR(",\"miniFootballTime\":"), c.football()->at);
 #endif
 #if USP_MINI_ALERT_MAP
   // Alert map (MiniAlertMap.h): "disabled" while its screen is off, "" after

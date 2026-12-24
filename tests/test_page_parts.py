@@ -137,7 +137,8 @@ class CutParts(unittest.TestCase):
 
 class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-             "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
+             "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_SPORTS", "USP_MINI_WIDGETS",
+             "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page has only when the build sets their flag to 1.
     ONLY_WHEN_SET = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
@@ -287,14 +288,14 @@ class Variants(unittest.TestCase):
                     or name.endswith("_loader")):
                 self.assertNotIn("USP_MINI_MQTT", off[name], name)
         # SDC2 has every part except Shelly and, in the main build, the
-        # Formula 1 screen, which has no part of the page (PR 300).
-        self.assertEqual(off["usp_mini_sdc2_noshelly"], {"USP_MINI_SHELLY"})
+        # sports screen (PR 300).
+        self.assertEqual(off["usp_mini_sdc2_noshelly"], {"USP_MINI_SHELLY", "USP_MINI_SPORTS"})
         self.assertEqual(off["usp_mini_sdc2_nopower"], RealPage.POWER_PARTS)
         # The C2 builds have no home server screen; the touch build keeps
         # it (PR 77).
         self.assertEqual(off["usp_mini_c2_noshelly"],
                          {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
-                          "USP_MINI_WIDGETS"})
+                          "USP_MINI_SPORTS", "USP_MINI_WIDGETS"})
         # Home server values over MQTT on Ultra, Pro and SDC2 (issue 108,
         # PR 300), not on C2.
         self.assertEqual(off["usp_mini_c2_nopower"],
@@ -307,7 +308,7 @@ class Variants(unittest.TestCase):
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET - {"USP_MINI_WIDGETS"})
+                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET - {"USP_MINI_WIDGETS", "USP_MINI_SPORTS"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertIn(frozenset({"USP_MINI_SHELLY"} | RealPage.ONLY_WHEN_SET), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())

@@ -70,14 +70,14 @@ bool fetch(const FetchRequest& rq, JsonDocument&, const FetchReport& out) {
 const std::string kX1 = kWeatherX1;
 const std::string kFull = kWeatherRoots;
 
-enum Source { kChains, kAverage, kSports, kSources };
+enum Source { kChains, kAverage, kSports, kF1Tables, kFootball, kSources };
 
 // One request of `source` with the given answer. Returns the certificate
 // list that the request used.
 std::string ask(MiniClient& client, int source, const Answer& next) {
   answer = next;
   usedTrust.clear();
-  if (source == kSports) client.serviceSports();
+  if (source >= kSports) client.serviceSports(source - kSports);
   else client.serviceFuel(source);
   return usedTrust;
 }
