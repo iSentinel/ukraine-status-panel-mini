@@ -6,6 +6,7 @@
 // helpers below and does not need to know which chip it runs on.
 #pragma once
 #include "CrashRecord.h"
+#include "RestartWhy.h"
 #include <Arduino.h>
 #include <time.h>
 
@@ -161,8 +162,9 @@ void platformOnTimeSync(void (*cb)());
 // The fields are described at CrashSnapshot (CrashRecord.h).
 typedef CrashSnapshot PlatformCrashRecord;
 // Call once at boot, before anything can reset the chip again. On the ESP8266
-// it also starts the 100 ms sampler of the heap lows.
-void platformCrashRecordBegin();
+// it also starts the 100 ms sampler of the heap lows. Gives true when the
+// last run ended with a crash or a watchdog.
+bool platformCrashRecordBegin();
 // Start the lows over: at boot and on POST /api/crash/clear, never on a status
 // read.
 void platformCrashLowsReset();
@@ -181,3 +183,11 @@ void platformCrashRecordClear();
 // the rescue mode.
 uint8_t platformQuickBootCount();
 void platformQuickBootClear();
+
+// ---- the reason of a restart (RestartWhy.h) -------------------------------
+// Call platformNoteRestart() right before ESP.restart(), so the next start
+// can say why. platformRestartWhy() tells why this start happened and
+// deletes the note: call it once, with the answer of
+// platformCrashRecordBegin().
+void platformNoteRestart(RestartWhy why);
+RestartWhy platformRestartWhy(bool crashed);

@@ -234,6 +234,9 @@ If the panel restarts by itself 3 times in a row, it starts the
 `http://192.168.4.1/` for a firmware update. Settings are not changed. After
 10 minutes with nobody connected it restarts normally.
 
+What else the panel does by itself when a server does not answer, and what
+the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECOVERY.md).
+
 ## 🌐 Data sources
 
 Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo

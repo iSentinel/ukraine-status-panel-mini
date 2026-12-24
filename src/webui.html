@@ -2565,8 +2565,9 @@ function showStatus(s){
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
-  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',RESTART_TEXTS[s.miniRestart]||s.reset||'-')+
   (s.miniFails?kv('Failed requests since the start / Невдалих запитів від запуску / Неудачных запросов с запуска',failsText(s)):'')+
+  (sourcesText(s.miniPauses)?kv('No answer now, asked less often / Зараз не відповідають, питаємо рідше / Сейчас не отвечают, спрашиваем реже',sourcesText(s.miniPauses,'min / хв / мин')):'')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
   (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
@@ -2593,6 +2594,21 @@ function showStatus(s){
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
 }
+// Why the panel started (RestartWhy.h). An older panel sends only the words
+// of the chip.
+var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапуск',
+ power:'Power was switched on / Увімкнули живлення / Включили питание',
+ 'low-power':'The supply voltage dropped / Просіла напруга живлення / Просело напряжение питания',
+ crash:'Program error, the panel restarted itself / Збій програми, панель перезапустилася сама / Сбой программы, панель перезапустилась сама',
+ frozen:'The panel froze and restarted itself / Панель зависла й перезапустилася сама / Панель зависла и перезапустилась сама',
+ button:'Restart from this page / Перезапуск із цієї сторінки / Перезапуск с этой страницы',
+ settings:'New network settings / Нові налаштування мережі / Новые настройки сети',
+ backup:'Settings restored from a file / Налаштування відновлено з файлу / Настройки восстановлены из файла',
+ update:'Firmware update / Оновлення прошивки / Обновление прошивки',
+ factory:'Factory reset / Скидання до заводських налаштувань / Сброс до заводских настроек',
+ wifi:'The saved Wi-Fi network is back / Збережена мережа Wi-Fi знову доступна / Сохранённая сеть Wi-Fi снова доступна',
+ 'rescue-end':'Rescue mode ended / Завершився режим порятунку / Завершился режим спасения',
+ 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя'};
 // Sources that failed since the panel started, for the status list, such as
 // "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
 var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
@@ -2602,8 +2618,12 @@ var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather pla
  sports:'Formula 1 / Формула 1 / Формула 1',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot'};
 function failsText(s){
  var fails=Object.assign({alerts:(s.miniAlertChecks-s.miniAlertGoodChecks)||0},s.miniFails);
- return Object.keys(fails).filter(function(k){return fails[k]>0})
-  .map(function(k){return T(SOURCE_NAMES[k]||k)+': '+fails[k]}).join('; ')||'0';
+ return sourcesText(fails)||'0';
+}
+// Sources with their numbers above 0 and a unit; "" when there are none.
+function sourcesText(numbers,unit){
+ return Object.keys(numbers||{}).filter(function(k){return numbers[k]>0})
+  .map(function(k){return T(SOURCE_NAMES[k]||k)+': '+numbers[k]+(unit?' '+T(unit):'')}).join('; ');
 }
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.

@@ -225,20 +225,32 @@ void writeAlertSkip(Out& out, const uspmini::AlertSkip& s, uint32_t uptime, uint
   jsonout::raw(out, PSTR("}"));
 }
 
-// Failed requests of each source since the start (MiniSourceFails.h):
-// `,"miniFails":{"weather":3,"fuel":1}`. Only the sources that failed.
-template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
-  jsonout::raw(out, PSTR(",\"miniFails\":{"));
+// One number for each source by its name, without the zeros:
+// `,"key":{"weather":3,"fuel":1}`. `key` opens the object, `valueOf` gives
+// the number of a source.
+template <class Out, class ValueOf>
+void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
+  jsonout::raw(out, key);
   bool first = true;
   for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) {
-    const uint16_t count = fails.of(uspmini::Source(i));
-    if (!count) continue;
+    const unsigned number = valueOf(uspmini::Source(i));
+    if (!number) continue;
     jsonout::raw(out, first ? PSTR("\"") : PSTR(",\""));
     jsonout::raw(out, uspmini::kSourceNames[i]);
-    statusout::member(out, PSTR("\":"), count);
+    statusout::member(out, PSTR("\":"), number);
     first = false;
   }
   jsonout::raw(out, PSTR("}"));
+}
+
+// The sources that failed since the start and how often, then the ones that
+// do not answer now and the pause before their next request, in minutes
+// (MiniSourceFails.h).
+template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
+  writeSourceNumbers(out, PSTR(",\"miniFails\":{"),
+                     [&fails](uspmini::Source source) { return fails.of(source); });
+  writeSourceNumbers(out, PSTR(",\"miniPauses\":{"),
+                     [&fails](uspmini::Source source) { return fails.pauseMinutes(source); });
 }
 
 // Closes the object and sends the last piece.

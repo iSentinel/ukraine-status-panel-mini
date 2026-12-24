@@ -288,6 +288,7 @@ void netLoop() {
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         platformQuickBootClear();   // a planned restart, not a crash
+        platformNoteRestart(RestartWhy::Wifi);
         delay(100);
         ESP.restart();
         break;
