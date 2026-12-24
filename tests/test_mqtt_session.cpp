@@ -26,7 +26,9 @@
 #include <new>
 #include <string>
 #include <vector>
+#include "MiniAlertSkip.h"
 #include "MiniMqttSession.h"
+#include "MiniPollPolicy.h"
 #include "mqtt_test_packets.h"
 
 using namespace uspmini;
@@ -1048,6 +1050,218 @@ int testAlertsFirst() {
   return failed;
 }
 
+// Inputs after a skipped alert check that was only a short moment: checks
+// succeed again and there is memory to spare.
+MqttInputs recovered(uint32_t now) {
+  MqttInputs in = healthy(now);
+  in.returnHeap = in.heap;
+  in.block = in.returnBlock = 11520;
+  in.alertsGood = kMqttEarlyGoodChecks;
+  return in;
+}
+
+// Time from `from` until a connection is opened with the inputs `make`
+// gives, or `limitMs` when none is.
+template <class Make>
+uint32_t msUntilOpenWith(MqttSession& s, FakePort& port, uint32_t from, uint32_t limitMs, Make make) {
+  const int opens = port.opens;
+  for (uint32_t waited = 0; waited < limitMs; waited += 1000) {
+    s.service(make(from + waited), port);
+    if (port.opens != opens) return waited;
+  }
+  return limitMs;
+}
+
+// Starts a session that is online at `now` and then closed for an alert check.
+void onlineThenStarved(MqttSession& s, FakePort& port, uint32_t now) {
+  port.accepts = true;
+  run(s, port, healthy(now), now, 200);
+  starve(s, port, now + 1000);
+}
+
+// A panel whose alert checks run by the rules of the firmware
+// (alertRetryDelay(), AlertSkip) next to the MQTT session, as MiniClient
+// and MiniMqtt.cpp join them. `errors` gives the outcome of the checks one
+// after another; when they run out every check is good.
+struct AlertPanel {
+  MqttSession session;
+  FakePort port;
+  AlertRetry retry;
+  AlertSkip skip;
+  uint32_t now = 1000, checkAt = 1000;
+  std::deque<const char*> errors;
+
+  AlertPanel() { port.accepts = true; }
+  void placeChanged() {
+    retry = AlertRetry{};
+    skip.placeChanged();
+    checkAt = now;
+  }
+  // One pass of the main loop, then half a second goes by.
+  void pass() {
+    if (int32_t(now - checkAt) >= 0) {
+      const char* error = errors.empty() ? "" : errors.front();
+      if (!errors.empty()) errors.pop_front();
+      skip.finish(now, error, 28500, 25000);
+      checkAt = now + alertRetryDelay(error[0] ? 0 : 200, error, retry);
+    }
+    MqttInputs in = recovered(now);
+    in.alertsStarved = retry.skips > 0;
+    in.alertsGood = skip.goodSince;
+    session.service(in, port);
+    now += 500;
+  }
+  void passFor(uint32_t ms) { for (uint32_t end = now + ms; now != end;) pass(); }
+  // Seconds until the connection is opened again, at most `limit`.
+  uint32_t secondsUntilOpen(uint32_t limit) {
+    const int opens = port.opens;
+    const uint32_t from = now;
+    while (port.opens == opens && now - from < limit * 1000) pass();
+    return (now - from) / 1000;
+  }
+};
+
+int testAlertChecksAndMqtt() {
+  int failed = 0;
+  const char* skipped = "TLS heap before trust";
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped};
+    while (p.port.up) p.pass();
+    const uint32_t back = p.secondsUntilOpen(400);
+    failed += check("one skipped check, good retry: MQTT back in about 30 s", back >= 29 && back <= 31);
+    failed += check("... and the record holds the time to the good retry", p.skip.goodAfterMs == 3000);
+  }
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped, skipped, skipped, skipped};
+    while (p.port.up) p.pass();
+    // Three more skips 3 s apart, then checks 10 s apart: the third good one after 32 s.
+    const uint32_t back = p.secondsUntilOpen(400);
+    failed += check("skips in a row: three good checks after the last one", back >= 31 && back <= 33);
+  }
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped, "", "", "connect", "", "connect", "", "connect"};
+    while (p.port.up) p.pass();
+    const int opens = p.port.opens;
+    while (!p.errors.empty()) p.pass();
+    failed += check("failed checks in between: not back yet", p.port.opens == opens && !p.port.up);
+    p.secondsUntilOpen(400);
+    failed += check("... back after three good ones", p.port.up && p.skip.goodSince == 3);
+  }
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped};
+    while (p.port.up) p.pass();
+    p.passFor(20000);
+    p.placeChanged();
+    const uint32_t back = p.secondsUntilOpen(400);
+    failed += check("region changed: good checks of the old one do not count",
+                    back >= 20 && p.skip.goodSince == 3);
+  }
+  {
+    AlertPanel p;
+    p.passFor(60000);
+    p.errors = {skipped};
+    while (p.port.up) p.pass();
+    p.secondsUntilOpen(400);
+    p.passFor(60000);
+    p.errors = {skipped};
+    while (p.port.up) p.pass();
+    const uint32_t back = p.secondsUntilOpen(1000);
+    failed += check("skipped again a minute later: the full 10 minutes", back >= 599 && back <= 601);
+  }
+  return failed;
+}
+
+int testEarlyReturn() {
+  int failed = 0;
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
+    failed += check("checks good and memory free: MQTT is back after 30 s, not 5 minutes",
+                    waited == kMqttEarlyMinMs);
+    run(s, port, recovered(40000), 40000, 200);
+    starve(s, port, 60000);
+    const uint32_t second = msUntilOpenWith(s, port, 60000, 2 * kMqttYieldMs + 5000, recovered);
+    failed += check("closed again soon after: the full 10 minutes, no early return",
+                    second == 2 * kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.alertsGood = kMqttEarlyGoodChecks - 1;
+      return in;
+    });
+    failed += check("too few good alert checks: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.returnHeap = in.heap + 1;
+      return in;
+    });
+    failed += check("too little free memory: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    const uint32_t waited = msUntilOpenWith(s, port, 2000, kMqttYieldMs + 5000, [](uint32_t now) {
+      MqttInputs in = recovered(now);
+      in.block = in.returnBlock - 1;
+      return in;
+    });
+    failed += check("enough memory, but in small pieces: the full wait", waited == kMqttYieldMs);
+  }
+  {
+    // The clock wraps around during the wait.
+    MqttSession s;
+    FakePort port;
+    const uint32_t start = 0u - 10000u;
+    onlineThenStarved(s, port, start);
+    failed += check("across the wrap of the clock: back after 30 s",
+                    msUntilOpenWith(s, port, start + 1000, kMqttYieldMs, recovered) == kMqttEarlyMinMs);
+  }
+  {
+    // Online for long enough: the earlier close is forgotten.
+    MqttSession s;
+    FakePort port;
+    onlineThenStarved(s, port, 1000);
+    msUntilOpenWith(s, port, 2000, kMqttYieldMs, recovered);
+    run(s, port, recovered(40000), 40000, 200);
+    const uint32_t later = 40000 + kMqttYieldResetMs + 60000;
+    starve(s, port, later);
+    failed += check("half an hour online in between: an early return is possible again",
+                    msUntilOpenWith(s, port, later, kMqttYieldMs, recovered) == kMqttEarlyMinMs);
+  }
+  {
+    // Another failure keeps its own wait.
+    MqttSession s;
+    FakePort port;
+    port.accepts = false;
+    s.service(recovered(1000), port);
+    s.service(recovered(1000), port);
+    const int opens = port.opens;
+    s.service(recovered(1500), port);
+    failed += check("no early return after another kind of failure", port.opens == opens);
+  }
+  return failed;
+}
+
 int testAlertsFirstReset() {
   int failed = 0;
   MqttSession s;
@@ -1072,7 +1286,7 @@ int main() {
   int failed = testLongestConnect() + testHappyPath() + testAlertWindow() + testBrokerFailures() + testOnlineFailures() +
                testPanelState() + testSettingsChange() + testShortMemory() + testMessageDoesNotFit() +
                testClockWrap() + testSubscribe() + testMessages() + testMessageLimits() +
-               testListenReconnect() + testListenAfterYield() + testSubAckRules() +
+               testListenReconnect() + testAlertChecksAndMqtt() + testEarlyReturn() + testListenAfterYield() + testSubAckRules() +
                testMissingSubAck() + testCommandSubscribe() + testCommandMessages() +
                testCommandSubAckMissing() + testCommandTopicClash() +
                testAlertsFirst() + testAlertsFirstReset();
