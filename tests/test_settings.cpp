@@ -116,6 +116,7 @@ const char* const kFull = R"({
     "worldClocks": [{"tz": "Europe/London", "tzPosix": "GMT0BST,M3.5.0/1,M10.5.0", "label": "ЛОНДОН"},
                     {"tz": "Asia/Kolkata", "tzPosix": "IST-5:30", "label": "ДЕЛІ"}],
     "nightEnabled": true, "nightStart": "23:15", "nightEnd": "06:45", "nightLevel": 10,
+    "miniSaveNight": true, "miniSaveBattery": 25, "miniSaveLevel": 15,
     "miniCurfewOn": true, "miniCurfewStart": "00:30", "miniCurfewEnd": "04:30",
     "sunEnabled": true, "sunLow": 15, "sunRise": 30, "sunSet": 90, "sunOverlap": 2,
     "miniBetaUpdates": true
@@ -321,6 +322,28 @@ void colours() {
   expect("an empty colour gives the usual one back",
          s.clock.miniBackground == kDefaultBackground &&
              s.clock.miniClockColors[0] == uspmini::kNoOwnColor);
+}
+
+// Energy saving is off in a new panel. A wrong value keeps the old one. A
+// build without it (-D USP_MINI_SAVING=0) keeps the defaults.
+void energySaving() {
+  Settings s = fresh();
+  const ClockSettings& c = s.clock;
+  expect("a new panel does not save energy",
+         !c.miniSaveNight && !c.miniSaveBattery && c.miniSaveLevel == uspmini::kSavingLevelDefault);
+  apply(s, R"({"clock":{"miniSaveNight":true,"miniSaveBattery":40,"miniSaveLevel":0}})");
+  const bool built = USP_MINI_SAVING;
+  const auto kept = [&] {
+    return c.miniSaveNight == built && c.miniSaveBattery == (built ? 40 : 0) &&
+           c.miniSaveLevel == (built ? 0 : uspmini::kSavingLevelDefault);
+  };
+  expect("energy saving is taken", kept());
+  apply(s, R"({"clock":{"miniSaveNight":1,"miniSaveBattery":4,"miniSaveLevel":101}})");
+  apply(s, R"({"clock":{"miniSaveNight":null,"miniSaveBattery":"30","miniSaveLevel":-1}})");
+  apply(s, R"({"clock":{"miniSaveBattery":91}})");
+  expect("wrong energy saving values keep the old ones", kept());
+  apply(s, R"({"clock":{"miniSaveBattery":0}})");
+  expect("the battery can be left out again", c.miniSaveBattery == 0);
 }
 
 // A value of a wrong kind in a text or a group: the settings are not trusted.
@@ -832,6 +855,7 @@ int main(int argc, char** argv) {
   ownFile();
   wrongNumbers();
   colours();
+  energySaving();
   wrongKinds();
   places();
   alertPlace();

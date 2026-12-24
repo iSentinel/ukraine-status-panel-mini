@@ -75,6 +75,15 @@ void widgetsScreen(const char* json) {
   g_miniMode.widgets().put(json, std::strlen(json), millis());
 }
 
+/** A home server tells the panel `m` the charge of the UPS. */
+void upsCharge(MiniMode& m, int percent) {
+  char json[120];
+  std::snprintf(json, sizeof(json),
+                "{\"title\":\"UPS\",\"ttl\":600,\"layout\":\"battery\",\"items\":["
+                "{\"name\":\"Charge\",\"v\":%d,\"u\":\"%%\"}]}", percent);
+  m.widgets().put(json, std::strlen(json), millis());
+}
+
 /** Alerts of eight areas for the map: all of a region or only some of its
  *  districts, red and yellow, and a red district in a yellow region. */
 void usualAlerts() {
@@ -793,6 +802,41 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- energy saving (src/MiniSaving.h) ----
+    // The clock loses its seconds at night and on a low battery.
+    {"saving-battery-clock-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    {"saving-night-clock", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }},
+    // No saving: the battery is charged, or the owner did not ask for it.
+    {"saving-battery-charged", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 80); }},
+    {"saving-not-asked", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    // Alerts look exactly as without saving, the seconds included.
+    {"saving-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       kyivAlert(Ballistic);
+     }},
+    {"saving-alert-footer", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }},
+    {"saving-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
     {"new-year-eve-uk", [](Settings& s) {
        show(s, kTimePageMask);

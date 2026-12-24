@@ -93,7 +93,10 @@ struct BrightnessInputs {
   uint8_t overlap;     // SunOverlap, when night mode and the sun both apply
   bool ldrOn;          // light sensor in use
   uint8_t ldrPct;      // its reading
+  bool saving;         // the battery of the UPS is low (MiniSaving.h)
+  uint8_t savingPct;   // the highest level allowed then
 };
 // Backlight steps. Order: button wake, then sun (combined with night mode by
 // the overlap choice) or night mode alone, then the light sensor, then the slider.
+// Energy saving only lowers the result, and never while `wake` is on.
 uint8_t resolveBrightness(const BrightnessInputs& in);

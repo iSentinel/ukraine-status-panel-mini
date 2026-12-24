@@ -1596,7 +1596,7 @@ void MiniClient::serviceCrypto() {
   cryptoRx_ = nextRx(cryptoRx_, tooLarge);
   cryptoAt_ = networkDone_ = millis();
   networkTried_ = true;
-  cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, cryptoDiag_.status);
+  cryptoDelay_ = ok ? savingDelay(kTickerPeriodMs, true, saving_) : currencyDelay(false, cryptoDiag_.status);
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
@@ -2288,7 +2288,8 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
-  weatherDelay_=weatherRetryDelay(status,weatherError_,weatherErrors_);
+  weatherDelay_=savingDelay(weatherRetryDelay(status,weatherError_,weatherErrors_),
+                            textEmpty(weatherError_),saving_);
 }
 
 // ---- Second weather place ---------------------------------------------------
@@ -2348,7 +2349,7 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.at=networkDone_;
   weather2Asked_=true;
   weather2AskedAt_=networkDone_;
-  w.delay=weatherRetryDelay(status,w.error,w.errors);
+  w.delay=savingDelay(weatherRetryDelay(status,w.error,w.errors),textEmpty(w.error),saving_);
 }
 
 // Select one optional feed. Keep selection scratch off the network stack.

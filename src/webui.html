@@ -512,6 +512,21 @@ THEME_MEDIA.onchange=applyTheme;
    <select id="sunOverlap"><option value="0">Night mode first</option><option value="1">Sun schedule first</option><option value="2">The darker of the two</option></select>
    <small class="hint" id="sunNow">The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.</small>
   </div>
+ <!--@if USP_MINI_SAVING-->
+  <div class="card" id="savingCard" hidden><h2>Energy saving / Енергозбереження / Энергосбережение</h2>
+   <div class="chk"><input id="miniSaveNight" type="checkbox"><label for="miniSaveNight">Save at night, in the hours of the schedule above / Заощаджувати вночі, у години розкладу вище / Экономить ночью, в часы расписания выше</label></div>
+   <div id="saveBatteryBox">
+    <div class="chk"><input id="miniSaveBatteryOn" type="checkbox"><label for="miniSaveBatteryOn">Save when the UPS battery is low / Заощаджувати, коли батарея ДБЖ розряджена / Экономить, когда батарея ИБП разряжена</label></div>
+    <div class="row">
+     <div><label for="miniSaveBattery">Charge below, % / Заряд нижче, % / Заряд ниже, %</label><input id="miniSaveBattery" type="number" min="5" max="90" value="30"></div>
+     <div><label for="miniSaveLevel">Highest brightness then, % / Найбільша яскравість тоді, % / Наибольшая яркость тогда, %</label><input id="miniSaveLevel" type="number" min="0" max="100" value="10"></div>
+    </div>
+    <small class="hint">The charge comes from the "Home server" screen: switch it on and send the UPS values to it with the layout "battery". / Заряд надходить з екрана «Домашній сервер»: увімкніть його і надсилайте туди дані ДБЖ з виглядом "battery". / Заряд приходит с экрана «Домашний сервер»: включите его и отправляйте туда данные ИБП с видом "battery".</small>
+   </div>
+   <small class="hint">While saving, the clock has no seconds, and the weather and crypto prices are updated half as often. Alerts work as always and get their usual brightness. / Під час заощадження годинник без секунд, а погода і курси криптовалют оновлюються вдвічі рідше. Тривоги працюють як завжди, зі звичайною яскравістю. / При экономии часы без секунд, а погода и курсы криптовалют обновляются вдвое реже. Тревоги работают как всегда, с обычной яркостью.</small>
+   <div id="savingNow" class="muted"></div>
+  </div>
+ <!--@endif-->
  </section>
  <section id="alertSettings" class="tab">
   <div class="card" id="miniAlertOptions"><h2>Alerts / Тривоги / Тревоги</h2>
@@ -1872,6 +1887,9 @@ function loadConfig(){
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ //@if USP_MINI_SAVING
+ sc('miniSaveNight',ck.miniSaveNight===true); sc('miniSaveBatteryOn',ck.miniSaveBattery>0); sv('miniSaveBattery',ck.miniSaveBattery||30); sv('miniSaveLevel',ck.miniSaveLevel!=null?ck.miniSaveLevel:10);
+ //@endif
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
@@ -1940,6 +1958,9 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_SAVING
+ o.clock.miniSaveNight=gc('miniSaveNight'); o.clock.miniSaveBattery=gc('miniSaveBatteryOn')?numIn(gv('miniSaveBattery'),30,5,90):0; o.clock.miniSaveLevel=numIn(gv('miniSaveLevel'),10,0,100);
+ //@endif
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif
@@ -2517,8 +2538,24 @@ function showHealth(s){
  box.className='health'+(list.length?' bad':'');
  box.innerHTML=list.length?list.map(function(t){return '<div>'+esc(T(t))+'</div>'}).join(''):esc(T('Everything works'));
 }
+//@if USP_MINI_SAVING
+// The energy saving card: whether the panel saves now, and the charge.
+function savingShown(s){
+ featureShown(['savingCard'],s.miniSaving!==undefined); featureShown(['saveBatteryBox'],s.miniWidgets===true);
+ var ck=C.clock||{},text=!ck.miniSaveNight&&!ck.miniSaveBattery?'':
+  s.miniSaving==='night'?'Now: saving, night / Зараз: заощаджує, ніч / Сейчас: экономит, ночь':
+  s.miniSaving==='battery'?'Now: saving, the battery is low / Зараз: заощаджує, батарея розряджена / Сейчас: экономит, батарея разряжена':
+  'Now: works as usual / Зараз: працює як завжди / Сейчас: работает как обычно';
+ text=T(text);
+ if(ck.miniSaveBattery&&s.miniWidgets===true)text+='. '+(s.miniSavingCharge>=0?T('Charge / Заряд / Заряд')+' '+s.miniSavingCharge+'%':T('The charge is not known / Заряд невідомий / Заряд неизвестен'));
+ $('savingNow').textContent=text;
+}
+//@endif
 function showStatus(s){
  showHealth(s);
+ //@if USP_MINI_SAVING
+ savingShown(s);
+ //@endif
  var recovery=recoveryStatus(s);
  $('dot').className='dot'+(s.connected?' ok':'');
  $('hi').textContent=recovery.header;
