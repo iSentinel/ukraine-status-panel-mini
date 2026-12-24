@@ -1,6 +1,7 @@
 #include "MiniAida64.h"
 #include "WebPortal.h"
 #include "PortalJsonReply.h"
+#include "AnswerLimit.h"
 #ifdef USP_POWER_CONNECT_TRACE
 #include "MiniPowerConnectTrace.h"
 #endif
@@ -387,6 +388,17 @@ static bool requireAuth() {
 
 
 // ---------------------------------------------------------------------------
+// Gives a connection up. stop() would only queue the end of the connection
+// and leave the unsent data on the heap for minutes; abort() frees it at
+// once (ESP8266 core 3.1.2).
+static void abandonClient() {
+#if defined(ARDUINO_ARCH_ESP32)
+  server.client().stop();   // the ESP32 client has no abort(); stop() frees it
+#else
+  server.client().abort();
+#endif
+}
+
 // How long an answer waits while the browser takes no data, before it is
 // given up.
 constexpr uint32_t SendStallMs = 4000;
@@ -397,14 +409,20 @@ constexpr uint32_t SendStallMs = 4000;
 // takes no data for 1 second (the wait of the core's own text reader, used
 // by send() and send_P()). A lost Wi-Fi packet is sent again only after 1
 // to 3 seconds, so one lost packet cut the page or the settings part way.
-// Here the wait is SendStallMs; it starts again after every piece taken.
+// Here the wait is SendStallMs; it starts again after every piece taken, and
+// the whole answer has the limit of AnswerLimit.h.
 static void sendBytes(int code, const char* type, const char* data, size_t size) {
 #if defined(ARDUINO_ARCH_ESP8266)
-  StreamConstPtr source(data, size);
+  answer::LimitedSource<StreamConstPtr, millis> source(data, size);
   source.setTimeout(SendStallMs);
   server.send(code, type, &source, size);
+  if (!source.allSent()) abandonClient();
 #else
-  server.send_P(code, type, data, size);   // this core waits long enough itself
+  constexpr size_t PacketBytes = 1436;
+  server.setContentLength(size);
+  server.send(code, type, "");   // the headers only
+  if (!answer::sendPieces(server.client(), millis, reinterpret_cast<const uint8_t*>(data), size,
+                          PacketBytes)) abandonClient();
 #endif
 }
 
@@ -472,20 +490,14 @@ static void handleGetConfig() {
 // does not say when a write came up short, so a client that stopped reading
 // was never noticed and every piece waited for the send timeout.
 struct StatusClient {
+  const answer::Limit limit{millis()};
   size_t write(const uint8_t* data, size_t count) {
+    if (limit.over(millis())) return 0;   // the reply takes too long: give it up
     const size_t taken = server.client().write(data, count);
     yield();
     return taken;
   }
-  // stop() would only queue a FIN and leave the unsent data on the heap for
-  // minutes; abort() frees the connection at once (ESP8266 core 3.1.2).
-  void abandon() {
-#if defined(ARDUINO_ARCH_ESP32)
-    server.client().stop();   // the ESP32 client has no abort(); stop() frees it
-#else
-    server.client().abort();
-#endif
-  }
+  void abandon() { abandonClient(); }
 };
 // 128 bytes that no client takes for this long: the client is gone (the wait
 // restarts each time some bytes are taken). The core's 5 s per write held up

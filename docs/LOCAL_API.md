@@ -349,6 +349,14 @@ client has already sent, then closes the connection. That is the time of
 the drop alone: sending the request and the headers before it takes as
 long as the client and the network need.
 
+Sending has a limit too. The page, the settings, the status and the Wi-Fi
+scan are each given up when the client takes nothing for a few seconds, or
+when the whole answer takes longer than 20 s on the Ultra and the other
+ESP8266 boards, and 12 s on the ESP32 boards (`src/AnswerLimit.h`). The
+connection is then closed part way. Before, only the pause between two
+pieces was limited, so a client that took a little now and then held the
+panel, alert checks included, for minutes.
+
 **Request line and headers (Ultra and the other ESP8266 boards).** The
 web server of the ESP8266 core reads the request line, the headers and
 the text lines of a form without any length limit. The panel reads them
