@@ -11,6 +11,11 @@
   "no plan yet" while the operator has not published one. Emergency
   outages are now also recognised in Kyiv (DTEK): the source reports them
   in a field the panel did not read.
+- **During a regional alert the outage schedule goes before the list of
+  targets.** The list could take the turn of a schedule update several
+  times in a row, and a new schedule then came minutes late. Now the second
+  half of an update that has begun is asked for first, and the list follows
+  after the next alert check. Alert checks still come before both.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
@@ -78,13 +83,12 @@
   skipped for lack of memory until the program stopped. The panel no
   longer waits when it answers a request whose sender has already closed
   the connection. The request itself is carried out as before.
-- **Back on Wi-Fi sooner after a power cut** (issue 298). When the panel
-  starts before the router is ready, it opens the setup hotspot and tries
-  the saved networks again. The pauses between these tries are now 15, 30,
-  60 and then 90 seconds (was always 90) for a network that was not in the
-  air at start-up. A network that was there and refused the panel (wrong
-  password) keeps the 90 seconds, so the hotspot stays usable for fixing
-  the settings. If the router has let the panel in but has not given it an
+- **Back on Wi-Fi sooner** (issues 298 and 42). When the panel cannot join
+  at the start, for example because the router is not ready after a power
+  cut, it opens the setup hotspot (the QR code on the screen) and tries the
+  saved networks again. The first of these tries now comes after 15
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
+  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue
