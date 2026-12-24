@@ -89,3 +89,24 @@ layout 1 build overwrites the spare word 42 as well. The journal is kept best-ef
 middle of writing one event loses that event (or, with all 31 slots used,
 puts it in place of the oldest one); the rest stays readable. The code is in `src/WifiLog.h` (format, host test
 `tests/test_wifi_log.cpp`) and `src/Net.cpp` (where events are written).
+
+## Checking it on a panel
+
+`tools/wifi_log_check.py` restarts a panel many times, by a firmware
+update over Wi-Fi or by a plain restart. After each restart it notes how
+many seconds the panel needed to answer again, the journal of that boot,
+whether the last line from before the restart is still there, whether
+setup mode was used, and whether a crash record was there before and
+after. Each run is one JSON line in the output file
+(`wifi_log_runs.jsonl` by default), and a short summary comes at the end.
+
+```
+pip install requests loguru
+# 6 updates switching between two images, then 6 plain restarts
+python tools/wifi_log_check.py --host 192.168.1.50 --yes \
+    --image a.bin --image b.bin --flashes 6 --restarts 6
+```
+
+The first run after an update from a layout 1 build should show an
+empty journal: pass `--expect-reset` for that series. Run
+`python tools/wifi_log_check.py --help` for every option.
