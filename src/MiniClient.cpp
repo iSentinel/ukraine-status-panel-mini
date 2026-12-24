@@ -7,6 +7,7 @@
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
 #include "MiniHttpBody.h"
+#include "MiniBlockReader.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
 #include "MiniTickerStream.h"
@@ -527,16 +528,26 @@ class ParserSink final : public BodySink {
       : BodySink(failure),selected_(selected),out_(out),limit_(limit) {}
   size_t limit() const override { return limit_; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,limit_);
-    // The parser lives on the heap: the main stack is small.
-    std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-    if(parser)parser->setChoice(selected_);
-    const bool ok=parser&&parser->parse(selected_.region,out_)&&framed.complete();
-    seen_=framed.bytes();
+    // On the heap: the main stack is small.
+    std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
+    if(!list)return -1;
+    list->parser.setChoice(selected_);
+    const bool ok=list->parser.parse(selected_.region,out_)&&list->framed.complete();
+    seen_=list->framed.bytes();
     return ok?int(seen_):-1;
   }
  private:
+  // The body is taken from the connection in blocks. One byte at a time a
+  // list of 40 KB (an alert in the whole country) took more than 4 seconds.
+  struct Reading {
+    using Blocks=BlockReader<DeadlineClient>;
+    Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
+        : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
+          parser(framed) {}
+    Blocks blocks;
+    FramedReader<Blocks> framed;
+    Parser<FramedReader<Blocks>> parser;
+  };
   RegionalChoice selected_;
   Out& out_;
   size_t limit_;
@@ -2095,7 +2106,8 @@ USP_STEP void MiniClient::serviceAlertMap() {
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
   FetchRequest rq{kRegionalUrl,kAlertRoots,mapRx_,&mapSession};
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  // Both limits together are what alertMapDue() keeps free.
+  rq.handshakeMs=uint16_t{kTargetsBudgetMs-kTargetsHttpMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
   else mapSession.clear();

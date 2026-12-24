@@ -8,6 +8,7 @@
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_alert_map.cpp -o /tmp/test_map
 //   /tmp/test_map
 #define USP_MINI_ALERT_MAP 1
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -15,6 +16,7 @@
 
 #include "MiniAlertMapShapes.h"
 #include "MiniAlertMapStore.h"
+#include "MiniBlockReader.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalState.h"
@@ -236,6 +238,73 @@ static void testAnswers() {
   check("without a good answer the map gets old", !panel.map.fresh(panel.now));
 }
 
+// A connection that hands over at most `portion` bytes at a time and counts
+// how often it is asked: each call costs the panel about a tenth of a
+// millisecond, so reading byte by byte is too slow for a long list.
+struct Connection {
+  const std::string& data;
+  size_t portion, at = 0;
+  unsigned calls = 0;
+  bool expired() const { return false; }
+  bool connected() const { return at < data.size(); }
+  int available() {
+    ++calls;
+    return int(std::min(portion, data.size() - at));
+  }
+  int read(uint8_t* to, size_t size) {
+    ++calls;
+    size = std::min(size, std::min(portion, data.size() - at));
+    std::memcpy(to, data.data() + at, size);
+    at += size;
+    return int(size);
+  }
+};
+
+// The names of all regions as the list writes them.
+static const char* const kRegions[] = {
+    "Вінницька область", "Волинська область", "Дніпропетровська область", "Донецька область",
+    "Житомирська область", "Закарпатська область", "Запорізька область",
+    "Івано-Франківська область", "Київська область", "Кіровоградська область",
+    "Луганська область", "Львівська область", "Миколаївська область", "Одеська область",
+    "Полтавська область", "Рівненська область", "Сумська область", "Тернопільська область",
+    "Харківська область", "Херсонська область", "Хмельницька область", "Черкаська область",
+    "Чернівецька область", "Чернігівська область", "Автономна Республіка Крим", "м. Київ"};
+
+// An alert in the whole country: every region and six districts in each.
+static std::string fullList() {
+  std::string regions, districts;
+  for (const char* name : kRegions) {
+    regions += (regions.empty() ? "" : ",") + record("вся_область_довга_назва", name, "red");
+    for (int i = 0; i < 6; ++i)
+      districts += (districts.empty() ? "" : ",") +
+                   record("довга_назва_району_області_ський", name, i % 2 ? "red" : "yellow");
+  }
+  return list(districts, regions);
+}
+
+static void testFullList() {
+  const std::string text = fullList(), body = chunks(text, 1000);
+  check("the full list is longer than 40 KB", text.size() > 40000);
+  for (size_t portion : {size_t(1), size_t(512), size_t(4096)}) {
+    Connection connection{body, portion};
+    using Blocks = BlockReader<Connection>;
+    Blocks blocks(connection, []() {});
+    FramedReader<Blocks> framed(blocks, -1, true, kBodyLimit);
+    RegionalParser<FramedReader<Blocks>> parser(framed);
+    AlertMap map;
+    RegionalChoice choice;
+    choice.map = &map;
+    parser.setChoice(choice);
+    RegionalFrame frame;
+    const bool good = parser.parse(choice.region, frame) && framed.complete();
+    check("the full list is read, with an alert in all 26 regions",
+          good && map.alerts() == kMapAreas);
+    if (portion > 1)
+      check("the connection is asked in blocks, not for each byte",
+            connection.calls < body.size() / 50);
+  }
+}
+
 // Two lists with the same version that do not say the same.
 static void testConflicts() {
   Panel panel(20);   // Sumy
@@ -320,6 +389,7 @@ int main() {
   testBrokenLists();
   testOwnAlertUntouched();
   testAnswers();
+  testFullList();
   testConflicts();
   testStore();
   testRequestRules();

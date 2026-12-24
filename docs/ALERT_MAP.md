@@ -48,8 +48,9 @@ checks for its own region.
 
 The map's own request gives way to everything about the owner's alert:
 
-- it starts only when its whole time limit (7.5 seconds) ends before the
-  next alert check, and when there is enough free memory;
+- it starts only when its whole time limit (3 seconds to connect, 4 for the
+  answer, half a second to close) ends before the next alert check, and when
+  there is enough free memory;
 - it waits while the second half of an outage schedule update is due;
 - after the answer "too many requests" or "forbidden" it waits 10 minutes;
 - a request that failed only leaves the map as it was, until it turns grey.
@@ -99,6 +100,7 @@ python3 tools/make_alert_map.py --help
 | `src/MiniAlertMapShapes.h` | the table of shapes, made by the script |
 | `src/MiniAlertMapDraw.cpp` | drawing, row by row, without a picture in memory |
 | `src/MiniClient.cpp` | `serviceAlertMap()`: the map's own request |
+| `src/MiniBlockReader.h` | takes the answer from the connection in blocks, so that a very long list is read in time |
 
 The flag `USP_MINI_ALERT_MAP=1` builds the screen in ([BUILD.md](BUILD.md)).
 A build without it keeps the owner's choice in the settings, so the screen is

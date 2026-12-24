@@ -1,42 +1,11 @@
 #pragma once
 
+#include "MiniBlockReader.h"
 #include "MiniCryptoRates.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniRegionalFraming.h"
 
 namespace uspmini {
-
-// Read only bytes reported as immediately available. The connection is never
-// reused. A short TLS read is normal, even with a larger requested block.
-template<class Client> class TickerReader {
- public:
-  TickerReader(Client& client, void (*idle)()) : client_(client), idle_(idle) {}
-
-  int next() {
-    if (pos_ < end_) return block_[pos_++];
-    while (!client_.expired()) {
-      const int ready = client_.available();
-      if (ready > 0) {
-        const size_t want = size_t(ready) < sizeof(block_) ? size_t(ready) : sizeof(block_);
-        const int count = client_.read(block_, want);
-        if (count > 0 && size_t(count) <= want) {
-          end_ = uint8_t(count);
-          pos_ = 1;
-          return block_[0];
-        }
-        if (count < 0 || count > int(want)) return -1;
-      }
-      if (!client_.connected()) return -1;
-      idle_();
-    }
-    return -1;
-  }
-
- private:
-  Client& client_;
-  void (*idle_)();
-  uint8_t block_[128], pos_ = 0, end_ = 0;
-};
 
 // Reuse the bounded JSON primitives used by the other streaming readers.
 template<class Frame> class TickerParser : private RegionalParser<Frame> {
@@ -128,8 +97,8 @@ template<class Frame> class TickerParser : private RegionalParser<Frame> {
 
 // One bounded allocation, including parser state and the TLS read window.
 template<class Client> class TickerStream {
-  using Frame = FramedReader<TickerReader<Client>>;
-  TickerReader<Client> raw_;
+  using Frame = FramedReader<BlockReader<Client>>;
+  BlockReader<Client> raw_;
   Frame frame_;
   TickerParser<Frame> parser_;
  public:
