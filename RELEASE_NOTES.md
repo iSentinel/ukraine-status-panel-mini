@@ -82,7 +82,7 @@
   at the start, for example because the router is not ready after a power
   cut, it opens the setup hotspot (the QR code on the screen) and tries the
   saved networks again. The first of these tries now comes after 15
-  seconds and the later ones 30 seconds apart (was always 90). While a
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
   phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.

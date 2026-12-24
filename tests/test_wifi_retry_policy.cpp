@@ -87,22 +87,53 @@ static void singleNetworkKeepsTrying() {
   }
 }
 
-// Issue 42: the network works again after a while, at any moment. The panel
-// must be back within about a minute. With pauses of 90 s it took up to two.
-static void backSoonAfterRefusals() {
-  for (uint32_t worksAt = 0; worksAt < 600000; worksAt += 1000) {
-    SetupRetry r;
-    r.begin(0, 1, 0b1);
-    bool good = false;   // the running attempt began while the network worked
-    uint32_t now = 0;
-    for (;; now += 1000) {
-      const SetupStep step = r.step(now, false, good, false);
-      if (step == SetupStep::Restart) break;
-      if (step == SetupStep::Join) good = now >= worksAt;
-      assert(now < 1000000);
+// Runs setup mode with `count` saved networks (bit i of `longJoin`: network
+// i gets the long limit). Network 0 works again from `worksAt` on and then
+// gives an address `addressMs` after the start of an attempt; the others
+// never work. Nobody is on the hotspot. Returns when the panel restarts.
+static uint32_t restartTime(uint8_t count, uint8_t longJoin, uint32_t worksAt,
+                            uint32_t addressMs) {
+  SetupRetry r;
+  r.begin(0, count, longJoin);
+  bool good = false;      // the running attempt began while network 0 worked
+  uint32_t started = 0;   // when it began
+  for (uint32_t now = 0;; now += 1000) {
+    const bool connected = good && now - started >= addressMs;
+    const SetupStep step = r.step(now, false, connected, good);
+    if (step == SetupStep::Restart) return now;
+    if (step == SetupStep::Join) {
+      started = now;
+      good = r.network() == 0 && now >= worksAt;
     }
-    assert(now <= worksAt + 61000);   // 30 s attempt, 30 s pause, 1 s step
+    assert(now < 2000000);
   }
+}
+
+// The longest time from the moment the network works again to the restart,
+// for every second of ten minutes at which that may happen.
+static uint32_t longestWait(uint8_t count, uint8_t longJoin, uint32_t addressMs) {
+  uint32_t longest = 0;
+  for (uint32_t worksAt = 0; worksAt < 600000; worksAt += 1000) {
+    const uint32_t wait = restartTime(count, longJoin, worksAt, addressMs) - worksAt;
+    if (wait > longest) longest = wait;
+  }
+  return longest;
+}
+
+// Issue 42: how long the panel stays in setup mode after the network works
+// again, when the next attempt joins. The start after it and the first
+// alert check come on top; they are measured on a panel, not here.
+static void backSoonAfterRefusals() {
+  // One network: a failed attempt (30 s), a pause (30 s), the join (1 s).
+  assert(longestWait(1, 0b1, 1000) <= 61000);
+  // The address comes 45 s after the start of the join: later by that time.
+  assert(longestWait(1, 0b1, 45000) <= 105000);
+  // Two and three networks that the boot scan has found: the others are
+  // tried in between, each for 30 s and with its own pause of 30 s.
+  assert(longestWait(2, 0b11, 1000) <= 121000);
+  assert(longestWait(3, 0b111, 1000) <= 181000);
+  // Others that the scan has not found cost only 8 s each.
+  assert(longestWait(3, 0b001, 1000) <= 137000);
 }
 
 // Two networks: 0 was not found by the boot scan (short limit), 1 was found
