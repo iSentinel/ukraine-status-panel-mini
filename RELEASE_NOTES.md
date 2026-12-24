@@ -1,5 +1,15 @@
 # Next version (not released yet)
 
+- **A small New Year surprise.** From 31 December to 1 January the clock
+  screen gets a garland, fir trees and snow, counts down to midnight and
+  greets you with fireworks for the first hour of the year. The greeting
+  stays on the clock screen all day on 1 January. It all comes and goes by
+  itself; on 2 January the usual screens are back. Any alert always
+  shows the usual alert screen.
+- **SD PRO (SDC2): about 60 KB more room in the program slot.** The
+  system libraries no longer write their own service messages to the USB
+  port. All screens and functions stay, and so do the panel's own messages
+  there.
 - **The panel recovers by itself after a crash.** After a crash it used to
   stay on the CRASH screen, without alerts and clock, until someone
   restarted it. Now it restarts normally after 3 minutes. Using the
