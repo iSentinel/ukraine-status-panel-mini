@@ -840,17 +840,18 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #if USP_MINI_MQTT_WIDGETS
 static PGM_P widgetErrorText(uspmini::WidgetError error);
 
-// Why a short message on the "Home server" topic is not on the screen
-// (MiniNotice.h). The texts stay in flash.
+// Why a short message was not taken (MiniNotice.h). The texts stay in
+// flash.
 static PGM_P noticeErrorText(uspmini::NoticeError error) {
   using uspmini::NoticeError;
   switch (error) {
     case NoticeError::Text: return PSTR("notice: 1 to 96 bytes of text");
     case NoticeError::Sec: return PSTR("sec: whole seconds, 3 to 60");
     case NoticeError::Id: return PSTR("id: up to 16 bytes of text");
+    case NoticeError::Priority: return PSTR("priority: low, normal or high");
+    case NoticeError::Ttl: return PSTR("ttl: whole seconds, 10 to 3600");
     case NoticeError::Repeat: return PSTR("the same notice within 5 minutes, skipped");
-    case NoticeError::TooSoon: return PSTR("notice less than 10 s after the last one, skipped");
-    case NoticeError::Alert: return PSTR("alert on: notice not shown");
+    case NoticeError::Full: return PSTR("too many notices wait already, skipped");
     default: return PSTR("no memory, try again");
   }
 }
@@ -957,6 +958,10 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
   member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
 #if USP_MINI_MQTT_WIDGETS
   statusMqttListen(out);
+  // Messages waiting for their turn, and those dropped without being shown.
+  const auto& notices = g_miniMode.notices();
+  member(out, PSTR(",\"noticesWaiting\":"), unsigned(notices.waiting()));
+  member(out, PSTR(",\"noticesLost\":"), unsigned(notices.lost()));
 #endif
 #else
   (void)out;
@@ -1487,9 +1492,48 @@ static bool validNotice(const String& text) {
   return true;
 }
 
+#if USP_MINI_MQTT_WIDGETS
+// True when the message of /api/notify has to wait for its turn.
+static bool noticeForQueue() {
+  return server.hasArg(F("priority")) || server.hasArg(F("ttl")) || server.hasArg(F("id"));
+}
+
+// Read the fields of /api/notify by the same rules as a message over MQTT.
+static uspmini::NoticeError readNoticeForm(uspmini::Notice& notice) {
+  JsonDocument doc;
+  doc[USP_KEY("notice")] = server.arg(F("text"));
+  doc[USP_KEY("sec")] = requestSeconds();
+  if (server.hasArg(F("id"))) doc[USP_KEY("id")] = server.arg(F("id"));
+  if (server.hasArg(F("priority"))) doc[USP_KEY("priority")] = server.arg(F("priority"));
+  if (server.hasArg(F("ttl"))) doc[USP_KEY("ttl")] = server.arg(F("ttl")).toInt();
+  if (doc.overflowed()) return uspmini::NoticeError::NoMemory;
+  return uspmini::readNotice(doc.as<JsonObjectConst>(), notice);
+}
+
+// Put the message of /api/notify in the waiting line (MiniNoticeQueue.h).
+// Answers 409 for a repeat or a full line, 503 without free memory.
+static void queueNotify() {
+  using uspmini::NoticeError;
+  uspmini::Notice notice;
+  NoticeError error = readNoticeForm(notice);
+  if (error == NoticeError::None) error = g_miniMode.queueNotice(notice);
+  if (error == NoticeError::None) {
+    sendOk();
+    return;
+  }
+  String answer = F("{\"ok\":false,\"error\":\"");
+  answer += FPSTR(noticeErrorText(error));
+  answer += F("\"}");
+  const int code = error == NoticeError::NoMemory ? 503 :
+                   error == NoticeError::Repeat || error == NoticeError::Full ? 409 : 400;
+  server.send(code, "application/json", answer);
+}
+#endif
+
 // POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
 // Shows the message on the whole screen, for example from Home Assistant.
-// An alert, and the test alert, remove it at once.
+// An alert, and the test alert, remove it at once. With priority=, ttl= or
+// id= the message waits for its turn instead (queueNotify()).
 static void handleNotify() {
   if (!requireAuth()) return;
   const String& text = server.arg(F("text"));
@@ -1497,6 +1541,12 @@ static void handleNotify() {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;
   }
+#if USP_MINI_MQTT_WIDGETS
+  if (noticeForQueue()) {
+    queueNotify();
+    return;
+  }
+#endif
   g_miniMode.showNotice(text.c_str(), requestSeconds());
   sendOk();
 }
@@ -1899,7 +1949,8 @@ struct PortalRoute {
 
 // Receive limits of the addresses that take a short form or nothing at all.
 // /api/notify: "text=" with 96 bytes written as %XX (288 characters), plus
-// "&sec=60", with room to spare. /api/screen: "page=svitlobot&sec=60" and
+// "&sec=60", "&priority=normal", "&ttl=3600" and an "&id=" of 16 bytes (48
+// characters), with room to spare. /api/screen: "page=svitlobot&sec=60" and
 // the like. The buttons (reboot, factory reset, clear the crash record)
 // take no body; a few bytes are allowed for scripts that send "{}".
 constexpr uint16_t kMaxNotifyBytes = 512;

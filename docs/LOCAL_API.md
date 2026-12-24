@@ -40,8 +40,9 @@ Returns JSON. Useful fields:
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
-| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 
@@ -152,9 +153,30 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
+Such a message is shown at once and replaces the one on the screen. In the
+Ultra, Pro and SDC2 builds a message can instead wait for its turn: add at
+least one of these fields.
+
+| Field | Meaning |
+|---|---|
+| `priority` | `low`, `normal` or `high`: the most important one is shown first |
+| `ttl` | how many seconds the message may wait, 10 to 3600; 300 when left out |
+| `id` | a name of up to 16 bytes: a new message replaces a waiting one with the same name |
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Протікання у ванній" \
+  -d priority=high -d ttl=3600 -d id=leak
+```
+
+Such a message also waits while an alert is on. The panel answers 409 when
+it is a repeat or too many wait already, 503 without free memory and 400
+for a wrong field, each time with the reason in `error`. The builds without
+MQTT messages (NM-TV and C2) ignore the three fields and show the message
+at once.
+
 The same message can also come over MQTT, on the topic for the Home server
-screen, with a limit on repeats and on how often
-([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+screen. All the rules of the waiting messages are in
+[MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 
 Home Assistant example (`configuration.yaml`):
 

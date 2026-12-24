@@ -3544,13 +3544,45 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
-// A message from /api/notify or MQTT (MiniNotice.h). It replaces the
-// update reminder, if that is on the screen. False when there was no
-// memory for the text: nothing is shown then.
+// A message to show at once (/api/notify). It replaces the message or the
+// update reminder that is on the screen. False when there was no memory
+// for the text: nothing is shown then.
 bool MiniMode::showNotice(const char* text,uint8_t seconds) {
   const bool shown=startNotice(text,seconds);
   noticeUpdate_=false;
+#if USP_MINI_MQTT_WIDGETS
+  noticeQueued_=false;
+#endif
   return shown;
+}
+
+#if USP_MINI_MQTT_WIDGETS
+// While an alert check cannot be sent for lack of memory, no message is
+// taken: the memory is left to the alerts.
+uspmini::NoticeError MiniMode::queueNotice(const uspmini::Notice& notice) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())return uspmini::NoticeError::NoMemory;
+  return notices_.add(notice,millis());
+}
+
+// Put the next waiting message on the screen when its turn has come. An
+// alert, the test alert and a message shown at once come first.
+void MiniMode::nextNotice(const View& v) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())notices_.clear();
+  const bool direct=notice_&&!noticeUpdate_&&!noticeQueued_;
+  const auto* next=notices_.step(millis(),v.alarm||v.test||direct);
+  if(!next)return;
+  if(showNotice(next->text,next->sec))noticeQueued_=true;
+  else notices_.step(millis(),true);   // no memory: it waits for another turn
+}
+#endif
+
+// True while messages wait for their turn: the update reminder then waits too.
+bool MiniMode::noticesWait() const {
+#if USP_MINI_MQTT_WIDGETS
+  return notices_.waiting()>0;
+#else
+  return false;
+#endif
 }
 
 // The text is kept only while it is shown, so a panel that never gets a
@@ -3964,7 +3996,7 @@ bool MiniMode::drawNotice(const View& v) {
 __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   const uint32_t ip=netIPv4();
   const char* version=miniClient.updateVersion();
-  const bool quiet=reminderQuiet(v)&&!notice_&&ip;
+  const bool quiet=reminderQuiet(v)&&!notice_&&!noticesWait()&&ip;
   const uint32_t now=millis();
   if(!updateReminder_.due(now,version[0]!=0,miniClient.updateRevision(),quiet))return;
   char text[kNoticeSize];
@@ -3976,6 +4008,9 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+#if USP_MINI_MQTT_WIDGETS
+  nextNotice(v);
+#endif
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);

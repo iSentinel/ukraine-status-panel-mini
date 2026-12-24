@@ -4,26 +4,23 @@
 // widgetTopic) can also carry a short message for the whole screen, as
 // /api/notify shows it:
 //
-//     {"notice":"Washing is done","sec":15,"id":"washer"}
+//     {"notice":"Washing is done","sec":15,"id":"washer",
+//      "priority":"normal","ttl":300}
 //
 //   "notice"  the text, 1 to 96 bytes (about 48 Cyrillic letters), one line
 //             of UTF-8 without control characters; the card breaks it into
 //             up to four lines by itself.
 //   "sec"     seconds on the screen, 3 to 60; 10 when left out.
-//   "id"      optional name of the message, up to 16 bytes. A message
-//             that is the same as the last one shown (the same "id", or
-//             the same text when there is no "id") is not shown again
-//             within five minutes of it, so a sender that repeats itself
-//             does not keep covering the screen.
+//   "id"      optional name of the message, up to 16 bytes. Messages with
+//             the same "id" (or the same text when there is no "id") count
+//             as the same message.
+//   "priority"  "low", "normal" (when left out) or "high".
+//   "ttl"     seconds the message may wait for its turn, 10 to 3600; 300
+//             when left out. After that it is dropped and never shown.
 //
-// Limits that keep the screen usable and alerts first:
-//   - at most one message every 10 seconds; one that comes sooner is
-//     dropped (NoticeError::TooSoon), not kept for later;
-//   - a retained message is never shown: the session skips it before it
-//     reaches this code (MiniMqttSession.h);
-//   - during an alert, or the test alert of the web page, a message is not
-//     taken (NoticeError::Alert), and an alert or test alert that begins
-//     later removes the message at once (MiniMode::drawNotice()).
+// Which message is shown when, repeats and the limits are in
+// MiniNoticeQueue.h. A retained message is never shown: the session skips
+// it before it reaches this code (MiniMqttSession.h).
 //
 // Plain C++ without the chip: tested on a computer (tests/test_notice.cpp).
 #pragma once
@@ -38,22 +35,27 @@ constexpr size_t kNoticeTextBytes = 96;       // as /api/notify
 constexpr uint8_t kNoticeSecMin = 3;          // seconds on the screen,
 constexpr uint8_t kNoticeSecMax = 60;         // also as /api/notify
 constexpr uint8_t kNoticeSecDefault = 10;
-constexpr uint32_t kNoticeGapMs = 10000;      // at most one message per 10 s
-constexpr uint32_t kNoticeRepeatMs = 300000;  // the same one: not within 5 min
+constexpr uint16_t kNoticeTtlMin = 10;        // seconds a message may wait
+constexpr uint16_t kNoticeTtlMax = 3600;
+constexpr uint16_t kNoticeTtlDefault = 300;
+
+/** How important a message is: a higher one is shown first. */
+enum class NoticePriority : uint8_t { Low, Normal, High };
 
 /**
  * What became of a message. The numbers share one byte with WidgetError
  * (MqttSession::refusal()), so they start at 64, far above its values.
- * None (0) means the message is on the screen.
+ * None (0) means the message was taken: it is shown when its turn comes.
  */
 enum class NoticeError : uint8_t {
   None = 0,
   Text = 64,  // "notice": not 1 to 96 bytes of text
   Sec,        // "sec": not whole seconds from 3 to 60
   Id,         // "id": not up to 16 bytes of text
+  Priority,   // "priority": not "low", "normal" or "high"
+  Ttl,        // "ttl": not whole seconds from 10 to 3600
   Repeat,     // the same message within five minutes
-  TooSoon,    // less than 10 s after the last message shown
-  Alert,      // an alert or the test alert is on: alerts come first
+  Full,       // too many messages wait already
   NoMemory    // no memory for the text just now
 };
 static_assert(uint8_t(WidgetError::Tone) < uint8_t(NoticeError::Text),
@@ -64,6 +66,8 @@ struct Notice {
   char text[kNoticeTextBytes + 1];
   char id[17];   // "" when the sender gave none
   uint8_t sec;
+  NoticePriority priority;
+  uint16_t ttl;   // seconds it may wait
 };
 
 /**
@@ -77,6 +81,18 @@ inline bool isNotice(JsonObjectConst root) {
   return !root[USP_KEY("notice")].isUnbound() && root[USP_KEY("items")].isUnbound();
 }
 
+/** Read "priority"; left out: Normal. False for a name that is not known. */
+inline bool readNoticePriority(JsonVariantConst v, NoticePriority& out) {
+  out = NoticePriority::Normal;
+  if (v.isNull()) return true;
+  const char* name = v.as<const char*>();   // nullptr when it is not a text
+  if (!name) return false;
+  if (USP_TEXT_IS(name, "low")) out = NoticePriority::Low;
+  else if (USP_TEXT_IS(name, "high")) out = NoticePriority::High;
+  else return USP_TEXT_IS(name, "normal");
+  return true;
+}
+
 /** Read the object `root` (isNotice() is true) into `out`. */
 inline NoticeError readNotice(JsonObjectConst root, Notice& out) {
   if (!readWidgetText(out.text, root[USP_KEY("notice")], false)) return NoticeError::Text;
@@ -84,6 +100,10 @@ inline NoticeError readNotice(JsonObjectConst root, Notice& out) {
                        kNoticeSecDefault))
     return NoticeError::Sec;
   if (!readWidgetText(out.id, root[USP_KEY("id")], true)) return NoticeError::Id;
+  if (!readNoticePriority(root[USP_KEY("priority")], out.priority)) return NoticeError::Priority;
+  if (!readWidgetWhole(root[USP_KEY("ttl")], out.ttl, kNoticeTtlMin, kNoticeTtlMax,
+                       kNoticeTtlDefault))
+    return NoticeError::Ttl;
   return NoticeError::None;
 }
 
@@ -91,8 +111,8 @@ inline NoticeError readNotice(JsonObjectConst root, Notice& out) {
  * A short number for "the same message": FNV-1a of the "id", or of the
  * text when there is no "id". The first byte says which of the two it is,
  * so the id "door" and the text "door" are not the same message. Two
- * different messages get the same number only by a rare chance; then the
- * second one waits five minutes.
+ * different messages get the same number only by a rare chance; then they
+ * are taken for the same one.
  */
 inline uint32_t noticeKey(const Notice& n) {
   uint32_t hash = 2166136261u;
@@ -104,39 +124,5 @@ inline uint32_t noticeKey(const Notice& n) {
   }
   return hash;
 }
-
-/**
- * Duplicate and rate limit of the messages shown. Keeps only the last
- * message shown: 9 bytes of memory, whatever the sender does.
- */
-class NoticeGate {
- public:
-  /** May the message with `key` be shown now? None when it may. */
-  NoticeError check(uint32_t key, uint32_t now) {
-    forget(now);
-    if (shown_ && key == lastKey_) return NoticeError::Repeat;
-    if (shown_ && now - lastAt_ < kNoticeGapMs) return NoticeError::TooSoon;
-    return NoticeError::None;
-  }
-  /** The message with `key` is on the screen now. */
-  void shown(uint32_t key, uint32_t now) {
-    lastKey_ = key;
-    lastAt_ = now;
-    shown_ = true;
-  }
-  /**
-   * Forget the last message once five minutes have passed. Called often
-   * (MiniMqtt::service()), so a time read after millis() starts again
-   * from 0 (about 49.7 days) is never compared with a very old one.
-   */
-  void forget(uint32_t now) {
-    if (shown_ && now - lastAt_ >= kNoticeRepeatMs) shown_ = false;
-  }
-
- private:
-  uint32_t lastKey_ = 0;
-  uint32_t lastAt_ = 0;
-  bool shown_ = false;
-};
 
 }  // namespace uspmini

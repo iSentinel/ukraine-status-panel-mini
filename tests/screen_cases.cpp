@@ -27,6 +27,7 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
+#include "Net.h"   // netIPv4()
 #include "fake_world.h"
 #include "MiniAida64Display.h"
 
@@ -1131,6 +1132,124 @@ bool checkRotationAfterFireworks() {
   return weather && time;
 }
 
+/** Walks one panel through messages that wait for their turn
+ *  (src/MiniNoticeQueue.h) and compares what is on the screen. */
+class NoticeWalk {
+ public:
+  NoticeWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    settings_.setDefaults();
+    show(settings_, kTimePageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+    mode_.service(settings_);
+  }
+  MiniMode& mode() { return mode_; }
+  void send(const char* text, NoticePriority priority = NoticePriority::Normal) {
+    Notice notice{};
+    strlcpy(notice.text, text, sizeof(notice.text));
+    notice.sec = 10;
+    notice.ttl = 300;
+    notice.priority = priority;
+    sent_.push_back(text);
+    if (mode_.queueNotice(notice) != NoticeError::None) fail(text, "refused");
+  }
+  /** A newer version is found; its reminder counts as one more message. */
+  void findUpdate() {
+    world.updateVersion = "0.9.1";
+    mode_.invalidate(settings_);   // the stand-in client looks for it then
+    char text[MiniMode::kNoticeSize];
+    updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
+    sent_.push_back(text);
+  }
+  /** `seconds` later the message `text` must be on the screen; nullptr:
+   *  no message, but the screen `page` without anything left of one. */
+  void expect(const char* what, int seconds, const char* text, Page page = Page::Time) {
+    for (int i = 0; i < seconds; ++i) {
+      wait(1);
+      mode_.service(settings_);
+    }
+    mode_.service(settings_);
+    const std::vector<uint16_t> drawn = picture();
+    if (mode_.page() != page) fail(what, "wrong screen");
+    if (text) {
+      if (drawn != message(text)) fail(what, "not this message");
+      return;
+    }
+    for (const std::string& one : sent_)
+      if (drawn == message(one.c_str())) fail(what, "a message is still there");
+    mode_.invalidate(settings_);   // the same moment, all drawn again
+    mode_.service(settings_);
+    if (picture() != drawn) fail(what, "points of a message left");
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  void fail(const char* what, const char* why) {
+    std::fprintf(stderr, "FAIL messages, %s: %s\n", what, why);
+    passed_ = false;
+  }
+  /** The picture of the message `text`; the screen stays as it is. */
+  static std::vector<uint16_t> message(const char* text) {
+    const std::vector<uint16_t> before = picture();
+    const Alert alert = world.alert;
+    MiniMode other;
+    Settings s;
+    s.setDefaults();
+    world.alert = Alert::Clear;
+    other.showNotice(text, 60);
+    other.service(s);
+    const std::vector<uint16_t> drawn = picture();
+    world.alert = alert;
+    std::copy(before.begin(), before.end(), gfxDev()->pixels);
+    return drawn;
+  }
+  Settings settings_;
+  MiniMode mode_;
+  std::vector<std::string> sent_;
+  bool passed_ = true;
+};
+
+/** Messages take turns, and an alert, the test alert and a message shown at
+ *  once always win over the waiting ones. */
+bool checkNotices() {
+  NoticeWalk walk;
+  walk.send("Washing is done");
+  walk.expect("the first message", 0, "Washing is done");
+  walk.send("Door is open", NoticePriority::Low);
+  walk.send("Water leak", NoticePriority::High);
+  walk.expect("a more important one takes over", 3, "Water leak");
+  walk.expect("the usual screen after it", 10, nullptr);
+  walk.expect("the next one after the pause", 11, "Door is open");
+
+  world.alert = Alert::Active;
+  walk.expect("an alert begins", 1, nullptr, Page::Alert);
+  walk.send("Window is open");
+  walk.expect("nothing is shown during the alert", 20, nullptr, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the usual screen after the alert", 1, nullptr);
+  walk.expect("then the waiting message", 10, "Window is open");
+
+  walk.mode().showTestAlert(20);
+  walk.expect("the test alert", 1, nullptr, Page::Alert);
+  walk.expect("the message not seen yet is back", 29, "Window is open");
+  walk.mode().showNotice("Shown at once", 5);
+  walk.expect("a message shown at once", 1, "Shown at once");
+  walk.expect("the usual screen after it", 6, nullptr);
+  walk.expect("the waiting message after the pause", 10, "Window is open");
+
+  NoticeWalk quiet;   // without an alert the reminder may come at any time
+  quiet.send("Washing is done");
+  quiet.expect("the first message again", 0, "Washing is done");
+  quiet.send("Door is open");
+  quiet.findUpdate();
+  quiet.expect("the update reminder does not use the pause", 11, nullptr);
+  quiet.expect("the message goes before the reminder", 10, "Door is open");
+  return walk.passed() && quiet.passed();
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -1190,6 +1309,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
+  if (!checkNotices()) return 1;   // it has named the message
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }
