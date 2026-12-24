@@ -2308,6 +2308,9 @@ void MiniClient::service() {
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
 #endif
+  // Also without a network: the new day starts with the plan known for it.
+  if(powerRuntime_&&clockSynced()&&startPowerDay(powerRuntime_->snapshot,int64_t(time(nullptr))))
+    ++powerRevision_;
   if (!netConnected()) return;
   // Without the right time only the requests in plain HTTP run (Shelly and
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
