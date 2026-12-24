@@ -1,6 +1,7 @@
 #pragma once
 #include <memory>
 #include "MiniAlertState.h"
+#include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
 #include "MiniData.h"
 #include "MiniWeatherRevision.h"
@@ -111,6 +112,10 @@ class MiniClient {
   /** The last valid alert answer: when it came and how many came since
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
+  /** The last alert check that was not sent for lack of memory. */
+  const AlertSkip& alertSkip() const { return alertSkip_; }
+  /** TLS receive buffer of the next alert check, bytes. */
+  uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertRetry_.skips > 0; }
@@ -369,6 +374,7 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
+  const char* alertRoots(bool neptun) const;
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -421,6 +427,7 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
+  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
@@ -429,6 +436,7 @@ class MiniClient {
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
+  AlertSkip alertSkip_;            // the last check not sent for lack of memory
   WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

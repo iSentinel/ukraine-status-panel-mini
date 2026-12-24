@@ -11,6 +11,22 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Not on NM-TV-154 (no room).
+- **The outage schedule stays on the screen.** The Power screen used to
+  say "no data" when the source marked its own data as old, and it hid the
+  schedule during emergency outages. Now the last known schedule of the
+  day stays and the title says what is wrong with it: "stale data",
+  "emergency outages", or "uncertain" when the source does not confirm it.
+  A countdown is still shown only for a current schedule. After midnight
+  the schedule already received for "tomorrow" is shown as today's. The
+  screen is empty only when the panel has no schedule for that day; it says
+  "no plan yet" while the operator has not published one. Emergency
+  outages are now also recognised in Kyiv (DTEK): the source reports them
+  in a field the panel did not read.
+- **During a regional alert the outage schedule goes before the list of
+  targets.** The list could take the turn of a schedule update several
+  times in a row, and a new schedule then came minutes late. Now the second
+  half of an update that has begun is asked for first, and the list follows
+  after the next alert check. Alert checks still come before both.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
@@ -37,10 +53,27 @@
   a weather request after about 10 seconds instead of 16, also when the
   server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
+- **MQTT is back sooner after a short lack of memory** (issue 307, mainly
+  the Ultra). When an alert check cannot start for lack of memory, the
+  panel closes the MQTT connection to free some. It then stayed away for
+  5 minutes, even when the check succeeded 3 seconds later. Now it comes
+  back after 30 seconds, once three alert checks in a row were good and
+  enough memory is free. If that happens again soon, the long waits stay.
+  `/api/status` keeps the last such check as `miniAlertSkip`: when it
+  was, how much memory it saw and how long the next good check took.
+- **Alert checks need less memory on the Ultra** (issue 307). They now load
+  the two certificates that the alert servers use instead of three, so a
+  check is less often skipped for lack of memory. If a server changes to
+  another chain, the next check uses all three again.
+  The panel also asks for less free memory before it loads these two, as
+  they need less room; the check right before the connection is unchanged.
 - **Fuel prices need less memory on the Ultra.** Their request now loads
   only the certificate that its server uses, as the sports calendar does.
   Before, it was sometimes skipped for lack of memory, and the prices came
   later or stayed old.
+- **More stack in reserve on the Ultra.** The start of a secure connection
+  used the small main stack for one large step. That step now runs on the
+  second stack of the TLS library, as the rest of the connection does.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
@@ -77,13 +110,12 @@
   skipped for lack of memory until the program stopped. The panel no
   longer waits when it answers a request whose sender has already closed
   the connection. The request itself is carried out as before.
-- **Back on Wi-Fi sooner after a power cut** (issue 298). When the panel
-  starts before the router is ready, it opens the setup hotspot and tries
-  the saved networks again. The pauses between these tries are now 15, 30,
-  60 and then 90 seconds (was always 90) for a network that was not in the
-  air at start-up. A network that was there and refused the panel (wrong
-  password) keeps the 90 seconds, so the hotspot stays usable for fixing
-  the settings. If the router has let the panel in but has not given it an
+- **Back on Wi-Fi sooner** (issues 298 and 42). When the panel cannot join
+  at the start, for example because the router is not ready after a power
+  cut, it opens the setup hotspot (the QR code on the screen) and tries the
+  saved networks again. The first of these tries now comes after 15
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
+  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue

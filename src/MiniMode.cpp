@@ -1322,6 +1322,10 @@ PowerTitleText powerStatusText(uspmini::PowerTitle title){
   // Some time ahead is not in the plan: nothing is promised, gray like "no data".
   if(title==PowerTitle::Incomplete)
     return {MINI_LABEL_LITERAL("ПЛАН НЕПОВНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕПОЛНЫЙ"),MINI_LABEL_LITERAL("PLAN INCOMPLETE"),muted()};
+  if(title==PowerTitle::Unsure)
+    return {MINI_LABEL_LITERAL("ПЛАН НЕЯСНИЙ"),MINI_LABEL_LITERAL("ПЛАН НЕЯСЕН"),MINI_LABEL_LITERAL("UNCERTAIN"),muted()};
+  if(title==PowerTitle::Waiting)
+    return {MINI_LABEL_LITERAL("ЧЕКАЄМО ГРАФІК"),MINI_LABEL_LITERAL("ЖДЁМ ГРАФИК"),MINI_LABEL_LITERAL("NO PLAN YET"),muted()};
   return {MINI_LABEL_LITERAL("НЕМАЄ ДАНИХ"),MINI_LABEL_LITERAL("НЕТ ДАННЫХ"),MINI_LABEL_LITERAL("NO DATA"),muted()};
 }
 
@@ -1414,23 +1418,21 @@ void powerBandHours(int half,int y,uint16_t bg){
   }
 }
 // True when the plan of today (or of tomorrow) may be drawn: it came from
-// a checked server answer for that date. An old plan of the same date
-// stays on the screen; the card title then says that the data is old.
-bool powerDayKnown(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,bool tomorrow){
-  return s&&state!=uspmini::PowerViewState::Unknown&&
-      uspmini::powerDayKept(*s,tomorrow,epoch);
+// a checked server answer for that date. An old plan of the same date, or
+// one that emergency outages have put off, stays on the screen; the card
+// title then says so. Without the time `epoch` is 0: nothing is drawn.
+bool powerDayKnown(const uspmini::PowerSnapshot* s,int64_t epoch,bool tomorrow){
+  return s&&uspmini::powerDayKept(*s,tomorrow,epoch);
 }
 // One 12-hour band of today's plan: half 0 is 00-12, half 1 is 12-24.
-void powerBand(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,int half,uint16_t bg){
+void powerBand(const uspmini::PowerSnapshot* s,int64_t epoch,int half,uint16_t bg){
   using namespace uspmini;
   auto* d=gfxDev();
   const int y=kPowerBandY+half*kPowerBandStep,bar=y+kPowerBandBar,from=half*kPowerHalfDay;
   d->fillRect(kPowerClearX,y,kPowerClearW,kPowerBandBar+kPowerBandH+4,bg);
   powerBandHours(half,y,bg);
   d->fillRect(8,bar,224,kPowerBandH,powerColor(PowerSlot::Unknown));
-  const bool reported=powerDayKnown(s,state,epoch,false);
+  const bool reported=powerDayKnown(s,epoch,false);
   // The day was validated above; slots are ordered and do not overlap.
   if(reported)paintSlots(s->today,from,kPowerHalfDay,8,bar,224,kPowerBandH);
   d->drawRect(7,bar-1,226,kPowerBandH+2,ink());
@@ -1768,11 +1770,11 @@ void powerPlanNote(Language lang,uint16_t bg){
 // Bottom of the power page: tomorrow's plan as one thin 24-hour band when
 // it is published, otherwise the note that this is a plan, not a measurement.
 void powerTomorrow(Language lang,const uspmini::PowerSnapshot* s,
-    uspmini::PowerViewState state,int64_t epoch,uint16_t bg){
+    int64_t epoch,uint16_t bg){
   using namespace uspmini;
   auto* d=gfxDev();
   d->fillRect(kPowerClearX,kPowerTomorrowY,kPowerClearW,kPowerTomorrowH,bg);
-  const bool known=powerDayKnown(s,state,epoch,true)&&s->tomorrow.count>0;
+  const bool known=powerDayKnown(s,epoch,true)&&s->tomorrow.count>0;
   if(!known){powerPlanNote(lang,bg);return;}
   char text[24];
   copyFlashLabel(text,pick(lang,MINI_LABEL_LITERAL("завтра"),
@@ -1889,13 +1891,13 @@ void powerListRows(Language lang,const uspmini::PowerEventList& list,uint16_t ca
 
 /** "List" layout: the next outages and today's 24-hour band. */
 void powerList(Language lang,const uspmini::PowerSnapshot* s,
-    uspmini::PowerViewState state,int64_t epoch,uint16_t bg){
+    int64_t epoch,uint16_t bg){
   using namespace uspmini;
   gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
   // No reliable plan for today: nothing is listed, only the note.
-  if(!powerDayKnown(s,state,epoch,false)){powerPlanNote(lang,bg);return;}
+  if(!powerDayKnown(s,epoch,false)){powerPlanNote(lang,bg);return;}
   const int minute=kyivPowerMinute(epoch);
-  const bool tomorrow=powerDayKnown(s,state,epoch,true);
+  const bool tomorrow=powerDayKnown(s,epoch,true);
   const auto list=powerEvents(&s->today,tomorrow?&s->tomorrow:nullptr,minute);
   // Rows stand out from the background: dark rows on the dark alert card.
   powerListRows(lang,list,bg==tile()?base():tile());
@@ -1935,11 +1937,11 @@ void powerGridCell(const uspmini::PowerDay* day,int hour,bool now,
  * to tomorrow's band (or to the footer when there is no band), so a change
  * of the cell size leaves no old pixels. Tomorrow's band is drawn after it.
  */
-void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,const uspmini::PowerGeometry& g,uint16_t bg){
+void powerGrid(const uspmini::PowerSnapshot* s,int64_t epoch,
+    const uspmini::PowerGeometry& g,uint16_t bg){
   const int top=g.cellY-1,end=g.bottomLine?kPowerTomorrowY:uspmini::kPowerAreaEnd-1;
   gfxDev()->fillRect(kPowerClearX,top,kPowerClearW,end-top,bg);
-  const bool known=powerDayKnown(s,state,epoch,false);
+  const bool known=powerDayKnown(s,epoch,false);
   const int hour=known?uspmini::kyivPowerMinute(epoch)/60:-1;
   for(int h=0;h<24;++h)powerGridCell(known?&s->today:nullptr,h,h==hour,g);
 }
@@ -1953,12 +1955,12 @@ void powerGrid(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
  * @param oldMinute  minute of the day of the last drawn marker, -1 for none.
  * @param minute     minute of the day now, -1 for none.
  */
-bool powerGridHour(const uspmini::PowerSnapshot* s,uspmini::PowerViewState state,
-    int64_t epoch,int oldMinute,int minute,const uspmini::PowerGeometry& g,uint16_t bg){
+bool powerGridHour(const uspmini::PowerSnapshot* s,int64_t epoch,
+    int oldMinute,int minute,const uspmini::PowerGeometry& g,uint16_t bg){
   if(oldMinute<0||minute<0||minute<oldMinute)return false;
   const int before=oldMinute/60,hour=minute/60;
   if(before==hour)return true;   // same hour: nothing on the grid changed
-  if(!powerDayKnown(s,state,epoch,false))return false;
+  if(!powerDayKnown(s,epoch,false))return false;
   // The frame is drawn 1 pixel outside the cell: clear it with the background.
   const auto at=powerCellAt(g,before);
   gfxDev()->drawRect(at.x-1,at.y-1,kPowerCellW+2,g.cellH+2,bg);
@@ -3512,12 +3514,12 @@ void readPower(MiniMode::View& v) {
   v.powerState=miniClient.powerState();
   v.powerRevision=miniClient.powerRevision();
   usePowerClock(v,epoch);
-  v.powerEpoch=v.valid&&clockTrusted()?epoch:0;
+  // The panel's own clock is good enough to place the kept plan while the
+  // time servers do not answer; powerState then says it is not current.
+  v.powerEpoch=v.valid?epoch:0;
   v.power=miniClient.power();
-  const bool today=v.power&&v.powerState==uspmini::PowerViewState::Reported&&
-      uspmini::powerDayReported(*v.power,false,v.powerEpoch,true);
-  v.powerMinute=today?uspmini::powerMarkerMinute(v.powerState,v.second):-1;
-  const bool tomorrow=powerDayKnown(v.power,v.powerState,v.powerEpoch,true)&&
+  v.powerMinute=uspmini::powerMarkerMinute(powerDayKnown(v.power,v.powerEpoch,false),v.second);
+  const bool tomorrow=powerDayKnown(v.power,v.powerEpoch,true)&&
       v.power->tomorrow.count>0;
   v.powerLook=uspmini::powerGeometry(uspmini::PowerLayout(v.clock->miniPowerLayout),
       {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
@@ -3843,7 +3845,7 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     const uint16_t chart=powerChartBg(v.bg);
     const int now=uspmini::kyivPowerMinute(v.powerEpoch);
     const auto date=now>=0?uspmini::dateId(uspmini::kyivDay(v.powerEpoch)):0;
-    const auto* plan=powerDayKnown(v.power,v.powerState,v.powerEpoch,false)?&v.power->today:nullptr;
+    const auto* plan=powerDayKnown(v.power,v.powerEpoch,false)?&v.power->today:nullptr;
     for(int half=0;half<2;++half){
       if(update.minute||update.timeline||now/kPowerHalfDay==half)
         compareBand(v.lang,plan,date,now,half,chart,host);
@@ -3859,19 +3861,19 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
   if(layout==uspmini::PowerLayout::List){
-    powerList(v.lang,v.power,v.powerState,v.powerEpoch,chart);
+    powerList(v.lang,v.power,v.powerEpoch,chart);
     return;
   }
   if(layout==uspmini::PowerLayout::Grid){
     // Each minute only the hour frame may move; the rest stays as drawn.
-    if(!repaint&&powerGridHour(v.power,v.powerState,v.powerEpoch,lastPowerMinute_,v.powerMinute,g,chart))
+    if(!repaint&&powerGridHour(v.power,v.powerEpoch,lastPowerMinute_,v.powerMinute,g,chart))
       return;
-    powerGrid(v.power,v.powerState,v.powerEpoch,g,chart);
+    powerGrid(v.power,v.powerEpoch,g,chart);
   }else{
-    powerBand(v.power,v.powerState,v.powerEpoch,0,chart);
-    powerBand(v.power,v.powerState,v.powerEpoch,1,chart);
+    powerBand(v.power,v.powerEpoch,0,chart);
+    powerBand(v.power,v.powerEpoch,1,chart);
   }
-  if(g.bottomLine)powerTomorrow(v.lang,v.power,v.powerState,v.powerEpoch,chart);
+  if(g.bottomLine)powerTomorrow(v.lang,v.power,v.powerEpoch,chart);
 }
 
 // Status dots, the "last alert" footer line and the alert duration.

@@ -97,6 +97,19 @@ void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   s.clock.miniPowerLayout = uint8_t(layout);
 }
 
+/** Emergency outages: the plan is off, but it stays on the screen. */
+void emergencyOutages() {
+  world.power.reportedPlan = false;
+  world.power.emergency = true;
+}
+
+/** The operator has not published the plan of today yet. */
+void planAwaited() {
+  world.power.today.count = world.power.tomorrow.count = 0;
+  world.power.reportedPlan = false;
+  world.power.waiting = true;
+}
+
 /** The SvitloBot screen with a made-up channel key, reporting by `mode`. */
 void svitlobotScreen(Settings& s, SvitlobotMode mode, const char* lang) {
   show(s, kSvitlobotPageMask, lang);
@@ -310,6 +323,58 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Grid, "en");
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
+     }},
+    {"power-bands-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       emergencyOutages();
+     }},
+    {"power-grid-emergency-until-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       emergencyOutages();
+       world.power.restoreAt = int64_t(world.now) + 95 * 60;
+     }},
+    {"power-list-unsure-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "uk");
+       world.power.reportedPlan = false;   // the source does not confirm the plan
+     }},
+    {"power-waiting-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       planAwaited();
+     }},
+    {"power-list-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       planAwaited();
+     }},
+    {"power-grid-waiting-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       planAwaited();
+     }},
+    {"power-list-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       emergencyOutages();
+     }},
+    {"power-compare-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Compare, "uk");
+       emergencyOutages();
+     }},
+    {"power-compare-host-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::CompareHost, "ru");
+       planAwaited();
+     }},
+    // No network and no time server: the kept plan is marked old.
+    {"power-grid-offline-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+       world.wifi = world.clockConfirmed = false;
+     }},
+    // A changed plan within the same hour: every changed cell is drawn again.
+    {"power-grid-new-plan-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+     }, [] {
+       for (uint8_t i = 0; i < world.power.today.count; ++i) {
+         auto& kind = world.power.today.slots[i].kind;
+         kind = kind == PowerSlot::Off ? PowerSlot::NotPlanned : PowerSlot::Off;
+       }
+       ++world.revision;   // as MiniClient does after an answer
      }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
