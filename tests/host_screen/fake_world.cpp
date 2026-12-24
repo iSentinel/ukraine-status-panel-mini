@@ -189,6 +189,7 @@ extern "C" time_t time(time_t* out) noexcept {
 // ---- src/Clock.h --------------------------------------------------------
 bool clockSynced() { return world.clockSet; }
 bool clockTrusted() { return world.clockSet && world.clockConfirmed; }
+bool clockNightActive() { return world.night; }
 
 bool clockNow(tm& out) {
   if (!world.clockSet) return false;

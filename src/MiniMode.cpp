@@ -57,6 +57,10 @@ struct AlarmPalette { uint16_t bg,card,fg; };
 // Some texts are drawn lighter then; on any other background they keep
 // their usual colours.
 bool s_alarmScreen=false;
+// True while energy saving takes the seconds off the clock (set in read()).
+bool s_noSeconds=false;
+// The time format to draw: the owner's, or the one without seconds.
+uint8_t timeFormat(const ClockSettings& clock) { return s_noSeconds?0:clock.miniTimeFormat; }
 // Scale r, g and b by the same part so that `value` becomes at most `limit`.
 void dimTo(uint32_t& r,uint32_t& g,uint32_t& b,uint32_t value,uint32_t limit) {
   if(value<=limit)return;
@@ -688,7 +692,7 @@ void timeFace(const tm& now,bool valid,uint16_t bg,bool minuteChanged,const Cloc
     uspmini::writeClockParts(hm,ss,now);
   }
   const ClockInks k=clockInks(clock,bg);
-  const uint8_t format=clock.miniTimeFormat;
+  const uint8_t format=timeFormat(clock);
   if(format==1) {
     // All ten digits have the same advance, so :SS stays in its cells.
     const int width=smoothWidth(kSmoothBig,hm);
@@ -3489,7 +3493,26 @@ static void configureFeeds(const Settings& settings) {
 #endif
 }
 
+#if USP_MINI_SAVING
+// Look at the night mode and at the charge of the UPS, and tell the
+// downloads. The charge is the first value of a fresh "battery" layout of
+// the Home server screen; old values do not count.
+void MiniMode::updateSaving(const ClockSettings& clock) {
+  int charge=uspmini::kNoCharge;
+#if USP_MINI_WIDGETS
+  const uspmini::WidgetSnapshot* values=widgets_.fresh(millis());
+  if(values&&values->layout==uspmini::WidgetLayout::Battery)
+    charge=uspmini::batteryCharge(values->items[0]);
+#endif
+  saving_.update(clock.miniSaveNight&&clockNightActive(),clock.miniSaveBattery,charge,millis());
+  miniClient.setSaving(saving_.on());
+}
+#endif
+
 void MiniMode::service(const Settings& settings) {
+#if USP_MINI_SAVING
+  updateSaving(settings.clock);
+#endif
   const auto lang=settings.clock.lang=="ru"?Language::Ru:
       settings.clock.lang=="en"?Language::En:Language::Uk;
   // Both optional allocations retry on their own timers inside the setters.
@@ -3706,6 +3729,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
   s_alarmScreen=(v.alarm&&!frame)||v.test;
+#if USP_MINI_SAVING
+  s_noSeconds=saving_.on()&&!alertAttention();   // an alert looks as always
+#endif
   // The owner's background (or the usual dark one) everywhere, except when
   // an alert colours the whole screen.
   v.bg=s_alarmScreen?alarmPalette(v.threats).bg:quietBackground(settings.clock);
@@ -3774,7 +3800,7 @@ void MiniMode::noteAlertEnd(View& v) {
 // True when the whole screen has to be drawn again.
 bool MiniMode::needsRepaint(const View& v) const {
   const auto& c=*v.clock;
-  if(!drawn_||v.lang!=lastLang_||v.page!=lastPage_||c.miniTimeFormat!=lastTimeFormat_||
+  if(!drawn_||v.lang!=lastLang_||v.page!=lastPage_||timeFormat(c)!=lastTimeFormat_||
      c.miniDateFormat!=lastDateFormat_||c.miniAlertDuration!=lastShowDuration_||
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
@@ -3859,7 +3885,7 @@ void MiniMode::drawTimeParts(const View& v,bool repaint) {
   const bool ownClock=v.newYear==uspmini::NewYear::Fireworks||v.newYear==uspmini::NewYear::Day;
   // needsRepaint covers clock sync and loss. Two unset times are unchanged.
   const bool minute=repaint||lastSecond_/60!=v.second/60;
-  if(!ownClock&&(minute||(c.miniTimeFormat!=0&&v.second!=lastSecond_)))
+  if(!ownClock&&(minute||(timeFormat(c)!=0&&v.second!=lastSecond_)))
     timeFace(v.now,v.valid,v.bg,minute,c,timeLayout(c,v.newYear));
   if(!ownClock&&c.clock2Posix[0]&&minute)drawSecondClock(c,v.now,v.valid,v.bg);
 #if USP_MINI_CLOCK_WEATHER
@@ -3955,7 +3981,7 @@ void MiniMode::drawCommonParts(const View& v,bool repaint) {
 void MiniMode::remember(const View& v) {
   const auto& c=*v.clock;
   lastDuration_=duration_.seconds();
-  lastTimeFormat_=c.miniTimeFormat; lastDateFormat_=c.miniDateFormat;
+  lastTimeFormat_=timeFormat(c); lastDateFormat_=c.miniDateFormat;
   lastClockLook_=uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors);
   lastSecondClock_=c.clock2Posix[0]!=0;
   lastShowDuration_=c.miniAlertDuration;
@@ -4055,7 +4081,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // The weather pages have no clock (owner's choice): the top row of the
   // main one shows sunrise and sunset instead.
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
-    clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
+    clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,timeFormat(*v.clock));
 #if USP_MINI_AIDA64
   if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
 #endif

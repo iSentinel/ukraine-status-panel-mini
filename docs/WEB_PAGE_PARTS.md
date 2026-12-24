@@ -53,6 +53,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
+| `USP_MINI_SAVING` | Energy saving card (Brightness tab) and its code |
 | `USP_MINI_WIDGETS` | The code that shows the "Home server" row of the screen order and its "show now" name; the row itself stays, hidden (PR 77) |
 | `USP_MINI_POWER_TOTALS` | Hint about today's power totals under the Power screen layout (Power tab) and the line of code that shows it |
 | `USP_MINI_POWER` | Power and SvitloBot tabs with their buttons and code, the "power group" row of the first steps, the power operator lookup of the place search and their translations (the NoPower builds) |

@@ -618,6 +618,15 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+#if USP_MINI_SAVING
+  // Energy saving: why it is on now ("off", "night" or "battery") and the
+  // charge it goes by, -1 when not known (MiniSaving.h).
+  const auto& saving = g_miniMode.saving();
+  memberReason(out, PSTR(",\"miniSaving\":"),
+               saving.state() == uspmini::Saving::Battery ? PSTR("battery") :
+               saving.on() ? PSTR("night") : PSTR("off"));
+  member(out, PSTR(",\"miniSavingCharge\":"), saving.charge());
+#endif
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
@@ -1211,6 +1220,11 @@ static bool validMiniLooks(JsonObjectConst clock) {
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+#if USP_MINI_SAVING
+  if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
+     !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid energy saving"})"));
+#endif
   return true;
 }
 

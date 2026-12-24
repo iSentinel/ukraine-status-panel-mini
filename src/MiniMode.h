@@ -47,6 +47,10 @@ class MiniMode {
   /** Settings changed: reconfigure feeds and redraw on the next service(). */
   void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
+#if USP_MINI_SAVING
+  /** Whether the panel saves energy now, and why (MiniSaving.h). */
+  const uspmini::PowerSaving& saving() const { return saving_; }
+#endif
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
   /** Alerts seen today and their total length in seconds (status page). */
@@ -71,6 +75,10 @@ class MiniMode {
   bool drawNotice(const View&);
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
+#if USP_MINI_SAVING
+  void updateSaving(const ClockSettings&);
+  uspmini::PowerSaving saving_;
+#endif
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
