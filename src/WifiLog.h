@@ -23,7 +23,7 @@
 // for word indexes 0..kWords-1 (Net.cpp passes the RTC words).
 //
 // Word map: word 0 = magic, word 1 = state (next slot, boot number, number
-// of used slots), words 2..33 = the events, one 32-bit word each:
+// of used slots), words 2..32 = the events, one 32-bit word each:
 //   bits 31..16 seconds since boot (stops at 65535, about 18 hours)
 //   bits 15..11 event type (Event below)
 //   bits 10..8  boot number, 0..7, counting round
@@ -31,7 +31,7 @@
 // No network names, addresses or passwords are kept.
 namespace wifilog {
 
-static const unsigned kSlots = 32;
+static const unsigned kSlots = 31;
 static const unsigned kWords = kSlots + 2;
 static const uint32_t kMagic = 0x574C4731;   // "WLG1"
 
@@ -48,6 +48,7 @@ enum Event : uint8_t {
   kApStart   = 10,  // setup hotspot started; value = its channel
   kChannel   = 11,  // radio channel at the start of a setup-mode retry
   kApClient  = 12,  // device on the setup hotspot; value 1 = joined, 0 = left
+  kFound     = 13,  // networks the scan heard in all; 255 = the scan failed
 };
 
 enum RestartCause : uint8_t {
@@ -138,6 +139,7 @@ inline void typeName(uint8_t t, char* name) {
     case kApStart:  WIFILOG_COPY(name, "ap"); break;
     case kChannel:  WIFILOG_COPY(name, "chan"); break;
     case kApClient: WIFILOG_COPY(name, "apclient"); break;
+    case kFound:    WIFILOG_COPY(name, "found"); break;
     default:        WIFILOG_COPY(name, "?"); break;
   }
 }
@@ -155,7 +157,7 @@ inline void text(uint32_t w, char* buf, unsigned size) {
 
 // Keeps the journal short during one join attempt. The chip retries on its
 // own and may report the same disconnect ten times in 30 s, which would push
-// the start of the story out of the 32 slots. Within one attempt only a
+// the start of the story out of the 31 slots. Within one attempt only a
 // change of the reason (or of the channel) is written, and the number of
 // disconnects goes into the kFail event at the end.
 struct AttemptFilter {

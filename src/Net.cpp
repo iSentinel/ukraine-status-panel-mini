@@ -230,6 +230,8 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
   uint8_t channel[MAX_WIFI_NETS] = {0};
   for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
   int found = WiFi.scanNetworks();
+  // All networks heard: tells a deaf radio (0) from a missing router.
+  logEvent(wifilog::kFound, uint8_t(found < 0 ? 255 : found > 254 ? 254 : found));
   for (int a = 0; a < found; a++)
     for (uint8_t i = 0; i < s.wifiCount; i++)
       if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {

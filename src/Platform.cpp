@@ -64,7 +64,9 @@ void platformQuickBootClear() {
 // delay, network waits). add() has no such point, so one journal change is
 // never cut by another. A reset between the two words of one change loses
 // that one event at most (WifiLog.h, add()).
-static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 2;
+// Word 42 (QUICK_BOOT_WORD + 2) stays free: it is kept for a flag of the
+// setup-mode Wi-Fi fix that must survive one restart.
+static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 3;
 static_assert(WIFI_LOG_WORD >= 32 && WIFI_LOG_WORD + wifilog::kWords <= CRASH_RTC_WORD,
               "the Wi-Fi journal must stay in the free RTC words");
 

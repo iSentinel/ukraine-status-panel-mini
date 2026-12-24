@@ -1,6 +1,6 @@
 # Wi-Fi event journal (`wifiLog`)
 
-The panel keeps its last 32 Wi-Fi events in a small memory that survives a
+The panel keeps its last 31 Wi-Fi events in a small memory that survives a
 restart. It was added for [issue 42](https://github.com/isentinel/ukraine-status-panel-mini/issues/42):
 after a firmware update the Ultra sometimes stayed in setup mode for many
 minutes, and without a serial cable nothing showed why. Now, once the panel
@@ -41,6 +41,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot (retries wait while one is there) |
+| `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. 0 with neighbours around means the radio heard nothing; a normal number without our router means the router was missing |
 
 Common reason codes: 2 authentication timed out, 4 association timed out
 (no answer from the router), 15 key exchange timed out (often a wrong
@@ -51,6 +52,7 @@ refused the association, 204 handshake timed out.
 
 ```
 b1 +0s boot 4        update restart
+b1 +2s found 14      the scan heard 14 networks
 b1 +2s seen 3        the router is on channel 3
 b1 +2s rssi 52
 b1 +2s join 0
@@ -67,9 +69,10 @@ sent line by line, without extra memory.
 
 ## Where it is kept
 
-ESP8266: RTC user words 42..75, between the quick restart counter (40..41)
+ESP8266: RTC user words 43..75, between the quick restart counter (40..41)
 and the crash record (76..100); words 0..31 belong to the update hand-off
-and are never touched. The journal is kept best-effort: a reset in the
-middle of writing one event loses that event (or, with all 32 slots used,
+and are never touched. Word 42 is left free for
+the setup-mode Wi-Fi fix. The journal is kept best-effort: a reset in the
+middle of writing one event loses that event (or, with all 31 slots used,
 puts it in place of the oldest one); the rest stays readable. The code is in `src/WifiLog.h` (format, host test
 `tests/test_wifi_log.cpp`) and `src/Net.cpp` (where events are written).
