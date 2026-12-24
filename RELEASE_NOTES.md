@@ -48,6 +48,8 @@
   the two certificates that the alert servers use instead of three, so a
   check is less often skipped for lack of memory. If a server changes to
   another chain, the next check uses all three again.
+  The panel also asks for less free memory before it loads these two, as
+  they need less room; the check right before the connection is unchanged.
 - **Fuel prices need less memory on the Ultra.** Their request now loads
   only the certificate that its server uses, as the sports calendar does.
   Before, it was sometimes skipped for lack of memory, and the prices came

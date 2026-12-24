@@ -36,13 +36,19 @@
 #define TLS_LARGEST_BLOCK   6400u
 #endif
 
-// Heap set aside for the trusted certificates before they are loaded.
-constexpr uint32_t kTlsTrustHeap = 4096;
+// Room that must still be left when the trusted certificates are loaded.
+constexpr uint32_t kTlsTrustMargin = 2048;
+// Heap set aside for the certificates before they are loaded: this room and
+// 2 KB for a list (the three certificates of the full alert list take
+// 1,936 B on the Ultra).
+constexpr uint32_t kTlsTrustHeap = kTlsTrustMargin + 2048;
+// The same for the short alert list (kAlertGoogleRoots), which takes 632 B.
+constexpr uint32_t kTlsShortTrustHeap = kTlsTrustMargin + 768;
 // What a download with an `rx`-byte receive buffer asks for before it
 // loads the trusted certificates (admitTls(), MiniClient.cpp): free memory
 // in all, and in one piece.
-constexpr uint32_t tlsFreeNeed(uint32_t rx) {
-  return rx + kTlsTrustHeap + TLS_HANDSHAKE_COST + WifiReserveFreeHeap;
+constexpr uint32_t tlsFreeNeed(uint32_t rx, uint32_t trustHeap = kTlsTrustHeap) {
+  return rx + trustHeap + TLS_HANDSHAKE_COST + WifiReserveFreeHeap;
 }
 constexpr uint32_t tlsBlockNeed(uint32_t rx) {
   return rx + 1024 > TLS_LARGEST_BLOCK ? rx + 1024 : TLS_LARGEST_BLOCK;

@@ -663,10 +663,16 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   }
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
-  const bool preReady=tlsHeapReady(rx+kTlsTrustHeap,blockNeed);
+  uint32_t trustHeap=kTlsTrustHeap;
+#if defined(ARDUINO_ARCH_ESP8266)
+  // The short alert list needs less room. The check after loading, which
+  // protects the handshake itself, stays the same for every list.
+  if(rq.trust==kAlertGoogleRoots)trustHeap=kTlsShortTrustHeap;
+#endif
+  const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->before(g.free,g.block,tlsFreeNeed(rx),blockNeed);
+    rq.admission->before(g.free,g.block,tlsFreeNeed(rx,trustHeap),blockNeed);
   }
   if(!preReady){error=PSTR("TLS heap before trust");return false;}
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -674,13 +680,13 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   const auto count=roots.load(rq.trust);
   if(!count){
     if(rq.admission)rq.admission->after(ESP.getFreeHeap(),platformMaxFreeBlock(),
-                                        rx+2048+reserve,0);
+                                        rx+kTlsTrustMargin+reserve,0);
     error=PSTR("trust anchors unavailable");return false;
   }
-  const bool postReady=tlsHeapReady(rx+2048,blockNeed);
+  const bool postReady=tlsHeapReady(rx+kTlsTrustMargin,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
-    rq.admission->after(g.free,g.block,rx+2048+reserve,count);
+    rq.admission->after(g.free,g.block,rx+kTlsTrustMargin+reserve,count);
   }
   if(!postReady){error=PSTR("TLS heap after trust");return false;}
 #if USP_MINI_MONO_IRAM
