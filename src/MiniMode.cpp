@@ -3154,56 +3154,6 @@ void drawWidgets(Language lang,uint16_t bg) {
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
-#if USP_MINI_DIAG_SCREEN
-// ---------------------------------------------------------------------------
-// Diagnostics page, 240 x 240 (MiniDiagScreen.h):
-//   y   2..22   title "Діагностика" (left) and status dots (right)
-//   y  32..48   small clock, as on the voltage page
-//   y  54..193  seven rows: the name on the left (grey), the value on the
-//               right (usual colour, yellow when it needs a look, grey
-//               when switched off)
-// Nothing secret is drawn: no passwords, keys or addresses.
-// ---------------------------------------------------------------------------
-constexpr int kDiagTop=54,kDiagStep=20;
-constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
-uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
-
-// Seconds since the start (MiniDiagScreen.h).
-uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
-// Called on every screen update, so the counter never misses a turn of
-// millis(). Only a comparison: the division is done when shown.
-void uptimeTick() { s_uptime.tick(millis()); }
-
-// Top of one row.
-int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
-
-// The name of one row in the screen language (a flash string).
-const char* diagLabel(Language lang,uspmini::DiagRow row) {
-  using uspmini::DiagRow;
-  switch(row) {
-    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
-    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
-    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
-    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
-    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
-    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
-    default:return MINI_LABEL_LITERAL("Shelly");
-  }
-}
-
-// Fixed parts, drawn once per full repaint: the title and the row names.
-void drawDiagFrame(Language lang,uint16_t bg) {
-  using namespace uspmini;
-  char line[24];
-  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Діагностика"),
-      MINI_LABEL_LITERAL("Диагностика"),MINI_LABEL_LITERAL("Diagnostics")));
-  screenTitle(line,ink(),bg);
-  for(uint8_t i=0;i<kDiagRows;++i) {
-    copyFlashLabel(line,diagLabel(lang,DiagRow(i)));
-    smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
-  }
-}
-
 #if USP_MINI_OWN_SCREENS
 // ---- Screens the owner builds (MiniOwnScreen.h) ---------------------------
 // What a row shows: the text before the value, the value and its unit.
@@ -3357,7 +3307,56 @@ void drawOwnScreen(Language lang,const ClockSettings& c,Page page,const tm& now,
   screenTitle(title,ink(),bg);
   drawOwnRows(lang,c,page,now,valid,bg);
 }
-#endif
+#endif  // USP_MINI_OWN_SCREENS
+#if USP_MINI_DIAG_SCREEN
+// ---------------------------------------------------------------------------
+// Diagnostics page, 240 x 240 (MiniDiagScreen.h):
+//   y   2..22   title "Діагностика" (left) and status dots (right)
+//   y  32..48   small clock, as on the voltage page
+//   y  54..193  seven rows: the name on the left (grey), the value on the
+//               right (usual colour, yellow when it needs a look, grey
+//               when switched off)
+// Nothing secret is drawn: no passwords, keys or addresses.
+// ---------------------------------------------------------------------------
+constexpr int kDiagTop=54,kDiagStep=20;
+constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
+uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
+
+// Seconds since the start (MiniDiagScreen.h).
+uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
+// Called on every screen update, so the counter never misses a turn of
+// millis(). Only a comparison: the division is done when shown.
+void uptimeTick() { s_uptime.tick(millis()); }
+
+// Top of one row.
+int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
+
+// The name of one row in the screen language (a flash string).
+const char* diagLabel(Language lang,uspmini::DiagRow row) {
+  using uspmini::DiagRow;
+  switch(row) {
+    case DiagRow::Version:return pick(lang,MINI_LABEL_LITERAL("Версія"),MINI_LABEL_LITERAL("Версия"),MINI_LABEL_LITERAL("Version"));
+    case DiagRow::Uptime:return pick(lang,MINI_LABEL_LITERAL("Працює"),MINI_LABEL_LITERAL("Работает"),MINI_LABEL_LITERAL("Uptime"));
+    case DiagRow::Wifi:return MINI_LABEL_LITERAL("Wi-Fi");
+    case DiagRow::Memory:return pick(lang,MINI_LABEL_LITERAL("Пам'ять"),MINI_LABEL_LITERAL("Память"),MINI_LABEL_LITERAL("Memory"));
+    case DiagRow::Alerts:return pick(lang,MINI_LABEL_LITERAL("Тривоги"),MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts"));
+    case DiagRow::Weather:return pick(lang,MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Погода"),MINI_LABEL_LITERAL("Weather"));
+    default:return MINI_LABEL_LITERAL("Shelly");
+  }
+}
+
+// Fixed parts, drawn once per full repaint: the title and the row names.
+void drawDiagFrame(Language lang,uint16_t bg) {
+  using namespace uspmini;
+  char line[24];
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Діагностика"),
+      MINI_LABEL_LITERAL("Диагностика"),MINI_LABEL_LITERAL("Diagnostics")));
+  screenTitle(line,ink(),bg);
+  for(uint8_t i=0;i<kDiagRows;++i) {
+    copyFlashLabel(line,diagLabel(lang,DiagRow(i)));
+    smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
+  }
+}
 
 // What the panel knows about the alerts, the weather and the Shelly meter
 // (MiniDiagScreen.h). Only values the panel already keeps: no requests.
