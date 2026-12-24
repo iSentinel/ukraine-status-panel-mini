@@ -40,7 +40,7 @@ constexpr uint32_t kMinuteMs = 60000UL;
 constexpr uint32_t kHourMs = 60 * kMinuteMs;
 constexpr uint32_t kAlertPauseMs = 10000UL;     // retryDelay(200, true, true)
 constexpr uint32_t kAlertErrorPauseMs = 30000UL;   // after the first short pauses
-constexpr uint32_t kAlertTakesMs = 1500UL;
+constexpr uint32_t kAlertTakesMs = 1500UL;     // a usual alert check
 constexpr uint32_t kWeatherTakesMs = 1700UL;    // measured on the Ultra (#110)
 constexpr uint32_t kShellyPollMs = 15000UL;     // as in MiniClient.cpp
 constexpr uint32_t kShellyWorstMs = 5000UL;     // as in MiniClient.cpp
@@ -93,6 +93,7 @@ enum { kCity2, kUpdate, kCurrency, kCrypto, kAir, kFuel, kSports, kBackgroundCou
 // What one play of the model is given.
 struct Scenario {
   uint32_t hours = 24;
+  uint32_t alertTakesMs = kAlertTakesMs;
   uint32_t requestTakesMs = 3000;   // an optional request (HTTPS)
   uint32_t alertDownFromMs = 0;     // the alert server does not answer
   uint32_t alertDownForMs = 0;      //   for this long (0: it always answers)
@@ -117,6 +118,8 @@ struct Panel {
   uint32_t alertGood = 0, alertFailed = 0;   // alert checks, as the status counters
   uint32_t alertDownChecks = 0;     // checks made while the server is down
   uint32_t doneAt = 0;
+  uint32_t groupsLostInRow = 0;     // schedule groups that got no turn
+  uint32_t groupsLostMax = 0;       //   within 15 s, one after another
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
   AlertSuccess alertSuccess;        // the last valid alert answer
@@ -175,7 +178,7 @@ static void alertCheck(Panel& p) {
     end = row[p.alertDownChecks++ % strlen(row)];
   }
   const bool answered = end == 'g', skipped = end == 's';
-  p.spend(skipped ? kStepMs : kAlertTakesMs);
+  p.spend(skipped ? kStepMs : p.plan.alertTakesMs);
   ++(answered ? p.alertGood : p.alertFailed);
   if (answered) {
     p.alert.accept(true, p.now);
@@ -195,9 +198,13 @@ static void alertCheck(Panel& p) {
 static bool powerStep(Panel& p, Alert state) {
   const bool hasSchedule = p.power.answered;
   const bool hold = !backgroundAllowed(state, p.silentMs());
+  const bool groupWaited = p.powerPoll.groupNext();
   const auto request = p.powerPoll.nextIf(p.now, [&p, state, hold, hasSchedule]() {
     return p.memoryFree() && !(state == Alert::StaleActive && hold && hasSchedule);
   });
+  if (groupWaited && !p.powerPoll.groupNext()) ++p.groupsLostInRow;
+  if (request == PowerRequest::Group) p.groupsLostInRow = 0;
+  if (p.groupsLostInRow > p.groupsLostMax) p.groupsLostMax = p.groupsLostInRow;
   // A waiting group keeps this free time, also when it could not start.
   if (request == PowerRequest::None) return p.powerPoll.groupNext();
   if (hasSchedule && hold) ++p.startedInHold;
@@ -259,12 +266,13 @@ static void pass(Panel& p) {
       alertCheckDue(true, p.alertTried, p.now, p.alertAt, p.alertDelay);
   if (networkGapHolds(alertDue, p.networkTried, p.now, p.doneAt)) return;
   if (alertDue) { alertCheck(p); return; }
+  const Alert state = p.alert.state(p.now);
+  // A waiting schedule group keeps the free time, so the targets and the
+  // Shelly are not asked in this pass even when the group itself could not
+  // start.
+  if (p.powerPoll.groupNext() && lowPriority(p, state)) return;
   if (targetsStep(p)) return;
   if (weatherStep(p)) return;
-  const Alert state = p.alert.state(p.now);
-  // A waiting schedule group keeps the free time, so the Shelly is not
-  // asked in this pass even when the group itself could not start.
-  if (p.powerPoll.groupNext() && lowPriority(p, state)) return;
   if (shellyStep(p)) return;
   lowPriority(p, state);
 }
@@ -577,6 +585,65 @@ static void testRegionalAlertForDays() {
   check("region, 5 days: the Shelly data never gets old", shellyFresh(p));
 }
 
+// The requests of the panel follow the alert checks, so with some lengths
+// of the requests the target list and the second request of the schedule
+// (the group) want the same free time again and again. On the Ultra the
+// list took it four times in a row and the schedule came 6 minutes late;
+// in this model it was hours for some lengths (#326). Tried here with many
+// lengths around those measured on the panel (alert 1.2 to 1.7 s, schedule
+// 3.1 to 3.3 s; the length of a list request is not known).
+static void testTargetsLeaveTheGroupItsTurn() {
+  uint32_t lost = 0, schedule = 0, targets = 0, late = 0;
+  bool updated = true, shelly = true;
+  const auto most = [](uint32_t& worst, uint32_t value) { if (value > worst) worst = value; };
+  Scenario plan;
+  plan.hours = 12;
+  plan.regional = true;
+  for (plan.alertTakesMs = 1100; plan.alertTakesMs <= 1900; plan.alertTakesMs += 100)
+    for (plan.targetsTakesMs = 1000; plan.targetsTakesMs <= 4000; plan.targetsTakesMs += 500)
+      for (plan.requestTakesMs = 2800; plan.requestTakesMs <= 3600; plan.requestTakesMs += 200) {
+        const Panel p = play(plan);
+        most(lost, p.groupsLostMax);
+        most(schedule, p.power.worstWait(p.start, p.now));
+        most(targets, p.targets.worstWait(p.start, p.now));
+        most(late, p.alertLateMax);
+        updated = updated && allUpdated(p, 5 * kMinuteMs);
+        shelly = shelly && shellyFresh(p);
+      }
+  std::printf("region, many request lengths: groups lost in a row %u, schedule %u s, "
+              "targets %u s, alert late %u ms\n", unsigned(lost),
+              unsigned(schedule / 1000), unsigned(targets / 1000), unsigned(late));
+  check("the targets never take the turn of the schedule group twice in a row", lost <= 1);
+  check("the schedule keeps its usual pace (3 minutes of slack)",
+        schedule <= 18 * kMinuteMs);
+  check("the targets wait for one more alert check at most",
+        targets <= kTargetsPollMs + 30000UL);
+  check("alert checks are on time with every length", late == 0);
+  check("every other source keeps its pace (5 minutes of slack)", updated && shelly);
+}
+
+// A schedule group that cannot start for lack of memory gives up after its
+// 15 s: the targets are still read about as often as before.
+static void testBlockedGroupAndTargets() {
+  Scenario plan;
+  plan.hours = 6;
+  plan.regional = true;
+  uint32_t targets = 0, lost = 0;
+  // The memory runs out at different moments, also right after a summary.
+  for (uint32_t from = 0; from < 16 * kMinuteMs; from += 2000) {
+    plan.lowMemoryFromMs = kHourMs + from;
+    plan.lowMemoryForMs = 20 * kMinuteMs;
+    const Panel p = play(plan);
+    if (p.targets.worstWait(p.start, p.now) > targets) targets = p.targets.worstWait(p.start, p.now);
+    if (p.groupsLostMax > lost) lost = p.groupsLostMax;
+  }
+  std::printf("region, low memory: groups lost %u, targets %u s\n", unsigned(lost),
+              unsigned(targets / 1000));
+  check("low memory hit a waiting group in some of the plays", lost > 0);
+  check("a group that cannot start holds the targets back for 30 s at most",
+        targets <= kTargetsPollMs + 30000UL);
+}
+
 // The same region with a bad link: every request of the region and of
 // the optional sources is as slow as its time limit lets it be, and a
 // quarter of them fail.
@@ -623,6 +690,8 @@ int main() {
   testStartWithoutAlertState();
   testStartDuringAlert();
   testRegionalAlertForDays();
+  testTargetsLeaveTheGroupItsTurn();
+  testBlockedGroupAndTargets();
   testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
