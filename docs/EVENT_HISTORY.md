@@ -39,7 +39,8 @@ The Power tab has the card **Power statistics**: for each day, week or
 month the time without power, the number of outages and the time that is
 not known. A green and a red bar show the time with and without power, a
 grey one the rest. The browser counts it from the history, so nothing more
-is stored on the panel.
+is stored on the panel. The card shows the last 200 days; the CSV file has
+all records.
 
 A week begins on Monday. Days follow the time zone of the panel, also on
 the two days when the clocks change. An outage is counted in the day it
