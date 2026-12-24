@@ -11,6 +11,16 @@
   "no plan yet" while the operator has not published one. Emergency
   outages are now also recognised in Kyiv (DTEK): the source reports them
   in a field the panel did not read.
+- **A small New Year surprise.** From 31 December to 1 January the clock
+  screen gets a garland, fir trees and snow, counts down to midnight and
+  greets you with fireworks for the first hour of the year. The greeting
+  stays on the clock screen all day on 1 January. It all comes and goes by
+  itself; on 2 January the usual screens are back. Any alert always
+  shows the usual alert screen.
+- **SD PRO (SDC2): about 60 KB more room in the program slot.** The
+  system libraries no longer write their own service messages to the USB
+  port. All screens and functions stay, and so do the panel's own messages
+  there.
 - **The panel recovers by itself after a crash.** After a crash it used to
   stay on the CRASH screen, without alerts and clock, until someone
   restarted it. Now it restarts normally after 3 minutes. Using the
@@ -26,6 +36,10 @@
   a weather request after about 10 seconds instead of 16, also when the
   server takes the connection and then says nothing, and tries again
   after 1, 2 and then every 5 minutes instead of every minute.
+- **Fuel prices need less memory on the Ultra.** Their request now loads
+  only the certificate that its server uses, as the sports calendar does.
+  Before, it was sometimes skipped for lack of memory, and the prices came
+  later or stayed old.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
