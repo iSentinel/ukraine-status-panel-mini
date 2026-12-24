@@ -17,7 +17,7 @@ to the panel's memory.
 The same card shows the newest 100 events, saves the whole history as a
 CSV file for a spreadsheet and deletes it. The times in the card follow
 the time zone of the panel; the CSV file has UTC time. A factory reset
-deletes the history too.
+deletes the history too; when that fails, nothing is reset.
 
 ## What is needed for the mains power
 
