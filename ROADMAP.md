@@ -76,7 +76,8 @@ Done in `main`:
   (issue #108, closed); the day-long run is part of item 2 below. The
   "Formula 1" screen (PR #75);
 - PC sensors from AIDA64 on the Ultra and SDC2, off until the owner
-  enters the address of the PC (PR #293, #296, #300, #303, #306);
+  enters the address of the PC (PR #293, #296, #300, #303, #306). Run on
+  the Ultra; on the SDC2 checked only by builds and host tests;
 - monobank rates on the Ultra (PR #301);
 - long alerts and weak networks: the other data keeps updating during an
   alert and old data stays with a mark (issue #290; PR #295, #299, #304,
@@ -116,8 +117,15 @@ Left before the release (checked on 2026-12-24):
    return to Wi-Fi after an update or a restart (issue #42, open again
    since 2026-12-24; the fix is being measured on the Ultra).
 2. One 24-hour run on the Ultra with the exact release code, with MQTT
-   and its commands on. It gives the last figures for issues #83 (stack,
-   alerts, TLS), #146 (monobank), #290, #307 and #321.
+   and its commands on. The issues stay open until it is passed:
+   - #83: at least 900 B of free stack, no unexpected restart and no
+     missed alert check;
+   - #307: no alert check fails because of requests from the local
+     network;
+   - #146: at least 20 good monobank updates; low memory, loss of the
+     network and HTTP 429 are checked separately;
+   - #290 and #321: the other data keeps updating during alerts, every
+     memory refusal of the fuel prices is listed.
 3. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: `_noshelly` and `_nopower` for each of the
    five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
@@ -163,8 +171,8 @@ From the audit of 15.12.2026 ([audit](docs/REVIEW_ARCHITECTURE_UX_ROADMAP_202612
   limit.
 - A16: one table of the builds instead of three (panel, web page, tools).
 
-Already done: A03 (issue #290) and A15 (size report of every build,
-PR #128 and #159). All boards have more than 55 KB free in the program
+A15 is done (size report of every build, PR #128 and #159). A03 is in the
+code, but not qualified: issue #290 stays open until the 24-hour run. All boards have more than 55 KB free in the program
 slot (2026-12-24), so NM-TV-154 no longer holds these items back.
 The plan of measurements is in
 [docs/OPTIMIZATION_NEXT_20261219.md](docs/OPTIMIZATION_NEXT_20261219.md)
@@ -186,7 +194,8 @@ its own pull request, resource check and test on hardware. Details are in
 [docs/proposals](docs/proposals/README.md).
 
 1. **Firmware for SmallTV Pro GM32-N16** ([qualification plan](docs/proposals/HARDWARE_PRO_N16_QUALIFICATION.md)):
-   started. Intake as soon as the board arrives (photos, chip and flash
+   started, the board is not here yet (24 December). Intake as soon as it
+   arrives (photos, chip and flash
    size, two matching stock copies, a way back to the stock firmware),
    then the existing Pro firmware on it, and a build of its own only if
    the hardware differs. Not offered to anyone until it is tested on the
@@ -213,13 +222,13 @@ its own pull request, resource check and test on hardware. Details are in
 
 6. **More sources for the PC and server monitor**: LibreHardwareMonitor,
    HWiNFO, ServerLab, Proxmox and Home Assistant adapters. The AIDA64
-   screen itself is done, see 0.6.1. Reuse the Home server screen and
+   screen itself is in the code, see 0.6.1. Reuse the Home server screen and
    MQTT where possible. Keep the panel independent of a mandatory agent
    on the PC, keep messages and memory bounded, off by default, and show
    missing or old values as such.
 
-MQTT with Home Assistant and the AIDA64 screen were on this list and are
-done.
+MQTT with Home Assistant and the AIDA64 screen were on this list. Both are
+in the code; what is left to check on devices is in the 0.6.1 part above.
 
 ### Backup source for outage schedules
 
