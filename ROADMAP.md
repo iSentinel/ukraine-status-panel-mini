@@ -172,8 +172,9 @@ From the audit of 15.12.2026 ([audit](docs/REVIEW_ARCHITECTURE_UX_ROADMAP_202612
 - A16: one table of the builds instead of three (panel, web page, tools).
 
 A15 is done (size report of every build, PR #128 and #159). A03 is in the
-code, but not qualified: issue #290 stays open until the 24-hour run. All boards have more than 55 KB free in the program
-slot (2026-12-24), so NM-TV-154 no longer holds these items back.
+code, but not qualified: issue #290 stays open until the 24-hour run.
+All boards have more than 55 KB free in the program slot (2026-12-24), so
+NM-TV-154 no longer holds these items back.
 The plan of measurements is in
 [docs/OPTIMIZATION_NEXT_20261219.md](docs/OPTIMIZATION_NEXT_20261219.md)
 (issue #86, closed).
@@ -195,11 +196,10 @@ its own pull request, resource check and test on hardware. Details are in
 
 1. **Firmware for SmallTV Pro GM32-N16** ([qualification plan](docs/proposals/HARDWARE_PRO_N16_QUALIFICATION.md)):
    started, the board is not here yet (24 December). Intake as soon as it
-   arrives (photos, chip and flash
-   size, two matching stock copies, a way back to the stock firmware),
-   then the existing Pro firmware on it, and a build of its own only if
-   the hardware differs. Not offered to anyone until it is tested on the
-   board.
+   arrives (photos, chip and flash size, two matching stock copies, a way
+   back to the stock firmware), then the existing Pro firmware on it, and
+   a build of its own only if the hardware differs. Not offered to anyone
+   until it is tested on the board.
 2. **Hardware Lab** ([proposal](docs/proposals/HARDWARE_LAB_PROPOSAL.md)):
    reading which board is connected without writing to it. Follows the
    N16 intake, which needs the same steps.
