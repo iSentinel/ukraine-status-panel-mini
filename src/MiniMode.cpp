@@ -3152,6 +3152,41 @@ void drawWidgets(Language lang,uint16_t bg) {
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS
+#if USP_MINI_TIMER
+// Fixed parts of the timer screen (MiniTimer.h): the title "Таймер",
+// "Робота 2/4" or "Перерва 2/4", and "time is up" at the end.
+void drawTimerFrame(Language lang,const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  char name[24],line[32];
+  copyFlashLabel(name,t.rounds==1?pick(lang,MINI_LABEL_LITERAL("Таймер"),
+      MINI_LABEL_LITERAL("Таймер"),MINI_LABEL_LITERAL("Timer")):
+      t.phase==TimerPhase::Rest?pick(lang,MINI_LABEL_LITERAL("Перерва"),
+      MINI_LABEL_LITERAL("Перерыв"),MINI_LABEL_LITERAL("Break")):
+      pick(lang,MINI_LABEL_LITERAL("Робота"),MINI_LABEL_LITERAL("Работа"),MINI_LABEL_LITERAL("Work")));
+  if(t.rounds==1)strlcpy(line,name,sizeof(line));
+  else snprintf_P(line,sizeof(line),PSTR("%s %u/%u"),name,unsigned(t.round),unsigned(t.rounds));
+  screenTitle(line,ink(),bg);
+  if(t.phase!=TimerPhase::Done)return;
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час вийшов"),
+      MINI_LABEL_LITERAL("Время вышло"),MINI_LABEL_LITERAL("Time is up")));
+  smoothCentered(kSmoothCity,line,topFor(kSmoothCity,114),C_GREEN,bg);
+}
+// The time left and the bar that fills up, once a second. A break is green.
+void drawTimerParts(const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kX=20,kWidth=200,kY=166,kHeight=8;   // the bar
+  const uint16_t color=t.phase==TimerPhase::Work?ink():C_GREEN;
+  if(t.phase!=TimerPhase::Done) {
+    char text[8];
+    timerText(text,t.left);
+    const SmoothFont& font=t.left>=3600?kSmoothBig:kSmoothHuge;
+    smoothCentered(font,text,topFor(font,114),color,bg);
+  }
+  const int filled=int(uint32_t(t.total-t.left)*kWidth/t.total);
+  gfxDev()->fillRect(kX,kY,filled,kHeight,t.phase==TimerPhase::Work?accent():C_GREEN);
+  gfxDev()->fillRect(kX+filled,kY,kWidth-filled,kHeight,tile());
+}
+#endif  // USP_MINI_TIMER
 #if USP_MINI_DIAG_SCREEN
 // ---------------------------------------------------------------------------
 // Diagnostics page, 240 x 240 (MiniDiagScreen.h):
@@ -3201,42 +3236,6 @@ void drawDiagFrame(Language lang,uint16_t bg) {
     smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
   }
 }
-
-#if USP_MINI_TIMER
-// Fixed parts of the timer screen (MiniTimer.h): the title "Таймер",
-// "Робота 2/4" or "Перерва 2/4", and "time is up" at the end.
-void drawTimerFrame(Language lang,const uspmini::TimerView& t,uint16_t bg) {
-  using namespace uspmini;
-  char name[24],line[32];
-  copyFlashLabel(name,t.rounds==1?pick(lang,MINI_LABEL_LITERAL("Таймер"),
-      MINI_LABEL_LITERAL("Таймер"),MINI_LABEL_LITERAL("Timer")):
-      t.phase==TimerPhase::Rest?pick(lang,MINI_LABEL_LITERAL("Перерва"),
-      MINI_LABEL_LITERAL("Перерыв"),MINI_LABEL_LITERAL("Break")):
-      pick(lang,MINI_LABEL_LITERAL("Робота"),MINI_LABEL_LITERAL("Работа"),MINI_LABEL_LITERAL("Work")));
-  if(t.rounds==1)strlcpy(line,name,sizeof(line));
-  else snprintf_P(line,sizeof(line),PSTR("%s %u/%u"),name,unsigned(t.round),unsigned(t.rounds));
-  screenTitle(line,ink(),bg);
-  if(t.phase!=TimerPhase::Done)return;
-  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час вийшов"),
-      MINI_LABEL_LITERAL("Время вышло"),MINI_LABEL_LITERAL("Time is up")));
-  smoothCentered(kSmoothCity,line,topFor(kSmoothCity,114),C_GREEN,bg);
-}
-// The time left and the bar that fills up, once a second. A break is green.
-void drawTimerParts(const uspmini::TimerView& t,uint16_t bg) {
-  using namespace uspmini;
-  constexpr int kX=20,kWidth=200,kY=166,kHeight=8;   // the bar
-  const uint16_t color=t.phase==TimerPhase::Work?ink():C_GREEN;
-  if(t.phase!=TimerPhase::Done) {
-    char text[8];
-    timerText(text,t.left);
-    const SmoothFont& font=t.left>=3600?kSmoothBig:kSmoothHuge;
-    smoothCentered(font,text,topFor(font,114),color,bg);
-  }
-  const int filled=int(uint32_t(t.total-t.left)*kWidth/t.total);
-  gfxDev()->fillRect(kX,kY,filled,kHeight,t.phase==TimerPhase::Work?accent():C_GREEN);
-  gfxDev()->fillRect(kX+filled,kY,kWidth-filled,kHeight,tile());
-}
-#endif
 
 // What the panel knows about the alerts, the weather and the Shelly meter
 // (MiniDiagScreen.h). Only values the panel already keeps: no requests.
