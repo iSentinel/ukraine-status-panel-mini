@@ -12,8 +12,8 @@ always describe the current firmware:
 
 A feature is on when its flag is not set to 0 by the build and its
 default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
-The AIDA64 screen has the default 0, so it is on only where a build sets
-its flag to 1.
+The AIDA64 screen and the alert map have the default 0, so they are on
+only where a build sets their flag to 1.
 A part that needs the outage schedule (the Shelly meter, today's totals,
 the home diagnostics) is off whenever the schedule is off (NEEDS): their
 code is built only with the schedule. MQTT input needs both MQTT and Widgets.
@@ -62,6 +62,7 @@ FEATURES = {
     "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
     "AIDA64": "USP_MINI_AIDA64",
+    "Alert map": "USP_MINI_ALERT_MAP",
 }
 # The board whose panels ask monobank only when the build has MONOBANK_FLAG
 # (MiniClient::monoTooLarge, src/MiniMonoIram.h).

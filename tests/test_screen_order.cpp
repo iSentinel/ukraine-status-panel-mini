@@ -19,26 +19,27 @@ static void insertAt(unsigned* list,unsigned count,unsigned at,unsigned id) {
 }
 
 // Every order of the ten older screens, with the world clock screen (11),
-// the diagnostics screen (13), the sports screen (12) and the home server
-// screen (15) put in other places in turn: all fourteen-screen orders
-// would be too many to try.
+// the diagnostics screen (13), the sports screen (12), the home server
+// screen (15) and the alert map (14) put in other places in turn: all
+// orders of sixteen screens would be too many to try.
 static void roundTrips() {
   unsigned ids[]={0,1,3,4,5,6,7,8,9,10};
   unsigned count=0;
   do {
-    unsigned full[15];
+    unsigned full[16];
     std::copy(ids,ids+10,full);
     insertAt(full,10,count%11,11);         // world clocks: one of 11 places
     insertAt(full,11,count/11%12,13);      // diagnostics: one of 12 places
     insertAt(full,12,count/132%13,12);     // sports: one of 13 places
     insertAt(full,13,count/1716%14,15);    // home server: one of 14 places
     insertAt(full,14,count%15,2);
+    insertAt(full,15,count/15%16,14);      // alert map: one of 16 places
     ScreenOrder packed=0,restored=0;
-    for(unsigned i=0;i<15;++i)packed|=ScreenOrder(full[i])<<(4*i);
+    for(unsigned i=0;i<16;++i)packed|=ScreenOrder(full[i])<<(4*i);
     JsonDocument doc;
     writeScreenOrder(doc.to<JsonArray>(),packed);
     assert(readScreenOrder(doc.as<JsonVariantConst>(),restored)&&restored==packed);
-    for(unsigned i=0,j=0;i<15;++i){
+    for(unsigned i=0,j=0;i<16;++i){
       if(full[i]==2)continue;
       assert(pageBit(screenAt(kPageMask|kAlertPageMask,j++,restored))==(1u<<full[i]));
     }
@@ -56,10 +57,10 @@ static void invalidOrders() {
       "[0,1,3,5,6,7,4,10]","[0,1,10,3,5,6,7,4,8,9,10]",
       "[0,11,1,10,3,5,6,7,4,8,9,11]",
       "[0,11,1,10,3,5,6,7,4,8,9,12,12]","[0,11,1,10,3,5,6,7,4,8,9,13,13]",
-      "[0,11,1,10,3,5,6,7,4,8,9,16]","[0,11,1,10,3,5,6,7,4,8,9,13,14]",
+      "[0,11,1,10,3,5,6,7,4,8,9,16]","[0,11,1,10,3,5,6,7,4,8,9,13,14,14]",
       "[0,11,1,10,3,5,6,7,4,8,9,13,12,12]","[0,11,1,10,3,5,6,7,4,9,13]",
       "[0,11,1,10,13,5,6,7,4,8,9]","[0,1,3,5,6,7,4,15]",
-      "[0,11,1,10,3,5,6,7,4,8,9,13,12,15,15]","[0,11,1,10,3,5,6,7,4,8,9,14]",
+      "[0,11,1,10,3,5,6,7,4,8,9,13,12,15,15]","[0,11,1,10,3,5,6,7,4,9,14]",
       "[0,11,1,10,3,5,6,7,4,9,15]","[0,11,1,10,15,5,6,7,4,8,9]"}){
     JsonDocument doc;
     assert(!deserializeJson(doc,bad));
@@ -155,7 +156,12 @@ int main() {
   assert(pageByName("sports",named)&&named==Page::Sports&&pageBit(Page::Sports)==kSportsPageMask);
   assert(screenAt(kTimePageMask|kWidgetsPageMask,1)==Page::Widgets);
   assert(pageByName("widgets",named)&&named==Page::Widgets&&pageBit(Page::Widgets)==kWidgetsPageMask);
-  assert(screenId(kDefaultScreenOrder,kOrderSize-1)==2);
-  assert(screenCount(kPageMask)==13);
-  printf("PASS: 3628800 order permutations (world clock, diagnostics, sports and home server screen in other places), invalid input, live changes, touch and alert priority\n");
+  // The alert map is the last one in a new panel, after the PC screen. A
+  // list saved before it existed gets it at the end; its own place is kept.
+  assert(kOrderSize==16&&screenId(kDefaultScreenOrder,14)==2&&screenId(kDefaultScreenOrder,15)==14);
+  assert(decode("[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]")==kDefaultScreenOrder);
+  assert(decode("[14,0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]")!=kDefaultScreenOrder);
+  assert(screenId(decode("[14,0,11,1,10,3,5,6,7,4,8,9,13,12,15]"),0)==14);
+  assert(screenCount(kPageMask)==14);
+  printf("PASS: 3628800 order permutations (world clock, diagnostics, sports, home server and alert map screen in other places), invalid input, live changes, touch and alert priority\n");
 }

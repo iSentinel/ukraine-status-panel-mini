@@ -11,6 +11,7 @@
 #include "Net.h"
 #include "Platform.h"
 #include "Settings.h"
+#include "TlsGate.h"
 #include "WifiReserve.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #if USP_MINI_MQTT_WIDGETS
@@ -41,6 +42,8 @@ static_assert(uint8_t(MqttCommandError::Screen) < kMqttScreenOff,
 namespace {
 // An open connection is given up below this much free memory.
 constexpr uint32_t kDropHeap = WifiReserveFreeHeap + 2048;
+// Memory for the open connection itself (measured: up to 0.9 KB).
+constexpr uint32_t kConnectionHeap = 1024;
 
 /**
  * The TCP connection to the broker. The client object exists only while a
@@ -228,9 +231,17 @@ void MiniMqtt::service(const Settings& settings) {
   in.noise = platformRandom();
   in.heap = ESP.getFreeHeap();
   in.dropHeap = kDropHeap;
+  // MQTT may come back early only when the next alert check still fits
+  // with the connection open: in all, and in one piece after the
+  // certificates have taken their share of the largest piece.
+  const uint32_t rx = miniClient.alertRx();
+  in.block = platformMaxFreeBlock();
+  in.returnHeap = tlsFreeNeed(rx) + kConnectionHeap;
+  in.returnBlock = tlsBlockNeed(rx) + kTlsTrustHeap + kConnectionHeap;
   in.wifi = netConnected();
   in.connectFits = miniClient.lanStepFits(kMqttConnectWorstMs);
   in.alertsStarved = miniClient.alertsEnabled() && miniClient.alertStarved();
+  in.alertsGood = miniClient.alertSkip().goodSince;
   in.sendFits = miniClient.lanStepFits(kMqttSendWorstMs);
   in.enabled = m.enabled;
   in.hostSet = m.host[0] != 0;

@@ -133,6 +133,9 @@ Open work after the release list was made (status audited 2026-12-19):
   job was identified, but changing it requires the owner's decision.
 - Issue #108: all planned MQTT phases are implemented in main; real
   broker, Home Assistant and long-run qualification remain.
+- Issue #313: the alert map of Ukraine is in the Ultra builds only
+  (docs/ALERT_MAP.md). The other boards get it after it has proved itself
+  there; SDC2 has room for it after PR #312.
 - Issue #86: [optimization work plan](docs/OPTIMIZATION_NEXT_20261219.md).
   First small code step is PR #157 (weather repaint invalidation).
 
