@@ -252,6 +252,19 @@ size_t readEvents(FileSystem& fs, bool old, uint32_t from, uint8_t* out, size_t 
   return got;
 }
 
+/** Calls `use(record)` for every record of the history, the oldest first. */
+template <class FileSystem, class Use>
+void forEachEvent(FileSystem& fs, Use use) {
+  EventRecord part[32];
+  for (const char* name : {USP_EVENT_OLD_FILE, USP_EVENT_FILE}) {
+    auto file = fs.open(name, "r");
+    if (!file) continue;
+    for (int got; (got = file.read(reinterpret_cast<uint8_t*>(part), sizeof part)) > 0;)
+      for (size_t i = 0; i < size_t(got) / sizeof(EventRecord); ++i) use(part[i]);
+    file.close();
+  }
+}
+
 /** Deletes both files. */
 template <class FileSystem>
 void deleteEvents(FileSystem& fs) {

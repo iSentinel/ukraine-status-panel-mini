@@ -12,6 +12,7 @@
 #include <string>
 
 #include "MiniClient.h"
+#include "MiniPowerStats.h"
 #include "config.h"
 
 /** millis() at the start of each case: the panel has worked for 10 hours,
@@ -75,6 +76,8 @@ struct FakeWorld {
   int svitlobotStatus = 200;             // HTTP answer to it
   bool sourceChecked = true;             // the Shelly or ping device was checked
   unsigned long sourceCheckedAt = kStartMillis - 12 * 1000;   // its last check
+
+  uspmini::PowerStats powerStats;        // totals of the event history
 
   // ---- other ----
   std::string updateVersion;             // a newer firmware on GitHub, "" for none

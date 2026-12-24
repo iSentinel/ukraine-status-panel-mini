@@ -139,6 +139,7 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniAirPm25": 10.9,
         "miniAirAgeSec": 600,
         "miniPowerEnabled": True,
+        "miniPowerStats": True,
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",

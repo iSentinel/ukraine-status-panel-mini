@@ -568,7 +568,7 @@ THEME_MEDIA.onchange=applyTheme;
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
-   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
+   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option><option id="planStatsOption" value="5" hidden>Statistics of 7 and 30 days / Статистика за 7 і 30 днів / Статистика за 7 и 30 дней</option></select>
    <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
    <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
    <!--@endif-->
@@ -2576,6 +2576,7 @@ function showStatus(s){
 //@endif
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
+ featureShown(['planStatsOption'],s.miniPowerStats===true);
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
  powerTotals=s.miniPowerTotals===true;

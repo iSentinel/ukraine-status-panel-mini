@@ -25,7 +25,7 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
-#include "MiniEventLog.h"        // USP_MINI_HISTORY
+#include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
 #include "Platform.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
@@ -1901,6 +1901,81 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerListRows(lang,list,bg==tile()?base():tile());
   powerDayStrip(s->today,minute);
 }
+
+#if USP_MINI_POWER_STATS
+// "Statistics" layout (MiniPowerStats.h), in the same area as the list:
+//       y 102..118  "Сьогодні не було" (power) and the length
+//       y 124..163  a bar for each of the last 7 days, today on the right:
+//                   green with power, orange without, gray not known
+//       y 166..181  the day of the month under each bar
+//       y 183..199  the totals of 7 and of 30 days
+constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
+constexpr int kStatsNumberY=165,kStatsTotalY=183;
+
+/** Points of a bar of kStatsBarH for `part` seconds of a day. */
+int statsPoints(uint32_t part){
+  const int points=int((part*kStatsBarH+43200)/86400);
+  if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
+  return part&&!points?1:points;            // a short outage is still seen
+}
+
+/** The bar of one day and its number; `ago` days before today. */
+void powerStatsBar(const uspmini::MainsTime& day,int ago,int number,uint16_t bg){
+  using namespace uspmini;
+  const int x=8+(kStatsDays-1-ago)*kStatsBarStep;
+  const int off=statsPoints(day.off);
+  int on=statsPoints(day.on);
+  if(on>kStatsBarH-off)on=kStatsBarH-off;
+  auto* d=gfxDev();
+  d->fillRect(x,kStatsBarY,kStatsBarW,kStatsBarH,powerColor(PowerSlot::Unknown));
+  d->fillRect(x,kStatsBarY,kStatsBarW,off,powerColor(PowerSlot::Off));
+  d->fillRect(x,kStatsBarY+kStatsBarH-on,kStatsBarW,on,powerColor(PowerSlot::NotPlanned));
+  char text[4];
+  USP_SNPRINTF(text,sizeof(text),"%d",number);
+  smoothText(kSmoothSmall,text,x+(kStatsBarW-smoothWidth(kSmoothSmall,text))/2,
+             kStatsNumberY,ago?muted():ink(),bg);
+}
+
+/** Statistics of the observed mains, or why there is none yet. */
+void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
+  using namespace uspmini;
+  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
+  const PowerStats& stats=miniHistory.stats();
+  char words[56],length[32],line[96];
+  if(!historyOn||!epoch||!stats.period.known()){
+    copyFlashLabel(words,historyOn?
+        pick(lang,MINI_LABEL_LITERAL("Даних про світло ще немає"),
+            MINI_LABEL_LITERAL("Данных о свете ещё нет"),MINI_LABEL_LITERAL("No data on the mains yet")):
+        pick(lang,MINI_LABEL_LITERAL("Увімкніть історію подій"),
+            MINI_LABEL_LITERAL("Включите историю событий"),MINI_LABEL_LITERAL("Switch on the event history")));
+    powerNoteRow(words,kPowerRowY,bg==tile()?base():tile());
+    return;
+  }
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("Сьогодні не було"),
+      MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
+  const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
+  // From 10 hours on in whole hours: the line has no room for minutes then.
+  unsigned minutes=stats.days[0].off/60;
+  if(minutes>=600)minutes=(minutes+30)/60*60;
+  powerDuration(lang,minutes,length);
+  smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
+  for(int ago=0;ago<kStatsDays;++ago){
+    const time_t start=time_t(dayStart(time_t(epoch),ago));
+    struct tm day;
+    localtime_r(&start,&day);
+    powerStatsBar(stats.days[ago],ago,day.tm_mday,bg);
+  }
+  uint32_t week=0;
+  for(const auto& day:stats.days)week+=day.off;
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  char days[8];
+  copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+1800)/3600),words);
+  smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+1800)/3600),words);
+  smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
+}
+#endif  // USP_MINI_POWER_STATS
 
 /** Left (x) and top (y) of the cell of `hour` in the grid. */
 struct PowerCellAt { int x,y; };
@@ -3787,6 +3862,14 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     else
 #endif
     compareNow(v.lang,plan,now,*v.clock,chart);
+    return;
+  }
+#endif
+#if USP_MINI_POWER_STATS
+  if(layout==uspmini::PowerLayout::Stats){
+    // Also without a plan for today, so not only when its marker moves.
+    if(update.minute||update.timeline)
+      powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
     return;
   }
 #endif

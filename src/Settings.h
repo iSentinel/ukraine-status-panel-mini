@@ -112,7 +112,7 @@ struct ClockSettings {
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
   bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];
-  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
+  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..5)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   bool miniPowerShowProgress; // large cells: keep the progress bar in the card
   bool miniPowerShowNote;     // large cells: keep the note "plan, not live"
