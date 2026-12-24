@@ -1981,6 +1981,13 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
 }
 
 #endif  // USP_MINI_POWER
+/** The certificates for the next request to an alert server. */
+const char* MiniClient::alertRoots() const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(!alertTrust_.full())return kAlertGoogleRoots;
+#endif
+  return kAlertRoots;
+}
 #if USP_MINI_TARGETS
 void MiniClient::forgetTargets() {
   targets_=0;
@@ -2012,7 +2019,7 @@ void MiniClient::serviceTargets() {
   FetchDiag diag;
   diag.rx=kTargetsRx;
   bool tooLarge=false;
-  FetchRequest rq{kTargetsUrl,kAlertRoots,kTargetsRx,&alertSession};
+  FetchRequest rq{kTargetsUrl,alertRoots(),kTargetsRx,&alertSession};
   rq.handshakeMs=uint16_t{kTargetsBudgetMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
@@ -2058,6 +2065,9 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
  *  read and understood). */
 void MiniClient::finishAlert(int status,bool tooLarge) {
   alertRx_=nextRx(alertRx_,tooLarge);
+#if defined(ARDUINO_ARCH_ESP8266)
+  alertTrust_.finish(status,alertDiag_.tls);
+#endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
   const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
@@ -2076,7 +2086,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   ParserSink<RegionalParser,RegionalFrame> sink(
       RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,kAlertRoots,alertRx_,&alertSession},
+  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(),alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
@@ -2090,7 +2100,7 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,kAlertRoots,alertRx_,&alertSession},doc,
+  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(),alertRx_,&alertSession},doc,
                       FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;

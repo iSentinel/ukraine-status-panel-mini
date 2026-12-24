@@ -23,6 +23,10 @@
   enough memory is free. If that happens again soon, the long waits stay.
   `/api/status` keeps the last such check as `miniAlertSkip`: when it
   was, how much memory it saw and how long the next good check took.
+- **Alert checks need less memory on the Ultra** (issue 307). They now load
+  the two certificates that the alert servers use instead of three, so a
+  check is less often skipped for lack of memory. If a server changes to
+  another chain, the next check uses all three again.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
