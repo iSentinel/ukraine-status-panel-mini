@@ -51,6 +51,7 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
 #endif
@@ -628,6 +629,11 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
   member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+#if USP_MINI_HISTORY
+  // Records of the history that the flash did not take, only when there are any.
+  if (uspmini::miniHistory.failures())
+    member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
+#endif
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -1600,6 +1606,39 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_HISTORY
+// The largest answer of /api/history. The page asks again for the next
+// part, so an alert check can run between two of them.
+constexpr size_t kHistoryPart = 2048;
+
+// GET /api/history?file=old|new&from=N: records of the history of events
+// from number N on, as they are in the file (EventRecord, MiniEventLog.h).
+// An empty answer: there are no more.
+static void handleHistoryGet() {
+  if (!requireAuth()) return;
+  std::unique_ptr<char[]> part(new (std::nothrow) char[kHistoryPart]);
+  if (!part) {
+    sendJsonMemoryError();
+    return;
+  }
+  const bool old = server.arg(F("file")) == F("old");
+  const long from = server.arg(F("from")).toInt();
+  const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
+      old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
+  server.sendHeader("Cache-Control", "no-store");
+  if (size) sendBytes(200, "application/octet-stream", part.get(), size);
+  else server.send(200, "application/octet-stream", "");
+}
+
+// POST /api/history/clear: delete the history. It goes on from now when it
+// is switched on.
+static void handleHistoryClear() {
+  if (!requireAuth()) return;
+  uspmini::miniHistory.clear();
+  sendOk();
+}
+#endif  // USP_MINI_HISTORY
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1614,6 +1653,9 @@ static void handleFactory() {
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
     return;
   }
+#if USP_MINI_HISTORY
+  uspmini::miniHistory.clear();   // a new owner must not see the old history
+#endif
   // Block any further request before sending success with cleared auth.
   scheduleReboot(400);
   sendOk();
@@ -1913,6 +1955,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_HISTORY
+    {"/api/history", HTTP_GET, handleHistoryGet, 0},
+    {"/api/history/clear", HTTP_POST, handleHistoryClear, kMaxButtonBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},

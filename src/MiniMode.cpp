@@ -25,6 +25,7 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
+#include "MiniEventLog.h"        // USP_MINI_HISTORY
 #include "Platform.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
@@ -3363,7 +3364,9 @@ static void configureFeeds(const Settings& settings) {
 #endif
   const bool compare=(screens&uspmini::kPowerPageMask)&&
       settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::Compare);
-  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare,settings.clock.miniShellyHost,
+  // The history of events needs the meter also without its screen.
+  const bool history=USP_MINI_HISTORY&&settings.clock.miniHistory;
+  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare||history,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
 #if USP_MINI_POWER
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,

@@ -39,6 +39,11 @@ class File {
   void flush() {}
   bool getWriteError() const { return writeError_; }
   size_t size() const { return text_.size(); }
+  bool seek(size_t at) {
+    if (at > text_.size()) return false;
+    at_ = at;
+    return true;
+  }
   void close();
 
  private:
@@ -76,6 +81,7 @@ class HostFs {
   bool exists(const char* path) const { return files.count(path) > 0; }
   File open(const char* path, const char* mode) {
     if (mode[0] == 'w') return File(this, path, true, "");
+    if (mode[0] == 'a') return File(this, path, true, files[path]);
     return exists(path) ? File(this, path, false, files[path]) : File();
   }
   bool remove(const char* path) { return files.erase(path) > 0; }

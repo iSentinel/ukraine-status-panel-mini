@@ -100,6 +100,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 
 ## For developers
 
+- [Event history: power cuts, alerts and restarts kept on the panel](docs/EVENT_HISTORY.md)
 - [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
 - 📝 [Release notes](RELEASE_NOTES.md)

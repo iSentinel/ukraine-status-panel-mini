@@ -47,6 +47,8 @@ struct PlatformReset { String reason; bool wasCrash; char epc[16]; char addr[16]
 PlatformReset platformResetInfo();
 // True when the last restart came from a watchdog or a crash.
 bool platformRestartedAfterFault();
+// True when the panel started because its power came on (also after a dip).
+bool platformPoweredOn();
 
 // The ESP32 keeps no TLS session between requests: an empty stand-in.
 struct TlsSession {};
@@ -120,6 +122,13 @@ static inline bool platformRestartedAfterFault() {
   const rst_info* info = ESP.getResetInfoPtr();
   return info && (info->reason == REASON_WDT_RST || info->reason == REASON_EXCEPTION_RST ||
                   info->reason == REASON_SOFT_WDT_RST);
+}
+
+// True when the panel started because its power came on. The chip reports a
+// slow rise of the power as an external reset.
+static inline bool platformPoweredOn() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  return info && (info->reason == REASON_DEFAULT_RST || info->reason == REASON_EXT_SYS_RST);
 }
 
 using TlsSession = BearSSL::Session;

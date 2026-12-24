@@ -102,6 +102,11 @@ the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
 built without it (owner's choice of 17.12.2026, no room); those builds
 are no longer made (PR 97).
 
+The history of events (`docs/EVENT_HISTORY.md`) can be left out of any
+build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
+`/api/history` is not there, and the settings page has no card for it.
+Every build has it now; the owner of the panel switches it on.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the

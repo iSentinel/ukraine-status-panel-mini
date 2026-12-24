@@ -136,8 +136,8 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
-             "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
+    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HISTORY", "USP_MINI_HOME_DIAG",
+             "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page without the outage schedule leaves out too.
     POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
@@ -299,7 +299,7 @@ class Variants(unittest.TestCase):
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - {"USP_MINI_WIDGETS", "USP_MINI_AIDA64"})
+                         RealPage.FLAGS - {"USP_MINI_WIDGETS", "USP_MINI_AIDA64", "USP_MINI_HISTORY"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertIn(frozenset({"USP_MINI_SHELLY", "USP_MINI_AIDA64"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())

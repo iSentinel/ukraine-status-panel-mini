@@ -1,0 +1,262 @@
+#pragma once
+// The panel's history of events: when the mains power and the alert of the
+// chosen place changed, and when the panel itself started.
+//
+// Off by default ("miniHistory" in the settings). When it is on, the panel
+// writes a record of 8 bytes to its own flash:
+//   - when a state changed;
+//   - at the start, and before a restart asked for in the web page;
+//   - once an hour without a change ("still the same").
+//
+// Every record holds the whole state, so one lost record never spoils the
+// ones after it. How to read them:
+//   - a state holds from its record to the next one, but no longer than
+//     kEventHoldSec. After that nothing is known: the panel was off;
+//   - nothing is known from the last record before a Start up to that Start,
+//     and from a Stop to the next record.
+// So time in which the panel saw nothing is "unknown", never "no power".
+//
+// Two files of at most kEventFileBytes each: when the new one is full it
+// takes the place of the old one. With about 50 records a day that is 40 to
+// 80 days.
+//
+// Wear of the flash: at most kEventsPerHour changes are written in an hour.
+//
+// This file has the rules, without the chip (tests/test_event_log.cpp).
+// MiniHistory.h connects them to the panel.
+#include <stddef.h>
+#include <stdint.h>
+#include "MiniAlertState.h"
+#include "MiniSvitlobot.h"   // Mains
+
+// A build with -D USP_MINI_HISTORY=0 keeps no history and has no card for
+// it on the settings page.
+#ifndef USP_MINI_HISTORY
+#define USP_MINI_HISTORY 1
+#endif
+
+namespace uspmini {
+
+// Files and limits.
+#define USP_EVENT_FILE "/events.bin"
+#define USP_EVENT_OLD_FILE "/events-old.bin"
+constexpr size_t kEventFileBytes = 16384;       // 2048 records in one file
+constexpr uint32_t kEventCheckMs = 3600000;     // "still the same" after an hour
+constexpr uint32_t kEventHoldSec = 3900;        // 65 minutes: an hour and a delay
+constexpr uint32_t kEventUnknownMs = 120000;    // "unknown" must last two minutes
+constexpr uint8_t kEventsPerHour = 30;          // changes written in one hour
+
+/** Why a record was written. The numbers are in the file: never change them. */
+enum class EventKind : uint8_t {
+  Start = 1,    // the panel started; `detail` is an EventStart
+  Change = 2,   // the state changed
+  Check = 3,    // an hour passed, or the history was switched on
+  Stop = 4      // nothing is watched from here on: a restart or switched off
+};
+
+/** What a start of the panel came after (`detail` of a Start). */
+enum class EventStart : uint8_t { Restart = 0, PowerOn = 1, Fault = 2 };
+
+/** What tells the panel about the mains. */
+enum class MainsSource : uint8_t { None = 0, Shelly = 1, Ping = 2, Panel = 3 };
+
+/** The state in a record: mains, alert and source, two bits each. */
+struct EventState {
+  Mains mains = Mains::Unknown;
+  // Only Unknown, Clear and Active; StaleActive counts as Unknown.
+  Alert alert = Alert::Unknown;
+  MainsSource source = MainsSource::None;
+
+  uint8_t packed() const {
+    return uint8_t(uint8_t(mains) | uint8_t(alert) << 2 | uint8_t(source) << 4);
+  }
+};
+
+/** One record of the file. All numbers have the low byte first. */
+struct EventRecord {
+  uint32_t at;      // Unix time, seconds
+  uint8_t kind;     // EventKind
+  uint8_t state;    // EventState::packed()
+  uint8_t detail;   // EventStart of a Start, otherwise 0
+  uint8_t check;    // eventCheck() of the seven bytes before it
+};
+static_assert(sizeof(EventRecord) == 8, "a record of the file has 8 bytes");
+
+/** Check byte of a record: CRC-8 (polynomial 0x07, start 0xFF). */
+inline uint8_t eventCheck(const EventRecord& record) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&record);
+  uint8_t crc = 0xFF;
+  for (size_t i = 0; i < offsetof(EventRecord, check); ++i) {
+    crc ^= bytes[i];
+    for (int bit = 0; bit < 8; ++bit)
+      crc = uint8_t(crc & 0x80 ? crc << 1 ^ 0x07 : crc << 1);
+  }
+  return crc;
+}
+
+/**
+ * Decides when a record is due and keeps the records that are not in the
+ * file yet. note() is called on every pass of the main loop.
+ */
+class EventLog {
+ public:
+  /**
+   * The state as it is now.
+   *
+   * @param now   millis().
+   * @param epoch Unix time; 0 while the clock is not sure. Nothing is
+   *              written then: a record without the right time is useless.
+   * @param start what this start of the panel came after.
+   */
+  void note(uint32_t now, uint32_t epoch, const EventState& state, EventStart start) {
+    if (!epoch) return;
+    if (!watching_) {
+      begin(now, epoch, state.packed(), start);
+      return;
+    }
+    const uint8_t packed = settled(now, state);
+    if (uint32_t(now - hourAt_) >= kEventCheckMs) {
+      hourAt_ = now;
+      changes_ = 0;
+      add(epoch, EventKind::Check, packed);
+    } else if (packed != written_ && changes_ < kEventsPerHour) {
+      // Past the limit of the hour nothing is written; the next Check has
+      // the right state again.
+      ++changes_;
+      add(epoch, EventKind::Change, packed);
+    }
+  }
+
+  /** The panel restarts, or the history is switched off. */
+  void stop(uint32_t epoch) {
+    if (watching_ && epoch) add(epoch, EventKind::Stop, written_);
+    watching_ = false;
+  }
+
+  /** Forget everything that is not in the file yet (history deleted). */
+  void clear() {
+    count_ = 0;
+    watching_ = false;
+  }
+
+  /** Records that wait to be written, the oldest first. */
+  const EventRecord* waiting() const { return records_; }
+  uint8_t waitingCount() const { return count_; }
+  /** The waiting records are in the file now. */
+  void saved() { count_ = 0; }
+
+ private:
+  // The first record after a start, or after the history was switched on.
+  void begin(uint32_t now, uint32_t epoch, uint8_t packed, EventStart start) {
+    if (!started_) {
+      // The start itself was `now` milliseconds ago.
+      add(epoch - now / 1000u, EventKind::Start, 0, uint8_t(start));
+      started_ = true;
+    }
+    add(epoch, EventKind::Check, packed);
+    watching_ = true;
+    waitsUnknown_ = false;
+    hourAt_ = now;
+    changes_ = 0;
+  }
+
+  // The state to write. One lost answer is no event: a part of the state
+  // that became "unknown" keeps its old value for kEventUnknownMs.
+  uint8_t settled(uint32_t now, EventState state) {
+    const Mains mains = Mains(written_ & 3);
+    const Alert alert = Alert(written_ >> 2 & 3);
+    const bool mainsLost = state.mains == Mains::Unknown && mains != Mains::Unknown;
+    const bool alertLost = state.alert == Alert::Unknown && alert != Alert::Unknown;
+    if (!mainsLost && !alertLost) {
+      waitsUnknown_ = false;
+      return state.packed();
+    }
+    if (!waitsUnknown_) {
+      waitsUnknown_ = true;
+      unknownAt_ = now;
+    }
+    if (uint32_t(now - unknownAt_) < kEventUnknownMs) {
+      if (mainsLost) state.mains = mains;
+      if (alertLost) state.alert = alert;
+    }
+    return state.packed();
+  }
+
+  // When the file cannot be written for long, the oldest record is lost.
+  void add(uint32_t epoch, EventKind kind, uint8_t packed, uint8_t detail = 0) {
+    if (count_ == kWaiting) {
+      for (uint8_t i = 1; i < count_; ++i) records_[i - 1] = records_[i];
+      --count_;
+    }
+    EventRecord& record = records_[count_++];
+    record = {epoch, uint8_t(kind), packed, detail, 0};
+    record.check = eventCheck(record);
+    written_ = packed;
+  }
+
+  static constexpr uint8_t kWaiting = 6;
+  EventRecord records_[kWaiting];
+  uint32_t hourAt_ = 0;       // millis() of the last Check
+  uint32_t unknownAt_ = 0;    // millis() when a state was lost
+  uint8_t count_ = 0;         // records in records_
+  uint8_t changes_ = 0;       // changes written in this hour
+  uint8_t written_ = 0;       // the state of the last record
+  bool started_ = false;      // the Start of this run was written
+  bool watching_ = false;     // records are being written
+  bool waitsUnknown_ = false; // a state was lost less than two minutes ago
+};
+
+/**
+ * Adds `count` records to the file. A full file, or one that does not end
+ * with a whole record, becomes the old file first.
+ *
+ * @return true when all the bytes are in the file.
+ */
+template <class FileSystem>
+bool saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
+  const size_t bytes = count * sizeof(EventRecord);
+  auto file = fs.open(USP_EVENT_FILE, "a");
+  if (!file) return false;
+  const size_t size = file.size();
+  if (size + bytes > kEventFileBytes || size % sizeof(EventRecord)) {
+    file.close();
+    // rename() replaces the old file in one step.
+    if (!fs.rename(USP_EVENT_FILE, USP_EVENT_OLD_FILE)) return false;
+    file = fs.open(USP_EVENT_FILE, "a");
+    if (!file) return false;
+  }
+  const bool ok = file.write(reinterpret_cast<const uint8_t*>(records), bytes) == bytes;
+  file.close();
+  return ok;
+}
+
+/**
+ * Reads a part of one file, whole records only.
+ *
+ * @param old  true: the old file, false: the new one.
+ * @param from number of the first record to read, counted from 0.
+ * @return bytes put into `out`; 0 past the end and without a file.
+ */
+template <class FileSystem>
+size_t readEvents(FileSystem& fs, bool old, uint32_t from, uint8_t* out, size_t size) {
+  if (from >= kEventFileBytes / sizeof(EventRecord)) return 0;
+  auto file = fs.open(old ? USP_EVENT_OLD_FILE : USP_EVENT_FILE, "r");
+  if (!file) return 0;
+  const size_t start = from * sizeof(EventRecord);
+  size_t got = 0;
+  if (start < file.size() && file.seek(start)) {
+    const int count = file.read(out, size - size % sizeof(EventRecord));
+    if (count > 0) got = size_t(count) - size_t(count) % sizeof(EventRecord);
+  }
+  file.close();
+  return got;
+}
+
+/** Deletes both files. */
+template <class FileSystem>
+void deleteEvents(FileSystem& fs) {
+  if (fs.exists(USP_EVENT_FILE)) fs.remove(USP_EVENT_FILE);
+  if (fs.exists(USP_EVENT_OLD_FILE)) fs.remove(USP_EVENT_OLD_FILE);
+}
+
+}  // namespace uspmini

@@ -22,6 +22,7 @@ Needs: Python 3.8+, loguru (pip install loguru).
 import argparse
 import copy
 import json
+import struct
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -71,6 +72,7 @@ DEFAULT_CONFIG = {
         "miniAirOn": True,
         "miniWeatherLines": 15,
         "miniBetaUpdates": False,
+        "miniHistory": True,
         "miniPowerLayout": 0,
         "miniPower": {"operator": "dtek-kem", "group": "1.1"},
         "miniShelly": {"host": "", "type": 0, "phase": 0},
@@ -186,6 +188,30 @@ def svitlobot_status(mode):
     }
 
 
+def history_record(at, kind, state, detail=0):
+    """One record of the event history, 8 bytes (src/MiniEventLog.h)."""
+    record = struct.pack("<IBBB", at, kind, state, detail)
+    crc = 0xFF
+    for byte in record:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc << 1 ^ 0x07 if crc & 0x80 else crc << 1) & 0xFF
+    return record + bytes([crc])
+
+
+def history_sample(now):
+    """A made-up history: two days with power cuts and alerts."""
+    start, change, check = 1, 2, 3
+    calm, dark, alert = 0x15, 0x16, 0x19   # Shelly: on, off, on with an alert
+    begin = int(now) - 48 * 3600
+    records = [history_record(begin, start, 0, 1)]
+    for hour in range(48):
+        state = {4: alert, 9: dark, 10: dark, 11: dark, 18: alert}.get(hour % 24, calm)
+        kind = check if state == calm else change
+        records.append(history_record(begin + 60 + hour * 3600, kind, state))
+    return b"".join(records)
+
+
 def merge(target, update):
     """Copy the keys of `update` into `target`, going into nested objects."""
     for key, value in update.items():
@@ -205,6 +231,7 @@ class Panel(BaseHTTPRequestHandler):
     config = copy.deepcopy(DEFAULT_CONFIG)
     started = time.time()
     alert = False
+    history = history_sample(time.time())
 
     def log_message(self, fmt, *args):
         """Send the server's own request lines to loguru."""
@@ -228,7 +255,8 @@ class Panel(BaseHTTPRequestHandler):
 
     def do_GET(self):
         """The page, the settings, the status and the Wi-Fi list."""
-        path = urlparse(self.path).path
+        address = urlparse(self.path)
+        path = address.path
         if path == "/":
             # Read on every request: a saved edit shows after a reload.
             self.reply(source(PAGE), "text/html; charset=utf-8")
@@ -239,6 +267,11 @@ class Panel(BaseHTTPRequestHandler):
             mode = clock["miniSvitlobot"].get("mode")
             fuel_on = bool(clock.get("miniScreens", 0) & 512)
             self.reply(make_status(Panel.started, Panel.alert, mode, fuel_on))
+        elif path == "/api/history":
+            query = parse_qs(address.query)
+            at = int(query["from"][0]) * 8
+            data = Panel.history if query["file"] == ["new"] else b""
+            self.reply(data[at:at + 2048], "application/octet-stream")
         elif path == "/api/scan":
             # A list, as the panel sends it.
             self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
@@ -256,6 +289,9 @@ class Panel(BaseHTTPRequestHandler):
             self.save(text)
         elif path in ("/api/screen", "/api/notify"):
             logger.info("{}: {}", path, parse_qs(text))
+            self.reply(OK)
+        elif path == "/api/history/clear":
+            Panel.history = b""
             self.reply(OK)
         elif path in ("/api/reboot", "/api/factory", "/api/crash/clear"):
             logger.info("{} (nothing happens in the mock)", path)
