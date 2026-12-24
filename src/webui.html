@@ -36,6 +36,9 @@ main{padding:16px;max-width:680px;margin:0 auto}
 #genCost td,#genCost th{padding:4px 0;text-align:left}#genCost th{font-size:13px;font-weight:400;color:var(--mut)}#genCost td+td,#genCost th+th{text-align:right}#genCost .old{color:var(--mut)}
 /*@endif*/
 /*@if USP_MINI_SPORTS*/
+.eventRow{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--bd);padding:12px 0}
+.eventRow>[data-f=text],.eventRow>button{grid-column:1/-1}
+.eventRow input:not([type=text]){min-width:0;padding:8px 10px;background:var(--in);border:1px solid var(--bd);border-radius:8px;color:var(--fg);font:inherit}
 #sportsViews{flex-wrap:wrap}
 #sportsViews label{flex:1 0 40%;margin:0;padding:0 8px}
 /*@endif*/
@@ -248,7 +251,7 @@ THEME_MEDIA.onchange=applyTheme;
      <li data-page="4" id="scrVoltageBox"><label><input id="scrVoltage" type="checkbox">Voltage (Shelly) / Напруга (Shelly) / Напряжение (Shelly)</label></li>
      <li data-page="8" id="scrSvitlobotBox" hidden><label><input id="scrSvitlobot" type="checkbox">SvitloBot status / Стан SvitloBot / Статус SvitloBot</label></li>
      <li data-page="9" id="scrFuelBox"><button type="button" class="orderLink" onclick="openRateScreen('scrFuel')">Fuel prices / Ціни на пальне / Цены на топливо</button></li>
-     <li data-page="12" id="scrSportsBox"><label><input id="scrSports" type="checkbox">Sport / Спорт / Спорт</label></li>
+     <li data-page="12" id="scrSportsBox"><label><input id="scrSports" type="checkbox">Sport and events / Спорт і події / Спорт и события</label></li>
      <li data-page="13" id="scrDiagBox" hidden><label><input id="scrDiag" type="checkbox">Diagnostics / Діагностика / Диагностика</label></li>
      <li data-page="15" id="scrWidgetsBox" hidden><label><input id="scrWidgets" type="checkbox">Home server / Домашній сервер / Домашний сервер</label></li>
      <li data-page="2" id="scrAidaBox" hidden><label><input id="scrAida" type="checkbox" checked>PC sensors (AIDA64) / Датчики ПК (AIDA64) / Датчики ПК (AIDA64)</label></li>
@@ -262,8 +265,8 @@ THEME_MEDIA.onchange=applyTheme;
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
   </div>
   <!--@if USP_MINI_SPORTS-->
-  <div class="card" id="sportsCard" hidden><h2>Sport / Спорт / Спорт</h2>
-    <small class="hint">What the Sport screen shows, one after another. / Що показує екран «Спорт», по черзі. / Что показывает экран «Спорт», по очереди.</small>
+  <div class="card" id="sportsCard" hidden><h2>Sport and events / Спорт і події / Спорт и события</h2>
+    <small class="hint">What this screen shows, one after another. / Що показує цей екран, по черзі. / Что показывает этот экран, по очереди.</small>
     <div id="sportsViews" class="rateChoices">
      <label><input type="checkbox" data-sports-bit="1">F1: next race / Ф1: наступна гонка / Ф1: следующая гонка</label>
      <label><input type="checkbox" data-sports-bit="2">F1: last result / Ф1: останній результат / Ф1: последний результат</label>
@@ -271,6 +274,7 @@ THEME_MEDIA.onchange=applyTheme;
      <label><input type="checkbox" data-sports-bit="8">F1: teams / Ф1: команди / Ф1: команды</label>
      <label><input type="checkbox" data-sports-bit="16">Football: matches / Футбол: матчі / Футбол: матчи</label>
      <label id="sportsLeagueBox"><input type="checkbox" data-sports-bit="32">Football: table / Футбол: таблиця / Футбол: таблица</label>
+     <label id="sportsEventsBox"><input type="checkbox" data-sports-bit="64">My events / Мої події / Мои события</label>
     </div>
     <label for="miniFootball">Football competition / Футбольний турнір / Футбольный турнир</label>
     <select id="miniFootball" onchange="sportsShow()">
@@ -281,7 +285,44 @@ THEME_MEDIA.onchange=applyTheme;
      <option value="4">Premier League / Прем'єр-ліга Англії / Премьер-лига Англии</option>
      <option value="5">Bundesliga / Бундесліга / Бундеслига</option>
     </select>
+    <label for="miniSportsRemind">Reminder before a race or match / Нагадування перед гонкою чи матчем / Напоминание перед гонкой или матчем</label>
+    <select id="miniSportsRemind">
+     <option value="0">No / Ні / Нет</option>
+     <option value="15">15 min / 15 хв / 15 мин</option>
+     <option value="30">30 min / 30 хв / 30 мин</option>
+     <option value="60">1 hour / 1 година / 1 час</option>
+    </select>
+    <small class="hint">Only for what is ticked above. / Лише для того, що позначено вище. / Только для того, что отмечено выше.</small>
     <small class="hint">Results come after the match, not live. / Результати з'являються після матчу, не наживо. / Результаты появляются после матча, не в прямом эфире. <a href="https://github.com/jolpica/jolpica-f1" target="_blank" rel="noopener">Jolpica F1</a>, CC BY-NC-SA 4.0; <a href="https://www.openligadb.de/" target="_blank" rel="noopener">OpenLigaDB</a>, ODbL</small>
+  </div>
+  <div class="card" id="eventsCard" hidden><h2>Events and reminders / Події та нагадування / События и напоминания</h2>
+    <small class="hint">Up to 8. Without a time: the whole day, reminded from 9:00. The list stays on the panel. / До 8. Без часу: увесь день, нагадування від 9:00. Список лишається на панелі. / До 8. Без времени: весь день, напоминание от 9:00. Список остаётся на панели.</small>
+    <div id="eventRows"></div>
+    <template id="eventRow">
+     <div class="eventRow">
+     <input data-f="text" type="text" maxlength="48" placeholder="What / Що / Что" aria-label="What / Що / Что">
+     <input data-f="day" type="date" min="2020-01-01" max="2099-12-31" aria-label="Date / Дата / Дата">
+     <input data-f="time" type="time" aria-label="Time / Час / Время">
+     <select data-f="repeat" aria-label="Repeat / Повтор / Повтор">
+      <option value="n">Once / Один раз / Один раз</option>
+      <option value="d">Every day / Щодня / Каждый день</option>
+      <option value="w">Every week / Щотижня / Каждую неделю</option>
+      <option value="m">Every month / Щомісяця / Каждый месяц</option>
+      <option value="y">Every year / Щороку / Каждый год</option>
+     </select>
+     <select data-f="before" aria-label="Reminder / Нагадування / Напоминание">
+      <option value="-">No reminder / Без нагадування / Без напоминания</option>
+      <option value="0">At the start / На початку / В начале</option>
+      <option value="15">15 min before / За 15 хв / За 15 мин</option>
+      <option value="30">30 min before / За 30 хв / За 30 мин</option>
+      <option value="60">1 hour before / За 1 годину / За 1 час</option>
+      <option value="1440">1 day before / За 1 день / За 1 день</option>
+     </select>
+     <button type="button" class="btn sec">Remove / Прибрати / Убрать</button>
+     </div>
+    </template>
+    <button id="eventAdd" type="button" class="btn sec" onclick="eventAdd()">Add an event / Додати подію / Добавить событие</button>
+    <small id="eventsStatus" role="status"></small>
   </div>
   <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
@@ -1891,7 +1932,7 @@ function loadConfig(){
   miniFillPlace(place || {id:0,label:'',lat:'',lon:''}); miniPresetShow();
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
- sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sportsLoad(ck.miniSports); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sportsLoad(ck.miniSports); eventsLoad(ck.miniEvents); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
@@ -1966,7 +2007,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniEvents=eventsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif
@@ -2691,13 +2732,53 @@ function sportsInputs(){return Array.from(document.querySelectorAll('#sportsView
 function sportsSettings(){
  if(!$('sportsCard'))return undefined;
  return {views:sportsInputs().reduce(function(b,el){return b|(el.checked?Number(el.dataset.sportsBit):0)},0)||1,
-  football:Number(gv('miniFootball'))||0}}
+  football:Number(gv('miniFootball'))||0,remind:Number(gv('miniSportsRemind'))||0}}
 function sportsLoad(saved){
  saved=saved||{};
  sportsInputs().forEach(function(el){el.checked=!!((saved.views||1)&Number(el.dataset.sportsBit))});
- sv('miniFootball',saved.football||0); sportsShow()}
+ sv('miniFootball',saved.football||0); sv('miniSportsRemind',saved.remind||0); sportsShow()}
 // The Ukrainian clubs play in several cups: there is no table to show.
 function sportsShow(){featureShown(['sportsLeagueBox'],gv('miniFootball')!=='1')}
+// Events and reminders: one line of the list for each row of the card, as
+// src/MiniEvents.h reads it: "2027-01-05 18:30 n 30 Dentist".
+var EVENT_LINE=/^(\d{4}-\d\d-\d\d) (\d\d:\d\d|--:--) ([ndwmy]) (\d+|-) (.+)$/;
+var EVENT_ROWS=8;
+function eventRows(){return Array.from(document.querySelectorAll('#eventRows .eventRow'))}
+function eventField(row,name){return row.querySelector('[data-f="'+name+'"]')}
+function eventsFull(){var add=$('eventAdd');if(add)add.disabled=eventRows().length>=EVENT_ROWS}
+// Add a row: with the fields of a saved event, or empty with today's date.
+function eventAdd(saved){
+ var row=$('eventRow').content.firstElementChild.cloneNode(true);
+ var values=saved||['',new Date().toLocaleDateString('sv'),'','n','30',''];   // "sv": 2027-01-05
+ ['day','time','repeat','before','text'].forEach(function(name,i){
+  var field=eventField(row,name),value=values[i+1]==='--:--'?'':values[i+1];
+  // a number of minutes that is not in the list, sent by a program
+  if(name==='before'&&!field.querySelector('option[value="'+value+'"]'))field.add(new Option(value+' min',value));
+  field.value=value});
+ row.querySelector('button').onclick=function(){row.remove();eventsFull()};
+ $('eventRows').appendChild(row); eventsFull();
+ if(!saved)eventField(row,'text').focus()}
+// The list as text; undefined (the panel keeps its list) without the card
+// or with a firmware without events. A row without a text is left out.
+function eventsSettings(){
+ if(!$('eventRows')||!C.clock||C.clock.miniEvents===undefined)return undefined;
+ fieldClear('eventsStatus');
+ var list=eventRows().map(function(row){
+  var value=function(name){return eventField(row,name).value.trim()},text=value('text');
+  if(!text)return '';
+  if(!value('day'))eventsWrong('Choose the date / Виберіть дату / Выберите дату');
+  if(new TextEncoder().encode(text).length>48)eventsWrong('Text too long: up to 24 Cyrillic or 48 Latin letters / Задовгий текст: до 24 літер кирилицею або 48 латиницею / Слишком длинный текст: до 24 букв кириллицей или 48 латиницей');
+  return [value('day'),value('time').slice(0,5)||'--:--',value('repeat'),value('before'),text].join(' ')
+ }).filter(Boolean).join('\n');
+ if(new TextEncoder().encode(list).length>512)eventsWrong('The list is too long, shorten the texts / Список задовгий, скоротіть тексти / Список слишком длинный, сократите тексты');
+ return list}
+function eventsWrong(message){fieldError('eventsStatus',message);throw Error(message)}
+function eventsLoad(list){
+ if(!$('eventRows'))return;
+ featureShown(['eventsCard','sportsEventsBox'],list!==undefined);
+ $('eventRows').textContent='';
+ String(list||'').split('\n').forEach(function(line){var saved=EVENT_LINE.exec(line);if(saved)eventAdd(saved)});
+ eventsFull()}
 function fuelInputs(){return Array.from(document.querySelectorAll('#fuelChains input[data-fuel-bit]'))}
 // A row this firmware does not show (its box is hidden or left out of the
 // page) keeps the bit it had in the saved settings, whatever the page holds.

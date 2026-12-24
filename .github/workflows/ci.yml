@@ -90,7 +90,8 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru zopfli==0.4.3
+          # requests and the two calendar libraries: test_calendar_push.py
+          pip install --quiet loguru zopfli==0.4.3 requests icalendar==7.3.3 recurring-ical-events==3.10.3
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"

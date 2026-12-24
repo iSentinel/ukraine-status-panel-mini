@@ -14,7 +14,9 @@ screen, the collector and its file are described in
 [../SPORTS.md](../SPORTS.md). The rest of this proposal stays deferred.
 
 Update 2026-12-24: the owner asked for the rest of the group. Results,
-standings and football (SPT-03, SPT-04) are implemented.
+standings and football (SPT-03, SPT-04) are implemented, and so are the
+owner's events and reminders (EVT-02, EVT-03, SPT-02 without the idle
+hide), described in [../EVENTS.md](../EVENTS.md).
 
 ## Scope and display
 
@@ -116,11 +118,11 @@ priority. A sports failure must not block weather, power or alerts.
 |---|---|---|
 | EVT-01 | Bounded event schema, cache and collector fixtures | Done (docs/SPORTS.md) |
 | SPT-01 | F1 next event and session schedule | Done (docs/SPORTS.md) |
-| SPT-02 | Local countdown, reminders, idle hide | Countdown done; reminders and idle hide deferred P3 |
+| SPT-02 | Local countdown, reminders, idle hide | Countdown and reminders done (docs/EVENTS.md); idle hide deferred P3 |
 | SPT-03 | F1 results and driver/constructor standings | Done (docs/SPORTS.md) |
 | SPT-04 | Football/teams, provider feasibility | Done (docs/SPORTS.md); no source for the Ukrainian league |
-| EVT-02 | Local ICS and generic events | Deferred P3 |
-| EVT-03 | Optional Home Assistant integration | Deferred P3 |
+| EVT-02 | Local ICS and generic events | Done (docs/EVENTS.md) |
+| EVT-03 | Optional Home Assistant integration | Done by the local API (docs/EVENTS.md) |
 | SPT-05 | Other sports and expanded ESP32 views | Deferred P3 |
 
 Earlier illustrative 0.6.2/0.6.3 targets are not scheduled versions.

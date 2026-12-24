@@ -36,6 +36,13 @@ class MiniMode {
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
+#if USP_MINI_EVENTS
+  /** Events from a home server (/api/events, MiniEvents.h): the whole list,
+   *  already checked. "" drops them. They are lost with a restart. */
+  void setHomeEvents(const String& list) { homeEvents_=list; homeEventsAt_=millis(); ++eventsRevision_; }
+  const String& homeEvents() const { return homeEvents_; }
+  uint32_t eventsRevision() const { return eventsRevision_; }
+#endif
 #if USP_MINI_WIDGETS
   /**
    * Values from a home server (/api/widgets, later MQTT). Every source
@@ -71,6 +78,11 @@ class MiniMode {
   bool drawNotice(const View&);
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
+#if USP_MINI_EVENTS
+  void expireHomeEvents();
+  void remindEvents(const View&);
+  void offerReminders(const View&,uspmini::Reminder& best);
+#endif
   uspmini::Rotation rotation_;
   uspmini::SportsTurns sportsTurns_;   // which view the sports screen shows
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
@@ -130,6 +142,13 @@ class MiniMode {
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
   bool noticeUpdate_=false;     // the message shown is the update reminder
+#if USP_MINI_EVENTS
+  String homeEvents_;           // events a home server sent; "" = none
+  uint32_t homeEventsAt_=0;     // millis() when they came
+  uint32_t eventsRevision_=0;   // grows with every change of them
+  uspmini::Reminders reminders_;   // which reminders were shown
+  uint32_t remindersAt_=0;      // millis() of the last look at them
+#endif
   uspmini::UpdateReminder updateReminder_;   // when to show "new version" again
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn

@@ -85,7 +85,8 @@ The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
 the map after it has proved itself there (owner's decision of
 23.12.2026). The flag also decides whether the web page explains the map.
 
-The sports screen (`docs/SPORTS.md`) can be left out of any build with
+The sports screen (`docs/SPORTS.md`), and with it the events and reminders
+(`docs/EVENTS.md`), can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with

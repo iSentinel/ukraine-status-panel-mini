@@ -108,7 +108,8 @@ const char* const kFull = R"({
     "miniAlertFrame": true, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
-    "miniSports": {"views": 50, "football": 1},
+    "miniSports": {"views": 114, "football": 1, "remind": 30},
+    "miniEvents": "2027-01-05 18:30 n 30 Стоматолог\n2027-03-08 --:-- y 0 Birthday",
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
     "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
     "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
@@ -171,13 +172,35 @@ void sportsViews() {
   expect("views and competition are taken",
          apply(s, R"({"clock":{"miniSports":{"views":48,"football":4}}})") &&
          s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
-  expect("they are saved", has(text(s, false), R"("miniSports":{"views":48,"football":4})"));
+  expect("they are saved", has(text(s, false), R"("miniSports":{"views":48,"football":4,"remind":0})"));
   expect("settings without them change nothing", apply(s, R"({"clock":{"miniRotateSec":20}})") &&
          s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
   apply(s, R"({"clock":{"miniSports":{"views":0,"football":6}}})");
-  apply(s, R"({"clock":{"miniSports":{"views":64,"football":-1}}})");
+  apply(s, R"({"clock":{"miniSports":{"views":128,"football":-1,"remind":5}}})");
   apply(s, R"({"clock":{"miniSports":"on"}})");
-  expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
+  expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4 &&
+                                      s.clock.miniSportsRemind == 0);
+  expect("a reminder before races and matches is taken",
+         apply(s, R"({"clock":{"miniSports":{"remind":60}}})") && s.clock.miniSportsRemind == 60 &&
+         s.clock.miniSportsViews == 48);
+}
+
+// The owner's events (src/MiniEvents.h): the list is taken whole or not at
+// all; a build without the events keeps none.
+void ownEvents() {
+  Settings s = fresh();
+  expect("a new panel has no events", s.clock.miniEvents.length() == 0);
+  const char* const list = R"({"clock":{"miniEvents":"2027-01-05 18:30 n 30 A\n2027-03-08 --:-- y 0 B"}})";
+  apply(s, list);
+  expect("a list is taken", bool(s.clock.miniEvents.length()) == bool(USP_MINI_EVENTS));
+  expect("and saved", has(text(s, false), "18:30 n 30 A") == bool(USP_MINI_EVENTS));
+  const String kept = s.clock.miniEvents;
+  apply(s, R"({"clock":{"miniEvents":"2027-01-05 18:30 n 30 A\n2027-01-05 25:30 n 30 B"}})");
+  apply(s, R"({"clock":{"miniEvents":7}})");
+  apply(s, R"({"clock":{"miniRotateSec":20}})");
+  expect("a list with a mistake changes nothing", s.clock.miniEvents == kept);
+  apply(s, R"({"clock":{"miniEvents":""}})");
+  expect("an empty list removes the events", s.clock.miniEvents.length() == 0);
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -845,6 +868,7 @@ int main(int argc, char** argv) {
   optionalScreensOnly();
   olderOrder();
   sportsViews();
+  ownEvents();
   fuelAverageChoice();
   secrets();
   mqttSettings();

@@ -169,6 +169,13 @@ rest_command:
     payload: "text={{ text | urlencode }}&sec=15"
 ```
 
+## Send events and reminders
+
+`POST /api/events` takes the next events of a calendar, one in a line. The
+panel shows them on the screen "Sport and events" and reminds of them. The
+format, a script for calendars and a Home Assistant example:
+[EVENTS.md](EVENTS.md).
+
 ## Show values from a home server
 
 The screen "Home server values" shows a title and up to four values that
@@ -301,7 +308,7 @@ the memory the panel needs for its alerts:
 | Address | Largest body |
 |---|---|
 | `/api/config`, `/api/import` | 8192 bytes |
-| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/notify`, `/api/widgets`, `/api/events` | 512 bytes |
 | `/api/screen` | 128 bytes |
 | `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
 | any other address | no body |

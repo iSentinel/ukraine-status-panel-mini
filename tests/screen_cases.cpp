@@ -73,6 +73,18 @@ void showSports(Settings& s, SportsView view, const char* lang = "uk") {
   s.clock.miniSportsViews = sportsViewBit(view);
 }
 
+/** The events view of the sports screen with the owner's `list`
+ *  (src/MiniEvents.h) and nothing from a home server. */
+void showEvents(Settings& s, const char* list, const char* lang = "uk") {
+  showSports(s, SportsView::Events, lang);
+  s.clock.miniEvents = list;
+  g_miniMode.setHomeEvents("");
+}
+const char* const kEvents =
+    "2026-12-16 18:30 n 30 Стоматолог, кабінет 12\n"
+    "2026-12-17 --:-- w 0 Вивезення сміття\n"
+    "2026-12-19 10:00 n 60 Батьківські збори\n";
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
@@ -523,6 +535,41 @@ const Case kCases[] = {
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");
        world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- events and reminders (src/MiniEvents.h) ----
+    {"events-uk", [](Settings& s) { showEvents(s, kEvents); }},
+    {"events-more-en", [](Settings& s) {
+       showEvents(s, kEvents, "en");
+       // Four places: the later events of both lists stay out.
+       g_miniMode.setHomeEvents("2027-01-01 --:-- y - New Year\n2026-01-01 23:55 d - Lights off");
+     }},
+    {"events-none-ru", [](Settings& s) { showEvents(s, "", "ru"); }},
+    // A reminder comes as a message over any screen, with the date.
+    {"events-reminder-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог, кабінет 12";
+     }},
+    // The first practice of the race calendar brings none, a sprint does.
+    {"events-race-reminder-en", [](Settings& s) {
+       showSports(s, SportsView::Calendar, "en");
+       s.clock.miniSportsRemind = 30;
+       wait(10 * 86400 + 4 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    // The longest name of a weekend and of a session: no letter is cut.
+    {"events-race-reminder-long-uk", [](Settings& s) {
+       showSports(s, SportsView::Calendar);
+       s.clock.miniSportsRemind = 30;
+       wait(9 * 86400 + 8 * 3600 + 29 * 60);
+       world.sports.at = uint32_t(world.now - 3600);
+       strlcpy(world.sports.weekend[1].name, "Emilia Romagna Grand GPs",
+               sizeof(world.sports.weekend[1].name));
+     }},
+    // During an alert it waits (SAME_AS in tests/test_screens.py).
+    {"events-reminder-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniEvents = "2026-12-16 14:56 n 30 Стоматолог";
+       kyivAlert(Ballistic);
      }},
     // ---- alert map (src/MiniAlertMap.h) ----
     {"map-uk", [](Settings& s) {
@@ -1007,6 +1054,32 @@ bool drawStatusCase(const StatusCase& c, const char* folder) {
   return save(picture(), folder, c.name, "");
 }
 
+/** A reminder that is due during an alert comes after it, and only once. */
+bool checkReminders() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  mode.service(s);
+  const auto later = [&](int seconds) { wait(seconds); mode.service(s); return picture(); };
+  s.clock.miniEvents = "2026-12-16 14:30 n 4 Tea";   // reminded at 14:26
+  kyivAlert(Ballistic);
+  later(120);
+  world.alert = Alert::Clear;
+  later(1);
+  const auto reminder = later(10);
+  const auto after = later(40);
+  mode.invalidate(s);
+  mode.service(s);
+  // The usual clock is back and stays: the reminder does not come again.
+  return reminder != after && picture() == after && later(11) != reminder && later(60) != reminder;
+}
+
 /** Check redraw traffic as well as pixels. Rewriting the same glyphs is
  *  invisible in the reference pictures but still occupies the SPI bus. */
 bool checkClockWrites() {
@@ -1200,6 +1273,10 @@ int main(int argc, char** argv) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
     failed += !drawStatusCase(c, folder);
+  }
+  if (!checkReminders()) {
+    std::fprintf(stderr, "FAIL a reminder due during an alert\n");
+    return 1;
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
