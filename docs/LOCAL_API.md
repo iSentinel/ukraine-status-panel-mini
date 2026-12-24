@@ -420,3 +420,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
