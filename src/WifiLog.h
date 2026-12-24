@@ -33,7 +33,11 @@ namespace wifilog {
 
 static const unsigned kSlots = 31;
 static const unsigned kWords = kSlots + 2;
-static const uint32_t kMagic = 0x574C4731;   // "WLG1"
+// Layout 2: the journal starts at RTC word 43 (layout 1 started at 42).
+// The magic has 31 in the event type bits (15..11), a type no event uses,
+// so after an update from layout 1 the old event that now sits in word 0
+// can never pass for the magic: the journal simply starts empty.
+static const uint32_t kMagic = 0x574CF832;
 
 enum Event : uint8_t {
   kBoot      = 1,   // panel started; value = reset reason code of the chip

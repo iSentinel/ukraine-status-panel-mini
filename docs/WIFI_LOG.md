@@ -41,7 +41,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot (retries wait while one is there) |
-| `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. 0 with neighbours around means the radio heard nothing; a normal number without our router means the router was missing |
+| `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
 
 Common reason codes: 2 authentication timed out, 4 association timed out
 (no answer from the router), 15 key exchange timed out (often a wrong
@@ -72,7 +72,22 @@ sent line by line, without extra memory.
 ESP8266: RTC user words 43..75, between the quick restart counter (40..41)
 and the crash record (76..100); words 0..31 belong to the update hand-off
 and are never touched. Word 42 is left free for
-the setup-mode Wi-Fi fix. The journal is kept best-effort: a reset in the
+the setup-mode Wi-Fi fix.
+
+The journal survives a restart, including the planned restart of the
+setup-mode fix. One failed join takes about 4 to 6 lines (`join`, one
+`disc` for each new reason, `fail`), so the first failed join stays in
+the 31 slots across that restart unless more than about 25 later events
+push it out.
+
+**Layout change and updates.** Builds before the journal moved (layout 1,
+words 42..75) and builds after it (layout 2, words 43..75) do not read
+each other's journal. After an update in either direction the panel sees
+no valid journal and starts an empty one, so the events from before that
+update are lost once. Layout 2 uses a new magic word that no stored event
+can equal, so an old journal is never shown as garbage. Going back to a
+layout 1 build overwrites word 42, which then loses the flag of the
+setup-mode fix; a layout 1 build does not use that flag anyway. The journal is kept best-effort: a reset in the
 middle of writing one event loses that event (or, with all 31 slots used,
 puts it in place of the oldest one); the rest stays readable. The code is in `src/WifiLog.h` (format, host test
 `tests/test_wifi_log.cpp`) and `src/Net.cpp` (where events are written).
