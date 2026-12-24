@@ -146,8 +146,6 @@ Open, but the release does not wait for it:
   for the Pro board.
 - Issue #314: moving the settings from one panel model to another. Waits
   for several panels at hand.
-- Issue #291: the ready AIDA64 profile is done (PR #296). Left: separate
-  profiles for games, system and network, and a choice of sensors.
 
 ## 0.6.2: measurements and ease of use
 
