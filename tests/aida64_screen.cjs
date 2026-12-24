@@ -66,9 +66,9 @@ async function save(page) {
  assert(await page.locator('#navAida').isVisible());
  assert(await page.locator('#scrAidaBox').isVisible());
  assert(await page.locator('#scrAida').isChecked());
- assert.deepEqual(await page.evaluate(()=>screenOrder()),LEGACY_ORDER.concat(2));
+ assert.deepEqual(await page.evaluate(()=>screenOrder()),LEGACY_ORDER.concat(2,14));
  await save(page);
- assert.deepEqual(writes[0].clock.miniScreenOrder,LEGACY_ORDER.concat(2));
+ assert.deepEqual(writes[0].clock.miniScreenOrder,LEGACY_ORDER.concat(2,14));
  assert.equal(writes[0].aida64.inRotation,true);
  // 3. Taken out of the rotation: reading the sensors stays on, and the
  //    saved screens of the other pages do not change.
@@ -76,13 +76,13 @@ async function save(page) {
  await save(page);
  assert.deepEqual({...writes[1].aida64},{enabled:true,host:'192.168.1.10',port:8080,inRotation:false,priority:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
  assert.equal(writes[1].clock.miniScreens,writes[0].clock.miniScreens);
- assert.deepEqual(writes[1].clock.miniScreenOrder,LEGACY_ORDER.concat(2));
+ assert.deepEqual(writes[1].clock.miniScreenOrder,LEGACY_ORDER.concat(2,14));
  // 4. Put back and moved up one place: the new place is saved.
  await page.locator('#scrAida').check();
  await page.locator('#screenOrder li[data-page="2"] .moveUp').click();
  await save(page);
  assert.equal(writes[2].aida64.inRotation,true);
- assert.equal(writes[2].clock.miniScreenOrder.length,15);
+ assert.equal(writes[2].clock.miniScreenOrder.length,16);
  assert(writes[2].clock.miniScreenOrder.indexOf(2)<14);
  await page.close();
  // 5. Saved as "not in the rotation": the box is shown unchecked again.

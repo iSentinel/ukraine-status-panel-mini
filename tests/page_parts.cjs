@@ -165,7 +165,7 @@ async function statusTransitions(page, errors) {
       console.log('PASS mqtt left out of the page: not sent');
     }
     assert.equal(sent.miniScreens, SCREENS, 'stored screens changed');
-    assert.deepEqual(sent.miniScreenOrder, [...ORDER, 2], 'stored screen order changed');
+    assert.deepEqual(sent.miniScreenOrder, [...ORDER, 2, 14], 'stored screen order changed');
     console.log('PASS screen switches and order kept');
     if (html.includes('id="powerSettings"')) {
       for (const [key, value] of Object.entries(POWER_LOOK)) assert.equal(sent[key], value, key);
