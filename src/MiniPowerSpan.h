@@ -1,5 +1,6 @@
 #pragma once
 #include "MiniPowerSnapshot.h"
+#include "MiniPowerKeep.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerJsonGuard.h"
 #include <string.h>
@@ -157,16 +158,26 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,PowerSpan g,co
   const bool nextSnapshot=s.rev>summary.rev&&s.rev-summary.rev<=2&&
       at.epoch>=summary.at&&at.epoch-summary.at<=90;
   s.matchingSummary=summary.real&&recent(summary.at,now,120)&&(sameSnapshot||nextSnapshot);
-  s.reportedPlan=s.fresh&&s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
+  // The plan is in force. Its age is checked apart from this (powerView()):
+  // an old answer of the operator still holds the plan of the day.
+  s.reportedPlan=s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
   // Emergency outages replace the plan. "restore_at" is sent only while the
   // power is off; w.start is free here (the intervals are read later).
-  s.emergency=s.fresh&&s.matchingSummary&&spanEqual(cls,"emergency");
+  s.emergency=s.fresh&&s.matchingSummary&&(spanEqual(plan,"emergency")||spanEqual(cls,"emergency"));
+  s.waiting=s.matchingSummary&&spanEqual(plan,"waiting");
   s.restoreAt=spanStamp(spanField(g,"restore_at"),w.start)?w.start.epoch:0;
   return true;
 }
+/**
+ * Read the answer for a group and put it into `out`, which holds the
+ * answer before it. An answer that does not belong to the summary only
+ * marks `out` as old: the plan already there stays.
+ *
+ * @return true when the answer could be read; out.fresh and
+ *         out.matchingSummary say whether it is a good one.
+ */
 inline bool spanGroup(const char* data,size_t size,const char* op,const char* group,
-    int64_t now,const PowerSummary& summary,PowerSnapshot& out,
-    bool requireFreshMatch=false) {
+    int64_t now,const PowerSummary& summary,PowerSnapshot& out) {
   if(!safeId(op,false)||!safeId(group,true)||now<1577836800LL||now>=4102444800LL)return false;
   auto root=validatedPowerSpan(data,size);if(!root)return false;
   std::unique_ptr<SpanScratch> w(new(std::nothrow) SpanScratch);
@@ -175,7 +186,8 @@ inline bool spanGroup(const char* data,size_t size,const char* op,const char* gr
   const Civil day=kyivDay(now);
   if(!spanDay(spanField(g,"today"),day,w->snapshot.today,*w)||
      !spanDay(spanField(g,"tomorrow"),nextDay(day),w->snapshot.tomorrow,*w))return false;
-  if(requireFreshMatch&&(!w->snapshot.fresh||!w->snapshot.matchingSummary))return false;
+  if(!w->snapshot.matchingSummary){out.fresh=out.matchingSummary=false;return true;}
+  keepPowerPlan(w->snapshot,out);
   out=w->snapshot;return true;
 }
 }

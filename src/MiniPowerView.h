@@ -8,8 +8,8 @@ inline bool powerEpochValid(int64_t epoch){
 }
 inline PowerViewState powerView(const PowerSnapshot& s,int64_t now,bool online) {
   if(!powerEpochValid(now)||!powerEpochValid(s.snapshotAt)||
-     !powerEpochValid(s.operatorAt)||!s.matchingSummary||!s.reportedPlan)return PowerViewState::Unknown;
-  if(!online||!s.fresh||!recent(s.snapshotAt,now,2700)||
+     !powerEpochValid(s.operatorAt)||!s.reportedPlan)return PowerViewState::Unknown;
+  if(!online||!s.fresh||!s.matchingSummary||!recent(s.snapshotAt,now,2700)||
      !recent(s.operatorAt,now,2700)||s.today.date!=dateId(kyivDay(now)))
     return PowerViewState::Stale;
   return PowerViewState::Reported;
@@ -19,8 +19,9 @@ inline bool reportOnlyDay(const PowerDay& d,Civil expected){
   return validCivil(expected)&&d.date==dateId(expected)&&validDay(d)&&
       !d.confirmed&&!transitionDay(expected);
 }
-inline int powerMarkerMinute(PowerViewState state, int secondOfDay) {
-  if (state != PowerViewState::Reported || secondOfDay < 0 || secondOfDay >= 86400) return -1;
+// Minute of the "now" mark on the plan of today, -1 when none is drawn.
+inline int powerMarkerMinute(bool drawn, int secondOfDay) {
+  if (!drawn || secondOfDay < 0 || secondOfDay >= 86400) return -1;
   return secondOfDay / 60;
 }
 }
