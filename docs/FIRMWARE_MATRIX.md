@@ -116,7 +116,9 @@ The two tables between the marker lines are made by
 It reads the update lists in `firmware/`, the version in `src/config.h`,
 the release builds of [the release builder](../tools/build_release_set.py)
 and the build flags of each one in [platformio.ini](../platformio.ini),
-with the defaults of the source headers. After a change of any of them run
+with the defaults of the source headers. Which feature needs which other
+one is in [tools/feature_list.py](../tools/feature_list.py), the list of
+every optional feature. After a change of any of them run
 `python3 tools/firmware_matrix.py`. CI runs it with `--check` and fails
 when the page is out of date (`tests/test_firmware_matrix.py`).
 The text outside the tables (boards and notes) is kept by hand.
