@@ -656,7 +656,7 @@ const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":37129,
 // True when `s` has the screens and the whole order of kChosen.
 bool hasChosen(const Settings& s) {
   // The order of kChosen packed four bits per screen, first screen lowest.
-  constexpr uspmini::ScreenOrder kChosenOrder = 0x2D947653A1B08FCull;
+  constexpr uspmini::ScreenOrder kChosenOrder = 0xE2D947653A1B08FCull;
   return s.clock.miniScreens == 37129 && s.clock.miniScreenOrder == kChosenOrder;
 }
 
@@ -687,11 +687,19 @@ void optionalScreensOnly() {
   expect("a build without them shows the clock",
          uspmini::visibleScreens(s.clock.miniScreens) ==
              (kOptionalShown ? kOptionalShown : uspmini::kTimePageMask));
-  apply(s, R"({"clock":{"miniScreens":16389}})");   // 4 retired, 16384 unknown, clock
-  expect("retired and unknown bits are dropped", s.clock.miniScreens == 1);
-  apply(s, R"({"clock":{"miniScreens":16388}})");   // nothing known
+  apply(s, R"({"clock":{"miniScreens":5}})");   // 4 retired, clock
+  expect("a retired bit is dropped", s.clock.miniScreens == 1);
+  apply(s, R"({"clock":{"miniScreens":4}})");   // nothing known
   expect("with no known screen the clock is kept", s.clock.miniScreens == 1);
+  // The alert map (16384) is kept by every build, for an update to an Ultra
+  // build that shows it.
+  apply(s, R"({"clock":{"miniScreens":16385}})");
+  expect("the alert map stays chosen in the file", s.clock.miniScreens == 16385);
+  expect("only a build with the alert map shows it",
+         uspmini::visibleScreens(s.clock.miniScreens) == (USP_MINI_ALERT_MAP ? 16385 : 1));
   uspmini::Page page;   // "show now" (/api/screen) asks by these names
+  expect("show now finds the alert map only when it is built",
+         uspmini::pageByName("map", page) == bool(USP_MINI_ALERT_MAP));
   expect("show now finds the home server screen only when it is built",
          uspmini::pageByName("widgets", page) == bool(USP_MINI_WIDGETS));
   expect("show now finds the SvitloBot screen only when it is built",
@@ -700,8 +708,8 @@ void optionalScreensOnly() {
          uspmini::pageByName("sports", page) == bool(USP_MINI_SPORTS));
 }
 
-// An order saved by older firmware gets the diagnostics, sports and home
-// server screens at its end, in this order.
+// An order saved by older firmware gets the diagnostics, sports, home
+// server, PC and alert map screens at its end, in this order.
 void olderOrder() {
   Settings old;
   expect("a file of older firmware is loaded",
@@ -711,7 +719,8 @@ void olderOrder() {
          (old.clock.miniScreenOrder & 0xF) == 1 &&
              ((old.clock.miniScreenOrder >> 44) & 0xF) == 13 &&
              ((old.clock.miniScreenOrder >> 48) & 0xF) == 12 &&
-             ((old.clock.miniScreenOrder >> 52) & 0xF) == 15);
+             ((old.clock.miniScreenOrder >> 52) & 0xF) == 15 &&
+             (old.clock.miniScreenOrder >> 56) == 0xE2);
   expect("an older choice of screens is kept", old.clock.miniScreens == 3);
 }
 
