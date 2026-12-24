@@ -219,10 +219,9 @@ user ha
 topic write home/panel/screen
 ```
 
-Which builds have it: every SmallTV Ultra (ESP8266), Pro and SDC2 build.
-The NM-TV and C2 builds leave it out (`-D USP_MINI_MQTT_WIDGETS=0`):
-their flash slot is nearly full, so it waits for a measurement there.
-Such a build has no field for it on the web page and does not keep the
+Which builds have it: every SmallTV Ultra (ESP8266), Pro, SDC2 and C2
+build. The NM-TV builds leave it out (`-D USP_MINI_MQTT_WIDGETS=0`):
+their flash slot is nearly full. Such a build has no field for it on the web page and does not keep the
 setting.
 
 ## Short messages on the whole screen
@@ -390,13 +389,12 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 | Board | full | NoShelly | NoPower |
 |---|---|---|---|
 | SmallTV Ultra and other ESP8266 | yes | yes | yes |
-| Pro | yes | yes | yes |
-| SDC2 (no build with Shelly) | | yes | yes |
-| NM-TV, C2 (no build with Shelly) | | no | yes |
+| Pro, SDC2, C2 | yes | yes | yes |
+| NM-TV (no build with Shelly) | | no | yes |
 | NM-TV NoPower with the touch button | | | no |
 
-The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot. On NM-TV and
-C2, with the outage schedule in the build, MQTT does not leave the 8 KB
+The NM-TV board has a 1.5 MB program slot. With the outage schedule in
+the build, MQTT does not leave the 8 KB
 reserve there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
 MQTT tab.
 

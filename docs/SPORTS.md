@@ -185,15 +185,7 @@ The panel has no calendar yet.
 
 ## Build without the screen
 
-The main SDC2 and C2 builds (`usp_mini_sdc2_noshelly`,
-`usp_mini_c2_noshelly`) are built without the screen: after the fuel
-average was added they kept less than the required 8 KB free in their
-1.5 MB program slot with it (owner's choice of 18.12.2026). On SDC2 the
-screen stays out of the main build so that MQTT, the home server screen
-and its MQTT topic fit with room to spare (owner's choice of 23.12.2026,
-PR 300). The SDC2 and
-C2 `_nopower` builds, every NM-TV-154 build (the one with Shelly is no
-longer made, PR 109), the Pro builds and the ESP8266 builds have it.
+Every published build has the screen.
 
 A build with `-D USP_MINI_SPORTS=0` has no sports screen: it never asks
 for the file and the web page hides the row. A fork that collects its own
