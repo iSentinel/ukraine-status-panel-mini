@@ -46,8 +46,10 @@ inline PowerBoundary nextDisplayPowerBoundary(const PowerSnapshot& s,
 // Emergency: the operator reports emergency outages, so the hourly plan
 // is not in force. EmergencyUntil: the same, and the server names the
 // expected return of power (shown instead of the countdown).
+// Unsure: today's plan is known, but the source does not confirm that it
+// is in force.
 enum class PowerTitle:uint8_t { NoData,Stale,Countdown,DoneToday,NoOutages,Incomplete,
-                                CountdownGap,CountdownPlanEnd,Emergency,EmergencyUntil };
+                                CountdownGap,CountdownPlanEnd,Emergency,EmergencyUntil,Unsure };
 
 /**
  * True when a fresh, checked answer says the group is under emergency
@@ -98,6 +100,14 @@ inline PowerTitle countdownTitle(const PowerSnapshot& s,int64_t now,int minute,
     return coveredUntil(s,unsigned(minute),b)?PowerTitle::Countdown:PowerTitle::CountdownGap;
 }
 
+/** Title when no plan is in force: today's plan may still be on the screen. */
+inline PowerTitle keptPlanTitle(const PowerSnapshot* s,int64_t now){
+    if(!s||!powerDayKept(*s,false,now)||!s->today.count)return PowerTitle::NoData;
+    const bool current=!s->reportedPlan&&s->fresh&&s->matchingSummary&&
+        recent(s->snapshotAt,now,2700)&&recent(s->operatorAt,now,2700);
+    return current?PowerTitle::Unsure:PowerTitle::Stale;
+}
+
 /**
  * Choose the message for the top line of the power card.
  *
@@ -120,7 +130,7 @@ inline PowerTitle powerTitle(const PowerSnapshot* s,PowerViewState state,
     if(s&&powerEmergency(*s,now,true))
         return powerRestoreMinute(*s,now)>=0?PowerTitle::EmergencyUntil:PowerTitle::Emergency;
     if(!s||state!=PowerViewState::Reported||!powerDayReported(*s,false,now,true))
-        return PowerTitle::NoData;
+        return keptPlanTitle(s,now);
     const int minute=kyivPowerMinute(now);
     if(minute<0)return PowerTitle::Incomplete;
     if(b.valid)return countdownTitle(*s,now,minute,b);

@@ -295,6 +295,21 @@ const Case kCases[] = {
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
      }},
+    {"power-bands-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.reportedPlan = false;   // the plan is off, but it stays on the screen
+       world.power.emergency = true;
+     }},
+    {"power-grid-emergency-until-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       world.power.reportedPlan = false;
+       world.power.emergency = true;
+       world.power.restoreAt = int64_t(world.now) + 95 * 60;
+     }},
+    {"power-list-unsure-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "uk");
+       world.power.reportedPlan = false;   // the source does not confirm the plan
+     }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        world.power = PowerSnapshot{};   // no plan came

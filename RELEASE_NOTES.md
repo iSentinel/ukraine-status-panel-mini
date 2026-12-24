@@ -1,5 +1,13 @@
 # Next version (not released yet)
 
+- **The outage schedule stays on the screen.** The Power screen used to
+  say "no data" when the source marked its own data as old, and it hid the
+  schedule during emergency outages. Now the last known schedule of the
+  day stays and the title says what is wrong with it: "stale data",
+  "emergency outages", or "uncertain" when the source does not confirm it.
+  A countdown is still shown only for a current schedule. After midnight
+  the schedule already received for "tomorrow" is shown as today's. The
+  screen is empty only when the panel has no schedule for that day.
 - **The panel recovers by itself after a crash.** After a crash it used to
   stay on the CRASH screen, without alerts and clock, until someone
   restarted it. Now it restarts normally after 3 minutes. Using the
