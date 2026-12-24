@@ -1915,9 +1915,9 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
 constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
 constexpr int kStatsNumberY=165,kStatsTotalY=183;
 
-/** Points of a bar of kStatsBarH for `part` seconds of a day. */
+/** Points of a bar of kStatsBarH for `part` minutes of a day. */
 int statsPoints(uint32_t part){
-  const int points=int((part*kStatsBarH+43200)/86400);
+  const int points=int((part*kStatsBarH+720)/1440);
   if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
   return part&&!points?1:points;            // a short outage is still seen
 }
@@ -1958,7 +1958,7 @@ void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
       MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
   const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
   // From 10 hours on in whole hours: the line has no room for minutes then.
-  unsigned minutes=stats.days[0].off/60;
+  unsigned minutes=stats.days[0].off;
   if(minutes>=600)minutes=(minutes+30)/60*60;
   powerDuration(lang,minutes,length);
   smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
@@ -1973,9 +1973,9 @@ void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
   copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
   char days[8];
   copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+1800)/3600),words);
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+30)/60),words);
   smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
-  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+1800)/3600),words);
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+30)/60),words);
   smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
 }
 #endif  // USP_MINI_POWER_STATS

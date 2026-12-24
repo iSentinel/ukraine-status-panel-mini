@@ -52,7 +52,9 @@ and under it how long there was no power today, a bar for each of the last
 30 days. In a bar orange is time without power, green time with power,
 gray not known or still to come. The numbers are counted again after each
 event, at midnight and every 10 minutes, a small part of the history at a
-time, so alert checks do not wait for it.
+time, so alert checks do not wait for it. The panel counts in whole minutes
+to save memory, so its totals can differ from the settings page by a few
+minutes.
 
 ## Time without records
 

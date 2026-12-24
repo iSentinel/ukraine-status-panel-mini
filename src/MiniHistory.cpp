@@ -91,7 +91,7 @@ void MiniHistory::service(const Settings& settings) {
 #if USP_MINI_POWER_STATS
   if (settings.clock.miniPowerLayout == uint8_t(PowerLayout::Stats) && clockTrusted() &&
       miniClient.lanStepFits(kCountWorstMs))
-    stats_.step(LittleFS, millis(), time(nullptr));
+    stats_.step(LittleFS, uint32_t(time(nullptr)));
 #endif
 }
 

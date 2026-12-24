@@ -86,7 +86,7 @@ void slowFiles(Settings& settings) {
   alertLate = 0;
   run(settings, 60000);
   expect("a slow file system: the totals of a full history are ready in a minute",
-         miniHistory.stats().period.off > 100000);
+         miniHistory.stats().period.off > 1700);
   expect("and no alert check waited", alertLate <= 5);
 }
 

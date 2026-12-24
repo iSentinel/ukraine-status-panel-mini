@@ -107,12 +107,12 @@ void emergencyOutages() {
 void statsScreen(Settings& s, const char* lang) {
   powerScreen(s, PowerLayout::Stats, lang);
   s.clock.miniHistory = true;
-  const uint32_t minute = 60, hour = 3600;
+  constexpr uint16_t hour = 60;   // the totals are in minutes
   auto& stats = world.powerStats;
-  stats.days[0] = {4 * hour, 9 * hour + 48 * minute};   // the longest text of the first line
+  stats.days[0] = {4 * hour, 9 * hour + 48};  // the longest text of the first line
   stats.days[1] = {24 * hour, 0};
   stats.days[2] = {16 * hour, 8 * hour};
-  stats.days[3] = {23 * hour + 55 * minute, 5 * minute};   // a short outage
+  stats.days[3] = {23 * hour + 55, 5};         // a short outage
   stats.days[4] = {6 * hour, 4 * hour};                    // the panel was off for long
   stats.days[6] = {0, 24 * hour};                          // and the day before that
   stats.period = {500 * hour, 118 * hour};
@@ -368,7 +368,7 @@ const Case kCases[] = {
      }},
     {"power-stats-long-ru", [](Settings& s) {
        statsScreen(s, "ru");
-       world.powerStats.days[0] = {0, 11 * 3600 + 50 * 60};   // shown in whole hours
+       world.powerStats.days[0] = {0, 11 * 60 + 50};   // shown in whole hours
      }},
     {"power-stats-waiting-en", [](Settings& s) {
        statsScreen(s, "en");
