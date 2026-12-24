@@ -6,6 +6,7 @@
 #include "MiniWifiSettingsApply.h"
 #include "MiniCities.h"
 #include "MiniScreenOrder.h"
+#include "MiniTheme.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
@@ -126,6 +127,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
+  c.miniTheme = 0;
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
@@ -215,6 +217,9 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
   char color[12];
+#if USP_MINI_THEMES
+  o[USP_KEY("miniTheme")] = c.miniTheme;
+#endif
   o[USP_KEY("miniBackground")] = colorText(c.miniBackground, color);
   o[USP_KEY("miniSecondsPosition")] = c.miniSecondsPosition;
   auto colors = o[USP_KEY("miniClockColors")].to<JsonObject>();
@@ -470,6 +475,9 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
     miniCurfewEndMin = hhmmToMin(o[USP_KEY("miniCurfewEnd")], miniCurfewEndMin);
   readRange(o[USP_KEY("miniTimeFormat")], miniTimeFormat, 0, 2);
   readRange(o[USP_KEY("miniDateFormat")], miniDateFormat, 0, 2);
+#if USP_MINI_THEMES
+  readValid(o[USP_KEY("miniTheme")], miniTheme, uspmini::validTheme);
+#endif
   colorFromJson(o[USP_KEY("miniBackground")], miniBackground);
   readValid(o[USP_KEY("miniSecondsPosition")], miniSecondsPosition, uspmini::validSecondsPosition);
   // Each part on its own: a missing or wrong value keeps that part's colour.

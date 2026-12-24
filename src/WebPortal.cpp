@@ -48,6 +48,7 @@
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
+#include "MiniTheme.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
@@ -1209,6 +1210,10 @@ static bool validMiniLooks(JsonObjectConst clock) {
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
   if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+#if USP_MINI_THEMES
+  if(!validNumber(clock[USP_KEY("miniTheme")],uspmini::validTheme))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid theme"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
   return true;

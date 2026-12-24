@@ -81,6 +81,7 @@ struct ClockSettings {
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
+  uint8_t miniTheme;      // colours of the screens: uspmini::Theme (0 = usual)
   // Background of the screens (except a full-screen alert), 0xRRGGBB, or
   // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
   uint32_t miniBackground;
