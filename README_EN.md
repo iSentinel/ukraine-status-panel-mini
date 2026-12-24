@@ -57,6 +57,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🔌 Voltage | mains voltage from a Shelly meter, all three phases for a Pro 3EM |
 | 💱 Exchange rates | USD, EUR and PLN: PrivatBank (card), monobank or the National Bank |
 | ⛽ Fuel (off by default) | prices of petrol A-95, diesel and gas at up to four chains of your choice: WOG, OKKO, KLO, BVS, Marshal, Autotrans, and the average of Ukraine (not in the SDC2 and C2 builds with Shelly); the web page also counts the cost of running a generator. Not on NM-TV-154 (no room) |
+| 🗺️ Alert map (off by default) | all of Ukraine with every region in the colour of its alert, stripes when only some districts have one, and when the list came ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)); only on the ESP8266 models for now |
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)). Not in the main SD PRO and SmallTV (ESP32-C2) files (no room) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; not on C2, on NM-TV-154 only in the `-nopower` file (no room) |
@@ -153,6 +154,7 @@ What depends on the model:
 | 🏠 Home server values (`/api/widgets`) | ✅ | ✅ | — ⁸ | ✅ ¹⁰ | ✅ |
 | 🏎️ Formula 1 screen | ✅ | ✅ ⁶ | ✅ ⁶ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ ⁷ | ✅ ⁷ | ✅ |
+| 🗺️ Alert map of Ukraine | ✅ | — | — | — | — |
 | 🖥️ PC sensors from AIDA64 | ✅ | ✅ | — | — | — |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |
