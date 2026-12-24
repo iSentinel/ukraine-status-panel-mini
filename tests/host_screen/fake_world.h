@@ -65,6 +65,11 @@ struct FakeWorld {
   bool sportsKnown = true;
   uspmini::SportsSchedule sports;        // two weekends, see fake_world.cpp
 
+  // ---- alert map (src/MiniAlertMap.h) ----
+  bool mapKnown = true;
+  uspmini::AlertMap map;                 // no alerts; the cases note them
+  unsigned long mapAt = kStartMillis - 5 * 1000;   // millis() when it came
+
   // ---- power: outage plan, Shelly voltage and SvitloBot ----
   uspmini::PowerSnapshot power;          // plan of today and tomorrow
   uspmini::ShellyStatus shelly;          // a reading comes every 15 seconds

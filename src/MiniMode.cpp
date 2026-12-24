@@ -2,6 +2,9 @@
 #if USP_MINI_AIDA64
 #include "MiniAida64Display.h"
 #endif
+#if USP_MINI_ALERT_MAP
+#include "MiniAlertMapDraw.h"
+#endif
 #include "config.h"
 #include "Clock.h"
 #include "Gfx.h"
@@ -2641,6 +2644,65 @@ uint32_t sportsDrawKey() { return 0; }
 void sportsTitle(Language,uint16_t) {}
 void drawSports(Language,bool,uint16_t) {}
 #endif  // USP_MINI_SPORTS
+#if USP_MINI_ALERT_MAP
+// ---------------------------------------------------------------------------
+// Alert map page, 240 x 240 (MiniAlertMap.h, docs/ALERT_MAP.md):
+//   y   2..22   title "Тривоги" (left), HH:MM, status dots (right)
+//   y  26..179  Ukraine; every region in the colour of its alert, the
+//               panel's own region with a white line around it. In the empty
+//               corner below on the left: "8/26" (areas with an alert) and
+//               the name of the source
+//   y 183..198  when the levels came: "оновлено 14:25"
+// Without levels, or with old ones, the whole map is grey: a level that may
+// have changed is not shown.
+// ---------------------------------------------------------------------------
+constexpr int kMapTop=26,kMapLeft=kScreenEdge;
+constexpr int kMapClockX=112,kMapClockY=5;
+constexpr int kMapNoteX=8,kMapCountTop=140,kMapSourceTop=162;
+
+// Changes whenever the map has to be drawn again: other levels, or levels
+// that came or became old.
+uint32_t mapDrawKey() {
+  return miniClient.alertMapRevision()<<1|uint32_t(miniClient.alertMapFresh());
+}
+void mapTitle(Language lang,uint16_t bg) {
+  char title[24];
+  uspmini::copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Тривоги"),
+      MINI_LABEL_LITERAL("Тревоги"),MINI_LABEL_LITERAL("Alerts")));
+  screenTitle(title,ink(),bg);
+}
+// The map and the notes in its corner.
+void drawMap(uint16_t bg) {
+  using namespace uspmini;
+  const bool fresh=miniClient.alertMapFresh();
+  const uint16_t grey=gfxTint(0x2945);
+  MapInks inks{bg,gfxTint(0x528A),muted(),{grey,grey,grey}};
+  if(fresh)inks={bg,gfxTint(0x6BD1),C_WHITE,
+                 {gfxTint(0x2A8A),gfxTint(0xF5E4),gfxTint(0xD9A8)}};
+  const AlertMap* map=miniClient.alertMap();
+  drawAlertMap(map?*map:AlertMap{},inks,mapArea(miniClient.alertRegion()),kMapLeft,kMapTop);
+  smoothText(kSmoothSmall,"NEPTUN",kMapNoteX,kMapSourceTop,muted(),bg);
+  if(!fresh)return;
+  char count[8];
+  USP_SNPRINTF(count,sizeof(count),"%u/%u",unsigned(map->alerts()),unsigned(kMapAreas));
+  smoothText(kSmoothText,count,kMapNoteX,kMapCountTop,ink(),bg);
+}
+// The parts below the title. `minute` is true when the minute changed,
+// `data` when mapDrawKey() did.
+void drawMapParts(Language lang,const tm& now,int second,bool minute,bool data,uint16_t bg) {
+  using namespace uspmini;
+  if(minute) {
+    char hm[6]="--:--",ss[4];
+    if(second>=0)writeClockParts(hm,ss,now);
+    textAt(hm,kMapClockX,kMapClockY,2,ink(),bg);
+  }
+  if(data)drawMap(bg);
+  if(minute||data)
+    rateAgeLine(lang,miniClient.alertMap(),nullptr,
+                miniClient.alertMapFresh()?RatesAge::Fresh:RatesAge::Stale,
+                miniClient.alertMapAgeMs()/1000,second,bg);
+}
+#endif  // USP_MINI_ALERT_MAP
 #if USP_MINI_WORLD_CLOCK
 // ---- World clock screen (MiniWorldClock.h) ----------------------------------
 void worldTitle(Language lang,uint16_t bg) {
@@ -3428,6 +3490,9 @@ static void configureFeeds(const Settings& settings) {
 #if USP_MINI_SPORTS
   miniClient.setSports(screens&uspmini::kSportsPageMask);
 #endif
+#if USP_MINI_ALERT_MAP
+  miniClient.setAlertMap(screens&uspmini::kAlertMapPageMask);
+#endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.
 #if USP_MINI_POWER
@@ -3481,7 +3546,7 @@ struct MiniMode::View {
   uint32_t nearest=0;                  // nearestKey() of the nearest target, 0: none
   uint32_t revision=0,powerRevision=0;
   uint32_t shellyRevision=0;
-  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel or home server
+  uint32_t currencyRevision=0;         // data of the shown screen: currency, crypto, fuel, home server or map
   uint32_t lasted=0;                   // its length in seconds
   int powerMinute=-1;
   int agoMinutes=-1;                   // minutes since the last alert ended
@@ -3657,6 +3722,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #if USP_MINI_WIDGETS
       v.page==Page::Widgets?widgetsKey():
 #endif
+#if USP_MINI_ALERT_MAP
+      v.page==Page::AlertMap?mapDrawKey():
+#endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
@@ -3767,6 +3835,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
+#if USP_MINI_ALERT_MAP
+  else if(v.page==Page::AlertMap)mapTitle(v.lang,v.bg);
+#endif
 #if USP_MINI_AIDA64
   else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
 #endif
@@ -4007,6 +4078,12 @@ void MiniMode::render(const Settings& settings,Language lang) {
       drawSvitlobot(v.lang,v.bg,v.valid);
     lastMainsKey_=mains;
   }
+#endif
+#if USP_MINI_ALERT_MAP
+  // The map has no seconds: its clock stands beside the title.
+  else if(v.page==Page::AlertMap)
+    drawMapParts(v.lang,v.now,v.second,repaint||v.second/60!=lastSecond_/60,
+                 repaint||v.currencyRevision!=lastCurrencyRevision_,v.bg);
 #endif
   // The weather pages have no clock (owner's choice): the top row of the
   // main one shows sunrise and sunset instead.

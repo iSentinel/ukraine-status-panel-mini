@@ -26,7 +26,7 @@ inline Totals& totals() {
 }
 
 // Names the download that is about to run: A alert, T targets, W weather,
-// L local network, P everything else.
+// M alert map, L local network, P everything else.
 inline void mark(char download) { totals().download = download; }
 
 // Times one part of the pass from its creation to the end of its block.

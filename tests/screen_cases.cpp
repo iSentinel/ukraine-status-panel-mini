@@ -75,6 +75,20 @@ void widgetsScreen(const char* json) {
   g_miniMode.widgets().put(json, std::strlen(json), millis());
 }
 
+/** Alerts of eight areas for the map: all of a region or only some of its
+ *  districts, red and yellow, and a red district in a yellow region. */
+void usualAlerts() {
+  world.map.note(16, 2, false);    // Luhansk
+  world.map.note(28, 2, false);    // Donetsk
+  world.map.note(12, 2, false);    // Zaporizhzhia
+  world.map.note(22, 2, false);    // Kharkiv
+  world.map.note(20, 2, true);     // Sumy: some districts
+  world.map.note(9, 1, false);     // Dnipro: yellow, some districts red
+  world.map.note(9, 2, true);
+  world.map.note(25, 1, false);    // Chernihiv
+  world.map.note(23, 1, true);     // Kherson: some districts, yellow
+}
+
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
 void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   show(s, kPowerPageMask, lang);
@@ -520,6 +534,52 @@ const Case kCases[] = {
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");
        world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- alert map (src/MiniAlertMap.h) ----
+    {"map-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+     }},
+    {"map-region-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       s.clock.miniAlertRegion = 20;   // Sumy: the white line is around it
+       usualAlerts();
+     }},
+    // New levels redraw only the map; the old ones leave no trace.
+    {"map-all-red-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualAlerts();
+     }, []() {
+       for (uint16_t region = 3; region <= 28; ++region) world.map.note(region, 2, false);
+       world.map.note(31, 2, false);
+       world.map.note(9999, 2, false);
+       world.mapAt = millis();
+       ++world.revision;
+     }},
+    {"map-old-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.mapAt -= 22 * 60 * 1000;   // the grey map hides all levels
+     }},
+    {"map-no-data-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       world.mapKnown = false;
+       world.clockSet = false;
+     }},
+    {"map-own-alert-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.map.note(31, 2, false);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Drone);
+     }},
+    {"map-alert-frame-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.map.note(31, 2, false);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
      }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
