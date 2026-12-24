@@ -2983,6 +2983,17 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t
 }
 #endif
 
+#if USP_MINI_WIDGETS || USP_MINI_OWN_SCREENS
+// True when `value` has only characters of the 38 px digits
+// ("0".."9", "+", "-", ":", "." and space).
+bool digitsOnly(const char* value) {
+  for(;*value;++value) {
+    const char c=*value;
+    if(!(c>='0'&&c<='9')&&c!='+'&&c!='-'&&c!=':'&&c!='.'&&c!=' ')return false;
+  }
+  return true;
+}
+#endif
 #if USP_MINI_WIDGETS
 // ---------------------------------------------------------------------------
 // Home server page, 240 x 240 (values sent to /api/widgets or MQTT,
@@ -3041,15 +3052,6 @@ void widgetRow(const uspmini::WidgetItem& item,int top,bool old,uint16_t bg) {
   fitText(kSmoothSmall,item.name,name,valueX-kWidgetNameX-6);
   smoothText(kSmoothSmall,name,kWidgetNameX,top+3,old?muted():accent(),bg);
 }
-// True when `value` has only characters of the 38 px digits
-// ("0".."9", "+", "-", ":", "." and space).
-bool widgetDigitsOnly(const char* value) {
-  for(;*value;++value) {
-    const char c=*value;
-    if(!(c>='0'&&c<='9')&&c!='+'&&c!='-'&&c!=':'&&c!='.'&&c!=' ')return false;
-  }
-  return true;
-}
 // How a large value is drawn: its font, and whether its unit fits on the
 // same line or goes on its own line under it.
 struct WidgetBigLook { const SmoothFont* font; bool unitBeside; };
@@ -3079,7 +3081,7 @@ WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bo
   for(int beside=1;beside>=0;--beside)
     for(int size=0;size<4;++size) {
       const SmoothFont& font=size==0?kSmoothBig:size==1?kSmoothCity:size==2?kSmoothText:kSmoothSmall;
-      if(size==0&&!widgetDigitsOnly(value))continue;
+      if(size==0&&!digitsOnly(value))continue;
       if(widgetBigWidth(item,value,font,mark,beside)<=240-2*kScreenEdge)return {&font,beside==1};
     }
   return {&kSmoothSmall,false};
@@ -3201,6 +3203,161 @@ void drawDiagFrame(Language lang,uint16_t bg) {
     smoothText(kSmoothText,line,8,diagRowTop(DiagRow(i)),muted(),bg);
   }
 }
+
+#if USP_MINI_OWN_SCREENS
+// ---- Screens the owner builds (MiniOwnScreen.h) ---------------------------
+// What a row shows: the text before the value, the value and its unit.
+struct OwnTexts {
+  const char* label;
+  char value[48];
+  char unit[24];
+  uint16_t color;
+};
+uint16_t ownInk(uint8_t color) {
+  if(s_alarmScreen)return ink();   // another colour would be hard to read there
+  switch(color) {
+    case 1:return accent();
+    case 2:return muted();
+    case 3:return C_GREEN;
+    case 4:return gfxTint(0xFE40);
+    case 5:return C_RED;
+    default:return ink();
+  }
+}
+// Changes when the rows have to be drawn again: every minute, with new or
+// old values of the home server and with another weather.
+uint32_t ownDrawKey(int second) {
+  uint32_t key=uint32_t(second/60+1)*2u+miniClient.weatherFresh();
+  key=key*31u+miniClient.weatherViewRevision(false,false);
+#if USP_MINI_WIDGETS
+  key=key*8191u+widgetsKey();
+#endif
+  return key;
+}
+// A value from the home server. Without one, or while it is not known, a
+// grey dash. Its own name stands before it when the owner wrote no text.
+void ownHomeValue(unsigned index,OwnTexts& out) {
+  strlcpy(out.value,"-",sizeof(out.value));
+  const uint16_t color=out.color;
+  out.color=muted();
+#if USP_MINI_WIDGETS
+  uspmini::WidgetStore& store=g_miniMode.widgets();
+  const uspmini::WidgetSnapshot* w=store.shown(millis());
+  if(!w||index>=w->count)return;
+  const uspmini::WidgetItem& item=w->items[index];
+  if(!out.label[0])out.label=item.name;
+  if(!item.value[0])return;
+  const bool old=store.stale(millis());
+  strlcpy(out.value,item.value,sizeof(out.value));
+  strlcpy(out.unit,item.unit,sizeof(out.unit));
+  if(!old)out.color=item.tone==uspmini::WidgetTone::Plain?color:widgetInk(item.tone,true,false);
+#else
+  (void)index;(void)color;
+#endif
+}
+// Days to the date of the row: "7" "дн.", "сьогодні", or how many ago.
+void ownCountdown(Language lang,const uspmini::OwnRow& row,const tm& now,OwnTexts& out) {
+  using namespace uspmini;
+  const long left=ownDaysLeft(row,now);
+  if(!left) {
+    copyFlashLabel(out.unit,pick(lang,MINI_LABEL_LITERAL("сьогодні"),
+        MINI_LABEL_LITERAL("сегодня"),MINI_LABEL_LITERAL("today")));
+    strlcpy(out.value,out.unit,sizeof(out.value));
+    out.unit[0]=0;
+    return;
+  }
+  USP_SNPRINTF(out.value,sizeof(out.value),"%ld",left<0?-left:left);
+  copyFlashLabel(out.unit,left>0?pick(lang,MINI_LABEL_LITERAL("дн."),
+      MINI_LABEL_LITERAL("дн."),MINI_LABEL_LITERAL("days")):
+      pick(lang,MINI_LABEL_LITERAL("дн. тому"),MINI_LABEL_LITERAL("дн. назад"),
+      MINI_LABEL_LITERAL("days ago")));
+}
+void ownTexts(Language lang,const ClockSettings& c,const uspmini::OwnRow& row,const tm& now,
+              bool valid,OwnTexts& out) {
+  using namespace uspmini;
+  out.label=row.text;
+  out.value[0]=out.unit[0]=0;
+  out.color=ownInk(row.color);
+  if(row.kind=='t')return;
+  if(row.kind>='1'&&row.kind<='4'){ownHomeValue(unsigned(row.kind-'1'),out);return;}
+  const bool known=row.kind=='w'?miniClient.weatherFresh():valid;
+  if(!known) {
+    strlcpy(out.value,row.kind=='c'?"--:--":"-",sizeof(out.value));
+    out.color=muted();
+  }else if(row.kind=='c') {
+    char hm[6];
+    writeClockHM(hm,now);
+    strlcpy(out.value,hm,sizeof(out.value));
+  }else if(row.kind=='d')dayAndDate(lang,now,c.miniDateFormat,true,out.value);
+  else if(row.kind=='n')ownCountdown(lang,row,now,out);
+  else {
+    USP_SNPRINTF(out.value,sizeof(out.value),"%+.0f",shownDegrees(miniClient.weather().temp));
+    strlcpy(out.unit,"\xC2\xB0" "C",sizeof(out.unit));
+  }
+}
+// The font of the value, or of the text and the unit beside it, for a size
+// of 0 (the smallest) to 3. The large digits have no letters.
+const SmoothFont& ownFont(int size,bool value,const char* text) {
+  if(size==3&&value)return digitsOnly(text)?kSmoothBig:kSmoothCity;
+  return size==0?kSmoothSmall:size==2?kSmoothCity:kSmoothText;
+}
+// One row, centred between `top` and `top`+`height`: text, value and unit
+// on one line. A row that is too wide gets smaller letters; at the end the
+// text is cut, never the value.
+void drawOwnRow(const uspmini::OwnRow& row,const OwnTexts& t,int top,int height,uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kRoom=240-2*kScreenEdge-4,kGap=6;
+  const int mid=top+height/2;
+  if(row.kind=='c'&&row.size==3&&!t.label[0]) {
+    smoothCentered(kSmoothHuge,t.value,topFor(kSmoothHuge,mid),t.color,bg);
+    return;
+  }
+  int size=row.size,labelW,valueW,unitW;
+  for(;;--size) {
+    const SmoothFont& side=ownFont(size,false,t.label);
+    labelW=t.label[0]?smoothWidth(side,t.label)+(t.value[0]?kGap:0):0;
+    valueW=smoothWidth(ownFont(size,true,t.value),t.value);
+    unitW=t.unit[0]?smoothWidth(side,t.unit)+kGap:0;
+    if(!size||labelW+valueW+unitW<=kRoom)break;
+  }
+  const SmoothFont& side=ownFont(size,false,t.label);
+  const SmoothFont& big=ownFont(size,true,t.value);
+  char label[sizeof(row.text)];
+  if(labelW+valueW+unitW>kRoom)labelW=fitText(side,t.label,label,kRoom-valueW-unitW-kGap)+kGap;
+  else strlcpy(label,t.label,sizeof(label));
+  const SmoothFont& main=t.value[0]?big:side;
+  const int bottom=topFor(main,mid)+main.inkBottom;   // all fonts end on this line
+  int x=(240-labelW-valueW-unitW)/2;
+  // Beside a value the text is grey, so that the value stands out.
+  smoothText(side,label,x,bottom-side.inkBottom,t.value[0]?muted():t.color,bg);
+  x=smoothText(big,t.value,x+labelW,bottom-big.inkBottom,t.color,bg);
+  if(t.unit[0])smoothText(side,t.unit,x+kGap,bottom-side.inkBottom,muted(),bg);
+}
+// The rows, in the middle between the title and the footer.
+void drawOwnRows(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  const char* at=c.miniOwn[page==Page::Own2].layout;
+  int top=(kOwnTop+kOwnBottom-ownHeight(at))/2;
+  OwnRow row;
+  OwnTexts texts;
+  while(nextOwnRow(at,row)) {
+    const int height=ownRowHeight(row);
+    ownTexts(lang,c,row,now,valid,texts);
+    gfxDev()->fillRect(kScreenEdge,top,240-2*kScreenEdge,height,bg);
+    drawOwnRow(row,texts,top,height,bg);
+    top+=height;
+  }
+}
+void drawOwnScreen(Language lang,const ClockSettings& c,Page page,const tm& now,bool valid,uint16_t bg) {
+  const char* layout=c.miniOwn[page==Page::Own2].layout;
+  char title[uspmini::kOwnTextBytes];
+  const size_t length=uspmini::ownTitleLength(layout);   // checked: it fits
+  memcpy(title,layout,length);
+  title[length]=0;
+  screenTitle(title,ink(),bg);
+  drawOwnRows(lang,c,page,now,valid,bg);
+}
+#endif
 
 // What the panel knows about the alerts, the weather and the Shelly meter
 // (MiniDiagScreen.h). Only values the panel already keeps: no requests.
@@ -3354,6 +3511,11 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
   textAt(value,(240-int(strlen(value))*12)/2+10,81,2,p.fg,p.card);
 }
 
+// True when the main weather place is chosen: a city or a custom place.
+bool weatherPlaceSet(const ClockSettings& clock) {
+  return uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
+}
+
 /**
  * Screens to rotate through: the ones switched on in the web page that are
  * also set up. Weather needs a city or a custom place, the second weather
@@ -3362,7 +3524,7 @@ void drawDuration(uint32_t seconds,uint8_t threats) {
  */
 uint16_t activeScreens(const ClockSettings& clock) {
   uint16_t mask=clock.miniScreens;
-  const bool weatherSet=uspmini::validCity(clock.weatherCity)||clock.weatherName[0];
+  const bool weatherSet=weatherPlaceSet(clock);
   const bool powerSet=clock.miniPowerOperator[0]&&clock.miniPowerGroup[0];
   if(!weatherSet)mask&=~uspmini::kWeatherPageMask;
 #if USP_MINI_WORLD_CLOCK
@@ -3377,8 +3539,8 @@ uint16_t activeScreens(const ClockSettings& clock) {
   // The home server screen only while its values may be shown: fresh, or
   // old but within the "keep" seconds sent with them.
 #if USP_MINI_WIDGETS
-  // A switched off screen keeps no values and no memory for them.
-  if(!(clock.miniScreens&uspmini::kWidgetsPageMask))g_miniMode.widgets().clear();
+  // Values that no screen shows are not kept and take no memory.
+  if(!clock.wantsHomeValues())g_miniMode.widgets().clear();
   // Alerts come first: when an alert check was not sent for lack of memory,
   // the values are dropped and their memory goes to the alert checks.
   if(miniClient.alertsEnabled()&&miniClient.alertStarved())g_miniMode.widgets().yieldToAlerts(millis());
@@ -3399,7 +3561,8 @@ static void configureFeeds(const Settings& settings) {
   miniClient.setWeatherLocation(settings.clock.lat,settings.clock.lon,settings.clock.weatherId,settings.clock.miniForecastDays);
   // Data is downloaded only for screens that are shown.
   const uint16_t screens=activeScreens(settings.clock);
-  miniClient.setWeatherEnabled(screens&uspmini::kWeatherPageMask);
+  miniClient.setWeatherEnabled((screens&uspmini::kWeatherPageMask)||
+      (weatherPlaceSet(settings.clock)&&settings.clock.ownNeeds('w','w')));
   miniClient.setWeather2(screens&uspmini::kWeather2PageMask,settings.clock.weather2Lat,
                          settings.clock.weather2Lon,settings.clock.weather2Id);
   miniClient.setAir(settings.clock.miniAirOn);
@@ -3645,7 +3808,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr);
+      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr,c.ownSlots());
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -3705,6 +3868,9 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #endif
 #if USP_MINI_ALERT_MAP
       v.page==Page::AlertMap?mapDrawKey():
+#endif
+#if USP_MINI_OWN_SCREENS
+      uspmini::ownPage(v.page)?ownDrawKey(v.second):
 #endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
@@ -3828,6 +3994,9 @@ void MiniMode::drawFull(const View& v) {
 #endif
 #if USP_MINI_POWER
   else if(v.page==Page::Svitlobot)screenTitle("SvitloBot",accent(),v.bg);
+#endif
+#if USP_MINI_OWN_SCREENS
+  else if(uspmini::ownPage(v.page))drawOwnScreen(v.lang,c,v.page,v.now,v.valid,v.bg);
 #endif
   else if(v.page==Page::Weather2)drawWeather2(v.lang,c,v.weather,v.bg);
   else if(v.combined)drawCombinedWeather(v.lang,c,v.weather,v.weather2,v.bg);
@@ -4059,8 +4228,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
                  repaint||v.currencyRevision!=lastCurrencyRevision_,v.bg);
 #endif
   // The weather pages have no clock (owner's choice): the top row of the
-  // main one shows sunrise and sunset instead.
-  else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
+  // main one shows sunrise and sunset instead. The owner's screens have a
+  // clock only when the owner puts one there.
+  else if(!uspmini::weatherPage(v.page)&&!uspmini::ownPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
 #if USP_MINI_AIDA64
   if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
@@ -4094,6 +4264,10 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawWidgets(v.lang,v.bg);
     if(v.frame)drawAlertFrame(v.frame);   // the title strip covers its top edge
   }
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(uspmini::ownPage(v.page)&&!repaint&&v.currencyRevision!=lastCurrencyRevision_)
+    drawOwnRows(v.lang,*v.clock,v.page,v.now,v.valid,v.bg);
 #endif
   drawCommonParts(v,repaint);
   remember(v);

@@ -205,7 +205,7 @@ void json() {
   bool refused = true;
   for (const char* wrong : {"[]", "null", "5", R"({"sec":[4]})", R"({"sec":[301]})", R"({"sec":[-5]})",
                             R"({"sec":["9"]})", R"({"sec":[9.5]})", R"({"sec":9})", R"({"sec":null})",
-                            R"({"sec":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]})", R"({"pin":16})",
+                            R"({"sec":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]})", R"({"pin":18})",
                             R"({"pin":-2})", R"({"pin":7})", R"({"pin":null})", R"({"events":4})",
                             R"({"events":-1})", R"({"sec":[20],"pin":99})"}) {
     const bool ok = !read(wrong, plan) && written(plan) == before;

@@ -100,6 +100,11 @@ static void defaultSources(ClockSettings& c) {
   c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
+#if USP_MINI_OWN_SCREENS
+  for (uspmini::OwnScreen& own : c.miniOwn) own = {};
+  c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
+  c.miniOwnAt[1] = uspmini::kOrderSize + 1;
+#endif
   c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
   c.miniShellyHost[0]=0;
@@ -203,6 +208,9 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniRotateSec")] = c.miniRotateSec;
 #if USP_MINI_SMART_ROTATION
   uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
+#endif
+#if USP_MINI_OWN_SCREENS
+  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn, c.miniOwnAt);
 #endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
@@ -463,6 +471,31 @@ bool ClockSettings::textFromJson(JsonObjectConst o) {
 }
 
 // Night mode, clock look, colours and which screens rotate.
+uspmini::OwnSlots ClockSettings::ownSlots() const {
+  uspmini::OwnSlots slots;
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
+    slots.at[i] = miniOwnAt[i];
+    if (miniOwn[i].on && miniOwn[i].layout[0]) slots.on |= uint8_t(1u << i);
+  }
+#endif
+  return slots;
+}
+
+bool ClockSettings::ownNeeds(char first, char last) const {
+#if USP_MINI_OWN_SCREENS
+  for (const uspmini::OwnScreen& own : miniOwn)
+    if (own.on && uspmini::ownHasKind(own.layout, first, last)) return true;
+#else
+  (void)first; (void)last;
+#endif
+  return false;
+}
+
+bool ClockSettings::wantsHomeValues() const {
+  return (miniScreens & uspmini::kWidgetsPageMask) || ownNeeds('1', '4');
+}
+
 void ClockSettings::screensFromJson(JsonObjectConst o) {
   readBool(o[USP_KEY("nightEnabled")], nightEnabled);
   if (o[USP_KEY("nightStart")].is<const char*>()) nightStartMin = hhmmToMin(o[USP_KEY("nightStart")], nightStartMin);
@@ -499,6 +532,10 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
 #if USP_MINI_SMART_ROTATION
   if(!o[USP_KEY("miniRotation")].isUnbound())
     uspmini::readScreenPlan(o[USP_KEY("miniRotation")],miniScreenPlan);
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")]))
+    uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt);
 #endif
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK

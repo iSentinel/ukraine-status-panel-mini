@@ -152,7 +152,7 @@ class PanelPort final : public MqttPort {
       const NoticeError error = readNotice(root, notice);
       return uint8_t(error != NoticeError::None ? error : showNotice(notice));
     }
-    if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
+    if (!clock_.wantsHomeValues()) return kMqttScreenOff;
     return uint8_t(g_miniMode.widgets().put(root, millis()));
 #else
     (void)kind;

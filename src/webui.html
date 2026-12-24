@@ -112,6 +112,11 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 #screenOrder .ownSec{flex:0 0 54px;width:54px;height:40px;padding:4px;margin:0;text-align:center}
 @media(max-width:480px){#screenOrder .move,#screenOrder .peek{flex-basis:32px}#screenOrder .ownSec{flex-basis:44px;width:44px}#screenOrder label,.orderLink{font-size:13px}}
 /*@endif*/
+/*@if USP_MINI_OWN_SCREENS*/
+.ownRow{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--bd);padding:8px 0}
+.ownRow select,.ownRow input{flex:1 1 25%;width:auto;min-width:0;margin:0}.ownRow .ownWhat{flex-basis:40%}.ownRow input{flex-basis:100px}
+#ownPreview{display:block;margin:10px auto;border-radius:10px;max-width:100%}
+/*@endif*/
 </style>
 <script>
 // Page theme. "auto" follows the phone or computer; "light" and "dark" are
@@ -273,6 +278,19 @@ THEME_MEDIA.onchange=applyTheme;
     </div>
     <!--@endif-->
   </div>
+  <!--@if USP_MINI_OWN_SCREENS-->
+  <div class="card" id="ownCard" hidden><h2>Own screens / Свої екрани / Свои экраны</h2>
+    <small class="hint">Build a screen from rows, switch it on in the list above, then save. / Складіть екран із рядків, увімкніть його в списку вище та збережіть. / Соберите экран из строк, включите его в списке выше и сохраните.</small>
+    <select id="ownPick" aria-label="Own screen / Свій екран / Свой экран" onchange="ownShow()"><option value="0">Own screen 1 / Свій екран 1 / Свой экран 1</option><option value="1">Own screen 2 / Свій екран 2 / Свой экран 2</option></select>
+    <label for="ownTitle">Name / Назва / Название</label>
+    <input id="ownTitle" type="text" maxlength="24" oninput="ownTitleSet(this.value)">
+    <div id="ownRows"></div>
+    <button id="ownAdd" class="btn sec" type="button" onclick="ownAddRow()">Add a row / Додати рядок / Добавить строку</button>
+    <div class="muted" id="ownWhy" role="status"></div>
+    <canvas id="ownPreview" width="240" height="240" role="img" aria-label="Preview / Попередній вигляд / Предпросмотр"></canvas>
+    <small class="hint">The preview is close to the panel; the values in it are examples. Home server values: the numbers sent to the panel as for the Home server screen. / Вигляд приблизний, значення в ньому для прикладу. Значення домашнього сервера: числа, надіслані на панель, як для екрана «Домашній сервер». / Вид приблизительный, значения в нём для примера. Значения домашнего сервера: числа, отправленные на панель, как для экрана «Домашний сервер».</small>
+  </div>
+  <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
     <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
      <input id="miniBackground" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
@@ -1701,11 +1719,12 @@ function openRateScreen(id){
  $(id).scrollIntoView({block:'center'});
  $(id).focus({preventScroll:true});
 }
+var ownIds=[];   // numbers of the owner's screens, when the panel has them
 function setScreenOrder(ids){
- var list=$('screenOrder');
+ var list=$('screenOrder'),all=defaultOrder.concat(ownIds);
  // Screens an older list does not have yet go to the end.
- if(Array.isArray(ids))ids=ids.concat([2,14].filter(n=>!ids.includes(n)));
- if(!Array.isArray(ids)||ids.length!==defaultOrder.length||!defaultOrder.every(n=>ids.includes(n)))ids=defaultOrder;
+ if(Array.isArray(ids))ids=ids.concat([2,14].concat(ownIds).filter(n=>!ids.includes(n)));
+ if(!Array.isArray(ids)||ids.length!==all.length||!all.every(n=>ids.includes(n)))ids=all;
  ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
  refreshOrder();
 }
@@ -1748,7 +1767,7 @@ function rotationPlanLoad(plan){
  refreshOrder();
 }
 function rotationPlan(){
- var sec=defaultOrder.map(function(n,i){
+ var sec=defaultOrder.concat(ownIds).map(function(n,i){
   var value=$('screenOrder').querySelector('[data-page="'+i+'"] .ownSec').value;
   return value?numIn(value,0,5,300):0;
  });
@@ -1769,6 +1788,172 @@ function moveScreen(row,step){
 var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypto',8:'svitlobot',9:'fuel',10:'weather2',11:'world',12:'sports',13:'diag',14:'map'};
 //@if USP_MINI_WIDGETS
 PAGE_NAMES[15]='widgets';
+//@endif
+//@if USP_MINI_OWN_SCREENS
+PAGE_NAMES[16]='own1';PAGE_NAMES[17]='own2';
+// ---- Screens the owner builds (clock.miniOwn, src/MiniOwnScreen.h) --------
+// What a row can show: its letter in the saved text, its name, an example of
+// the value and the unit for the preview.
+var OWN_KINDS=[['c','Clock / Годинник / Часы'],['d','Date / Дата / Дата'],['w','Temperature outside / Температура надворі / Температура на улице'],
+ ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
+ ['2','Home server, value 2 / Домашній сервер, значення 2 / Домашний сервер, значение 2'],['3','Home server, value 3 / Домашній сервер, значення 3 / Домашний сервер, значение 3'],
+ ['4','Home server, value 4 / Домашній сервер, значення 4 / Домашний сервер, значение 4']];
+var OWN_SIZES=[['1','Small / Малий / Мелкий'],['2','Medium / Середній / Средний'],['3','Large / Великий / Крупный']];
+var OWN_COLORS=[['0','Usual / Звичайний / Обычный','#efecee'],['1','Blue / Синій / Синий','#4abeff'],['2','Grey / Сірий / Серый','#9ca6b5'],
+ ['3','Green / Зелений / Зелёный','#00ff00'],['4','Yellow / Жовтий / Жёлтый','#ffca00'],['5','Red / Червоний / Красный','#ff0000']];
+var OWN_ROWS=6,OWN_ROOM=168,OWN_BYTES=128,OWN_TEXT_BYTES=48;   // as in src/MiniOwnScreen.h
+var ownScreens=[],ownHome=false;   // ownHome: the panel takes values from a home server
+// The saved text of a screen as an object, and back.
+function ownRead(layout){
+ var parts=layout.split('|');
+ return {title:parts[0],rows:parts.slice(1).map(function(p){
+  var dated=p[0]==='n';
+  return {kind:p[0],size:p[1],color:p[2],date:dated?p.slice(3,11):'',text:p.slice(dated?11:3)}})};
+}
+function ownLayout(o){
+ if(!o.rows.length)return '';
+ return [o.title].concat(o.rows.map(function(r){return r.kind+r.size+r.color+(r.kind==='n'?r.date:'')+r.text})).join('|');
+}
+function ownRowHeight(r){return r.size==='3'?(r.kind==='c'&&!r.text?72:52):r.size==='2'?36:26}
+// Why the panel would refuse this screen; '' when it is good.
+function ownProblem(o){
+ var bytes=function(s){return new TextEncoder().encode(s).length};
+ if(o.rows.some(function(r){return r.kind==='t'&&!r.text.trim()}))return 'A text row is empty. / Рядок тексту порожній. / Строка текста пуста.';
+ if(o.rows.some(function(r){return r.kind==='n'&&!/^20(2[4-9]|[3-9]\d)\d{4}$/.test(r.date)}))return 'Choose the date, 2024 to 2099. / Виберіть дату, 2024–2099. / Выберите дату, 2024–2099.';
+ if(o.rows.reduce(function(sum,r){return sum+ownRowHeight(r)},0)>OWN_ROOM)return 'The rows are too high: take a smaller size or remove one. / Рядки зависокі: зменште розмір або приберіть рядок. / Строки слишком высокие: уменьшите размер или уберите строку.';
+ if(bytes(ownLayout(o))>OWN_BYTES||o.rows.some(function(r){return bytes(r.text)>OWN_TEXT_BYTES}))return 'Too much text, shorten it. / Забагато тексту, скоротіть. / Слишком много текста, сократите.';
+ return '';
+}
+// Offer the values of a home server only on a panel that takes them.
+function ownHomeShown(on){if(on!==ownHome){ownHome=on;ownShow()}}
+function ownNow(){return ownScreens[Number(gv('ownPick'))]}
+// The separator of the saved text and control characters cannot be typed.
+function ownClean(text){return text.replace(/[|\x00-\x1f\x7f]/g,'')}
+function ownTitleSet(text){ownNow().title=ownClean(text);ownCheck()}
+// The rows of the screens list for them, made only when the panel has them.
+function ownListRows(){
+ ownIds=[16,17];
+ ownIds.forEach(function(id){
+  if(document.querySelector('#screenOrder [data-page="'+id+'"]'))return;
+  var row=document.createElement('li'),label=document.createElement('label'),box=document.createElement('input'),n=id-15;
+  row.dataset.page=id;box.type='checkbox';box.id='scrOwn'+n;
+  label.append(box,'Own screen '+n+' / Свій екран '+n+' / Свой экран '+n);
+  row.append(label);$('screenOrder').append(row);
+ });
+}
+function ownLoad(list){
+ $('ownCard').hidden=!Array.isArray(list);
+ if(!Array.isArray(list))return;
+ ownListRows();
+ ownScreens=list.map(function(o){return ownRead(o.layout||'')});
+ list.forEach(function(o,i){sc('scrOwn'+(i+1),o.on)});
+ refreshOrder();ownShow();
+}
+// Put them at their saved places among the other screens.
+function ownPlace(list){
+ if(!Array.isArray(list))return;
+ var ids=screenOrder().filter(function(id){return id<16});
+ list.map(function(o,i){return [o.at,16+i]}).sort(function(a,b){return a[0]-b[0]}).forEach(function(p){ids.splice(p[0],0,p[1])});
+ setScreenOrder(ids);
+}
+// The part of a save. A screen the panel would refuse stops the save.
+function ownSettings(){
+ var ids=screenOrder();
+ return ownScreens.map(function(o,i){
+  var why=ownProblem(o);
+  if(why)throw Error(T('Own screen '+(i+1)+' / Свій екран '+(i+1)+' / Свой экран '+(i+1))+': '+T(why));
+  return {on:gc('scrOwn'+(i+1)),at:ids.indexOf(16+i),layout:ownLayout(o)};
+ });
+}
+function ownAddRow(){ownNow().rows.push({kind:'t',size:'2',color:'0',date:'',text:''});ownShow()}
+// One list of choices of a row; `key` is what it changes.
+function ownChoice(row,key,items,name){
+ var list=document.createElement('select');
+ items.forEach(function(item){list.add(new Option(T(item[1]),item[0]))});
+ list.value=row[key];list.setAttribute('aria-label',T(name));
+ list.onchange=function(){row[key]=list.value;ownShow()};
+ return list;
+}
+function ownButton(text,name,disabled,action){
+ var button=document.createElement('button');
+ button.type='button';button.className='move';button.textContent=text;button.disabled=disabled;
+ button.title=T(name);button.setAttribute('aria-label',button.title);
+ button.onclick=function(){action();ownShow()};
+ return button;
+}
+function ownInput(type,value,name,change){
+ var input=document.createElement('input');
+ input.type=type;input.value=value;input.placeholder=T(name);input.setAttribute('aria-label',T(name));
+ input.oninput=function(){change(input.value);ownCheck()};
+ return input;
+}
+function ownRowEditor(row,i,rows){
+ var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return ownHome||!(k[0]>='1'&&k[0]<='4')||k[0]===row.kind}),'Shows / Показує / Показывает');
+ box.className='ownRow';what.className='ownWhat';
+ box.append(what,ownChoice(row,'size',OWN_SIZES,'Size / Розмір / Размер'),ownChoice(row,'color',OWN_COLORS,'Colour / Колір / Цвет'));
+ if(row.kind==='n')box.append(ownInput('date',row.date.replace(/(....)(..)(..)/,'$1-$2-$3'),'Date / Дата / Дата',function(v){row.date=v.replace(/-/g,'')}));
+ var text=ownInput('text',row.text,row.kind==='t'?'Text / Текст / Текст':'Text before it / Текст перед ним / Текст перед ним',function(v){row.text=ownClean(v)});
+ text.maxLength=OWN_TEXT_BYTES;
+ box.append(text,
+  ownButton('↑','Move up / Підняти / Поднять',!i,function(){rows.splice(i-1,0,rows.splice(i,1)[0])}),
+  ownButton('↓','Move down / Опустити / Опустить',i+1===rows.length,function(){rows.splice(i+1,0,rows.splice(i,1)[0])}),
+  ownButton('✕','Remove / Прибрати / Убрать',false,function(){rows.splice(i,1)}));
+ return box;
+}
+// The chosen screen in the editor.
+function ownShow(){
+ var o=ownNow();
+ if(!o)return;
+ sv('ownTitle',o.title);
+ $('ownRows').replaceChildren(...o.rows.map(ownRowEditor));
+ $('ownAdd').hidden=o.rows.length>=OWN_ROWS;
+ ownCheck();
+}
+function ownCheck(){
+ var why=ownProblem(ownNow());
+ $('ownWhy').textContent=T(why);
+ ownPreview(ownNow());
+}
+// An example of what a row shows: [text, value, unit].
+function ownExample(r){
+ var now=new Date(),two=function(n){return String(n).padStart(2,'0')};
+ if(r.kind==='c')return [r.text,two(now.getHours())+':'+two(now.getMinutes()),''];
+ if(r.kind==='d')return [r.text,two(now.getDate())+'.'+two(now.getMonth()+1)+'.'+now.getFullYear(),''];
+ if(r.kind==='w')return [r.text,'+5','°C'];
+ if(r.kind==='t')return [r.text,'',''];
+ if(r.kind!=='n')return [r.text||T('Value / Значення / Значение'),'42','%'];
+ var day=Date.UTC(+r.date.slice(0,4),+r.date.slice(4,6)-1,+r.date.slice(6)),left=Math.round((day-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
+ if(!left)return [r.text,T('today / сьогодні / сегодня'),''];
+ return [r.text,isNaN(left)?'-':String(Math.abs(left)),left<0?T('days ago / дн. тому / дн. назад'):T('days / дн. / дн.')];
+}
+// Draw one row as drawOwnRow() of the firmware does: a row that is too wide
+// gets smaller letters.
+function ownDrawRow(g,r,mid){
+ var parts=ownExample(r),color=OWN_COLORS[r.color][2],font=function(px){return 'bold '+px+'px "DejaVu Sans",Verdana,sans-serif'};
+ var side=[13,17,24,17],big=[13,17,24,/^[-+0-9:. ]*$/.test(parts[1])?38:24],size=Number(r.size),widths,sum;
+ if(r.kind==='c'&&size===3&&!r.text)big[3]=68;
+ for(;;size--){
+  widths=parts.map(function(p,i){g.font=font((i===1?big:side)[size]);return p?g.measureText(p).width+(i===1?0:parts[1]?6:0):0});
+  sum=widths[0]+widths[1]+widths[2];
+  if(!size||sum<=228)break;
+ }
+ var x=120-Math.min(sum,228)/2,line=mid+(parts[1]?big:side)[size]*.36;
+ parts.forEach(function(p,i){
+  g.font=font((i===1?big:side)[size]);g.fillStyle=i===1||!parts[1]?color:OWN_COLORS[2][2];
+  g.fillText(p,x+(i===2?6:0),line);x+=widths[i];
+ });
+}
+function ownPreview(o){
+ var g=$('ownPreview').getContext('2d'),y=112;
+ g.fillStyle='#080810';g.fillRect(0,0,240,240);
+ g.fillStyle='#1a2429';g.fillRect(8,200,224,34);
+ [185,200,215,230].forEach(function(x){g.fillStyle='#00c000';g.beginPath();g.arc(x-5,13,4,0,7);g.fill()});
+ g.font='bold 17px "DejaVu Sans",Verdana,sans-serif';g.fillStyle=OWN_COLORS[0][2];g.fillText(o.title,8,18,155);
+ g.font='bold 14px monospace';g.fillStyle=OWN_COLORS[3][2];g.textAlign='center';
+ g.fillText(T('NO ALERT / ТРИВОГИ НЕМАЄ / ТРЕВОГИ НЕТ'),120,222);g.textAlign='left';
+ o.rows.forEach(function(r){y-=ownRowHeight(r)/2});
+ o.rows.forEach(function(r){var h=ownRowHeight(r);ownDrawRow(g,r,y+h/2);y+=h});
+}
 //@endif
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
 function showOnPanel(query){
@@ -1931,6 +2116,9 @@ function loadConfig(){
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ //@if USP_MINI_OWN_SCREENS
+ ownLoad(ck.miniOwn);
+ //@endif
  //@if USP_MINI_SMART_ROTATION
  rotationPlanLoad(ck.miniRotation);
  //@endif
@@ -1938,6 +2126,9 @@ function loadConfig(){
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
  setScreenOrder(ck.miniScreenOrder);
+ //@if USP_MINI_OWN_SCREENS
+ ownPlace(ck.miniOwn);
+ //@endif
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
@@ -2008,7 +2199,10 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder().filter(n=>n<16); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_OWN_SCREENS
+ if(ownScreens.length)o.clock.miniOwn=ownSettings();
+ //@endif
  //@if USP_MINI_SMART_ROTATION
  o.clock.miniRotation=rotationPlan();
  //@endif
@@ -2613,6 +2807,7 @@ function showStatus(s){
  featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['scrMapBox'],s.miniMapError!==undefined);
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);
+ if(window.ownHomeShown)ownHomeShown(s.miniWidgets===true);   // a page part of its own
 //@endif
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
@@ -3191,7 +3386,11 @@ function applyLang(lang){
  pageLang=(lang==='uk'||lang==='ru')?lang:'en';
  document.documentElement.lang=pageLang;
  try{localStorage.setItem('uspLang',pageLang)}catch(e){}
- i18nTree(document.body);refreshOrder()}
+ i18nTree(document.body);refreshOrder();
+ //@if USP_MINI_OWN_SCREENS
+ ownShow();
+ //@endif
+}
 
 // Texts the page writes later (messages, the status list) are translated as
 // soon as they appear.

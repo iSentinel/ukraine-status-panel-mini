@@ -1,0 +1,214 @@
+// MiniOwnScreen.h - screens the owner builds in the web page (F11).
+//
+// A panel has up to two of them. One is a name and up to six rows, from the
+// top to the bottom. A row shows one thing: a text, the time, the date, the
+// temperature outside, a value from the home server or the days left to a
+// date. The web page writes a screen as one short text, and the panel only
+// checks and draws it: no scripts, no addresses, no memory taken for it.
+//
+//     Дім|c31|d12|w20Надворі|n1420270101До Нового року
+//
+// The parts between "|" are the name (may be empty) and the rows. A row is
+//   one letter   what it shows (kOwnKinds),
+//   one digit    its size: 1 small, 2 medium, 3 large,
+//   one digit    its colour: 0 usual, 1 blue, 2 grey, 3 green, 4 yellow, 5 red,
+//   "n" only     the date as YYYYMMDD,
+//   a text       shown before the value; it may be empty (not in a text row).
+// The letters: t text, c clock, d date, w temperature of the weather place,
+// 1 to 4 a value from the home server, n days to a date.
+//
+// Rows stand one under another in the middle of the screen, between the
+// title and the alert footer, so nothing can cover the footer. A screen
+// whose rows are too high for that place is refused.
+//
+// Plain C++ without the chip: tested on a computer (tests/test_own_screen.cpp).
+#pragma once
+#include <ArduinoJson.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <time.h>
+#include "MiniFlashText.h"   // USP_KEY()
+#include "MiniJsonText.h"
+#include "MiniRotation.h"    // OwnSlots
+
+namespace uspmini {
+
+constexpr size_t kOwnBytes = 129;     // the text of one screen and its end
+constexpr size_t kOwnTextBytes = 49;  // the text of one row and its end
+constexpr uint8_t kOwnRows = 6;
+constexpr int kOwnTop = 28;           // the rows stand between these lines
+constexpr int kOwnBottom = 196;
+
+/** One screen as it is saved. */
+struct OwnScreen {
+  char layout[kOwnBytes] = "";   // "" while the owner has not built it
+  bool on = false;               // in the rotation
+};
+
+/** One row, read from the text. */
+struct OwnRow {
+  char kind;
+  uint8_t size;
+  uint8_t color;
+  uint16_t year;       // "n" only: the date
+  uint8_t month, day;
+  char text[kOwnTextBytes];
+};
+
+/** Points a row takes from top to bottom. */
+inline int ownRowHeight(const OwnRow& row) {
+  if (row.size == 3) return row.kind == 'c' && !row.text[0] ? 72 : 52;
+  return row.size == 2 ? 36 : 26;
+}
+
+/** Days in a month. */
+inline unsigned ownMonthDays(unsigned year, unsigned month) {
+  if (month == 2) return year % 4 ? 28 : 29;   // years 2024 to 2099 only
+  return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
+}
+
+/** Read "YYYYMMDD" at `text` into `row`; false when it is not a date. */
+inline bool readOwnDate(const char* text, OwnRow& row) {
+  unsigned value = 0;
+  for (int i = 0; i < 8; ++i) {
+    if (text[i] < '0' || text[i] > '9') return false;   // also at the end of the text
+    value = value * 10 + unsigned(text[i] - '0');
+  }
+  const unsigned year = value / 10000, month = value / 100 % 100, day = value % 100;
+  if (year < 2024 || year > 2099 || !month || month > 12 || !day ||
+      day > ownMonthDays(year, month)) return false;
+  row.year = uint16_t(year);
+  row.month = uint8_t(month);
+  row.day = uint8_t(day);
+  return true;
+}
+
+/** A digit from `min` to `max` as a number; false for anything else. */
+inline bool readOwnDigit(char c, char min, char max, uint8_t& out) {
+  out = uint8_t(c - '0');
+  return c >= min && c <= max;
+}
+
+inline bool ownKind(char c) {
+  return c == 't' || c == 'c' || c == 'd' || c == 'w' || c == 'n' || (c >= '1' && c <= '4');
+}
+
+/**
+ * Read the row after the next "|" of `at` and move `at` to its end.
+ *
+ * @return false when there is no more row, or it is wrong; `at` is then
+ *         at the end of the text only in the first case.
+ */
+inline bool nextOwnRow(const char*& at, OwnRow& row) {
+  while (*at && *at != '|') ++at;
+  if (!*at) return false;
+  const char* from = at + 1;
+  row.kind = from[0];
+  if (!ownKind(row.kind) || !readOwnDigit(from[1], '1', '3', row.size) ||
+      !readOwnDigit(from[2], '0', '5', row.color)) return false;
+  from += 3;
+  if (row.kind == 'n') {
+    if (!readOwnDate(from, row)) return false;
+    from += 8;
+  }
+  size_t length = 0;
+  while (from[length] && from[length] != '|') ++length;
+  if (length >= kOwnTextBytes || (row.kind == 't' && !length)) return false;
+  memcpy(row.text, from, length);
+  row.text[length] = 0;
+  at = from + length;
+  return true;
+}
+
+/** Bytes of the name at the start of `layout`. */
+inline size_t ownTitleLength(const char* layout) {
+  size_t length = 0;
+  while (layout[length] && layout[length] != '|') ++length;
+  return length;
+}
+
+/** Height of all rows of `layout`, or -1 when something in it is wrong. */
+inline int ownHeight(const char* layout) {
+  OwnRow row;
+  int height = 0;
+  for (unsigned count = 1; nextOwnRow(layout, row); ++count) {
+    if (count > kOwnRows) return -1;
+    height += ownRowHeight(row);
+  }
+  return *layout ? -1 : height;
+}
+
+/** True for a text the panel can show: known rows that fit. "" is one too. */
+inline bool validOwnLayout(const char* layout) {
+  if (!*layout) return true;
+  if (ownTitleLength(layout) >= kOwnTextBytes) return false;
+  const int height = ownHeight(layout);
+  return height > 0 && height <= kOwnBottom - kOwnTop;
+}
+
+/** True when `layout` has a row of a kind from `first` to `last`. */
+inline bool ownHasKind(const char* layout, char first, char last) {
+  OwnRow row;
+  while (nextOwnRow(layout, row))
+    if (row.kind >= first && row.kind <= last) return true;
+  return false;
+}
+
+/** Number of the day, for differences between dates. */
+inline long ownDayNumber(long year, int month, int day) {
+  // Counted from March, so that the leap day is the last day of a year.
+  if (month < 3) { month += 12; --year; }
+  return year * 365 + year / 4 - year / 100 + year / 400 + (153 * (month - 3) + 2) / 5 + day;
+}
+
+/** Days from `now` to the date of `row`: 0 today, below zero after it. */
+inline long ownDaysLeft(const OwnRow& row, const tm& now) {
+  return ownDayNumber(row.year, row.month, row.day) -
+         ownDayNumber(now.tm_year + 1900L, now.tm_mon + 1, now.tm_mday);
+}
+
+// The JSON form, "miniOwn" of the settings, one object for each screen:
+//   [{"on":true,"at":16,"layout":"Дім|c31"},{"on":false,"at":17,"layout":""}]
+// at: the place in the list of all screens (OwnSlots).
+
+/** True when `v` is a complete and correct list. */
+inline bool validOwnScreens(JsonVariantConst v) {
+  const JsonArrayConst list = v.as<JsonArrayConst>();
+  if (list.size() != kOwnScreens) return false;
+  int before = -1;
+  for (JsonVariantConst one : list) {
+    const JsonVariantConst at = one[USP_KEY("at")], layout = one[USP_KEY("layout")];
+    if (!one[USP_KEY("on")].is<bool>() || !at.is<int>()) return false;
+    const int place = at.as<int>();
+    if (place < 0 || place >= int(kScreenIds) || place == before) return false;
+    before = place;
+    const auto text = layout.as<JsonString>();
+    if (!text.c_str() || text.size() >= kOwnBytes || !validUtf8Text(text.c_str(), text.size()) ||
+        !validOwnLayout(text.c_str())) return false;
+  }
+  return true;
+}
+
+/** Take a list that validOwnScreens() has accepted. */
+inline void readOwnScreens(JsonVariantConst v, OwnScreen (&screens)[kOwnScreens],
+                           uint8_t (&places)[kOwnScreens]) {
+  for (unsigned i = 0; i < kOwnScreens; ++i) {
+    const JsonVariantConst one = v[i];
+    screens[i].on = one[USP_KEY("on")].as<bool>();
+    places[i] = one[USP_KEY("at")].as<uint8_t>();
+    copyText(screens[i].layout, one[USP_KEY("layout")]);
+  }
+}
+
+inline void writeOwnScreens(JsonArray list, const OwnScreen (&screens)[kOwnScreens],
+                            const uint8_t (&places)[kOwnScreens]) {
+  for (unsigned i = 0; i < kOwnScreens; ++i) {
+    const JsonObject one = list.add<JsonObject>();
+    one[USP_KEY("on")] = screens[i].on;
+    one[USP_KEY("at")] = places[i];
+    one[USP_KEY("layout")] = (const char*)screens[i].layout;
+  }
+}
+
+}  // namespace uspmini

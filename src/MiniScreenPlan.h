@@ -29,7 +29,7 @@ inline bool readScreenPlan(JsonVariantConst v,ScreenPlan& plan) {
   const JsonVariantConst sec=v[USP_KEY("sec")],pin=v[USP_KEY("pin")],events=v[USP_KEY("events")];
   if(!sec.isUnbound()) {
     const JsonArrayConst list=sec.as<JsonArrayConst>();
-    if(!sec.is<JsonArrayConst>()||list.size()>kOrderSize)return false;
+    if(!sec.is<JsonArrayConst>()||list.size()>kScreenIds)return false;
     for(uint16_t& one:next.seconds)one=0;
     unsigned i=0;
     for(JsonVariantConst item:list) {
@@ -40,7 +40,7 @@ inline bool readScreenPlan(JsonVariantConst v,ScreenPlan& plan) {
   if(!pin.isUnbound()) {
     const int id=pin.is<int>()?pin.as<int>():-2;
     // 7 is the alert screen: it is never pinned.
-    if(id<-1||id>=int(kOrderSize)||id==7)return false;
+    if(id<-1||id>=int(kScreenIds)||id==7)return false;
     next.pinned=id<0?kNoPin:uint8_t(id);
   }
   if(!events.isUnbound()) {
@@ -53,7 +53,7 @@ inline bool readScreenPlan(JsonVariantConst v,ScreenPlan& plan) {
 
 /** Write a plan, without the zeros at the end of the seconds. */
 inline void writeScreenPlan(JsonObject o,const ScreenPlan& plan) {
-  unsigned count=kOrderSize;
+  unsigned count=kScreenIds;
   while(count&&!plan.seconds[count-1])--count;
   const auto sec=o[USP_KEY("sec")].to<JsonArray>();
   for(unsigned i=0;i<count;++i)sec.add(plan.seconds[i]);
