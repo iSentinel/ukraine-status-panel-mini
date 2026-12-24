@@ -28,6 +28,7 @@
 #if defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266HTTPClient.h>
 #include <WiFiClientSecureBearSSL.h>
+#include <StackThunk.h>   // the second stack of the TLS library
 #if USP_MINI_MONO_IRAM
 #include <umm_malloc/umm_malloc.h>
 #include <umm_malloc/umm_heap_select.h>
@@ -122,11 +123,21 @@ const HandshakeLimit* handshakeLimit = nullptr;
 // panel for 15 s. The core calls this function of the TLS library just
 // before it waits for the handshake: the last place to set our own limit.
 // The linker sends the call here (--wrap in platformio.ini).
+//
+// The function also builds the first TLS message, which takes about 1.7 KB
+// of stack. The core runs every other step of the handshake on a second
+// stack, but this one on the main stack of 4 KB, where it left only about
+// 800 bytes free (#324). make_stack_thunk() of the core makes
+// thunk_...(), the same call on the second stack. That stack exists as
+// long as any secure connection object does, and only one call at a time
+// uses it: the core calls this function from the main stack.
 extern "C" int __real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
+make_stack_thunk(__real_br_ssl_client_reset);
+extern "C" int thunk___real_br_ssl_client_reset(br_ssl_client_context*, const char*, int);
 extern "C" int __wrap_br_ssl_client_reset(br_ssl_client_context* ctx,
                                           const char* name, int resume) {
   using namespace uspmini;
-  const int ok = __real_br_ssl_client_reset(ctx, name, resume);
+  const int ok = thunk___real_br_ssl_client_reset(ctx, name, resume);
   const HandshakeLimit* limit = handshakeLimit;
   if (!ok || !limit) return ok;
   return prepareHttpWrite(limit->tcp, millis(), limit->start, limit->budget);
