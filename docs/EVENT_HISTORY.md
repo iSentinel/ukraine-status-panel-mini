@@ -67,7 +67,7 @@ hour.
 
 - Rules and file format: `src/MiniEventLog.h` (`tests/test_event_log.cpp`).
 - Connection to the panel: `src/MiniHistory.cpp`. A record is written only
-  when the write surely ends before the next alert check. Up to six
+  when the write surely ends before the next alert check. Up to four
   records wait in memory until then.
 - Card of the settings page: `tests/event_history.cjs`.
 - Requests: [LOCAL_API.md](LOCAL_API.md#event-history).

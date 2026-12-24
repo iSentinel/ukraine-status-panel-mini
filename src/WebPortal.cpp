@@ -1637,8 +1637,9 @@ static void handleHistoryGet() {
   const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
       old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
   server.sendHeader("Cache-Control", "no-store");
-  if (size) sendBytes(200, "application/octet-stream", part.get(), size);
-  else server.send(200, "application/octet-stream", "");
+  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
+  if (size) sendBytes(200, type.c_str(), part.get(), size);
+  else server.send(200, type.c_str(), "");
 }
 
 // POST /api/history/clear: delete the history. It goes on from now when it
