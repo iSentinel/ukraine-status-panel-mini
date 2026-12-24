@@ -121,6 +121,16 @@ class BuildFlagTests(unittest.TestCase):
                          if d.partition("=")[0] == "USP_MINI_AIDA64"]
                 self.assertEqual(found, wanted)
 
+    def test_alert_map_only_in_the_ultra_panel_builds(self):
+        # The other boards get the map only after it has proved itself on
+        # the Ultra: until then none of them may name the flag at all.
+        for env in self.envs:
+            wanted = ["USP_MINI_ALERT_MAP=1"] if env in MONO_IRAM_BUILDS else []
+            with self.subTest(env=env):
+                found = [d for d in defines_of(self.ini, env)
+                         if d.partition("=")[0] == "USP_MINI_ALERT_MAP"]
+                self.assertEqual(found, wanted)
+
     def test_no_flag_twice(self):
         for env in EXPECTED:
             found = names(defines_of(self.ini, env))
