@@ -84,6 +84,12 @@ int main() {
   skip.finish(0xFFFFFC00u, "TLS heap after trust", 26000, 7000);
   check("next skip replaces the record",
         skip.afterTrust && skip.waiting && skip.goodSince == 0 && skip.goodAfterMs == 0 && skip.free == 26000);
+  AlertSkip moved = skip;
+  moved.placeChanged();
+  moved.finish(0x00000400u, "", 31000, 25000);
+  check("place changed before a good check: no time is given",
+        moved.goodAfterMs == 0 && moved.goodSince == 1 &&
+        statusOf(moved).find("goodAfterMs") == std::string::npos);
   skip.finish(0x00000400u, "", 31000, 25000);
   check("the clock wraps around: the time stays right", skip.goodAfterMs == 0x800);
 

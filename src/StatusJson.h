@@ -206,7 +206,8 @@ void writeAlertSuccess(Out& out, bool enabled, const uspmini::AlertSuccess& s, u
 // The last alert check that was not sent for lack of memory
 // (MiniAlertSkip.h, issue #307): when (seconds since the start), at which
 // of the two memory checks, what it saw, and how long the next good check
-// took. Nothing before the first skip; no "goodAfterMs" before a good check.
+// took. Nothing before the first skip; no "goodAfterMs" before a good check
+// or when the alert place changed first.
 template <class Out> void writeAlertSkip(Out& out, const uspmini::AlertSkip& s) {
   if (!s.known) return;
   using statusout::member;
@@ -216,7 +217,7 @@ template <class Out> void writeAlertSkip(Out& out, const uspmini::AlertSkip& s) 
                                              : uspmini::TlsAdmissionStage::PreTrust));
   member(out, PSTR(",\"free\":"), s.free);
   member(out, PSTR(",\"block\":"), s.block);
-  if (!s.waiting) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
+  if (s.goodAfterMs) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
   jsonout::raw(out, PSTR("}"));
 }
 

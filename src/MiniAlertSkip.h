@@ -17,9 +17,10 @@ struct AlertSkip {
   uint32_t at = 0;            // millis() of the skipped check
   uint32_t free = 0;          // free memory the check saw, bytes
   uint32_t block = 0;         // largest free block it saw, bytes
-  uint32_t goodAfterMs = 0;   // time from the skip to the next good check
+  uint32_t goodAfterMs = 0;   // time from the skip to the next good check of the
+                              // same alert place; 0: none came
   bool known = false;         // false: no check was skipped since the start
-  bool waiting = false;       // no good check since the skip yet
+  bool waiting = false;       // the first good check since the skip is still to come
   bool afterTrust = false;    // refused after the certificates were loaded
   uint8_t goodSince = 0;      // good checks in a row since the skip, stops at 255
 
@@ -28,7 +29,9 @@ struct AlertSkip {
    *
    * @param now   millis().
    * @param error what the check left, empty after a good answer.
-   * @param heap  free memory seen by the memory check just made, bytes.
+   * @param heap  free memory seen by the last memory check, bytes. A
+   *              refused check ends the request at once, so after a skip
+   *              these are the figures that refused it (admitTls()).
    * @param most  largest free block it saw, bytes.
    */
   void finish(uint32_t now, const char* error, uint32_t heap, uint32_t most) {
@@ -51,8 +54,13 @@ struct AlertSkip {
   }
 
   /** The alert place changed, or alerts were switched on again: good
-   *  checks from before no longer count. The record itself stays. */
-  void placeChanged() { goodSince = 0; }
+   *  checks from before no longer count. The record itself stays. Without
+   *  a good check until now it keeps none: one of the new place would say
+   *  nothing about how long the old place went without an answer. */
+  void placeChanged() {
+    goodSince = 0;
+    waiting = false;
+  }
 };
 
 }  // namespace uspmini
