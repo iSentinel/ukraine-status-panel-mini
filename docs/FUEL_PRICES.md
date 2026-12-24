@@ -371,13 +371,18 @@ average prices not read: the file has no column date, fuel, avg_uah, prices_coun
 ```
 
 - The first part is the reason, the brackets describe the answer: the HTTP
-  status, the type, how many bytes came and how many the site announced
-  (fewer received than announced: the answer was cut short), the title of
-  a web page and at most 200 first visible characters.
+  status, the type, how many bytes came and how many the site announced,
+  the title of a web page and at most 200 first visible characters.
 - An error status such as 403 or 429 is named by itself: `average prices
   not read: HTTP Error 429: Too Many Requests`.
-- `broken answer` means that the connection ended in the middle of the
-  answer or that the answer was not valid HTTP.
+- `the answer was cut short` means that fewer bytes came than the site
+  announced. Such an answer is not used even when its rows look good: the
+  newest day may be in the lost part. The same holds for the page of a
+  chain, `robots.txt` and the answers of the sports collector.
+- `broken answer` means that an answer sent in chunks ended too early or
+  that the answer was not valid HTTP.
+- `unknown text encoding` means that the site named an encoding the
+  program does not know.
 
 When the published prices cannot be kept either, the next line gives the
 reason:

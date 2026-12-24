@@ -331,11 +331,10 @@ class NetworkTests(unittest.TestCase):
             return fp.fetch(self.URL)
 
     def test_facts_of_an_answer(self):
-        text, facts = self.fetch(FakeAnswer("ціна".encode(), 20, "text/csv"))
+        text, facts = self.fetch(FakeAnswer("ціна".encode(), 8, "text/csv"))
         self.assertEqual(text, "ціна")
-        # 8 of 20 bytes: the log shows that the answer was cut short.
         self.assertEqual(facts, "HTTP status 200, type 'text/csv', 8 bytes received, "
-                                "length announced: '20'")
+                                "length announced: '8'")
         self.assertEqual(self.fetch(FakeAnswer(b""))[1],
                          "HTTP status 200, type 'none', 0 bytes received, "
                          "length announced: 'not given'")
@@ -344,6 +343,18 @@ class NetworkTests(unittest.TestCase):
         facts = self.fetch(FakeAnswer(b"", None, "a\x1b[31m" + "b" * 5000))[1]
         self.assertLess(len(facts), 250)
         self.assertTrue(facts.isprintable())
+
+    def test_shorter_answer_than_announced_is_refused(self):
+        with self.assertRaisesRegex(fp.PageError, "cut short .*3 bytes.*'4'"):
+            self.fetch(FakeAnswer(b"abc", 4))
+        # A length beside an answer in chunks is not used, as HTTP asks.
+        answer = FakeAnswer(b"abc", 4)
+        answer.headers["Transfer-Encoding"] = "chunked"
+        self.assertEqual(self.fetch(answer)[0], "abc")
+
+    def test_unknown_encoding_is_refused(self):
+        with self.assertRaisesRegex(fp.PageError, "unknown text encoding .*no-such"):
+            self.fetch(FakeAnswer(b"abc", 3, "text/csv; charset=no-such"))
 
     def test_broken_answer_is_a_page_error(self):
         # Without this a site that breaks off stops the whole collection.

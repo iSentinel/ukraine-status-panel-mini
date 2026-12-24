@@ -236,14 +236,30 @@ CHAINS = {
 
 def answer_facts(answer, size):
     """What the log says about an answer of a site besides its text: the
-    HTTP status, the type, and the bytes received and announced.
-
-    Fewer bytes received than announced mean the answer was cut short.
-    """
+    HTTP status, the type, and the bytes received and announced."""
     kind = answer.headers.get("Content-Type", "none")[:HEADER_CHARS]
     announced = answer.headers.get("Content-Length", "not given")[:HEADER_CHARS]
     return (f"HTTP status {answer.status}, type {kind!r}, {size} bytes received, "
             f"length announced: {announced!r}")
+
+
+def body_text(answer, body, facts):
+    """The bytes `body` of an answer as text.
+
+    Raises PageError when fewer bytes came than the site announced (the
+    rest is lost, so the text cannot be trusted), and when the site names
+    an encoding that Python does not know. `facts` go into the message.
+    """
+    announced = answer.headers.get("Content-Length", "")
+    # An answer sent in chunks has its own end mark; its length is not used.
+    chunked = answer.headers.get("Transfer-Encoding") is not None
+    if announced.isdigit() and not chunked and len(body) < int(announced):
+        raise PageError(f"the answer was cut short ({facts})")
+    charset = answer.headers.get_content_charset() or "utf-8"
+    try:
+        return body.decode(charset, "replace")
+    except LookupError:
+        raise PageError(f"unknown text encoding ({facts})") from None
 
 
 def fetch(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
@@ -255,7 +271,8 @@ def fetch(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
 
     Raises PageError when the answer is longer than `limit` bytes: such a
     page is not cut and read in part, it is not read at all. An answer
-    that breaks off or is not valid HTTP is a PageError too.
+    that breaks off, is not valid HTTP or has an unknown text encoding is
+    a PageError too.
     """
     request = urllib.request.Request(url, headers={"User-Agent": user_agent})
     try:
@@ -266,8 +283,8 @@ def fetch(url, limit=MAX_PAGE_BYTES, user_agent=USER_AGENT):
             body = answer.read(limit + 1)   # one byte more shows a longer answer
             if len(body) > limit:
                 raise PageError(f"the answer is longer than {limit} bytes")
-            charset = answer.headers.get_content_charset() or "utf-8"
-            return body.decode(charset, "replace"), answer_facts(answer, len(body))
+            facts = answer_facts(answer, len(body))
+            return body_text(answer, body, facts), facts
     except http.client.HTTPException as error:
         raise PageError(f"broken answer: {repr(error)[:SUMMARY_CHARS]}") from error
 
