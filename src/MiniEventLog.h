@@ -154,8 +154,11 @@ class EventLog {
   /** Records that wait to be written, the oldest first. */
   const EventRecord* waiting() const { return records_; }
   uint8_t waitingCount() const { return count_; }
-  /** The waiting records are in the file now. */
-  void saved() { count_ = 0; }
+  /** The oldest `count` of the waiting records are in the file now. */
+  void saved(uint8_t count) {
+    count_ -= count;
+    for (uint8_t i = 0; i < count_; ++i) records_[i] = records_[i + count];
+  }
 
  private:
   // The first record after a start, or after the history was switched on.
@@ -196,10 +199,7 @@ class EventLog {
 
   // When the file cannot be written for long, the oldest record is lost.
   void add(uint32_t epoch, EventKind kind, uint8_t packed, uint8_t detail = 0) {
-    if (count_ == kWaiting) {
-      for (uint8_t i = 1; i < count_; ++i) records_[i - 1] = records_[i];
-      --count_;
-    }
+    if (count_ == kWaiting) saved(1);
     EventRecord& record = records_[count_++];
     record = {epoch, uint8_t(kind), packed, detail, 0};
     record.check = eventCheck(record);
@@ -224,25 +224,35 @@ class EventLog {
  * Adds `count` records to the file. A full file, or one that does not end
  * with a whole record, becomes the old file first.
  *
- * @return true when all the bytes are in the file.
+ * @return how many of the records, the oldest first, are in the file now.
+ *         Fewer than `count`: the flash did not take the rest. Only the rest
+ *         may be tried again, or a record would be in the history twice.
  */
 template <class FileSystem>
-bool saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
+uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
   const size_t bytes = count * sizeof(EventRecord);
   const EventFileName name(false);
   auto file = fs.open(name.text, "a");
-  if (!file) return false;
-  const size_t size = file.size();
-  if (size + bytes > kEventFileBytes || size % sizeof(EventRecord)) {
+  if (!file) return 0;
+  size_t before = file.size();
+  if (before + bytes > kEventFileBytes || before % sizeof(EventRecord)) {
     file.close();
     // rename() replaces the old file in one step.
-    if (!fs.rename(name.text, EventFileName(true).text)) return false;
+    if (!fs.rename(name.text, EventFileName(true).text)) return 0;
     file = fs.open(name.text, "a");
-    if (!file) return false;
+    if (!file) return 0;
+    before = 0;
   }
-  const bool ok = file.write(reinterpret_cast<const uint8_t*>(records), bytes) == bytes;
+  size_t after = before + file.write(reinterpret_cast<const uint8_t*>(records), bytes);
   file.close();
-  return ok;
+  // The end of a write happens in close(), which does not tell about errors.
+  // So the length of the file decides.
+  file = fs.open(name.text, "r");
+  if (file) {
+    after = file.size();
+    file.close();
+  }
+  return after > before ? uint8_t((after - before) / sizeof(EventRecord)) : 0;
 }
 
 /**
@@ -267,13 +277,19 @@ size_t readEvents(FileSystem& fs, bool old, uint32_t from, uint8_t* out, size_t 
   return got;
 }
 
-/** Deletes both files. */
+/**
+ * Deletes both files.
+ *
+ * @return true when none of them is left.
+ */
 template <class FileSystem>
-void deleteEvents(FileSystem& fs) {
+bool deleteEvents(FileSystem& fs) {
+  bool gone = true;
   for (const bool old : {false, true}) {
     const EventFileName name(old);
-    if (fs.exists(name.text)) fs.remove(name.text);
+    if (fs.exists(name.text) && !fs.remove(name.text)) gone = false;
   }
+  return gone;
 }
 
 }  // namespace uspmini

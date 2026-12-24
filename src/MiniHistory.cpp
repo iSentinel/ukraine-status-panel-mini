@@ -85,13 +85,11 @@ void MiniHistory::service(const Settings& settings) {
 }
 
 void MiniHistory::save() {
-  failed_ = !saveEvents(LittleFS, log_.waiting(), log_.waitingCount());
-  if (failed_) {
-    failedAt_ = millis();
-    if (failures_ < UINT16_MAX) ++failures_;
-    return;
-  }
-  log_.saved();
+  log_.saved(saveEvents(LittleFS, log_.waiting(), log_.waitingCount()));
+  failed_ = log_.waitingCount() > 0;
+  if (!failed_) return;
+  failedAt_ = millis();
+  if (failures_ < UINT16_MAX) ++failures_;
 }
 
 void MiniHistory::beforeRestart() {
@@ -104,9 +102,9 @@ size_t MiniHistory::read(bool old, uint32_t from, uint8_t* out, size_t size) con
   return readEvents(LittleFS, old, from, out, size);
 }
 
-void MiniHistory::clear() {
+bool MiniHistory::clear() {
   log_.clear();
-  deleteEvents(LittleFS);
+  return deleteEvents(LittleFS);
 }
 }  // namespace uspmini
 #endif  // USP_MINI_HISTORY

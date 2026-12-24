@@ -422,8 +422,9 @@ The first request reads the history of events ([EVENT_HISTORY.md](EVENT_HISTORY.
 `file` is `old` or `new`, `from` the number of the first record, counted
 from 0. The answer has at most 2048 bytes (256 records of 8 bytes). A
 shorter answer is the last part of the file. The second request deletes
-the history. The status has `miniHistoryFails`, the number of failed
-writes since the start, only when there were any.
+the history, or answers with code 500 when the memory did not let it go.
+The status has `miniHistoryFails`, the number of failed writes since the
+start, only when there were any.
 
 | Byte of a record | Meaning |
 | --- | --- |

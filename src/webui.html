@@ -923,7 +923,7 @@ var I18N=[
  ['Imported, rebooting...','Імпортовано, перезавантаження...','Импортировано, перезагрузка...'],['Import failed','Не вдалося імпортувати','Не удалось импортировать'],
  ['Reboot device?','Перезавантажити пристрій?','Перезагрузить устройство?'],['Rebooting...','Перезавантаження...','Перезагрузка...'],
  ['Erase ALL settings and reboot?','Стерти ВСІ налаштування й перезавантажити?','Стереть ВСЕ настройки и перезагрузить?'],
- ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
+ ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['History not deleted; settings unchanged','Історію не видалено; налаштування не змінено','История не удалена; настройки не изменены'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
  ['Check for updates','Перевірити оновлення','Проверить обновление'],
@@ -2881,7 +2881,8 @@ async function historyCsv(){
 function historyClear(){
  if(!confirm(T('Delete the whole history on the panel? / Видалити всю історію на панелі? / Удалить всю историю на панели?')))return;
  j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
-  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(historyFailed)}
+  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
+  $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
 //@endif
 
 // settings backup

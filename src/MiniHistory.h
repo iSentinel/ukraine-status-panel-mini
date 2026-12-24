@@ -29,8 +29,8 @@ class MiniHistory {
    */
   size_t read(bool old, uint32_t from, uint8_t* out, size_t size) const;
 
-  /** Delete the whole history. */
-  void clear();
+  /** Delete the whole history. False: the flash still has a part of it. */
+  bool clear();
 
   /** How many times the flash refused a record since the start. */
   uint16_t failures() const { return failures_; }
