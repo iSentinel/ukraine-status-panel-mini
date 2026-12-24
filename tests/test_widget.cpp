@@ -198,6 +198,16 @@ static void testBattery() {
         parse("{\"title\":\"T\",\"layout\":\"battery\",\"items\":["
               "{\"name\":\"Input\",\"v\":230,\"u\":\"V\"}]}", w) == WidgetError::None &&
         w.layout == WidgetLayout::Rows);
+  // What Home Assistant sends while the station does not answer
+  // (docs/LOCAL_API.md, tests/test_battery_example.py).
+  check("\"battery\" of a station without an answer",
+        parse("{\"title\":\"EcoFlow\",\"ttl\":180,\"keep\":600,\"layout\":\"battery\","
+              "\"status\":\"State unknown\",\"items\":["
+              "{\"name\":\"Charge\",\"v\":null,\"u\":\"%\",\"lo\":30},{\"name\":\"Input\",\"v\":null,\"u\":\"W\"},"
+              "{\"name\":\"Output\",\"v\":null,\"u\":\"W\"},{\"name\":\"Time left\",\"v\":null,\"u\":\"min\"}]}",
+              w) == WidgetError::None &&
+            w.layout == WidgetLayout::Battery && !strcmp(w.status, "State unknown") &&
+            batteryCharge(w.items[0]) == kChargeUnknown);
 }
 
 static void testTones() {

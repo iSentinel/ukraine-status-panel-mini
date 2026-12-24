@@ -241,16 +241,29 @@ left.
 
 Home Assistant, for any battery that it already knows (EcoFlow, Bluetti,
 Deye, Victron, a UPS over NUT): put your own sensor names into this
-`payload` of the `rest_command` below, or of `mqtt.publish`.
+`payload` of the `rest_command` below, or of `mqtt.publish`. The sensor
+`binary_sensor.station_mains` must say itself whether the mains is there
+(`on` or `off`). Do not work it out from the input power: a full battery
+can take 0 W with the mains on.
 
 ```yaml
 {"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery",
- "status":{{ ('On mains' if states('sensor.station_input') | float(0) > 0 else 'On battery') | tojson }},
+ "status":{{ {'on':'On mains','off':'On battery'}.get(states('binary_sensor.station_mains'), 'State unknown') | tojson }},
  "items":[
  {"name":"Charge","v":{{ states('sensor.station_battery') | float(none) | tojson }},"u":"%","lo":30},
  {"name":"Input","v":{{ states('sensor.station_input') | float(none) | tojson }},"u":"W"},
  {"name":"Output","v":{{ states('sensor.station_output') | float(none) | tojson }},"u":"W"},
  {"name":"Time left","v":{{ states('sensor.station_time_left') | float(none) | tojson }},"u":"min"}]}
+```
+
+While Home Assistant has no answer from the station, its sensors are
+`unavailable` or `unknown`. The panel then gets this text and shows an
+empty battery, dashes and "State unknown", never zeros or "On battery":
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"State unknown",
+ "items":[{"name":"Charge","v":null,"u":"%","lo":30},{"name":"Input","v":null,"u":"W"},
+          {"name":"Output","v":null,"u":"W"},{"name":"Time left","v":null,"u":"min"}]}
 ```
 
 A UPS connected to a computer with [NUT](https://networkupstools.org/),
