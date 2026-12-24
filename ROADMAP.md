@@ -71,9 +71,18 @@ Done in `main`:
 - fuel: a second source with the daily average prices of Ukraine (AZS24,
   PR #76), published also when every chain fails (PR #112);
 - off by default: MQTT and Home Assistant (outbound state, PR #74;
-  inbound widgets, templates, notifications and discovery through PR #155,
-  issue #108); the "Formula 1" screen (PR #75). Runtime qualification is
-  tracked separately from the merged functionality; see the firmware matrix;
+  inbound widgets, templates, notifications and discovery through PR #155).
+  Checked on the Ultra with a real broker and Home Assistant on 2026-12-23
+  (issue #108, closed); the day-long run is part of item 2 below. The
+  "Formula 1" screen (PR #75);
+- PC sensors from AIDA64 on the Ultra and SDC2, off until the owner
+  enters the address of the PC (PR #293, #296, #300, #303, #306);
+- monobank rates on the Ultra (PR #301);
+- long alerts and weak networks: the other data keeps updating during an
+  alert and old data stays with a mark (issue #290; PR #295, #299, #304,
+  #320), quicker return to Wi-Fi (PR #302), restart after a crash
+  (PR #311), less memory and stack for requests (PR #322, #325);
+- the New Year look of the clock screen (PR #317);
 - alerts: a weather download starts only when it is expected to end
   before the next alert check, and a due alert check no longer waits for
   the 2 s pause after a download (PR #113, issue #110). A weather request
@@ -91,59 +100,77 @@ Closed from the list before the release:
 - Issue #57 (the lowest free stack on the ESP8266 fell to 384 B on
   0.6.1-dev1): closed on 2026-12-17. With PR #52 the Ultra on 0.6.1-dev2
   stays at 948–1120 B, the same range as 0.6.0. The final check with the
-  release file moved to issue #83 (item 1 below).
-- Issue #42 (the Ultra stayed in Wi-Fi setup mode for 24 minutes after a
-  network update): closed on 2026-12-17. It did not happen again in 26
-  updates and 15 restarts; the cause is not found. The Wi-Fi journal
-  (PR #66) stays a draft until after 0.6.1; with it a new case can be
-  read from `/api/status` and the issue reopened.
+  release file moved to issue #83 (item 2 below).
 - `tools/build_release_set.py` on a test version (issue #54) and the page
   check of `tools/panel_stress.py` (issue #51), PR #63; more tests for
   both (issue #68, PR #103).
 - Browser tests of the settings page in CI (PR #61).
 
-Left before the release:
+Left before the release (checked on 2026-12-24):
 
-1. Issue #83: the final check of the stack, alerts and TLS on the ESP8266
-   with the exact release file, with a 24-hour run.
-2. Final release set: `tools/build_release_set.py` builds the whole set
+1. Merge the open changes chosen for this release: the outage schedule
+   during a regional alert (issue #326, PR #327), less memory for alert
+   checks (issue #307, PR #319), the alert map of Ukraine and the quick
+   reading of long alert lists (issues #313 and #323, PR #315), the same
+   features for SDC2, C2 and Pro as for the Ultra (PR #318), and the slow
+   return to Wi-Fi after an update or a restart (issue #42, open again
+   since 2026-12-24; the fix is being measured on the Ultra).
+2. One 24-hour run on the Ultra with the exact release code, with MQTT
+   and its commands on. It gives the last figures for issues #83 (stack,
+   alerts, TLS), #146 (monobank), #290, #307 and #321.
+3. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: `_noshelly` and `_nopower` for each of the
-   five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build only
-   for the ESP8266 and the Pro, our loader and the three factory files.
+   five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
+   the ESP8266 and the Pro (with PR #318 also for SDC2 and C2), our
+   loader and the three factory files.
    `tools/check_release_dir.py` checks the set. Ultra and SDC2 are offered
    0.6.1 in `latest.json`; C2, NM-TV-154 and Pro keep 0.6.0 in their
    release lists and get 0.6.1 only through their test lists
    (docs/BUILD.md, "Boards not tested on hardware").
-3. Test the exact release files on Ultra and SDC2 and record them with
+4. Test the exact release files on Ultra and SDC2 and record them with
    `tools/record_tested.py`. The release is published only after the
    owner says so.
 
-Open work after the release list was made (status audited 2026-12-19):
+Open, but the release does not wait for it:
 
-- Issues #115, #79, #95 and #105 are closed; PR #93 is merged.
-  Closure does not replace the exact-release hardware gate in #83.
-- Issue #141 and PR #152: reproduce the outstanding ESP8266 web-request
-  memory and latency findings on the exact candidate; keep limits and
-  alert priority unchanged. ESP32 bounded parser work #136 remains deferred
-  until the board is available.
-- Issue #146: Ultra monobank direct TLS is on in the panel builds of the
-  source (owner's decision of 2026-12-23). The day-long run and the
-  low-memory, lost-network and HTTP 429 checks remain before a release.
-- Issue #130 and PR #156: fuel publisher provenance; the legacy home
-  job was identified, but changing it requires the owner's decision.
-- Issue #108: all planned MQTT phases are implemented in main; real
-  broker, Home Assistant and long-run qualification remain.
-- Issue #86: [optimization work plan](docs/OPTIMIZATION_NEXT_20261219.md).
-  First small code step is PR #157 (weather repaint invalidation).
+- The Wi-Fi journal (PR #66), which helps to find the cause of issue #42:
+  being prepared now, merged after the release unless the owner decides
+  otherwise.
+- Right after the release: the list of optional features for the firmware
+  builder (PR #310) and a smaller SDC2 image (PR #312). SDC2 has about 65 KB free since PR #317, so PR #312 is
+  no longer needed to make room for the features of this release.
+- Issue #130: the average fuel price is published again. Left: a log line
+  that shows what the source sent when its answer cannot be read. This is
+  the collector, not the firmware.
+- Issue #136: limits of the web page parser on the ESP32 boards. Waits
+  for the Pro board.
+- Issue #314: moving the settings from one panel model to another. Waits
+  for several panels at hand.
+- Issue #291: the ready AIDA64 profile is done (PR #296). Left: separate
+  profiles for games, system and network, and a choice of sensors.
 
 ## 0.6.2: measurements and ease of use
 
 From the audit of 15.12.2026 ([audit](docs/REVIEW_ARCHITECTURE_UX_ROADMAP_20261215.md)):
-A03, A04, A08 (advice to set a password on first start), A09, A10, A16,
-the rest of A13 and A15 (a size report per build: which parts of the
-program grew). Each of them needs room on NM-TV-154 first. The plan of
-measurements, resource limits and tests for 0.6.2 and later is in
-issue #86.
+
+- A04: a time limit for a whole answer of the web page. Today the limit
+  of 4 seconds starts again after every piece the client takes.
+- A08: advice to set a password on the first start. The card "First
+  steps" does not mention it yet.
+- A09: two browser tabs must not overwrite each other's settings.
+- A10: tell a restart from a counter overflow in the diagnostics, and
+  count the failures of each source. The reason of the last restart and
+  the crash record are there already.
+- A13: only the list of power operators is still loaded without a time
+  limit.
+- A16: one table of the builds instead of three (panel, web page, tools).
+
+Already done: A03 (issue #290) and A15 (size report of every build,
+PR #128 and #159). All boards have more than 55 KB free in the program
+slot (2026-12-24), so NM-TV-154 no longer holds these items back.
+The plan of measurements is in
+[docs/OPTIMIZATION_NEXT_20261219.md](docs/OPTIMIZATION_NEXT_20261219.md)
+(issue #86, closed).
 
 F01, F02, F03, F05 and F08, planned here before, are already in `main`
 (see 0.6.1 above), and so is the second fuel source with the average
@@ -152,7 +179,7 @@ prices of Ukraine (docs/FUEL_PRICES.md).
 The Home server screen and MQTT integration are implemented; see
 [local API](docs/LOCAL_API.md) and the current [firmware matrix](docs/FIRMWARE_MATRIX.md)
 for the per-build availability. Do not add widgets to constrained builds
-without flash and runtime memory evidence. Issue #108 tracks acceptance.
+without flash and runtime memory evidence.
 
 ## Postponed work, in order of priority
 
@@ -172,41 +199,29 @@ its own pull request, resource check and test on hardware. Details are in
 3. **Test the other boards on hardware**: C2, NM-TV-154, Pro, the first
    SmallTV and SDPro, whenever an owner of such a board can help. A board
    counts as tested only with a test of the exact 0.6.x file on it.
-4. **MQTT and Home Assistant** ([proposal](docs/proposals/MQTT_HOME_ASSISTANT_PROPOSAL.md)):
-   implemented through PR #155, off by default. Issue #108 tracks hardware,
-   real broker and HA qualification. Keep current feature profiles and
-   memory limits; add usage examples without expanding the firmware.
-5. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
+4. **Modular features F11–F24** ([proposal](docs/proposals/MODULAR_PRODUCT_EVOLUTION.md)):
    after size reports are collected per change (tool added in PR #117),
-   so each step shows its cost.
+   so each step shows its cost. Partly there already: values of a UPS or
+   a server on the Home server screen (F14, F21), short messages (F15),
+   screen pictures in the tests (F16), restart after a crash (F22).
    Splitting large source files (A14) goes only in small steps together
    with other work.
-6. **Sports and events** ([proposal](docs/proposals/SPORTS_EVENTS_PROPOSAL.md),
+5. **Sports and events** ([proposal](docs/proposals/SPORTS_EVENTS_PROPOSAL.md),
    EVT-01–03, SPT-01–05): lowest priority. First step merged: the
    "Formula 1" screen, off by default (EVT-01, SPT-01 and the countdown
    of SPT-02; PR #75, [docs/SPORTS.md](docs/SPORTS.md)). The other steps
    start only after a separate owner decision and a stability and
    resource review.
 
-7. **PC & Server Monitor (AIDA64 and other sources)**: future optional
-   feature, approved for planning on 2026-12-22; not a release blocker.
-   Reuse the Home server screen and MQTT/local widgets infrastructure
-   where possible. First validate AIDA64 RemoteSensor HTTP (including
-   whether `/see` is available and stable) on a real Windows installation.
-   Alternatively use an optional Windows bridge reading
-   `AIDA64_SensorValues` shared memory, publishing bounded telemetry via
-   MQTT or local HTTP. Evaluate Rust for the bridge; keep the panel
-   independent of a mandatory agent. Later consider LibreHardwareMonitor,
-   HWiNFO, ServerLab, Proxmox and Home Assistant adapters.
-   Show CPU/GPU temperature, load, clocks, power, RAM, storage and fans
-   where available; missing or stale values must be visibly distinct.
-   Initial targets (not measured): 128–256 B messages, <=256 B cached
-   telemetry, <=512 B temporary buffer, 2–5 s updates, 15 s stale timeout,
-   no periodic flash writes. No unbounded XML parsing on the panel.
-   Off by default; preserve alert priority, TLS and Wi-Fi reserves, and
-   all existing features. Require per-board size/RAM/stack reports,
-   malformed/stale/offline tests and a 24-hour hardware soak before enabling.
-   Implementation follows current optimization and a separate review.
+6. **More sources for the PC and server monitor**: LibreHardwareMonitor,
+   HWiNFO, ServerLab, Proxmox and Home Assistant adapters. The AIDA64
+   screen itself is done, see 0.6.1. Reuse the Home server screen and
+   MQTT where possible. Keep the panel independent of a mandatory agent
+   on the PC, keep messages and memory bounded, off by default, and show
+   missing or old values as such.
+
+MQTT with Home Assistant and the AIDA64 screen were on this list and are
+done.
 
 ### Backup source for outage schedules
 
