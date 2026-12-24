@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 from datetime import date
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
@@ -37,6 +38,10 @@ TWO_DAYS = HEADER + """\
 2026-12-17,gaz,Газ,38.90,42.90,47.99,3300,41
 2026-12-17,metan,Метан,30.00,35.00,40.00,150,5
 """
+
+
+# What fuel_prices.fetch says about an answer of the site.
+FACTS = "HTTP status 200, type 'text/csv', 512 bytes received, length announced: '512'"
 
 
 def prices(newest):
@@ -181,14 +186,84 @@ class ReadAverageTests(unittest.TestCase):
 
     def test_site_is_not_read_when_robots_forbid(self):
         with mock.patch.object(average, "robots_allow", return_value=False), \
-                mock.patch.object(average, "download") as download:
+                mock.patch.object(average, "fetch") as fetch:
             self.assertIsNone(average.read_average(None, TODAY))
-        download.assert_not_called()
+        fetch.assert_not_called()
 
     def test_site_is_read_when_robots_allow(self):
         with mock.patch.object(average, "robots_allow", return_value=True), \
-                mock.patch.object(average, "download", return_value=TWO_DAYS):
+                mock.patch.object(average, "fetch", return_value=(TWO_DAYS, FACTS)):
             self.assertEqual(average.read_average(None, TODAY)["a95"], 8165)
+
+    def warning_for(self, text):
+        """The line in the log when the site answers with this text."""
+        lines = []
+        sink = average.logger.add(lines.append, format="{message}", level="WARNING")
+        self.addCleanup(average.logger.remove, sink)
+        with mock.patch.object(average, "robots_allow", return_value=True), \
+                mock.patch.object(average, "fetch", return_value=(text, FACTS)):
+            self.assertIsNone(average.read_average(None, TODAY))
+        self.assertEqual(len(lines), 1)
+        return lines[0].rstrip("\n")
+
+    def test_log_says_what_came_instead_of_the_file(self):
+        for name, text, shown in (
+                ("empty", "", "0 characters, title '', starts with ''"),
+                ("refusal", "Too many requests", "starts with 'Too many requests'"),
+                ("cut in the header", "date,fuel,fuel_na", "starts with 'date,fuel,fuel_na'"),
+                ("HTML", "<html><title>Just a moment</title></html>",
+                 "title 'Just a moment'"),
+                ("one endless field", "x" * 200000, "200000 characters")):
+            with self.subTest(answer=name):
+                line = self.warning_for(text)
+                self.assertTrue(line.startswith("average prices not read: "), line)
+                self.assertIn(FACTS, line)
+                self.assertIn(shown, line)
+
+    def test_log_line_is_short_and_has_no_control_characters(self):
+        line = self.warning_for("no\n::error::access\x1b[31m" + " {x} <red>" * 5000)
+        self.assertLess(len(line), 700)
+        self.assertTrue(line.isprintable())
+
+    def test_log_of_a_file_without_current_prices(self):
+        self.assertEqual(self.warning_for(HEADER),
+                         f"no current average prices in the file ({FACTS})")
+
+    def read_over_http(self, body, length, kind="text/csv"):
+        """What read_average gives for this HTTP answer, and its warnings."""
+        answer = mock.MagicMock(status=200, headers=Message())
+        answer.headers["Content-Type"] = kind
+        answer.headers["Content-Length"] = str(length)
+        answer.__enter__.return_value = answer
+        answer.read.return_value = body
+        with mock.patch.object(average, "robots_allow", return_value=True), \
+                mock.patch("urllib.request.urlopen", return_value=answer), \
+                mock.patch.object(average.logger, "warning") as warning:
+            return average.read_average(None, TODAY), str(warning.call_args_list)
+
+    def test_cut_file_with_good_rows_is_refused(self):
+        # Every row that came is good, but the newest day is lost: without
+        # the check of the length the prices of 16 December would be taken.
+        body = TWO_DAYS.encode()
+        part = TWO_DAYS[:TWO_DAYS.index("2026-12-17")].encode()
+        self.assertEqual(self.read_over_http(body, len(body))[0]["t"], DEC_17)
+        self.assertEqual(self.read_over_http(part, len(part))[0]["t"], DEC_16)
+        record, warnings = self.read_over_http(part, len(body))
+        self.assertIsNone(record)
+        self.assertIn("cut short", warnings)
+
+    def test_unknown_encoding_is_refused(self):
+        body = TWO_DAYS.encode()
+        record, warnings = self.read_over_http(body, len(body), "text/csv; charset=no-such")
+        self.assertIsNone(record)
+        self.assertIn("unknown text encoding", warnings)
+
+    def test_file_cut_in_its_last_row_gives_no_wrong_price(self):
+        # The last row is lost with its number of prices: the day before is
+        # taken for that fuel, never a part of a number.
+        text = TWO_DAYS[:TWO_DAYS.index("42.90") + 4]
+        self.assertEqual(average.latest_averages(text, TODAY)["lpg"],
+                         (date(2026, 12, 16), 42.60))
 
     def test_record_time_is_not_later_than_now(self):
         record = average.read_average(self.saved(TWO_DAYS.replace("2026-12-1", "2026-11-1")),
@@ -221,7 +296,7 @@ class FileTests(unittest.TestCase):
         # The file has the time of collection, the record that of the data.
         self.assertGreater(data["t"], day)
 
-    def test_previous_average_is_kept_for_a_day(self):
+    def test_previous_average_is_kept(self):
         previous = self.folder / "old.json"
         made = int(time.time()) - 3600
         previous.write_text(json.dumps({"v": 1, "t": made, "n": {
@@ -231,6 +306,18 @@ class FileTests(unittest.TestCase):
                                            "--previous", str(previous)), 0)
         record = json.loads(self.out.read_text(encoding="utf-8"))["n"]["ua"]
         self.assertEqual(record, {"t": made, "a95": 8100})
+
+    def test_kept_as_long_as_the_site_would_be_believed(self):
+        # The last second at which the CSV of 17 December is still read is
+        # also the last second at which its average is kept.
+        for later, current in ((date(2026, 12, 19), True), (date(2026, 12, 20), False)):
+            with self.subTest(day=later):
+                newest = average.latest_averages(TWO_DAYS, later)
+                self.assertEqual(bool(newest), current)
+                now = average.day_start(later) + (86399 if current else 0)
+                kept = average.merge_chains(["ua"], {}, {"ua": {"t": DEC_17, "a95": 8165}},
+                                            now, average.AVERAGE_KEEP_HOURS * 3600)
+                self.assertEqual(bool(kept), current)
 
     def test_nothing_read_writes_nothing(self):
         with mock.patch.object(average, "read_average", return_value=None):
