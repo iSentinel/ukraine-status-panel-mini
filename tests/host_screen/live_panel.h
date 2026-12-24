@@ -9,7 +9,8 @@
 struct Scenes {
   /** The name of scene number `index`, nullptr after the last one. */
   const char* (*name)(size_t index);
-  /** Start scene `name` on the panel `m`; false when there is none. */
+  /** Start scene `name` on the panel `m`, as if it was just switched on.
+   *  False when there is no such scene: then nothing is changed. */
   bool (*start)(const char* name, Settings& s, MiniMode& m);
 };
 

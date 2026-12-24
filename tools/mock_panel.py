@@ -244,8 +244,12 @@ SIM_REQUESTS = {
     "/api/widgets": lambda text: "widgets " + " ".join(text.splitlines()),
 }
 
-# The panel takes no settings text longer than this (kMaxSettingsBytes).
-MAX_SETTINGS_BYTES = 8192
+# The panel takes no settings text longer than this (kMaxSettingsBytes);
+# the mock takes no longer request of any kind.
+MAX_BODY_BYTES = 8192
+# Of a longer request this much is read and dropped, so that a client that
+# is still sending gets to read the refusal.
+MAX_DROPPED_BYTES = 65536
 
 
 class Panel(BaseHTTPRequestHandler):
@@ -272,8 +276,14 @@ class Panel(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        """The request body as text."""
-        size = int(self.headers.get("Content-Length") or 0)
+        """The request body as text; None when it is refused by its length."""
+        length = self.headers.get("Content-Length") or "0"
+        if not length.isdecimal():
+            return None
+        size = int(length)
+        if size > MAX_BODY_BYTES:
+            self.rfile.read(min(size, MAX_DROPPED_BYTES))
+            return None
         return self.rfile.read(size).decode("utf-8", "replace")
 
     def do_GET(self):
@@ -321,12 +331,11 @@ class Panel(BaseHTTPRequestHandler):
         """Save settings in memory; log the other requests."""
         path = urlparse(self.path).path
         text = self.body()
-        if path == "/sim/command" and Panel.sim:
+        if text is None:
+            self.reply({"ok": False, "error": "request too large"}, code=413)
+        elif path == "/sim/command" and Panel.sim:
             self.simulate(text)
         elif path in ("/api/config", "/api/import"):
-            if len(text.encode()) > MAX_SETTINGS_BYTES:
-                self.reply({"ok": False, "error": "settings too large"}, code=413)
-                return
             self.save(text)
         elif Panel.sim and path in SIM_REQUESTS:
             self.simulate(SIM_REQUESTS[path](text))

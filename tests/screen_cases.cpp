@@ -1195,6 +1195,7 @@ const char* sceneName(size_t index) {
 bool startScene(const char* name, Settings& s, MiniMode& m) {
   for (const Case& c : kCases) {
     if (std::strcmp(name, c.name)) continue;
+    m = MiniMode();   // only now: an unknown name must change nothing
     startCase(c, s, m);
     return true;
   }

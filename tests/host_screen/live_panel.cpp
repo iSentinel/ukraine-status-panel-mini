@@ -113,7 +113,6 @@ class LivePanel {
   }
 
   std::string scene(const std::string& name) {
-    g_miniMode = MiniMode();   // a panel that was just switched on
     if (!scenes_.start(name.c_str(), settings_, g_miniMode)) return "error unknown scene";
     partOfSecond_ = sinceRenewed_ = 0;
     dataFresh_ = true;

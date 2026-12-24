@@ -15,6 +15,7 @@ Needs: g++, loguru and ArduinoJson.h 7.4.3, its folder in the ARDUINOJSON
 environment variable (tools/run_host_tests.py gives it that way).
 """
 import json
+import socket
 import sys
 import threading
 import unittest
@@ -140,6 +141,17 @@ class SceneTest(unittest.TestCase):
                 self.assertRaises(screen_sim.CommandError, sim.command, line)
         self.assertEqual(sim.png(), before)
 
+    def test_unknown_scene_changes_nothing(self):
+        start = ("scene weather-uk-forecast", "alert active 4", "run 1500")
+        expected = run(*start, "run 1000")
+        before = run(*start)
+        state, config = sim.command("state"), sim.command("config")
+        self.assertRaises(screen_sim.CommandError, sim.command, "scene none")
+        self.assertEqual(sim.command("state"), state)
+        self.assertEqual(sim.command("config"), config)
+        self.assertEqual(sim.png(), before)
+        self.assertEqual(run("run 1000"), expected)   # and it goes on as before
+
 
 class ServerTest(unittest.TestCase):
     """The simulator behind the web server of tools/mock_panel.py."""
@@ -177,6 +189,30 @@ class ServerTest(unittest.TestCase):
         config = json.loads(self.ask("/api/config"))
         self.assertEqual(config["clock"]["miniScreens"], 2)
         self.assertEqual(self.ask("/api/config", "{"), 400)
+
+    def test_too_long_requests_are_refused(self):
+        limit = mock_panel.MAX_BODY_BYTES
+        before = sim.png()
+        for path in ("/sim/command", "/api/config", "/api/notify"):
+            with self.subTest(path):
+                self.assertEqual(self.ask(path, "x" * (limit + 1)), 413)
+        # Of the longest one allowed the simulator itself says what is wrong.
+        self.assertEqual(self.ask("/sim/command", "x" * limit), 400)
+        self.assertEqual(sim.png(), before)
+
+    def test_length_is_checked_before_reading(self):
+        for length in ("-1", "none", "99999999999"):
+            with self.subTest(length):
+                self.assertIn(b" 413 ", self.ask_with_length(length))
+
+    def ask_with_length(self, length):
+        """The status line of a command that claims to be `length` long."""
+        address = ("127.0.0.1", self.server.server_port)
+        with socket.create_connection(address, timeout=5) as connection:
+            connection.sendall(b"POST /sim/command HTTP/1.0\r\nContent-Length: "
+                               + length.encode() + b"\r\n\r\nstate")
+            connection.shutdown(socket.SHUT_WR)
+            return connection.makefile("rb").readline()
 
     def test_test_alert_and_message(self):
         before = sim.png()
