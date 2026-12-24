@@ -946,6 +946,14 @@ void startCase(const Case& c, Settings& s, MiniMode& m) {
   m.service(s);
 }
 
+/** True when the last case drew no point outside the screen. */
+bool stayedInside(const char* name) {
+  const unsigned outside = gfxDev()->outside;
+  gfxDev()->outside = 0;
+  if (outside) std::printf("FAIL %s: %u points outside the screen\n", name, outside);
+  return !outside;
+}
+
 /** Draw one case, save its picture and check the full repaint. */
 bool drawCase(const Case& c, const char* folder) {
   Settings s;
@@ -983,14 +991,6 @@ bool checkFeedSettings() {
   mode.service(s);
   return world.feedConfigurations == 2 && world.serviceCalls == 12 &&
          !miniClient.alertsEnabled();
-}
-
-/** True when the last case drew no point outside the screen. */
-bool stayedInside(const char* name) {
-  const unsigned outside = gfxDev()->outside;
-  gfxDev()->outside = 0;
-  if (outside) std::printf("FAIL %s: %u points outside the screen\n", name, outside);
-  return !outside;
 }
 
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */

@@ -29,7 +29,6 @@ ArduinoJson.h 7.4.3.
 import argparse
 import copy
 import json
-import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -197,6 +196,15 @@ def svitlobot_status(mode):
     }
 
 
+def merge(target, update):
+    """Copy the keys of `update` into `target`, going into nested objects."""
+    for key, value in update.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            merge(target[key], value)
+        else:
+            target[key] = value
+
+
 def screen_status(state):
     """The status parts that follow the screen simulator.
 
@@ -213,15 +221,6 @@ def screen_status(state):
         "miniMapError": "",
         "miniFuelAverage": True,
     }
-
-
-def merge(target, update):
-    """Copy the keys of `update` into `target`, going into nested objects."""
-    for key, value in update.items():
-        if isinstance(value, dict) and isinstance(target.get(key), dict):
-            merge(target[key], value)
-        else:
-            target[key] = value
 
 
 def screen_command(form):
@@ -390,7 +389,7 @@ def main():
     if args.screen:
         Panel.sim = screen_sim.start(args.arduinojson)
         if Panel.sim is None:
-            sys.exit(1)
+            raise SystemExit(1)
     server = ThreadingHTTPServer((args.host, args.port), Panel)
     page = "sim" if args.screen else ""
     logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, args.port, page)
