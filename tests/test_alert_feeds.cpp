@@ -96,6 +96,7 @@ enum { kCity2, kUpdate, kCurrency, kCrypto, kAir, kFuel, kSports, kBackgroundCou
 // What one play of the model is given.
 struct Scenario {
   uint32_t hours = 24;
+  uint32_t alertTakesMs = kAlertTakesMs;
   uint32_t requestTakesMs = 3000;   // an optional request (HTTPS)
   uint32_t alertDownFromMs = 0;     // the alert server does not answer
   uint32_t alertDownForMs = 0;      //   for this long (0: it always answers)
@@ -181,7 +182,7 @@ static void alertCheck(Panel& p) {
     end = row[p.alertDownChecks++ % strlen(row)];
   }
   const bool answered = end == 'g', skipped = end == 's';
-  p.spend(skipped ? kStepMs : kAlertTakesMs);
+  p.spend(skipped ? kStepMs : p.plan.alertTakesMs);
   ++(answered ? p.alertGood : p.alertFailed);
   if (answered) {
     p.alert.accept(true, p.now);
@@ -607,6 +608,35 @@ static void testAlertMap() {
         play(down).mapWithoutAlerts == 0);
 }
 
+// The map list must not take the turn of the second schedule request again
+// and again (#326). That happens only with some lengths of the requests,
+// so many are tried. With the map asked before a waiting schedule group
+// this test fails.
+static void testAlertMapManyLengths() {
+  uint32_t schedule = 0, map = 0, late = 0;
+  bool shelly = true;
+  const auto most = [](uint32_t& worst, uint32_t value) { if (value > worst) worst = value; };
+  Scenario plan;
+  plan.hours = 12;
+  plan.alertMap = true;
+  for (plan.alertTakesMs = 1100; plan.alertTakesMs <= 1900; plan.alertTakesMs += 100)
+    for (plan.targetsTakesMs = 1000; plan.targetsTakesMs <= 4000; plan.targetsTakesMs += 500)
+      for (plan.requestTakesMs = 2800; plan.requestTakesMs <= 3600; plan.requestTakesMs += 200) {
+        const Panel p = play(plan);
+        most(schedule, p.power.worstWait(p.start, p.now));
+        most(map, p.map.worstWait(p.start, p.now));
+        most(late, p.alertLateMax);
+        shelly = shelly && shellyFresh(p);
+      }
+  std::printf("alert map, many request lengths: list %u s, schedule %u s, alert late %u ms\n",
+              unsigned(map / 1000), unsigned(schedule / 1000), unsigned(late));
+  check("alert map, many lengths: good schedules at their usual pace (4 minutes of slack)",
+        schedule <= 19 * kMinuteMs);
+  check("alert map, many lengths: the map never gets old", map < kMapFreshMs);
+  check("alert map, many lengths: alert checks are on time", late == 0);
+  check("alert map, many lengths: the Shelly data never gets old", shelly);
+}
+
 // An alert of five days in the regional mode (for example Zaporizhzhia):
 // the targets of the region are read every 90 s on top of everything else.
 static void testRegionalAlertForDays() {
@@ -674,6 +704,7 @@ int main() {
   testStartWithoutAlertState();
   testStartDuringAlert();
   testAlertMap();
+  testAlertMapManyLengths();
   testRegionalAlertForDays();
   testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
