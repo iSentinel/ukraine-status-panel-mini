@@ -433,8 +433,10 @@ class DeadlineClient final : public NetworkClientSecure {
    * the handshake a new limit of its own, in whole seconds.
    */
   bool openTls() {
-    sslclient->handshake_timeout=left();
-    const int result=ssl_starttls_handshake(sslclient.get());
+    const uint32_t ms=left();
+    sslclient->handshake_timeout=ms;
+    // No time left: not even started, with the core's code for "too late".
+    const int result=ms?ssl_starttls_handshake(sslclient.get()):-1;
     sslclient->last_error=result;
     if(result>=0)return true;
     stop();

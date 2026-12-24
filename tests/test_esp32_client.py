@@ -9,7 +9,8 @@ library (tests/host_esp32_client/). It checks that:
 
 1. address, connection and TLS handshake share one time limit;
 2. a late answer to an old lookup does not serve the next request;
-3. a request without any time left does not start;
+3. a request without any time left does not start, nor does a handshake
+   when the connection took all of it;
 4. a header line that stops half-way, or comes too slowly, ends with the
    limit for the answer, and so does a request the server does not take.
 

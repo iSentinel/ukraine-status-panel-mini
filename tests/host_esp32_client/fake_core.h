@@ -30,6 +30,7 @@ struct Network {
   uint32_t tcpMs = 0;
   uint32_t tlsMs = 0;
   uint32_t writeMs = 0;
+  uint32_t handshakes = 0;     // how many were started
   std::string answer;          // the bytes of the answer
   uint32_t byteMs = 0;         // time between two of them
   size_t stopsAfter = SIZE_MAX;   // then the server says nothing more
@@ -96,6 +97,7 @@ inline bool passes(uint32_t takes, uint32_t limit) {
   return takes < limit;
 }
 inline int ssl_starttls_handshake(sslclient_context* ssl) {
+  ++net.handshakes;
   return passes(net.tlsMs, ssl->handshake_timeout) ? 1 : -1;
 }
 
@@ -142,7 +144,8 @@ class NetworkClientSecure : public NetworkClient {
     address = ip.value;
     const uint32_t limit = _timeout <= 0 ? 30000 : _timeout;
     sslclient->socket_timeout = limit;
-    open = passes(net.tcpMs, limit);
+    // A connection made in the very last moment is still good for the core.
+    open = passes(net.tcpMs, limit) || net.tcpMs == limit;
     if (!_stillinPlainStart) sslclient->last_error = ssl_starttls_handshake(sslclient.get());
     got_ = 0;
     answerAt_ = millis();

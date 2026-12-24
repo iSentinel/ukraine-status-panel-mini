@@ -100,6 +100,22 @@ void testNothingLeft() {
   assert(!late.open() && nextAddress == before && late.took() == kConnectMs);
 }
 
+// The connection comes exactly when the time is over: it is closed again
+// and no handshake starts.
+void testConnectedAtTheLimit() {
+  net = Network{};
+  net.tcpMs = kConnectMs;
+  Request late;
+  assert(!late.open() && late.took() == kConnectMs);
+  assert(net.handshakes == 0 && !late.client.open);
+  assert(late.client.lastTlsError() == -1);
+
+  net = Network{};
+  net.tcpMs = kConnectMs - 1;   // one millisecond is left: it may try
+  Request last;
+  assert(last.open() && net.handshakes == 1);
+}
+
 // The server stops in the middle of a header line, or sends it too slowly.
 void testHeaderLineEndsInTime() {
   for (uint32_t stall : {0u, 1u}) {
@@ -138,6 +154,7 @@ void runAll() {
   testLookupAnswers();
   testLateAddressIsIgnored();
   testNothingLeft();
+  testConnectedAtTheLimit();
   testHeaderLineEndsInTime();
   testWriteEndsInTime();
 }
