@@ -1024,8 +1024,8 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  * @param doc       the file, read as JSON, after a good answer.
  * @param error     "" after a good answer, else a short English reason.
  * @param status    HTTP code, negative for a transport error.
- * @param choice    nullptr: the full list of certificates. Else, on the
- *                  ESP8266, its choice: only ISRG Root X1 (the root of
+ * @param choice    which certificates to load on the ESP8266, updated
+ *                  after the request: only ISRG Root X1 (the root of
  *                  raw.githubusercontent.com today, about 1.8 KB less
  *                  memory during the request than the full list), and the
  *                  full list for the one request after a chain X1
@@ -1034,12 +1034,12 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
  */
 __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,uint16_t& rx,
                                              JsonDocument& doc,const char*& error,int& status,
-                                             DataFileTrustPolicy* choice=nullptr) {
+                                             DataFileTrustPolicy& choice) {
   FetchDiag diag;
   bool tooLarge=false;
   const char* trust=kWeatherRoots;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(choice&&choice->profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
+  if(choice.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
 #endif
   FetchRequest rq{url,trust,rx,nullptr};
   useShortDeadline(rq);
@@ -1047,7 +1047,7 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
   const bool ok=fetch(rq,doc,FetchReport{diag,error,tooLarge});
   status=diag.status;
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(choice)choice->finish(status,diag.tls);
+  choice.finish(status,diag.tls);
 #else
   (void)choice;
 #endif
@@ -1704,7 +1704,8 @@ USP_STEP void MiniClient::serviceFuel(int file) {
   FuelFeed& feed=fuelFeeds_[file];
   JsonDocument doc;
   int status=0;
-  if(fetchDataFile(kFuelFiles[file].url,kFuelMaxAgeSec,feed.rx,doc,feed.error,status)) {
+  if(fetchDataFile(kFuelFiles[file].url,kFuelMaxAgeSec,feed.rx,doc,feed.error,status,
+                   feed.trust)) {
     if(parseFuel(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),fuel_,
                  kFuelFiles[file].mask)) {
       feed.made=fuel_.at;   // parseFuel() set the time of this file
@@ -1745,7 +1746,7 @@ USP_STEP void MiniClient::serviceSports() {
   JsonDocument doc;
   int status=0;
   if(fetchDataFile(kSportsUrl,kSportsMaxAgeSec,sportsRx_,doc,sportsError_,status,
-                   &sportsTrust_)) {
+                   sportsTrust_)) {
     if(parseSports(doc.as<JsonVariantConst>(),int64_t(time(nullptr)),sports_)) {
       sportsKnown_=true;
       ++sportsRevision_;

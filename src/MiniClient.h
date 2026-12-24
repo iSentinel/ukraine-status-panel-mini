@@ -478,6 +478,7 @@ class MiniClient {
     uint16_t rx = 4096;                   // grows when a TLS record does not fit
     int16_t status = 0;                   // HTTP code of the last request
     bool tried = false;
+    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
     const char* error = "disabled";
   };
   FuelPrices fuel_;
