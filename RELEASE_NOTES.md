@@ -11,12 +11,11 @@
   "no plan yet" while the operator has not published one. Emergency
   outages are now also recognised in Kyiv (DTEK): the source reports them
   in a field the panel did not read.
-- **The outage schedule is no longer late during a regional alert.** With
-  the alerts of a region the panel also reads the list of targets, and that
-  list could take the turn of the schedule several times in a row: a new
-  schedule then came minutes later than usual. Now a schedule update that
-  has begun is finished first, and the list of targets follows after the
-  next alert check. Alert checks keep their order and time.
+- **During a regional alert the outage schedule goes before the list of
+  targets.** The list could take the turn of a schedule update several
+  times in a row, and a new schedule then came minutes late. Now the second
+  half of an update that has begun is asked for first, and the list follows
+  after the next alert check. Alert checks still come before both.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting

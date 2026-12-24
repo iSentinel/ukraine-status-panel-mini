@@ -107,19 +107,28 @@ struct Scenario {
   uint32_t targetsTakesMs = kTargetsTakesMs;   // a good targets request
   uint32_t failPercent = 0;         // this share of the optional requests
                                     //   fails after its full time limits
+  uint32_t groupFailEvery = 0;      // every such schedule group request fails
+                                    //   as well (0: none, 2: every second)
+  uint32_t startAt = 0xFFFF0000UL;  // millis() at the start of the play; it
+                                    //   wraps around a minute later
 };
 
 // The state of the modelled panel.
 struct Panel {
   Scenario plan;
-  uint32_t start = 0xFFFF0000UL;    // millis() wraps around a minute later
-  uint32_t now = start;
+  uint32_t start = 0, now = 0;      // set by play()
   uint32_t alertAt = 0, alertDelay = kAlertPauseMs, alertLateMax = 0;
   uint32_t alertGood = 0, alertFailed = 0;   // alert checks, as the status counters
   uint32_t alertDownChecks = 0;     // checks made while the server is down
   uint32_t doneAt = 0;
-  uint32_t groupsLostInRow = 0;     // schedule groups that got no turn
+  // A group request that starts is not yet a new schedule: it can fail.
+  // `power` below records only the good answers.
+  uint32_t groupsLostInRow = 0;     // schedule groups that did not start
   uint32_t groupsLostMax = 0;       //   within 15 s, one after another
+  uint32_t groupsStarted = 0;       // group requests sent
+  uint32_t groupsGood = 0;          // group requests with a good answer
+  uint32_t groupLatestMs = 0;       // the longest time from the end of a
+  uint32_t summaryAt = 0;           //   summary to the start of its group
   uint32_t startedInHold = 0;       // optional requests in the first
                                     //   minutes of a silent alert server
   AlertSuccess alertSuccess;        // the last valid alert answer
@@ -144,8 +153,8 @@ struct Panel {
   }
   // One optional request: true when it is answered. A failed one takes
   // its full time limits.
-  bool optionalRequest() {
-    const bool ok = lucky();
+  bool optionalRequest(bool mayWork = true) {
+    const bool ok = lucky() && mayWork;
     spend(ok ? plan.requestTakesMs : kPowerHandshakeMs + kPowerHttpMs);
     return ok;
   }
@@ -203,14 +212,24 @@ static bool powerStep(Panel& p, Alert state) {
     return p.memoryFree() && !(state == Alert::StaleActive && hold && hasSchedule);
   });
   if (groupWaited && !p.powerPoll.groupNext()) ++p.groupsLostInRow;
-  if (request == PowerRequest::Group) p.groupsLostInRow = 0;
   if (p.groupsLostInRow > p.groupsLostMax) p.groupsLostMax = p.groupsLostInRow;
   // A waiting group keeps this free time, also when it could not start.
   if (request == PowerRequest::None) return p.powerPoll.groupNext();
   if (hasSchedule && hold) ++p.startedInHold;
-  const bool ok = p.optionalRequest();
+  if (request == PowerRequest::Summary) {
+    const bool ok = p.optionalRequest();
+    p.powerPoll.finish(request, p.now, ok, 200);
+    p.summaryAt = p.now;
+    return true;
+  }
+  p.groupsLostInRow = 0;
+  ++p.groupsStarted;
+  const uint32_t waited = uint32_t(p.now - p.summaryAt);
+  if (waited > p.groupLatestMs) p.groupLatestMs = waited;
+  const uint32_t every = p.plan.groupFailEvery;
+  const bool ok = p.optionalRequest(every == 0 || p.groupsStarted % every != 0);
   p.powerPoll.finish(request, p.now, ok, 200);
-  if (ok && request == PowerRequest::Group) p.power.done(p.now);
+  if (ok) { ++p.groupsGood; p.power.done(p.now); }
   return true;
 }
 
@@ -304,6 +323,7 @@ static void setPauses(Panel& p) {
 static Panel play(const Scenario& plan) {
   Panel p;
   p.plan = plan;
+  p.start = p.now = plan.startAt;
   p.alertAt = p.doneAt = p.weather.at = p.now;
   p.powerPoll.reset(p.now);
   setPauses(p);
@@ -613,8 +633,8 @@ static void testTargetsLeaveTheGroupItsTurn() {
   std::printf("region, many request lengths: groups lost in a row %u, schedule %u s, "
               "targets %u s, alert late %u ms\n", unsigned(lost),
               unsigned(schedule / 1000), unsigned(targets / 1000), unsigned(late));
-  check("the targets never take the turn of the schedule group twice in a row", lost <= 1);
-  check("the schedule keeps its usual pace (3 minutes of slack)",
+  check("two schedule groups in a row never miss their start", lost <= 1);
+  check("good schedules come at their usual pace (3 minutes of slack)",
         schedule <= 18 * kMinuteMs);
   check("the targets wait for one more alert check at most",
         targets <= kTargetsPollMs + 30000UL);
@@ -642,6 +662,59 @@ static void testBlockedGroupAndTargets() {
   check("low memory hit a waiting group in some of the plays", lost > 0);
   check("a group that cannot start holds the targets back for 30 s at most",
         targets <= kTargetsPollMs + 30000UL);
+}
+
+// Every second group request fails although it started in time. The panel
+// then waits 5 minutes and begins again with a summary, as without the
+// targets, and the failures give the targets no longer pauses.
+static void testFailedGroupAndTargets() {
+  Scenario plan;
+  plan.hours = 12;
+  plan.regional = true;
+  plan.groupFailEvery = 2;
+  uint32_t schedule = 0, targets = 0, late = 0;
+  bool counted = true;
+  for (plan.targetsTakesMs = 1000; plan.targetsTakesMs <= 4000; plan.targetsTakesMs += 250) {
+    const Panel p = play(plan);
+    if (p.power.worstWait(p.start, p.now) > schedule) schedule = p.power.worstWait(p.start, p.now);
+    if (p.targets.worstWait(p.start, p.now) > targets) targets = p.targets.worstWait(p.start, p.now);
+    if (p.alertLateMax > late) late = p.alertLateMax;
+    counted = counted && p.groupsStarted > 0 && p.groupsGood == (p.groupsStarted + 1) / 2;
+  }
+  std::printf("region, every second group fails: schedule %u s, targets %u s, alert late %u ms\n",
+              unsigned(schedule / 1000), unsigned(targets / 1000), unsigned(late));
+  check("half of the started group requests brought a schedule", counted);
+  // Between two good schedules are two updates here, each with its slack.
+  // In this model it is 21 minutes in a city too, without the targets.
+  check("a failed group: a good schedule 5 minutes later (3 minutes of slack each)",
+        schedule <= 26 * kMinuteMs);
+  check("a failed group: the targets wait for one more alert check at most",
+        targets <= kTargetsPollMs + 30000UL);
+  check("a failed group: alert checks stay within the slack", late <= kPowerAlertSlackMs);
+}
+
+// millis() starts again from 0 after 49.7 days. Here that happens at every
+// second of the first schedule updates, also between a summary and its
+// group. The play must be the same as one without it.
+static void testCounterWrapAtAnyMoment() {
+  Scenario plan;
+  plan.hours = 1;
+  plan.regional = true;
+  plan.startAt = 0;   // no wrap in this play
+  const Panel usual = play(plan);
+  bool same = true;
+  for (uint32_t wrapMs = 1000; wrapMs <= 20 * kMinuteMs; wrapMs += 1000) {
+    plan.startAt = 0U - wrapMs;
+    const Panel p = play(plan);
+    same = same && p.groupsStarted == usual.groupsStarted &&
+           p.groupsGood == usual.groupsGood && p.groupsLostMax == usual.groupsLostMax &&
+           p.groupLatestMs == usual.groupLatestMs && p.alertGood == usual.alertGood &&
+           p.power.worstGap == usual.power.worstGap &&
+           p.targets.worstGap == usual.targets.worstGap && p.alertLateMax == usual.alertLateMax;
+  }
+  check("a group starts within 15 s of its summary",
+        usual.groupsStarted > 1 && usual.groupLatestMs < 15000UL);
+  check("the wrap of millis() at any moment changes nothing", same);
 }
 
 // The same region with a bad link: every request of the region and of
@@ -692,6 +765,8 @@ int main() {
   testRegionalAlertForDays();
   testTargetsLeaveTheGroupItsTurn();
   testBlockedGroupAndTargets();
+  testFailedGroupAndTargets();
+  testCounterWrapAtAnyMoment();
   testRegionalSlowAndFailing();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
