@@ -21,7 +21,7 @@ constexpr uint32_t kAirFreshMs = 3UL * 3600 * 1000;
 // The service works the values out once an hour, so an answer kept by a
 // cache for up to an hour is still the current one.
 constexpr uint32_t kAirMaxAgeSec = 3600;
-constexpr unsigned kAirUrlSize = 160;   // room for the longest request address
+constexpr unsigned kAirUrlSize = 128;   // room for the longest request address
 constexpr unsigned kAirTimeSize = 17;   // "2026-12-15T13:00" and the end byte
 
 struct Air {
@@ -54,12 +54,12 @@ inline bool airUrl(float lat, float lon, char* out, unsigned capacity) {
 // short English reason (then `out` is unchanged): no index in the answer,
 // or both numbers are zero.
 inline const char* parseAir(JsonVariantConst root, Air& out) {
-  const auto current = root["current"].as<JsonObjectConst>();
+  const auto current = root[USP_KEY("current")].as<JsonObjectConst>();
   float index = 0;
   Air next;
-  if (!number(current["european_aqi"], 0, 2000, index)) return "no air index";
+  if (!number(current[USP_KEY("european_aqi")], 0, 2000, index)) return "no air index";
   next.index = uint16_t(index + 0.5f);
-  if (!number(current["pm2_5"], 0, 5000, next.pm25)) next.pm25 = -1;
+  if (!number(current[USP_KEY("pm2_5")], 0, 5000, next.pm25)) next.pm25 = -1;
   // For an hour without values the service answers with zeros. Air with no
   // fine dust at all does not exist, so two zeros mean "no data".
   if (next.index == 0 && next.pm25 == 0) return "air values all zero";
@@ -86,7 +86,7 @@ inline bool airTimeText(const char* text) {
 // which hour the service answered for. Any other text, or none, gives an
 // empty text: the status page never shows a cut or unexpected time.
 inline void readAirTime(JsonVariantConst root, char (&out)[kAirTimeSize]) {
-  const char* hour = root["current"]["time"] | "";
+  const char* hour = root[USP_KEY("current")][USP_KEY("time")] | "";
   if (!airTimeText(hour)) hour = "";
   USP_SNPRINTF(out, sizeof(out), "%s", hour);
 }

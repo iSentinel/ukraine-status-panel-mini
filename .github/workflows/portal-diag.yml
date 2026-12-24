@@ -1,0 +1,72 @@
+# Diagnostic validation only. Do not publish or flash either image.
+name: Ultra portal diagnostic
+on:
+  pull_request:
+    paths:
+      - 'src/RequestIntake.h'
+      - 'src/WebPortal.cpp'
+      - 'platformio.ini'
+      - '.github/workflows/portal-diag.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ultra-portal-diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Get the exact commit of this run
+        env:
+          REPO_URL: https://github.com/${{ github.repository }}.git
+        run: |
+          git clone --quiet --no-checkout "$REPO_URL" .
+          git fetch --quiet origin "$GITHUB_REF"
+          if ! git cat-file -e "$GITHUB_SHA^{commit}" 2>/dev/null; then
+            git fetch --quiet origin "$GITHUB_SHA"
+          fi
+          git checkout --quiet --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Keep the Ultra build tools between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: platformio-usp_mini_release-${{ hashFiles('platformio.ini') }}
+
+      - name: Build and check the standard and diagnostic images
+        run: |
+          pip install --quiet platformio loguru zopfli==0.4.3
+          variant=usp_mini_release
+          image=".pio/build/$variant/firmware.bin"
+          pio run -e "$variant" | tee normal.log
+          python3 tools/check_image_size.py --log normal.log --image "$image"
+          python3 tools/check_ram_budget.py --variant "$variant" --log normal.log
+          if grep -aqF portalDiagHeaderSeq "$image"; then
+            echo "::error::Portal diagnostic present in the normal image"
+            exit 1
+          fi
+
+          # Keep the base environment and its existing project-source flags.
+          # A separate clean compile ensures that no stale OFF object is reused.
+          pio run -e "$variant" -t clean
+          PLATFORMIO_BUILD_SRC_FLAGS="-iquote src -D USP_MINI_PORTAL_DIAG=1" \
+            pio run -e "$variant" | tee diagnostic.log
+          python3 tools/check_image_size.py --log diagnostic.log --image "$image"
+          python3 tools/check_ram_budget.py --variant "$variant" --log diagnostic.log
+          if ! grep -aqF portalDiagHeaderSeq "$image"; then
+            echo "::error::Portal diagnostic missing from the ON image"
+            exit 1
+          fi
+          {
+            echo "### Ultra portal diagnostic (no release artifact)"
+            echo "Tested commit: $GITHUB_SHA"
+            echo 'Normal build:'
+            grep -E '^(RAM|Flash):' normal.log | tail -2
+            echo 'Diagnostic build:'
+            grep -E '^(RAM|Flash):' diagnostic.log | tail -2
+          } >> "$GITHUB_STEP_SUMMARY"

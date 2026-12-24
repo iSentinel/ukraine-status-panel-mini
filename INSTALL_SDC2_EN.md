@@ -28,7 +28,7 @@ ESP8266 files on an SDC2 board, or the other way round.
 | File | From | What it is |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | CAW Clock installer, step 1. 626000 bytes, SHA-256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Do not rename it. |
-| `usp-mini-<version>-sdc2-shelly.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Everything: alerts, weather, power schedule, Shelly voltage screen. |
+| `usp-mini-<version>-sdc2-shelly.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Up to 0.6.0: everything, with the Shelly voltage screen. Not made from 0.6.1 on. |
 | `usp-mini-<version>-sdc2.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | The same without Shelly. |
 | `usp-mini-<version>-sdc2-nopower.bin` | [our release](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Alerts and weather, no power schedule. |
 
@@ -92,6 +92,15 @@ From then on the firmware is updated from the panel's own page, as on the
 cube. An SDC2 panel only sees and offers SDC2 files, and an ESP8266 cube
 only its own.
 
+**Panels with the Shelly build (`-sdc2-shelly`).** From 0.6.1 on there is no SDC2
+build with Shelly: the program slot has no room left. Such a panel no
+longer finds updates by itself and does not say why. Move it once by hand:
+on its page press **Check for updates**, pick the main build in the
+build list and press **Install this build**, or upload
+`usp-mini-<version>-sdc2.bin` as a file. The settings stay. The main build
+has no voltage screen and no SvitloBot report by Shelly (choose another
+SvitloBot way afterwards). Later updates come as usual.
+
 If a new firmware crashes right after start, the panel enters rescue mode
 after 3 crashes in a row, with its hotspot and update page (as on the
 cube). The panel tells the boot loader that the firmware works only after
@@ -109,17 +118,20 @@ USB-serial adapter (not 5 V):
 | GND | `G` or any ground |
 | — | hold `IO9` to ground while powering on (download mode) |
 
+The commands are written for esptool 5 or newer. An older esptool
+wants `_` in place of `-` in the command names (`read_flash`).
+
 Read the whole flash (4 MB) before step 1:
 
 ```
-python -m esptool --chip esp32c2 --port <port> read_flash 0x0 0x400000 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <port> read-flash 0x0 0x400000 sdc2-backup.bin
 ```
 
 Read it twice and compare the two files. Keep the copy private: it holds
 your Wi-Fi password. To write it back:
 
 ```
-python -m esptool --chip esp32c2 --port <port> write_flash 0x0 sdc2-backup.bin
+python -m esptool --chip esp32c2 --port <port> write-flash 0x0 sdc2-backup.bin
 ```
 
 Then release `IO9` and power-cycle the clock.

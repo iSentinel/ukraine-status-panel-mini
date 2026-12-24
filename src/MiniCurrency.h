@@ -20,9 +20,11 @@
 // held in memory. Only plain C++ and ArduinoJson here, so the host tests
 // can check it (tests/test_currency.cpp).
 #include <ArduinoJson.h>
+#include "MiniMonoIram.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 namespace uspmini {
 
@@ -37,7 +39,8 @@ constexpr uint8_t kCurrencyAll = 7;
 constexpr uint8_t kCurrencyDefault = 3;   // USD and EUR
 constexpr bool validCurrencyList(int value) { return value > 0 && value <= kCurrencyAll; }
 // ISO 4217 letters and numbers of the currencies, in screen order.
-constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
+// "inline": one copy of the list for the whole firmware.
+inline constexpr const char* kCurrencyCodes[kCurrencyCount] = {"USD", "EUR", "PLN"};
 constexpr int kCurrencyNumbers[kCurrencyCount] = {840, 978, 985};
 constexpr int kHryvniaNumber = 980;
 
@@ -91,13 +94,12 @@ constexpr bool kCurrencyOnEsp8266 = false;
 // The currencies a source can give, as bits of "miniCurrency.list"
 // (review CUR-01):
 //   PrivatBank card rates: USD and EUR only, its list has no PLN.
-//   monobank: all three, but not on the ESP8266. Its answer needs more
-//     memory than that chip has, so the panel does not ask it there
-//     (MiniClient::monoTooLarge).
+//   monobank: all three. An ESP8266 build without USP_MINI_MONO_IRAM
+//     lacks room for the large TLS record and gets none.
 //   National Bank: all three.
 constexpr uint8_t currencySupported(CurrencySource source, bool esp8266) {
   return source == CurrencySource::Privat ? uint8_t(3)
-         : source == CurrencySource::Mono ? (esp8266 ? uint8_t(0) : kCurrencyAll)
+         : source == CurrencySource::Mono ? (esp8266 && !monoiram::enabled ? uint8_t(0) : kCurrencyAll)
                                           : kCurrencyAll;
 }
 // The rows the currency screen shows: chosen by the user and given by the
@@ -156,37 +158,37 @@ enum class ItemResult : uint8_t { Skipped, Taken, Invalid };
 
 // One PrivatBank item. Pairs other than "currency to hryvnias" are skipped.
 inline ItemResult privatItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByCode(item["ccy"].as<const char*>());
-  const char* base = item["base_ccy"].as<const char*>();
+  index = currencyByCode(item[USP_KEY("ccy")].as<const char*>());
+  const char* base = item[USP_KEY("base_ccy")].as<const char*>();
   if (index < 0 || !base || strcmp(base, "UAH")) return ItemResult::Skipped;
   CurrencyRow& row = out.rows[index];
-  if (!rateFromText(item["buy"].as<const char*>(), row.buy) ||
-      !rateFromText(item["sale"].as<const char*>(), row.sell)) return ItemResult::Invalid;
+  if (!rateFromText(item[USP_KEY("buy")].as<const char*>(), row.buy) ||
+      !rateFromText(item[USP_KEY("sale")].as<const char*>(), row.sell)) return ItemResult::Invalid;
   row.kind = RateKind::BuySell;
   return ItemResult::Taken;
 }
 // One monobank item. Only "currency to hryvnias" pairs are taken: buy and
 // sell when both are given, otherwise the cross rate.
 inline ItemResult monoItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByNumber(item["currencyCodeA"] | 0);
-  if (index < 0 || (item["currencyCodeB"] | 0) != kHryvniaNumber) return ItemResult::Skipped;
+  index = currencyByNumber(item[USP_KEY("currencyCodeA")] | 0);
+  if (index < 0 || (item[USP_KEY("currencyCodeB")] | 0) != kHryvniaNumber) return ItemResult::Skipped;
   CurrencyRow& row = out.rows[index];
-  if (!item["rateBuy"].isNull() || !item["rateSell"].isNull()) {
-    if (!rateFromNumber(item["rateBuy"], row.buy) ||
-        !rateFromNumber(item["rateSell"], row.sell)) return ItemResult::Invalid;
+  if (!item[USP_KEY("rateBuy")].isNull() || !item[USP_KEY("rateSell")].isNull()) {
+    if (!rateFromNumber(item[USP_KEY("rateBuy")], row.buy) ||
+        !rateFromNumber(item[USP_KEY("rateSell")], row.sell)) return ItemResult::Invalid;
     row.kind = RateKind::BuySell;
     return ItemResult::Taken;
   }
-  if (!rateFromNumber(item["rateCross"], row.buy)) return ItemResult::Invalid;
+  if (!rateFromNumber(item[USP_KEY("rateCross")], row.buy)) return ItemResult::Invalid;
   row.kind = RateKind::Cross;
   return ItemResult::Taken;
 }
 // One NBU item: the official rate and the day it is for ("dd.mm.yyyy").
 inline ItemResult nbuItem(JsonObjectConst item, CurrencyRates& out, int& index) {
-  index = currencyByCode(item["cc"].as<const char*>());
+  index = currencyByCode(item[USP_KEY("cc")].as<const char*>());
   if (index < 0) return ItemResult::Skipped;
-  const char* date = item["exchangedate"].as<const char*>();
-  if (!rateFromNumber(item["rate"], out.rows[index].buy) || !date ||
+  const char* date = item[USP_KEY("exchangedate")].as<const char*>();
+  if (!rateFromNumber(item[USP_KEY("rate")], out.rows[index].buy) || !date ||
       strlen(date) != 10) return ItemResult::Invalid;
   // All rates of one answer must be for the same day.
   if (out.date[0] && strcmp(out.date, date)) return ItemResult::Invalid;
@@ -285,10 +287,10 @@ class CurrencyScan {
 // How old the rates are.
 enum class RatesAge : uint8_t { Fresh, Stale, Expired };
 constexpr uint32_t kRatesFreshMs = 3UL * 3600 * 1000;    // up to 3 hours: as is
-constexpr uint32_t kRatesStaleMs = 24UL * 3600 * 1000;   // up to a day: marked old
+// Older rates are marked as old and stay on the screen (owner's choice of
+// 2026-12-23): RatesAge::Expired only means that no rates came yet.
 inline RatesAge ratesAge(uint32_t ageMs) {
-  return ageMs < kRatesFreshMs ? RatesAge::Fresh :
-         ageMs < kRatesStaleMs ? RatesAge::Stale : RatesAge::Expired;
+  return ageMs < kRatesFreshMs ? RatesAge::Fresh : RatesAge::Stale;
 }
 
 // Wait before the next request: an hour after a good answer, 10 minutes
@@ -303,7 +305,7 @@ inline void formatRate(int32_t rate, int decimals, char (&out)[12]) {
   const int32_t scale = decimals == 2 ? 100 : 1;
   const int32_t value = decimals == 2 ? (rate + 50) / scale : rate;
   const int32_t unit = decimals == 2 ? 100 : 10000;
-  snprintf(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
+  USP_SNPRINTF(out, sizeof(out), "%ld.%0*ld", long(value / unit), decimals, long(value % unit));
 }
 
 }  // namespace uspmini

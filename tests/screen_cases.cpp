@@ -1,0 +1,1135 @@
+// The screens of the panel for the screen picture test
+// (tests/test_screens.py builds and runs this program).
+//
+// The real screen code (src/MiniMode.cpp, src/Gfx.cpp and the fonts) draws
+// on the stand-in panel (tests/host_screen/Arduino_GFX_Library.h), with the
+// stand-in clock and services (tests/host_screen/fake_world.h). Each case
+// below is one picture, written to <folder>/<case>.ppm.
+//
+// A case draws its screen as the panel does: at 14:25:00 and a minute later,
+// when only the changed parts are drawn again. The second picture is the
+// one written. Then the whole screen is drawn again at the same moment: it
+// must give the same picture, otherwise a part drawn again left something
+// old on the screen or missed a change (then <case>.repaint.ppm is written
+// too, and the program fails).
+//
+// The start-up, setup and fault screens (src/Gfx.cpp) are drawn once each:
+// the firmware draws them whole.
+//
+// Usage: screen_cases <folder> [case ...]   (all cases when none is named)
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <Arduino_GFX_Library.h>
+
+#include "Gfx.h"
+#include "MiniMode.h"
+#include "MiniPowerLayout.h"
+#include "fake_world.h"
+#include "MiniAida64Display.h"
+
+namespace uspmini {
+static Aida64Sample pc;
+bool aida64Fresh() { return pc.valid != 0; }
+const Aida64FpsHistory* aida64FpsHistory() {
+  static Aida64FpsHistory history;
+  history.clear();
+  Aida64Sample point = pc;
+  for (unsigned i = 0; i < 60; ++i) {
+    point.values[7] = 3000 + (i % 13) * 300;
+    history.update(i * 1000, point);
+  }
+  return &history;
+}
+bool aida64Snapshot(Aida64Sample& out) {
+  out = pc;
+  return aida64Fresh();
+}
+}  // namespace uspmini
+
+namespace {
+
+using namespace uspmini;
+
+// ---- helpers for the cases ----------------------------------------------
+/** Move the clock of the world and the panel's millis() by `seconds`
+ *  (back in time when negative). */
+void wait(int seconds) {
+  world.now += seconds;
+  hostMillis += 1000L * seconds;   // a negative step wraps round, as it should
+}
+
+/** Only `screens` (uspmini page bits) in the rotation, in language `lang`. */
+void show(Settings& s, uint16_t screens, const char* lang = "uk") {
+  s.clock.miniScreens = screens;
+  s.clock.lang = lang;
+}
+
+/** The home server screen with the values `json` (src/MiniWidget.h),
+ *  sent just before the first drawing. The screen reads the panel's own
+ *  store (g_miniMode), so the values go there. */
+void widgetsScreen(const char* json) {
+  g_miniMode.widgets().clear();
+  g_miniMode.widgets().put(json, std::strlen(json), millis());
+}
+
+/** The outage plan of group 1.1 on the power screen, in `layout`. */
+void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
+  show(s, kPowerPageMask, lang);
+  strlcpy(s.clock.miniPowerOperator, "yasno", sizeof(s.clock.miniPowerOperator));
+  strlcpy(s.clock.miniPowerGroup, "1.1", sizeof(s.clock.miniPowerGroup));
+  s.clock.miniPowerLayout = uint8_t(layout);
+}
+
+/** Emergency outages: the plan is off, but it stays on the screen. */
+void emergencyOutages() {
+  world.power.reportedPlan = false;
+  world.power.emergency = true;
+}
+
+/** The operator has not published the plan of today yet. */
+void planAwaited() {
+  world.power.today.count = world.power.tomorrow.count = 0;
+  world.power.reportedPlan = false;
+  world.power.waiting = true;
+}
+
+/** The SvitloBot screen with a made-up channel key, reporting by `mode`. */
+void svitlobotScreen(Settings& s, SvitlobotMode mode, const char* lang) {
+  show(s, kSvitlobotPageMask, lang);
+  s.clock.miniSvitlobotMode = uint8_t(mode);
+  strlcpy(s.clock.miniSvitlobotKey, "test-key-123", sizeof(s.clock.miniSvitlobotKey));
+  strlcpy(s.clock.miniSvitlobotHost, "192.168.1.60", sizeof(s.clock.miniSvitlobotHost));
+}
+
+/** The SvitloBot screen without power for the largest length the panel
+ *  can count, with the longest service line (the oldest age). */
+void longestOutage(Settings& s, const char* lang) {
+  svitlobotScreen(s, SvitlobotMode::Host, lang);
+  world.mains = Mains::Off;
+  world.mainsMinutes = UINT32_MAX;
+  world.svitlobotSentAt = kStartMillis - (kAgeDaysFromSec - 1) * 1000;   // "47 h"
+}
+
+/** A Shelly of `type` (uspmini::ShellyType) on the voltage screen. */
+void voltageScreen(Settings& s, ShellyType type, const char* lang) {
+  show(s, kVoltagePageMask, lang);
+  strlcpy(s.clock.miniShellyHost, "192.168.1.50", sizeof(s.clock.miniShellyHost));
+  s.clock.miniShellyType = uint8_t(type);
+  s.clock.miniShellyPhase = 1;   // B (L2)
+}
+
+/** The second weather place: its name and where it is. */
+void secondPlace(Settings& s, const char* name, float lat, float lon) {
+  strlcpy(s.clock.weather2Name, name, sizeof(s.clock.weather2Name));
+  s.clock.weather2Lat = lat;
+  s.clock.weather2Lon = lon;
+}
+
+/** World clock number `i`: the city name and its time zone (POSIX rule). */
+void worldCity(Settings& s, int i, const char* label, const char* posix) {
+  strlcpy(s.clock.worldClocks[i].label, label, sizeof(s.clock.worldClocks[i].label));
+  strlcpy(s.clock.worldClocks[i].posix, posix, sizeof(s.clock.worldClocks[i].posix));
+}
+
+/** An alert in Kyiv with the causes `threats` (uspmini::ThreatBits). */
+void kyivAlert(uint8_t threats) {
+  world.alert = Alert::Active;
+  world.threats = threats;
+}
+
+/** A NEPTUN report of `state` for the Kharkiv region and its targets. */
+void kharkivAlert(Settings& s, RegionalDisplay state, uint8_t threats) {
+  s.clock.miniAlertRegion = 22;   // Kharkiv region
+  world.regional = state;
+  world.threats = threats;
+}
+
+/** The National Bank's official rates of USD, EUR and PLN. */
+CurrencyRates nbuRates() {
+  CurrencyRates r;
+  r.rows[0] = {RateKind::Official, 419834, 0};   // 41.9834 hryvnias
+  r.rows[1] = {RateKind::Official, 489037, 0};
+  r.rows[2] = {RateKind::Official, 115508, 0};
+  strlcpy(r.date, "16.12.2026", sizeof(r.date));
+  return r;
+}
+
+// Time zones of the world clock cases.
+const char* const kWarsaw = "CET-1CEST,M3.5.0,M10.5.0/3";
+const char* const kLondon = "GMT0BST,M3.5.0/1,M10.5.0";
+const char* const kNewYork = "EST5EDT,M3.2.0,M11.1.0";
+const char* const kTokyo = "JST-9";
+
+// ---- the cases ----------------------------------------------------------
+/** One picture of a panel screen. */
+struct Case {
+  const char* name;
+  void (*setup)(Settings& s);   // the settings and `world` of the case
+  void (*later)() = nullptr;    // changes of `world` before the second drawing
+  // What happens before the first drawing: a request of the web page, or
+  // drawings at an earlier time.
+  void (*before)(MiniMode& m, const Settings& s) = nullptr;
+  int step = 61;                // seconds between the two drawings
+};
+
+// 1 January 2027, 00:00 in Kyiv.
+constexpr time_t kNewYear = 1798754400;
+// The alert of the case "clock-all-clear" began 1 hour 24 minutes earlier.
+constexpr int kAlertLength = 84 * 60;
+
+const Case kCases[] = {
+    // ---- clock screen ----
+    {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    {"clock-ru-seconds-second-city", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+     }},
+    {"clock-en-own-colours", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::UpperRight);
+       s.clock.miniBackground = 0x203A5C;   // dark blue
+       s.clock.miniClockColors[int(ClockRole::Digits)] = 0xFFD54F;
+       s.clock.miniClockColors[int(ClockRole::Colon)] = 0xFF7043;
+       s.clock.miniClockColors[int(ClockRole::City)] = 0x80DEEA;
+       world.updateVersion = "0.9.1";   // an arrow and the version after the address
+     }},
+    {"clock-no-wifi-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;   // nothing about alerts came either
+     }},
+    {"clock-curfew", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniCurfewOn = true;   // 00:00 to 05:00
+       world.now = 1797377400;        // 16.12.2026 01:30 in Kyiv
+     }},
+    {"clock-all-clear", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Drone);
+     }, [] { world.alert = Alert::Clear; },
+     [](MiniMode& m, const Settings& s) {   // the panel saw the alert begin
+       wait(-kAlertLength);
+       m.service(s);
+       wait(kAlertLength);
+     }},
+    {"clock-alerts-off", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertsOn = false;
+       kyivAlert(Ballistic);   // not shown: alerts are off
+     }},
+    {"clock-colour-gains", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.display.rGain = 120;   // a panel that shows cold colours, made warmer
+       s.display.gGain = 95;
+       s.display.bGain = 70;
+     }},
+    // ---- weather screens ----
+    {"weather-uk-forecast", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+     }},
+    {"weather-en-now-air", [](Settings& s) {
+       show(s, kWeatherPageMask, "en");
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+     }},
+    {"weather-ru-stale", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.weatherFresh = false;
+     }},
+    {"weather-en-old-air", [](Settings& s) {
+       show(s, kWeatherPageMask, "en");
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+       world.airOld = true;   // kept on the screen with a "?" mark
+     }},
+    {"weather-two-places-old", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weatherFresh = false;    // both forecasts are old: still shown
+       world.weather2Fresh = false;
+     }},
+    {"weather-place-and-summary-old-uk", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 2;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+       world.weather2Fresh = false;   // only the second place is old
+     }},
+    {"weather2-ru-old", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
+       world.weather2Fresh = false;
+     }},
+    {"weather-two-places", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask);
+       s.clock.miniWeatherLayout = 1;
+       secondPlace(s, "Львів", 49.84f, 24.03f);
+     }},
+    {"weather-place-and-summary-en", [](Settings& s) {
+       show(s, kWeatherPageMask | kWeather2PageMask, "en");
+       s.clock.miniWeatherLayout = 2;
+       s.clock.miniForecastDays = 3;
+       s.clock.miniAirOn = true;
+       world.airKnown = true;
+       secondPlace(s, "Warsaw", 52.23f, 21.01f);
+     }},
+    {"weather2-ru", [](Settings& s) {
+       show(s, kWeather2PageMask, "ru");
+       s.clock.miniForecastDays = 2;
+       secondPlace(s, "Одесса", 46.48f, 30.73f);
+     }},
+    // ---- power screens ----
+    {"power-bands-uk", [](Settings& s) { powerScreen(s, PowerLayout::Bands, "uk"); }},
+    {"power-list-ru", [](Settings& s) { powerScreen(s, PowerLayout::List, "ru"); }},
+    {"power-grid-en", [](Settings& s) { powerScreen(s, PowerLayout::Grid, "en"); }},
+    {"power-grid-large-cells", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+       s.clock.miniPowerLargeCells = true;   // no progress bar and no note
+       world.power.tomorrow = PowerDay{};    // no plan of tomorrow: the largest cells
+     }},
+    {"power-bands-old-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.fresh = false;   // the last request failed: the plan stays
+     }},
+    {"power-list-old-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       world.power.snapshotAt -= 3 * 3600;   // no answer for three hours
+     }},
+    {"power-old-other-day", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       world.power.fresh = false;
+       wait(86400);   // the kept plan is of other days now: it is not drawn
+     }},
+    {"power-bands-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       emergencyOutages();
+     }},
+    {"power-grid-emergency-until-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       emergencyOutages();
+       world.power.restoreAt = int64_t(world.now) + 95 * 60;
+     }},
+    {"power-list-unsure-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "uk");
+       world.power.reportedPlan = false;   // the source does not confirm the plan
+     }},
+    {"power-waiting-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       planAwaited();
+     }},
+    {"power-list-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       planAwaited();
+     }},
+    {"power-grid-waiting-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       planAwaited();
+     }},
+    {"power-list-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       emergencyOutages();
+     }},
+    {"power-compare-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Compare, "uk");
+       emergencyOutages();
+     }},
+    {"power-compare-host-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::CompareHost, "ru");
+       planAwaited();
+     }},
+    // No network and no time server: the kept plan is marked old.
+    {"power-grid-offline-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+       world.wifi = world.clockConfirmed = false;
+     }},
+    // A changed plan within the same hour: every changed cell is drawn again.
+    {"power-grid-new-plan-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+     }, [] {
+       for (uint8_t i = 0; i < world.power.today.count; ++i) {
+         auto& kind = world.power.today.slots[i].kind;
+         kind = kind == PowerSlot::Off ? PowerSlot::NotPlanned : PowerSlot::Off;
+       }
+       ++world.revision;   // as MiniClient does after an answer
+     }},
+    {"power-no-data", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power = PowerSnapshot{};   // no plan came
+     }},
+    // ---- SvitloBot screen ----
+    {"svitlobot-uk", [](Settings& s) { svitlobotScreen(s, SvitlobotMode::Panel, "uk"); }},
+    {"svitlobot-off-ru", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Host, "ru");
+       world.mains = Mains::Off;      // the panel saw the power go 47 minutes ago
+       world.mainsSeen = true;
+       world.mainsMinutes = 47;
+       world.svitlobotSentAt = kStartMillis - 46 * 60 * 1000;   // "no power" went out then
+     }},
+    {"svitlobot-days-en", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "en");
+       world.mainsMinutes = 26 * 60 + 22;   // over a day: the start has its date
+     }},
+    {"svitlobot-hours-only-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.mainsMinutes = 126 * 60 + 5;   // from 100 hours on: no minutes
+     }},
+    {"svitlobot-key-error-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.mainsSeen = true;
+       world.svitlobotStatus = 403;   // the service does not know the key
+     }},
+    {"svitlobot-waiting-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Host, "uk");
+       world.mains = Mains::Unknown;  // the ping device was not checked yet
+       world.sourceChecked = false;
+     }},
+    {"svitlobot-no-clock-en", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "en");
+       world.clockSet = false;        // no time yet: no "since" line
+       world.svitlobotStatus = 429;   // the service asks to slow down
+     }},
+    {"svitlobot-clock-comes-uk", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Panel, "uk");
+       world.clockSet = false;        // "або більше" at first ...
+     }, [] { world.clockSet = true; }},   // ... then the start with "або раніше"
+    {"svitlobot-source-late-ru", [](Settings& s) {
+       svitlobotScreen(s, SvitlobotMode::Shelly, "ru");
+       world.sourceCheckedAt = kStartMillis - 130 * 1000;   // late checks: said before ...
+       world.svitlobotStatus = 403;   // ... the report that was not taken
+     }},
+    // The largest length the panel can count, in every language: the
+    // digits and the words must stay inside the card.
+    {"svitlobot-longest-uk", [](Settings& s) { longestOutage(s, "uk"); }},
+    {"svitlobot-longest-ru", [](Settings& s) { longestOutage(s, "ru"); }},
+    {"svitlobot-longest-en", [](Settings& s) { longestOutage(s, "en"); }},
+    {"svitlobot-disabled-ru", [](Settings& s) {
+       show(s, kSvitlobotPageMask, "ru");   // no key: SvitloBot is off
+     }},
+    // ---- voltage screens ----
+    {"voltage-3-phases-uk", [](Settings& s) { voltageScreen(s, ShellyType::ThreePhase, "uk"); }},
+    {"voltage-low-en", [](Settings& s) {
+       voltageScreen(s, ShellyType::Em1, "en");
+       world.shelly.count = 1;
+       world.shelly.volts[0] = 196.4f;
+     }},
+    {"voltage-no-answer-ru", [](Settings& s) {
+       voltageScreen(s, ShellyType::ThreePhase, "ru");
+       world.shellyFails = 3;
+     }},
+    // ---- rates and fuel ----
+    {"currency-privat-uk", [](Settings& s) { show(s, kCurrencyPageMask); }},
+    {"currency-nbu-en", [](Settings& s) {
+       show(s, kCurrencyPageMask, "en");
+       s.clock.miniCurrencySource = uint8_t(CurrencySource::Nbu);
+       s.clock.miniCurrencyList = kCurrencyAll;
+       world.rates = nbuRates();
+     }},
+    {"currency-old-ru", [](Settings& s) {
+       show(s, kCurrencyPageMask, "ru");
+       world.ratesAge = RatesAge::Stale;
+       world.ratesAt = kStartMillis - 5 * 3600 * 1000UL;
+     }},
+    {"currency-days-old-uk", [](Settings& s) {
+       show(s, kCurrencyPageMask);
+       world.ratesAge = RatesAge::Stale;   // three days without an answer
+       world.ratesAt = kStartMillis;
+       wait(3 * 86400);
+     }},
+    {"crypto-uk", [](Settings& s) { show(s, kCryptoPageMask); }},
+    {"crypto-small-prices-en", [](Settings& s) {
+       show(s, kCryptoPageMask, "en");
+       s.clock.miniCoinList = (1UL << 3) | (1UL << 5) | (1UL << 22);   // XRP, DOGE, PEPE
+       world.crypto.units[0] = 234;          // 2.34 dollars
+       world.crypto.units[1] = 38123400;     // 0.381234 dollars
+       world.crypto.decimals[1] = 8;
+       world.crypto.units[2] = 1789;         // 0.00001789 dollars
+       world.crypto.decimals[2] = 8;
+     }},
+    {"fuel-uk", [](Settings& s) { show(s, kFuelPageMask); }},
+    {"fuel-other-chains-en", [](Settings& s) {
+       show(s, kFuelPageMask, "en");
+       s.clock.miniFuelList = 1 | 2 | 16 | 32;   // WOG, OKKO, Marshal, Autotrans
+     }},
+    // The average row has a short grey name that must fit whole.
+    {"fuel-average-uk", [](Settings& s) {
+       show(s, kFuelPageMask);
+       s.clock.miniFuelList = 1 | 2 | 4 | 64;   // WOG, OKKO, KLO and the average
+     }},
+    {"fuel-average-ru", [](Settings& s) {
+       show(s, kFuelPageMask, "ru");
+       s.clock.miniFuelList = 1 | 64;   // WOG and the average
+     }},
+    {"fuel-average-en", [](Settings& s) {
+       show(s, kFuelPageMask, "en");
+       s.clock.miniFuelList = 32 | 64;   // Autotrans and the average
+     }},
+    // ---- Formula 1 (src/MiniSports.h) ----
+    {"sports-uk", [](Settings& s) { show(s, kSportsPageMask); }},
+    {"sports-sprint-started-en", [](Settings& s) {
+       show(s, kSportsPageMask, "en");
+       // The second weekend: two sessions are over, the calendar is new.
+       wait(9 * 86400 + 10 * 3600);
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    {"sports-sprint-uk", [](Settings& s) {
+       show(s, kSportsPageMask);
+       wait(9 * 86400);   // the sprint weekend, before its first session
+       world.sports.at = uint32_t(world.now - 3600);
+     }},
+    {"sports-season-over-ru", [](Settings& s) {
+       show(s, kSportsPageMask, "ru");
+       world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- world clock ----
+    {"world-4-uk", [](Settings& s) {
+       show(s, kWorldPageMask);
+       worldCity(s, 0, "ВАРШАВА", kWarsaw);
+       worldCity(s, 1, "ЛОНДОН", kLondon);
+       worldCity(s, 2, "НЬЮ-ЙОРК", kNewYork);
+       worldCity(s, 3, "ТОКІО", kTokyo);
+     }},
+    {"world-3-en", [](Settings& s) {
+       show(s, kWorldPageMask, "en");
+       worldCity(s, 0, "WARSAW", kWarsaw);
+       worldCity(s, 1, "KATHMANDU", "<+0545>-5:45");
+       worldCity(s, 2, "LOS ANGELES", "PST8PDT,M3.2.0,M11.1.0");
+     }},
+    {"world-2-ru-alert-frame", [](Settings& s) {
+       show(s, kWorldPageMask, "ru");
+       worldCity(s, 1, "ЛОС-АНДЖЕЛЕС", "PST8PDT,M3.2.0,M11.1.0");
+       worldCity(s, 3, "АДЕЛАИДА", "ACST-9:30ACDT,M10.1.0,M4.1.0/3");
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     }},
+    // A shorter reading and a missing sensor must erase the previous digits.
+    {"aida64-live", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The priority PC screen (Aida64Settings::priority): with fresh
+    // readings the PC screen is drawn without any request, and a screen
+    // asked from the web page does not replace it. Both pictures must be
+    // exactly those of "aida64-live" (SAME_AS in tests/test_screens.py).
+    {"aida64-priority", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.priority = true;
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, 1},
+    {"aida64-priority-asked", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.priority = true;
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Time); }, 1},
+    // Without fresh readings the box changes nothing: the clock, exactly
+    // as in "clock-uk".
+    {"aida64-priority-stale", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+     }},
+    // An alert with the priority alert screen, and the test alert, take
+    // the screen from the priority PC screen: exactly the alert pictures.
+    {"aida64-priority-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+       kyivAlert(Ballistic);
+     }},
+    {"aida64-priority-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.priority = true;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    {"aida64-partial", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900}, 127};
+     }, []() {
+       pc = {{0, 0, 0, 3100, 0, 0, 0}, 105};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Yellow from the warning limits, red from the high ones.
+    {"aida64-hot-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{9300, 8800, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-fps-stop", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{1800, 7500, 8050, 2100, 4900, 0, 0, 6000}, 255};
+     }, []() { pc.values[7] = 0; },
+     [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Limits changed by the owner: 48 °C is red, a load of 8 % yellow.
+    {"aida64-own-limits", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.limits.warn[kAidaLimitCpu] = 40;
+       s.aida64.limits.high[kAidaLimitCpu] = 45;
+       s.aida64.limits.warn[kAidaLimitLoad] = 5;
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A GPU temperature without a GPU load (graphics built into the CPU):
+    // the screen stays as without a GPU.
+    {"aida64-gpu-temp-only", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{10000, 7100, 8050, 3100, 4900, 123456700, 9900, 0, 0, 4600}, 127 | 512};
+     }, []() {
+       pc = {{800, 4800, 1080, 1500, 4900, 1610, 420, 0, 0, 4600}, 127 | 512};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // With GPU readings the GPU takes the second card and the memory
+    // load moves to the first line; the game layout shows GPU and CPU.
+    {"aida64-gpu", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    {"aida64-gpu-fps-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // ---- home server values (src/MiniWidget.h, issue 108) ----
+    {"widgets-rows-colours-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Дім\",\"ttl\":600,\"items\":["
+                     "{\"name\":\"Температура\",\"v\":21.456,\"d\":1,\"u\":\"°C\"},"
+                     "{\"name\":\"CO2\",\"v\":1250,\"u\":\"ppm\",\"hi\":1000},"
+                     "{\"name\":\"Протікання\",\"v\":\"так\",\"st\":\"bad\"},"
+                     "{\"name\":\"Бекап\",\"v\":\"OK\",\"st\":\"ok\"}]}");
+     }},
+    {"widgets-single-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Fridge\",\"ttl\":600,\"layout\":\"single\",\"items\":["
+                     "{\"name\":\"Temperature\",\"v\":4.31,\"d\":1,\"u\":\"°C\",\"lo\":1,\"hi\":6}]}");
+     }},
+    {"widgets-status-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ИБП\",\"ttl\":600,\"layout\":\"status\",\"status\":\"От батареи\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":38,\"u\":\"%\",\"lo\":50}]}");
+     }},
+    {"widgets-status-text-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Сервер\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Усе гаразд\","
+                     "\"items\":[{\"name\":\"Proxmox\",\"v\":\"працює\",\"st\":\"ok\"}]}");
+     }},
+    // Wide values are never cut (review of PR 149): all eight digits stay,
+    // in smaller letters, and the unit goes on its own line.
+    {"widgets-single-wide-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Network\",\"ttl\":600,\"layout\":\"single\",\"items\":["
+                     "{\"name\":\"RX\",\"v\":12345678,\"u\":\"bytes/sec\"}]}");
+     }},
+    // The widest value there is: 16 of the widest letter, with "!" and a unit.
+    {"widgets-status-widest-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Тест\",\"ttl\":600,\"layout\":\"status\",\"status\":\"Перевірка\","
+                     "\"items\":[{\"name\":\"N\",\"v\":\"WWWWWWWWWWWWWWWW\",\"u\":\"units\","
+                     "\"st\":\"warn\"}]}");
+     }},
+    // Sent with "ttl":30 and "keep":600: a minute later they are old.
+    {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"items\":["
+                     "{\"name\":\"Батарея\",\"v\":92,\"u\":\"%\",\"st\":\"ok\"},"
+                     "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
+     }},
+    // ---- alerts ----
+    {"alert-kyiv-ballistic-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       kyivAlert(Ballistic);
+     }},
+    {"alert-kyiv-missiles-drones-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       kyivAlert(Missile | Drone);
+     }},
+    {"alert-kyiv-stale-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       kyivAlert(Missile);
+       world.alert = Alert::StaleActive;
+     }},
+    {"alert-footer-on-clock", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;   // the clock stays, coloured by the alert
+       kyivAlert(Missile);
+     }},
+    {"alert-frame-on-weather", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       s.clock.miniForecastDays = 3;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     }},
+    {"alert-region-drones-district", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Drone);
+       strlcpy(s.clock.miniDistrictKey, "харківський", sizeof(s.clock.miniDistrictKey));
+       strlcpy(s.clock.miniDistrictName, "Харківський", sizeof(s.clock.miniDistrictName));
+     }},
+    {"alert-region-nearest-target", [](Settings& s) {
+       show(s, kTimePageMask);
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Drone | Missile);
+       world.nearest = {Drone, 23, 1, true};   // 23 km to the north-east, coming closer
+     }},
+    {"alert-region-yellow-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       kharkivAlert(s, RegionalDisplay::ReportedWarning, 0);
+     }},
+    {"alert-region-footer-power", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       s.clock.miniAlertPriority = false;
+       kharkivAlert(s, RegionalDisplay::ReportedActive, Ballistic);
+     }},
+    {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
+    {"new-year-eve-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
+    // The last second of the year; the seconds stand beside the clock.
+    {"new-year-eve-last-second-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);
+       world.now = kNewYear - 60;
+     }, nullptr, nullptr, 59},
+    // The greeting comes at 00:00:00 over the clock ...
+    {"new-year-midnight-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 1;
+     }, nullptr, nullptr, 1},
+    // ... and over any other screen.
+    {"new-year-midnight-over-weather-ru", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.now = kNewYear - 30;
+     }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
+    // At 01:00 the greeting stays, the fireworks go.
+    {"new-year-day-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 3600 - 1;
+     }, nullptr, nullptr, 1},
+    // The date line follows the weather there too.
+    {"new-year-day-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600;
+     }, [] { world.weatherFresh = false; }},
+    // From 01:00 on the other screens take their turns as usual.
+    {"new-year-day-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-day-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-over-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 86400 - 1;            // 1 January, 23:59:59
+     }, nullptr, nullptr, 1},
+    // Nothing of it with an alert, the test alert or an unknown time.
+    {"new-year-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-midnight-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 60;
+       kyivAlert(Ballistic);
+     }},
+    {"new-year-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    {"new-year-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;               // the clock stays, with a frame
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear;
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;
+     }},
+    // ---- messages ----
+    {"notice-uk", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings&) {
+       m.showNotice("Перевірка: повідомлення з веб-сторінки панелі", 120);
+     }},
+    // A message gives way to the test alert and to a real alert at once:
+    // both pictures must be exactly those of the alert cases (SAME_AS in
+    // tests/test_screens.py).
+    {"notice-then-test-alert", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings& s) {
+       m.showNotice("Прання завершено", 120);
+       m.service(s);   // the message is on the screen
+       m.showTestAlert(120);
+     }},
+    {"notice-then-alert", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
+     [](MiniMode& m, const Settings& s) {
+       m.showNotice("Прання завершено", 120);
+       m.service(s);   // the message is on the screen
+       kyivAlert(Ballistic);   // and the alert begins
+     }},
+    {"update-reminder-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.updateVersion = "0.9.1";
+     }, nullptr, nullptr, 5},   // the reminder stays for 8 seconds
+};
+
+// ---- start-up, setup and fault screens (src/Gfx.cpp) --------------------
+/** One screen that the firmware draws whole, outside the panel pages. */
+struct StatusCase {
+  const char* name;
+  void (*draw)();
+};
+
+// The version and the start of the commit, as the setup screen shows them.
+// Fixed here, so a new release does not change the pictures.
+const char* const kBuild = "0.9.0 3b6cf4ad9edb";
+
+const StatusCase kStatusCases[] = {
+    {"start-version", [] { gfxBoot("USP Mini", "0.9.0"); }},
+    {"start-joining-wifi", [] { gfxBoot("USP Mini", "WiFi: HomeNet"); }},
+    // The panel's own open network: the QR code to join it.
+    {"setup-qr", [] { gfxApInfo("USP-mini-Setup", "", "192.168.4.1", "", kBuild); }},
+    {"setup-qr-join-failed", [] {   // too long: only the reason is shown
+       gfxApInfo("USP-mini-Setup", "", "192.168.4.1",
+                 "My-Home-Network-5G-Extended: wrong password? (15)", kBuild);
+     }},
+    // A network name and password of the owner: written out, no QR code.
+    {"setup-own-password", [] {
+       gfxApInfo("USP-mini-Kitchen", "kitchen-2026", "192.168.4.1",
+                 "HomeNet: network not found (201)", kBuild);
+     }},
+    {"setup-open-own-name", [] { gfxApInfo("Panel-Office", "", "192.168.4.1"); }},
+    {"connected", [] { gfxStaInfo("HomeNet", "192.168.1.57", "usp-mini"); }},
+    {"settings-damaged", [] { gfxMessage("CONFIG OFF", "Service required", C_RED); }},
+    {"crash", [] { gfxCrash("0x40212a3c", "0x00000000", "192.168.1.57"); }},
+};
+
+// ---- drawing and saving -------------------------------------------------
+/** A copy of the picture on the panel. */
+std::vector<uint16_t> picture() {
+  const uint16_t* p = gfxDev()->pixels;
+  return std::vector<uint16_t>(p, p + Arduino_GFX::kWidth * Arduino_GFX::kHeight);
+}
+
+/** Write `pixels` as <folder>/<name><suffix>.ppm (RGB, 8 bits a colour). */
+bool save(const std::vector<uint16_t>& pixels, const char* folder, const char* name,
+          const char* suffix) {
+  const std::string path = std::string(folder) + "/" + name + suffix + ".ppm";
+  FILE* f = std::fopen(path.c_str(), "wb");
+  if (!f) {
+    std::printf("FAIL %s: cannot write %s\n", name, path.c_str());
+    return false;
+  }
+  std::fprintf(f, "P6\n%d %d\n255\n", Arduino_GFX::kWidth, Arduino_GFX::kHeight);
+  for (const uint16_t c : pixels) {
+    // RGB565: 5 bits of red, 6 of green, 5 of blue, spread to 0..255.
+    const unsigned char rgb[3] = {uint8_t((c >> 11) * 255 / 31),
+                                  uint8_t(((c >> 5) & 63) * 255 / 63),
+                                  uint8_t((c & 31) * 255 / 31)};
+    std::fwrite(rgb, 1, 3, f);
+  }
+  return std::fclose(f) == 0;
+}
+
+/** Points where `a` and `b` differ; `first` gets the first of them. */
+int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, int& first) {
+  int count = 0;
+  first = -1;
+  for (size_t i = 0; i < a.size(); ++i) {
+    if (a[i] == b[i]) continue;
+    if (!count) first = int(i);
+    ++count;
+  }
+  return count;
+}
+
+/** Draw one case, save its picture and check the full repaint. */
+bool drawCase(const Case& c, const char* folder) {
+  pc = {};
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  c.setup(s);
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode m;
+  if (c.before) c.before(m, s);
+  m.service(s);
+  wait(c.step);
+  if (c.later) c.later();
+  m.service(s);
+  const std::vector<uint16_t> drawn = picture();
+  m.invalidate(s);   // the same moment, the whole screen drawn again
+  m.service(s);
+  int first = 0;
+  const int changed = differences(drawn, picture(), first);
+  if (!save(drawn, folder, c.name, "")) return false;
+  if (!changed) return true;
+  std::printf("FAIL %s: drawn again, %d points differ (first at x=%d y=%d)\n", c.name,
+              changed, first % Arduino_GFX::kWidth, first / Arduino_GFX::kWidth);
+  save(picture(), folder, c.name, ".repaint");
+  return false;
+}
+
+/** A settings save reconfigures feeds. Idle turns still poll the network. */
+bool checkFeedSettings() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniAlertsOn = true;
+  MiniMode mode;
+  for (int turn = 0; turn < 10; ++turn) mode.service(s);
+  if (world.feedConfigurations != 1 || world.serviceCalls != 10 ||
+      !miniClient.alertsEnabled()) return false;
+  s.clock.miniAlertsOn = false;
+  mode.invalidate(s);
+  mode.service(s);
+  mode.service(s);
+  return world.feedConfigurations == 2 && world.serviceCalls == 12 &&
+         !miniClient.alertsEnabled();
+}
+
+/** Draw one start-up, setup or fault screen with the usual colours and save it. */
+bool drawStatusCase(const StatusCase& c, const char* folder) {
+  Settings s;
+  s.setDefaults();
+  gfxApplyColors(s);   // no colour gains left from the last case
+  c.draw();
+  return save(picture(), folder, c.name, "");
+}
+
+/** Check redraw traffic as well as pixels. Rewriting the same glyphs is
+ *  invisible in the reference pictures but still occupies the SPI bus. */
+bool checkClockWrites() {
+  world = FakeWorld();
+  uspmini::miniClient = uspmini::MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask);
+  s.clock.miniTimeFormat = 1;
+  strlcpy(s.clock.clock2Label, "WARSAW", sizeof(s.clock.clock2Label));
+  strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+  world.zone = s.clock.tzPosix;
+  gfxApplyColors(s);
+  MiniMode mode;
+  world.clockSet = false;
+  mode.service(s);
+  const auto unset = picture();
+  gfxDev()->smoothWindows = 0;
+  mode.service(s);
+  if (gfxDev()->smoothWindows != 0 || picture() != unset) return false;
+
+  world.clockSet = true;
+  mode.service(s);
+  if (picture() == unset) return false;
+  // Start at 14:25:00. Cover every seconds digit and the next minute.
+  for (int second = 1; second <= 60; ++second) {
+    wait(1);
+    gfxDev()->smoothWindows = 0;
+    mode.service(s);
+    if (second < 60 && gfxDev()->smoothWindows != 3) return false;  // :SS
+    const auto incremental = picture();
+    mode.invalidate(s);
+    mode.service(s);
+    if (picture() != incremental) return false;
+  }
+  world.clockSet = false;
+  mode.service(s);
+  const auto lost = picture();
+  mode.invalidate(s);
+  mode.service(s);
+  return picture() == lost;
+}
+
+/** Walks one panel through the New Year (src/MiniNewYear.h) and reports the
+ *  first moment that shows a wrong screen. Only the weather is in the
+ *  rotation, so the clock screen can only be there for the fireworks. */
+class NewYearWalk {
+ public:
+  NewYearWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    show(settings_, kWeatherPageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+  }
+  Settings& settings() { return settings_; }
+  /** One second later, at `offset` seconds from the New Year in Kyiv, the
+   *  panel must show `page`, without anything left of the last screen. */
+  void expect(const char* what, long offset, Page page) {
+    world.now = kNewYear + offset;
+    hostMillis += 1000;
+    mode_.service(settings_);
+    const bool right = mode_.page() == page;
+    const std::vector<uint16_t> drawn = picture();
+    mode_.invalidate(settings_);
+    mode_.service(settings_);
+    if (right && picture() == drawn) return;
+    std::fprintf(stderr, "FAIL New Year, %s: %s\n", what, right ? "old points left" : "wrong screen");
+    passed_ = false;
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** The fireworks come and go on time, and an alert, the priority PC screen
+ *  and a changed clock always win over them. */
+bool checkNewYear() {
+  NewYearWalk walk;
+  walk.expect("23:59:59", -1, Page::Weather);
+  walk.expect("00:00:00", 0, Page::Time);
+
+  world.alert = Alert::Active;
+  walk.expect("alert begins", 10, Page::Alert);
+  world.alert = Alert::StaleActive;
+  walk.expect("alert with old data", 11, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("alert ends", 12, Page::Time);
+  world.alert = Alert::Unknown;
+  walk.expect("alert state lost", 13, Page::Time);
+  world.alert = Alert::Clear;
+
+  walk.settings().aida64.priority = true;
+  pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+  walk.expect("priority PC screen", 20, Page::Aida64);
+  world.alert = Alert::Active;
+  walk.expect("alert over the PC screen", 21, Page::Alert);
+  world.alert = Alert::Clear;
+  pc = {};
+  walk.expect("PC readings stop", 22, Page::Time);
+
+  world.clockSet = false;
+  walk.expect("clock lost", 30, Page::Weather);
+  world.clockSet = true;
+  walk.expect("clock set again", 31, Page::Time);
+  walk.expect("clock set back before midnight", -3, Page::Weather);
+  walk.expect("midnight again", 0, Page::Time);
+
+  walk.expect("00:59:59", 3599, Page::Time);
+  walk.expect("01:00:00, the rotation is back", 3600, Page::Weather);
+  walk.expect("2 January", 86400, Page::Weather);
+  pc = {};
+  return walk.passed();
+}
+
+/** After the fireworks the rotation goes on with every screen in it. */
+bool checkRotationAfterFireworks() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kWeatherPageMask);
+  gfxApplyColors(s);
+  MiniMode mode;
+  bool weather = false, time = false;
+  for (int second = 3590; second < 3720; ++second) {
+    world.now = kNewYear + second;
+    hostMillis += 1000;
+    mode.service(s);
+    if (second < 3600 && mode.page() != Page::Time) return false;
+    weather = weather || mode.page() == Page::Weather;
+    time = time || (second >= 3600 && mode.page() == Page::Time);
+  }
+  return weather && time;
+}
+
+/** True when `name` is one of the names asked for (all when none is asked). */
+bool wanted(const char* name, int count, char** names) {
+  for (int i = 0; i < count; ++i)
+    if (!std::strcmp(names[i], name)) return true;
+  return count == 0;
+}
+
+/** The first of `names` that no case has, or nullptr when all are known. */
+const char* unknownName(int count, char** names) {
+  for (int i = 0; i < count; ++i) {
+    bool found = false;
+    for (const Case& c : kCases) found = found || !std::strcmp(names[i], c.name);
+    for (const StatusCase& c : kStatusCases) found = found || !std::strcmp(names[i], c.name);
+    if (!found) return names[i];
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc < 2) {
+    std::fprintf(stderr, "usage: %s <folder> [case ...]\n", argv[0]);
+    return 2;
+  }
+  const char* folder = argv[1];
+  const int count = argc - 2;   // the case names asked for
+  char** names = argv + 2;
+  if (const char* name = unknownName(count, names)) {
+    std::fprintf(stderr, "no case is called %s\n", name);
+    return 2;
+  }
+  Settings start;
+  start.setDefaults();
+  gfxBegin(start);   // the panel starts as in the firmware
+  if (!checkFeedSettings()) {
+    std::fprintf(stderr, "FAIL feed configuration or polling after settings change\n");
+    return 1;
+  }
+  int drawn = 0, failed = 0;
+  for (const Case& c : kCases) {
+    if (!wanted(c.name, count, names)) continue;
+    ++drawn;
+    failed += !drawCase(c, folder);
+  }
+  for (const StatusCase& c : kStatusCases) {
+    if (!wanted(c.name, count, names)) continue;
+    ++drawn;
+    failed += !drawStatusCase(c, folder);
+  }
+  if (!checkClockWrites()) {
+    std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
+  }
+  if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkRotationAfterFireworks()) {
+    std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
+    return 1;
+  }
+  std::printf("%d cases drawn, %d failed\n", drawn, failed);
+  return drawn && !failed ? 0 : 1;
+}

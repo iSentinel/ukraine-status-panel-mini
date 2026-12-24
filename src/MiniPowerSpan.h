@@ -1,9 +1,9 @@
 #pragma once
 #include "MiniPowerSnapshot.h"
+#include "MiniPowerKeep.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerJsonGuard.h"
 #include <string.h>
-#include <stdio.h>
 #include <memory>
 #include <new>
 namespace uspmini {
@@ -77,11 +77,13 @@ inline bool spanU32(PowerSpan s,uint32_t& value) {
   value=n;return true;
 }
 inline bool spanStamp(PowerSpan s,Stamp& out) {
-  char value[40];
-  if(!s||*s.p!='"'||s.end[-1]!='"'||s.end-s.p<3||size_t(s.end-s.p-2)>=sizeof(value))return false;
-  const size_t n=s.end-s.p-2;
-  for(size_t i=0;i<n;++i)if(s.p[i+1]=='\\'||uint8_t(s.p[i+1])>=127)return false;
-  memcpy(value,s.p+1,n);value[n]=0;return parseStamp(value,out);
+  return s&&s.end-s.p>=3&&*s.p=='"'&&s.end[-1]=='"'&&parseStamp(s.p+1,s.end-1,out);
+}
+// spanGroup has already checked both IDs with safeId.
+inline bool spanGroupKey(PowerSpan s,const char* op,const char* group) {
+  const size_t a=strlen(op);
+  return s&&size_t(s.end-s.p)>a+3&&*s.p=='"'&&s.end[-1]=='"'&&s.p[a+1]==':'&&
+         !memcmp(s.p+1,op,a)&&spanEqual({s.p+a+2,s.end-1},group,false);
 }
 inline bool spanBool(PowerSpan s,bool& value) {
   if(spanEqual(s,"true",false)){value=true;return true;}
@@ -95,9 +97,9 @@ inline PowerSpan validatedPowerSpan(const char* data,size_t size) {
   const char* e=spanValueEnd(p,data+size);return {p,e};
 }
 struct SpanScratch {
-  Stamp at,updated,start,end;
+  // Metadata and intervals are parsed sequentially. Reuse timestamp scratch.
+  Stamp start,end;
   PowerSnapshot snapshot;
-  char key[54]{};
 };
 inline bool spanInterval(PowerSpan obj,Civil day,PowerInterval& out,SpanScratch& w) {
   auto& a=w.start;auto& b=w.end;
@@ -136,13 +138,12 @@ inline bool spanDay(PowerSpan arr,Civil date,PowerDay& day,SpanScratch& w) {
   }
   return false;
 }
-inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,const char* op,const char* group,
+inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,PowerSpan g,const char* op,const char* group,
     int64_t now,const PowerSummary& summary,SpanScratch& w) {
-  auto& s=w.snapshot;auto& at=w.at;auto& updated=w.updated;bool stale;
-  auto g=spanField(root,"group"),o=spanField(root,"operator");
-  snprintf(w.key,sizeof(w.key),"%s:%s",op,group);
+  auto& s=w.snapshot;auto& at=w.start;auto& updated=w.end;bool stale;
+  auto o=spanField(root,"operator");
   if(!spanU32(spanField(root,"rev"),s.rev)||!spanStamp(spanField(root,"at"),at)||
-     !spanEqual(spanField(g,"key"),w.key)||!spanEqual(spanField(g,"group"),group)||
+     !spanGroupKey(spanField(g,"key"),op,group)||!spanEqual(spanField(g,"group"),group)||
      !spanEqual(spanField(g,"operator_id"),op)||!spanEqual(spanField(o,"id"),op)||
      !spanBool(spanField(o,"stale"),stale)||!spanStamp(spanField(o,"updated_at"),updated))return false;
   auto plan=spanField(g,"plan_status"),cls=spanField(g,"class");
@@ -157,24 +158,36 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,const char* op
   const bool nextSnapshot=s.rev>summary.rev&&s.rev-summary.rev<=2&&
       at.epoch>=summary.at&&at.epoch-summary.at<=90;
   s.matchingSummary=summary.real&&recent(summary.at,now,120)&&(sameSnapshot||nextSnapshot);
-  s.reportedPlan=s.fresh&&s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
+  // The plan is in force. Its age is checked apart from this (powerView()):
+  // an old answer of the operator still holds the plan of the day.
+  s.reportedPlan=s.matchingSummary&&spanEqual(plan,"applies")&&(spanEqual(cls,"planned")||spanEqual(cls,"on"));
   // Emergency outages replace the plan. "restore_at" is sent only while the
   // power is off; w.start is free here (the intervals are read later).
-  s.emergency=s.fresh&&s.matchingSummary&&spanEqual(cls,"emergency");
+  s.emergency=s.fresh&&s.matchingSummary&&(spanEqual(plan,"emergency")||spanEqual(cls,"emergency"));
+  s.waiting=s.matchingSummary&&spanEqual(plan,"waiting");
   s.restoreAt=spanStamp(spanField(g,"restore_at"),w.start)?w.start.epoch:0;
   return true;
 }
+/**
+ * Read the answer for a group and put it into `out`, which holds the
+ * answer before it. An answer that does not belong to the summary only
+ * marks `out` as old: the plan already there stays.
+ *
+ * @return true when the answer could be read; out.fresh and
+ *         out.matchingSummary say whether it is a good one.
+ */
 inline bool spanGroup(const char* data,size_t size,const char* op,const char* group,
-    int64_t now,const PowerSummary& summary,PowerSnapshot& out,
-    bool requireFreshMatch=false) {
+    int64_t now,const PowerSummary& summary,PowerSnapshot& out) {
   if(!safeId(op,false)||!safeId(group,true)||now<1577836800LL||now>=4102444800LL)return false;
   auto root=validatedPowerSpan(data,size);if(!root)return false;
   std::unique_ptr<SpanScratch> w(new(std::nothrow) SpanScratch);
-  if(!w||!spanMetadata(root,op,group,now,summary,*w))return false;
-  const Civil day=kyivDay(now);auto g=spanField(root,"group");
+  auto g=spanField(root,"group");
+  if(!w||!spanMetadata(root,g,op,group,now,summary,*w))return false;
+  const Civil day=kyivDay(now);
   if(!spanDay(spanField(g,"today"),day,w->snapshot.today,*w)||
      !spanDay(spanField(g,"tomorrow"),nextDay(day),w->snapshot.tomorrow,*w))return false;
-  if(requireFreshMatch&&(!w->snapshot.fresh||!w->snapshot.matchingSummary))return false;
+  if(!w->snapshot.matchingSummary){out.fresh=out.matchingSummary=false;return true;}
+  keepPowerPlan(w->snapshot,out);
   out=w->snapshot;return true;
 }
 }

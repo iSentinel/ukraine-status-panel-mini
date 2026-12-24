@@ -36,7 +36,7 @@
 | Файл | Что это |
 |---|---|
 | `usp-mini-<версия>-<модель>.bin` | тревоги, погода, график отключений (без Shelly) |
-| `usp-mini-<версия>-<модель>-shelly.bin` | то же и экран напряжения со счётчика Shelly |
+| `usp-mini-<версия>-<модель>-shelly.bin` | то же и экран напряжения со счётчика Shelly (с 0.6.1 только для Pro) |
 | `usp-mini-<версия>-<модель>-nopower.bin` | только тревоги и погода |
 | `usp-mini-<версия>-<модель>-factory.bin` | основная сборка целиком (загрузчик, разметка памяти, прошивка) для первой установки по кабелю |
 
@@ -50,6 +50,8 @@ macOS и Linux `shasum -a 256 <файл>`. Сумма должна совпас�
 `SHA256SUMS`.
 
 Для установки по кабелю нужен Python и esptool: `pip install esptool`.
+Команды записаны для esptool 5 и новее. Более старому esptool
+нужен `_` вместо `-` в названиях команд (`read_flash`).
 
 ## 💾 Шаг 0: резервная копия
 
@@ -57,19 +59,19 @@ macOS и Linux `shasum -a 256 <файл>`. Сумма должна совпас�
 копию всей памяти. Для C2 и NM-TV-154 (4 МБ):
 
 ```
-python -m esptool --chip esp32c2 --port <порт> read_flash 0x0 0x400000 backup.bin   # C2
-python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x400000 backup.bin     # NM-TV-154
+python -m esptool --chip esp32c2 --port <порт> read-flash 0x0 0x400000 backup.bin   # C2
+python -m esptool --chip esp32 --port <порт> read-flash 0x0 0x400000 backup.bin     # NM-TV-154
 ```
 
 Для SmallTV Pro (8 МБ):
 
 ```
-python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x800000 backup.bin
+python -m esptool --chip esp32 --port <порт> read-flash 0x0 0x800000 backup.bin
 ```
 
 Снимите копию дважды и сравните файлы. Храните её у себя: в ней есть
 пароль вашей сети Wi‑Fi. Вернуть заводскую прошивку:
-`python -m esptool --chip <чип> --port <порт> write_flash 0x0 backup.bin`.
+`python -m esptool --chip <чип> --port <порт> write-flash 0x0 backup.bin`.
 
 ## 1️⃣ Шаг 1: установка
 
@@ -79,7 +81,7 @@ python -m esptool --chip esp32 --port <порт> read_flash 0x0 0x800000 backup.
 нужны. Запишите файл `factory` с адреса 0:
 
 ```
-python -m esptool --chip esp32c2 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версия>-c2-factory.bin
+python -m esptool --chip esp32c2 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версия>-c2-factory.bin
 ```
 
 Используйте esptool, установленный через `pip`, а не тот, что идёт с
@@ -90,7 +92,7 @@ PlatformIO: по опыту smalltv-mod встроенный зависает н
 Так же по USB‑кабелю, только с `--chip esp32`:
 
 ```
-python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версия>-nmtv-factory.bin
+python -m esptool --chip esp32 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версия>-nmtv-factory.bin
 ```
 
 ### SmallTV Pro
@@ -118,7 +120,7 @@ python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 u
 | 5 | GPIO0 | замкнуть на GND при включении (режим загрузки) |
 
 ```
-python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 usp-mini-<версия>-pro-factory.bin
+python -m esptool --chip esp32 --port <порт> --baud 921600 write-flash 0x0 usp-mini-<версия>-pro-factory.bin
 ```
 
 ## 2️⃣ Шаг 2: первая настройка
@@ -149,6 +151,16 @@ python -m esptool --chip esp32 --port <порт> --baud 921600 write_flash 0x0 u
 Дальше прошивка обновляется со страницы самой панели («Система» →
 обновление прошивки) обычным файлом без `factory`. Панель принимает
 только файлы своей модели.
+
+**Панели со сборкой Shelly (`-c2-shelly` или `-nmtv-shelly`).** С 0.6.1 сборок C2 и NM-TV-154 с Shelly нет:
+в программном разделе не хватает места. Такая панель больше не находит
+обновления сама и не сообщает почему. Переведите её один раз вручную: на
+её странице нажмите **Проверить обновление** (пока плата не проверена, с отметкой получения тестовых версий, см. ниже), выберите основную сборку
+в списке сборок и нажмите кнопку установки этой сборки, или загрузите
+файлом `usp-mini-<версия>-c2.bin` (`-nmtv.bin`). Настройки сохраняются. В основной
+сборке нет экрана напряжения и отчёта SvitloBot через Shelly (после
+перехода выберите другой способ для SvitloBot). Дальше обновления идут
+как обычно.
 
 Пока плата не проверена на настоящем устройстве, **проверка обновлений**
 предлагает ей только тот выпуск, который у неё уже есть (для этих трёх

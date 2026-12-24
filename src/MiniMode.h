@@ -2,11 +2,14 @@
 #include "Settings.h"
 #include "MiniClient.h"
 #include "MiniCities.h"
+#include "MiniNewYear.h"
 #include "MiniRotation.h"
 #include "MiniClockDisplay.h"
+#include "MiniClockWeather.h"
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
+#include "MiniWidget.h"
 #include <memory>
 
 /**
@@ -28,11 +31,21 @@ class MiniMode {
   void showPage(uspmini::Page page) { wantedPage_=page; pageWanted_=true; }
   /** Show the alert screen marked "TEST" for `seconds`. */
   void showTestAlert(uint8_t seconds);
+  /** True while the test alert of the web page is on the screen. */
+  bool testAlertOn() const { return testAlert_&&uint32_t(millis()-testAlertAt_)<testAlertMs_; }
   /** Show a short message on the whole screen for `seconds`. */
-  void showNotice(const char* text,uint8_t seconds);
+  bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
-  /** Settings changed: redraw the whole screen on the next service(). */
-  void invalidate(const Settings&) { drawn_=false; }
+#if USP_MINI_WIDGETS
+  /**
+   * Values from a home server (/api/widgets, later MQTT). Every source
+   * gives its JSON text to widgets().put(); the "Home server" screen shows
+   * the values while they are fresh.
+   */
+  uspmini::WidgetStore& widgets() { return widgets_; }
+#endif
+  /** Settings changed: reconfigure feeds and redraw on the next service(). */
+  void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
@@ -45,7 +58,7 @@ class MiniMode {
   // to be drawn again, draw what changed, keep the values for next time.
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
-  void readPage(View&);
+  void readPage(View&, const Settings&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
@@ -73,6 +86,7 @@ class MiniMode {
   bool lastShowDuration_=false;
   bool lastAlertFrame_=false;
   bool drawn_=false;
+  bool feedsPending_=true;
   uspmini::Language lastLang_=uspmini::Language::En;
   uint8_t lastCity_=255;
   uint8_t lastWeatherLines_=255;   // weather lines drawn last (ClockSettings::miniWeatherLines)
@@ -86,6 +100,9 @@ class MiniMode {
   uint16_t lastRegion_=0;
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
+#if USP_MINI_CLOCK_WEATHER
+  uspmini::ClockWeather lastClockWeather_;   // weather last drawn in the clock screen's date line
+#endif
   uint8_t lastWeatherLayout_=255;
   uint32_t lastRevision_=0,lastPowerRevision_=0;
   int lastPowerMinute_=-1;
@@ -94,6 +111,7 @@ class MiniMode {
                                 // "large cells" and tomorrow's band
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
+  int8_t lastComparePhase_=-1;  // bottom line of "Plan vs actual" (CompareLine)
   uint32_t lastShellyRevision_=0, lastStatusRevision_=0;
   uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
   bool alertEnded_=false;       // a Kyiv alert ended since start-up
@@ -112,7 +130,12 @@ class MiniMode {
   bool noticeUpdate_=false;     // the message shown is the update reminder
   uspmini::UpdateReminder updateReminder_;   // when to show "new version" again
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
+  uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
+  uspmini::NewYear lastNewYear_=uspmini::NewYear::Off;   // New Year look last drawn
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
+#if USP_MINI_WIDGETS
+  uspmini::WidgetStore widgets_;   // values for the home server screen
+#endif
 };
 extern MiniMode g_miniMode;

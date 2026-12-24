@@ -116,6 +116,8 @@ int main() {
   settingsTests();
   assert(tickerAge(899999)==RatesAge::Fresh);
   assert(tickerAge(900000)==RatesAge::Stale);
-  assert(tickerAge(3600000)==RatesAge::Expired);
-  puts("PASS: USD precision, atomic prices, migration, selection, rotation and expiry");
+  // Old prices stay on the screen: they are never taken off for their age.
+  assert(tickerAge(3600000)==RatesAge::Stale);
+  assert(tickerAge(UINT32_MAX)==RatesAge::Stale);
+  puts("PASS: USD precision, atomic prices, migration, selection, rotation and age");
 }

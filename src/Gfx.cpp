@@ -5,6 +5,7 @@
 #include "MiniSetup.h"
 #include "MiniSetupReason.h"
 #include "MiniDisplayInit.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <new>
 #include <Arduino_GFX_Library.h>
 #include <SPI.h>
@@ -258,7 +259,7 @@ void gfxApInfo(const char* ssid, const char* pass, const char* ip,
   if (!gfx) return;
   gfx->fillScreen(C_BLACK);
   if(uspmini::setupQrMatches(ssid,pass)){
-    char url[24];snprintf(url,sizeof(url),"http://%s",ip?ip:"-");
+    char url[24];USP_SNPRINTF(url,sizeof(url),"http://%s",ip?ip:"-");
     // Only the reason and its code when the whole text is too wide.
     const char* reason=uspmini::setupReasonLine(why);
     const bool failed=reason[0]!=0;
@@ -315,6 +316,6 @@ void gfxCrash(const char* epc, const char* addr, const char* ip) {
   gfxDrawCentered(epc && epc[0] ? epc : "-", 80, 3, C_WHITE);
   gfxDrawCentered("addr", 124, 2, C_GRAY);
   gfxDrawCentered(addr && addr[0] ? addr : "-", 146, 2, C_WHITE);
-  gfxDrawCentered("OTA flash to fix:", 182, 2, C_GRAY);
+  gfxDrawCentered("Restart in 3 min", 182, 2, C_GRAY);
   gfxDrawCentered(ip && ip[0] ? ip : "-", 204, 2, C_GREEN);
 }

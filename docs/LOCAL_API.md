@@ -29,10 +29,95 @@ Returns JSON. Useful fields:
 | `miniAirHttp`, `miniAirTls`, `miniAirBytes`, `miniAirMs`, `miniAirHandshakeMs` | the last air quality request: HTTP code, TLS error code, size of the answer in bytes, time taken and time of the secure connection setup, in milliseconds |
 | `miniAirTime` | the hour the last air quality answer was about, as the service wrote it (`2026-12-15T13:00`, UTC), also when its values were refused; empty before the first answer |
 | `miniFuelError`, `miniFuelHttp` | fuel prices (`docs/FUEL_PRICES.md`): `disabled` while the Fuel screen is off, empty after a good answer, otherwise a short reason; and the HTTP code of the last request. A build without the fuel screen sends neither |
+| `miniFuelAverageReceipt` | Independent average-file evidence, only on builds supporting the average row: see below |
 | `miniFuelTime`, `miniFuelChains` | when the prices on the panel were collected (Unix time, seconds) and how many chains the file has. Left out while the panel has no prices |
+| `miniFuelPrices` | the prices themselves, for the generator cost on the web page: `{"wog":{"old":false,"a95":8190,"dp":9490,"lpg":5990}}`, whole kopecks per litre. `old` is true after 36 hours (by the panel's clock); a chain older than a week is still sent with `old` true (earlier builds left it out), a fuel without a price is left out. Left out while the panel has no prices |
+| `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
+| `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
+| `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
+| `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
+| `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiLog` | the last 32 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
+
+
+### Ultra receive diagnostics (#141)
+
+For a validation image only, build with `-DUSP_MINI_PORTAL_DIAG=1`
+and the ESP8266 receive limits on. The default is off; ESP32 and normal
+release images omit all of these fields. The repository's Ultra portal
+diagnostic workflow builds and checks both modes without publishing images.
+The extra status fields are
+numeric snapshots held in RAM until reset, not logs of request content.
+
+| Field | Meaning |
+|---|---|
+| `portalDiagHeaderSeq` | increments on a terminal intake with at least 2000 ms observed header time |
+| `portalDiagHeaderMs`, `portalDiagHeaderAwayMs` | that intake's observed time and the time discounted by the existing busy-loop rule (ms); subtract to get counted header time |
+| `portalDiagMemorySeq` | increments on a recorded memory refusal |
+| `portalDiagMemoryReason` | 0 none, 1 intake allocation/admission, 2 body yielded for alert, 3 empty plain copy, 4 JSON NoMemory |
+| `portalDiagMemoryBodyBytes` | valid declared request body length, or 0 if unknown |
+| `portalDiagMemoryHeap`, `portalDiagMemoryBlock` | free heap and largest block at the refusal, before sending the response and freeing the request |
+
+The same build also reports where the main loop spends its time (#307):
+
+| Field | Meaning |
+|---|---|
+| `loopPasses` | passes of the main loop since boot |
+| `loopWebTaken`, `loopWebAnswered` | connections the web page took from the waiting list, and complete requests it handed on to be answered, since boot. A connection that is refused, sends nothing in time or closes before its request is complete is taken and not answered; a second request on a kept connection is answered and not taken |
+| `loopNetMs`, `loopWebMs`, `loopScreensMs`, `loopDownloadsMs`, `loopAida64Ms`, `loopMqttMs` | time spent in each part of the loop since boot (ms) |
+| the same six names ending in `MaxMs` | the longest single run of that part since the previous status read (ms); every read starts them again |
+| `loopSlowDownload` | which download ran in the longest `loopDownloadsMaxMs`, as a character code: 65 alert, 84 targets, 87 weather, 76 local network, 80 other, 45 none; starts again with the `MaxMs` values |
+
+Read the status at a fixed interval and take the differences of the sums:
+passes per second and the share of each part show what keeps the loop busy.
+More than one reader shares the `MaxMs` values.
+
+Read status before and after a single controlled probe, compare the sequence
+numbers, and correlate a changed record with the HTTP result. Ordinary short
+status reads do not replace a slow-header record. An intervening qualifying
+request can overwrite a record; run one probe at a time. Counters reset at
+boot and do not prove an exact event if more than one occurred. The snapshot
+does not diagnose already-disconnected requests or whether a provider is
+responsible for the feed gap. No header timing, receive threshold, authentication,
+OTA, response text or alert policy is changed.
+
+Pair this image with the host reply diagnostics from #151. Compare the
+standard and diagnostic builds from the same commit on the Ultra, with an
+authenticated valid save and read-back, invalid 8192-byte payload and separate
+8193-byte 413 check. Record flash/RAM, alert counters, heap/block before,
+immediately after and after idle; do not declare the issue resolved from
+host tests alone. This diagnostic build is not a release candidate.
+
+### Average fuel file
+
+The boolean `miniFuelAverage` advertises support, not a successful
+download. `miniFuelHttp` and `miniFuelError` are the legacy combined
+diagnostics. For issue #130, use the additive object
+`miniFuelAverageReceipt` (only when both fuel and average are compiled):
+
+```json
+{"selected":true,"tried":true,"lastOk":true,"http":200,"fileTime":1797720426,"dataTime":1797638400,"age":"fresh"}
+```
+
+- `selected`: the average row is currently chosen and downloadable.
+- `tried`, `lastOk`, `http`: whether attempted, whether the last
+  download **and parse** succeeded, and the last HTTP/transport code.
+  HTTP 200 alone does not prove valid prices.
+- `fileTime`: publication timestamp of the last accepted average file;
+  `dataTime`: timestamp of the underlying average record. Both are
+  Unix seconds, or 0 when none. They are independent of chain prices.
+- `age`: `disabled`, `missing`, `unknown` (clock not synced),
+  `fresh` or `stale` (at least 36 h). Earlier builds gave `expired` for a record of at least
+  7 days; it now stays `stale`, because old prices are
+  kept on the screen. A reader that looks for `expired` should use
+  `dataTime` to judge the age itself.
+  A failed refresh can leave previously accepted data in memory.
+
+No average prices are inserted into `miniFuelPrices`, and no extra
+request or configuration change is performed by this status receipt.
 
 ## Show a screen now
 
@@ -41,7 +126,8 @@ curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
-`currency`, `crypto`, `svitlobot`, `fuel`. The screen is shown for one full turn, then the usual
+`currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`
+(only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen
@@ -61,8 +147,12 @@ curl -X POST http://PANEL/api/notify --data-urlencode "text=Пральна ма�
 
 Shows the text on the whole screen for `sec` seconds (3 to 60, 10 when left
 out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
-without line breaks; long text is wrapped to at most four lines. An alert
-removes the message at once.
+without line breaks; long text is wrapped to at most four lines. An alert,
+and the test alert, remove the message at once.
+
+The same message can also come over MQTT, on the topic for the Home server
+screen, with a limit on repeats and on how often
+([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
 
 Home Assistant example (`configuration.yaml`):
 
@@ -74,6 +164,250 @@ rest_command:
     content_type: "application/x-www-form-urlencoded"
     payload: "text={{ text | urlencode }}&sec=15"
 ```
+
+## Show values from a home server
+
+The screen "Home server values" shows a title and up to four values that
+a smart home or a script sends, for example the charge of a UPS or the
+temperature in the house. Switch it on first: Screens -> Screen rotation
+-> "Home server values". While it is off the panel answers 409 and keeps
+no memory for the values: switching it off drops the values it had, and
+switching it on again shows nothing until new values come.
+
+```
+curl -X POST http://PANEL/api/widgets -H "Content-Type: application/json" \
+  -d '{"title":"UPS","ttl":120,"items":[
+        {"name":"Battery","v":92,"u":"%"},
+        {"name":"Runtime","v":102,"u":"min"},
+        {"name":"Load","v":null,"u":"%"}]}'
+```
+
+| Field | Meaning |
+|---|---|
+| `title` | the screen title, 1 to 32 bytes (about 16 Cyrillic or 32 Latin letters) |
+| `ttl` | how many seconds the values stay fresh, 10 to 3600; 300 when left out |
+| `items` | a list of 1 to 4 values, shown from the top |
+| `name` | the name of a value, 1 to 24 bytes |
+| `v` | a number (shown with at most two digits after the point, less than one billion), a text of 1 to 16 bytes (`"on"`, `"open"`), or `null` when the value is not known: it is shown as a dash, never as 0. Every item needs `v`: an item without it is refused, so a misspelt field is not taken for "not known" |
+| `u` | the unit after the value, up to 12 bytes; may be left out |
+| `schema` | may be left out; when given it must be 1 |
+
+Optional fields for the look of the screen (all may be left out; a text
+without them is shown as before):
+
+| Field | Meaning |
+|---|---|
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
+| `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
+| `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
+| `d` (item) | digits after the point, 0 to 2: `21.456` with `"d":1` is `21.5`, `92` with `"d":1` is `92.0`. Left out: at most two, without trailing zeros |
+| `lo`, `hi` (item) | numbers; a number value below `lo` or above `hi` is shown in yellow with `!` before it. Either may be left out; `lo` may not be above `hi`. A text or `null` value has no colour |
+| `st` (item) | `ok` (green), `warn` (yellow, with `!`) or `bad` (red, with `!`); wins over `lo` and `hi` |
+
+On a screen coloured by an alert the values keep the usual colour (the
+`!` stays). Example, a UPS on battery:
+
+```
+{"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
+ "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
+```
+
+Other fields are left alone. The same text can also come over MQTT, on
+the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
+Pro). Texts may
+not have line breaks or other control characters. The whole request is at
+most 512 bytes: a longer one is refused before the panel reads it (see
+"Receive limits" below).
+
+The screen joins the rotation when the first values come and leaves it
+`ttl` seconds after the last ones came, so old numbers are never shown as
+if they were current. Send the values again before `ttl` runs out to keep
+the screen. A text with any mistake is refused as a whole and the values
+on the screen stay as they were. Answers:
+
+| Code | When |
+|---|---|
+| 200 | `{"ok":true}`: the values are on the panel |
+| 400 | `{"ok":false,"error":"..."}`: the reason names the wrong field, for example `ttl: whole seconds, 10 to 3600` |
+| 409 | the "Home server values" screen is switched off |
+| 413 | the text is longer than 512 bytes |
+| 503 | the panel has no memory for the values just now; try again |
+| 503 | `paused: alert checks need the memory`: an alert check was short of memory, so the panel dropped the values and takes none for five minutes |
+
+Alerts come first. On the Ultra the memory is tight: when an alert check
+cannot be sent for lack of memory, the panel drops the values of this
+screen at once, the screen leaves the rotation, and new values are refused
+with 503 for five minutes after the last such check. Keep sending: the
+values are taken again when the pause is over. While the values are held,
+the fuel prices may not be updated on the Ultra (seen on the device: the
+values take about 350 bytes of the memory a secure request needs).
+
+Read what the panel has:
+
+```
+curl http://PANEL/api/widgets
+```
+
+```json
+{"fresh":true,"ageSec":12,"ttl":120,"title":"UPS",
+ "items":[{"name":"Battery","v":"92","u":"%"},{"name":"Load","v":null,"u":"%"}]}
+```
+
+While there are no values the answer is only `{"fresh":false}`: before
+the first values came and after `ttl` (and `keep`) ran out, because old
+values are dropped. Old values still on the screen because of `keep` come
+with `"fresh":false,"old":true`. An item with a colour has `st` (`ok`,
+`warn` or `bad`), also when the colour came from `lo` or `hi`. The values are sent as the panel shows them, as texts. They
+are kept in memory only: after a restart the screen waits for new values.
+
+Home Assistant example (`configuration.yaml`), sent every minute by an
+automation:
+
+```yaml
+rest_command:
+  panel_widgets:
+    url: "http://PANEL/api/widgets"
+    method: post
+    content_type: "application/json"
+    payload: >-
+      {"title":"UPS","ttl":180,"items":[
+       {"name":"Battery","v":{{ states('sensor.ups_battery') | float(none) | tojson }},"u":"%"}]}
+```
+
+`float(none) | tojson` sends `null` while the sensor has no number, so the
+panel shows a dash instead of 0.
+
+Every published build has this screen, except the files of C2
+and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+`-nopower` file has it). Any
+build made with `-D USP_MINI_WIDGETS=0` has no
+such screen (docs/BUILD.md).
+
+## Receive limits
+
+**Where they apply.** Only to plain request bodies (not multipart forms),
+in every build. This is partial protection; the rest is tracked in issue
+#95.
+
+Every address takes a request body of at most a set size. A longer one is
+refused before the panel reads it, so that a large request cannot take
+the memory the panel needs for its alerts:
+
+| Address | Largest body |
+|---|---|
+| `/api/config`, `/api/import` | 8192 bytes |
+| `/api/notify`, `/api/widgets` | 512 bytes |
+| `/api/screen` | 128 bytes |
+| `/api/reboot`, `/api/factory`, `/api/crash/clear` | 64 bytes |
+| any other address | no body |
+
+The answers to a refused request (JSON `{"ok":false,"error":"request body refused"}`,
+then the panel closes the connection):
+
+- `413` the body is longer than the limit of the address;
+- `400` the Content-Length is below zero;
+- `501` the body is sent in pieces (`Transfer-Encoding`), which the panel
+  does not read;
+- `503` the body is within the limit, but the panel does not have the free
+  memory to take it right now. Try again a little later. Before reading,
+  the panel asks for one free block of the body's size plus 512 bytes and
+  twice its size plus 4 KB in all. Free memory can still be cut into
+  pieces too small for the body; then the read stops as soon as the memory
+  runs out (on the Ultra) and the answer is the same `503`. Before, the
+  panel waited 5 s for nothing in that case, showing alerts late;
+- `408` (Ultra and the other ESP8266 boards) the whole body took longer
+  than 3 s to arrive, whether its bytes kept coming slowly or stopped
+  halfway. The 3 s are the time of the body alone, not of the whole
+  answer, and time in which the panel itself was busy is not counted.
+  The firmware upload is not affected: it is read in a different way.
+
+On the Ultra and the other ESP8266 boards the panel does not wait for a
+request any more. It takes in what has arrived, goes on with its other
+work (alert checks included) and comes back for the rest; the web page
+code runs when the whole request is in memory (`src/RequestIntake.h`).
+Before, the panel waited for a slow client: for as long as the client
+liked at first, then for up to 3 s per request (issue #95). The firmware
+upload is still read while the panel waits, piece by piece.
+
+Alerts come first: when an alert check is due while a body of more than
+1 KB is still arriving, the panel answers that request with `503` and
+frees its memory for the check. Send the request again. On a home
+network a body arrives within a few milliseconds, so this is rare; a
+client that sends a large body slowly gets it at every alert check.
+
+The limit is the one of the address, and it is checked from the headers
+alone: a request that announces a longer body gets `413` at once, the
+panel takes no memory for that body and does not wait for it.
+
+The limit is checked before the password: with a web password set, a
+request that is too large gets `413`, not `401`. That way a client without
+the password cannot make the panel read a large body either.
+
+After the refusal the panel spends at most 500 ms dropping what the
+client has already sent, then closes the connection. That is the time of
+the drop alone: sending the request and the headers before it takes as
+long as the client and the network need.
+
+**Request line and headers (Ultra and the other ESP8266 boards).** The
+web server of the ESP8266 core reads the request line, the headers and
+the text lines of a form without any length limit. The panel reads them
+itself under these rules (`src/RequestRules.h`, issue #95):
+
+- `431` a line longer than 1024 bytes, more than 64 header lines, or a
+  request line and headers of more than 4096 bytes together;
+- `408` the headers took longer than 2 s from the first byte of the
+  request (time in which the panel itself was busy is not counted);
+- `400` the Content-Length appears twice, or is not plain digits
+  (`5abc`, `-1`, an empty value). This holds for every request, a `GET`
+  included;
+- `415` a multipart form (`multipart/form-data`) sent to any address
+  other than the firmware upload;
+- a `GET`, `HEAD` or `OPTIONS` request must not announce a body, because
+  the panel reads none after it and the bytes would be taken as the next
+  request: `413` for a Content-Length above 0, `501` for a
+  `Transfer-Encoding` header. `Content-Length: 0` is fine.
+
+**Request line and headers (SDC2, C2, NM-TV and Pro, ESP32).** The web
+server of the ESP32 core has limits of its own. The panel sets them as
+strict as the rules above (`[esp32_request_limits]` in `platformio.ini`):
+
+- `414` a request line longer than 1024 bytes;
+- `431` a header line of the request longer than 1024 bytes;
+- `408` one line took longer than 2 s, or the request line and the
+  headers together took longer than 2 s;
+- a multipart form: at most 8 text fields, each line of a field at most
+  1024 bytes, each header line of a form part at most 1024 bytes. A
+  form that breaks one of these limits (a ninth field, a longer line, a
+  line slower than 2 s) is dropped: the panel closes the connection
+  without an answer. A text field of many lines has no total limit yet
+  (issue #95). A file in a form is dropped, except at the firmware
+  upload.
+
+These boards do not count the header lines and do not check the
+Content-Length for doubles or letters: the ESP32 core does not let the
+panel see those. The many header lines still have to arrive within the
+same 2 s, and the panel keeps only the few headers it uses.
+
+The firmware upload (`/update`) is not limited this way: the panel reads
+it in small pieces and checks the image itself.
+
+To check the limits on your own panel:
+
+```
+python3 tools/probe_body_limits.py --host PANEL
+```
+
+With a web password add `--user NAME`: the password is read from the
+variable `USP_PANEL_PASSWORD` or asked for, and the probe also checks
+that the settings and a small firmware upload (1 KB of text, never a real
+image) without the login get `401`. At the end it checks that the panel
+still runs the same build. `--settle SECONDS` waits the
+same time before the memory readings before and after the checks, and
+`--expect-build COMMIT` stops when the panel runs another image,
+`--repeat N` sends the cases near the limits N times and
+`--track-alerts` reads the alert delay after every case
+(`python3 tools/probe_body_limits.py --help`).
 
 ## Try the web page without a panel
 

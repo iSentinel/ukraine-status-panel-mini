@@ -83,8 +83,53 @@ static int testCountdownGaps() {
   return failed;
 }
 
+// An old plan stays on the screen only while it is the plan of that date.
+static int testKeptPlan() {
+  PowerSnapshot s = plan({{0, 900, kOn}, {900, 1440, kOff}}, {{0, 1440, kOn}});
+  int failed = check("fresh plan: both days are drawn",
+                     powerDayKept(s, false, kNow) && powerDayKept(s, true, kNow));
+  s.fresh = false;   // the last request failed
+  failed += check("failed request: the plan is old",
+                  powerView(s, kNow, true) == PowerViewState::Stale);
+  failed += check("failed request: both days stay",
+                  powerDayKept(s, false, kNow) && powerDayKept(s, true, kNow));
+  failed += check("old plan: the title says so, no countdown",
+                  powerTitle(&s, PowerViewState::Stale, kNow, PowerBoundary{}) ==
+                      PowerTitle::Stale);
+  const int64_t evening = kNow + 9 * 3600;   // 21:00 in Kyiv, the same day
+  failed += check("nine hours without an answer: still drawn",
+                  powerView(s, evening, true) == PowerViewState::Stale &&
+                      powerDayKept(s, false, evening));
+  const int64_t nextNoon = kNow + 86400;
+  failed += check("the next day: yesterday's plan is not drawn as today's",
+                  !powerDayKept(s, false, nextNoon) && !powerDayKept(s, true, nextNoon));
+  // An old plan is only drawn, with the "now" mark: it gives no countdown.
+  failed += check("old plan: no next outage is counted down",
+                  !nextDisplayPowerBoundary(s, kNow, true).valid);
+  failed += check("a drawn plan has the minute mark, no plan has none",
+                  powerMarkerMinute(true, 12 * 3600) == 720 &&
+                      powerMarkerMinute(false, 12 * 3600) == -1);
+  // kNow is noon in Kyiv: the day changes 12 hours later.
+  const int64_t midnight = kNow + 12 * 3600;
+  failed += check("the last second of the day: today's plan is still drawn",
+                  powerDayKept(s, false, midnight - 1));
+  failed += check("midnight: the plan of the day that ended is not drawn",
+                  !powerDayKept(s, false, midnight));
+  failed += check("midnight: the plan kept for tomorrow is not shown as today's",
+                  !powerDayKept(s, true, midnight));
+  failed += check("a clock that is not set: nothing is drawn",
+                  !powerDayKept(s, false, 0) && !powerDayKept(s, true, 0) &&
+                      powerView(s, 0, true) == PowerViewState::Unknown);
+  s.reportedPlan = false;
+  failed += check("a plan that is not in force stays (emergency outages)",
+                  powerDayKept(s, false, kNow));
+  failed += check("no answer yet: nothing is drawn", !powerDayKept(PowerSnapshot{}, false, kNow));
+  return failed;
+}
+
 int main() {
   int failed = testCountdownGaps();
+  failed += testKeptPlan();
   failed += check("check time is 12:00 in Kyiv", kyivPowerMinute(kNow) == 720);
   failed += check("full plan, no outages", title(plan({{0, 1440, kOn}}, {{0, 1440, kOn}})) ==
                                                PowerTitle::NoOutages);

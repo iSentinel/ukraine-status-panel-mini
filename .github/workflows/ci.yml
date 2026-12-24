@@ -8,6 +8,10 @@
 #      that does not fit into the panel's memory, or leaves less than 8 KB
 #      of its flash slot free, fails here (below 32 KB free: a warning). The RAM and
 #      flash use of each variant is written to the summary of the run.
+#      An ESP8266 build whose static RAM is above its budget in
+#      tools/ram_budget.json fails too (tools/check_ram_budget.py).
+#      On the ESP8266 builds the compiler is also asked how memcpy_P and
+#      pgm_read_* are bound (tools/check_flash_bindings.py).
 #   2b. Web page tests: the browser tests of the settings page
 #      (tests/*.cjs) run in a headless Chromium, offline, with made-up
 #      answers from the panel (tools/run_web_tests.py).
@@ -86,7 +90,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru
+          pip install --quiet loguru zopfli==0.4.3
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
@@ -108,7 +112,9 @@ jobs:
   # languages. The Playwright version is fixed in package-lock.json.
   web-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The tests run once on the page of every set of build flags; with
+    # ten such pages the run takes about a quarter of an hour.
+    timeout-minutes: 30
     steps:
       - *get-code
 
@@ -133,6 +139,12 @@ jobs:
 
       - name: Run the web page tests
         run: python3 tools/run_web_tests.py
+
+      # The same tests on the page of every distinct set of feature flags
+      # that a variant turns off (docs/WEB_PAGE_PARTS.md): a test of a
+      # feature left out is skipped, a page where no test ran fails.
+      - name: Run the web page tests on the page of each build
+        run: python3 tools/run_web_tests.py --each-build
 
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
@@ -169,7 +181,7 @@ jobs:
 
       - name: Build ${{ matrix.variant }}
         run: |
-          pip install --quiet platformio
+          pip install --quiet platformio zopfli==0.4.3
           pio run -e "${{ matrix.variant }}" | tee build.log
 
       # The program must leave at least 8 KB of its flash slot free (the
@@ -179,6 +191,72 @@ jobs:
           pip install --quiet loguru
           python3 tools/check_image_size.py --log build.log \
             --image ".pio/build/${{ matrix.variant }}/firmware.bin" | tee size.txt
+
+      # ESP8266 only: static RAM must stay within the budget kept in
+      # tools/ram_budget.json (issue 120): every byte of it is taken from
+      # the memory the alert check needs for its secure connection. A
+      # change that needs more raises the budget in the same pull request.
+      - name: Check the static RAM against its budget
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_release') ||
+          matrix.variant == 'usp_mini_loader'
+        run: |
+          python3 tools/check_ram_budget.py --variant "${{ matrix.variant }}" \
+            --log build.log 2>&1 | tee ram.txt
+
+      # GCC frames describe one function each. They cannot replace the
+      # on-device continuation stack qualification in issue #83.
+      - name: Report ESP8266 application stack frames
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -o pipefail
+          python3 tools/report_stack_usage.py --src ".pio/build/$VARIANT/src" \
+            --variant "$VARIANT" --commit "$GITHUB_SHA" --output stack.json | tee stack.txt
+          {
+            echo "### $VARIANT stack frames"
+            echo '```'
+            cat stack.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the ESP8266 stack report
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        uses: actions/upload-artifact@v7
+        with:
+          name: stack-${{ matrix.variant }}
+          path: stack.json
+          if-no-files-found: error
+
+      # ESP8266 only: the real compiler must bind memcpy_P, pgm_read_byte
+      # and pgm_read_dword to the core's safe versions in every source file,
+      # whatever the order of the #include lines, and the program must call
+      # memcpy_P (the crash of PR 85; tools/check_flash_bindings.py).
+      - name: Check how the flash read functions are bound
+        if: startsWith(matrix.variant, 'usp_mini_release')
+        run: |
+          pio run -e "${{ matrix.variant }}" -t compiledb > compiledb.log
+          python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
+            --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
+
+      # SDC2 only: the Espressif libraries must really have been built
+      # without their own messages (custom_sdkconfig in platformio.ini), and
+      # the report of a crash must still be in the program.
+      - name: Check the library log and the crash report
+        if: startsWith(matrix.variant, 'usp_mini_sdc2')
+        run: |
+          libs=~/.platformio/packages/framework-arduinoespressif32-libs
+          grep -E 'CONFIG_LOG_(DEFAULT|MAXIMUM)_LEVEL ' "$libs/esp32c2/qio_qspi/include/sdkconfig.h"
+          grep -Eq '^#define CONFIG_LOG_MAXIMUM_LEVEL 0$' "$libs/esp32c2/qio_qspi/include/sdkconfig.h"
+          grep -Fq 'Guru Meditation Error' ".pio/build/${{ matrix.variant }}/firmware.elf"
+
+      # The settings page inside the image must be the one of this variant:
+      # without the parts of the flags it turns off, or the full page
+      # (docs/WEB_PAGE_PARTS.md). The loader has no settings page.
+      - name: Check the settings page inside the image
+        if: matrix.variant != 'usp_mini_loader'
+        run: python3 tools/page_builds.py --check "${{ matrix.variant }}"
 
       # The build commit (tools/build_commit.py) must be the exact commit of
       # this run, not "-dirty" or "unknown", and must be inside the image.
@@ -209,7 +287,8 @@ jobs:
 
       # Pull requests only: the same variant is built from the commit the
       # change goes into, and the difference is shown
-      # (tools/compare_build_size.py). Only a variant that the base commit
+      # (tools/compare_build_size.py), also by update file, settings page,
+      # section and the symbols that changed most. Only a variant that the base commit
       # does not have yet is left uncompared, and says so. A base commit
       # that is missing or does not build, or a size line that is missing,
       # fails the job: CI is never green without the comparison.
@@ -235,7 +314,29 @@ jobs:
             exit 1
           fi
           python3 tools/compare_build_size.py --variant "$VARIANT" --base-commit "$BASE_SHA" \
-            --new build.log --base base.log | tee compare.txt
+            --new build.log --base base.log --new-dir . --base-dir "$base_dir" | tee compare.txt
+
+      - name: Save machine-readable size evidence
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          args=(--variant "$VARIANT" --commit "$GITHUB_SHA"
+                --root . --log build.log --output size-report.json)
+          if [ -n "$BASE_SHA" ]; then
+            args+=(--base-commit "$BASE_SHA")
+            if [ -f base.log ]; then
+              args+=(--base-log base.log --base-root "$RUNNER_TEMP/base")
+            fi
+          fi
+          python3 tools/report_build_size.py "${args[@]}"
+
+      - name: Keep size evidence with the CI run
+        uses: actions/upload-artifact@v7
+        with:
+          name: size-report-${{ matrix.variant }}
+          path: size-report.json
+          if-no-files-found: error
 
       - name: Write the memory use to the summary
         run: |
@@ -245,9 +346,30 @@ jobs:
             echo '```'
             grep -E '^(RAM|Flash):' build.log | tail -2 || echo "no size lines in the build output"
             grep -v '^::' size.txt 2>/dev/null || true
+            grep -v '^::' ram.txt 2>/dev/null || true
             cat compare.txt 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # One variant with a cut page is built again after an edit of the
+      # page, without cleaning the build folder: the new page must reach
+      # the image (docs/WEB_PAGE_PARTS.md). It runs last in the job (this
+      # job keeps only size evidence), and the edited page files are put
+      # back when it ends, whether it passed or not.
+      - name: Check that an edited page reaches an incremental build
+        if: matrix.variant == 'usp_mini_release_noshelly'
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          trap 'git checkout -- src/webui.html src/webui.h' EXIT
+          echo '<!-- incremental build check -->' >> src/webui.html
+          python3 tools/gzip_webui.py
+          pio run -e "$VARIANT" > rebuild.log
+          if ! grep -q 'Compiling .*WebPortal.cpp' rebuild.log; then
+            echo "::error::WebPortal.cpp was not compiled again after the page changed"
+            exit 1
+          fi
+          python3 tools/page_builds.py --check "$VARIANT"
 
   # The installer for SDC2 clocks that still run their factory firmware
   # (installer_sdc2/README.md). A TEST build: it is kept with this run for

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <string>
 #include "MiniFuel.h"
 
 using namespace uspmini;
@@ -17,10 +18,85 @@ static void check(const char* what, bool ok) {
 // The clock of the checks: one hour after the file below was made.
 constexpr int64_t kNow = 1797260000 + 3600;
 
-static bool parse(const char* body, FuelPrices& out) {
+static bool parse(const char* body, FuelPrices& out, uint8_t mask = kFuelChainMask) {
   JsonDocument doc;
   if (deserializeJson(doc, body)) return false;
-  return parseFuel(doc.as<JsonVariantConst>(), kNow, out);
+  return parseFuel(doc.as<JsonVariantConst>(), kNow, out, mask);
+}
+
+// The file of the average prices, as tools/fuel_average.py writes it.
+constexpr char kAverageFile[] =
+    "{\"n\":{\"ua\":{\"a95\":8165,\"dp\":9110,\"lpg\":4290,\"t\":1797262000}},"
+    "\"src\":\"AZS24 (azs24.com.ua), CC BY 4.0\",\"t\":1797262000,\"v\":1}";
+constexpr char kChainFile[] =
+    "{\"v\":1,\"t\":1797260000,\"n\":{\"wog\":{\"t\":1797260000,\"a95\":8190}}}";
+
+static void testAverage() {
+  FuelPrices fuel;
+  check("the average fills only its own row",
+        parse(kChainFile, fuel) && parse(kAverageFile, fuel, kFuelAverageMask) &&
+        fuel.at == 1797262000u && fuel.price[kFuelAverage][0] == 8165 &&
+        fuel.price[kFuelAverage][1] == 9110 && fuel.price[kFuelAverage][2] == 4290 &&
+        fuel.chainAt[kFuelAverage] == 1797262000u &&
+        fuel.price[0][0] == 8190 && fuel.chainAt[0] == 1797260000u);
+  check("a new file of the chains keeps the average",
+        parse(kChainFile, fuel) && fuel.price[kFuelAverage][0] == 8165 &&
+        fuel.at == 1797260000u);
+  check("an average in the file of the chains is not taken", [] {
+    FuelPrices one;
+    return parse("{\"v\":1,\"t\":1797260000,\"n\":{\"ua\":{\"t\":1797260000,"
+                 "\"a95\":8165},\"wog\":{\"t\":1797260000,\"a95\":8190}}}", one) &&
+           one.price[kFuelAverage][0] == 0 && one.chainAt[kFuelAverage] == 0;
+  }());
+  check("chains in the file of the average are not taken", [] {
+    FuelPrices one;
+    return !parse(kChainFile, one, kFuelAverageMask) && one.at == 0;
+  }());
+  check("a refused average file leaves the old one",
+        !parse("{\"v\":1,\"t\":1797262000,\"n\":{\"ua\":{\"a95\":8165}}}", fuel,
+               kFuelAverageMask) &&
+        fuel.price[kFuelAverage][0] == 8165);
+  check("the average ages by the day of its data, not by its file", [] {
+    // The same old day collected again: a new file, the old time of "ua".
+    FuelPrices one;
+    const uint32_t day = 1797220800;   // two days before the file below
+    return parse("{\"v\":1,\"t\":1797262000,\"n\":{\"ua\":{\"t\":1797220800,"
+                 "\"a95\":8165}}}", one, kFuelAverageMask) &&
+           fuelChainAge(one, kFuelAverage, kNow) == RatesAge::Fresh &&
+           fuelChainAge(one, kFuelAverage, int64_t(day) + 36 * 3600) == RatesAge::Stale &&
+           fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Stale;
+  }());
+  check("a file with no valid row preserves prices and timestamps of both feeds",
+        !parse(R"({"v":1,"t":1797261000,"n":{"wog":{"t":1797261000,"dp":1}}})", fuel) &&
+        fuel.at == 1797260000u && fuel.price[0][0] == 8190 &&
+        fuel.chainAt[0] == 1797260000u && fuel.price[kFuelAverage][0] == 8165 &&
+        fuel.chainAt[kFuelAverage] == 1797262000u);
+  check("the first good row can arrive late, replacing only the requested rows",
+        parse(R"({"v":1,"t":1797261000,"n":{"klo":{"t":1797261000,"dp":9000}}})", fuel) &&
+        !fuel.chainAt[0] && !fuel.price[0][0] && !fuel.price[2][0] &&
+        fuel.price[2][1] == 9000 && fuel.chainAt[2] == 1797261000u &&
+        fuel.price[kFuelAverage][0] == 8165 && parse(kChainFile, fuel));
+  forgetFuelRows(fuel, kFuelAverageMask);
+  check("forgetting the average leaves the chains",
+        fuel.price[kFuelAverage][0] == 0 && fuel.chainAt[kFuelAverage] == 0 &&
+        fuel.price[0][0] == 8190 && fuelChainsKnown(fuel) == 1);
+}
+
+static void testFiles() {
+  uint8_t all = 0;
+  bool apart = true;
+  for (const FuelFile& file : kFuelFiles) {
+    apart = apart && !(all & file.mask);
+    all |= file.mask;
+  }
+  check("every row comes from exactly one file", apart && all == kFuelAll);
+  check("the average is a file of its own",
+        kFuelFiles[1].mask == kFuelAverageMask && kFuelFiles[0].mask == 63 &&
+        std::string(kFuelFiles[1].url).find("/fuel-data/fuel-average.json") !=
+            std::string::npos);
+  check("the average has the last bit of the setting",
+        kFuelAverage == kFuelChains - 1 && kFuelAverageMask == 64 &&
+        std::string(kFuelChainList[kFuelAverage].key) == "ua");
 }
 
 static void testParse() {
@@ -81,10 +157,12 @@ static void testAge() {
   check("fresh for 36 hours, also when the panel's clock is a little behind",
         fuelAge(at - 600, at) == RatesAge::Fresh && fuelAge(at, at) == RatesAge::Fresh &&
         fuelAge(int64_t(at) + 36 * 3600 - 1, at) == RatesAge::Fresh);
-  check("old from 36 hours to a week",
+  check("old from 36 hours on",
         fuelAge(int64_t(at) + 36 * 3600, at) == RatesAge::Stale &&
         fuelAge(int64_t(at) + 7 * 86400 - 1, at) == RatesAge::Stale);
-  check("hidden after a week", fuelAge(int64_t(at) + 7 * 86400, at) == RatesAge::Expired);
+  check("still shown as old after a week and after a year",
+        fuelAge(int64_t(at) + 7 * 86400, at) == RatesAge::Stale &&
+        fuelAge(int64_t(at) + 365 * 86400, at) == RatesAge::Stale);
 }
 
 // Each chain keeps the time it was really read: the collector keeps the
@@ -105,8 +183,8 @@ static void testChainTimes() {
         fuelChainAge(fuel, 1, later) == RatesAge::Fresh);
   check("a chain without prices is hidden",
         fuelChainAge(fuel, 2, later) == RatesAge::Expired);
-  check("a chain read a week ago is hidden while the file is still shown",
-        fuelChainAge(fuel, 0, int64_t(1797177200) + 7 * 86400) == RatesAge::Expired &&
+  check("a chain read a week ago is still shown as old, like the file",
+        fuelChainAge(fuel, 0, int64_t(1797177200) + 7 * 86400) == RatesAge::Stale &&
         fuelAge(int64_t(1797177200) + 7 * 86400, fuel.at) == RatesAge::Stale);
   // A chain without a usable time of its own is skipped; the others stay.
   for (const char* bad : {"", ",\"t\":0", ",\"t\":\"1797260000\"", ",\"t\":-5",
@@ -129,8 +207,13 @@ static void testChainTimes() {
 static void testChoice() {
   check("one to four chains of the list can be chosen",
         validFuelList(1) && validFuelList(kFuelDefault) && validFuelList(32 | 16 | 8 | 1));
+  check("the average can be chosen, alone or with chains",
+        validFuelList(64) && validFuelList(64 | 4 | 2 | 1));
+  check("a build with the average shows the choice as it is",
+        shownFuelList(64) == 64 && shownFuelList(64 | 1) == (64 | 1));
   check("none, five, or an unknown chain cannot",
-        !validFuelList(0) && !validFuelList(31) && !validFuelList(64) && !validFuelList(-1));
+        !validFuelList(0) && !validFuelList(31) && !validFuelList(64 | 15) &&
+        !validFuelList(128) && !validFuelList(-1));
   check("the list of a new panel is a usable choice", validFuelList(kFuelDefault));
 }
 
@@ -140,6 +223,8 @@ int main() {
   testAge();
   testChainTimes();
   testChoice();
+  testAverage();
+  testFiles();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }

@@ -1,0 +1,16 @@
+# Answers of the services for the host tests
+
+`tests/test_service_answers.cpp` reads these files and gives them to the
+code that the panel uses for the answers of the weather and alert services.
+
+| File | What it is | Where it comes from |
+| --- | --- | --- |
+| `open_meteo_limit.json` | Open-Meteo refuses: too many requests today | The real answer, received on 2026-12-17 |
+| `open_meteo_forecast.json` | Weather now and three days, Kyiv | Written by hand in the shape of the Open-Meteo documentation, for the request the panel sends |
+| `open_meteo_now.json` | Weather now only (no forecast days), New York | Written by hand in the same shape |
+| `kyiv_alert_quiet.json` | Kyiv Digital: no alert | The fields and values of the real answer of 2026-12-17. It was seen as XML in a browser and written here as JSON; how an empty `last_cause` looks in JSON was not seen (the panel does not read it) |
+| `kyiv_alert_active.json` | Kyiv Digital: alert with two causes | Written by hand in the same shape |
+
+The hand-written files can be replaced by answers saved from the real
+services: the test compares the numbers in its table `kForecast` /
+`kNow` with the file, so change both together.

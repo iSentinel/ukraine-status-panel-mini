@@ -1,0 +1,845 @@
+// Host test of the panel settings (src/Settings.cpp): the real code that
+// reads, checks, keeps and saves the settings is built here on a computer,
+// with small stand-ins for the chip and the file system
+// (tests/host_settings).
+//
+// It checks that:
+// - a new panel starts with the expected settings, and settings written
+//   as JSON and read back stay the same;
+// - passwords and keys reach the settings file, never the web page;
+// - a settings file of older firmware is taken over (old network names,
+//   old Wi-Fi keys, no language, no keys of newer screens);
+// - a wrong value keeps the old setting, and a value of a wrong kind in
+//   the important places marks the settings as not to be trusted;
+// - the page password, the Wi-Fi list and the brightness rules hold;
+// - a failed save keeps the old file, and the file system is formatted
+//   only on a first install.
+//
+// Build and run from the project folder (tools/run_host_tests.py does the same):
+//   g++ -std=c++17 -I tests/host_settings -I src -I <ArduinoJson folder>
+//     tests/test_settings.cpp -o /tmp/t && /tmp/t
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+#include "Settings.cpp"
+#include "MiniWidget.h"   // USP_MINI_WIDGETS: is the home server screen built
+#include "MiniSports.h"   // USP_MINI_SPORTS: is the Formula 1 screen built
+
+// The objects the Arduino core gives to the firmware.
+HostSerial Serial;
+HostEsp ESP;
+HostWiFi WiFi;
+HostUpdate Update;
+HostMdns MDNS;
+HostFs LittleFS;
+
+namespace {
+
+int failed = 0;
+
+// Count a failed check and say which one it was.
+void expect(const char* what, bool ok) {
+  if (ok) return;
+  ++failed;
+  std::printf("FAIL: %s\n", what);
+}
+
+// The settings of a new panel.
+Settings fresh() {
+  Settings s;
+  s.setDefaults();
+  return s;
+}
+
+// Take the JSON text `json` into `s`, as a save from the page does.
+// True while the settings can still be trusted.
+bool apply(Settings& s, const char* json) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json)) {
+    expect(json, false);   // a mistake in the test itself
+    return false;
+  }
+  settingsApplyJson(s, doc.as<JsonObjectConst>());
+  return !s.integrityFailed;
+}
+
+// The settings as JSON text: for the file (`secrets`) or for the page.
+std::string text(const Settings& s, bool secrets) {
+  JsonDocument doc;
+  settingsToJson(s, doc.to<JsonObject>(), secrets);
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}
+
+// True when `part` is found in `whole`.
+bool has(const std::string& whole, const char* part) {
+  return whole.find(part) != std::string::npos;
+}
+
+// Start the panel with `config` as its settings file (nullptr: the file
+// is missing, but the volume is ours). True when the settings were loaded.
+bool boot(Settings& s, const char* config) {
+  LittleFS = HostFs();
+  ESP = HostEsp();
+  LittleFS.files["/usp-mini"] = "USP Mini\n";
+  if (config) LittleFS.files["/config.json"] = config;
+  settingsBegin();
+  return loadSettings(s);
+}
+
+// Settings that differ from a new panel in every group, as JSON.
+const char* const kFull = R"({
+  "hostname": "kitchen", "apSsid": "Panel", "apPass": "hotspot-pass",
+  "wifi": [{"ssid": "Home", "pass": "home-pass-1"}, {"ssid": "Garage", "pass": ""}],
+  "brightness": 80, "backlightInverted": true, "rotation": 2,
+  "clock": {
+    "tz": "America/New_York", "tzPosix": "EST5EDT,M3.2.0,M11.1.0", "lang": "en",
+    "weatherLocation": {"id": 5128581, "label": "New York", "lat": 40.71, "lon": -74.01},
+    "weather2Location": {"id": 1850147, "label": "Tokyo", "lat": 35.69, "lon": 139.69},
+    "miniWeatherLayout": 1, "miniScreens": 2051, "miniRotateSec": 30,
+    "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
+    "miniOffAbroad": 3, "miniAlertRegion": 14,
+    "miniDistrict": {"key": "district-1", "name": "Район"},
+    "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
+    "miniAlertFrame": true, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
+    "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
+    "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
+    "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
+    "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
+    "miniSvitlobot": {"mode": 1, "offSec": 180, "key": "channel-key-1", "host": "192.168.1.7"},
+    "clock2": {"tz": "Asia/Tokyo", "tzPosix": "JST-9", "label": "ТОКІО"},
+    "worldClocks": [{"tz": "Europe/London", "tzPosix": "GMT0BST,M3.5.0/1,M10.5.0", "label": "ЛОНДОН"},
+                    {"tz": "Asia/Kolkata", "tzPosix": "IST-5:30", "label": "ДЕЛІ"}],
+    "nightEnabled": true, "nightStart": "23:15", "nightEnd": "06:45", "nightLevel": 10,
+    "miniCurfewOn": true, "miniCurfewStart": "00:30", "miniCurfewEnd": "04:30",
+    "sunEnabled": true, "sunLow": 15, "sunRise": 30, "sunSet": 90, "sunOverlap": 2,
+    "miniBetaUpdates": true
+  },
+  "display": {"colorOrder": "bgr", "invert": true, "rGain": 90, "gGain": 110, "bGain": 120},
+  "auth": {"user": "owner", "pass": "page-pass-1"}
+})";
+
+// A new panel: open setup hotspot, Kyiv, Ukrainian, no page password.
+void defaults() {
+  const Settings s = fresh();
+  expect("a new panel can be trusted", !s.integrityFailed && !s.apBlocked);
+  expect("a new panel has no Wi-Fi", s.wifiCount == 0);
+  expect("default names", s.hostname == "usp-mini" && s.apSsid == "USP-mini-Setup");
+  expect("the setup hotspot is open", s.apPass.length() == 0);
+  expect("default brightness", s.brightness == 50 && !s.autoBrightness);
+  const ClockSettings& c = s.clock;
+  expect("default zone is Kyiv", c.tz == "Europe/Kyiv" && c.tzPosix == DEFAULT_TZ_POSIX);
+  expect("default language", c.lang == "uk");
+  expect("default alerts: Kyiv, on, first", c.miniAlertRegion == 31 && c.miniAlertsOn &&
+                                              c.miniAlertPriority && !c.miniDistrictKey[0]);
+  expect("default weather is the first city", c.weatherCity == 0 && c.lat != 0 && c.lon != 0);
+  expect("no second weather place, no other clocks",
+         !c.weather2Name[0] && !c.clock2Posix[0] && !c.worldClocks[0].posix[0]);
+  expect("night and sun schedules are off", !c.nightEnabled && !c.sunEnabled);
+  expect("no page password", s.auth.user == "admin" && s.auth.pass.length() == 0);
+}
+
+// Settings written as JSON and read into a new panel come out the same.
+void roundTrip() {
+  Settings a = fresh();
+  expect("the full settings are taken", apply(a, kFull));
+  expect("the place abroad is kept", a.clock.weatherCity == 255 &&
+                                       !strcmp(a.clock.weatherName, "New York") &&
+                                       std::fabs(a.clock.lon + 74.01f) < 0.001f);
+  expect("the second place is kept", !strcmp(a.clock.weather2Name, "Tokyo"));
+  expect("two world clocks are kept", !strcmp(a.clock.worldClocks[1].posix, "IST-5:30") &&
+                                        !a.clock.worldClocks[2].posix[0]);
+  const std::string file = text(a, true);
+  Settings b = fresh();
+  expect("the file text is taken", apply(b, file.c_str()));
+  expect("file text read back is the same", text(b, true) == file);
+  expect("it differs from a new panel", file != text(fresh(), true));
+}
+
+// The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
+// every build, also by one without the row (tests/test_settings_average_off.cpp
+// builds this same file with USP_MINI_FUEL_AVERAGE=0): a backup moves
+// between builds and nothing is lost.
+void fuelAverageChoice() {
+  Settings a = fresh();
+  expect("the average with a chain is taken", apply(a, R"({"clock":{"miniFuel":65}})") &&
+                                                  a.clock.miniFuelList == 65);
+  const std::string file = text(a, true);
+  Settings b;
+  expect("the average is kept after a restart",
+         boot(b, file.c_str()) && b.clock.miniFuelList == 65);
+  expect("the page gets the average back", has(text(b, false), "\"miniFuel\":65"));
+  expect("only the average is a valid choice",
+         apply(b, R"({"clock":{"miniFuel":64}})") && b.clock.miniFuelList == 64);
+  expect("five rows are still too many",
+         apply(b, R"({"clock":{"miniFuel":79}})") && b.clock.miniFuelList == 64);
+}
+
+// Passwords and keys are in the file text and not in the page text.
+void secrets() {
+  Settings s = fresh();
+  apply(s, kFull);
+  const std::string file = text(s, true), page = text(s, false);
+  for (const char* secret : {"home-pass-1", "hotspot-pass", "page-pass-1"}) {
+    expect(secret, has(file, secret) && !has(page, secret));
+  }
+  expect("the page learns only that they are set",
+         has(page, "\"apPassSet\":true") && has(page, "\"passSet\":true"));
+#if USP_MINI_POWER   // the SvitloBot key exists only in builds with power screens
+  expect("channel-key-1", has(file, "channel-key-1") && !has(page, "channel-key-1"));
+  expect("the page learns only that the SvitloBot key is set", has(page, "\"keySet\":true"));
+#endif
+  // The page sends the settings back without the secrets: they are kept.
+  Settings again = s;
+  expect("the page text is taken", apply(again, page.c_str()));
+  expect("a save from the page keeps every secret", text(again, true) == file);
+}
+
+// MQTT settings (this is a build with MQTT). A build without MQTT leaves
+// them out (tests/test_settings_no_mqtt.cpp).
+void mqttSettings() {
+  Settings s;
+  expect("a file with MQTT settings is loaded",
+         boot(s, R"({"mode":"mini","mqtt":{"enabled":true,"discovery":false,
+                      "host":"192.168.1.10","port":1884,"user":"panel",
+                      "pass":"broker-secret","topic":"home/panel"}})"));
+  expect("the broker settings are taken",
+         s.mqtt.enabled && !s.mqtt.discovery && std::string(s.mqtt.host) == "192.168.1.10" &&
+             s.mqtt.port == 1884 && std::string(s.mqtt.user) == "panel" &&
+             std::string(s.mqtt.pass) == "broker-secret" &&
+             std::string(s.mqtt.topic) == "home/panel");
+  const std::string file = text(s, true), page = text(s, false);
+  expect("the broker password reaches the file, never the page",
+         has(file, "broker-secret") && !has(page, "broker-secret"));
+  expect("the page gets the MQTT settings", has(page, "\"mqtt\"") && has(page, "\"port\":1884"));
+  // The page sends the settings back without the password: it is kept.
+  Settings again = s;
+  expect("the page text is taken", apply(again, page.c_str()));
+  expect("a save from the page keeps the broker password", text(again, true) == file);
+  // A wrong object changes nothing and does not spoil the other settings.
+  expect("a wrong mqtt object leaves the settings trusted",
+         apply(again, R"({"mqtt":{"host":"10.0.0.5","port":70000}})"));
+  expect("a wrong mqtt object changes nothing", text(again, true) == file);
+}
+
+// A settings file of firmware before USP Mini: no language, no zone.
+void oldFirmwareFile() {
+  Settings s;
+  expect("an old file is loaded",
+         boot(s, R"({"hostname":"smalltv-b2c3","apSsid":"SmallTV-Setup","mode":"clock",
+                      "staSsid":"Home","staPass":"home-pass-1","brightness":70,
+                      "clock":{"tz":"","tzPosix":"UTC0","lang":"en"}})"));
+  expect("the old default network name is replaced", s.hostname == "usp-mini");
+  expect("the old hotspot name is replaced", s.apSsid == "USP-mini-Setup");
+  expect("the old Wi-Fi keys give the first network",
+         s.wifiCount == 1 && s.wifi[0].ssid == "Home" && s.wifi[0].pass == "home-pass-1");
+  expect("other values are kept", s.brightness == 70);
+  expect("the language becomes Ukrainian", s.clock.lang == "uk");
+  expect("an unset zone becomes Kyiv",
+         s.clock.tz == "Europe/Kyiv" && s.clock.tzPosix == DEFAULT_TZ_POSIX);
+  expect("screens of newer firmware keep their defaults",
+         s.clock.miniScreens == uspmini::kDefaultScreens &&
+             s.clock.miniScreenOrder == uspmini::kDefaultScreenOrder &&
+             !s.clock.weather2Name[0] && !s.clock.worldClocks[0].posix[0]);
+
+  expect("an old file with a chosen zone is loaded",
+         boot(s, R"({"hostname":"smalltv","clock":{"tz":"Europe/Rome",
+                      "tzPosix":"CET-1CEST,M3.5.0,M10.5.0/3"}})"));
+  expect("the short old name is replaced too", s.hostname == "usp-mini");
+  expect("a zone the owner chose is kept", s.clock.tz == "Europe/Rome");
+}
+
+// A file of USP Mini itself: names and language are the owner's.
+void ownFile() {
+  Settings s;
+  expect("a file of this firmware is loaded",
+         boot(s, R"({"hostname":"kitchen","apSsid":"Panel","mode":"mini",
+                      "clock":{"lang":"en","tz":"Etc/UTC","tzPosix":"UTC0","weatherCity":5}})"));
+  expect("a chosen network name is kept", s.hostname == "kitchen" && s.apSsid == "Panel");
+  expect("the chosen language and UTC are kept",
+         s.clock.lang == "en" && s.clock.tzPosix == "UTC0");
+  const auto preset = uspmini::city(5);
+  expect("a city of the list brings its place on the map",
+         s.clock.weatherCity == 5 && s.clock.lat == preset.lat && s.clock.lon == preset.lon);
+  expect("the marker file is there", LittleFS.exists("/usp-mini"));
+
+  Settings other;
+  ESP.chipId = 0x00a1ffff;
+  LittleFS.files["/config.json"] = R"({"hostname":"smalltv-b2c3","mode":"mini"})";
+  expect("loaded on another chip", loadSettings(other));
+  expect("a name like the old default of another chip is kept",
+         other.hostname == "smalltv-b2c3");
+}
+
+// Numbers outside their range: the old value stays or the nearest end is taken.
+void wrongNumbers() {
+  Settings s = fresh();
+  apply(s, R"({"brightness":150,"rotation":7,"clock":{"nightLevel":300,"sunRise":500,
+              "miniRotateSec":4,"miniTimeFormat":3,"miniScreens":70000,"miniFuel":0,
+              "miniAlertRegion":7,"weatherCity":26,"miniOffAbroad":4,
+              "nightStart":"25:00","miniCurfewEnd":"soon"},
+              "display":{"rGain":10,"bGain":500,"colorOrder":"xyz"}})");
+  expect("wrong numbers do not spoil the settings", !s.integrityFailed);
+  expect("brightness stops at 100", s.brightness == 100);
+  expect("rotation keeps its two low bits", s.rotation == 3);
+  expect("night level and fade stop at their ends", s.clock.nightLevel == 100 && s.clock.sunRise == 120);
+  expect("a too short rotation keeps the old one", s.clock.miniRotateSec == 15);
+  expect("an unknown time format keeps the old one", s.clock.miniTimeFormat == 2);
+  expect("an impossible screen list keeps the old one",
+         s.clock.miniScreens == uspmini::kDefaultScreens);
+  expect("an empty fuel list keeps the old one", s.clock.miniFuelList == uspmini::kFuelDefault);
+  expect("an unknown region keeps Kyiv", s.clock.miniAlertRegion == 31);
+  expect("an unknown city keeps the first", s.clock.weatherCity == 0);
+  expect("wrong hours keep the old ones",
+         s.clock.nightStartMin == DEFAULT_NIGHT_START_MIN && s.clock.miniCurfewEndMin == 300);
+  expect("colour gains stop at 50 and 150", s.display.rGain == 50 && s.display.bGain == 150);
+  expect("an unknown colour order means automatic", s.display.colorOrder == COLOR_ORDER_AUTO);
+
+  apply(s, R"({"brightness":"80","clock":{"miniScreens":0,"miniRotateSec":300,"nightStart":"06:30"}})");
+  expect("a number given as text is not taken", s.brightness == 100);
+  expect("no screens at all leaves the clock", s.clock.miniScreens == uspmini::kTimePageMask);
+  expect("the ends of a range are taken", s.clock.miniRotateSec == 300);
+  expect("good hours are taken", s.clock.nightStartMin == 390);
+}
+
+// Colours: "#rrggbb" is taken, "" means the usual colour, the rest is ignored.
+void colours() {
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniBackground":"#12ab3F","miniClockColors":{"digits":"#ff0000","date":"red"}}})");
+  expect("a colour is taken", s.clock.miniBackground == 0x12ab3f);
+  expect("each part has its own colour",
+         s.clock.miniClockColors[0] == 0xff0000 && s.clock.miniClockColors[3] == uspmini::kNoOwnColor);
+  apply(s, R"({"clock":{"miniBackground":"#12345","miniClockColors":{"digits":"#gg0000"}}})");
+  expect("a wrong colour keeps the old one",
+         s.clock.miniBackground == 0x12ab3f && s.clock.miniClockColors[0] == 0xff0000);
+  apply(s, R"({"clock":{"miniBackground":"","miniClockColors":{"digits":""}}})");
+  expect("an empty colour gives the usual one back",
+         s.clock.miniBackground == kDefaultBackground &&
+             s.clock.miniClockColors[0] == uspmini::kNoOwnColor);
+}
+
+// A value of a wrong kind in a text or a group: the settings are not trusted.
+void wrongKinds() {
+  for (const char* json : {R"({"hostname":5})", R"({"apSsid":true})", R"({"wifi":"Home"})",
+                           R"({"wifi":["Home"]})", R"({"staSsid":7})", R"({"clock":5})",
+                           R"({"clock":{"tz":7}})", R"({"clock":{"lang":1}})",
+                           R"({"auth":"admin"})", R"({"auth":{"pass":5}})",
+                           R"({"auth":{"enabled":"yes"}})", R"({"auth":{"removePass":1}})"}) {
+    Settings s = fresh();
+    expect(json, !apply(s, json));
+    Settings loaded;
+    expect(json, !boot(loaded, json) && loaded.apBlocked);
+  }
+  Settings s = fresh();
+  expect("an unknown language is not an error", apply(s, R"({"clock":{"lang":"de"}})"));
+  expect("an unknown language keeps the old one", s.clock.lang == "uk");
+  expect("settings that are not trusted take nothing more",
+         !apply(s, R"({"hostname":5})") && !apply(s, R"({"hostname":"kitchen"})") &&
+             s.hostname == "usp-mini");
+  expect("and they are not saved", !saveSettings(s));
+}
+
+// The place of the weather: a searched place, a city of the list, a second place.
+void places() {
+  Settings s = fresh();
+  apply(s, R"({"clock":{"weatherLocation":{"id":2643743,"label":"London","lat":51.51,"lon":-0.13},
+              "weatherCity":3}})");
+  expect("a searched place wins over a city of the list",
+         s.clock.weatherCity == 255 && s.clock.weatherId == 2643743);
+  for (const char* bad : {R"({"id":1,"label":"North","lat":95,"lon":0})",
+                          R"({"id":1,"label":"East","lat":0,"lon":181})",
+                          R"({"id":1,"label":"","lat":0,"lon":0})",
+                          R"({"id":-1,"label":"Minus","lat":0,"lon":0})",
+                          R"({"id":1,"label":"Text","lat":"50","lon":0})", "5"}) {
+    const std::string json = std::string(R"({"clock":{"weatherLocation":)") + bad +
+                             R"(,"weather2Location":)" + bad + "}}";
+    apply(s, json.c_str());
+    expect(bad, !strcmp(s.clock.weatherName, "London") && !s.clock.weather2Name[0]);
+  }
+  const std::string longName(65, 'a');
+  apply(s, (R"({"clock":{"weatherLocation":{"id":1,"lat":0,"lon":0,"label":")" + longName + "\"}}}").c_str());
+  expect("a too long place name is refused", !strcmp(s.clock.weatherName, "London"));
+
+  apply(s, R"({"clock":{"weather2Location":{"id":1850147,"label":"Tokyo","lat":35.69,"lon":139.69}}})");
+  expect("the second place is taken, the main one stays",
+         !strcmp(s.clock.weather2Name, "Tokyo") && !strcmp(s.clock.weatherName, "London"));
+  apply(s, R"({"clock":{"weatherCity":3}})");
+  expect("a city of the list replaces the searched place",
+         s.clock.weatherCity == 3 && !s.clock.weatherName[0] && s.clock.weatherId == 0 &&
+             s.clock.lat == uspmini::city(3).lat);
+  expect("a save without the second place keeps it", !strcmp(s.clock.weather2Name, "Tokyo"));
+  apply(s, R"({"clock":{"weather2Location":null}})");
+  expect("null removes the second place", !s.clock.weather2Name[0] && s.clock.weather2Id == 0);
+}
+
+// The alert region and its district.
+void alertPlace() {
+  Settings s = fresh();
+  apply(s, R"({"clock":{"miniAlertRegion":14,"miniDistrict":{"key":"district-1","name":"Район"}}})");
+  expect("a region with its district is taken",
+         s.clock.miniAlertRegion == 14 && !strcmp(s.clock.miniDistrictKey, "district-1"));
+  apply(s, R"({"clock":{"miniAlertRegion":14}})");
+  expect("the same region keeps the district", !strcmp(s.clock.miniDistrictKey, "district-1"));
+  apply(s, R"({"clock":{"miniDistrict":{"key":"only-key"}}})");
+  expect("half a district changes nothing", !strcmp(s.clock.miniDistrictKey, "district-1"));
+  apply(s, R"({"clock":{"miniAlertRegion":22}})");
+  expect("a new region without a district means the whole region",
+         s.clock.miniAlertRegion == 22 && !s.clock.miniDistrictKey[0] && !s.clock.miniDistrictName[0]);
+  apply(s, R"({"clock":{"miniAlertRegion":31,"miniAlerts":false,"miniOffAbroad":1}})");
+  expect("alerts can be switched off for a place abroad",
+         !s.clock.miniAlertsOn && s.clock.miniOffAbroad == 1 && s.clock.miniAlertRegion == 31);
+}
+
+// Clocks of other cities: a wrong clock or list changes nothing.
+void otherClocks() {
+  Settings s = fresh();
+  apply(s, kFull);
+  for (const char* bad : {R"([{"tz":"Asia/Tokyo","tzPosix":"JST-9"}])",                 // no label
+                          R"([{"tz":"X","tzPosix":"not a rule","label":"X"}])",
+                          R"([{"tz":"A","tzPosix":"JST-9","label":"A"},5])",
+                          R"({"tz":"Asia/Tokyo","tzPosix":"JST-9","label":"T"})",       // not a list
+                          R"([{"tz":"A","tzPosix":"JST-9","label":"A"},{"tz":"B","tzPosix":"JST-9","label":"B"},
+                              {"tz":"C","tzPosix":"JST-9","label":"C"},{"tz":"D","tzPosix":"JST-9","label":"D"},
+                              {"tz":"E","tzPosix":"JST-9","label":"E"}])"}) {       // five clocks
+    const std::string json = std::string(R"({"clock":{"worldClocks":)") + bad + "}}";
+    apply(s, json.c_str());
+    expect(bad, !strcmp(s.clock.worldClocks[0].tz, "Europe/London") &&
+                    !strcmp(s.clock.worldClocks[1].tz, "Asia/Kolkata"));
+  }
+  apply(s, R"({"clock":{"clock2":{"tz":"Asia/Tokyo","tzPosix":"wrong","label":"T"}}})");
+  expect("a wrong second clock changes nothing", !strcmp(s.clock.clock2Posix, "JST-9"));
+  apply(s, R"({"clock":{"worldClocks":[{"tz":"Pacific/Auckland",
+              "tzPosix":"NZST-12NZDT,M9.5.0,M4.1.0/3","label":"ОКЛЕНД"}]}})");
+  expect("a new list replaces the old one and switches the rest off",
+         !strcmp(s.clock.worldClocks[0].tz, "Pacific/Auckland") && !s.clock.worldClocks[1].posix[0]);
+  apply(s, R"({"clock":{"worldClocks":[],"clock2":{"tz":"","tzPosix":"","label":""}}})");
+  expect("an empty list and an empty clock switch them off",
+         !s.clock.worldClocks[0].posix[0] && !s.clock.clock2Posix[0]);
+}
+
+// Outage group, Shelly meter, SvitloBot and currency: checked as a whole.
+void devices() {
+  Settings s = fresh();
+  apply(s, kFull);
+  apply(s, R"({"clock":{"miniPower":{"operator":"../etc","group":"3.1"},
+              "miniShelly":{"host":"example.com","type":1,"phase":2},
+              "miniSvitlobot":{"mode":9,"offSec":180},
+              "miniCurrency":{"source":9,"list":5}}})");
+  expect("a wrong outage group changes nothing", !strcmp(s.clock.miniPowerOperator, "dtek-kyiv"));
+  expect("a Shelly name that is no address changes nothing",
+         !strcmp(s.clock.miniShellyHost, "192.168.1.50"));
+#if USP_MINI_POWER
+  expect("an unknown SvitloBot mode changes nothing", s.clock.miniSvitlobotMode == 1);
+#endif
+  expect("an unknown rate source changes nothing", s.clock.miniCurrencySource == 1);
+  apply(s, R"({"clock":{"miniShelly":{"host":"192.168.1.51","type":1,"phase":3},
+              "miniSvitlobot":{"mode":1,"offSec":30}}})");
+  expect("a wrong Shelly phase refuses the whole object",
+         !strcmp(s.clock.miniShellyHost, "192.168.1.50"));
+#if USP_MINI_POWER
+  expect("a too short SvitloBot delay is refused", s.clock.miniSvitlobotOffSec == 180);
+#endif
+
+  apply(s, R"({"clock":{"miniSvitlobot":{"mode":2,"offSec":60}}})");
+#if USP_MINI_POWER
+  expect("a save without the SvitloBot key keeps the key",
+         s.clock.miniSvitlobotMode == 2 && !strcmp(s.clock.miniSvitlobotKey, "channel-key-1"));
+#endif
+  apply(s, R"({"clock":{"miniSvitlobot":{"mode":0,"offSec":60,"removeKey":true},
+              "miniPower":{"operator":"","group":""},
+              "miniShelly":{"host":"","type":0,"phase":0}}})");
+#if USP_MINI_POWER
+  expect("the key is removed only on request", !s.clock.miniSvitlobotKey[0]);
+#endif
+  expect("an empty group and an empty Shelly address switch them off",
+         !s.clock.miniPowerOperator[0] && !s.clock.miniShellyHost[0]);
+}
+
+// The page password: a stored password is what locks the page.
+void pagePassword() {
+  Settings s = fresh();
+  apply(s, R"({"auth":{"enabled":false,"pass":"never-used-1"}})");
+  expect("a password saved as switched off by old firmware does not lock",
+         s.auth.pass.length() == 0);
+  apply(s, R"({"auth":{"enabled":true}})");
+  expect("\"enabled\" alone does not lock", s.auth.pass.length() == 0);
+  apply(s, R"({"auth":{"user":"owner","pass":"page-pass-1"}})");
+  expect("a password is stored", s.auth.user == "owner" && s.auth.pass == "page-pass-1");
+  apply(s, R"({"auth":{"user":"owner","pass":"","enabled":false}})");
+  expect("a blank password and \"enabled\": false keep the lock", s.auth.pass == "page-pass-1");
+  apply(s, R"({"auth":{"user":""}})");
+  expect("an empty user name becomes the default one", s.auth.user == "admin");
+  const std::string longText(100, 'x');
+  apply(s, (R"({"auth":{"user":")" + longText + R"(","pass":")" + longText + "\"}}").c_str());
+  expect("too long names are cut to their limits",
+         s.auth.user.length() == MAX_AUTH_USER_LEN - 1 && s.auth.pass.length() == MAX_AUTH_PASS_LEN - 1);
+  apply(s, R"({"auth":{"removePass":true}})");
+  expect("only \"removePass\" takes the password off", s.auth.pass.length() == 0);
+}
+
+// The settings file must agree with itself about the page password.
+void pagePasswordInFile() {
+  Settings s;
+  expect("a file that claims a password but has none is refused",
+         !boot(s, R"({"mode":"mini","auth":{"enabled":true,"user":"admin"}})") && s.apBlocked);
+  expect("the same for \"passSet\"",
+         !boot(s, R"({"mode":"mini","auth":{"passSet":true,"user":"admin"}})") && s.apBlocked);
+  expect("a file of old firmware with a switched-off password is loaded",
+         boot(s, R"({"mode":"mini","auth":{"enabled":false,"passSet":true,"pass":"never-used-1"}})"));
+  expect("and the page stays open", s.auth.pass.length() == 0);
+  expect("a file with a password is loaded",
+         boot(s, R"({"mode":"mini","auth":{"enabled":true,"passSet":true,"pass":"page-pass-1"}})") &&
+             s.auth.pass == "page-pass-1");
+}
+
+// The setup hotspot password: 8 to 63 characters or none.
+void hotspotPassword() {
+  Settings s = fresh();
+  apply(s, R"({"apPass":"hotspot-pass"})");
+  expect("a hotspot password is stored", s.apPass == "hotspot-pass" && !s.apBlocked);
+  apply(s, R"({"apPass":"short"})");
+  expect("a too short one keeps the old one", s.apPass == "hotspot-pass");
+  apply(s, R"({"apPass":5})");
+  expect("a number keeps the old one", s.apPass == "hotspot-pass" && !s.integrityFailed);
+  apply(s, R"({"apSsid":""})");
+  expect("an empty hotspot name becomes the default one", s.apSsid == "USP-mini-Setup");
+  apply(s, R"({"apPass":""})");
+  expect("an empty password opens the hotspot on request", s.apPass.length() == 0);
+
+  expect("a file with a wrong hotspot password is loaded",
+         boot(s, R"({"mode":"mini","apPass":"short"})"));
+  expect("but the hotspot is not opened", s.apBlocked && has(text(s, false), "\"apPassSet\":true"));
+  expect("and these settings are not saved", !saveSettings(s));
+}
+
+// The list of Wi-Fi networks.
+void wifiList() {
+  Settings s = fresh();
+  apply(s, R"({"wifi":[{"ssid":"Home","pass":"home-pass-1"},{"ssid":"Garage","pass":"garage-pass"}]})");
+  expect("two networks are stored", s.wifiCount == 2 && s.wifi[1].pass == "garage-pass");
+  // The page never gets the passwords, so it sends blank ones back.
+  apply(s, R"({"wifi":[{"ssid":"Garage","pass":""},{"ssid":"","pass":"x"},{"ssid":"Home"},
+              {"ssid":"New","pass":""}]})");
+  expect("a network without a name is skipped", s.wifiCount == 3);
+  expect("a blank password keeps the one of the same network, in the new order",
+         s.wifi[0].ssid == "Garage" && s.wifi[0].pass == "garage-pass" &&
+             s.wifi[1].ssid == "Home" && s.wifi[1].pass == "home-pass-1");
+  expect("a new network with a blank password is open", s.wifi[2].pass.length() == 0);
+  apply(s, R"({"wifi":[{"ssid":"A"},{"ssid":"B"},{"ssid":"C"},{"ssid":"D"},{"ssid":"E"}]})");
+  expect("no more networks than there is room for",
+         s.wifiCount == MAX_WIFI_NETS && s.wifi[MAX_WIFI_NETS - 1].ssid == "D");
+  apply(s, R"({"staSsid":"Old","staPass":"old-pass-1"})");
+  expect("the old keys change only the first network",
+         s.wifiCount == MAX_WIFI_NETS && s.wifi[0].ssid == "Old" && s.wifi[1].ssid == "B");
+  apply(s, R"({"wifi":[]})");
+  expect("an empty list removes every network", s.wifiCount == 0);
+  expect("the file keeps the old keys for older firmware",
+         has(text(s, true), "\"staSsid\":\"\""));
+}
+
+// The light sensor and the sun schedule never set the brightness together.
+void brightnessSource() {
+  Settings s = fresh();
+  apply(s, R"({"autoBrightness":true})");
+  apply(s, R"({"clock":{"sunEnabled":true}})");
+  expect("switching the sun schedule on switches the light sensor off",
+         s.clock.sunEnabled && !s.autoBrightness);
+  apply(s, R"({"autoBrightness":true})");
+  expect("switching the light sensor on switches the sun schedule off",
+         s.autoBrightness && !s.clock.sunEnabled);
+  apply(s, R"({"autoBrightness":true,"clock":{"sunEnabled":true}})");
+  expect("both at once: the sun schedule wins", s.clock.sunEnabled && !s.autoBrightness);
+}
+
+// Saving: the file holds everything, and a failed save keeps the old file.
+void saving() {
+  Settings s;
+  expect("a small file is loaded", boot(s, R"({"hostname":"kitchen","mode":"mini"})"));
+  const std::string before = LittleFS.files["/config.json"];
+  Settings changed = s;
+  apply(changed, kFull);
+
+  LittleFS.writeLimit = 200;   // the disk is full after 200 bytes
+  expect("a save on a full disk fails", !saveSettings(changed));
+  expect("the old file is untouched", LittleFS.files["/config.json"] == before);
+  expect("no half-written file is left", !LittleFS.exists("/config.json.tmp"));
+  LittleFS.writeLimit = SIZE_MAX;
+
+  LittleFS.renameWorks = false;   // the new file cannot replace the old one
+  expect("a save that cannot replace the file fails", !saveSettings(changed));
+  expect("the old file is still untouched",
+         LittleFS.files["/config.json"] == before && !LittleFS.exists("/config.json.tmp"));
+  LittleFS.renameWorks = true;
+
+  expect("a save works", saveSettings(changed));
+  expect("the file holds the settings with the secrets",
+         LittleFS.files["/config.json"] == text(changed, true) &&
+             !LittleFS.exists("/config.json.tmp"));
+  Settings again;
+  expect("the saved file is loaded", loadSettings(again));
+  expect("what was saved is what is loaded", text(again, true) == text(changed, true));
+}
+
+// Start with a file system in the state `prepare` leaves it in.
+// Gives the result of loadSettings(); `mounted` says whether the volume opened.
+template <class Prepare>
+bool start(Settings& s, bool& mounted, Prepare prepare) {
+  LittleFS = HostFs();
+  ESP = HostEsp();
+  prepare();
+  mounted = settingsBegin();
+  return loadSettings(s);
+}
+
+// A broken or missing settings file never brings a new, open panel.
+void brokenFile() {
+  Settings s;
+  for (const char* file : {"", "{\"hostname\":\"kit", "[1,2]", "\"text\"", "null"}) {
+    expect(file, !boot(s, file) && s.integrityFailed && s.apBlocked);
+    expect("nothing is formatted", LittleFS.formats == 0);
+  }
+  expect("a lost settings file on our volume blocks the panel",
+         !boot(s, nullptr) && s.integrityFailed && s.apBlocked && LittleFS.formats == 0);
+  expect("the blocked panel keeps the hotspot closed", has(text(s, false), "\"apPassSet\":true"));
+}
+
+// The file system is formatted only when it is provably a first install.
+void firstInstall() {
+  Settings s;
+  bool mounted = false;
+  expect("an empty volume: first install", start(s, mounted, [] {}) && mounted);
+  expect("it is formatted once and gets the default settings",
+         LittleFS.formats == 1 && LittleFS.files["/config.json"] == text(fresh(), true) &&
+             LittleFS.exists("/usp-mini"));
+  expect("the next start loads them without formatting",
+         settingsBegin() && loadSettings(s) && LittleFS.formats == 1 && !s.apBlocked);
+
+  expect("blank flash: first install",
+         start(s, mounted, [] { LittleFS.mounts = false; }) && mounted && LittleFS.formats == 1);
+  expect("a damaged volume of ours is left alone",
+         !start(s, mounted, [] { LittleFS.mounts = false; ESP.volumeHeader = true; }) &&
+             !mounted && LittleFS.formats == 0 && s.apBlocked);
+  expect("flash that cannot be read is left alone",
+         !start(s, mounted, [] { LittleFS.mounts = false; ESP.flashReads = false; }) &&
+             !mounted && LittleFS.formats == 0 && s.apBlocked);
+  expect("a first install that cannot save its settings blocks the panel",
+         !start(s, mounted, [] { LittleFS.writeLimit = 100; }) && s.apBlocked &&
+             !LittleFS.exists("/config.json"));
+}
+
+}  // namespace
+
+// Screens that a build can leave out: the home server screen (bit 32768,
+// USP_MINI_WIDGETS), the Formula 1 screen (bit 4096, USP_MINI_SPORTS) and
+// the SvitloBot screen (bit 256, USP_MINI_POWER). The settings file keeps
+// them chosen in every build; only the running panel skips what it lacks,
+// and shows the clock when nothing is left.
+// tests/test_settings_reduced.cpp runs these checks with all three flags at 0.
+constexpr uint16_t kOptional =
+    uspmini::kWidgetsPageMask | uspmini::kSportsPageMask | uspmini::kSvitlobotPageMask;
+// What the running panel keeps of `kOptional` in this build.
+constexpr uint16_t kOptionalShown =
+    (USP_MINI_WIDGETS ? uspmini::kWidgetsPageMask : 0) |
+    (USP_MINI_SPORTS ? uspmini::kSportsPageMask : 0) |
+    (USP_MINI_POWER ? uspmini::kSvitlobotPageMask : 0);
+// Clock, power, SvitloBot, Formula 1, home server (37129); first Formula 1,
+// then the home server, then SvitloBot (the diagnostics screen, 13, is last
+// and switched off).
+const char* const kChosen = R"({"brightness":70,"clock":{"miniScreens":37129,
+    "miniScreenOrder":[12,15,8,0,11,1,10,3,5,6,7,4,9,13]}})";
+
+// True when `s` has the screens and the whole order of kChosen.
+bool hasChosen(const Settings& s) {
+  // The order of kChosen packed four bits per screen, first screen lowest.
+  constexpr uspmini::ScreenOrder kChosenOrder = 0x2D947653A1B08FCull;
+  return s.clock.miniScreens == 37129 && s.clock.miniScreenOrder == kChosenOrder;
+}
+
+// Chosen screens survive a file, a save of something else and a restart.
+void optionalScreensKept() {
+  Settings a = fresh();
+  apply(a, kChosen);
+  Settings b;
+  expect("a file with optional screens is loaded", boot(b, text(a, true).c_str()));
+  apply(b, R"({"brightness":40})");   // a save of something else
+  expect("the other save takes effect", b.brightness == 40);
+  expect("optional screens stay chosen, in their places", hasChosen(b));
+  Settings c;
+  expect("the file of the other save is loaded", boot(c, text(b, true).c_str()));
+  expect("after a restart they are the same",
+         hasChosen(c) && c.clock.miniScreenOrder == a.clock.miniScreenOrder);
+  expect("the running panel shows only the screens this build has",
+         uspmini::visibleScreens(c.clock.miniScreens) ==
+             ((37129 & ~kOptional) | kOptionalShown));
+}
+
+// Only screens this build lacks, unknown and retired bits.
+void optionalScreensOnly() {
+  Settings s = fresh();
+  // Home server, Formula 1 and SvitloBot only.
+  apply(s, R"({"clock":{"miniScreens":37120}})");
+  expect("only optional screens are kept in the file", s.clock.miniScreens == 37120);
+  expect("a build without them shows the clock",
+         uspmini::visibleScreens(s.clock.miniScreens) ==
+             (kOptionalShown ? kOptionalShown : uspmini::kTimePageMask));
+  apply(s, R"({"clock":{"miniScreens":16389}})");   // 4 retired, 16384 unknown, clock
+  expect("retired and unknown bits are dropped", s.clock.miniScreens == 1);
+  apply(s, R"({"clock":{"miniScreens":16388}})");   // nothing known
+  expect("with no known screen the clock is kept", s.clock.miniScreens == 1);
+  uspmini::Page page;   // "show now" (/api/screen) asks by these names
+  expect("show now finds the home server screen only when it is built",
+         uspmini::pageByName("widgets", page) == bool(USP_MINI_WIDGETS));
+  expect("show now finds the SvitloBot screen only when it is built",
+         uspmini::pageByName("svitlobot", page) == bool(USP_MINI_POWER));
+  expect("show now finds the Formula 1 screen only when it is built",
+         uspmini::pageByName("sports", page) == bool(USP_MINI_SPORTS));
+}
+
+// An order saved by older firmware gets the diagnostics, sports and home
+// server screens at its end, in this order.
+void olderOrder() {
+  Settings old;
+  expect("a file of older firmware is loaded",
+         boot(old, R"({"clock":{"miniScreens":3,
+                        "miniScreenOrder":[1,0,11,10,3,5,6,7,4,8,9]}})"));
+  expect("an older order gets the added screens at its end",
+         (old.clock.miniScreenOrder & 0xF) == 1 &&
+             ((old.clock.miniScreenOrder >> 44) & 0xF) == 13 &&
+             ((old.clock.miniScreenOrder >> 48) & 0xF) == 12 &&
+             ((old.clock.miniScreenOrder >> 52) & 0xF) == 15);
+  expect("an older choice of screens is kept", old.clock.miniScreens == 3);
+}
+
+// One step of the file handed between two builds (tools/run_host_tests.py
+// runs: full build "write", reduced build "resave", full build "check").
+// write: take kChosen, check it, save it to `path`; resave: load it, save
+// a brightness of 40, write it back; check: load it, both changes must be
+// there. Every step checks the brightness, the screens and the whole order;
+// a file that could not be written fails the step.
+bool fileStep(const std::string& step, const char* path) {
+  Settings s;
+  int brightness = 40;   // what "resave" and "check" expect
+  if (step == "write") {
+    s = fresh();
+    apply(s, kChosen);
+    brightness = 70;
+  } else {
+    std::ifstream in(path);
+    const std::string file((std::istreambuf_iterator<char>(in)), {});
+    expect("the handed file is loaded", boot(s, file.c_str()));
+    if (step == "resave") apply(s, R"({"brightness":40})");
+  }
+  expect("the brightness of this step is there", s.brightness == brightness);
+  expect("the chosen screens and their places are there", hasChosen(s));
+  if (step != "check") {
+    std::ofstream out(path);
+    out << text(s, true);
+    out.close();
+    expect("the handed file is written", bool(out));
+  }
+  return !failed;
+}
+
+static void remoteSensor() {
+  Settings s = fresh();
+#if USP_MINI_AIDA64
+  expect("off by default", !s.aida64.enabled && s.aida64.port == 8080);
+  // Settings saved by a firmware without the screen have no "aida64"
+  // object: after the update the panel must not read any PC.
+  apply(s, R"({"brightness":150,"clock":{"miniRotateSec":30}})");
+  expect("old settings keep it off", !s.aida64.enabled && !s.aida64.host[0]);
+  expect("old settings save it off", has(text(s, false), "\"aida64\":{\"enabled\":false"));
+  apply(s, R"({"aida64":{"enabled":true}})");
+  expect("host required", !s.aida64.enabled);
+  apply(s, R"({"aida64":{"host":"192.168.1.10","port":65535}})");
+  for (auto bad : {"null", "[]", R"({"enabled":1})", R"({"enabled":true,"host":"1.2.3"})",
+                   R"({"enabled":true,"host":"1.2.3.4\u0000x"})", R"({"host":"01.2.3.4"})",
+                   R"({"host":"127.0.0.1"})", R"({"host":"224.1.1.1"})", R"({"host":"1.2.3.256"})",
+                   R"({"enabled":true,"port":0})", R"({"port":"80"})", R"({"port":65536})"}) {
+    JsonDocument doc;
+    expect("invalid endpoint rejected", !deserializeJson(doc, bad) && !s.aida64.apply(doc.as<JsonVariantConst>()));
+    expect("no partial update", !s.aida64.enabled && s.aida64.port == 65535 &&
+           !strcmp(s.aida64.host, "192.168.1.10"));
+  }
+  expect("rotation defaults on", s.aida64.inRotation);
+  expect("default limits", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 70 &&
+         s.aida64.limits.high[uspmini::kAidaLimitDrive] == 70);
+  apply(s, R"({"aida64":{"limits":{"cpu":[60,95],"load":[50,100]}}})");
+  expect("limits applied, others kept", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 60 &&
+         s.aida64.limits.high[uspmini::kAidaLimitCpu] == 95 &&
+         s.aida64.limits.high[uspmini::kAidaLimitLoad] == 100 &&
+         s.aida64.limits.warn[uspmini::kAidaLimitGpu] == 75);
+  for (auto bad : {R"({"limits":[]})", R"({"limits":{"cpu":[60]}})", R"({"limits":{"cpu":[95,60]}})",
+                   R"({"limits":{"cpu":[0,60]}})", R"({"limits":{"load":[50,101]}})",
+                   R"({"limits":{"gpu":[70,151]}})", R"({"limits":{"drive":["50",60]}})",
+                   R"({"limits":{"drive":[50.5,60]}})", R"({"port":8081,"limits":{"gpu":[80,80]}})"}) {
+    JsonDocument doc;
+    expect("invalid limits rejected", !deserializeJson(doc, bad) && !s.aida64.apply(doc.as<JsonVariantConst>()));
+    expect("limits unchanged", s.aida64.limits.warn[uspmini::kAidaLimitCpu] == 60 &&
+           s.aida64.limits.warn[uspmini::kAidaLimitGpu] == 75 && s.aida64.port == 65535);
+  }
+  expect("limits saved", has(text(s, false), R"("limits":{"load":[50,100],"cpu":[60,95],"gpu":[75,88],"drive":[55,70]})"));
+  apply(s, R"({"aida64":{"enabled":true,"inRotation":false}})");
+  Settings copy = fresh();
+  apply(copy, text(s, true).c_str());
+  apply(copy, "{}");
+  expect("rotation survives save and partial update", !copy.aida64.inRotation);
+  expect("priority screen off by default", !copy.aida64.priority);
+  apply(copy, R"({"aida64":{"priority":true}})");
+  expect("priority screen on, the rest kept", copy.aida64.priority && copy.aida64.enabled &&
+         !copy.aida64.inRotation);
+  expect("priority screen saved", has(text(copy, false), "\"priority\":true"));
+  {
+    JsonDocument doc;
+    expect("priority must be true or false", !deserializeJson(doc, R"({"priority":1})") &&
+           !copy.aida64.apply(doc.as<JsonVariantConst>()) && copy.aida64.priority);
+  }
+  expect("endpoint survives save and partial update", copy.aida64.enabled &&
+         !strcmp(copy.aida64.host, "192.168.1.10") && copy.aida64.port == 65535);
+  apply(copy, R"({"aida64":{"host":"","enabled":false}})");
+  expect("clear endpoint", !copy.aida64.enabled && !copy.aida64.host[0]);
+#else
+  expect("feature omitted", !has(text(s, false), "\"aida64\""));
+#endif
+}
+
+int main(int argc, char** argv) {
+  if (argc == 3) return fileStep(argv[1], argv[2]) ? 0 : 1;
+  defaults();
+  remoteSensor();
+  roundTrip();
+  optionalScreensKept();
+  optionalScreensOnly();
+  olderOrder();
+  fuelAverageChoice();
+  secrets();
+  mqttSettings();
+  oldFirmwareFile();
+  ownFile();
+  wrongNumbers();
+  colours();
+  wrongKinds();
+  places();
+  alertPlace();
+  otherClocks();
+  devices();
+  pagePassword();
+  pagePasswordInFile();
+  hotspotPassword();
+  wifiList();
+  brightnessSource();
+  saving();
+  brokenFile();
+  firstInstall();
+  if (failed) {
+    std::printf("%d check(s) failed\n", failed);
+    return 1;
+  }
+  std::printf("settings: all checks passed\n");
+  return 0;
+}

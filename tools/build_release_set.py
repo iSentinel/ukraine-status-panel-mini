@@ -17,6 +17,9 @@ The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
     usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
+Since 0.6.1 the SDC2, C2 and NM-TV-154 have no -shelly file: these builds are no
+longer made (RETIRED_BUILDS in tools/check_release_dir.py).
+
 And one factory file for each of C2, NM-TV-154 and Pro: the main build
 together with the boot loader and the memory layout, for the first install
 over a cable (INSTALL_ESP32_EN.md):
@@ -46,6 +49,7 @@ Examples:
 import argparse
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -57,12 +61,15 @@ from loguru import logger
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import page_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
+    BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
+    RETIRED_BUILDS,
     board_builds,
     held_lists,
-    release_lists,
+    lists_for,
 )
 from verify_factory_layout import check_directory  # noqa: E402
 from verify_release_images import check_build  # noqa: E402
@@ -125,26 +132,173 @@ def parse_args():
     return parser.parse_args()
 
 
+# The value of a #define in src/config.h: one complete string literal and,
+# at most, a // comment after it. Anything else ("-dev2" "-x", a macro
+# name) cannot be read for sure, so the script stops (issue #68).
+DEFINE_VALUE = re.compile(r'[ \t]+"([^"\\]*)"[ \t]*(?://.*)?')
+
+
+def read_define(text, name):
+    """Return the string of `#define <name> "..."` in `text`, or None.
+
+    Block comments are left out first and a line starting with // is not
+    a #define, so a commented-out definition is ignored. The script stops
+    when the name is defined more than once or its value is not exactly
+    one string literal: the version must never be guessed.
+
+    Args:
+        text: the text of src/config.h.
+        name: the name of the definition, for example "FW_VERSION".
+    """
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    found = re.findall(
+        rf"^[ \t]*#[ \t]*define[ \t]+{name}\b(.*)$", text, re.M
+    )
+    if not found:
+        return None
+    if len(found) > 1:
+        sys.exit(f"{name} is defined {len(found)} times in src/config.h")
+    value = DEFINE_VALUE.fullmatch(found[0].rstrip())
+    if not value:
+        sys.exit(
+            f"{name} in src/config.h is not one plain string such as "
+            f'"0.6.1" or "-dev2": {found[0].strip()!r}'
+        )
+    return value.group(1)
+
+
 def firmware_version():
     """Read the version the panels will report, from src/config.h.
 
     It is FW_VERSION followed by FW_VERSION_SUFFIX, for example "0.6.0" or
     "0.6.0-dev14". File names and latest.json use the same text, so a
-    panel never sees a list version that differs from its own.
+    panel never sees a list version that differs from its own. The script
+    stops unless both are plain strings (read_define) and the version is
+    "X.Y.Z" or "X.Y.Z-devN" (BUILD_VERSION).
     """
     text = (ROOT / "src" / "config.h").read_text(encoding="utf-8")
-    match = re.search(r'#define\s+FW_VERSION\s+"([^"]+)"', text)
-    if not match:
+    release = read_define(text, "FW_VERSION")
+    if release is None:
         sys.exit("FW_VERSION not found in src/config.h")
-    suffix = re.search(r'#define\s+FW_VERSION_SUFFIX\s+"([^"]*)"', text)
-    version = match.group(1) + (suffix.group(1) if suffix else "")
-    if suffix and suffix.group(1):
+    suffix = read_define(text, "FW_VERSION_SUFFIX") or ""
+    version = release + suffix
+    if not BUILD_VERSION.fullmatch(version):
+        # Stop before anything is built or written (issue #68).
+        sys.exit(
+            f"src/config.h gives version {version!r}: expected X.Y.Z or "
+            "X.Y.Z-devN, such as 0.6.1 or 0.6.1-dev2"
+        )
+    if suffix:
         # The release job takes only three plain numbers, such as 0.6.0.
         logger.warning(
-            "FW_VERSION_SUFFIX is {!r}: a test set, not a release",
-            suffix.group(1),
+            "FW_VERSION_SUFFIX is {!r}: a test set, not a release", suffix
         )
     return version
+
+
+# Settings for a device check of the Formula 1 screen only (docs/SPORTS.md):
+# a test calendar address and a shorter wait. A release image never has them.
+TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
+# Text that only a build with its own calendar address or wait has
+# (USP_SPORTS_CUSTOM in src/MiniSports.h, written by src/WebPortal.cpp).
+CUSTOM_MARK = b"USP-SPORTS-CUSTOM-BUILD"
+
+
+def real_sports_url():
+    """The published calendar address, read from src/MiniSports.h, as it
+    sits in an image: the text and its closing zero byte."""
+    header = (ROOT / "src" / "MiniSports.h").read_text(encoding="utf-8")
+    found = re.search(r'#define USP_SPORTS_URL "([^"]+)"', header)
+    if not found:
+        sys.exit("src/MiniSports.h: the calendar address was not found")
+    return found.group(1).encode() + b"\0"
+
+
+# Extra flags PlatformIO takes from the environment for every build.
+FLAG_VARIABLES = ("PLATFORMIO_BUILD_FLAGS", "PLATFORMIO_BUILD_SRC_FLAGS")
+
+
+def refuse_test_settings(environ):
+    """Stop when the environment adds a device-check flag to every build.
+
+    Args:
+        environ: the environment variables, for example os.environ.
+    """
+    for name in FLAG_VARIABLES:
+        found = [flag for flag in TEST_ONLY_FLAGS if flag in environ.get(name, "")]
+        if found:
+            sys.exit(f"{name} sets {', '.join(found)}: a device-check "
+                     "setting must not go into a release")
+
+
+# The version of the images comes only from src/config.h (issue #105). A
+# build flag that sets one of these would change the version inside the
+# image, while the file names and latest*.json keep the one of config.h:
+# the panel would then report a version that differs from its update list.
+VERSION_FLAGS = ("FW_VERSION", "FW_VERSION_SUFFIX")
+
+
+def version_flags(macros):
+    """The names of VERSION_FLAGS among `macros` ("NAME" or "NAME=VALUE")."""
+    return sorted({m.partition("=")[0] for m in macros} & set(VERSION_FLAGS))
+
+
+def refuse_version_flags(environ, envs, ini):
+    """Stop when a build flag would set the firmware version.
+
+    Checked are the flags PlatformIO takes from the environment for every
+    build (FLAG_VARIABLES) and the flags of each release environment in
+    platformio.ini (build_flags and build_src_flags, "extends" included).
+
+    Args:
+        environ: the environment variables, for example os.environ.
+        envs: the PlatformIO environments of the release set.
+        ini: platformio.ini as page_builds.read_ini() reads it.
+    """
+    for name in FLAG_VARIABLES:
+        try:
+            found = version_flags(page_builds.defines(environ.get(name, "")))
+        except ValueError as exc:   # for example an unclosed quote
+            sys.exit(f"{name} cannot be read: {exc}")
+        if found:
+            sys.exit(f"{name} sets {', '.join(found)}: the version must "
+                     "come only from src/config.h")
+    for env in envs:
+        found = version_flags(page_builds.effective_defines(ini, env))
+        if found:
+            sys.exit(f"platformio.ini, env:{env} sets {', '.join(found)}: "
+                     "the version must come only from src/config.h")
+
+
+def release_envs():
+    """Every PlatformIO environment the release set builds, loader too."""
+    envs = list(IMAGES)
+    for board in ESP32_BOARDS:
+        envs += list(board_images(board))
+    return envs + [LOADER_ENV]
+
+
+def has_sports(env, ini):
+    """True when the PlatformIO environment builds the Formula 1 screen."""
+    if env == LOADER_ENV:
+        return False
+    return "USP_MINI_SPORTS=0" not in page_builds.effective_defines(ini, env)
+
+
+def check_sports_url(env, data, ini):
+    """Stop when an image was built with device-check calendar settings.
+
+    Such an image (its own USP_SPORTS_URL or USP_SPORTS_POLL_MIN) left in
+    .pio/build must not be taken into a release by --skip-build. It holds
+    CUSTOM_MARK; an image with the screen must also hold the exact
+    published address.
+    """
+    if CUSTOM_MARK in data:
+        sys.exit(f"{env}: the image was built with device-check calendar "
+                 "settings; build it again")
+    if has_sports(env, ini) and real_sports_url() not in data:
+        sys.exit(f"{env}: the image has not the published calendar "
+                 "address; build it again")
 
 
 def sha256_of(path):
@@ -161,14 +315,16 @@ def build(env):
 
 
 def board_images(board):
-    """Return the three builds of one ESP32 board, in the form of IMAGES.
+    """Return the builds of one ESP32 board, in the form of IMAGES.
 
     The PlatformIO environment is "usp_mini_" and the build name with "_"
-    for "-", for example c2-nopower -> usp_mini_c2_nopower.
+    for "-", for example c2-nopower -> usp_mini_c2_nopower. Builds that are
+    no longer made (RETIRED_BUILDS) are left out.
     """
     return {
         "usp_mini_" + build.replace("-", "_"): (suffix, build)
         for build, suffix in board_builds(board).items()
+        if build not in RETIRED_BUILDS
     }
 
 
@@ -187,8 +343,10 @@ def collect_image(env, name, out, check=verify):
     image = ROOT / ".pio" / "build" / env / "firmware.bin"
     if not image.is_file():
         sys.exit(f"image not found: {image}")
+    data = image.read_bytes()
+    check_sports_url(env, data, page_builds.read_ini())
     try:
-        report = check(image.read_bytes())
+        report = check(data)
     except (ValueError, OSError, struct.error) as exc:
         sys.exit(f"image check failed for {env}: {exc}")
     target = out / name
@@ -269,14 +427,14 @@ def write_lists(version, images, out):
 
     latest.json is for the ESP8266 and SDC2 builds; each newer board gets
     a list of its own, such as latest-c2.json (check_release_dir.py,
-    release_lists). A panel reads at most LIST_LIMIT bytes of a list.
+    lists_for). A panel reads at most LIST_LIMIT bytes of a list.
 
     Args:
         version: firmware version, for example "0.4.1".
         images: build name ("variant") -> copied image file.
         out: the release folder.
     """
-    for name, builds in release_lists().items():
+    for name, builds in lists_for(version).items():
         files = {}
         for variant in builds:
             # A former build name is offered the file that replaced it.
@@ -328,6 +486,8 @@ def collect_set(envs, version, args):
 def main():
     """Build all images, check them and fill the release folder."""
     args = parse_args()
+    refuse_test_settings(os.environ)
+    refuse_version_flags(os.environ, release_envs(), page_builds.read_ini())
     version = firmware_version()
     args.out.mkdir(parents=True, exist_ok=True)
     images = collect_set(IMAGES, version, args)

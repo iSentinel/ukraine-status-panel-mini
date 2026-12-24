@@ -63,6 +63,11 @@ from loguru import logger
 VERSION = re.compile(
     r"(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})"
 )
+# A version a release tool can build: a release ("0.6.1") or a test
+# version of it ("0.6.1-dev2"). Only "-dev" and a number is accepted as
+# the test label, so a mistyped label ("-rc1", "-dev", "-dev2-x") stops
+# the tool before it writes anything (issue #68).
+BUILD_VERSION = re.compile(VERSION.pattern + r"(?:-dev[0-9]+)?")
 SUM_LINE = re.compile(r"([0-9a-f]{64})  ([\w.-]+\.bin)")
 
 
@@ -88,6 +93,14 @@ BUILD_FILES = {
     "esp8266-full": "-shelly",  # the 0.4.2 full build now gets -shelly
     **board_builds("sdc2"),
 }
+# Builds that are no longer made, from the release RETIRED_FROM on: the
+# SDC2, C2 and NM-TV-154 have no Shelly build, the program slot had no
+# room left (owner's choice of 17.12.2026 for SDC2 and C2; NM-TV-154 by
+# the project rule that Shelly is dropped first). Their releases have no file for these
+# builds and the update lists no entry, so a panel running one is offered
+# nothing; its owner installs the main build by hand (RELEASE_NOTES.md).
+RETIRED_BUILDS = ("sdc2", "c2", "nmtv")
+RETIRED_FROM = (0, 6, 1)
 # The full set of files is checked from this version on; older releases
 # had other sets (no SDC2, no own loader).
 INVENTORY_FROM = (0, 5, 0)
@@ -186,9 +199,18 @@ def version_tuple(version):
     versions too, and they must follow the rules of the release they lead
     to (for example the held lists of 0.6.1). A release folder itself
     still needs a plain version (VERSION).
+
+    Raises:
+        ValueError: `version` is neither "X.Y.Z" nor "X.Y.Z-devN".
     """
-    release = version.split("-", 1)[0]
-    return tuple(int(part) for part in release.split("."))
+    match = BUILD_VERSION.fullmatch(version)
+    if not match:
+        raise ValueError(
+            f"not a release or test version (X.Y.Z or X.Y.Z-devN): "
+            f"{version!r}"
+        )
+    # The first three groups are the three numbers of the release part.
+    return tuple(int(part) for part in match.groups()[:3])
 
 
 def release_lists():
@@ -208,7 +230,12 @@ def lists_for(version):
     """Return the lists of one release: only latest.json before 0.6.0."""
     if version_tuple(version) < NEW_BOARDS_FROM:
         return {"latest.json": BUILD_FILES}
-    return release_lists()
+    if version_tuple(version) < RETIRED_FROM:
+        return release_lists()
+    return {
+        name: {b: s for b, s in builds.items() if b not in RETIRED_BUILDS}
+        for name, builds in release_lists().items()
+    }
 
 
 def held_lists(version, held=None):

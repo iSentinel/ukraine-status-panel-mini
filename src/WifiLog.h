@@ -53,7 +53,7 @@ enum Event : uint8_t {
 enum RestartCause : uint8_t {
   kByWebPage = 1,   // asked in the web page: settings, firmware update, restart
   kByRetry   = 2,   // setup-mode retry joined the network
-  kByRescue  = 3,   // rescue mode left after being idle
+  kByRescue  = 3,   // rescue mode, or the quiet time after a crash, ended
 };
 
 // One event as a 32-bit word (see the word map above).

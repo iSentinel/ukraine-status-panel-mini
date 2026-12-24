@@ -15,19 +15,29 @@
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
 #include "WifiLog.h"   // restart causes for the Wi-Fi journal
+#include "CrashRestart.h"
+#include "LoopDiag.h"
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
+#include "MiniMqtt.h"
+#include "MiniAida64.h"
 #include "Clock.h"
 #include "SunTimes.h"
+#include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
+static bool     g_crashed = false;    // safe mode because of a crash: left by a restart
 static bool     g_rescue = false;     // restart loop: factory settings, hotspot and update only
 static char     g_epcStr[16] = "";
 static char     g_addrStr[16] = "";
 static int g_lastBr = -1;        // last effective brightness written (-1 = none yet)
+// Backlight level from Home Assistant (MQTT command), 0..100 %, used
+// instead of the saved level until the settings are saved again or the
+// panel restarts. -1: none, the saved level counts.
+static int8_t g_askedBr = -1;
 #if HAS_LDR
 static uint32_t g_lastAutoBr = 0;
 static uint8_t  g_ldrCache   = DEFAULT_BRIGHTNESS;   // last LDR reading (2 s cadence)
@@ -38,13 +48,19 @@ static uint8_t  g_ldrCache   = DEFAULT_BRIGHTNESS;   // last LDR reading (2 s ca
 // The order is in resolveBrightness() (SunTimes.cpp), which the native tests
 // cover. The result is in backlight steps (0..255) so the sun fade can move as
 // finely as the PWM allows.
+// Backlight level asked for, 0..100 %: from Home Assistant when it sent
+// one (MiniMqttCommand.h), otherwise the saved one.
+uint8_t appBrightnessPct() {
+  return g_askedBr >= 0 ? uint8_t(g_askedBr) : g_settings.brightness;
+}
+
 static uint8_t appEffectiveBrightness() {
   BrightnessInputs in = {};
-  in.sliderPct = g_settings.brightness;
+  in.sliderPct = appBrightnessPct();
   in.nightActive = clockNightActive();
   in.nightPct = g_settings.clock.nightLevel;
   in.overlap = g_settings.clock.sunOverlap;
-  in.sunValid = clockSunSteps(g_settings, brightnessSteps(g_settings.brightness), in.sunSteps);
+  in.sunValid = clockSunSteps(g_settings, brightnessSteps(in.sliderPct), in.sunSteps);
 #if HAS_LDR
   if (g_settings.autoBrightness) {
     if (millis() - g_lastAutoBr > 2000) {
@@ -74,6 +90,14 @@ void appApplyBrightness() {
   gfxSetBrightnessSteps(t, g_settings.backlightInverted);
 }
 
+// A backlight level from Home Assistant (MQTT command "brightness"). Night
+// mode and the light sensor still decide as for the saved level, and an
+// alert still raises it (appEffectiveBrightness()).
+void appSetBrightnessPct(uint8_t pct) {
+  g_askedBr = int8_t(pct > 100 ? 100 : pct);
+  appApplyBrightness();
+}
+
 // Exposed to the web portal (/api/status) so the last reset reason is visible.
 const char* appResetReason() { return g_resetReason.c_str(); }
 bool appMiniSafeMode() { return g_safeMode; }
@@ -90,6 +114,7 @@ void appInvalidate() {
 bool appApplyMiniSettings() {
   if (g_safeMode) return false;
   clockReapply(g_settings);
+  g_askedBr = -1;   // saved settings win over a level from Home Assistant
   appApplyBrightness();
   gfxApplyColors(g_settings);
   appInvalidate();
@@ -145,12 +170,12 @@ static void loadSettingsOrRescue() {
     loadSettings(g_settings);
     return;
   }
-  Serial.println("[boot] restart loop: rescue mode");
+  Serial.println(F("[boot] restart loop: rescue mode"));
   g_safeMode = true;              // no screens, no data downloads
   g_settings.setDefaults();       // in memory only: the file system stays unmounted
   // Hardware random number, mixed with the start-up time for good measure.
   char pass[16];
-  snprintf(pass, sizeof(pass), "usp-%08lx",
+  USP_SNPRINTF(pass, sizeof(pass), "usp-%08lx",
            static_cast<unsigned long>(platformRandom() ^ micros()));
   uspmini::assignApCredential(g_settings, pass, strlen(pass));
 }
@@ -178,15 +203,22 @@ static void markStableStart() {
   confirmed = platformConfirmFirmware();
 }
 
-// Called from loop() in rescue mode: leave it by a normal restart once
-// nobody has used the hotspot for kRescueIdleMs (an update needs a joined
-// device, so a running update is never cut off).
+// Called from loop() in rescue mode and after a crash: leave them by a
+// normal restart. Rescue mode ends once nobody has used the hotspot for
+// kRescueIdleMs (an update needs a joined device, so a running update is
+// never cut off). The time after a crash is in CrashRestart.h.
 static void leaveIdleRescue() {
   static uint32_t lastUsed = 0;
-  if (!g_rescue) return;
-  if (netApClients() > 0) lastUsed = millis();
-  if (millis() - lastUsed < kRescueIdleMs) return;
-  Serial.println("[rescue] idle, restarting normally");
+  if (!g_rescue && !g_crashed) return;
+  const uint32_t now = millis();
+  if (netApClients() > 0) lastUsed = now;
+  if (g_rescue) {
+    if (now - lastUsed < kRescueIdleMs) return;
+  } else if (webPortalTakingLargeBody() ||   // settings are arriving: at most 3 s
+             !uspmini::crashRestartDue(now, g_setupDoneMs, max(lastUsed, webPortalUsedAt()))) {
+    return;
+  }
+  Serial.println(F("[boot] idle, restarting normally"));
   netLogRestart(wifilog::kByRescue);
   platformQuickBootClear();
   delay(100);
@@ -207,7 +239,7 @@ void setup() {
   // ESP8266 we also keep the crash PC (epc1) for addr2line decoding.
   PlatformReset pr = platformResetInfo();
   platformCrashRecordBegin();   // keep the registers/uptime of an abnormal reset in RTC memory
-  Serial.print("[boot] reset reason: ");
+  Serial.print(F("[boot] reset reason: "));
   Serial.println(pr.reason);
 
   if (pr.wasCrash) {
@@ -215,36 +247,38 @@ void setup() {
     strlcpy(g_epcStr,  pr.epc,  sizeof(g_epcStr));
     strlcpy(g_addrStr, pr.addr, sizeof(g_addrStr));
     char rich[80];
-    snprintf(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
+    USP_SNPRINTF(rich, sizeof(rich), "%s epc %s addr %s", pr.reason.c_str(),
              g_epcStr[0] ? g_epcStr : "-", g_addrStr[0] ? g_addrStr : "-");
     g_resetReason = rich;
   } else {
     g_resetReason = pr.reason;
   }
 
-  Serial.println("[boot] settings");
+  Serial.println(F("[boot] settings"));
   loadSettingsOrRescue();
 
-  Serial.println("[boot] display");
+  Serial.println(F("[boot] display"));
   gfxBegin(g_settings);
   if(!gfxDev()){
     // A reported display failure must not enter normal rendering.
     g_safeMode=true;
-    Serial.println("[boot] display init failed; safe mode");
+    Serial.println(F("[boot] display init failed; safe mode"));
   }
+  // Without a display a restart would not help: the panel stays reachable.
+  g_crashed = pr.wasCrash && gfxDev();
   gfxBoot(g_rescue ? "Rescue" : g_safeMode ? "Crashed" : FW_NAME, FW_VERSION_FULL);
 
-  Serial.println("[boot] net");
+  Serial.println(F("[boot] net"));
   netAllowRetry(!g_safeMode);   // a retry's reboot would clear the crash flag
   netBegin(g_settings, bootProgress);
   // Start time sync now that Wi-Fi is up. Skipped after a crash, so a fault
   // here cannot cause a restart loop before the web page is available.
   if (!g_safeMode) clockReapply(g_settings);
 
-  Serial.println("[boot] web");
+  Serial.println(F("[boot] web"));
   webPortalBegin(g_settings);
 
-  Serial.println("[boot] done");
+  Serial.println(F("[boot] done"));
 
   if (netMode() == NET_AP) {
     showSetupNetwork();
@@ -263,8 +297,11 @@ void setup() {
 void loop() {
   markStableStart();
   leaveIdleRescue();
-  netLoop();
-  webPortalLoop();
+#if USP_MINI_PORTAL_DIAG
+  ++loopdiag::totals().passes;
+#endif
+  { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {
     // A restart asked for in the web page (settings, firmware update) is not
@@ -276,11 +313,17 @@ void loop() {
   }
 
   if (g_safeMode) {
+#if USP_MINI_AIDA64
+    uspmini::aida64Suspend();
+#endif
     delay(5);
     return;  // crashed last boot: web UI stays up for OTA recovery, no rendering
   }
 
   if (netMode() == NET_AP) {
+#if USP_MINI_AIDA64
+    uspmini::aida64Suspend();
+#endif
     // Setup mode: AP info stays on screen, redrawn when a background retry
     // of the saved networks fails with a new reason.
     static uint16_t shownFail = netFailSeq();
@@ -302,5 +345,19 @@ void loop() {
   if(action!=uspmini::ScreenAction::None) g_miniMode.requestScreen(action);
 #endif
   g_miniMode.service(g_settings);
+#if USP_MINI_AIDA64
+  IPAddress aidaAddress;
+  const bool aidaEnabled = g_settings.aida64.enabled &&
+      aidaAddress.fromString(g_settings.aida64.host);
+  {
+    loopdiag::Scope timed(loopdiag::Aida64);
+    uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
+  }
+#endif
+#if USP_MINI_MQTT
+  // Optional MQTT / Home Assistant report: after the screens, and only in
+  // a free moment before the next alert check (MiniMqtt.h).
+  { loopdiag::Scope timed(loopdiag::Mqtt); uspmini::miniMqtt.service(g_settings); }
+#endif
   delay(5);
 }

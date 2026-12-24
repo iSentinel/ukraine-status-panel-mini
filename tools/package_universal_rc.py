@@ -21,10 +21,35 @@ from verify_factory_layout import check_directory
 from image_target import check_target
 from verify_esp32_app import verify as verify_esp32
 from verify_usp_mini_image import verify as verify_8266
+from universal_inventory import matrix, require_current_rc
 
 ROOT = Path(__file__).resolve().parents[1]
 BOARDS = ("esp8266", "sdc2", "c2", "pro", "nmtv")
 FEATURES = {"noshelly": "_noshelly", "shelly": "", "nopower": "_nopower"}
+
+
+def variant_name(board, feature):
+    """Name one build, for example ("c2", "noshelly") -> "c2-noshelly".
+
+    The Shelly build carries the plain board name, such as "c2".
+    """
+    return board + FEATURES[feature].replace("_", "-")
+
+
+def standard_targets():
+    """List the (board, feature) pairs that are still built, in order.
+
+    The list of standard variants comes from tools/universal_inventory.py,
+    so builds that are no longer made (the SDC2, C2 and NM-TV-154 Shelly
+    builds) are left out here too.
+    """
+    built = matrix()
+    return [
+        (board, feature)
+        for board in BOARDS
+        for feature in FEATURES
+        if variant_name(board, feature) in built
+    ]
 
 
 def require(ok, reason):
@@ -105,7 +130,7 @@ def add_target(archive, sums, images, board, feature, version):
     folder = images / ("usp_mini_" + prefix + FEATURES[feature])
     app = (folder / "firmware.bin").read_bytes()
     check_elf(folder, board, app)
-    variant = board + FEATURES[feature].replace("_", "-")
+    variant = variant_name(board, feature)
     known = json.loads(CATALOG.read_text(encoding="utf-8"))
     if version in {v for v, _ in known.values()}:
         binding = known.get(hashlib.sha256(app).hexdigest())
@@ -178,16 +203,19 @@ def add_checks(archive, rows, version):
 def review_catalog(images, target, version):
     """Write candidate metadata separately, never bless it for the OTA client.
     """
+    require_current_rc(version)
     with tempfile.TemporaryFile() as temp:
         with zipfile.ZipFile(temp, "w") as archive:
             sums = {}
             rows = [
                 add_target(archive, sums, images, b, f, version)
-                for b in BOARDS
-                for f in FEATURES
+                for b, f in standard_targets()
             ]
     entries = {r["sha256"]: [version, r["variant"]] for r in rows}
-    require(len(entries) == 15, "duplicate apps or incomplete matrix")
+    require(
+        len(entries) == len(matrix()),
+        "duplicate apps or incomplete matrix",
+    )
     require(target.suffix == ".json", "review output must be a new JSON file")
     require(
         target.resolve() != CATALOG.resolve(),
@@ -207,14 +235,14 @@ def review_catalog(images, target, version):
 
 def package(images, target, version):
     """Publish a local archive only after every configuration passes."""
+    require_current_rc(version)
     sums = {}
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         output = Path(temp) / "candidate.zip"
         with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
             rows = [
                 add_target(archive, sums, images, board, feature, version)
-                for board in BOARDS
-                for feature in FEATURES
+                for board, feature in standard_targets()
             ]
             require(
                 len({r["sha256"] for r in rows}) == len(rows), "duplicate apps"

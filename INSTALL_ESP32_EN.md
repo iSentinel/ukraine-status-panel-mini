@@ -36,7 +36,7 @@ or `pro`.
 | File | What it is |
 |---|---|
 | `usp-mini-<version>-<model>.bin` | alerts, weather, power outage schedule (no Shelly) |
-| `usp-mini-<version>-<model>-shelly.bin` | the same plus the mains voltage screen from a Shelly meter |
+| `usp-mini-<version>-<model>-shelly.bin` | the same plus the mains voltage screen from a Shelly meter (Pro only from 0.6.1) |
 | `usp-mini-<version>-<model>-nopower.bin` | alerts and weather only |
 | `usp-mini-<version>-<model>-factory.bin` | the main build as a whole (boot loader, memory layout, firmware) for the first install over a cable |
 
@@ -50,6 +50,8 @@ macOS and Linux `shasum -a 256 <file>`. It must match the line in
 `SHA256SUMS`.
 
 A cable install needs Python and esptool: `pip install esptool`.
+The commands are written for esptool 5 or newer. An older esptool
+wants `_` in place of `-` in the command names (`read_flash`).
 
 ## 💾 Step 0: backup
 
@@ -57,19 +59,19 @@ Connect the device (step 1 says how for your model) and read the whole
 memory. C2 and NM-TV-154 (4 MB):
 
 ```
-python -m esptool --chip esp32c2 --port <port> read_flash 0x0 0x400000 backup.bin   # C2
-python -m esptool --chip esp32 --port <port> read_flash 0x0 0x400000 backup.bin     # NM-TV-154
+python -m esptool --chip esp32c2 --port <port> read-flash 0x0 0x400000 backup.bin   # C2
+python -m esptool --chip esp32 --port <port> read-flash 0x0 0x400000 backup.bin     # NM-TV-154
 ```
 
 SmallTV Pro (8 MB):
 
 ```
-python -m esptool --chip esp32 --port <port> read_flash 0x0 0x800000 backup.bin
+python -m esptool --chip esp32 --port <port> read-flash 0x0 0x800000 backup.bin
 ```
 
 Read it twice and compare the files. Keep it private: it holds your Wi‑Fi
 password. To put the factory firmware back:
-`python -m esptool --chip <chip> --port <port> write_flash 0x0 backup.bin`.
+`python -m esptool --chip <chip> --port <port> write-flash 0x0 backup.bin`.
 
 ## 1️⃣ Step 1: install
 
@@ -79,7 +81,7 @@ Connect the USB‑C cable to the computer: the board has a CH340C, no
 buttons needed. Write the `factory` file at address 0:
 
 ```
-python -m esptool --chip esp32c2 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-c2-factory.bin
+python -m esptool --chip esp32c2 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-c2-factory.bin
 ```
 
 Use the esptool installed with `pip`, not the one that comes with
@@ -90,7 +92,7 @@ PlatformIO: smalltv-mod found that the bundled one hangs on this board.
 The same over the USB cable, with `--chip esp32`:
 
 ```
-python -m esptool --chip esp32 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-nmtv-factory.bin
+python -m esptool --chip esp32 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-nmtv-factory.bin
 ```
 
 ### SmallTV Pro
@@ -118,7 +120,7 @@ USB‑UART adapter):
 | 5 | GPIO0 | to GND while powering on (download mode) |
 
 ```
-python -m esptool --chip esp32 --port <port> --baud 921600 write_flash 0x0 usp-mini-<version>-pro-factory.bin
+python -m esptool --chip esp32 --port <port> --baud 921600 write-flash 0x0 usp-mini-<version>-pro-factory.bin
 ```
 
 ## 2️⃣ Step 2: first setup
@@ -149,6 +151,15 @@ it with a description of what is wrong in
 After that the firmware updates from the panel's own page (System →
 firmware update) with a plain file without `factory`. The panel takes
 only files of its own model.
+
+**Panels with the Shelly build (`-c2-shelly` or `-nmtv-shelly`).** From 0.6.1 on there is no C2
+or NM-TV-154 build with Shelly: the program slot has no room left. Such a panel no
+longer finds updates by itself and does not say why. Move it once by hand:
+on its page press **Check for updates** (with **Get test versions** ticked while the board is untested, see below), pick the main build in the
+build list and press **Install this build**, or upload
+`usp-mini-<version>-c2.bin` (`-nmtv.bin`) as a file. The settings stay. The main build
+has no voltage screen and no SvitloBot report by Shelly (choose another
+SvitloBot way afterwards). Later updates come as usual.
 
 Until a board is tested on real hardware, **Check for updates** offers it
 only the release it already got (0.6.0 for these three boards). A new

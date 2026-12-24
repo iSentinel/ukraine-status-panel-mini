@@ -37,6 +37,11 @@ template <class Out> void member(Out& out, const char* key, const char* v) {
   jsonout::raw(out, key);
   jsonout::text(out, v);
 }
+// The same for an error reason, which may be in flash (MiniFlashText.h).
+template <class Out> void memberReason(Out& out, const char* key, const char* v) {
+  jsonout::raw(out, key);
+  jsonout::reason(out, v);
+}
 template <class Out, class T> void member(Out& out, const char* key, T v) {
   jsonout::raw(out, key);
   jsonout::value(out, v);

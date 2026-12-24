@@ -35,9 +35,13 @@
 #define USP_UPDATE_LIST "latest.json"
 #endif
 
+// The folder of the update lists.
+#define USP_UPDATE_FOLDER \
+  "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/"
+
 namespace uspmini {
-constexpr char kUpdateUrl[] =
-    "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/" USP_UPDATE_LIST;
+// The address stays in flash (USP_FLASH): only the request reads it.
+constexpr char kUpdateUrl[] USP_FLASH = USP_UPDATE_FOLDER USP_UPDATE_LIST;
 constexpr uint32_t kUpdateFirstMs = 600000;    // first check 10 minutes after start
 constexpr uint32_t kUpdatePollMs = 43200000;   // then every 12 hours
 constexpr uint32_t kUpdateRetryMs = 3600000;   // after a failed check: in 1 hour
@@ -196,14 +200,14 @@ inline bool sha256Text(const char* s) {
 // `build`: the exact file name of that build and version (so the other
 // board's file never fits), a SHA-256 and a whole size the board takes.
 inline bool validUpdateFile(JsonVariantConst file, const char* version, const UpdateBuild& build) {
-  const char* name = file["name"] | "";
+  const char* name = file[USP_KEY("name")] | "";
   // Room for the longest name: "usp-mini-", a version of 20 characters, the
   // longest build ending (13 characters), ".bin" and the end mark.
   char expected[48];
   snprintf(expected, sizeof(expected), "usp-mini-%s%s.bin", version, build.suffix);
-  if (strcmp(name, expected) || !sha256Text(file["sha256"] | "")) return false;
-  if (!file["size"].is<uint32_t>()) return false;
-  const uint32_t size = file["size"].as<uint32_t>();
+  if (strcmp(name, expected) || !sha256Text(file[USP_KEY("sha256")] | "")) return false;
+  if (!file[USP_KEY("size")].is<uint32_t>()) return false;
+  const uint32_t size = file[USP_KEY("size")].as<uint32_t>();
   return size > 0 && size <= build.maxSize;
 }
 
@@ -217,11 +221,11 @@ inline bool validUpdateFile(JsonVariantConst file, const char* version, const Up
 inline bool newerFirmware(JsonVariantConst list, const char* variant, const char* current,
                           char (&out)[kUpdateVersionMax], bool beta = false) {
   out[0] = 0;
-  const char* version = list["version"] | "";
+  const char* version = list[USP_KEY("version")] | "";
   const bool usable = plainVersion(version) ||
                       (beta && testVersion(version) && strlen(version) < sizeof(out));
-  if (!usable || !list["files"].is<JsonObjectConst>()) return false;
-  JsonVariantConst file = list["files"][variant];
+  if (!usable || !list[USP_KEY("files")].is<JsonObjectConst>()) return false;
+  JsonVariantConst file = list[USP_KEY("files")][variant];
   const UpdateBuild* build = updateBuild(variant);
   if (file.isNull() || !build) return true;   // nothing for this build
   if (!validUpdateFile(file, version, *build)) return false;
@@ -232,13 +236,12 @@ inline bool newerFirmware(JsonVariantConst list, const char* variant, const char
 }
 
 // Write the address of the test list for the board of `variant` into `out`:
-// the folder of kUpdateUrl, then "beta-<board>.json", where the board is
-// the part of the build name before the first "-" ("esp8266" for
-// "esp8266-noshelly"). False when the address does not fit.
+// the folder of kUpdateUrl (USP_UPDATE_FOLDER), then "beta-<board>.json",
+// where the board is the part of the build name before the first "-"
+// ("esp8266" for "esp8266-noshelly"). False when the address does not fit.
 inline bool betaListUrl(const char* variant, char* out, size_t capacity) {
-  const int folder = int(strrchr(kUpdateUrl, '/') - kUpdateUrl) + 1;
   const int board = int(strcspn(variant, "-"));
-  const int n = USP_SNPRINTF(out, capacity, "%.*sbeta-%.*s.json", folder, kUpdateUrl, board, variant);
+  const int n = USP_SNPRINTF(out, capacity, USP_UPDATE_FOLDER "beta-%.*s.json", board, variant);
   return board > 0 && n > 0 && size_t(n) < capacity;
 }
 }  // namespace uspmini

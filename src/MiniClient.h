@@ -3,8 +3,10 @@
 #include "MiniAlertState.h"
 #include "MiniAlertSuccess.h"
 #include "MiniData.h"
+#include "MiniWeatherRevision.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
+#include "MiniSports.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -16,6 +18,7 @@
 #endif
 #include "MiniSvitlobot.h"
 #include "MiniUpdateCheck.h"
+#include "MiniPollPolicy.h"
 #include "MiniCryptoRates.h"
 #include "MiniTlsAdmission.h"
 
@@ -43,6 +46,7 @@ struct SecondWeather {
   mutable bool expired=false;      // `data` is too old to show
   uint32_t at=0, good=0;           // millis() of the last request and the last good one
   uint32_t delay=0;                // wait before the next request, ms
+  uint8_t errors=0;                // requests in a row that failed
   uint16_t rx=4096;                // grows when a TLS record does not fit
   FetchDiag diag;                  // details of the last request
   const char* error="not checked"; // "" after a good answer, else a short reason
@@ -90,7 +94,10 @@ class MiniClient {
   const Weather& weather() const { return weather_; }
   const char* alertError() const { return alertError_; }
   const char* weatherError() const { return weatherError_; }
-  uint32_t revision() const { return revision_; }
+  uint32_t revision() const { return weatherRevisions_.all(); }
+  uint32_t weatherViewRevision(bool second, bool combined) const {
+    return weatherRevisions_.forView(second, combined);
+  }
   const FetchDiag& alertDiag() const { return alertDiag_; }
   /** The most an alert check started later than planned since the start,
    *  in ms: how long other work kept the alerts waiting. */
@@ -104,6 +111,14 @@ class MiniClient {
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   bool alertsEnabled() const { return alertsEnabled_; }
+  /** True when the last alert check was not sent for lack of memory. */
+  bool alertStarved() const { return alertRetry_.skips > 0; }
+  /**
+   * True when a home network step that takes at most `worstMs` (even when
+   * the other side hangs) ends before the next alert check. Used by the
+   * MQTT report (MiniMqtt.h), the same rule as for Shelly and SvitloBot.
+   */
+  bool lanStepFits(uint32_t worstMs) const;
 #if defined(ARDUINO_ARCH_ESP8266)
   const WeatherAdmission& weatherAdmission() const { return weatherAdmission_; }
 #endif
@@ -132,8 +147,11 @@ class MiniClient {
    *  (MiniAir.h). It is asked only while the weather is downloaded too. */
   void setAir(bool enabled);
   /** The last air quality values, or nullptr when there are none: switched
-   *  off, not asked yet, or no good answer for 3 hours. */
+   *  off or no good answer yet. Values without a good answer for 3 hours
+   *  stay, and airOld() is then true. */
   const Air* air() const { return airKnown_?&air_:nullptr; }
+  /** True when the air values are more than 3 hours old: shown as old. */
+  bool airOld() const { return airOld_; }
   /** "" after a good answer, "disabled" when off, else a short reason. */
   const char* airError() const { return airError_; }
   /** Details of the last air quality request: HTTP code, TLS error, body
@@ -145,17 +163,53 @@ class MiniClient {
   /** Seconds since the last good air quality answer (0 when there is none). */
   uint32_t airAgeSec() const { return airKnown_?(millis()-airGood_)/1000:0; }
 #if USP_MINI_FUEL
-  /** Download the fuel prices file (MiniFuel.h) while `enabled`. */
-  void setFuel(bool enabled);
+  /** Download the fuel price files (MiniFuel.h) for the chosen rows
+   *  `list` (bits of the "miniFuel" setting); 0 switches them off. */
+  void setFuel(uint8_t list);
   /** The last prices read, or nullptr when there are none. How old they
-   *  are is told by their own time: see uspmini::fuelAge(). */
-  const FuelPrices* fuel() const { return fuelKnown_?&fuel_:nullptr; }
+   *  are is told by their own time: see uspmini::fuelAge(). `at` is the
+   *  time of the newest file read. */
+  const FuelPrices* fuel() const { return fuel_.at?&fuel_:nullptr; }
   /** Grows each time new prices come or go, so the screen redraws. */
   uint32_t fuelRevision() const { return fuelRevision_; }
+  /** Why the last request failed ("" after a good one): of the first
+   *  chosen file that failed, else of the first chosen file. */
+  const char* fuelError() const { return fuelFeeds_[fuelShown()].error; }
+  /** HTTP code of the last request of that same file (0: none yet). */
+  int fuelStatus() const { return fuelFeeds_[fuelShown()].status; }
+#if USP_MINI_FUEL_AVERAGE
+  /** Independent evidence of the average row, including cached data age. */
+  FuelAverageReceipt fuelAverageReceipt() const {
+    static_assert(kFuelFiles[1].mask == kFuelAverageMask, "average file index");
+    const auto& feed = fuelFeeds_[1];
+    return {bool(fuelList_ & kFuelAverageMask), feed.tried,
+            feed.tried && textEmpty(feed.error), feed.status,
+            feed.made, fuel_.chainAt[kFuelAverage]};
+  }
+#endif
+#endif
+#if USP_MINI_SPORTS
+  /** Download the sports calendar file (MiniSports.h) while `enabled`. */
+  void setSports(bool enabled);
+  /** The last calendar read, or nullptr when there is none. How old it is
+   *  is told by its own time: see uspmini::sportsAge(). */
+  const SportsSchedule* sports() const { return sportsKnown_?&sports_:nullptr; }
+  /** Grows each time a new calendar comes or goes, so the screen redraws. */
+  uint32_t sportsRevision() const { return sportsRevision_; }
   /** Why the last request failed ("" after a good one). */
-  const char* fuelError() const { return fuelError_; }
-  /** HTTP code of the last fuel request (0: none yet). */
-  int fuelStatus() const { return fuelStatus_; }
+  const char* sportsError() const { return sportsError_; }
+  /** HTTP code of the last sports request (0: none yet). */
+  int sportsStatus() const { return sportsStatus_; }
+#if USP_SPORTS_CUSTOM
+  /** Device-check builds only (docs/SPORTS.md): calendar requests that
+   *  have ended so far, good or not (a request the memory check refused
+   *  counts too), and milliseconds since the last one ended. The second
+   *  means nothing while the first is 0. */
+  uint32_t sportsTries() const { return sportsTries_; }
+  uint32_t sportsSinceMs() const { return millis()-sportsAt_; }
+  /** Certificates the next calendar request loads: "x1" or "full". */
+  const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
+#endif
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -164,6 +218,8 @@ class MiniClient {
   ShellyView shellyView() const;
   uint32_t shellyRevision() const { return shellyRevision_; }
   const char* shellyError() const { return shellyError_; }
+  /** Failed readings in a row (0 after a good one), for the diagnostics. */
+  uint8_t shellyFails() const { return shellyFails_; }
 #else
   // Built without Shelly support: nothing is asked and nothing is shown.
   void setShelly(bool,const char*,uint8_t,uint8_t) {}
@@ -211,6 +267,10 @@ class MiniClient {
   SvitlobotSend svitlobotLast() const { return svitlo_.last(); }
   int svitlobotStatus() const { return svitloStatus_; }
   const char* svitlobotError() const { return svitloError_; }
+  /** Reports taken by the service and the failed ones in a row. */
+  const SvitlobotSender& svitlobotSender() const { return svitlo_; }
+  /** The checks of the mains source (Shelly or ping), for their age. */
+  const MainsWatch& mainsWatch() const { return mains_; }
 #endif  // USP_MINI_POWER
   /** Newer firmware of this build found on GitHub ("0.4.2"), or "". */
   const char* updateVersion() const { return updateVersion_; }
@@ -246,35 +306,47 @@ class MiniClient {
   const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
  private:
   bool lowPriorityReady() const;
-  bool currencyDue(uint32_t now) const;
+  uint32_t alertSilentMs() const;
+  enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
+                   RunAir=16,RunFuel=32,RunSports=64 };
+  uint8_t backgroundTurn(uint32_t now);
+  inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
-  bool cryptoDue(uint32_t now) const;
-  bool airDue(uint32_t now) const;
+  inline bool cryptoDue(uint32_t now) const;
+  inline bool airDue(uint32_t now) const;
   void serviceAir();
   void expireAir(uint32_t now);
   void forgetAir(const char* reason);
 #if USP_MINI_FUEL
-  bool fuelDue(uint32_t now) const;
-  void serviceFuel();
+  int fuelDue(uint32_t now) const;
+  void serviceFuel(int file);
+  void fuelNewest();
+  int fuelShownFile() const;
+  // The same; a build with one file needs no search.
+  int fuelShown() const { return kFuelFileCount>1?fuelShownFile():0; }
+#endif
+#if USP_MINI_SPORTS
+  inline bool sportsDue(uint32_t now) const;
+  void serviceSports();
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
-  bool powerGroupNext() const;
   bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
 #endif
   bool fitsBeforeAlert(uint32_t now,uint32_t worstMs) const;
+  void serviceAlertCheck(uint32_t now);
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
   void serviceSvitlobot(SvitlobotSend what);
   void serviceHostWatch(uint32_t now);
 #endif  // USP_MINI_POWER
   bool serviceLan(uint32_t now,bool alertGate);
-  void servicePower(uint32_t now);
+  bool servicePower(uint32_t now);
   const char* powerBlockReason();
-  bool fetchPower(PowerRuntime& p,bool summary,int& status,bool& tooLarge);
+  bool fetchPower(PowerRuntime& p,bool summary,bool& tooLarge);
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
@@ -283,10 +355,10 @@ class MiniClient {
   struct ForecastJob;
   bool fetchForecast(const ForecastJob& job,int& status);
   void serviceWeather();
-  bool weather2Due(uint32_t now) const;
+  inline bool weather2Due(uint32_t now) const;
   void serviceWeather2();
-  void serviceLowPriority(uint32_t now);
-  bool updateDue(uint32_t now) const;
+  bool serviceLowPriority(uint32_t now);
+  inline bool updateDue(uint32_t now) const;
   void serviceUpdate();
   void expireUpdateNotice(uint32_t now);
   void showUpdate(const char* version);
@@ -325,6 +397,7 @@ class MiniClient {
   uint16_t alertRx_=4096, weatherRx_=4096;
   uint32_t networkDone_=0;
   bool networkTried_=false;
+  uint8_t firstBackground_=1;  // first source bit to consider next time
   FetchDiag alertDiag_, weatherDiag_;
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
@@ -332,11 +405,12 @@ class MiniClient {
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
-  uint8_t alertMemorySkips_ = 0;   // alert checks in a row not sent for lack of memory
+  AlertRetry alertRetry_;          // how the last alert checks ended
+  uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
-  uint32_t revision_ = 0;
+  WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
   // Check for a newer firmware (MiniUpdateCheck.h).
@@ -368,6 +442,7 @@ class MiniClient {
   // Air quality of the weather place (MiniAir.h).
   Air air_;
   bool airEnabled_ = false, airTried_ = false, airKnown_ = false;
+  bool airOld_ = false;   // the air values are old (expireAir())
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherTrustPolicy airTrust_;           // the same choice of certificates as weather
 #endif
@@ -377,13 +452,33 @@ class MiniClient {
   uint32_t airAt_ = 0, airGood_ = 0, airDelay_ = 0;
   const char* airError_ = "disabled";
 #if USP_MINI_FUEL
-  // Fuel prices (MiniFuel.h).
+  // Fuel prices (MiniFuel.h): one set of rows, filled from two files.
+  struct FuelFeed {                       // the requests of one file
+    uint32_t at = 0, delay = 0;           // last request and the wait after it
+    uint32_t made = 0;                    // time of its last good file; 0: none
+    uint16_t rx = 4096;                   // grows when a TLS record does not fit
+    int16_t status = 0;                   // HTTP code of the last request
+    bool tried = false;
+    DataFileTrustPolicy trust;            // certificates to load (ESP8266)
+    const char* error = "disabled";
+  };
   FuelPrices fuel_;
-  bool fuelEnabled_ = false, fuelTried_ = false, fuelKnown_ = false;
-  int16_t fuelStatus_ = 0;                // HTTP code of the last request
-  uint16_t fuelRx_ = 4096;                // grows when a TLS record does not fit
-  uint32_t fuelAt_ = 0, fuelDelay_ = 0, fuelRevision_ = 0;
-  const char* fuelError_ = "disabled";
+  FuelFeed fuelFeeds_[kFuelFileCount];    // in the order of uspmini::kFuelFiles
+  uint8_t fuelList_ = 0;                  // the chosen rows; 0: switched off
+  uint32_t fuelRevision_ = 0;
+#endif
+#if USP_MINI_SPORTS
+  // Sports calendar (MiniSports.h).
+  SportsSchedule sports_;
+  bool sportsEnabled_ = false, sportsTried_ = false, sportsKnown_ = false;
+  int16_t sportsStatus_ = 0;              // HTTP code of the last request
+  uint16_t sportsRx_ = 4096;              // grows when a TLS record does not fit
+  uint32_t sportsAt_ = 0, sportsDelay_ = 0, sportsRevision_ = 0;
+  const char* sportsError_ = "disabled";
+  DataFileTrustPolicy sportsTrust_;       // certificates to load (ESP8266)
+#if USP_SPORTS_CUSTOM
+  uint32_t sportsTries_ = 0;              // requests made (device check)
+#endif
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

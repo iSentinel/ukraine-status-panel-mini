@@ -19,6 +19,22 @@ import publish_fuel_prices as publisher
 publisher.logger.remove()   # the checks need no log lines
 
 
+class SummaryTests(unittest.TestCase):
+    def test_warning_only_when_published_average_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            summary = folder / "summary"
+            for present in (False, True):
+                if present:
+                    (folder / publisher.AVERAGE_FILE_NAME).write_text("{}", encoding="utf-8")
+                summary.write_text("", encoding="utf-8")
+                with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary)}), \
+                        mock.patch("builtins.print") as output:
+                    publisher.add_to_summary(folder)
+                self.assertEqual(output.called, not present)
+                self.assertEqual("Warning" in summary.read_text(encoding="utf-8"), not present)
+
+
 class AddressTests(unittest.TestCase):
     def test_push_address(self):
         self.assertEqual(publisher.remote_url("owner/name", None),
@@ -47,6 +63,22 @@ def git_out(folder, *words):
                           capture_output=True, text=True).stdout.strip()
 
 
+class ProvenanceTests(unittest.TestCase):
+    def test_identifies_ci_and_local_publishers(self):
+        revision = "a" * 64
+        for flag, expected in (("true", "github-actions"), ("false", "local")):
+            with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": flag}), \
+                    mock.patch.object(publisher, "git", return_value=revision):
+                self.assertEqual(publisher.publisher_provenance(),
+                                 f"Publisher: {expected}\nCheckout: {revision}")
+
+    def test_missing_or_invalid_checkout_is_unknown(self):
+        with mock.patch.object(publisher, "git", side_effect=publisher.GitError("missing")):
+            self.assertIn("Checkout: unknown", publisher.publisher_provenance())
+        with mock.patch.object(publisher, "git", return_value="not-a-sha"):
+            self.assertIn("Checkout: unknown", publisher.publisher_provenance())
+
+
 class CommitTests(unittest.TestCase):
     def test_one_commit_with_the_file(self):
         with tempfile.TemporaryDirectory() as parent:
@@ -61,6 +93,9 @@ class CommitTests(unittest.TestCase):
             self.assertEqual(git_out(folder, "ls-files"), "fuel.json")
             self.assertEqual(git_out(folder, "log", "-1", "--format=%s"),
                              "Fuel prices of 2026-12-15T01:17Z")
+            body = git_out(folder, "log", "-1", "--format=%b")
+            self.assertIn("Publisher:", body)
+            self.assertIn("Checkout:", body)
 
     def test_failed_git_command_does_not_name_the_address(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -102,20 +137,26 @@ class TwoPublishersTests(unittest.TestCase):
         folder = self.work / f"run{self.count}"
         return folder, publisher.prepare(folder, self.remote, fresh)
 
-    def publish(self, fresh):
-        """One whole round of a publisher that has just read `fresh`."""
+    def publish(self, fresh, average=None):
+        """One whole round of a publisher that has just read `fresh` (the
+        chains) and `average` (the average prices, None: not read)."""
         args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote])
         self.count += 1
         work = self.work / f"round{self.count}"
         work.mkdir()
         with mock.patch.object(publisher, "collect", return_value=fresh), \
+                mock.patch.object(publisher, "collect_average", return_value=average or {}), \
                 mock.patch.object(publisher, "RETRY_PAUSE_SEC", (0, 0)):
             return publisher.publish(args, work)
 
-    def published(self):
-        """The chains of the file the branch holds now."""
-        text = git_out(self.remote, "show", "fuel-data:fuel.json")
+    def published(self, name="fuel.json"):
+        """The records of the file `name` the branch holds now."""
+        text = git_out(self.remote, "show", f"fuel-data:{name}")
         return json.loads(text)["n"]
+
+    def published_files(self):
+        """The names of the files the branch holds now."""
+        return git_out(self.remote, "ls-tree", "--name-only", "fuel-data").split()
 
     def test_first_publication_and_the_next(self):
         self.assertEqual(self.publish({"okko": self.record(60)}), 0)
@@ -141,9 +182,9 @@ class TwoPublishersTests(unittest.TestCase):
         real_prepare = publisher.prepare
         calls = []
 
-        def prepare_with_a_rival(folder, remote, fresh):
+        def prepare_with_a_rival(folder, remote, fresh, average=None):
             """Before the first push another publisher gets in."""
-            expected = real_prepare(folder, remote, fresh)
+            expected = real_prepare(folder, remote, fresh, average)
             if not calls:
                 calls.append(1)
                 rival = self.work / "rival"
@@ -195,6 +236,87 @@ class TwoPublishersTests(unittest.TestCase):
     def test_nothing_read_publishes_nothing(self):
         self.assertEqual(self.publish(None), 1)
         self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_success_logs_the_published_commit_and_files(self):
+        with mock.patch.object(publisher.logger, "success") as success:
+            self.assertEqual(self.publish({"wog": self.record(0)},
+                                          {"ua": self.record(0)}), 0)
+        head = git_out(self.remote, "rev-parse", "fuel-data")
+        self.assertEqual(success.call_args.args[-2:],
+                         (head, "fuel-average.json, fuel.json"))
+
+    def test_average_is_a_file_of_its_own(self):
+        self.publish({"wog": self.record(0)}, {"ua": self.record(0, a95=8165)})
+        self.assertEqual(self.published_files(), ["fuel-average.json", "fuel.json"])
+        # The average never goes into the file of the chains ...
+        self.assertEqual(self.published(), {"wog": self.record(0)})
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(0, a95=8165)})
+        # ... and its file names the source, as the licence asks.
+        text = git_out(self.remote, "show", "fuel-data:fuel-average.json")
+        self.assertEqual(json.loads(text)["src"], "AZS24 (azs24.com.ua), CC BY 4.0")
+
+    def test_average_not_read_keeps_the_published_one(self):
+        self.publish({"wog": self.record(0)}, {"ua": self.record(600, a95=8165)})
+        self.publish({"wog": self.record(0)})
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(600, a95=8165)})
+
+    def test_old_average_is_dropped(self):
+        # The published average is older than a day; this round cannot
+        # read a new one, so the file of the average goes away.
+        self.publish({"wog": self.record(0)}, {"ua": self.record(25 * 3600)})
+        self.publish({"wog": self.record(0)})
+        self.assertEqual(self.published_files(), ["fuel.json"])
+
+    def test_average_alone_keeps_the_chains_as_they_are(self):
+        self.publish({"wog": self.record(600)}, {"ua": self.record(600, a95=8000)})
+        before = git_out(self.remote, "show", "fuel-data:fuel.json")
+        # No chain is read now, but a fresh average is: the run still
+        # fails (code 1), yet the average is renewed ...
+        self.assertEqual(self.publish(None, {"ua": self.record(0, a95=8165)}), 1)
+        self.assertEqual(self.published("fuel-average.json"),
+                         {"ua": self.record(0, a95=8165)})
+        # ... and fuel.json is the same text, byte for byte, in the one commit.
+        self.assertEqual(git_out(self.remote, "show", "fuel-data:fuel.json"), before)
+        self.assertEqual(git_out(self.remote, "rev-list", "--count", "fuel-data"), "1")
+
+    def test_average_alone_on_a_new_branch(self):
+        self.assertEqual(self.publish(None, {"ua": self.record(0)}), 1)
+        self.assertEqual(self.published_files(), ["fuel-average.json"])
+
+    def test_average_alone_with_a_broken_chain_file(self):
+        self.publish({"wog": self.record(600)})
+        broken, _ = self.prepare({})
+        (broken / "fuel.json").write_text("not a file of prices\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(broken), "-c", "user.name=x", "-c",
+                        "user.email=x@x", "commit", "--quiet", "-am", "broken"], check=True)
+        subprocess.run(["git", "-C", str(broken), "push", "--quiet", "--force",
+                        self.remote, "fuel-data"], check=True)
+        self.assertEqual(self.publish(None, {"ua": self.record(0)}), 1)
+        # A broken file of the chains is not published again.
+        self.assertEqual(self.published_files(), ["fuel-average.json"])
+
+    def test_nothing_fresh_changes_nothing(self):
+        # The published average is kept only beside fresh chains: with
+        # neither chains nor a fresh average the branch stays untouched.
+        self.publish({"wog": self.record(0)}, {"ua": self.record(0)})
+        before = git_out(self.remote, "rev-parse", "fuel-data")
+        self.assertEqual(self.publish(None, None), 1)
+        self.assertEqual(git_out(self.remote, "rev-parse", "fuel-data"), before)
+
+    def test_dry_run_with_the_average_alone(self):
+        args = publisher.parse_args(["--repo", "owner/name", "--remote", self.remote,
+                                     "--dry-run"])
+        with mock.patch.object(publisher, "collect", return_value=None), \
+                mock.patch.object(publisher, "collect_average",
+                                  return_value={"ua": self.record(0)}):
+            self.assertEqual(publisher.publish(args, self.work), 1)
+        self.assertEqual(git_out(self.remote, "for-each-ref"), "")
+
+    def test_average_collector_failure_gives_no_records(self):
+        with mock.patch.object(publisher, "collect", return_value=None):
+            self.assertEqual(publisher.collect_average(self.work), {})
 
 
 if __name__ == "__main__":

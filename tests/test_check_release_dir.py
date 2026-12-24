@@ -28,9 +28,9 @@ from check_release_dir import (  # noqa: E402
     check_held_lists,
     check_lists,
     held_lists,
+    lists_for,
     logger,
     release_files,
-    release_lists,
     sha256_of,
     version_tuple,
 )
@@ -75,7 +75,7 @@ def make_new_release(work, version=NEW_VERSION, lists=None):
         sums += f"{hashlib.sha256(name.encode()).hexdigest()}  {name}\n"
     (folder / "SHA256SUMS").write_text(sums)
     (folder / "RELEASE.md").write_text("test release\n")
-    for list_name, builds in release_lists().items():
+    for list_name, builds in lists_for(version).items():
         if lists is None or list_name in lists:
             write_list(work / list_name, version, builds)
     return folder
@@ -298,11 +298,22 @@ def link_instead(folder):
     image.symlink_to(keep)
 
 
+def rejected(version):
+    """True when version_tuple refuses `version` with ValueError."""
+    try:
+        version_tuple(version)
+    except ValueError:
+        return True
+    return False
+
+
 def test_version_cases():
     """A test version ("0.6.1-dev1") compares by its release part (#54).
 
     tools/build_release_set.py stopped with ValueError on such a version
-    after writing only part of the update lists.
+    after writing only part of the update lists. Only "-devN" is accepted
+    as the test label (#68): any other text after the release part is
+    refused.
     """
     checks = [
         ("test version as numbers", version_tuple("0.6.1-dev1"), (0, 6, 1)),
@@ -311,6 +322,9 @@ def test_version_cases():
          sorted(held_lists("0.6.1-dev2")) == sorted(held_lists("0.6.1")),
          True),
     ]
+    for label in ("-rc1", "-dev", "-dev2-pr19", "-DEV2", "-dev2 ", "dev2"):
+        checks.append((f"label {label!r} refused",
+                       rejected("0.6.1" + label), True))
     failed = 0
     for name, got, want in checks:
         failed += got != want

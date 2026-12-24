@@ -73,6 +73,37 @@ static void statusFields() {
         statusOf(true, s, 66000) == "{\"x\":0,\"miniAlertGoodChecks\":1}");
 }
 
+// The time without a valid answer (silentMs()), which decides how long
+// optional data waits for a silent alert server.
+static void silenceLength() {
+  AlertSuccess never;
+  check("no answer yet: the silence is the time since the start",
+        never.silentMs(0) == 0 && never.silentMs(119999) == 119999);
+  // No answer at all while millis() runs to its end and starts again;
+  // the service loop ticks about every 12 days.
+  for (uint32_t step = 1; step <= 3; ++step) never.tick(step * 0x40000000UL);
+  check("no answer for 25 days: the silence is at its largest value",
+        never.capped && never.silentMs(0xFFFFFFFFUL) == kAlertAgeCapMs);
+  check("no answer ever, millis() started again: the silence stays long",
+        never.silentMs(0) == kAlertAgeCapMs && never.silentMs(60000) == kAlertAgeCapMs);
+  never.note(70000);
+  check("the first answer ends the silence",
+        never.silentMs(70000) == 0 && never.silentMs(80000) == 10000);
+  AlertSuccess answer;
+  answer.note(0xFFFFF000UL);
+  check("the silence is counted across the millis() wrap", answer.silentMs(0x1000) == 0x2000);
+  check("just under the largest value is not cut",
+        answer.silentMs(0xFFFFF000UL + kAlertAgeCapMs - 1) == kAlertAgeCapMs - 1);
+  check("a silence past the largest value reads as the largest value",
+        answer.silentMs(0xFFFFF000UL + kAlertAgeCapMs + 5) == kAlertAgeCapMs);
+  for (uint32_t step = 1; step <= 4; ++step) answer.tick(0xFFFFF000UL + step * 0x40000000UL);
+  check("a silence as long as the whole counter stays long after the wrap",
+        answer.silentMs(0xFFFFF000UL + 1000) == kAlertAgeCapMs);
+  answer.forget();
+  check("a new alert place: counted from the start again, not from the old answer",
+        !answer.capped && answer.silentMs(500000) == 500000);
+}
+
 int main() {
   AlertSuccess s;
   check("nothing known before the first valid answer", !s.known && s.count == 0);
@@ -114,6 +145,7 @@ int main() {
   check("just under the cap is not capped", !outage.capped);
   outage.forget();
   check("a new alert place clears the old state", !outage.known && !outage.capped);
+  silenceLength();
   AlertSuccess wrap;
   wrap.note(0xFFFFF000UL);
   check("the millis() counter wrapping around does not matter", wrap.ageSec(0x1000) == 8);
