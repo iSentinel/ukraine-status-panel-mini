@@ -93,24 +93,37 @@ UKRAINIAN = {
     "krywbas": "Kryvbas", "kryvbas": "Kryvbas",
     "olexandrija": "Oleksandriya", "oleksandriya": "Oleksandriya",
 }
-# Other teams whose German name would look strange. A team not listed here
-# keeps the short name that OpenLigaDB gives.
+# Other teams whose short name at OpenLigaDB is missing, German, too long or
+# only letters. The first part found in the full name is taken. A team not
+# listed here keeps the short name that OpenLigaDB gives.
 OTHER_TEAMS = {
-    "ac mailand": "Milan", "inter mailand": "Inter", "neapel": "Napoli",
-    "juventus": "Juventus", "as rom": "Roma", "lazio": "Lazio",
-    "sporting": "Sporting", "benfica": "Benfica", "porto": "Porto",
-    "br\u00fcgge": "Brugge", "kopenhagen": "Copenhagen",
-    "slavia prag": "Slavia Praha", "sparta prag": "Sparta Praha",
-    "roter stern": "Crvena Zvezda", "saint-germain": "Paris SG",
-    "real madrid": "Real Madrid", "atl\u00e9tico": "Atletico",
+    "ac mailand": "Milan", "inter mailand": "Inter", "neapel": "Napoli", "napoli": "Napoli",
+    "as rom": "Roma", "bergamo": "Atalanta", "como": "Como", "monaco": "Monaco",
+    "barcelona": "Barcelona", "real madrid": "Real Madrid", "atletico": "Atletico",
+    "atl\u00e9tico": "Atletico", "sociedad": "R. Sociedad", "villarreal": "Villarreal",
+    "st. germain": "Paris SG", "braga": "Braga", "sporting cp": "Sporting",
+    "manchester city": "Man City", "manchester united": "Man United",
+    "aston villa": "Aston Villa", "chelsea": "Chelsea", "brighton": "Brighton",
+    "crystal palace": "C. Palace", "nottingham": "Nottingham", "schalke": "Schalke",
+    "hamburger": "Hamburg", "kopenhagen": "Copenhagen", "br\u00fcgge": "Brugge",
+    "nordsjaelland": "Nordsjaell.", "anderlecht": "Anderlecht", "gent": "Gent",
+    "slavia prag": "Slavia Praha", "sparta prag": "Sparta Praha", "pilsen": "Plzen",
+    "roter stern": "Crvena Zv.", "zagreb": "Din. Zagreb", "lugano": "Lugano",
+    "thun": "Thun", "kairat": "Kairat", "olympiakos": "Olympiacos",
+    "panathinaikos": "Panathinaik.", "omonia": "Omonia", "escaldes": "Inter Esc.",
+    "zska sofia": "CSKA Sofia", "poznan": "Lech Poznan", "bialystok": "Jagiellonia",
+    "kauno": "Zalgiris", "beer scheva": "Beer Sheva", "paphos": "Pafos",
 }
+# Letters that have no plain letter inside them, unlike "\u00fc" or "\u00e9".
+PLAIN_LETTERS = str.maketrans({"\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": "L",
+                               "\u00df": "ss", "\u00e6": "ae", "\u0111": "d", "\u0131": "i"})
 TEAM_NAMES = {**UKRAINIAN, **OTHER_TEAMS}
 
 
 def text_of(value, limit):
     """`value` as the panel can show it: plain Latin letters, at most
     `limit` characters. Raises ScheduleError when nothing is left."""
-    text = short_name(str(value or ""))[:limit].rstrip()
+    text = short_name(str(value or "").translate(PLAIN_LETTERS))[:limit].rstrip()
     if not text:
         raise ScheduleError(f"no text to show in {value!r}")
     return text
@@ -262,11 +275,15 @@ def standing(matches, rounds):
 
 def match_day(matches, places, latest):
     """Two matches of the last (`latest`) or the first match day among
-    `matches`: Ukrainian clubs first, then the teams higher in the table."""
+    `matches`: Ukrainian clubs first, then the teams higher in the table.
+    Without `places` (the matches of the Ukrainian clubs alone) it is the
+    last or the first two matches."""
     if not matches:
         return []
     starts = [match["start"] for match in matches]
     edge = max(starts) if latest else min(starts)
+    if not places:
+        return sorted(matches, key=lambda match: abs(match["start"] - edge))[:MATCHES // 2]
 
     def interest(match):
         ukrainian = any(team in UKRAINIAN.values() for team in match["teams"])

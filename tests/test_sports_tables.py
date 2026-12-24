@@ -148,8 +148,20 @@ class FootballTests(unittest.TestCase):
             self.save(key, [match(5, "A", "B")])
         made = st.ukrainian_file(NOW, self.pages)
         self.assertEqual(made["table"]["rows"], [])
-        self.assertTrue(made["m"])
+        self.assertEqual([(item[0] - NOW) // 3600 for item in made["m"]], [-399, -46, 102, 900])
         self.assertTrue(all("Shakhtar" in item for item in made["m"]))
+
+    def test_team_names(self):
+        """Names seen at OpenLigaDB: German, missing, with other letters."""
+        for full, short, shown in (
+                ("Shakhtar Donetsk", "Shakhtar Donetsk", "Shakhtar"),
+                ("Sporting Braga", "Braga", "Braga"), ("Sporting CP", "Sporting", "Sporting"),
+                ("SSC Napoli ", "", "Napoli"), ("Panathinaikos FC", None, "Panathinaik."),
+                ("Lillestr\u00f8m SK", "Lillestr\u00f8m", "Lillestrom"),
+                ("1. FC K\u00f6ln", "K\u00f6ln", "Koln"), ("Trabzonspor", "", "Trabzonspor")):
+            self.assertEqual(st.team_name({"teamName": full, "shortName": short}), shown)
+        names = list(st.TEAM_NAMES.values())
+        self.assertTrue(all(len(name) <= st.TEAM_CHARS and name.isascii() for name in names))
 
     def test_no_ukrainian_club(self):
         for key in st.CUPS:

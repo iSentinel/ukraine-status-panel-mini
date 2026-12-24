@@ -170,7 +170,7 @@ refused file the calendar it had stays.
 
 A file is taken whole or not at all, like the calendar, and is far below
 the limit of 2048 bytes. The panel keeps its content in memory only while
-one of its views is chosen (about 550 bytes for Formula 1, 300 for
+one of its views is chosen (about 530 bytes for Formula 1, 330 for
 football).
 
 ## Running it by hand
