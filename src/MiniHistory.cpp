@@ -101,19 +101,16 @@ uint8_t MiniHistory::statsRevision() const { return stats_.revision(); }
 #endif
 
 void MiniHistory::save() {
-  failed_ = !saveEvents(LittleFS, log_.waiting(), log_.waitingCount());
-  if (failed_) {
-    failedAt_ = millis();
-    if (failures_ < UINT16_MAX) ++failures_;
+  const uint8_t saved = saveEvents(LittleFS, log_.waiting(), log_.waitingCount());
+  log_.saved(saved);
 #if USP_MINI_POWER_STATS
-    stats_.interrupt();
+  if (saved) stats_.changed();
+  else stats_.interrupt();
 #endif
-    return;
-  }
-  log_.saved();
-#if USP_MINI_POWER_STATS
-  stats_.changed();
-#endif
+  failed_ = log_.waitingCount() > 0;
+  if (!failed_) return;
+  failedAt_ = millis();
+  if (failures_ < UINT16_MAX) ++failures_;
 }
 
 void MiniHistory::beforeRestart() {
@@ -126,12 +123,14 @@ size_t MiniHistory::read(bool old, uint32_t from, uint8_t* out, size_t size) con
   return readEvents(LittleFS, old, from, out, size);
 }
 
-void MiniHistory::clear() {
+bool MiniHistory::clear() {
   log_.clear();
-  deleteEvents(LittleFS);
+  const bool gone = deleteEvents(LittleFS);
 #if USP_MINI_POWER_STATS
-  stats_.clear();
+  if (gone) stats_.clear();
+  else stats_.changed();   // the totals show what is still there
 #endif
+  return gone;
 }
 }  // namespace uspmini
 #endif  // USP_MINI_HISTORY

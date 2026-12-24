@@ -11,7 +11,7 @@
 //  - a short pause (a restart) does not split one event into two;
 //  - a damaged record is left out;
 //  - the CSV file has every record;
-//  - the history is deleted only after "yes";
+//  - the history is deleted only after "yes", and a failure is told;
 //  - a panel that does not answer gives a message, not an endless wait.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -66,6 +66,7 @@ async function openPage(browser, panel) {
         body: (panel[file] || Buffer.alloc(0)).subarray(from * 8, from * 8 + 2048)});
     }
     if (url.pathname === '/api/history/clear') {
+      if (panel.keeps) return route.fulfill({status: 500, json: {ok: false, error: 'History not deleted'}});
       panel.cleared = (panel.cleared || 0) + 1;
       return route.fulfill({json: {ok: true}});
     }
@@ -169,6 +170,9 @@ async function testDeleteAndFailure(browser) {
   await page.evaluate(() => { window.confirm = () => true; historyClear(); });
   await page.waitForFunction(() => /Deleted/.test(document.getElementById('historyNote').textContent));
   assert.equal(panel.cleared, 1);
+  panel.keeps = true;
+  await page.evaluate(() => historyClear());
+  await page.waitForFunction(() => /was not deleted/.test(document.getElementById('historyNote').textContent));
   panel.broken = true;
   await show(page);
   assert.match(await page.locator('#historyNote').textContent(), /could not be read/);

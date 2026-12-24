@@ -101,7 +101,11 @@ void layoutNotUsed(Settings& settings) {
 void cleared() {
   alertDue = hostMillis;   // no step fits before the alert check
   const uint8_t shown = miniHistory.statsRevision();
-  miniHistory.clear();
+  LittleFS.removeWorks = false;
+  expect("files that cannot be deleted: a failure, and the totals stay",
+         !miniHistory.clear() && miniHistory.stats().period.known());
+  LittleFS.removeWorks = true;
+  expect("deleted at the next try", miniHistory.clear());
   expect("a deleted history: the shown totals are gone before the next count",
          !miniHistory.stats().period.known() && miniHistory.statsRevision() != shown);
 }

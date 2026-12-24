@@ -9,6 +9,7 @@
 // check prints PASS or FAIL; the program ends with 1 when any check failed.
 #include <cstdio>
 #include <cstring>
+#include <vector>
 #include <LittleFS.h>
 #include "MiniEventLog.h"
 
@@ -63,7 +64,7 @@ struct Run {
 Run started(const EventState& now = kCalm) {
   Run run;
   run.step(5 * kSecond, now);
-  run.log.saved();
+  run.log.saved(run.log.waitingCount());
   return run;
 }
 
@@ -108,7 +109,7 @@ void changes() {
   const EventState both = state(Mains::Off, Alert::Active);
   run.step(kSecond, both);
   expect("an alert is written with the power state next to it", run.lastIs(EventKind::Change, both));
-  run.log.saved();
+  run.log.saved(run.log.waitingCount());
   run.hold(3600 * kSecond, both);
   expect("after an hour without a change one record says that it is still so",
          run.log.waitingCount() == 1 && run.lastIs(EventKind::Check, both));
@@ -135,7 +136,7 @@ void limits() {
   for (int i = 0; i < 1200; ++i) {
     run.step(kSecond, state(i % 2 ? Mains::On : Mains::Off, Alert::Clear));
     written += run.log.waitingCount();
-    run.log.saved();
+    run.log.saved(run.log.waitingCount());
   }
   expect("a flickering line writes at most 30 changes in an hour", written == kEventsPerHour);
   const EventState dark = state(Mains::Off, Alert::Clear);
@@ -153,7 +154,7 @@ void limits() {
   Run turn;
   turn.boot = uint32_t(0) - 30 * kMinute;
   turn.step(kSecond, kCalm);
-  turn.log.saved();
+  turn.log.saved(turn.log.waitingCount());
   turn.hold(59 * kMinute, kCalm);
   const bool early = turn.log.waitingCount() != 0;
   turn.hold(2 * kMinute, kCalm);
@@ -164,7 +165,7 @@ void stops() {
   Run run = started();
   run.log.stop(run.epoch());
   expect("a restart or a switched-off history writes a stop", run.lastIs(EventKind::Stop, kCalm));
-  run.log.saved();
+  run.log.saved(run.log.waitingCount());
   run.log.stop(run.epoch());
   expect("only one", run.log.waitingCount() == 0);
   run.step(kMinute, kCalm);
@@ -182,7 +183,7 @@ bool fill(uint32_t first, size_t count) {
   for (size_t i = 0; i < count; ++i) {
     EventRecord record = {uint32_t(first + i), uint8_t(EventKind::Check), 5, 0, 0};
     record.check = eventCheck(record);
-    ok = saveEvents(LittleFS, &record, 1) && ok;
+    ok = saveEvents(LittleFS, &record, 1) == 1 && ok;
   }
   return ok;
 }
@@ -209,8 +210,11 @@ void files() {
   expect("never more than two files",
          LittleFS.files.size() == 2 && LittleFS.files[USP_EVENT_FILE].size() == 8 &&
              readEvents(LittleFS, true, 0, out, sizeof part) && part[0].at == kInFile);
-  deleteEvents(LittleFS);
-  expect("a deleted history leaves no files", LittleFS.files.empty());
+  LittleFS.removeWorks = false;
+  expect("files that cannot be deleted are reported", !deleteEvents(LittleFS));
+  LittleFS.removeWorks = true;
+  expect("a deleted history leaves no files", deleteEvents(LittleFS) && LittleFS.files.empty());
+  expect("nothing to delete is no error", deleteEvents(LittleFS));
 }
 
 void damage() {
@@ -230,6 +234,61 @@ void damage() {
   expect("a file that cannot be put away is reported and never grows",
          !fill(6, 1) && LittleFS.files[USP_EVENT_FILE].size() == kEventFileBytes);
 }
+/** The times of all records in both files, the oldest first. */
+std::vector<uint32_t> storedTimes() {
+  std::vector<uint32_t> times;
+  for (const bool old : {true, false}) {
+    EventRecord record;
+    for (uint32_t i = 0; readEvents(LittleFS, old, i, reinterpret_cast<uint8_t*>(&record), sizeof record); ++i)
+      times.push_back(record.at);
+  }
+  return times;
+}
+
+/**
+ * Four changes wait. They are saved with a bad flash, then once more with a
+ * good one. True when each record is in the history once, in the right order.
+ *
+ * @param stored        records that are in the file before.
+ * @param expectedFirst how many records the bad flash takes.
+ * @param spoil         makes the flash bad.
+ */
+bool savedOnce(size_t stored, uint8_t expectedFirst, void (*spoil)(HostFs&)) {
+  LittleFS = HostFs();
+  fill(0, stored);
+  std::vector<uint32_t> times = storedTimes();
+  Run run = started();
+  for (int i = 0; i < 4; ++i) {
+    run.step(kSecond, state(i % 2 ? Mains::On : Mains::Off, Alert::Clear));
+    times.push_back(run.epoch());
+  }
+  spoil(LittleFS);
+  const uint8_t first = saveEvents(LittleFS, run.log.waiting(), run.log.waitingCount());
+  run.log.saved(first);
+  const HostFs good;
+  LittleFS.writeLimit = good.writeLimit;
+  LittleFS.opensLeft = good.opensLeft;
+  LittleFS.commits = good.commits;
+  run.log.saved(saveEvents(LittleFS, run.log.waiting(), run.log.waitingCount()));
+  return first == expectedFirst && run.log.waitingCount() == 0 && storedTimes() == times;
+}
+
+/** After a failed write only the records that are not in the file are tried again. */
+void shortWrites() {
+  constexpr size_t kInFile = kEventFileBytes / sizeof(EventRecord);
+  expect("two of four records fit: each is in the history once",
+         savedOnce(3, 2, [](HostFs& fs) { fs.writeLimit = 5 * 8; }));
+  expect("two and a half records fit: the same",
+         savedOnce(3, 2, [](HostFs& fs) { fs.writeLimit = 5 * 8 + 5; }));
+  expect("closing the file loses the write: all are tried again",
+         savedOnce(3, 0, [](HostFs& fs) { fs.commits = false; }));
+  expect("the length cannot be checked: what write() said counts",
+         savedOnce(3, 4, [](HostFs& fs) { fs.opensLeft = 1; }));
+  expect("a full file is put away and only three records fit",
+         savedOnce(kInFile, 3, [](HostFs& fs) { fs.writeLimit = 3 * 8; }));
+  expect("a full file is put away and the new one does not open",
+         savedOnce(kInFile, 0, [](HostFs& fs) { fs.opensLeft = 1; }));
+}
 }  // namespace
 
 int main() {
@@ -241,6 +300,7 @@ int main() {
   stops();
   files();
   damage();
+  shortWrites();
   std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
   return failures ? 1 : 0;
 }

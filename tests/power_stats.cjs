@@ -9,6 +9,7 @@
 //  - time without records is "unknown" and never "no power";
 //  - weeks begin on Monday, months by the calendar;
 //  - an outage over midnight or a restart is counted once;
+//  - records of years ago or of the future do not keep the browser busy;
 //  - an empty history gives an explanation;
 //  - the screen layout "Statistics" is offered only by a panel that has it.
 const assert = require('node:assert/strict');
@@ -62,12 +63,41 @@ async function testDays(page) {
 
 // Kyiv moves the clocks on 28.03.2027 and 31.10.2027.
 async function testClockChange(page) {
-  const year = [span(at('2027-03-27T22:00Z'), at('2027-03-28T21:00Z'), 1),
-    span(at('2027-10-30T21:00Z'), at('2027-10-31T22:00Z'), 2)];
-  const groups = hours(await count(page, year, at('2027-10-31T22:00Z'), 'day'));
-  assert.deepEqual(groups[0], ['2027-03-28', 23, 0, 23, 0]);
-  assert.deepEqual(groups.at(-1), ['2027-10-31', 0, 25, 25, 1]);
-  assert.deepEqual(groups[1], ['2027-03-29', 0, 0, 24, 0], 'a day without records is not known');
+  const spring = [span(at('2027-03-27T22:00Z'), at('2027-03-28T21:00Z'), 1)];
+  const march = hours(await count(page, spring, at('2027-03-29T22:00Z'), 'day'));
+  assert.deepEqual(march[0], ['2027-03-28', 23, 0, 23, 0]);
+  assert.deepEqual(march[1], ['2027-03-29', 0, 0, 24, 0], 'a day without records is not known');
+  const autumn = [span(at('2027-10-30T21:00Z'), at('2027-10-31T22:00Z'), 2)];
+  assert.deepEqual(hours(await count(page, autumn, at('2027-10-31T22:00Z'), 'day')), [['2027-10-31', 0, 25, 25, 1]]);
+}
+
+// The panel's clock was wrong for a while, or the panel was off for years.
+async function testLongGaps(page) {
+  const now = at('2026-12-24T10:00Z'), today = at('2026-12-23T22:00Z');
+  const recent = span(today, today + 2 * HOUR, 2);
+  const old = span(at('2001-01-01T00:00Z'), at('2001-01-01T01:00Z'), 2);
+  for (const by of ['day', 'week', 'month']) {
+    const groups = await count(page, [old, recent], now, by);
+    assert.deepEqual(hours(groups), [[groups[0].key, 0, 2, 12, 1]], 'time before the limit is left out');
+  }
+  // A year without records, then the clock jumped to 2050 and back.
+  const future = span(at('2050-01-01T00:00Z'), at('2050-01-01T01:00Z'), 1);
+  const edge = span(now - 200 * 24 * HOUR - HOUR, now - 200 * 24 * HOUR + HOUR, 1);
+  const groups = await count(page, [edge, future, recent], now, 'day');
+  assert.equal(groups.length, 201, '200 days, the first and the last one are cut');
+  assert.equal(groups[0].on, HOUR, 'only the part after the limit');
+  assert.equal(groups.at(-1).key, '2026-12-24');
+  assert.equal(groups.reduce((sum, g) => sum + g.all, 0), 200 * 24 * HOUR);
+  // The most work there can be: every step asks for the day once.
+  const steps = await page.evaluate(([spans, end]) => {
+    const real = historyFormat;
+    let asked = 0;
+    historyFormat = (...look) => { const f = real(...look); return {format: t => { asked++; return f.format(t); }}; };
+    statsCount(spans, end, 'day');
+    historyFormat = real;
+    return asked;
+  }, [[old, edge, future, recent], now]);
+  assert.ok(steps <= 200 * 96 + 100, String(steps));
 }
 
 async function testWeeksAndMonths(page) {
@@ -120,11 +150,12 @@ async function testLayout(browser) {
     const page = await openPage(browser, 'en');
     await testDays(page);
     await testClockChange(page);
+    await testLongGaps(page);
     await testWeeksAndMonths(page);
     await testTable(page);
     await testLayout(browser);
   } finally {
     await browser.close();
   }
-  console.log('PASS: mains statistics: days, clock changes, weeks, months, unknown time, table');
+  console.log('PASS: mains statistics: days, clock changes, long gaps, weeks, months, unknown time, table');
 })().catch(e => { console.error(e); process.exit(1); });

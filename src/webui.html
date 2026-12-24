@@ -939,7 +939,7 @@ var I18N=[
  ['Imported, rebooting...','Імпортовано, перезавантаження...','Импортировано, перезагрузка...'],['Import failed','Не вдалося імпортувати','Не удалось импортировать'],
  ['Reboot device?','Перезавантажити пристрій?','Перезагрузить устройство?'],['Rebooting...','Перезавантаження...','Перезагрузка...'],
  ['Erase ALL settings and reboot?','Стерти ВСІ налаштування й перезавантажити?','Стереть ВСЕ настройки и перезагрузить?'],
- ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
+ ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['History not deleted; settings unchanged','Історію не видалено; налаштування не змінено','История не удалена; настройки не изменены'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
  ['Check for updates','Перевірити оновлення','Проверить обновление'],
@@ -2902,7 +2902,8 @@ async function historyCsv(){
 function historyClear(){
  if(!confirm(T('Delete the whole history on the panel? / Видалити всю історію на панелі? / Удалить всю историю на панели?')))return;
  j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
-  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(historyFailed)}
+  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
+  $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
 //@endif
 //@if USP_MINI_POWER_STATS
 // ---- statistics of the mains, counted from the event history ----
@@ -2917,6 +2918,10 @@ function statsGroup(by){
   var date=new Date(day+'T12:00Z');
   date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
   return date.toISOString().slice(0,10)}}
+// The card shows the last 200 days. A full history holds at most 171 days
+// (4096 hourly records) unless the panel was off in between. The limit also
+// keeps the count short when a record has a wrong, much older time.
+var STATS_DAYS=200;
 // Seconds with and without power in each day, week or month, the oldest
 // first: [{key,on,off,all,cuts}]. `all` counts from the first record to now,
 // so all-on-off is the time that is not known. `cuts` counts the outages
@@ -2933,8 +2938,12 @@ function statsCount(spans,now,by){
   for(var at=from,end;at<to;at=end){
    end=Math.min(to,(Math.floor(at/900)+1)*900);
    group(at)[field]+=end-at}}
+ // only the time from the limit to now
+ var first=now-STATS_DAYS*86400;
+ spans=spans.filter(function(s){return s.to>first&&s.from<now}).map(function(s){
+  return Object.assign({},s,{from:Math.max(s.from,first),to:Math.min(s.to,now)})});
  if(!spans.length)return groups;
- add(spans[0].from,now,'all');
+ add(spans.reduce(function(from,s){return Math.min(from,s.from)},now),now,'all');
  spans.forEach(function(s){if(s.mains)add(s.from,s.to,s.mains===1?'on':'off')});
  historyRuns(spans,'mains',600).forEach(function(run){if(run.value===2)group(run.from).cuts++});
  return groups}

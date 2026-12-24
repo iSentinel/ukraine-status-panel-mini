@@ -1647,8 +1647,8 @@ static void handleHistoryGet() {
 // is switched on.
 static void handleHistoryClear() {
   if (!requireAuth()) return;
-  uspmini::miniHistory.clear();
-  sendOk();
+  if (uspmini::miniHistory.clear()) sendOk();
+  else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
 }
 #endif  // USP_MINI_HISTORY
 
@@ -1661,14 +1661,18 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
+#if USP_MINI_HISTORY
+  // First, and only with success: a new owner must not see the old history.
+  if (!uspmini::miniHistory.clear()) {
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
+    return;
+  }
+#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
     return;
   }
-#if USP_MINI_HISTORY
-  uspmini::miniHistory.clear();   // a new owner must not see the old history
-#endif
   // Block any further request before sending success with cleared auth.
   scheduleReboot(400);
   sendOk();
