@@ -101,7 +101,7 @@ static void defaultSources(ClockSettings& c) {
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
 #if USP_MINI_OWN_SCREENS
-  for (uspmini::OwnScreen& own : c.miniOwn) own = {};
+  for (uspmini::OwnScreen& own : c.miniOwn) own = uspmini::OwnScreen();
   c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
   c.miniOwnAt[1] = uspmini::kOrderSize + 1;
 #endif
