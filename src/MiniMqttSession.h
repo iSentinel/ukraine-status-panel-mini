@@ -25,7 +25,10 @@
 //     connection is closed at once, and no new one is opened while that
 //     lasts. After such a close the report waits 5, 10, 20, 40, then 60
 //     minutes (kMqttYieldMs) before it tries again, so a panel without
-//     enough memory for both loses at most one alert check per try.
+//     enough memory for both loses at most one alert check per try. The
+//     first of these waits may end early (mayReturnEarly): the skipped
+//     check was a short moment when alert checks succeed again and there
+//     is free memory to spare. A second close soon after waits in full.
 //
 // Listening (optional): online, the session subscribes to up to two exact
 // topics and gives each message that comes there to the port
@@ -72,6 +75,10 @@ constexpr uint32_t kMqttRefusedRetryMs = 300000; // wrong password: try again in
 constexpr uint32_t kMqttYieldMs = 300000;        // first wait after giving memory to alerts
 constexpr uint32_t kMqttYieldMaxMs = 3600000;    // longest such wait: one hour
 constexpr uint32_t kMqttYieldResetMs = 1800000;  // online this long: earlier yields are forgotten
+// The first wait after giving memory to alerts may end early: not before
+// this time, and only after this many good alert checks in a row.
+constexpr uint32_t kMqttEarlyMinMs = 30000;
+constexpr uint8_t kMqttEarlyGoodChecks = 3;
 // Free memory needed to open a connection or build a message, and below
 // which an open connection is given up (the caller adds WifiReserve.h).
 constexpr uint32_t kMqttConnectHeap = 12000;
@@ -172,9 +179,13 @@ struct MqttInputs {
   uint32_t noise = 0;         // any changing number, spreads the retries
   uint32_t heap = 0;          // free memory, bytes
   uint32_t dropHeap = 0;      // give an open connection up below this
+  uint32_t block = 0;         // largest free piece of memory, bytes
+  uint32_t returnHeap = 0;    // free memory needed to end the first alert wait early
+  uint32_t returnBlock = 0;   // ... and the largest free piece needed for that
   bool wifi = false;          // the panel has its network
   bool connectFits = false;   // kMqttConnectWorstMs are free before the alert check
   bool alertsStarved = false; // the last alert check was not sent for lack of memory
+  uint8_t alertsGood = 0;     // good alert checks in a row since that one (AlertSkip::goodSince)
   bool sendFits = false;      // kMqttSendWorstMs are free before the alert check
   bool enabled = false;       // the report is switched on and has a broker address
   bool hostSet = false;
@@ -317,11 +328,24 @@ class MqttSession {
     fail(in, port, MqttProblem::AlertMemory, wait);
   }
 
+  // True when the wait after giving memory to the alert checks may end
+  // before its time. Only the first wait can: after another close within
+  // kMqttYieldResetMs of being online the full, longer waits apply, so the
+  // connection does not open and close again and again.
+  bool mayReturnEarly(const MqttInputs& in) const {
+    if (problem_ != MqttProblem::AlertMemory || yields_ != 1) return false;
+    const int32_t left = int32_t(retryAt_ - in.now);
+    return left <= int32_t(kMqttYieldMs - kMqttEarlyMinMs) &&
+           in.alertsGood >= kMqttEarlyGoodChecks && in.heap >= in.returnHeap &&
+           in.block >= in.returnBlock;
+  }
+
   // Opens the connection and sends CONNECT, when the wait is over, memory
   // allows it and it fits before the next alert check.
   void startConnect(const MqttInputs& in, MqttPort& port) {
     link_ = MqttLink::Waiting;
-    if (int32_t(in.now - retryAt_) < 0 || in.alertsStarved) return;
+    if (in.alertsStarved) return;
+    if (int32_t(in.now - retryAt_) < 0 && !mayReturnEarly(in)) return;
     if (in.heap < kMqttConnectHeap) { fail(in, port, MqttProblem::NoMemory); return; }
     if (!in.connectFits) return;
     strncpy(base_, in.base, sizeof(base_) - 1);

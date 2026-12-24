@@ -361,3 +361,39 @@ row date and maximum station-price count on that day are also recorded.
 No CSV text or credentials are written. This makes repeated downloads
 and rejected data windows distinguishable without weakening the existing
 100-price and two-day rules, changing the published schema or the fallback.
+
+### When the average is not read
+
+The log of the run says what came instead of the expected file:
+
+```
+average prices not read: the file has no column date, fuel, avg_uah, prices_count (HTTP status 200, type 'text/plain', 17 bytes received, length announced: '17'; 17 characters, title '', starts with 'Too many requests')
+```
+
+- The first part is the reason, the brackets describe the answer: the HTTP
+  status, the type, how many bytes came and how many the site announced,
+  the title of a web page and at most 200 first visible characters.
+- An error status such as 403 or 429 is named by itself: `average prices
+  not read: HTTP Error 429: Too Many Requests`.
+- `the answer was cut short` means that fewer bytes came than the site
+  announced. Such an answer is not used even when its rows look good: the
+  newest day may be in the lost part. The same holds for the page of a
+  chain, `robots.txt` and the answers of the sports collector.
+- `broken answer` means that an answer sent in chunks ended too early or
+  that the answer was not valid HTTP.
+- `unknown text encoding` means that the site named an encoding the
+  program does not know.
+
+When the published prices cannot be kept either, the next line gives the
+reason:
+
+```
+ua: the previous prices are not kept: they are 24.5 hours old, the limit is 24 hours
+```
+
+The age of the average is counted from the start of its day (00:00 UTC),
+not from the time it was read. So an average of the day before is always
+over the limit after 00:00 UTC (02:00 in Kyiv in winter, 03:00 in summer).
+If a run after that hour cannot read the file, `fuel-average.json` is left
+out until the next successful run. `ua` is the name of the average; the
+same line is written for a chain.

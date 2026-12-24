@@ -22,6 +22,18 @@ class WeatherTrustPolicy {
   WeatherTrustProfile profile_=WeatherTrustProfile::X1;
 };
 
+// Certificates of the alert servers, by the same rule: a short list first
+// (kAlertGoogleRoots), the full one from the next check on after a chain the
+// short list cannot check, and back if the full one cannot check it either.
+// A check refused for lack of memory changes nothing.
+class AlertTrustPolicy {
+ public:
+  bool full() const { return rule_.profile()==WeatherTrustProfile::Full; }
+  void finish(int http,int tls) { rule_.finish(http,tls); }
+ private:
+  WeatherTrustPolicy rule_;
+};
+
 // Certificates for a file asked every few hours from GitHub (the fuel
 // prices, the sports calendar): X1 first; the full list only for the one
 // request right after a chain X1 could not check (TLS error 62), then X1

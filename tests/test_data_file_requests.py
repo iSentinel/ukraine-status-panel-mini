@@ -25,6 +25,7 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SOURCE = ROOT / "src" / "MiniClient.cpp"
+CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 
 # The first words of each function to cut out. It ends at the first line
 # that is only a closing brace.
@@ -70,15 +71,18 @@ def write_code(folder):
         "\n".join(parts), encoding="utf-8")
 
 
-def run_cases(arduinojson):
-    """Build and run the cases; True when all of them passed."""
+def run_cases(arduinojson, cases=CASES, write=write_code):
+    """Build and run the cases; True when all of them passed.
+
+    `write` puts the functions under test into the build folder. The test
+    of the alert requests (test_alert_requests.py) gives its own two.
+    """
     with tempfile.TemporaryDirectory() as folder:
-        write_code(folder)
+        write(folder)
         binary = Path(folder) / "cases"
         command = ["g++", "-std=c++17", "-DUSP_MINI_SPORTS=1", "-I", folder]
         for path in (*INCLUDES, arduinojson):
             command += ["-I", str(path)]
-        cases = TESTS / "host_data_files" / "data_file_cases.cpp"
         built = subprocess.run(
             command + [str(cases), "-o", str(binary)],
             capture_output=True, text=True)

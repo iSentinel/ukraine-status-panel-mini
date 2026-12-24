@@ -84,6 +84,12 @@ Done in `main`:
   #320), quicker return to Wi-Fi (PR #302), restart after a crash
   (PR #311), less memory and stack for requests (PR #322, #325);
 - the New Year look of the clock screen (PR #317);
+- the alert map of Ukraine on the ESP8266 models and the quick reading of
+  long alert lists (issues #313 and #323, PR #315); the other boards get
+  the map with PR #318;
+- less memory for alert checks (issue #307, PR #319), the outage schedule
+  during a regional alert (issue #326, PR #327), and setup mode that tries
+  the saved Wi-Fi every 30 seconds (issue #42, PR #329);
 - alerts: a weather download starts only when it is expected to end
   before the next alert check, and a due alert check no longer waits for
   the 2 s pause after a download (PR #113, issue #110). A weather request
@@ -109,13 +115,9 @@ Closed from the list before the release:
 
 Left before the release (checked on 2026-12-24):
 
-1. Merge the open changes chosen for this release: the outage schedule
-   during a regional alert (issue #326, PR #327), less memory for alert
-   checks (issue #307, PR #319), the alert map of Ukraine and the quick
-   reading of long alert lists (issues #313 and #323, PR #315), the same
-   features for SDC2, C2 and Pro as for the Ultra (PR #318), and the slow
-   return to Wi-Fi after an update or a restart (issue #42, open again
-   since 2026-12-24; the fix is being measured on the Ultra).
+1. Merge the last open change chosen for this release: the same features
+   for SDC2, C2 and Pro as for the Ultra (PR #318). The cause of the slow
+   return to Wi-Fi (issue #42) is still open.
 2. One 24-hour run on the Ultra with the exact release code, with MQTT
    and its commands on. The issues stay open until it is passed:
    - #83: at least 900 B of free stack, no unexpected restart and no
@@ -125,7 +127,9 @@ Left before the release (checked on 2026-12-24):
    - #146: at least 20 good monobank updates; low memory, loss of the
      network and HTTP 429 are checked separately;
    - #290 and #321: the other data keeps updating during alerts, every
-     memory refusal of the fuel prices is listed.
+     memory refusal of the fuel prices is listed;
+   - #333: no restart by the hardware watchdog. The run of 2026-12-24 was
+     broken by one after 6 minutes; the cause is not known.
 3. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: `_noshelly` and `_nopower` for each of the
    five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
@@ -145,11 +149,13 @@ Open, but the release does not wait for it:
   being prepared now, merged after the release unless the owner decides
   otherwise.
 - Right after the release: the list of optional features for the firmware
-  builder (PR #310) and a smaller SDC2 image (PR #312). SDC2 has about 65 KB free since PR #317, so PR #312 is
-  no longer needed to make room for the features of this release.
-- Issue #130: the average fuel price is published again. Left: a log line
-  that shows what the source sent when its answer cannot be read. This is
-  the collector, not the firmware.
+  builder (PR #310) and a smaller SDC2 image (PR #312). SDC2 has about
+  65 KB free since PR #317, so PR #312 is no longer needed to make room for
+  the features of this release.
+- Issue #130: the average fuel price is published again, and the log shows
+  what the source sent when its answer cannot be read (PR #342). Left: a
+  failed read at night must not remove the average (PR #363). This is the
+  collector, not the firmware.
 - Issue #136: limits of the web page parser on the ESP32 boards. Waits
   for the Pro board.
 - Issue #314: moving the settings from one panel model to another. Waits
