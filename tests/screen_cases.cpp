@@ -162,6 +162,8 @@ struct Case {
   int step = 61;                // seconds between the two drawings
 };
 
+// 1 January 2027, 00:00 in Kyiv.
+constexpr time_t kNewYear = 1798754400;
 // The alert of the case "clock-all-clear" began 1 hour 24 minutes earlier.
 constexpr int kAlertLength = 84 * 60;
 
@@ -628,6 +630,82 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
+    {"new-year-eve-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
+    // The last second of the year; the seconds stand beside the clock.
+    {"new-year-eve-last-second-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);
+       world.now = kNewYear - 60;
+     }, nullptr, nullptr, 59},
+    // The greeting comes at 00:00:00 over the clock ...
+    {"new-year-midnight-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 1;
+     }, nullptr, nullptr, 1},
+    // ... and over any other screen.
+    {"new-year-midnight-over-weather-ru", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.now = kNewYear - 30;
+     }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
+    // At 01:00 the greeting stays, the fireworks go.
+    {"new-year-day-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 3600 - 1;
+     }, nullptr, nullptr, 1},
+    // The date line follows the weather there too.
+    {"new-year-day-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600;
+     }, [] { world.weatherFresh = false; }},
+    // From 01:00 on the other screens take their turns as usual.
+    {"new-year-day-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-day-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-over-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 86400 - 1;            // 1 January, 23:59:59
+     }, nullptr, nullptr, 1},
+    // Nothing of it with an alert, the test alert or an unknown time.
+    {"new-year-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-midnight-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 60;
+       kyivAlert(Ballistic);
+     }},
+    {"new-year-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    {"new-year-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;               // the clock stays, with a frame
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear;
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;
+     }},
     // ---- messages ----
     {"notice-uk", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
      [](MiniMode& m, const Settings&) {
@@ -828,6 +906,106 @@ bool checkClockWrites() {
   return picture() == lost;
 }
 
+/** Walks one panel through the New Year (src/MiniNewYear.h) and reports the
+ *  first moment that shows a wrong screen. Only the weather is in the
+ *  rotation, so the clock screen can only be there for the fireworks. */
+class NewYearWalk {
+ public:
+  NewYearWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    show(settings_, kWeatherPageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+  }
+  Settings& settings() { return settings_; }
+  /** One second later, at `offset` seconds from the New Year in Kyiv, the
+   *  panel must show `page`, without anything left of the last screen. */
+  void expect(const char* what, long offset, Page page) {
+    world.now = kNewYear + offset;
+    hostMillis += 1000;
+    mode_.service(settings_);
+    const bool right = mode_.page() == page;
+    const std::vector<uint16_t> drawn = picture();
+    mode_.invalidate(settings_);
+    mode_.service(settings_);
+    if (right && picture() == drawn) return;
+    std::fprintf(stderr, "FAIL New Year, %s: %s\n", what, right ? "old points left" : "wrong screen");
+    passed_ = false;
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** The fireworks come and go on time, and an alert, the priority PC screen
+ *  and a changed clock always win over them. */
+bool checkNewYear() {
+  NewYearWalk walk;
+  walk.expect("23:59:59", -1, Page::Weather);
+  walk.expect("00:00:00", 0, Page::Time);
+
+  world.alert = Alert::Active;
+  walk.expect("alert begins", 10, Page::Alert);
+  world.alert = Alert::StaleActive;
+  walk.expect("alert with old data", 11, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("alert ends", 12, Page::Time);
+  world.alert = Alert::Unknown;
+  walk.expect("alert state lost", 13, Page::Time);
+  world.alert = Alert::Clear;
+
+  walk.settings().aida64.priority = true;
+  pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+  walk.expect("priority PC screen", 20, Page::Aida64);
+  world.alert = Alert::Active;
+  walk.expect("alert over the PC screen", 21, Page::Alert);
+  world.alert = Alert::Clear;
+  pc = {};
+  walk.expect("PC readings stop", 22, Page::Time);
+
+  world.clockSet = false;
+  walk.expect("clock lost", 30, Page::Weather);
+  world.clockSet = true;
+  walk.expect("clock set again", 31, Page::Time);
+  walk.expect("clock set back before midnight", -3, Page::Weather);
+  walk.expect("midnight again", 0, Page::Time);
+
+  walk.expect("00:59:59", 3599, Page::Time);
+  walk.expect("01:00:00, the rotation is back", 3600, Page::Weather);
+  walk.expect("2 January", 86400, Page::Weather);
+  pc = {};
+  return walk.passed();
+}
+
+/** After the fireworks the rotation goes on with every screen in it. */
+bool checkRotationAfterFireworks() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kWeatherPageMask);
+  gfxApplyColors(s);
+  MiniMode mode;
+  bool weather = false, time = false;
+  for (int second = 3590; second < 3720; ++second) {
+    world.now = kNewYear + second;
+    hostMillis += 1000;
+    mode.service(s);
+    if (second < 3600 && mode.page() != Page::Time) return false;
+    weather = weather || mode.page() == Page::Weather;
+    time = time || (second >= 3600 && mode.page() == Page::Time);
+  }
+  return weather && time;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -880,6 +1058,11 @@ int main(int argc, char** argv) {
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
+  }
+  if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkRotationAfterFireworks()) {
+    std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
