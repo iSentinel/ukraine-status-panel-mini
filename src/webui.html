@@ -1946,8 +1946,13 @@ function collect(){
 // The page sends every field, also those nobody touched. When the settings
 // were changed elsewhere after this page read them (another tab, a phone, a
 // script), those old values would undo that change. Then only what was
-// changed on this page is sent. When both changed the same setting, the last
-// save wins.
+// changed on this page is sent, and the panel keeps the rest.
+//
+// This is a help, not a lock. A change can still be lost:
+// - when both windows changed the same setting, the last save wins. The
+//   Wi-Fi list, a place, a clock and the like are one setting each;
+// - when both windows save at the same moment: the settings are read just
+//   before they are sent, and a change made between the two is not seen.
 //
 // What the form held right after the settings were read, as collect() gives
 // it; null when the stored settings do not pass its checks.
@@ -1957,17 +1962,23 @@ var formQuiet=false;
 function formRead(){formQuiet=true;try{return collect()}catch(e){return null}finally{formQuiet=false}}
 // Settings that make sense only together: one of them changed, all are sent.
 var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
+// Groups whose parts do not depend on each other: only the changed parts are
+// sent, and the panel keeps the others. Any other group is sent whole.
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
 function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
 // Takes out of `now` the settings that are the same in `was`.
 function dropUnchanged(now,was){
  var changed=Object.keys(now).filter(function(k){return !sameValue(now[k],was[k])});
+ changed.forEach(function(k){if(SENT_IN_PARTS.indexOf(k)>=0&&was[k])dropUnchanged(now[k],was[k])});
  SENT_TOGETHER.forEach(function(group){
   if(group.some(function(k){return changed.indexOf(k)>=0}))changed=changed.concat(group)});
  Object.keys(now).forEach(function(k){if(changed.indexOf(k)<0)delete now[k]});
 }
 // `changes`: what collect() gave. `panel`: the settings on the panel now.
+// Without formLoaded there is nothing to compare with: nothing is saved then.
 function keepOthersChanges(changes,panel){
- if(!formLoaded||sameValue(panel,C))return;
+ if(sameValue(panel,C))return;
+ if(!formLoaded)throw Error(T('The settings were changed in another window. Reload the page. / Налаштування змінено в іншому вікні. Оновіть сторінку. / Настройки изменены в другом окне. Обновите страницу.'));
  var clock=changes.clock,screens=clock.miniScreens,touched=screens^formLoaded.clock.miniScreens;
  dropUnchanged(clock,formLoaded.clock);
  dropUnchanged(changes,formLoaded);
