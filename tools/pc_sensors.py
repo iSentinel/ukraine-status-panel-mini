@@ -43,7 +43,7 @@ from loguru import logger
 INTERVAL = 2                    # seconds between two sets of readings
 TIMEOUT = 10                    # seconds to wait for a program or a panel
 STALE = 15                      # seconds without a change: HWiNFO has stopped
-MAX_PANELS = 8                  # panels served at the same time
+MAX_CONNECTIONS = 8             # open at the same time, a panel uses one
 MAX_BYTES = 16 * 1024 * 1024    # no list of sensors is longer than this
 
 # What the panel reads (src/MiniAida64Stream.h): label -> unit, lowest and
@@ -276,8 +276,26 @@ class Server(ThreadingHTTPServer):
         """Listen on `address`; `source` is one of the two classes above."""
         super().__init__(address, Panel)
         self.source, self.interval = source, interval
-        self.places = threading.BoundedSemaphore(MAX_PANELS)
+        self.places = threading.BoundedSemaphore(MAX_CONNECTIONS)
         self.problem = None     # the last problem, to write it only once
+
+    def process_request(self, request, client_address):
+        """Start a thread for a new connection, or close it when all are taken."""
+        if not self.places.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:       # the thread did not start
+            self.places.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        """Serve one connection in its thread, then free its place."""
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.places.release()
 
     def next_message(self):
         """The readings, or a line the panel passes over when there are none."""
@@ -303,15 +321,11 @@ class Panel(BaseHTTPRequestHandler):
         """Send the readings until the panel closes the connection."""
         if self.path != "/sse":
             self.send_error(404)
-        elif not self.server.places.acquire(blocking=False):
-            self.send_error(503)
-        else:
-            try:
-                self.stream()
-            except OSError:
-                logger.info("{} has closed the connection", self.client_address[0])
-            finally:
-                self.server.places.release()
+            return
+        try:
+            self.stream()
+        except OSError:
+            logger.info("{} has closed the connection", self.client_address[0])
 
     def stream(self):
         """Send one message after another; ends with an exception."""

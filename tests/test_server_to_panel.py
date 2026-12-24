@@ -96,8 +96,24 @@ class GithubTests(unittest.TestCase):
         self.assertEqual(self.checks(run("success"), run("failure", 2)), ("failed", "bad"))
         self.assertEqual(self.checks(run(None), run("success", 2)), ("running", "warn"))
         self.assertEqual(self.checks(run("skipped"), run("success", 2)), ("passed", "ok"))
-        self.assertEqual(self.checks(run("cancelled")), (None, None))
+        self.assertEqual(self.checks(run("skipped")), (None, None))
         self.assertEqual(self.checks(), (None, None))
+
+    def test_only_success_is_green(self):
+        """A success of one workflow does not hide the result of another."""
+        success = run("success", 9)
+        for result, shown in (("cancelled", ("unclear", "warn")),
+                              ("action_required", ("unclear", "warn")),
+                              ("stale", ("unclear", "warn")),
+                              ("a new result", ("unclear", "warn")),
+                              ("neutral", ("passed", "ok"))):
+            self.assertEqual(self.checks(run(result), success), shown, result)
+            self.assertEqual(self.checks(success, run(result)), shown, result)
+        self.assertEqual(self.checks(run("cancelled")), ("unclear", "warn"))
+        self.assertEqual(self.checks(run("cancelled"), run("failure", 2), success),
+                         ("failed", "bad"))
+        self.assertEqual(self.checks(run("cancelled"), run(None, 2), success),
+                         ("running", "warn"))
 
     def test_passed_runs(self):
         for results, shown in ((("success", "timed_out", None, "cancelled"), "1/2"),
@@ -138,7 +154,7 @@ class TextTests(unittest.TestCase):
         for lang, words in tool.WORDS.items():
             self.assertEqual(words.keys(), tool.WORDS["en"].keys())
             for key, word in words.items():
-                limit = 16 if key in ("ok", "bad", "wait") else 24
+                limit = 16 if key in ("ok", "bad", "wait", "unclear") else 24
                 self.assertLessEqual(len(word.encode()), limit, (lang, word))
 
     def test_longest_text_fits(self):

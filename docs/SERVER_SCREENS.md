@@ -61,7 +61,8 @@ that name, the largest value. The names are English in both programs, also
 when HWiNFO shows them in another language.
 
 The readings go over plain HTTP, as those of AIDA64: use it only in a home
-network. At most 8 panels are served at the same time.
+network. At most 8 connections are open at the same time (a panel uses
+one); a further one is closed at once.
 
 ## Proxmox
 
@@ -106,7 +107,9 @@ there is no option to switch that off.
 The screen shows the state of the checks (GitHub Actions) on the main
 branch, how many of its last 20 runs passed, and the numbers of open pull
 requests and issues. "Failed" means that the newest run of at least one
-workflow failed. Runs of pull requests and cancelled runs do not count.
+workflow failed. "Unclear" means that none failed, but the newest run of
+one was cancelled or waits for a person. Runs of pull requests do not
+count, and cancelled runs are left out of the number of passed runs.
 
 ```text
 */5 * * * * python3 /opt/usp/server_to_panel.py github --repo owner/name --panel http://192.168.1.50

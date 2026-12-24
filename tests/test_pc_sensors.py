@@ -238,10 +238,23 @@ class ServerTests(unittest.TestCase):
     def test_other_address(self):
         self.assertIn(b" 404 ", self.ask(b"GET / HTTP/1.0\r\n\r\n").splitlines()[0])
 
-    def test_number_of_panels_is_limited(self):
-        for _ in range(tool.MAX_PANELS):
-            self.server.places.acquire()
-        self.assertIn(b" 503 ", self.ask().splitlines()[0])
+    def test_number_of_connections_is_limited(self):
+        """Silent connections count too: no thread is started above the limit."""
+        before = threading.active_count()
+        silent = [socket.create_connection(self.server.server_address, timeout=5)
+                  for _ in range(tool.MAX_CONNECTIONS)]
+        try:
+            for _ in range(3):
+                with socket.create_connection(self.server.server_address, timeout=5) as extra:
+                    self.assertEqual(extra.recv(1), b"")    # closed at once
+            self.assertEqual(threading.active_count(), before + tool.MAX_CONNECTIONS)
+        finally:
+            for link in silent:
+                link.close()
+        for _ in range(tool.MAX_CONNECTIONS):       # every place is free again
+            self.assertTrue(self.server.places.acquire(timeout=5))
+        self.server.places.release(tool.MAX_CONNECTIONS)
+        self.assertIn(b" 200 ", self.ask().splitlines()[0])
 
 
 class ProgramTests(unittest.TestCase):

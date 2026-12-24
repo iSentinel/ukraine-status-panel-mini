@@ -50,6 +50,8 @@ from ups_to_panel import TIMEOUT, encode, send
 MAX_ANSWER = 8 * 1024 * 1024    # bytes; no answer of a source is longer
 RUNS = 20                       # how many of the last GitHub runs are counted
 GITHUB = "https://api.github.com"
+FAILED = {"failure", "timed_out", "startup_failure"}    # results of a failed run
+NO_RESULT = {"skipped", "neutral"}      # the run had nothing to check
 
 # Percent: above the first number a value is yellow, above the second red.
 LIMITS = {"cpu": (80, 95), "memory": (85, 95), "storage": (80, 90)}
@@ -58,15 +60,15 @@ WORDS = {
     "uk": {"cpu": "Процесор", "memory": "Пам'ять", "storage": "Сховище",
            "guests": "ВМ працюють", "nodes": "Сервери", "checks": "Перевірки",
            "passed": "Успішні", "pulls": "Відкриті PR", "issues": "Задачі",
-           "ok": "успішно", "bad": "помилка", "wait": "тривають"},
+           "ok": "успішно", "bad": "помилка", "wait": "тривають", "unclear": "неясно"},
     "ru": {"cpu": "Процессор", "memory": "Память", "storage": "Хранилище",
            "guests": "ВМ работают", "nodes": "Серверы", "checks": "Проверки",
            "passed": "Успешные", "pulls": "Открытые PR", "issues": "Задачи",
-           "ok": "успешно", "bad": "ошибка", "wait": "идут"},
+           "ok": "успешно", "bad": "ошибка", "wait": "идут", "unclear": "неясно"},
     "en": {"cpu": "CPU", "memory": "Memory", "storage": "Storage",
            "guests": "VMs running", "nodes": "Servers", "checks": "Checks",
            "passed": "Passed", "pulls": "Open PRs", "issues": "Issues",
-           "ok": "passed", "bad": "failed", "wait": "running"},
+           "ok": "passed", "bad": "failed", "wait": "running", "unclear": "unclear"},
 }
 
 
@@ -157,16 +159,23 @@ def read_proxmox(options, words):
 # --- GitHub -----------------------------------------------------------------
 
 def checks_item(runs, words):
-    """The state of the main branch: the newest run of every workflow."""
+    """The state of the main branch: the newest run of every workflow.
+
+    "Passed" needs a success and nothing against it. A run that was
+    cancelled, waits for a person or ended in a way this script does not
+    know makes the state unclear, never green.
+    """
     newest = {}
     for run in runs:            # the newest run comes first
         newest.setdefault(run["workflow_id"], run)
-    results = [run["conclusion"] for run in newest.values()]
-    if any(result in ("failure", "timed_out", "startup_failure") for result in results):
+    results = {run["conclusion"] for run in newest.values()} - NO_RESULT
+    if results & FAILED:
         return {"name": words["checks"], "v": words["bad"], "st": "bad"}
     if None in results:         # a run that has not ended has no conclusion
         return {"name": words["checks"], "v": words["wait"], "st": "warn"}
-    if "success" in results:
+    if results - {"success"}:
+        return {"name": words["checks"], "v": words["unclear"], "st": "warn"}
+    if results:
         return {"name": words["checks"], "v": words["ok"], "st": "ok"}
     return {"name": words["checks"], "v": None}
 
@@ -175,8 +184,7 @@ def passed_item(runs, words):
     """How many of the last runs passed; cancelled ones do not count."""
     results = [run["conclusion"] for run in runs]
     passed = results.count("success")
-    total = passed + sum(results.count(bad)
-                         for bad in ("failure", "timed_out", "startup_failure"))
+    total = passed + sum(results.count(bad) for bad in FAILED)
     return {"name": words["passed"], "v": f"{passed}/{total}" if total else None}
 
 
