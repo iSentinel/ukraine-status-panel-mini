@@ -76,6 +76,10 @@ async function save(page) {
  const view=bit=>page.locator('#sportsViews input[data-sports-bit="'+bit+'"]');
  assert.deepEqual(writes[2].clock.miniSports,{views:1,football:0});
  assert(await view(1).isChecked());
+ // On a phone every choice keeps its text inside its own box.
+ await page.setViewportSize({width:360,height:800});
+ assert(await page.locator('#sportsViews label').evaluateAll(all=>all.every(el=>el.scrollWidth<=el.clientWidth+1)));
+ await page.setViewportSize({width:900,height:880});
  await view(1).uncheck(); await view(4).check(); await view(16).check(); await view(32).check();
  await page.locator('#miniFootball').selectOption('4');
  await save(page);
