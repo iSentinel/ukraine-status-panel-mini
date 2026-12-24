@@ -26,7 +26,9 @@
 // MiniHistory.h connects them to the panel.
 #include <stddef.h>
 #include <stdint.h>
+#include <initializer_list>
 #include "MiniAlertState.h"
+#include "MiniFlashText.h"   // USP_FLASH, USP_TEXT_BYTE()
 #include "MiniSvitlobot.h"   // Mains
 
 // A build with -D USP_MINI_HISTORY=0 keeps no history and has no card for
@@ -40,11 +42,21 @@ namespace uspmini {
 // Files and limits.
 #define USP_EVENT_FILE "/events.bin"
 #define USP_EVENT_OLD_FILE "/events-old.bin"
+constexpr char kEventNames[2][16] USP_FLASH = {USP_EVENT_FILE, USP_EVENT_OLD_FILE};
 constexpr size_t kEventFileBytes = 16384;       // 2048 records in one file
 constexpr uint32_t kEventCheckMs = 3600000;     // "still the same" after an hour
 constexpr uint32_t kEventHoldSec = 3900;        // 65 minutes: an hour and a delay
 constexpr uint32_t kEventUnknownMs = 120000;    // "unknown" must last two minutes
 constexpr uint8_t kEventsPerHour = 30;          // changes written in one hour
+
+/** The name of a file, copied from flash into RAM only while it is used. */
+struct EventFileName {
+  char text[sizeof kEventNames[0]];
+  /** @param old true: the old file, false: the new one. */
+  explicit EventFileName(bool old) {
+    for (size_t i = 0; i < sizeof text; ++i) text[i] = char(USP_TEXT_BYTE(kEventNames[old], i));
+  }
+};
 
 /** Why a record was written. The numbers are in the file: never change them. */
 enum class EventKind : uint8_t {
@@ -194,7 +206,9 @@ class EventLog {
     written_ = packed;
   }
 
-  static constexpr uint8_t kWaiting = 6;
+  // A start needs two records and a restart one more. They wait for a few
+  // seconds, until the next alert check is done.
+  static constexpr uint8_t kWaiting = 4;
   EventRecord records_[kWaiting];
   uint32_t hourAt_ = 0;       // millis() of the last Check
   uint32_t unknownAt_ = 0;    // millis() when a state was lost
@@ -215,14 +229,15 @@ class EventLog {
 template <class FileSystem>
 bool saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
   const size_t bytes = count * sizeof(EventRecord);
-  auto file = fs.open(USP_EVENT_FILE, "a");
+  const EventFileName name(false);
+  auto file = fs.open(name.text, "a");
   if (!file) return false;
   const size_t size = file.size();
   if (size + bytes > kEventFileBytes || size % sizeof(EventRecord)) {
     file.close();
     // rename() replaces the old file in one step.
-    if (!fs.rename(USP_EVENT_FILE, USP_EVENT_OLD_FILE)) return false;
-    file = fs.open(USP_EVENT_FILE, "a");
+    if (!fs.rename(name.text, EventFileName(true).text)) return false;
+    file = fs.open(name.text, "a");
     if (!file) return false;
   }
   const bool ok = file.write(reinterpret_cast<const uint8_t*>(records), bytes) == bytes;
@@ -240,7 +255,7 @@ bool saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
 template <class FileSystem>
 size_t readEvents(FileSystem& fs, bool old, uint32_t from, uint8_t* out, size_t size) {
   if (from >= kEventFileBytes / sizeof(EventRecord)) return 0;
-  auto file = fs.open(old ? USP_EVENT_OLD_FILE : USP_EVENT_FILE, "r");
+  auto file = fs.open(EventFileName(old).text, "r");
   if (!file) return 0;
   const size_t start = from * sizeof(EventRecord);
   size_t got = 0;
@@ -255,8 +270,10 @@ size_t readEvents(FileSystem& fs, bool old, uint32_t from, uint8_t* out, size_t 
 /** Deletes both files. */
 template <class FileSystem>
 void deleteEvents(FileSystem& fs) {
-  if (fs.exists(USP_EVENT_FILE)) fs.remove(USP_EVENT_FILE);
-  if (fs.exists(USP_EVENT_OLD_FILE)) fs.remove(USP_EVENT_OLD_FILE);
+  for (const bool old : {false, true}) {
+    const EventFileName name(old);
+    if (fs.exists(name.text)) fs.remove(name.text);
+  }
 }
 
 }  // namespace uspmini
