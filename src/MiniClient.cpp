@@ -1296,6 +1296,7 @@ void MiniClient::serviceShelly() {
     if(shellyFails_<255)++shellyFails_;
     ++shellyRevision_;  // Refresh comparison even when the last good reading is cached.
   }
+  sourceFails_.note(Source::Shelly,ok);
   // No network gap after a Shelly request: it is short and in the home
   // network, so the alert, weather and power requests are not held back.
   shellyAt_=millis();
@@ -1453,6 +1454,7 @@ bool MiniClient::servicePower(uint32_t now) {
   p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
   p.poll.finish(request,networkDone_,valid,p.diag.status);
+  sourceFails_.note(Source::Power,valid);
   return true;
 }
 
@@ -1520,6 +1522,7 @@ void MiniClient::serviceUpdate() {
   updateAt_=networkDone_=millis();
   networkTried_=true;
   updateDelay_=textEmpty(updateError_)?kUpdatePollMs:kUpdateRetryMs;
+  sourceFails_.note(Source::Update,textEmpty(updateError_));
 }
 // Hide the found new version when no update check has worked for 2 days:
 // it may be old by now. Called on every service() pass, so the notice goes
@@ -1573,6 +1576,7 @@ void MiniClient::serviceCrypto() {
   cryptoAt_ = networkDone_ = millis();
   networkTried_ = true;
   cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, cryptoDiag_.status);
+  sourceFails_.note(Source::Crypto, ok);
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
@@ -1646,6 +1650,7 @@ USP_STEP void MiniClient::serviceAir() {
   airAt_=networkDone_=millis();
   networkTried_=true;
   airDelay_=currencyDelay(textEmpty(airError_),airDiag_.status);
+  sourceFails_.note(Source::Air,textEmpty(airError_));
 }
 // Mark the air values as old when no request has worked for 3 hours. They
 // stay on the screen (owner's choice of 2026-12-23), and stay old until a
@@ -1732,6 +1737,7 @@ USP_STEP void MiniClient::serviceFuel(int file) {
   feed.at=networkDone_=millis();
   networkTried_=true;
   feed.delay=textEmpty(feed.error)?kFuelPollMs:currencyDelay(false,status);
+  sourceFails_.note(Source::Fuel,textEmpty(feed.error));
 }
 #endif  // USP_MINI_FUEL
 
@@ -1775,6 +1781,7 @@ USP_STEP void MiniClient::serviceSports() {
   sportsAt_=networkDone_=millis();
   networkTried_=true;
   sportsDelay_=textEmpty(sportsError_)?kSportsPollMs:currencyDelay(false,status);
+  sourceFails_.note(Source::Sports,textEmpty(sportsError_));
 }
 #endif  // USP_MINI_SPORTS
 
@@ -1836,6 +1843,7 @@ void MiniClient::serviceCurrency() {
   currencyAt_=networkDone_=millis();
   networkTried_=true;
   currencyDelay_=currencyDelay(textEmpty(currencyError_),currencyDiag_.status);
+  sourceFails_.note(Source::Currency,textEmpty(currencyError_));
 }
 // Tell the screen when the rates become old. They stay on the screen, and
 // stay old until a new answer, also when millis() wraps around.
@@ -1993,6 +2001,7 @@ void MiniClient::serviceSvitlobot(SvitlobotSend what) {
   const bool off=what==SvitlobotSend::PingOff;
   const bool ok=fetchSvitlobot(svitloKey_,off,svitloStatus_,svitloError_);
   svitlo_.sent(what,ok,millis(),svitloStatus_);
+  sourceFails_.note(Source::SvitloBot,ok);
   ++statusRevision_;
   networkDone_=millis();   // a short pause before the next download
   networkTried_=true;
@@ -2068,6 +2077,7 @@ void MiniClient::serviceTargets() {
   targetsAt_=networkDone_=millis();
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
+  sourceFails_.note(Source::Targets,ok);
 }
 // Missiles without a region: the minute starts when one first appears, and
 // again when a new one appears (newUnplaced() tells them apart by "id").
@@ -2194,7 +2204,9 @@ USP_STEP void MiniClient::serviceWeather() {
 #endif
   int status=0;
   const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt};
-  if (fetchForecast(job,status)) {
+  const bool ok=fetchForecast(job,status);
+  sourceFails_.note(Source::Weather,ok);
+  if (ok) {
     weatherSeen_=true;
     weatherExpired_=false;
     weatherGood_=millis();
@@ -2252,7 +2264,9 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.tried=true;
   ++weather2Requests_;
   const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr};
-  if (fetchForecast(job,status)) {
+  const bool ok=fetchForecast(job,status);
+  sourceFails_.note(Source::Weather2,ok);
+  if (ok) {
     w.seen=true;
     w.expired=false;
     w.good=millis();
