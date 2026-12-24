@@ -12,13 +12,14 @@ namespace uspmini {
 // Sports is the next Formula 1 weekend (MiniSports.h). Diag is the
 // diagnostics screen (MiniDiagScreen.h). Widgets shows the values from a
 // home server (MiniWidget.h). AlertMap is the map of Ukraine with the
-// alerts of all regions (MiniAlertMap.h).
+// alerts of all regions (MiniAlertMap.h). Timer is the running timer
+// (MiniTimer.h): never a screen of the rotation, so it has no bit.
 enum class Page : uint8_t {
 #if USP_MINI_AIDA64
   Aida64=2,  // runtime only, never restored from the retired settings bit
 #endif
   Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Timer=16, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -184,6 +185,7 @@ inline const char* pageName(Page page) {
 #if USP_MINI_AIDA64
     case Page::Aida64:return "aida64";
 #endif
+    case Page::Timer:return "timer";
     case Page::Alert:return "alert";
     default:return "time";
   }

@@ -42,6 +42,7 @@ Returns JSON. Useful fields:
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `miniTimer`, `miniTimerLeft` | the timer (`docs/TIMER.md`): `off`, `work`, `rest` (a break) or `done` (the time is up), and the seconds left of this round or break. A build without the timer sends neither |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 
 
@@ -131,6 +132,20 @@ curl -X POST http://PANEL/api/screen -d page=weather
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
 `map` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Start a timer
+
+```
+curl -X POST http://PANEL/api/screen -d timer=10
+curl -X POST http://PANEL/api/screen -d timer=25 -d rounds=4 -d rest=5
+curl -X POST http://PANEL/api/screen -d timer=0
+```
+
+The first line starts a timer for 10 minutes, the second four rounds of 25
+minutes with breaks of 5 minutes, the third stops the timer. `timer` is 0
+to 180 minutes, `rounds` 1 to 8 (1 when left out), `rest` 1 to 60 minutes
+(5 when left out). Anything else gets the answer `400` and changes nothing.
+What the screen shows: [TIMER.md](TIMER.md).
 
 ## Test the alert screen
 

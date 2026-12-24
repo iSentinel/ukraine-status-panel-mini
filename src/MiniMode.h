@@ -10,6 +10,7 @@
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
 #include "MiniWidget.h"
+#include "MiniTimer.h"
 #include <memory>
 
 /**
@@ -33,6 +34,12 @@ class MiniMode {
   void showTestAlert(uint8_t seconds);
   /** True while the test alert of the web page is on the screen. */
   bool testAlertOn() const { return testAlert_&&uint32_t(millis()-testAlertAt_)<testAlertMs_; }
+#if USP_MINI_TIMER
+  /** Start the timer of the web page, or stop it (MiniTimer.h). */
+  void startTimer(const uspmini::TimerPlan& plan) { timer_.start(millis(),plan); }
+  /** The timer now (status page). */
+  uspmini::TimerView timer() { return timer_.view(millis()); }
+#endif
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
@@ -59,6 +66,7 @@ class MiniMode {
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
   void readPage(View&, const Settings&);
+  void readTimer(View&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
   bool needsRepaint(const View&) const;
@@ -134,6 +142,11 @@ class MiniMode {
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
   uspmini::NewYear lastNewYear_=uspmini::NewYear::Off;   // New Year look last drawn
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
+#if USP_MINI_TIMER
+  uspmini::PanelTimer timer_;
+  uint16_t lastTimerLeft_=0;    // seconds and look of the timer last drawn
+  uint8_t lastTimerKey_=0;
+#endif
 #if USP_MINI_WIDGETS
   uspmini::WidgetStore widgets_;   // values for the home server screen
 #endif

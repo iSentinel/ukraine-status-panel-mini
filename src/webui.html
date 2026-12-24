@@ -257,6 +257,23 @@ THEME_MEDIA.onchange=applyTheme;
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
   </div>
+  <!--@if USP_MINI_TIMER-->
+  <div class="card" id="timerCard" hidden><h2>Timer / Таймер / Таймер</h2>
+    <label for="timerWork">Minutes / Хвилини / Минуты</label>
+    <input id="timerWork" type="number" min="1" max="180" value="10">
+    <div class="row">
+     <div><label for="timerRounds">Rounds / Підходи / Подходы</label><input id="timerRounds" type="number" min="1" max="8" value="1"></div>
+     <div><label for="timerRest">Break between them, minutes / Перерва між ними, хвилини / Перерыв между ними, минуты</label><input id="timerRest" type="number" min="1" max="60" value="5"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+    <button id="timerStart" class="btn sec" type="button" onclick="timerStart()">Start / Запустити / Запустить</button>
+    <button id="timerPomodoro" class="btn sec" type="button" onclick="timerStart(25,4)">4 × 25 minutes of work / 4 × 25 хвилин роботи / 4 × 25 минут работы</button>
+    <button id="timerStop" class="btn sec" type="button" onclick="showOnPanel('timer=0','Stopped / Зупинено / Остановлено').then(loadStatus)" hidden>Stop / Зупинити / Остановить</button>
+    </div>
+    <div class="muted" id="timerState"></div>
+    <small class="hint">Starts at once, nothing to save. The time left stays on the panel; an alert always comes first. A restart of the panel ends the timer. / Починається одразу, зберігати не треба. Час, що лишився, видно на панелі; тривога завжди важливіша. Перезапуск панелі зупиняє таймер. / Начинается сразу, сохранять не нужно. Оставшееся время видно на панели; тревога всегда важнее. Перезапуск панели останавливает таймер.</small>
+  </div>
+  <!--@endif-->
   <div class="card"><h2>Background / Фон / Фон</h2>
     <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
      <input id="miniBackground" type="color" value="#101840" style="width:48px;height:28px;margin-left:8px;padding:0"></div>
@@ -1709,11 +1726,27 @@ var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypt
 PAGE_NAMES[15]='widgets';
 //@endif
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
-function showOnPanel(query){
- j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
-  .then(function(){toast(T(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён'))})
+// `done` is the message for any other request.
+function showOnPanel(query,done){
+ return j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
+  .then(function(){toast(T(done||(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён')))})
   .catch(function(e){toast(e.message,true)});
 }
+//@if USP_MINI_TIMER
+// Start the timer with the numbers of the card. `work` and `rounds`, when
+// given (the 4 × 25 button), are put into the card first.
+function timerStart(work,rounds){
+ if(work){sv('timerWork',work);sv('timerRounds',rounds);sv('timerRest',5)}
+ showOnPanel('timer='+gv('timerWork')+'&rounds='+gv('timerRounds')+'&rest='+gv('timerRest'),'Timer started / Таймер запущено / Таймер запущен').then(loadStatus);
+}
+// The timer of the panel in its card: what it counts and the time left.
+function timerShow(s){
+ var text={work:'Running, left / Триває, лишилось / Идёт, осталось',rest:'Break, left / Перерва, лишилось / Перерыв, осталось',done:'Time is up / Час вийшов / Время вышло'}[s.miniTimer];
+ var left=s.miniTimerLeft;
+ $('timerStop').hidden=!text;
+ $('timerState').textContent=!text?'':T(text)+(left?' '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'');
+}
+//@endif
 // ---- Weather switches and the two-city layout -----------------------------
 // A weather check box in the rotation list: it switches the same screen as
 // the "Show its weather screen" box on the Weather tab (`switchId`).
@@ -2538,6 +2571,9 @@ function showStatus(s){
  featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
+//@if USP_MINI_TIMER
+ featureShown(['timerCard'],s.miniTimer!==undefined); timerShow(s);
+//@endif
  featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['scrMapBox'],s.miniMapError!==undefined);
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);

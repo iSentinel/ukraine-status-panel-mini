@@ -618,6 +618,11 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+#if USP_MINI_TIMER
+  const uspmini::TimerView timer = g_miniMode.timer();
+  member(out, PSTR(",\"miniTimer\":"), uspmini::timerPhaseName(timer.phase));
+  member(out, PSTR(",\"miniTimerLeft\":"), unsigned(timer.left));
+#endif
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
@@ -1455,14 +1460,37 @@ static uint8_t requestSeconds() {
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
+#if USP_MINI_TIMER
+// Start or stop the timer as the request in hand says (handleScreen()).
+static void startTimer() {
+  uspmini::TimerPlan plan;
+  if (!uspmini::readTimerPlan(server.arg(F("timer")).c_str(), server.arg(F("rest")).c_str(),
+                              server.arg(F("rounds")).c_str(), plan)) {
+    server.send_P(400, "application/json",
+                  PSTR("{\"error\":\"timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8\"}"));
+    return;
+  }
+  g_miniMode.startTimer(plan);
+  sendOk();
+}
+#endif
+
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
 //        fuel|sports|diag|widgets|map
 //        that screen, when it is switched on, for one full turn;
-//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
-// A real alert always wins over both.
+//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60);
+//   timer=<minutes>   the timer (docs/TIMER.md), 0 stops it. With
+//        rounds=<1..8> and rest=<minutes> it counts rounds of work.
+// A real alert always wins over all of them.
 static void handleScreen() {
   if (!requireAuth()) return;
+#if USP_MINI_TIMER
+  if (server.hasArg(F("timer"))) {
+    startTimer();
+    return;
+  }
+#endif
   if (server.arg(F("test")) == F("alert")) {
     g_miniMode.showTestAlert(requestSeconds());
   } else {

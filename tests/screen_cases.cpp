@@ -67,6 +67,14 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** A running timer: `minutes` of work, `rounds` of them, breaks of 5. */
+void timer(MiniMode& m, uint8_t minutes, uint8_t rounds = 1) {
+  TimerPlan plan;
+  plan.work = minutes;
+  plan.rounds = rounds;
+  m.startTimer(plan);
+}
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
@@ -755,6 +763,64 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- the timer (src/MiniTimer.h) ----
+    {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    // From 1:00:30 to 59:29: the digits change their size on the way.
+    {"timer-last-hour-en", [](Settings& s) { show(s, kTimePageMask, "en"); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 61);
+       wait(30);
+     }},
+    {"timer-hours-ru", [](Settings& s) { show(s, kTimePageMask, "ru"); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 180); }},
+    // Four rounds: the second one, then the break after it.
+    {"timer-round-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(35 * 60);
+     }},
+    {"timer-break-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(54 * 60 + 30);
+     }},
+    {"timer-done-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);
+       wait(9 * 60);
+     }},
+    // A minute after its end the timer leaves no trace.
+    {"timer-over", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       wait(-10 * 60);
+       timer(m, 10);
+       m.service(s);
+       wait(10 * 60);
+     }},
+    // Alerts come first: the pictures are those of the alert cases, and
+    // without the priority screen the timer has the colour of the alert.
+    {"timer-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       kyivAlert(Ballistic);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    {"timer-then-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);   // the timer is on the screen
+       kyivAlert(Ballistic);   // and the alert begins
+     }},
+    {"timer-test-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 10);
+       m.showTestAlert(120);
+     }},
+    {"timer-on-alert-colour", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
     // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
     {"new-year-eve-uk", [](Settings& s) {
        show(s, kTimePageMask);
@@ -978,6 +1044,45 @@ bool checkFeedSettings() {
          !miniClient.alertsEnabled();
 }
 
+/** The screen shown after `seconds` more. */
+Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
+  wait(seconds);
+  m.service(s);
+  return m.page();
+}
+
+/** What a running timer gives way to: the alert screen, also when it only
+ *  has its turn in the rotation, and a screen the owner asked for. */
+bool checkTimerOrder() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kDiagPageMask);
+  s.clock.miniRotateSec = 10;
+  s.clock.miniAlertPriority = false;
+  s.clock.miniAlertInRotation = true;
+  MiniMode m;
+  m.service(s);
+  timer(m, 30);
+  if (pageAfter(m, s, 1) != Page::Timer || pageAfter(m, s, 15) != Page::Timer) return false;
+  m.showPage(Page::Diag);   // for one turn, then the timer is back
+  if (pageAfter(m, s, 0) != Page::Diag || pageAfter(m, s, 9) != Page::Diag ||
+      pageAfter(m, s, 1) != Page::Timer) return false;
+  kyivAlert(Missile);
+  bool alert = false, timerToo = false;
+  for (int i = 0; i < 40; ++i) {
+    const Page page = pageAfter(m, s, 1);
+    alert = alert || page == Page::Alert;
+    timerToo = timerToo || page == Page::Timer;
+    if (page != Page::Alert && page != Page::Timer) return false;
+  }
+  m.startTimer(TimerPlan());   // stopped
+  world.alert = Alert::Clear;
+  return alert && timerToo && pageAfter(m, s, 0) != Page::Timer;
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -1183,6 +1288,10 @@ int main(int argc, char** argv) {
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
+  }
+  if (!checkTimerOrder()) {
+    std::fprintf(stderr, "FAIL what the timer gives way to\n");
     return 1;
   }
   if (!checkNewYear()) return 1;   // it has named the moment

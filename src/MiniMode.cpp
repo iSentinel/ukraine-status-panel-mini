@@ -3202,6 +3202,42 @@ void drawDiagFrame(Language lang,uint16_t bg) {
   }
 }
 
+#if USP_MINI_TIMER
+// Fixed parts of the timer screen (MiniTimer.h): the title "Таймер",
+// "Робота 2/4" or "Перерва 2/4", and "time is up" at the end.
+void drawTimerFrame(Language lang,const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  char name[24],line[32];
+  copyFlashLabel(name,t.rounds==1?pick(lang,MINI_LABEL_LITERAL("Таймер"),
+      MINI_LABEL_LITERAL("Таймер"),MINI_LABEL_LITERAL("Timer")):
+      t.phase==TimerPhase::Rest?pick(lang,MINI_LABEL_LITERAL("Перерва"),
+      MINI_LABEL_LITERAL("Перерыв"),MINI_LABEL_LITERAL("Break")):
+      pick(lang,MINI_LABEL_LITERAL("Робота"),MINI_LABEL_LITERAL("Работа"),MINI_LABEL_LITERAL("Work")));
+  if(t.rounds==1)strlcpy(line,name,sizeof(line));
+  else snprintf_P(line,sizeof(line),PSTR("%s %u/%u"),name,unsigned(t.round),unsigned(t.rounds));
+  screenTitle(line,ink(),bg);
+  if(t.phase!=TimerPhase::Done)return;
+  copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("Час вийшов"),
+      MINI_LABEL_LITERAL("Время вышло"),MINI_LABEL_LITERAL("Time is up")));
+  smoothCentered(kSmoothCity,line,topFor(kSmoothCity,114),C_GREEN,bg);
+}
+// The time left and the bar that fills up, once a second. A break is green.
+void drawTimerParts(const uspmini::TimerView& t,uint16_t bg) {
+  using namespace uspmini;
+  constexpr int kX=20,kWidth=200,kY=166,kHeight=8;   // the bar
+  const uint16_t color=t.phase==TimerPhase::Work?ink():C_GREEN;
+  if(t.phase!=TimerPhase::Done) {
+    char text[8];
+    timerText(text,t.left);
+    const SmoothFont& font=t.left>=3600?kSmoothBig:kSmoothHuge;
+    smoothCentered(font,text,topFor(font,114),color,bg);
+  }
+  const int filled=int(uint32_t(t.total-t.left)*kWidth/t.total);
+  gfxDev()->fillRect(kX,kY,filled,kHeight,t.phase==TimerPhase::Work?accent():C_GREEN);
+  gfxDev()->fillRect(kX+filled,kY,kWidth-filled,kHeight,tile());
+}
+#endif
+
 // What the panel knows about the alerts, the weather and the Shelly meter
 // (MiniDiagScreen.h). Only values the panel already keeps: no requests.
 uspmini::DiagSource diagSource(uspmini::DiagRow row,const ClockSettings& c) {
@@ -3494,6 +3530,9 @@ struct MiniMode::View {
   bool asked=false;                    // a screen was asked just now (web page or touch)
   bool allClear=false;                 // an alert ended in the last ten minutes
   uspmini::NewYear newYear=uspmini::NewYear::Off;   // New Year look of the clock screen
+#if USP_MINI_TIMER
+  uspmini::TimerView timer;            // the running timer (MiniTimer.h)
+#endif
 };
 
 namespace {
@@ -3609,6 +3648,18 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(v.newYear==uspmini::NewYear::Fireworks)v.page=Page::Time;
 #if USP_MINI_AIDA64
   v.page=uspmini::pcScreenFirst(v.page,settings.aida64.priority,pcFresh);
+#endif
+  readTimer(v);
+}
+
+// A running timer takes the place of any screen but the alert screen. A
+// screen asked for from the web page or by touch stays for one turn first.
+void MiniMode::readTimer(View& v) {
+#if USP_MINI_TIMER
+  const uint32_t now=millis();
+  v.timer=timer_.view(now);
+  if(v.asked)timer_.giveWay(now,uspmini::screenInterval(v.clock->miniRotateSec));
+  if(timer_.shown(now,v.timer)&&v.page!=Page::Alert)v.page=Page::Timer;
 #endif
 }
 
@@ -3731,6 +3782,9 @@ bool MiniMode::needsRepaint(const View& v) const {
      v.bg!=lastBg_||v.frame!=lastFrame_||
      (miniClient.regionalMode()&&v.regional!=lastRegional_))return true;
   if(v.valid!=(lastSecond_>=0)||(!uspmini::weatherPage(v.page)&&v.date!=lastDate_))return true;
+#if USP_MINI_TIMER
+  if(v.page==Page::Timer&&v.timer.drawKey()!=lastTimerKey_)return true;
+#endif
   if(v.page==Page::Crypto&&c.miniCoinList!=lastCoinList_)return true;
   if(v.page==Page::Currency&&(c.miniCurrencySource!=lastCurrencySource_||
                                c.miniCurrencyList!=lastCurrencyList_))return true;
@@ -3764,6 +3818,9 @@ void MiniMode::drawFull(const View& v) {
   else if(v.page==Page::Aida64)screenTitle(pick(v.lang,"ПК","ПК","PC"),accent(),v.bg);
 #endif
   else if(v.page==Page::Diag)drawDiagFrame(v.lang,v.bg);
+#if USP_MINI_TIMER
+  else if(v.page==Page::Timer)drawTimerFrame(v.lang,v.timer,v.bg);
+#endif
 #if USP_MINI_WIDGETS
   else if(v.page==Page::Widgets)drawWidgets(v.lang,v.bg);
 #endif
@@ -3926,13 +3983,16 @@ void MiniMode::remember(const View& v) {
   lastPowerState_=v.powerState;lastPowerRevision_=v.powerRevision;lastPowerMinute_=v.powerMinute;
   lastPowerLayout_=c.miniPowerLayout;
   lastPowerCellH_=v.powerLook.cellH;
+#if USP_MINI_TIMER
+  lastTimerLeft_=v.timer.left;lastTimerKey_=v.timer.drawKey();
+#endif
 }
 
 namespace {
 // True when nothing more important than the update reminder wants the
-// screen (MiniUpdateReminder.h).
+// screen (MiniUpdateReminder.h). A running timer is more important.
 bool reminderQuiet(const MiniMode::View& v) {
-  return uspmini::reminderQuiet(v.alert,v.test,v.allClear,v.asked);
+  return v.page!=Page::Timer&&uspmini::reminderQuiet(v.alert,v.test,v.allClear,v.asked);
 }
 } // namespace
 
@@ -4030,6 +4090,9 @@ void MiniMode::render(const Settings& settings,Language lang) {
   const uint32_t tick=millis()/10000;
   if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
   lastDiagTick_=tick;
+#if USP_MINI_TIMER
+  if(v.page==Page::Timer&&(repaint||v.timer.left!=lastTimerLeft_))drawTimerParts(v.timer,v.bg);
+#endif
 #if USP_MINI_WIDGETS
   if(v.page==Page::Widgets&&!repaint&&v.currencyRevision!=lastCurrencyRevision_) {
     drawWidgets(v.lang,v.bg);
