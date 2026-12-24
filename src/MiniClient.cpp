@@ -2335,6 +2335,16 @@ void MiniClient::service() {
   if (networkGapHolds(alertDue,networkTried_,now,networkDone_)) return;
   if (!synced) { loopdiag::mark('L'); serviceLan(now,false); return; }
   if (alertDue) { loopdiag::mark('A'); serviceAlertCheck(now); return; }  // no simultaneous TLS clients
+  // The second request of a schedule update has to follow the first within
+  // 15 s, so it does not wait for the target list or the Shelly: the free
+  // time between two alert checks has room for one of them only (#290,
+  // #326). The list then comes after the next alert check. A group that
+  // cannot start gives up after these 15 s and holds nothing back.
+  const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
+  if (groupWaits) {
+    loopdiag::mark('P');
+    if (serviceLowPriority(now)) return;
+  }
 #if USP_MINI_TARGETS
   if (targetsDue(now)) { loopdiag::mark('T'); serviceTargets(); return; }
 #endif
@@ -2346,12 +2356,6 @@ void MiniClient::service() {
     serviceWeather();
     return;
   }
-  // The second request of a schedule update has to follow the first within
-  // 15 s, so it does not wait for the Shelly: the free time between two
-  // alert checks has room for one of them only (#290).
-  const bool groupWaits=powerRuntime_&&powerRuntime_->poll.groupNext();
-  loopdiag::mark('P');
-  if (groupWaits && serviceLowPriority(now)) return;
   loopdiag::mark('L');
   if (serviceLan(now,true)) return;
   loopdiag::mark('P');
