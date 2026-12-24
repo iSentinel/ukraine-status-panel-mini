@@ -6,6 +6,7 @@
 #include "MiniWifiSettingsApply.h"
 #include "MiniCities.h"
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
 #include "MiniRegionalEvidence.h"
 #include "MiniPowerIds.h"
 #include "MiniPowerLayout.h"
@@ -99,6 +100,7 @@ static void defaultSources(ClockSettings& c) {
   c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
+  c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
   c.miniShellyHost[0]=0;
   c.miniShellyType=c.miniShellyPhase=0;
@@ -199,6 +201,9 @@ static void placeToJson(const ClockSettings& c, JsonObject o) {
 // Rotation, alerts and the look of the clock screen.
 static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniRotateSec")] = c.miniRotateSec;
+#if USP_MINI_SMART_ROTATION
+  uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
+#endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
   o[USP_KEY("miniAlerts")] = c.miniAlertsOn;
@@ -491,6 +496,10 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
   readRange(o[USP_KEY("miniRotateSec")], miniRotateSec, 5, 300);
+#if USP_MINI_SMART_ROTATION
+  if(!o[USP_KEY("miniRotation")].isUnbound())
+    uspmini::readScreenPlan(o[USP_KEY("miniRotation")],miniScreenPlan);
+#endif
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);

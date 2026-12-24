@@ -48,6 +48,7 @@
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
@@ -1203,6 +1204,12 @@ static bool validMiniLooks(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+#if USP_MINI_SMART_ROTATION
+  uspmini::ScreenPlan plan;
+  if(!clock[USP_KEY("miniRotation")].isUnbound()&&
+     !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))

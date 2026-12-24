@@ -21,6 +21,63 @@ time it joins the rotation only while an alert is active. Priority
 alerts still take over immediately. If no normal page can be displayed,
 the clock is used.
 
+## Own time, pinned screen and events
+
+These wishes are on the same Screens tab. All of them are off in a new
+panel, and the rotation then works as before.
+
+- **Own time.** The number beside a screen is its time in seconds, 5 to
+  300. An empty field means the common "Seconds per screen". Values of the
+  home server screen that bring their own `sec` keep it.
+- **Pinned screen.** This screen stays. A touch, "show now" or an event
+  shows another screen for one turn, then the pinned one is back. A long
+  touch goes back at once. While the pinned screen cannot be shown (it is
+  switched off or has no data to show), the usual rotation runs.
+- **Events.** A screen is shown for one turn when something happens:
+  - 30 and 10 minutes before an outage of the schedule, also a possible
+    one: the Power screen;
+  - the mains went off or came back: the SvitloBot screen, else the
+    Voltage screen, else the Power screen. The panel learns this from the
+    Shelly or from the home device that SvitloBot checks, so the panel
+    itself must run from a UPS. A change is believed only after the usual
+    checks (2 minutes for the Shelly without SvitloBot reports).
+
+  The screen must be switched on in the list. Pin the clock and switch on
+  the events to see the clock all day and the Power screen only when it
+  matters.
+
+What comes first, from the top:
+
+1. the priority alert screen, then the test alert;
+2. a screen message;
+3. the priority PC screen (AIDA64), while its readings are fresh;
+4. a screen asked for by a touch or on the web page;
+5. an event;
+6. the pinned screen;
+7. the rotation.
+
+With the alert as a screen of the rotation instead of the priority one,
+nothing is pinned while the alert is on, so its screen always gets its
+turn. Events wait while any alert is on. An event that could not be shown
+for five minutes is dropped, only the newest one is kept, and there is at
+least a minute between two events or after a screen the owner asked for.
+
+The setting is `clock.miniRotation`:
+
+```json
+{"sec": [0, 40, 0, 60], "pin": 0, "events": 3}
+```
+
+`sec` holds the own seconds by screen ID (0: the common time; IDs left out
+at the end have the common time), `pin` the ID of the pinned screen or -1,
+`events` the sum of 1 (outage) and 2 (mains). The object is taken as a
+whole or refused. Older firmware ignores it, so going back to an older
+version is safe; the wishes are then gone after its next save.
+
+The rules are in `src/MiniRotation.h` and `src/MiniScreenEvents.h`, their
+tests in `tests/test_screen_plan.cpp`, `tests/screen_cases.cpp`
+(`checkEvents()`) and `tests/screen_plan.cjs`.
+
 ## Persistence
 
 The optional clock.miniScreenOrder array is a permutation of

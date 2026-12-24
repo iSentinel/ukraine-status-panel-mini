@@ -3575,6 +3575,57 @@ void MiniMode::applyWebRequests(View& v,uint16_t screens) {
   v.page=Page::Alert;
 }
 
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+namespace {
+// What is known about the mains: from the source of the SvitloBot reports
+// when it checks a Shelly or a home device, otherwise from the Shelly of
+// the voltage screen.
+uspmini::Mains mainsNow() {
+  const auto mode=miniClient.svitlobotMode();
+  if(mode==uspmini::SvitlobotMode::Shelly||mode==uspmini::SvitlobotMode::Host)
+    return miniClient.svitlobotMains();
+  return miniClient.mainsWatch().state(millis(),uspmini::kSvitlobotOffDefaultSec*1000u);
+}
+// Minutes until the next outage of the schedule, also a possible one, and
+// the minute it begins; -1 when none is known or one is on.
+int outageLeft(uint32_t& start) {
+  const auto* plan=miniClient.power();
+  if(!plan||miniClient.powerState()!=uspmini::PowerViewState::Reported)return -1;
+  const int64_t now=time(nullptr);
+  const auto next=uspmini::nextDisplayPowerBoundary(*plan,now,true);
+  if(!next.valid||next.active)return -1;
+  start=uint32_t(now/60)+next.left;
+  return next.left;
+}
+} // namespace
+
+// Look for the events the owner chose (ScreenPlan::events) and remember
+// the screen each one asks for. The sources are read in every mode, so a
+// change from before an event was switched on does not count later.
+void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
+  const uint32_t now=millis();
+  const uint8_t wanted=c.miniScreenPlan.events;
+  Page page=Page::Power;
+  if(events_.mainsChanged(mainsNow())&&(wanted&uspmini::kEventMains)&&
+     uspmini::mainsPage(screens,page))events_.ask(now,page);
+  uint32_t start=0;
+  if((wanted&uspmini::kEventOutage)&&(screens&uspmini::kPowerPageMask)&&
+     events_.outageNear(outageLeft(start),start))events_.ask(now,Page::Power);
+}
+
+// Show the screen an event asks for, for one turn. A screen the owner has
+// just chosen stays for a while first.
+void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
+  const uint32_t now=millis();
+  if(v.asked)events_.rest(now);
+  Page page;
+  if(!events_.due(now,busy||v.alarm||v.test||notice_,page))return;
+  if(!rotation_.show(now,screens,page))return;
+  v.page=page;
+  v.asked=true;
+}
+#endif
+
 // Which screen is shown now: the next one of the rotation, or the one the
 // web page asked for. The alert screen may join the rotation (see
 // rotationScreens()).
@@ -3594,7 +3645,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
-      widgetsSec);
+      widgetsSec,USP_MINI_SMART_ROTATION?&c.miniScreenPlan:nullptr);
   v.asked=screenAction_!=uspmini::ScreenAction::None;   // a touch
   screenAction_=uspmini::ScreenAction::None;
 #if USP_MINI_AIDA64
@@ -3603,6 +3654,14 @@ void MiniMode::readPage(View& v, const Settings& settings) {
   if(settings.aida64.priority && pcFresh)pageWanted_=false;
 #endif
   applyWebRequests(v,screens);
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  if(v.second!=lastSecond_)noteEvents(c,screens);   // once a second is enough
+#if USP_MINI_AIDA64
+  applyEvents(v,screens,settings.aida64.priority && pcFresh);
+#else
+  applyEvents(v,screens,false);
+#endif
+#endif
   // The New Year fireworks take the place of any screen but an alert (then
   // they are off) and the priority PC screen.
   v.newYear=uspmini::newYearNow(v.now,v.valid,v.alarm||v.test);

@@ -108,6 +108,10 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
+/*@if USP_MINI_SMART_ROTATION*/
+#screenOrder .ownSec{flex:0 0 54px;width:54px;height:40px;padding:4px;margin:0;text-align:center}
+@media(max-width:480px){#screenOrder .move,#screenOrder .peek{flex-basis:32px}#screenOrder .ownSec{flex-basis:44px;width:44px}#screenOrder label,.orderLink{font-size:13px}}
+/*@endif*/
 </style>
 <script>
 // Page theme. "auto" follows the phone or computer; "light" and "dark" are
@@ -255,7 +259,19 @@ THEME_MEDIA.onchange=applyTheme;
     <!--@endif-->
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
-    <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
+    <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15" oninput="refreshOrder()">
+    <!--@if USP_MINI_SMART_ROTATION-->
+    <small class="hint">The number beside a screen is its own time in seconds, 5 to 300. Empty: the time above. / Число біля екрана — його власний час у секундах, від 5 до 300. Порожньо: час, указаний вище. / Число рядом с экраном — его собственное время в секундах, от 5 до 300. Пусто: время, указанное выше.</small>
+    <label for="pinnedScreen">Pinned screen / Закріплений екран / Закреплённый экран</label>
+    <select id="pinnedScreen"></select>
+    <small class="hint">This screen stays. A screen you ask for or an event has one turn, then it is back. An alert always comes first. / Цей екран залишається. Викликаний екран або подія показується один раз, потім він повертається. Тривога завжди перша. / Этот экран остаётся. Вызванный экран или событие показывается один раз, потом он возвращается. Тревога всегда первая.</small>
+    <div id="rotationEvents">
+    <h3>Show on an event / Показати при події / Показать при событии</h3>
+    <div class="chk"><input id="eventOutage" type="checkbox"><label for="eventOutage">30 and 10 minutes before an outage: Power / За 30 і 10 хвилин до відключення: Електрика / За 30 и 10 минут до отключения: Электричество</label></div>
+    <div class="chk"><input id="eventMains" type="checkbox"><label for="eventMains">Power lost or back: SvitloBot, Voltage or Power / Світло зникло або з’явилося: SvitloBot, Напруга або Електрика / Свет пропал или появился: SvitloBot, Напряжение или Электричество</label></div>
+    <small class="hint">The screen must be switched on in the list. Power lost or back is seen by a Shelly or by the device SvitloBot checks; the panel itself then needs a UPS. / Екран має бути ввімкнений у списку. Зникнення світла бачить Shelly або пристрій, який перевіряє SvitloBot; сама панель тоді має працювати від ДБЖ. / Экран должен быть включён в списке. Пропажу света видит Shelly или устройство, которое проверяет SvitloBot; сама панель тогда должна работать от ИБП.</small>
+    </div>
+    <!--@endif-->
   </div>
   <div class="card"><h2>Background / Фон / Фон</h2>
     <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
@@ -1693,6 +1709,52 @@ function setScreenOrder(ids){
  ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
  refreshOrder();
 }
+//@if USP_MINI_SMART_ROTATION
+// ---- Own times, the pinned screen and events (clock.miniRotation) ---------
+// Seconds of the screens by their number; 0 or nothing: the common time.
+function ownSecondsRow(row){
+ var name=T(row.firstElementChild.textContent.trim()),field=row.querySelector('.ownSec');
+ if(!field){
+  field=document.createElement('input');field.type='number';field.className='ownSec';
+  field.min=5;field.max=300;field.step=1;
+  row.insertBefore(field,row.querySelector('.peek,.move'));
+ }
+ field.placeholder=gv('miniRotateSec');
+ field.title=T('Own time, seconds / Власний час, секунд / Своё время, секунд')+' · '+name;
+ field.setAttribute('aria-label',field.title);
+}
+// The list of screens that can be pinned: the rows shown, but not the alert.
+function pinnedChoices(rows){
+ var list=$('pinnedScreen'),chosen=list.dataset.pin||'-1';
+ list.textContent='';
+ list.add(new Option(T('None, screens take turns / Немає, екрани змінюються / Нет, экраны сменяются'),'-1'));
+ rows.forEach(function(row){
+  if(row.dataset.page!=='7')list.add(new Option(T(row.firstElementChild.textContent.trim()),row.dataset.page));
+ });
+ // A pinned screen this build does not show stays the saved choice.
+ if(!list.querySelector('[value="'+chosen+'"]'))list.add(new Option(T('Not on this panel / Немає на цій панелі / Нет на этой панели'),chosen));
+ list.value=chosen;
+ list.onchange=function(){list.dataset.pin=list.value};
+}
+function rotationPlanLoad(plan){
+ plan=plan||{};
+ document.querySelectorAll('#screenOrder li').forEach(function(row){
+  row.querySelector('.ownSec').value=(plan.sec||[])[row.dataset.page]||'';
+ });
+ $('pinnedScreen').dataset.pin=plan.pin==null?-1:plan.pin;
+ // A build without the outage schedule has no events; the choice is kept.
+ $('rotationEvents').hidden=!$('miniPowerOperator');
+ sc('eventOutage',plan.events&1);sc('eventMains',plan.events&2);
+ refreshOrder();
+}
+function rotationPlan(){
+ var sec=defaultOrder.map(function(n,i){
+  var value=$('screenOrder').querySelector('[data-page="'+i+'"] .ownSec').value;
+  return value?numIn(value,0,5,300):0;
+ });
+ return {sec:sec,pin:Number($('pinnedScreen').dataset.pin||-1),events:(gc('eventOutage')?1:0)|(gc('eventMains')?2:0)};
+}
+//@endif
 function moveScreen(row,step){
  var ids=screenOrder(),i=ids.indexOf(Number(row.dataset.page)),j=i+step;
  while(j>=0&&j<ids.length&&$('screenOrder').children[j].hidden)j+=step;
@@ -1792,6 +1854,10 @@ function refreshOrder(){
    row.querySelector('.peek').setAttribute('aria-label',hint);row.querySelector('.peek').title=hint;
   }
  });
+ //@if USP_MINI_SMART_ROTATION
+ Array.from(list.children).forEach(ownSecondsRow);   // hidden rows keep theirs too
+ pinnedChoices(rows);
+ //@endif
 }
 // "First steps" card on the status tab. It is shown while the settings are
 // still the ones of a new panel (Kyiv everywhere, no outage group) and the
@@ -1865,6 +1931,9 @@ function loadConfig(){
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ //@if USP_MINI_SMART_ROTATION
+ rotationPlanLoad(ck.miniRotation);
+ //@endif
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
@@ -1940,6 +2009,9 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_SMART_ROTATION
+ o.clock.miniRotation=rotationPlan();
+ //@endif
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif

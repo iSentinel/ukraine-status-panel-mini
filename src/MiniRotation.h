@@ -4,6 +4,14 @@
 #include "MiniAlertMap.h"    // USP_MINI_ALERT_MAP
 #include "MiniAlertState.h"
 #include "MiniTouch.h"
+
+// Own time of each screen, a pinned screen and screens shown on an event
+// (ScreenPlan, MiniScreenEvents.h). In every build unless it sets
+// -D USP_MINI_SMART_ROTATION=0; such a build ignores the saved setting.
+#ifndef USP_MINI_SMART_ROTATION
+#define USP_MINI_SMART_ROTATION 1
+#endif
+
 namespace uspmini {
 // The screens in rotation order. The value is the screen's bit number in the
 // "miniScreens" setting (bit 2 belonged to a retired screen). Weather2 is
@@ -275,6 +283,20 @@ inline uint16_t rotationScreens(uint16_t screens,Alert alert,bool priority,bool 
   const bool add=inRotation && !priority && alarmVisible(alert);
   return add?uint16_t(screens|kAlertPageMask):screens;
 }
+/** ScreenPlan::pinned: no screen is pinned. */
+constexpr uint8_t kNoPin=255;
+
+/**
+ * The owner's wishes for the rotation, saved in the settings as
+ * "miniRotation" (MiniScreenPlan.h). The numbers of the screens are the
+ * ones of the screen order: 0..15, 7 is the alert screen of the rotation.
+ */
+struct ScreenPlan {
+  uint16_t seconds[kOrderSize]={};  // own time of each screen, 0: the common one
+  uint8_t pinned=kNoPin;            // the screen that stays, or kNoPin
+  uint8_t events=0;                 // kEventOutage | kEventMains (MiniScreenEvents.h)
+};
+
 /** Picks the screen to show: one switched-on screen after another. */
 class Rotation {
  public:
@@ -287,24 +309,32 @@ class Rotation {
    * @param alarm true while an alert must take over the screen.
    * @param widgetsSec seconds for the home server screen, sent with its
    *        values ("sec", MiniWidget.h); 0 = `sec` as for the others.
+   * @param plan own time of each screen and the pinned screen; nullptr: none.
+   *        A pinned screen stays. Another one that was asked for (a touch,
+   *        the web page, an event) has its turn, then the pinned one is
+   *        back. While the alert screen takes its turn in the rotation,
+   *        nothing is pinned, so the alert is never hidden.
    */
   Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,
               ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder,
-              uint16_t widgetsSec=0) {
+              uint16_t widgetsSec=0,const ScreenPlan* plan=nullptr) {
     sec=screenInterval(sec);
     const uint16_t screens=visibleScreens(mask);
     mask=uint16_t(screens|(mask&kTransientMask));
     if(alarm){interrupted_=true;return Page::Alert;}
     // Track the physical slot rather than the rank among active pages.
     // A transient alert before this slot must not move the current screen.
-    if(!started_||interrupted_||sec!=sec_||screens!=screens_||order!=order_){
-      sec_=sec;screens_=screens;order_=order;started_=true;interrupted_=false;
-      select(now,mask,0);
+    const uint8_t pinned=plan?plan->pinned:kNoPin;
+    if(!started_||interrupted_||sec!=sec_||screens!=screens_||order!=order_||pinned!=pinned_){
+      sec_=sec;screens_=screens;order_=order;pinned_=pinned;started_=true;interrupted_=false;
+      if(!selectPinned(now,mask))select(now,mask,0);
     }else if(action==ScreenAction::First){
-      select(now,mask,0);
-    }else if(!(mask&pageBit(orderedPage(order_,slot_)))||action==ScreenAction::Next||
-             uint32_t(now-at_)>=uint32_t(turnSec(sec,widgetsSec))*1000u){
+      if(!selectPinned(now,mask))select(now,mask,0);
+    }else if(action==ScreenAction::Next){
       select(now,mask,slot_+1);
+    }else if(!(mask&pageBit(orderedPage(order_,slot_)))||
+             uint32_t(now-at_)>=uint32_t(turnSec(sec,widgetsSec,plan))*1000u){
+      if(!selectPinned(now,mask))select(now,mask,slot_+1);
     }
     return orderedPage(order_,slot_);
   }
@@ -326,11 +356,18 @@ class Rotation {
     return false;
   }
  private:
-  // Seconds the screen shown now stays: its own time for the home server
-  // screen when its values bring one, otherwise `sec`.
-  uint16_t turnSec(uint16_t sec,uint16_t widgetsSec) const {
-    const bool own=widgetsSec&&orderedPage(order_,slot_)==Page::Widgets;
-    return own?screenInterval(widgetsSec):sec;
+  // Seconds the screen shown now stays: the time that came with the values
+  // of the home server screen, the owner's time for this screen, or `sec`.
+  uint16_t turnSec(uint16_t sec,uint16_t widgetsSec,const ScreenPlan* plan) const {
+    if(widgetsSec&&orderedPage(order_,slot_)==Page::Widgets)return screenInterval(widgetsSec);
+    const uint16_t own=plan?plan->seconds[screenId(order_,slot_)]:0;
+    return own?screenInterval(own):sec;
+  }
+  // Go to the pinned screen and start its turn again. False when there is
+  // none, it cannot be shown now, or the alert screen is in the rotation.
+  bool selectPinned(uint32_t now,uint16_t mask) {
+    if(pinned_>=kOrderSize||(mask&kAlertPageMask))return false;
+    return show(now,mask,Page(pinned_));
   }
   void select(uint32_t now,uint16_t mask,unsigned first){
     at_=now;
@@ -344,6 +381,7 @@ class Rotation {
   uint16_t sec_=0;
   uint16_t screens_=0;
   uint8_t slot_=0;
+  uint8_t pinned_=kNoPin;
   bool started_=false,interrupted_=false;
 };
 }
