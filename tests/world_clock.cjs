@@ -64,7 +64,7 @@ async function findLodz(page,p) {
  await save(page);
  assert.deepEqual(writes[0].clock.worldClocks,[]);
  assert.equal(writes[0].clock.miniScreens&2048,0);
- assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2,14]);
  assert.deepEqual(writes[0].clock.clock2,{tz:'',tzPosix:'',label:''});
  // 2. A zone from the list names the clock after its city; a found city
  //    gives its zone and its name, and switches the screen on.

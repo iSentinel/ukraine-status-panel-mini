@@ -7,6 +7,7 @@
 #include "TlsRoots.h"
 #include "MiniPollPolicy.h"
 #include "MiniHttpBody.h"
+#include "MiniBlockReader.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
 #include "MiniTickerStream.h"
@@ -74,19 +75,6 @@ static __attribute__((noinline)) uint32_t powerTimeLeft(
 }
 }
 
-// The two-argument lookup in core 3.1.2 waits up to 10 seconds.
-// Use the same resolver with a timeout only for this power connection.
-extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass*, const char*, IPAddress&);
-extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
-    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
-  using namespace uspmini;
-  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
-  if (left == kUnwatched)
-    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
-  return left ? self->hostByName(name, ip, left) : 0;
-}
-
 // ESP8266 Arduino 3.1.2 resolves the hostname before this call and
 // starts TLS only after it succeeds. Forward the original IP and port.
 extern "C" int __real__ZN10WiFiClient7connectE9IPAddresst(WiFiClient*, IPAddress, uint16_t);
@@ -117,6 +105,27 @@ struct HandshakeLimit {
 const HandshakeLimit* handshakeLimit = nullptr;
 }  // namespace
 }  // namespace uspmini
+
+// The two-argument lookup of a server's address in core 3.1.2 waits up to
+// 10 seconds, whatever the limit of the download is. A download waits only
+// as long as its own limit allows, and TCP then gets what is left of it.
+// The linker sends the call here (--wrap in platformio.ini).
+extern "C" int __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass*, const char*, IPAddress&);
+extern "C" int __wrap__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(
+    ESP8266WiFiGenericClass* self, const char* name, IPAddress& ip) {
+  using namespace uspmini;
+#ifdef USP_POWER_CONNECT_TRACE
+  // The schedule request measures its steps and shares out the time itself.
+  const uint32_t left = powerTimeLeft(name, PowerConnectTrace::BeforeTcp);
+  if (left != kUnwatched) return left ? self->hostByName(name, ip, left) : 0;
+#endif
+  const HandshakeLimit* limit = handshakeLimit;
+  if (!limit)
+    return __real__ZN23ESP8266WiFiGenericClass10hostByNameEPKcR9IPAddress(self, name, ip);
+  return lookupInTime(limit->tcp, limit->start, limit->budget, millis,
+                      [&](uint32_t wait) { return self->hostByName(name, ip, wait) != 0; });
+}
 
 // Core 3.1.2 sets the time limit back to 15 s after the TCP connection
 // opens, so a server that accepts it and then stays silent would hold the
@@ -187,9 +196,11 @@ constexpr uint32_t kTargetsPollMs=90000;     // while the regional alert lasts
 constexpr uint32_t kUnplacedWaitMs=60000;    // how long a missile without a region counts
 constexpr uint32_t kTargetsRetryMs=180000;   // after a failed request
 constexpr uint32_t kTargetsFreshMs=300000;   // older kinds are no longer shown
-constexpr uint32_t kTargetsBudgetMs=7000;    // whole request, hard limit
-constexpr uint32_t kTargetsHttpMs=4000;      // waiting for one answer
-constexpr uint32_t kTargetsWorstMs=7500;     // budget plus closing the link
+constexpr uint32_t kTargetsConnectMs=3000;   // address, connection and TLS handshake
+constexpr uint32_t kTargetsHttpMs=4000;      // the whole answer
+constexpr uint32_t kTargetsWorstMs=7500;     // both, plus closing the link
+static_assert(kTargetsConnectMs+kTargetsHttpMs+500<=kTargetsWorstMs,
+              "a request must end within the time kept free for it");
 constexpr uint32_t kTargetsMinBlock=12288;   // largest free block needed first
 #endif  // USP_MINI_TARGETS
 #if USP_MINI_SHELLY
@@ -261,6 +272,9 @@ struct SessionCache {
 };
 #endif
 SessionCache alertSession, weatherSession, tickerSession;
+#if USP_MINI_ALERT_MAP
+SessionCache mapSession;   // NEPTUN, for a panel that checks Kyiv elsewhere
+#endif
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 #if USP_MINI_MONO_IRAM
@@ -535,16 +549,26 @@ class ParserSink final : public BodySink {
       : BodySink(failure),selected_(selected),out_(out),limit_(limit) {}
   size_t limit() const override { return limit_; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,limit_);
-    // The parser lives on the heap: the main stack is small.
-    std::unique_ptr<Parser<Framed>> parser(new(std::nothrow) Parser<Framed>(framed));
-    if(parser)parser->setChoice(selected_);
-    const bool ok=parser&&parser->parse(selected_.region,out_)&&framed.complete();
-    seen_=framed.bytes();
+    // On the heap: the main stack is small.
+    std::unique_ptr<Reading> list(new(std::nothrow) Reading(client,expected,chunked,limit_));
+    if(!list)return -1;
+    list->parser.setChoice(selected_);
+    const bool ok=list->parser.parse(selected_.region,out_)&&list->framed.complete();
+    seen_=list->framed.bytes();
     return ok?int(seen_):-1;
   }
  private:
+  // The body is taken from the connection in blocks. One byte at a time a
+  // list of 40 KB (an alert in the whole country) took more than 4 seconds.
+  struct Reading {
+    using Blocks=BlockReader<DeadlineClient>;
+    Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
+        : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
+          parser(framed) {}
+    Blocks blocks;
+    FramedReader<Blocks> framed;
+    Parser<FramedReader<Blocks>> parser;
+  };
   RegionalChoice selected_;
   Out& out_;
   size_t limit_;
@@ -2050,7 +2074,7 @@ void MiniClient::serviceTargets() {
   diag.rx=kTargetsRx;
   bool tooLarge=false;
   FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&alertSession};
-  rq.handshakeMs=uint16_t{kTargetsBudgetMs};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   // The weather place is the owner's place for the nearest target.
   RegionalChoice place(alertRegion());
@@ -2093,6 +2117,61 @@ void MiniClient::noteUnplaced(const RegionalTargets& found) {
   unplaced_=found;
 }
 #endif  // USP_MINI_TARGETS
+#if USP_MINI_ALERT_MAP
+// ---- Alert map (MiniAlertMap.h) --------------------------------------------
+// The map's own request keeps the limits of the target list (kTargets...):
+// it never delays an alert check.
+#if !USP_MINI_TARGETS
+#error "USP_MINI_ALERT_MAP needs USP_MINI_TARGETS=1"
+#endif
+// Switched off: the levels are forgotten. Switched on: they come with the
+// next check of the region, or with the map's own first request.
+void MiniClient::setAlertMap(bool enabled) {
+  if(enabled==mapEnabled_)return;
+  mapEnabled_=enabled;
+  mapStore_.clear();
+  mapTried_=false;
+  mapStatus_=0;
+  mapError_=enabled?PSTR("not checked"):PSTR("disabled");
+}
+// Keep the levels of a list that was read to its end without an error.
+void MiniClient::noteAlertMap(const AlertMap& seen,uint32_t version) {
+  mapError_=mapStore_.accept(seen,version,millis())?"":PSTR("conflicting list");
+}
+// True when the map should ask for the list itself now: nothing else reads
+// it, the wait after the last request is over, the request surely ends
+// before the next alert check, and there is enough free memory.
+bool MiniClient::alertMapDue(uint32_t now) const {
+  if(!mapEnabled_||!mapAsksItself(regionalMode(),alertsEnabled_))return false;
+  if(mapTried_&&uint32_t(now-mapAt_)<mapDelay_)return false;
+  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
+  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request of the map to the regional alert list (NEPTUN). */
+USP_STEP void MiniClient::serviceAlertMap() {
+  RegionalFrame frame;   // only the version of the list is used here
+  AlertMap seen;
+  FetchDiag diag;
+  bool tooLarge=false;
+  RegionalChoice all;
+  all.map=&seen;
+  ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
+      PSTR("regional body incomplete or invalid"));
+  FetchRequest rq{kRegionalUrl,alertRoots(true),mapRx_,&mapSession};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
+  rq.httpMs=uint16_t{kTargetsHttpMs};
+  if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
+  else mapSession.clear();
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
+  mapRx_=nextRx(mapRx_,tooLarge);
+  mapStatus_=int16_t(diag.status);
+  mapTried_=networkTried_=true;
+  mapAt_=networkDone_=millis();
+  mapDelay_=mapDelay(diag.status);
+}
+#endif  // USP_MINI_ALERT_MAP
 
 /** Book-keeping after any alert request: buffer size, timing, next check,
  *  and the time of the last valid answer (no error left: the answer was
@@ -2117,15 +2196,23 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   alertDiag_=FetchDiag{};
   alertDiag_.rx=alertRx_;
   const uint32_t started=millis();
-  ParserSink<RegionalParser,RegionalFrame> sink(
-      RegionalChoice(alertRegion(),alertDistrict_),frame,kRegionalMax,
+  RegionalChoice choice(alertRegion(),alertDistrict_);
+#if USP_MINI_ALERT_MAP
+  AlertMap seen;   // the same answer has the levels of all regions
+  if(mapEnabled_)choice.map=&seen;
+#endif
+  ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,
       "regional body incomplete or invalid");
   const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
       sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
-    if(regional_.observe(alertRegion(),frame,millis()))alertError_="";
-    else alertError_=PSTR("regional conflicting frame");
+    if(regional_.observe(alertRegion(),frame,millis())) {
+      alertError_="";
+#if USP_MINI_ALERT_MAP
+      if(mapEnabled_)noteAlertMap(seen,frame.version);
+#endif
+    } else alertError_=PSTR("regional conflicting frame");
   } else alertSession.clear();
   finishAlert(alertDiag_.status,tooLarge);
 }
@@ -2354,6 +2441,9 @@ void MiniClient::service() {
   expireCrypto(now);
   expireAir(now);
   alertSuccess_.tick(now);   // a very old answer stays very old
+#if USP_MINI_ALERT_MAP
+  mapStore_.tick(now);
+#endif
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
   mainsSince_.update(svitlobotMains(),now);
@@ -2395,6 +2485,9 @@ void MiniClient::service() {
     serviceWeather();
     return;
   }
+#if USP_MINI_ALERT_MAP
+  if (alertMapDue(now)) { loopdiag::mark('M'); serviceAlertMap(); return; }
+#endif
   loopdiag::mark('L');
   if (serviceLan(now,true)) return;
   loopdiag::mark('P');

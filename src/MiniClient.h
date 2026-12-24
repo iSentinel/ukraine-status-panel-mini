@@ -9,6 +9,7 @@
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
+#include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -219,6 +220,19 @@ class MiniClient {
   const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
 #endif
 #endif
+#if USP_MINI_ALERT_MAP
+  /** Collect the alerts of all regions (MiniAlertMap.h) while `enabled`. */
+  void setAlertMap(bool enabled);
+  // The last levels of all regions and their age (AlertMapStore).
+  const AlertMap* alertMap() const { return mapStore_.levels(); }
+  uint32_t alertMapAgeMs() const { return mapStore_.ageMs(millis()); }
+  bool alertMapFresh() const { return mapStore_.fresh(millis()); }
+  uint32_t alertMapRevision() const { return mapStore_.revision(); }
+  /** Why the last list was not taken ("" after a good list). */
+  const char* alertMapError() const { return mapError_; }
+  /** HTTP code of the map's own last request (0: none yet). */
+  int alertMapStatus() const { return mapStatus_; }
+#endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
   void setShelly(bool enabled,const char* host,uint8_t type,uint8_t phase);
@@ -336,6 +350,11 @@ class MiniClient {
 #if USP_MINI_SPORTS
   inline bool sportsDue(uint32_t now) const;
   void serviceSports();
+#endif
+#if USP_MINI_ALERT_MAP
+  bool alertMapDue(uint32_t now) const;
+  void serviceAlertMap();
+  void noteAlertMap(const AlertMap& seen,uint32_t version);
 #endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
@@ -491,6 +510,15 @@ class MiniClient {
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)
 #endif
+#endif
+#if USP_MINI_ALERT_MAP
+  // Alert map (MiniAlertMap.h).
+  AlertMapStore mapStore_;
+  bool mapEnabled_ = false, mapTried_ = false;
+  int16_t mapStatus_ = 0;                 // HTTP code of the map's own last request
+  uint16_t mapRx_ = 4096;                 // grows when a TLS record does not fit
+  uint32_t mapAt_ = 0, mapDelay_ = 0;
+  const char* mapError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list
