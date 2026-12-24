@@ -46,6 +46,11 @@
 #endif
 #endif
 #endif
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_netif.h>   // esp_netif_tcpip_exec(): call the network library safely
+#include <lwip/dns.h>
+#include "MiniNameLookup.h"
+#endif
 #include <memory>
 #include <utility>
 #include <new>
@@ -323,43 +328,118 @@ struct DeadlineState {
   }
 };
 #if defined(ARDUINO_ARCH_ESP32)
+// The core's own lookup of a server's address has no time limit to set.
+// This one asks the same network library, but waits only as long as told.
+NameLookup<ip_addr_t> serverLookup;
+
+/** The network library's answer to a question of askAddress(). */
+void onAddress(const char*,const ip_addr_t* found,void* number) {
+  serverLookup.finish(uint32_t(uintptr_t(number)),found);
+}
+
+/** Ask for the address of `host`; runs while the network library is locked. */
+esp_err_t askAddress(void* host) {
+  ip_addr_t known;
+  const uint32_t number=serverLookup.start();
+  const err_t result=dns_gethostbyname(static_cast<const char*>(host),&known,
+      onAddress,reinterpret_cast<void*>(uintptr_t(number)));
+  // Known already, or refused: onAddress() is not called then.
+  if(result!=ERR_INPROGRESS)serverLookup.finish(number,result==ERR_OK?&known:nullptr);
+  return ESP_OK;
+}
+
+/**
+ * Look up the address of a server.
+ *
+ * @param host   name of the server.
+ * @param ip     gets the address.
+ * @param limit  longest wait in milliseconds.
+ * @return true when the address came in time.
+ */
+bool findAddress(const char* host,IPAddress& ip,uint32_t limit) {
+  if(esp_netif_tcpip_exec(askAddress,const_cast<char*>(host))!=ESP_OK)return false;
+  if(!serverLookup.wait(limit,millis,[]{delay(2);}))return false;
+  ip=IPAddress(&serverLookup.address());
+  return true;
+}
+
 /**
  * TLS client of the ESP32 with one time limit for the whole request: first
- * the connection and handshake, then the HTTP answer (DeadlineState).
+ * the server's address, the connection and the handshake together, then the
+ * HTTP answer (DeadlineState).
  * Certificates are checked against the list given with setCACert().
  */
 class DeadlineClient final : public NetworkClientSecure {
  public:
   explicit DeadlineClient(DeadlineState& state) : state_(state) {}
-  bool expired() const { return uint32_t(millis()-state_.start)>=state_.budget; }
+  bool expired() const { return left()==0; }
   uint32_t handshakeMs() const { return state_.handshakeMs; }
   /** The last TLS error code (0: none). */
   int lastTlsError() { return lastError(nullptr,0); }
   using NetworkClientSecure::connect;
   // HTTPClient connects with this one (host, port, time limit).
   int connect(const char* host,uint16_t port,int32_t) override {
-    const uint32_t elapsed=millis()-state_.start;
-    if (elapsed>=state_.budget) return 0;
-    const uint32_t left=state_.budget-elapsed;
-    setHandshakeTimeout((left+999)/1000);   // whole seconds
     const uint32_t started=millis();
-    const int ok=NetworkClientSecure::connect(host,port,int32_t(left));
+    const bool ok=openTcp(host,port)&&openTls();
     if(!state_.beginHttp(ok,started,millis()))return 0;
     setTimeout(state_.httpBudget);
     return ok;
   }
   int available() override { return expired()?0:NetworkClientSecure::available(); }
   uint8_t connected() override { return expired()?0:NetworkClientSecure::connected(); }
-  int read() override { return expired()?-1:NetworkClientSecure::read(); }
+  int read() override { return readingOver()?-1:NetworkClientSecure::read(); }
   int read(uint8_t* p,size_t n) override {
-    return expired()?-1:NetworkClientSecure::read(p,n);
+    return readingOver()?-1:NetworkClientSecure::read(p,n);
   }
-  int peek() override { return expired()?-1:NetworkClientSecure::peek(); }
+  int peek() override { return readingOver()?-1:NetworkClientSecure::peek(); }
   size_t write(uint8_t c) override { return write(&c,1); }
   size_t write(const uint8_t* p,size_t n) override {
-    return expired()?0:NetworkClientSecure::write(p,n);
+    const uint32_t ms=left();
+    if(!ms)return 0;
+    sslclient->socket_timeout=ms;   // the core's limit for a stuck write
+    return NetworkClientSecure::write(p,n);
   }
  private:
+  /** Milliseconds left of the current part of the request. */
+  uint32_t left() const {
+    const uint32_t elapsed=millis()-state_.start;
+    return elapsed<state_.budget?state_.budget-elapsed:0;
+  }
+  /**
+   * True when the time for the answer is over. The core reads the header
+   * lines with a wait of its own for every byte; that wait then ends too.
+   */
+  bool readingOver() {
+    if(!expired())return false;
+    setTimeout(0);
+    return true;
+  }
+  /** Look up the server's address and connect to it, without TLS yet. */
+  bool openTcp(const char* host,uint16_t port) {
+    IPAddress ip;
+    uint32_t ms=left();
+    if(!ms||!findAddress(host,ip,ms))return false;
+    ms=left();
+    if(!ms)return false;   // the core takes 0 for "30 seconds"
+    setConnectionTimeout(ms);
+    setPlainStart();       // the handshake follows in openTls()
+    const int ok=NetworkClientSecure::connect(ip,port,host,_CA_cert,_cert,_private_key);
+    _stillinPlainStart=false;
+    return ok;
+  }
+  /**
+   * The TLS handshake, in the time that the address and the connection
+   * left. The same steps as in the core's connect(), which can only give
+   * the handshake a new limit of its own, in whole seconds.
+   */
+  bool openTls() {
+    sslclient->handshake_timeout=left();
+    const int result=ssl_starttls_handshake(sslclient.get());
+    sslclient->last_error=result;
+    if(result>=0)return true;
+    stop();
+    return false;
+  }
   DeadlineState& state_;
 };
 // The ESP32 has no "record too large" error: its buffer takes any record.

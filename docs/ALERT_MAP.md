@@ -100,6 +100,7 @@ python3 tools/make_alert_map.py --help
 | `src/MiniAlertMapShapes.h` | the table of shapes, made by the script |
 | `src/MiniAlertMapDraw.cpp` | drawing, row by row, without a picture in memory |
 | `src/MiniClient.cpp` | `serviceAlertMap()`: the map's own request |
+| `src/MiniNameLookup.h` | ESP32 boards: the wait for the address of a server ends in time |
 | `src/MiniBlockReader.h` | takes the answer from the connection in blocks, so that a very long list is read in time |
 
 The flag `USP_MINI_ALERT_MAP=1` builds the screen in ([BUILD.md](BUILD.md)).
