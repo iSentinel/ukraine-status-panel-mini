@@ -52,6 +52,9 @@
   only the certificate that its server uses, as the sports calendar does.
   Before, it was sometimes skipped for lack of memory, and the prices came
   later or stayed old.
+- **More stack in reserve on the Ultra.** The start of a secure connection
+  used the small main stack for one large step. That step now runs on the
+  second stack of the TLS library, as the rest of the connection does.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
