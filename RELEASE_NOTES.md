@@ -27,6 +27,10 @@
   the two certificates that the alert servers use instead of three, so a
   check is less often skipped for lack of memory. If a server changes to
   another chain, the next check uses all three again.
+- **Fuel prices need less memory on the Ultra.** Their request now loads
+  only the certificate that its server uses, as the sports calendar does.
+  Before, it was sometimes skipped for lack of memory, and the prices came
+  later or stayed old.
 - **SvitloBot screen as a timer.** A colour band tells the state in large
   letters: green "СВІТЛО Є", gold "СВІТЛА НЕМАЄ", grey when it is not
   known. Below it the length in large digits ("3 год 12 хв") and since
