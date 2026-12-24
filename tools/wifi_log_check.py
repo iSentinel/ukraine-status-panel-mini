@@ -8,8 +8,14 @@ Wi-Fi or by a plain restart, and after each restart it notes:
 * the Wi-Fi journal (``wifiLog`` in ``/api/status``) of that boot,
 * whether the last journal line from before the restart is still there
   (the journal must survive a restart of the same build),
-* whether a crash record was there before and after (the journal must not
+* whether the panel runs the expected build (the build id it reports must
+  be in the image sent, or unchanged after a plain restart),
+* whether the crash record came through unchanged (the journal must not
   disturb it).
+
+The script ends with exit code 1 when any of these checks failed, so it
+can be used in a test series. A slow join alone is not a failure: it is
+what the series measures.
 
 Every run becomes one line of JSON in the output file, so a long series
 can be read later or compared between builds. At the end a short summary
@@ -24,7 +30,8 @@ Examples:
         --image a.bin --image b.bin --flashes 6 --restarts 6
 
 The first boot after an update from a build with the old journal layout
-(words 42..75) starts an empty journal: pass --expect-reset for that run.
+(words 42..75) starts an empty journal, which then holds only the events
+of that new boot: pass --expect-reset for that run.
 
 Run with --help to see every option. The script needs the "requests" and
 "loguru" packages:  pip install requests loguru
@@ -130,7 +137,7 @@ def this_boot(lines):
     starts = [
         i for i, line in enumerate(lines) if line.split()[2:3] == ["boot"]
     ]
-    return lines[starts[-1]:] if starts else list(lines)
+    return lines[starts[-1] :] if starts else list(lines)
 
 
 def start_restart(host, auth, kind, image):
@@ -152,6 +159,19 @@ def start_restart(host, auth, kind, image):
         raise RuntimeError(f"restart refused: HTTP {answer.status_code}")
 
 
+def uptime(status):
+    """Return the uptime of a status answer in seconds.
+
+    Raises:
+        ValueError: the answer has no whole-number uptime, so a restart
+            could not be told from a slow answer.
+    """
+    value = status.get("uptime")
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError(f"the panel gave no valid uptime: {value!r}")
+    return value
+
+
 def wait_back(host, auth, old_uptime):
     """Wait until the panel answers again after its restart.
 
@@ -165,7 +185,7 @@ def wait_back(host, auth, old_uptime):
     while time.monotonic() - started < COME_BACK_SECONDS:
         try:
             status = read_status(host, auth)
-            if int(status.get("uptime", 0)) < old_uptime:
+            if uptime(status) < old_uptime:
                 return time.monotonic() - started, status
         except (requests.RequestException, RuntimeError, ValueError):
             pass  # still away: the restart or the join is not done yet
@@ -173,8 +193,62 @@ def wait_back(host, auth, old_uptime):
     raise RuntimeError(f"the panel was not back after {COME_BACK_SECONDS} s")
 
 
+def identity_problems(kind, image, before, after):
+    """Check that the panel runs the build this run expects.
+
+    After an update the build id the panel reports must be written in the
+    image that was sent; after a plain restart it must be the same as
+    before. An unknown build id cannot be checked and counts as a problem.
+
+    Returns:
+        list of str: what is wrong (empty when all is right).
+    """
+    build = after.get("build")
+    if not isinstance(build, str) or not build or build == "unknown":
+        return [f"the panel reports no build id: {build!r}"]
+    if kind == "restart" and build != before.get("build"):
+        return [f"build changed on a plain restart: {build}"]
+    if kind == "flash" and build.encode() not in image.read_bytes():
+        return [f"build {build} is not the one in {image.name}"]
+    return []
+
+
+def journal_problems(last_line, lines, expect_reset):
+    """Check the journal after a restart.
+
+    The lines are split in two: the entries of earlier boots and the
+    entries of the new boot (from its "boot" line on). With the same
+    layout the last line from before the restart must be among the
+    earlier entries. After a layout change there must be no earlier
+    entries at all: only the new boot has written to the empty journal.
+
+    Returns:
+        list of str: what is wrong (empty when all is right).
+    """
+    new_boot = this_boot(lines)
+    if not new_boot or new_boot[0].split()[2:3] != ["boot"]:
+        return ["the new boot wrote no boot line"]
+    earlier = lines[: len(lines) - len(new_boot)]
+    if expect_reset:
+        return ["entries from before the layout change"] if earlier else []
+    if last_line and last_line not in earlier:
+        return ["the last line from before the restart is lost"]
+    return []
+
+
+def crash_problems(before, after):
+    """The crash record must come through a restart unchanged.
+
+    Returns:
+        list of str: what is wrong (empty when all is right).
+    """
+    if before.get("lastCrash") != after.get("lastCrash"):
+        return ["the crash record changed during this run"]
+    return []
+
+
 def one_run(host, auth, kind, image, expect_reset):
-    """Do one restart and describe what the journal shows after it.
+    """Do one restart and describe what the panel shows after it.
 
     Returns:
         dict: the record of this run (written as one JSON line).
@@ -182,51 +256,46 @@ def one_run(host, auth, kind, image, expect_reset):
     before = read_status(host, auth)
     last_line = (journal(before) or [""])[-1]
     start_restart(host, auth, kind, image)
-    seconds, after = wait_back(host, auth, int(before.get("uptime", 0)))
+    seconds, after = wait_back(host, auth, uptime(before))
     lines = journal(after)
-    kept = bool(last_line) and last_line in lines
+    problems = identity_problems(kind, image, before, after)
+    problems += journal_problems(last_line, lines, expect_reset)
+    problems += crash_problems(before, after)
     return {
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
         "kind": kind,
         "image": image.name if image else None,
-        "version": after.get("version"),
+        "build": after.get("build"),
         "seconds": round(seconds, 1),
         "slow": seconds > SLOW_SECONDS,
-        "journal_kept": kept,
-        "journal_ok": (not lines) if expect_reset else (kept or not last_line),
-        "crash_before": "lastCrash" in before,
-        "crash_after": "lastCrash" in after,
         "setup_mode": any(
             line.split()[2:3] == ["ap"] for line in this_boot(lines)
         ),
+        "problems": problems,
         "wifiLog": lines,
     }
 
 
 def report(record):
-    """Log one run in a single readable line."""
-    note = "SLOW" if record["slow"] else "ok"
+    """Log one run in a single readable line, then each problem."""
     logger.info(
-        "{} {}: back after {} s ({}), journal kept: {}, setup mode: {}",
+        "{} {}: back after {} s ({}), setup mode: {}",
         record["kind"],
         record["image"] or "",
         record["seconds"],
-        note,
-        record["journal_kept"],
+        "SLOW" if record["slow"] else "ok",
         record["setup_mode"],
     )
-    if not record["journal_ok"]:
-        logger.warning("The journal is not as expected after this run")
-    if record["crash_before"] != record["crash_after"]:
-        logger.warning("The crash record changed during this run")
+    for problem in record["problems"]:
+        logger.error("Check failed: {}", problem)
 
 
 def summary(records):
     """Log the totals of the whole series."""
     slow = sum(r["slow"] for r in records)
-    bad = sum(not r["journal_ok"] for r in records)
+    bad = sum(bool(r["problems"]) for r in records)
     logger.info(
-        "{} runs, {} slow, {} with an unexpected journal",
+        "{} runs, {} slow, {} with a failed check",
         len(records),
         slow,
         bad,
@@ -277,8 +346,7 @@ def main():
         logger.warning("Cancelled by user")
         return 1
     try:
-        summary(run_series(args, auth))
-        return 0
+        records = run_series(args, auth)
     except (
         OSError,
         ValueError,
@@ -287,6 +355,9 @@ def main():
     ) as error:
         logger.error("Stopped: {}", error)
         return 1
+    summary(records)
+    # A slow join is a measurement, not a failure; a failed check is.
+    return 1 if any(r["problems"] for r in records) else 0
 
 
 if __name__ == "__main__":

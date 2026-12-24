@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Host test for tools/wifi_log_check.py: the series plan and what one run
-records, with the panel replaced by a stand-in (no network is used)."""
+"""Host test for tools/wifi_log_check.py: the series plan, the checks of
+one run and the exit code, with the panel replaced by a stand-in (no
+network is used)."""
 
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import wifi_log_check as check
+import wifi_log_check as check  # noqa: E402
+
+OLD = ["b1 +0s boot 4", "b1 +600s restart 1"]
+CRASH = {"reason": "Exception", "epc": "0x40201234"}
 
 
 class FakePanel:
@@ -19,86 +24,160 @@ class FakePanel:
 
     def read(self, host, auth):
         """Stand-in for ota_upload.read_status()."""
-        return (
-            self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
-        )
+        if len(self.answers) > 1:
+            return self.answers.pop(0)
+        return self.answers[0]
 
 
-def status(uptime, lines, crash=False):
+def status(uptime, lines, build="abc1234", crash=None):
     """A minimal /api/status answer of a journal build."""
-    answer = {"uptime": uptime, "version": "0.6.2-dev", "wifiLog": lines}
-    if crash:
-        answer["lastCrash"] = {"reason": "Exception"}
+    answer = {"uptime": uptime, "build": build, "wifiLog": lines}
+    if crash is not None:
+        answer["lastCrash"] = crash
     return answer
+
+
+def run_once(before, after, kind="restart", image=None, expect_reset=False):
+    """One run of the script against the stand-in panel."""
+    panel = FakePanel(before, after)
+    with mock.patch.object(
+        check, "read_status", panel.read
+    ), mock.patch.object(check, "start_restart"), mock.patch.object(
+        check.time, "sleep"
+    ):
+        return check.one_run("panel", None, kind, image, expect_reset)
 
 
 class PlanTest(unittest.TestCase):
     def test_updates_take_the_images_in_turn(self):
         a, b = Path("a.bin"), Path("b.bin")
         runs = check.plan_runs(3, 1, [a, b])
-        self.assertEqual(
-            runs, [("flash", a), ("flash", b), ("flash", a), ("restart", None)]
-        )
+        expected = [("flash", a), ("flash", b), ("flash", a)]
+        self.assertEqual(runs, expected + [("restart", None)])
 
     def test_updates_need_an_image(self):
         with self.assertRaises(ValueError):
             check.plan_runs(1, 0, [])
 
 
-class BootTest(unittest.TestCase):
-    def test_only_the_newest_boot(self):
-        lines = [
-            "b1 +0s boot 4",
-            "b1 +33s ap 1",
-            "b2 +0s boot 4",
-            "b2 +5s ip 3",
-        ]
-        self.assertEqual(check.this_boot(lines), lines[2:])
-
-
-class RunTest(unittest.TestCase):
-    def run_once(self, before, after, expect_reset=False):
-        panel = FakePanel(before, after)
-        with mock.patch.object(
-            check, "read_status", panel.read
-        ), mock.patch.object(check, "start_restart"), mock.patch.object(
-            check.time, "sleep"
-        ):
-            return check.one_run("panel", None, "restart", None, expect_reset)
-
+class GoodRunTest(unittest.TestCase):
     def test_journal_kept_across_a_restart(self):
-        old = ["b1 +0s boot 4", "b1 +600s restart 1"]
-        new = old + ["b2 +0s boot 4", "b2 +33s ap 1", "b2 +90s ip 3"]
-        record = self.run_once(status(600, old), status(100, new))
-        self.assertTrue(record["journal_kept"] and record["journal_ok"])
+        new = OLD + ["b2 +0s boot 4", "b2 +33s ap 1", "b2 +90s ip 3"]
+        record = run_once(status(600, OLD), status(100, new))
+        self.assertEqual(record["problems"], [])
         self.assertTrue(record["setup_mode"])
-        self.assertFalse(record["crash_before"] or record["crash_after"])
 
-    def test_lost_journal_is_reported(self):
-        old = ["b1 +0s boot 4", "b1 +600s restart 1"]
-        record = self.run_once(
-            status(600, old), status(100, ["b0 +0s boot 4"])
-        )
-        self.assertFalse(record["journal_kept"] or record["journal_ok"])
+    def test_new_boot_only_after_layout_change(self):
+        new = ["b0 +0s boot 4", "b0 +2s found 9", "b0 +5s ip 3"]
+        record = run_once(status(600, OLD), status(90, new), expect_reset=True)
+        self.assertEqual(record["problems"], [])
 
-    def test_empty_journal_expected_after_layout_change(self):
-        old = ["b1 +0s boot 4"]
-        record = self.run_once(
-            status(600, old), status(100, []), expect_reset=True
+    def test_crash_record_kept(self):
+        new = OLD + ["b2 +0s boot 4"]
+        record = run_once(
+            status(600, OLD, crash=CRASH), status(100, new, crash=dict(CRASH))
         )
-        self.assertTrue(record["journal_ok"])
+        self.assertEqual(record["problems"], [])
 
-    def test_crash_record_seen_on_both_sides(self):
-        lines = ["b1 +0s boot 2"]
-        record = self.run_once(
-            status(600, lines, True),
-            status(100, lines + ["b2 +0s boot 4"], True),
-        )
-        self.assertTrue(record["crash_before"] and record["crash_after"])
+    def test_update_to_the_build_in_the_image(self):
+        with TemporaryDirectory() as folder:
+            image = Path(folder) / "b.bin"
+            image.write_bytes(b"\x00\x00def5678\x00\x00")
+            new = OLD + ["b2 +0s boot 4"]
+            record = run_once(
+                status(600, OLD),
+                status(50, new, "def5678"),
+                kind="flash",
+                image=image,
+            )
+        self.assertEqual(record["problems"], [])
+
+
+class FailedRunTest(unittest.TestCase):
+    def test_lost_journal(self):
+        record = run_once(status(600, OLD), status(100, ["b0 +0s boot 4"]))
+        self.assertIn("lost", record["problems"][0])
+
+    def test_old_line_only_in_the_new_boot_is_not_kept(self):
+        new = ["b2 +0s boot 4", OLD[-1]]
+        record = run_once(status(600, OLD), status(100, new))
+        self.assertIn("lost", record["problems"][0])
+
+    def test_old_entries_after_layout_change(self):
+        new = OLD + ["b2 +0s boot 4"]
+        record = run_once(status(600, OLD), status(90, new), expect_reset=True)
+        self.assertIn("layout change", record["problems"][0])
+
+    def test_no_boot_line(self):
+        record = run_once(status(600, OLD), status(100, []))
+        self.assertIn("no boot line", record["problems"][0])
+
+    def test_crash_record_changed_or_gone(self):
+        new = OLD + ["b2 +0s boot 4"]
+        changed = dict(CRASH, epc="0x40209999")
+        for after in (status(100, new, crash=changed), status(100, new)):
+            record = run_once(status(600, OLD, crash=CRASH), after)
+            self.assertIn("crash record", record["problems"][0])
+
+    def test_build_changed_on_restart(self):
+        new = OLD + ["b2 +0s boot 4"]
+        record = run_once(status(600, OLD), status(100, new, "fff0000"))
+        self.assertIn("build changed", record["problems"][0])
+
+    def test_unknown_build(self):
+        new = OLD + ["b2 +0s boot 4"]
+        for build in ("unknown", None):
+            record = run_once(status(600, OLD, build), status(100, new, build))
+            self.assertIn("no build id", record["problems"][0])
+
+    def test_update_to_another_build(self):
+        with TemporaryDirectory() as folder:
+            image = Path(folder) / "b.bin"
+            image.write_bytes(b"\x00def5678\x00")
+            new = OLD + ["b2 +0s boot 4"]
+            record = run_once(
+                status(600, OLD),
+                status(50, new, "abc1234"),
+                kind="flash",
+                image=image,
+            )
+        self.assertIn("is not the one", record["problems"][0])
+
+    def test_missing_or_bad_uptime(self):
+        for value in (None, "12", -1, True):
+            with self.assertRaises(ValueError):
+                check.uptime({"uptime": value})
 
     def test_build_without_journal_stops(self):
         with self.assertRaises(RuntimeError):
             check.journal({"uptime": 5})
+
+
+class ExitCodeTest(unittest.TestCase):
+    def exit_code(self, records):
+        argv = ["wifi_log_check.py", "--host", "panel", "--restarts", "1"]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(
+            check, "run_series", return_value=records
+        ):
+            return check.main()
+
+    def test_failed_check_gives_1(self):
+        bad = {
+            "kind": "restart",
+            "seconds": 40.0,
+            "slow": False,
+            "problems": ["the crash record changed during this run"],
+        }
+        self.assertEqual(self.exit_code([bad]), 1)
+
+    def test_slow_join_alone_gives_0(self):
+        slow = {
+            "kind": "restart",
+            "seconds": 400.0,
+            "slow": True,
+            "problems": [],
+        }
+        self.assertEqual(self.exit_code([slow]), 0)
 
 
 if __name__ == "__main__":

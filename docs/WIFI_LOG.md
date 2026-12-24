@@ -95,10 +95,14 @@ puts it in place of the oldest one); the rest stays readable. The code is in `sr
 `tools/wifi_log_check.py` restarts a panel many times, by a firmware
 update over Wi-Fi or by a plain restart. After each restart it notes how
 many seconds the panel needed to answer again, the journal of that boot,
-whether the last line from before the restart is still there, whether
-setup mode was used, and whether a crash record was there before and
-after. Each run is one JSON line in the output file
+whether the last line from before the restart is still among the
+entries of the earlier boots, whether setup mode was used, whether the
+panel runs the expected build (its build id must be in the image sent, or
+unchanged after a plain restart) and whether the crash record came
+through unchanged. Each run is one JSON line in the output file
 (`wifi_log_runs.jsonl` by default), and a short summary comes at the end.
+The exit code is 1 when any check failed; a slow join alone is not a
+failure, it is what the series measures.
 
 ```
 pip install requests loguru
@@ -107,6 +111,7 @@ python tools/wifi_log_check.py --host 192.168.1.50 --yes \
     --image a.bin --image b.bin --flashes 6 --restarts 6
 ```
 
-The first run after an update from a layout 1 build should show an
-empty journal: pass `--expect-reset` for that series. Run
+After an update from a layout 1 build the journal starts empty and then
+holds only the events of the new boot: pass `--expect-reset` for that
+series, and the first run then fails if any older entry is left. Run
 `python tools/wifi_log_check.py --help` for every option.
