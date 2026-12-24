@@ -42,17 +42,18 @@ static ScreenOrder savedOrder(const char* text) {
 }
 
 // An order the owner arranged on a firmware without the PC screen (14
-// slots) keeps every screen in its place; the PC screen goes last.
+// slots) keeps every screen in its place; the PC screen and the alert map
+// go last.
 static void legacyOrder() {
   const uint8_t legacy[] = {9, 8, 7, 4, 6, 5, 3, 10, 1, 0, 11, 13, 12, 15};
   const ScreenOrder order = savedOrder("[9,8,7,4,6,5,3,10,1,0,11,13,12,15]");
   for (unsigned i = 0; i < 14; ++i) assert(screenId(order, i) == legacy[i]);
-  assert(screenId(order, 14) == 2 && kOrderSize == 15);
+  assert(screenId(order, 14) == 2 && screenId(order, 15) == 14 && kOrderSize == 16);
   // Saved again by this firmware, the list reads back unchanged.
   JsonDocument doc;
   writeScreenOrder(doc.to<JsonArray>(), order);
   ScreenOrder again = 0;
-  assert(doc.as<JsonArrayConst>().size() == 15);
+  assert(doc.as<JsonArrayConst>().size() == 16);
   assert(readScreenOrder(doc.as<JsonVariantConst>(), again) && again == order);
   // The place the owner then gives the PC screen is kept as well.
   const ScreenOrder moved = savedOrder("[9,2,8,7,4,6,5,3,10,1,0,11,13,12,15]");

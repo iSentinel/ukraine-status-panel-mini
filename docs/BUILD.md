@@ -80,6 +80,11 @@ have the screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 
+The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
+`-D USP_MINI_ALERT_MAP=1`. The Ultra builds set it; the other boards get
+the map after it has proved itself there (owner's decision of
+23.12.2026). The flag also decides whether the web page explains the map.
+
 The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
