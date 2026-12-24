@@ -68,6 +68,11 @@ class MiniClient {
   // Details of the last power schedule request, for /api/status.
   FetchDiag powerDiag() const;
   TlsAdmission powerAdmission() const;
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  // The backup source of the schedule: its last error and last request.
+  const char* powerBackupError() const;
+  FetchDiag powerBackupDiag() const;
+#endif
   bool powerAllocated() const { return powerRuntime_!=nullptr; }
   uint32_t powerRevision() const { return powerRevision_; }
   void setAlertRegion(uint16_t region);
@@ -371,6 +376,9 @@ class MiniClient {
   bool servicePower(uint32_t now);
   const char* powerBlockReason();
   bool fetchPower(PowerRuntime& p,bool summary,bool& tooLarge);
+#if !defined(USP_MINI_POWER) || USP_MINI_POWER
+  void serviceBackup(PowerRuntime& p,PowerRequest part);
+#endif
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);

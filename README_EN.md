@@ -240,7 +240,8 @@ Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
-schedule). Fuel prices come from the public price pages of the chains,
+schedule; when it does not answer,
+[outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua), [how](docs/POWER_BACKUP.md)). Fuel prices come from the public price pages of the chains,
 collected into one small file ([how](docs/FUEL_PRICES.md)); the
 average of Ukraine is the open data of [AZS24](https://azs24.com.ua/vidkryti-dani/)
 (CC BY 4.0). The place search in the web page uses Open-Meteo and GeoNames in

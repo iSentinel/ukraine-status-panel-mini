@@ -22,7 +22,9 @@ alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts, targets and
 the alert map),
 Open-Meteo (weather and, when the owner switches it on, the air quality:
 forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
-[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule). The settings page uses Open-Meteo and GeoNames in the
+[SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule)
+and its backup [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua)
+(schedules collected from the public pages of the operators). The settings page uses Open-Meteo and GeoNames in the
 browser for the place search.
 
 Fuel prices (the "Fuel" screen) are the averages that the filling station

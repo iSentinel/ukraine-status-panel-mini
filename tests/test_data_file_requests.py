@@ -30,6 +30,7 @@ CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 # The first words of each function to cut out. It ends at the first line
 # that is only a closing brace.
 FUNCTIONS = (
+    "const char* dataFileRoots(",
     "__attribute__((noinline)) bool fetchDataFile(",
     "void MiniClient::fuelNewest(",
     "USP_STEP void MiniClient::serviceFuel(",
@@ -65,7 +66,7 @@ def write_code(folder):
     parts.append("void useShortDeadline(FetchRequest&) {}\n")
     code = [cut_function(text, start) for start in FUNCTIONS]
     # The members of MiniClient belong outside the unnamed namespace.
-    parts += [code[0], "}  // namespace\n", *code[1:], "namespace {\n"]
+    parts += [*code[:2], "}  // namespace\n", *code[2:], "namespace {\n"]
     parts.append("#undef ARDUINO_ARCH_ESP8266\n")
     (Path(folder) / "data_file_code.inc").write_text(
         "\n".join(parts), encoding="utf-8")

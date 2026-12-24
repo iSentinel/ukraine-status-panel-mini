@@ -650,6 +650,18 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   const auto* plan = c.power();
   member(out, PSTR(",\"miniPowerEmergency\":"),
          plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
+#if USP_MINI_POWER
+  // The backup source: is its plan in use, and how did its last request go.
+  member(out, PSTR(",\"miniPowerBackup\":"),
+         plan && uspmini::backupPlanHolds(*plan, int64_t(time(nullptr))));
+  memberReason(out, PSTR(",\"miniPowerBackupError\":"), c.powerBackupError());
+  const DiagKeys backupKeys{PSTR(",\"miniPowerBackupHttp\":"), PSTR(",\"miniPowerBackupTls\":"),
+                            nullptr, PSTR(",\"miniPowerBackupBodyBytes\":"),
+                            PSTR(",\"miniPowerBackupRx\":"),
+                            PSTR(",\"miniPowerBackupElapsedMs\":"),
+                            PSTR(",\"miniPowerBackupHandshakeMs\":")};
+  statusDiag(out, backupKeys, c.powerBackupDiag());
+#endif
   // Last schedule request: HTTP code, TLS error, body, handshake and total time.
   const DiagKeys keys{PSTR(",\"miniPowerHttp\":"), PSTR(",\"miniPowerTls\":"), nullptr,
                       PSTR(",\"miniPowerBodyBytes\":"), nullptr,

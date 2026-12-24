@@ -21,6 +21,7 @@
 #include "MiniCurrentStack.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
+#include "MiniPowerBackup.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
@@ -621,6 +622,35 @@ class CurrencySink final : public BodySink {
   std::unique_ptr<CurrencyScan>& scan_;
 };
 
+#if USP_MINI_POWER
+/**
+ * Read a part of a file of the backup schedule source with `Scan`
+ * (BackupNoteScan or BackupPlanScan). The download stops as soon as the
+ * scan has all it needs.
+ */
+template<class Scan> class BackupSink final : public BodySink {
+ public:
+  explicit BackupSink(Scan& scan)
+      : BodySink(PSTR("backup incomplete or invalid")),scan_(scan) {}
+  size_t limit() const override { return Scan::kBytes; }
+  int consume(DeadlineClient& client,int expected,bool chunked) override {
+    using Blocks=BlockReader<DeadlineClient>;
+    Blocks blocks(client,[]() { delay(1); });
+    FramedReader<Blocks> framed(blocks,expected,chunked,Scan::kBytes);
+    bool valid=true;
+    while(valid&&!scan_.done()){
+      const int c=framed.next();
+      if(c<0)break;
+      valid=scan_.feed(char(c));
+    }
+    seen_=framed.bytes();
+    return valid&&(scan_.done()||framed.complete())?int(seen_):-1;
+  }
+ private:
+  Scan& scan_;
+};
+#endif
+
 /**
  * Keep a small JSON body (at most kBodyMax bytes) in a buffer of its own
  * size, ended with a zero byte. The JSON is parsed later, after the TLS
@@ -657,6 +687,8 @@ struct FetchRequest {
   uint32_t maxAgeSec=15;        // a cached answer older than this is refused
   TlsGateReceipt* admission=nullptr;   // memory check details, or nullptr
   std::unique_ptr<char[]>* ownedUrl=nullptr;  // consumed by sendGet()
+  const char* range=nullptr;    // part of a file to ask for ("bytes=0-99"), or
+                                // nullptr for all of it
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -744,16 +776,19 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 
 class FetchHttp final : public HTTPClient {
  public:
-  bool prepareHeaders() {
+  bool prepareHeaders(const char* range) {
     const char* keys[]={"Age","Transfer-Encoding","Content-Encoding"};
     collectHeaders(keys,3);
 #if defined(ARDUINO_ARCH_ESP8266)
     // One GET per client. Core 3.1.2 appends _headers verbatim and adds
     // the final blank line. Avoid temporary Strings for both fixed fields.
-    return _headers.concat(F("Accept: application/json\r\nCache-Control: no-cache\r\n"));
+    return _headers.concat(F("Accept: application/json\r\nCache-Control: no-cache\r\n"))&&
+           (!range||(_headers.concat(F("Range: "))&&_headers.concat(FPSTR(range))&&
+                     _headers.concat(F("\r\n"))));
 #else
     addHeader("Accept","application/json");
     addHeader("Cache-Control","no-cache");
+    if(range)addHeader("Range",range);
     return true;
 #endif
   }
@@ -824,7 +859,8 @@ const char* getError(int status,bool expired) {
   return status<0?PSTR("HTTP transport"):PSTR("HTTP status");
 }
 
-/** Send the GET request; true when the answer is HTTP 200 in time. */
+/** Send the GET request; true when the answer is HTTP 200 in time (206 for
+ *  a part of a file). */
 bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
              const FetchReport& out) {
   http.setTimeout(rq.httpMs);
@@ -838,11 +874,12 @@ bool sendGet(FetchHttp& http,DeadlineClient& client,const FetchRequest& rq,
   // begin() copies the host and URI. Free the source before GET starts TLS.
   if(rq.ownedUrl)rq.ownedUrl->reset();
   if(!ready){out.error=PSTR("HTTP begin");return false;}
-  if(!http.prepareHeaders()){out.error=PSTR("HTTP headers");return false;}
+  if(!http.prepareHeaders(rq.range)){out.error=PSTR("HTTP headers");return false;}
   out.diag.status=http.GET();
   out.diag.handshakeMs=client.handshakeMs();
   out.diag.tls=client.lastTlsError();
-  if(out.diag.status==HTTP_CODE_OK&&!client.expired())return true;
+  const int good=rq.range?HTTP_CODE_PARTIAL_CONTENT:HTTP_CODE_OK;
+  if(out.diag.status==good&&!client.expired())return true;
   out.tooLarge=out.diag.status<0&&out.diag.tls==kTlsTooLarge;
   out.error=getError(out.diag.status,client.expired());
   return false;
@@ -1051,6 +1088,16 @@ bool fetch(const FetchRequest& rq,JsonDocument& result,const FetchReport& out) {
   return true;
 }
 
+/** The certificates for the next request to raw.githubusercontent.com. */
+const char* dataFileRoots(const DataFileTrustPolicy& choice) {
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(choice.profile()==WeatherTrustProfile::X1)return kWeatherX1;
+#else
+  (void)choice;
+#endif
+  return kWeatherRoots;
+}
+
 /**
  * Download one small file of this project's own data branches (the fuel
  * prices, the sports calendar) from raw.githubusercontent.com, the server
@@ -1075,11 +1122,7 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
                                              DataFileTrustPolicy& choice) {
   FetchDiag diag;
   bool tooLarge=false;
-  const char* trust=kWeatherRoots;
-#if defined(ARDUINO_ARCH_ESP8266)
-  if(choice.profile()==WeatherTrustProfile::X1)trust=kWeatherX1;
-#endif
-  FetchRequest rq{url,trust,rx,nullptr};
+  FetchRequest rq{url,dataFileRoots(choice),rx,nullptr};
   useShortDeadline(rq);
   rq.maxAgeSec=maxAgeSec;
   const bool ok=fetch(rq,doc,FetchReport{diag,error,tooLarge});
@@ -1094,6 +1137,15 @@ __attribute__((noinline)) bool fetchDataFile(const char* url,uint32_t maxAgeSec,
 }
 }  // namespace
 
+/** The backup source of the outage schedule (MiniPowerBackup.h). */
+struct PowerBackup {
+  char region[kBackupRegionSize]{};   // name of the file, "" when there is none
+  FetchDiag diag;                     // the last request
+  const char* error="";               // "" or a short English reason
+  DataFileTrustPolicy trust;
+  uint16_t rx=4096;
+  bool emergency=false;               // the operator's message says so
+};
 struct PowerRuntime {
   PowerSnapshot snapshot;
   PowerSummary summary;
@@ -1106,6 +1158,9 @@ struct PowerRuntime {
 #endif
   char op[41]{},group[13]{};
   uint16_t rx=4096;
+#if USP_MINI_POWER
+  PowerBackup backup;
+#endif
 };
 MiniClient miniClient;
 
@@ -1271,6 +1326,9 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   if(!powerRuntime_){powerError_=PSTR("Power allocation gate");return;}
   strcpy(powerRuntime_->op,op);strcpy(powerRuntime_->group,group);
   powerRuntime_->poll.reset(now);
+#if USP_MINI_POWER
+  powerRuntime_->poll.setBackup(backupRegion(op,powerRuntime_->backup.region));
+#endif
   powerError_=PSTR("not checked");++powerRevision_;
 }
 #if USP_MINI_SHELLY
@@ -1398,11 +1456,13 @@ bool MiniClient::acceptPower(PowerRuntime& p,bool summary,const PowerSummary& st
   if(summary){p.summary=streamed;powerError_="";return true;}
   const bool parsed=spanGroup(body,size,p.op,p.group,int64_t(time(nullptr)),
                               p.summary,p.snapshot);
-  const bool valid=parsed&&p.snapshot.matchingSummary&&p.snapshot.fresh;
+  // The plan of the backup source stays while the answer is not a good one.
+  const bool kept=p.snapshot.backup;
+  const bool valid=parsed&&!kept&&p.snapshot.matchingSummary&&p.snapshot.fresh;
   ++powerRevision_;
   // Say exactly which check failed, for /api/status.
   powerError_=valid?"":!parsed?PSTR("invalid group data"):
-      !p.snapshot.matchingSummary?PSTR("snapshot mismatch"):PSTR("stale group data");
+      kept?PSTR("no good group data"):!p.snapshot.matchingSummary?PSTR("snapshot mismatch"):PSTR("stale group data");
   return valid;
 }
 
@@ -1445,17 +1505,107 @@ USP_STEP bool MiniClient::fetchPower(PowerRuntime& p,bool summary,bool& tooLarge
   return valid;
 }
 
+#if USP_MINI_POWER
+/**
+ * Ask the backup source for one part of the region's file.
+ *
+ * @param range  which part, in flash: "bytes=...".
+ * @return true when the part came and `sink` could read it
+ */
+USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* range) {
+  constexpr size_t capacity=sizeof(kBackupUrlBase)+sizeof(b.region)+sizeof(".json");
+  std::unique_ptr<char[]> url(new(std::nothrow) char[capacity]);
+  if(!url){b.error=PSTR("allocation");return false;}
+  memcpy_P(url.get(),kBackupUrlBase,sizeof(kBackupUrlBase));
+  USP_SNPRINTF(url.get()+sizeof(kBackupUrlBase)-1,capacity-sizeof(kBackupUrlBase),
+               "%s.json",b.region);
+  FetchRequest rq{nullptr,dataFileRoots(b.trust),b.rx,nullptr};
+  rq.ownedUrl=&url;
+  rq.range=range;
+  rq.maxAgeSec=kBackupMaxAgeSec;
+  // Together as long as a request to the main source, but with more time
+  // for the larger answer.
+  rq.handshakeMs=uint16_t{kBackupHandshakeMs};
+  rq.httpMs=uint16_t{kBackupHttpMs};
+  bool tooLarge=false;
+  b.diag=FetchDiag{};b.diag.rx=b.rx;
+  const uint32_t started=millis();
+  const bool ok=fetchBody(rq,sink,FetchReport{b.diag,b.error,tooLarge});
+  b.diag.elapsedMs=millis()-started;
+  b.trust.finish(b.diag.status,b.diag.tls);
+  b.rx=nextRx(b.rx,tooLarge);
+  return ok;
+}
+
+/** First part: is the file up to date, and are there emergency outages? */
+USP_STEP static bool fetchBackupNote(PowerBackup& b) {
+  BackupNoteScan scan;
+  BackupSink<BackupNoteScan> sink(scan);
+  if(!fetchBackupPart(b,sink,kBackupNoteRange))return false;
+  if(!scan.good()){b.error=PSTR("backup file is not updated");return false;}
+  b.emergency=scan.emergency();
+  return true;
+}
+
+/**
+ * The schedule: the second part of the file, or the third one with
+ * tomorrow's schedule (`tomorrow`). A good one is put into use.
+ *
+ * @param more  gets true when tomorrow may be in the third part.
+ */
+USP_STEP static bool fetchBackupPlan(PowerRuntime& p,bool tomorrow,bool& more) {
+  auto& b=p.backup;
+  const int64_t now=int64_t(time(nullptr));
+  // On the heap: the main stack is small.
+  std::unique_ptr<BackupPlanScan> scan(new(std::nothrow) BackupPlanScan(p.group,now));
+  if(!scan){b.error=PSTR("allocation");return false;}
+  BackupSink<BackupPlanScan> sink(*scan);
+  if(!fetchBackupPart(b,sink,tomorrow?kBackupTomorrowRange:kBackupPlanRange))return false;
+  if(tomorrow){
+    if(p.snapshot.backup&&scan->tomorrow().count)p.snapshot.tomorrow=scan->tomorrow();
+    return true;
+  }
+  if(!scan->today().count){b.error=PSTR("no backup plan for today");return false;}
+  useBackupPlan(*scan,b.emergency,now,p.snapshot);
+  more=!scan->done();
+  return true;
+}
+
+/** One request to the backup source, a part of the file. */
+void MiniClient::serviceBackup(PowerRuntime& p,PowerRequest part) {
+  bool more=false;
+  const bool good=part==PowerRequest::BackupNote?fetchBackupNote(p.backup):
+      fetchBackupPlan(p,part==PowerRequest::BackupTomorrow,more);
+  if(good&&part!=PowerRequest::BackupNote)++powerRevision_;
+  networkDone_=millis();
+  networkTried_=true;
+  p.poll.finish(part,networkDone_,good,p.backup.diag.status,more);
+}
+const char* MiniClient::powerBackupError() const {
+  return powerRuntime_?powerRuntime_->backup.error:"";
+}
+FetchDiag MiniClient::powerBackupDiag() const {
+  return powerRuntime_?powerRuntime_->backup.diag:FetchDiag{};
+}
+#endif  // USP_MINI_POWER
+
 // A request consumes this turn even on failure. A pending group keeps
 // its place until the summary expires or the group has been requested.
 bool MiniClient::servicePower(uint32_t now) {
   if(!powerRuntime_)return false;
   auto& p=*powerRuntime_;
-  const auto request=p.poll.nextIf(now,[this](){
+  const auto request=p.poll.nextIf(now,[this,&p](){
     const char* blocked=powerBlockReason();
-    if(blocked)powerError_=blocked;
+    if(blocked&&!p.poll.backupNext())powerError_=blocked;
     return !blocked;
   });
   if(request==PowerRequest::None)return p.poll.groupNext();
+#if USP_MINI_POWER
+  if(p.poll.backupNext()){
+    serviceBackup(p,request);
+    return true;
+  }
+#endif
   bool tooLarge=false;
   p.diag=FetchDiag{};p.diag.rx=p.rx;p.admission=TlsAdmission{};
   const uint32_t started=millis();
@@ -1469,7 +1619,8 @@ bool MiniClient::servicePower(uint32_t now) {
 #endif
   if(!valid){
     // A failed transaction must not keep a reported schedule looking current.
-    if(p.snapshot.fresh){p.snapshot.fresh=false;++powerRevision_;}
+    // The plan of the backup source grows old by its own age (powerView()).
+    if(p.snapshot.fresh&&!p.snapshot.backup){p.snapshot.fresh=false;++powerRevision_;}
     p.session.clear();
   }
   networkDone_=millis();

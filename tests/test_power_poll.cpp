@@ -55,11 +55,64 @@ static void checkRefresh() {
   assert(checks==1);
 }
 
+// Ends the request that is due now; the answer comes at once.
+static void answer(PowerPoll& poll,uint32_t now,PowerRequest due,bool valid,bool more=false) {
+  assert(poll.next(now-1,true,true,false)==PowerRequest::None);
+  assert(poll.next(now,true,true,false)==due);
+  assert(poll.finish(due,now,valid,valid?200:-1,more));
+}
+
+// The main source fails: the backup source is asked, then the main one again.
+static void checkBackup(uint32_t start) {
+  PowerPoll poll;
+  poll.reset(start);
+  poll.setBackup(true);
+  assert(poll.next(start,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,start,false,-1));
+  assert(poll.backupNext()&&!poll.groupNext());
+  answer(poll,start+2000,PowerRequest::BackupNote,true);
+  answer(poll,start+4000,PowerRequest::BackupPlan,true,true);
+  answer(poll,start+6000,PowerRequest::BackupTomorrow,true);
+  assert(!poll.backupNext());
+  // The main source is asked every 5 minutes, the backup every 15.
+  answer(poll,start+306000,PowerRequest::Summary,false);
+  answer(poll,start+606000,PowerRequest::Summary,false);
+  answer(poll,start+906000,PowerRequest::Summary,false);
+  answer(poll,start+908000,PowerRequest::BackupNote,true);
+  answer(poll,start+910000,PowerRequest::BackupPlan,true);   // without tomorrow
+  answer(poll,start+1210000,PowerRequest::Summary,true);
+  answer(poll,start+1212000,PowerRequest::Group,true);
+  // Back to normal. The next failure asks the backup at once again.
+  answer(poll,start+2112000,PowerRequest::Summary,false);
+  answer(poll,start+2114000,PowerRequest::BackupNote,false);
+  answer(poll,start+2414000,PowerRequest::Summary,true);
+  answer(poll,start+2416000,PowerRequest::Group,false);
+  assert(poll.backupNext());
+}
+
+// The long pause a server asked for stays, also when the backup finds no
+// free time for a minute.
+static void checkBackupBlocked() {
+  PowerPoll poll;
+  poll.setBackup(true);
+  assert(poll.next(0,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,0,false,429));
+  assert(poll.next(59999,true,false,false)==PowerRequest::None);
+  assert(poll.backupNext());
+  assert(poll.next(60000,true,false,false)==PowerRequest::None);
+  assert(!poll.backupNext());
+  assert(poll.next(659999,true,true,false)==PowerRequest::None);
+  assert(poll.next(660000,true,true,false)==PowerRequest::Summary);
+}
+
 int main() {
   checkBackoff(-1,300000);
   checkBackoff(403,600000);
   checkBackoff(429,600000);
   checkBlockedGroup();
   checkRefresh();
-  std::puts("PASS: power readiness, group expiry, cooldowns and rollover");
+  checkBackup(0);
+  checkBackup(UINT32_MAX-5000);
+  checkBackupBlocked();
+  std::puts("PASS: power readiness, group expiry, cooldowns, backup and rollover");
 }

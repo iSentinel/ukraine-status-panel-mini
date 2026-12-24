@@ -324,6 +324,21 @@ const Case kCases[] = {
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
      }},
+    {"power-backup-bands-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       world.power.backup = true;   // SvitloPulse does not answer
+     }},
+    {"power-backup-large-cells-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       s.clock.miniPowerLargeCells = true;
+       world.power.backup = true;
+       world.power.tomorrow = PowerDay{};
+     }},
+    {"power-backup-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       world.power.backup = true;
+       emergencyOutages();
+     }},
     {"power-bands-emergency-uk", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        emergencyOutages();
