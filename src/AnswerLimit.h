@@ -13,18 +13,20 @@
 
 namespace answer {
 
-// The limit for one whole answer. An alert check may be late by at most
-// 22 s (ALERT_LATE_LIMIT_MS in tools/panel_stress.py), so an answer must end
-// before that. The ESP8266 core looks at the limit all the time. The ESP32
-// core first waits up to 10 s for a client that takes nothing, and that wait
-// can begin just before the limit.
+// The limit for one whole answer, headers included. After it no new piece is
+// started, but the last write of the core may still wait when the network has
+// no memory left: up to 5 s on the ESP8266 and up to 10 s on the ESP32. That
+// is why the limit of the ESP32 is shorter.
+//
+// This is not a promise that an alert check is never later than that: other
+// answers and other downloads can come right before it or after it.
 #if defined(ARDUINO_ARCH_ESP32)
 constexpr uint32_t kLimitMs = 12000;
 #else
 constexpr uint32_t kLimitMs = 20000;
 #endif
 
-// Started with the first byte of an answer; the clock may wrap around.
+// Started before the headers of an answer; the clock may wrap around.
 class Limit {
  public:
   explicit Limit(uint32_t now) : start_(now) {}
@@ -41,7 +43,7 @@ class Limit {
 template <class Source, unsigned long (*Clock)()>
 class LimitedSource : public Source {
  public:
-  LimitedSource(const char* data, size_t size) : Source(data, size), limit_(Clock()) {}
+  LimitedSource(const Limit& limit, const char* data, size_t size) : Source(data, size), limit_(limit) {}
   size_t peekAvailable() override { return limit_.over(Clock()) ? 0 : Source::peekAvailable(); }
   int available() override { return int(peekAvailable()); }
   bool allSent() { return Source::peekAvailable() == 0; }
@@ -49,20 +51,50 @@ class LimitedSource : public Source {
   const Limit limit_;
 };
 
-// ESP32: sends `size` bytes at `data` in pieces of `piece` bytes, because
-// that core sends a whole block without a look at the clock. Returns true
-// when all of it was sent.
-//   client.write(data, count)  returns the bytes taken
-//   clock()                    the time in milliseconds
-template <class Client, class Clock>
-bool sendPieces(Client& client, Clock clock, const uint8_t* data, size_t size, size_t piece) {
-  const Limit limit(clock());
-  for (size_t done = 0; done < size;) {
-    const size_t count = std::min(piece, size - done);
-    if (limit.over(clock()) || client.write(data + done, count) != count) return false;
-    done += count;
+// Writes to the browser within the limit. The core's own write waits for a
+// slow browser without a look at the clock. So here a piece is written only
+// when the network has room for all of it, and the core has nothing to wait
+// for. `Link` is the connection:
+//   hasRoom(count)      true when `count` bytes fit now; may wait a moment
+//   write(data, count)  returns the bytes taken
+//   abandon()           gives the connection up
+template <class Link, unsigned long (*Clock)()>
+class LimitedClient {
+ public:
+  // `stallMs`: how long to wait for a browser that takes nothing.
+  explicit LimitedClient(uint32_t stallMs) : limit_(Clock()), stallMs_(stallMs) {}
+  const Limit& limit() const { return limit_; }
+  // Waits for room for `count` bytes; false when the answer must be given up.
+  bool ready(size_t count) {
+    const uint32_t start = Clock();
+    while (!limit_.over(Clock())) {
+      if (Link::hasRoom(count)) return true;
+      if (Clock() - start >= stallMs_) return false;
+    }
+    return false;
   }
-  return true;
-}
+  // The same before a write of the web server itself (the headers, the last
+  // chunk): without room the connection is given up, and that write ends at
+  // once.
+  bool readyOrAbandon(size_t count) {
+    if (ready(count)) return true;
+    abandon();
+    return false;
+  }
+  size_t write(const uint8_t* data, size_t count) { return ready(count) ? Link::write(data, count) : 0; }
+  // Sends `size` bytes in pieces of `piece` bytes; true when all were sent.
+  bool sendAll(const uint8_t* data, size_t size, size_t piece) {
+    for (size_t done = 0; done < size;) {
+      const size_t count = std::min(piece, size - done);
+      if (write(data + done, count) != count) return false;
+      done += count;
+    }
+    return true;
+  }
+  void abandon() { Link::abandon(); }
+ private:
+  const Limit limit_;
+  const uint32_t stallMs_;
+};
 
 }  // namespace answer

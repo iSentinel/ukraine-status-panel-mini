@@ -1,7 +1,11 @@
 // Host test of AnswerLimit.h: one answer of the web page has a time limit as
-// a whole, not only for each piece the browser takes (audit A04).
+// a whole, headers and last chunk included, not only for each piece the
+// browser takes (audit A04). The clock and the network are made up; the
+// order of the steps is the one of sendBytes() and PortalStream in
+// WebPortal.cpp, which need the board to build.
 // Build and run: python3 tools/run_host_tests.py (or g++ -std=c++17 -I src).
 #include "AnswerLimit.h"
+#include "JsonStream.h"
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -44,58 +48,169 @@ unsigned long coreSend(Source& source, size_t take, unsigned long everyMs, unsig
 
 void esp8266Source() {
   // A usual browser: everything is sent.
-  Source quick(kPage.data(), kPage.size());
+  Source quick(answer::Limit(now()), kPage.data(), kPage.size());
   assert(coreSend(quick, 1072, 5, 4000) < 1000 && quick.allSent());
   // A slow one that still ends in time is not cut.
-  Source slow(kPage.data(), kPage.size());
+  Source slow(answer::Limit(now()), kPage.data(), kPage.size());
   assert(coreSend(slow, 1072, 250, 4000) < answer::kLimitMs && slow.allSent());
   // One that takes a little just before every wait ends: without the limit
   // this page would hold the panel for more than four minutes.
-  Source trickle(kPage.data(), kPage.size());
+  Source trickle(answer::Limit(now()), kPage.data(), kPage.size());
   assert(coreSend(trickle, 1072, 3900, 4000) == answer::kLimitMs && !trickle.allSent());
   // One that takes nothing at all ends as before.
-  Source silent(kPage.data(), kPage.size());
+  Source silent(answer::Limit(now()), kPage.data(), kPage.size());
   assert(coreSend(silent, 1072, 100000, 4000) == 4000 && !silent.allSent());
+  // The time the headers took counts too.
+  const answer::Limit limit(now());
+  g_now += 5000;
+  Source late(limit, kPage.data(), kPage.size());
+  assert(coreSend(late, 1072, 3900, 4000) == answer::kLimitMs - 5000 && !late.allSent());
 }
 
-// A client of the ESP32 core: each piece takes `everyMs`; after `failAfter`
-// pieces it takes nothing, and the core gives up after 10 s.
-struct FakeClient {
-  explicit FakeClient(unsigned long every, size_t fail = SIZE_MAX) : everyMs(every), failAfter(fail) {}
-  unsigned long everyMs;
-  size_t failAfter;
+// The connection to one browser: a send buffer that the browser empties by
+// `take` bytes every `everyMs`.
+struct Network {
+  size_t size = 5760;            // the send buffer
+  size_t room = 5760;            // how much of it is free
+  size_t take = 5760;
+  unsigned long everyMs = 5;
+  bool open = true;
+  bool noMemory = false;         // there is room, but the core cannot use it
+  unsigned long nextTake = 0;
   std::string got;
-  size_t writes = 0;
-  size_t write(const uint8_t* data, size_t count) {
-    if (writes++ >= failAfter) {
-      g_now += 10000;
-      return 0;
+
+  void pass(unsigned long ms) {
+    for (; ms; --ms) {
+      if (++g_now < nextTake) continue;
+      room = std::min(size, room + take);
+      nextTake = g_now + everyMs;
     }
-    g_now += everyMs;
-    got.append(reinterpret_cast<const char*>(data), count);
-    return count;
+  }
+  // A write of the core: it waits up to `stallMs` for a browser that takes
+  // nothing, and starts this wait again after every byte taken.
+  size_t coreWrite(const char* data, size_t count, unsigned long stallMs) {
+    size_t done = 0;
+    for (unsigned long waited = 0; open && done < count && waited < stallMs; ++waited) {
+      const size_t fits = noMemory ? 0 : std::min(room, count - done);
+      if (fits) {
+        got.append(data + done, fits);
+        room -= fits;
+        done += fits;
+        waited = 0;
+      }
+      if (done < count) pass(1);
+    }
+    return done;
   }
 };
+Network g_net;
+constexpr unsigned long kCoreWaitMs = 10000;   // the longest wait of a core
 
-bool send(FakeClient& client, const std::string& text) {
-  return answer::sendPieces(client, now, reinterpret_cast<const uint8_t*>(text.data()), text.size(), 1436);
+struct FakeLink {
+  static bool hasRoom(size_t count) {
+    if (!g_net.open || g_net.room >= count) return true;
+    g_net.pass(1);
+    return false;
+  }
+  static size_t write(const uint8_t* data, size_t count) {
+    return g_net.coreWrite(reinterpret_cast<const char*>(data), count, kCoreWaitMs);
+  }
+  static void abandon() { g_net.open = false; }
+};
+using Client = answer::LimitedClient<FakeLink, now>;
+
+const std::string kHeaders(300, 'h');
+const std::string kLastChunk = "0\r\n\r\n";
+
+// What one answer did: its time in milliseconds, and whether it is complete.
+struct Outcome {
+  unsigned long ms;
+  bool complete;
+};
+
+// The page or the settings on the ESP32, as sendBytes() does it.
+Outcome sendPage(const Network& network) {
+  g_net = network;
+  const unsigned long start = g_now;
+  Client client(4000);
+  client.readyOrAbandon(512);
+  g_net.coreWrite(kHeaders.data(), kHeaders.size(), kCoreWaitMs);
+  const bool sent = client.sendAll(reinterpret_cast<const uint8_t*>(kPage.data()), kPage.size(), 1436);
+  if (!sent) client.abandon();
+  assert(!sent || g_net.got == kHeaders + kPage);
+  return {g_now - start, sent};
 }
 
-void esp32Pieces() {
-  std::string text;
-  for (int i = 0; i < 20000; ++i) text += char('a' + i % 26);
-  FakeClient quick(2);
-  assert(send(quick, text) && quick.got == text);
-  FakeClient none(2);
-  assert(send(none, "") && !none.writes);
-  // Trickle: ends at the limit, plus the piece on its way.
-  FakeClient trickle(3900);
-  unsigned long start = g_now;
-  assert(!send(trickle, kPage) && g_now - start < answer::kLimitMs + 3900);
-  // The client stops: no second wait.
-  FakeClient gone(2, 3);
-  start = g_now;
-  assert(!send(gone, kPage) && gone.writes == 4 && g_now - start == 10006);
+// The status or the Wi-Fi scan on any board, as PortalStream does it.
+Outcome sendStatus(const Network& network) {
+  g_net = network;
+  const unsigned long start = g_now;
+  Client client(1500);
+  smalltv::ChunkedSink<Client> sink(client);
+  smalltv::PieceWriter<128> out(sink);
+  client.readyOrAbandon(512);
+  g_net.coreWrite(kHeaders.data(), kHeaders.size(), kCoreWaitMs);
+  for (int i = 0; i < 400 && out.sent(); ++i) smalltv::jsonout::raw(out, "\"value\":1,");
+  out.flush();
+  const bool sent = smalltv::endReply(out, sink) && client.readyOrAbandon(kLastChunk.size());
+  if (sent) g_net.coreWrite(kLastChunk.data(), kLastChunk.size(), kCoreWaitMs);
+  const bool complete = sent && g_net.got.size() > 4000 &&
+                        g_net.got.compare(g_net.got.size() - 5, 5, kLastChunk) == 0;
+  return {g_now - start, complete};
+}
+
+// A browser that takes `take` bytes every `everyMs`; `room` bytes of the
+// send buffer are free at the start.
+Network browser(size_t take, unsigned long everyMs, size_t room = 5760, size_t size = 5760) {
+  Network network;
+  network.size = size;
+  network.room = room;
+  network.take = take;
+  network.everyMs = everyMs;
+  network.nextTake = g_now + everyMs;
+  return network;
+}
+
+void wholeAnswers() {
+  for (const auto send : {sendPage, sendStatus}) {
+    // A usual browser gets everything.
+    Outcome done = send(browser(1436, 5));
+    assert(done.complete && done.ms < 1000);
+    // One that takes nothing: given up after the wait for it.
+    done = send(browser(0, 1000, 1072, 1072));
+    assert(!done.complete && done.ms <= 4000);
+    // The buffer is still full of the answer before, and the browser takes
+    // one byte a second: also the headers must not wait for minutes.
+    done = send(browser(1, 1000, 0));
+    assert(!done.complete && done.ms <= 4000);
+    // The network has no memory: one wait of the core comes on top.
+    Network full = browser(1436, 5);
+    full.noMemory = true;
+    done = send(full);
+    assert(!done.complete && done.ms <= answer::kLimitMs + kCoreWaitMs);
+  }
+}
+
+// Takes a little just before every wait ends: the limit ends the answer.
+void trickle() {
+  Outcome done = sendPage(browser(1436, 3900));
+  assert(!done.complete && done.ms == answer::kLimitMs);
+  // The small send buffer of the ESP8266: 1072 bytes.
+  done = sendStatus(browser(140, 1400, 1072, 1072));
+  assert(!done.complete && done.ms == answer::kLimitMs);
+}
+
+// The last write may start just before the limit; nothing starts after it.
+void lastWrite() {
+  g_net = browser(5760, 5);
+  Client client(4000);
+  g_net.pass(answer::kLimitMs - 1);
+  g_net.noMemory = true;
+  const unsigned long start = g_now;
+  assert(client.write(reinterpret_cast<const uint8_t*>(kPage.data()), 128) == 0);
+  assert(g_now - start == kCoreWaitMs);
+  g_net.noMemory = false;
+  assert(!client.ready(1));
 }
 
 void clockWraps() {
@@ -109,7 +224,9 @@ void clockWraps() {
 
 int main() {
   esp8266Source();
-  esp32Pieces();
+  wholeAnswers();
+  trickle();
+  lastWrite();
   clockWraps();
   std::puts("answer limit: ok");
 }
