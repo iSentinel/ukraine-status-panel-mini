@@ -192,10 +192,16 @@ static void testChangedLists() {
   check("the same event in both lists comes once",
         remind(twice, {"A", "A"}) == "A" && remind(twice, {"A", "A"}).empty());
   ReminderMark many;
-  const std::initializer_list<const char*> nine = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
+  // All that can be due together: 8 + 8 events, a session and 4 matches.
+  const std::initializer_list<const char*> full = {
+      "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K",
+      "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U"};
   std::string all;
-  for (int i = 0; i < 12; ++i) all += remind(many, nine);
-  check("at most eight of one moment, none twice", all == "12345678");
+  for (int i = 0; i < 25; ++i) all += remind(many, full);
+  check("all of one moment, none twice", full.size() == kReminderSameMoment &&
+        all == "ABCDEFGHIJKLMNOPQRSTU");
+  check("no room left: a new one is left out, none is repeated",
+        remind(many, {"V", "A", "U"}).empty());
   const time_t start = at(2027, 1, 5, 18, 31);
   check("the next moment has room again",
         ReminderSearch(many, start).offer(start, 30, "1"));

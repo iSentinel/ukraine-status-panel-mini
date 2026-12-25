@@ -48,8 +48,11 @@ switched off.
 - Each reminder is shown once, also when a list is sent again in another
   order, and an event that is in both lists is reminded of once. A panel
   that was switched on after the moment of a reminder does not show it.
-- At most eight reminders of the same minute are shown, one after the
-  other.
+- Reminders of the same minute are shown one after the other, 30 seconds
+  each. There is room for all that can come together: 8 events of each
+  list, a session of a race weekend and 4 matches. Only the rule of five
+  minutes above limits them: of events reminded of at their start, about
+  ten fit; with a reminder ten minutes before or earlier, all of them.
 - An event that is added late, so that its reminder should have come before
   the last one shown, is not reminded of.
 - There is no sound: the panel has no speaker.

@@ -4216,6 +4216,8 @@ void MiniMode::offerReminders(const View& v,uspmini::ReminderSearch& search,uspm
     }
   }
 #if USP_MINI_SPORTS
+  static_assert(kReminderSameMoment==2*kEventLines+1+kMatchRows,
+                "room for all reminders of one moment");
   const int before=v.clock->miniSportsRemind;
   if(!before)return;
   char text[sizeof(best.text)];

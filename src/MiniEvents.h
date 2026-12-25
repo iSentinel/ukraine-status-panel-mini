@@ -250,16 +250,23 @@ struct Reminder {
   char text[80] = "";  // an event, or the longest race name with its session
 };
 
-// Most reminders shown for one and the same moment; more are left out.
-constexpr uint8_t kReminderSameMoment = 8;
+// The most reminders that can be due at one and the same moment: every
+// event of both lists, one session of a race weekend (they start one after
+// the other) and four matches (checked in MiniMode.cpp).
+constexpr uint8_t kReminderSameMoment = 2 * kEventLines + 1 + 4;
 
 /** The last reminders shown: all that is kept between two searches. */
 struct ReminderMark {
   uint32_t moment = 0;   // when they were due, Unix seconds; 0: no search yet
   uint8_t count = 0;     // how many of that moment were shown
-  uint32_t keys[kReminderSameMoment] = {};   // and which: reminderKey()
-  /** True when the reminder of that moment with this key may not be shown. */
-  bool holds(uint32_t key) const {
+  uint16_t keys[kReminderSameMoment] = {};   // and which: reminderKey()
+  /**
+   * True when the reminder of that moment with this key may not be shown:
+   * it was shown, or there is no room left to remember it. The room is
+   * enough for all that can be due together; only lists that change again
+   * and again within that moment can use it up.
+   */
+  bool holds(uint16_t key) const {
     for (uint8_t i = 0; i < count; ++i) if (keys[i] == key) return true;
     return count == kReminderSameMoment;
   }
@@ -267,13 +274,15 @@ struct ReminderMark {
 
 /**
  * A number that tells one reminder from another: made of its start and its
- * text (FNV-1a). It does not depend on the place in a list, so a list may
- * be sent again, put in another order or made shorter at any time.
+ * text (FNV-1a, folded to 16 bits to save RAM). It does not depend on the
+ * place in a list, so a list may be sent again, put in another order or
+ * made shorter at any time. Two different events of the same moment get the
+ * same number by a chance of 1 in 65536; then only the first is shown.
  */
-inline uint32_t reminderKey(time_t start, const char* text) {
+inline uint16_t reminderKey(time_t start, const char* text) {
   uint32_t key = (2166136261u ^ uint32_t(start)) * 16777619u;
   for (; *text; ++text) key = (key ^ uint8_t(*text)) * 16777619u;
-  return key;
+  return uint16_t(key ^ (key >> 16));
 }
 
 /**
@@ -301,7 +310,7 @@ class ReminderSearch {
     if (before < 0 || moment > now_ || now_ >= start + time_t(kReminderLateSec)) return false;
     const time_t shown = time_t(last_.moment);
     if (moment < shown || (found() && moment >= moment_)) return false;
-    const uint32_t key = reminderKey(start, text);
+    const uint16_t key = reminderKey(start, text);
     if (moment == shown && last_.holds(key)) return false;
     moment_ = moment;
     key_ = key;
@@ -319,6 +328,6 @@ class ReminderSearch {
   ReminderMark& last_;
   const time_t now_;
   time_t moment_ = 0;
-  uint32_t key_ = 0;
+  uint16_t key_ = 0;
 };
 }  // namespace uspmini
