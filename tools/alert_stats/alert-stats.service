@@ -1,0 +1,15 @@
+[Unit]
+Description=Delay statistics of the air raid alert services
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/alert-stats
+ExecStart=%h/alert-stats/.venv/bin/python alert_stats.py record
+Restart=always
+RestartSec=30
+# The program must never get in the way of other work on this machine.
+Nice=10
+MemoryMax=200M
+
+[Install]
+WantedBy=default.target
