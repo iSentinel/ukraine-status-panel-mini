@@ -2568,6 +2568,7 @@ function showStatus(s){
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  (s.miniFails?kv('Failed requests since the start / Невдалих запитів від запуску / Неудачных запросов с запуска',failsText(s)):'')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
   (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
@@ -2593,6 +2594,19 @@ function showStatus(s){
     (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
+}
+// Sources that failed since the panel started, for the status list, such as
+// "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
+var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
+ power:'Power schedule / Графік світла / График света',targets:'Target list / Список цілей / Список целей',
+ map:'Alert map / Мапа тривог / Карта тревог',
+ currency:'Bank rates / Курси валют / Курсы валют',crypto:'Crypto / Криптовалюти / Криптовалюты',fuel:'Fuel prices',
+ sports:'Formula 1 / Формула 1 / Формула 1',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot',
+ backup:'Backup schedule / Запасний графік / Запасной график'};
+function failsText(s){
+ var fails=Object.assign({alerts:(s.miniAlertChecks-s.miniAlertGoodChecks)||0},s.miniFails);
+ return Object.keys(fails).filter(function(k){return fails[k]>0})
+  .map(function(k){return T(SOURCE_NAMES[k]||k)+': '+fails[k]}).join('; ')||'0';
 }
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.

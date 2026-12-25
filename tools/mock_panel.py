@@ -9,14 +9,21 @@ Nothing is sent to a real panel.
 Settings that the page saves are kept in memory until the script stops.
 "Show now", the test alert and /api/notify only write a line to the log.
 
+With --screen the panel's screen is there too, at /sim: the real screen
+code of the firmware, built for this computer (tools/screen_sim.py). Then
+saved settings, "Show now", the test alert and messages change that
+screen (docs/SCREEN_SIMULATOR.md).
+
 Examples:
     python3 tools/mock_panel.py
+    python3 tools/mock_panel.py --screen
     python3 tools/mock_panel.py --port 8090 --alert
     python3 tools/mock_panel.py --help
 
 Then open http://localhost:8080/ in a browser.
 
-Needs: Python 3.8+, loguru (pip install loguru).
+Needs: Python 3.8+, loguru (pip install loguru); with --screen also g++ and
+ArduinoJson.h 7.4.3.
 """
 
 import argparse
@@ -24,13 +31,16 @@ import copy
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from loguru import logger
 
+import screen_sim
 from gzip_webui import source
 
 PAGE = "webui.html"
+SIM_PAGE = Path(__file__).with_name("screen_sim.html")
 OK = {"ok": True}
 
 # Settings as a new panel sends them (GET /api/config), shortened to what
@@ -197,8 +207,51 @@ def merge(target, update):
             target[key] = value
 
 
-# The panel takes no settings text longer than this (kMaxSettingsBytes).
-MAX_SETTINGS_BYTES = 8192
+def screen_status(state):
+    """The status parts that follow the screen simulator.
+
+    `state` is its answer to the command "state". The page also learns from
+    the status which optional screens this build has.
+    """
+    alert = {"old": "stale-active", "warning": "clear"}
+    return {
+        "time": state["clock"],
+        "miniAlert": alert.get(state["alert"], state["alert"]),
+        "miniShelly": "reported",
+        "miniDiagScreen": True,
+        "miniSportsError": "",
+        "miniMapError": "",
+        "miniFuelAverage": True,
+    }
+
+
+def screen_command(form):
+    """The simulator command of a POST /api/screen request."""
+    fields = {key: values[0] for key, values in parse_qs(form).items()}
+    if fields.get("test") == "alert":
+        return f"test {fields.get('sec', 10)}"
+    return f"page {fields.get('page', '')}"
+
+
+def notify_command(form):
+    """The simulator command of a POST /api/notify request."""
+    fields = {key: values[0] for key, values in parse_qs(form).items()}
+    return f"notice {fields.get('sec', 10)} {fields.get('text', '')}"
+
+
+# Requests that change the simulated screen, and the command each one gives.
+SIM_REQUESTS = {
+    "/api/screen": screen_command,
+    "/api/notify": notify_command,
+    "/api/widgets": lambda text: "widgets " + " ".join(text.splitlines()),
+}
+
+# The panel takes no settings text longer than this (kMaxSettingsBytes);
+# the mock takes no longer request of any kind.
+MAX_BODY_BYTES = 8192
+# Of a longer request this much is read and dropped, so that a client that
+# is still sending gets to read the refusal.
+MAX_DROPPED_BYTES = 65536
 
 
 class Panel(BaseHTTPRequestHandler):
@@ -207,6 +260,7 @@ class Panel(BaseHTTPRequestHandler):
     config = copy.deepcopy(DEFAULT_CONFIG)
     started = time.time()
     alert = False
+    sim = None   # the running screen (screen_sim.ScreenSim) with --screen
 
     def log_message(self, fmt, *args):
         """Send the server's own request lines to loguru."""
@@ -224,8 +278,14 @@ class Panel(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def body(self):
-        """The request body as text."""
-        size = int(self.headers.get("Content-Length") or 0)
+        """The request body as text; None when it is refused by its length."""
+        length = self.headers.get("Content-Length") or "0"
+        if not length.isdecimal():
+            return None
+        size = int(length)
+        if size > MAX_BODY_BYTES:
+            self.rfile.read(min(size, MAX_DROPPED_BYTES))
+            return None
         return self.rfile.read(size).decode("utf-8", "replace")
 
     def do_GET(self):
@@ -234,28 +294,53 @@ class Panel(BaseHTTPRequestHandler):
         if path == "/":
             # Read on every request: a saved edit shows after a reload.
             self.reply(source(PAGE), "text/html; charset=utf-8")
+        elif path == "/sim" and Panel.sim:
+            self.reply(SIM_PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/sim/screen.png" and Panel.sim:
+            self.reply(Panel.sim.png(), "image/png")
         elif path in ("/api/config", "/api/export"):
-            self.reply(Panel.config)
+            self.reply(Panel.sim.command("config") if Panel.sim else Panel.config)
         elif path == "/api/status":
-            clock = Panel.config["clock"]
-            mode = clock["miniSvitlobot"].get("mode")
-            fuel_on = bool(clock.get("miniScreens", 0) & 512)
-            self.reply(make_status(Panel.started, Panel.alert, mode, fuel_on))
+            self.reply(self.status())
         elif path == "/api/scan":
             # A list, as the panel sends it.
             self.reply([{"ssid": "HomeWiFi", "rssi": -58, "enc": True}])
         else:
             self.reply({"error": "not found"}, code=404)
 
+    def status(self):
+        """The answer of GET /api/status for the settings of now."""
+        config = Panel.sim.command("config") if Panel.sim else Panel.config
+        clock = config["clock"]
+        mode = clock["miniSvitlobot"].get("mode")
+        fuel_on = bool(clock.get("miniScreens", 0) & 512)
+        status = make_status(Panel.started, Panel.alert, mode, fuel_on)
+        if Panel.sim:
+            status.update(screen_status(Panel.sim.command("state")))
+            status["miniAlertRegion"] = clock["miniAlertRegion"]
+        return status
+
+    def simulate(self, line):
+        """Pass a command to the screen simulator and send its answer."""
+        try:
+            answer = Panel.sim.command(line)
+        except screen_sim.CommandError as error:
+            self.reply({"error": str(error)}, code=400)
+            return
+        self.reply(OK if answer is None else answer)
+
     def do_POST(self):
         """Save settings in memory; log the other requests."""
         path = urlparse(self.path).path
         text = self.body()
-        if path in ("/api/config", "/api/import"):
-            if len(text.encode()) > MAX_SETTINGS_BYTES:
-                self.reply({"ok": False, "error": "settings too large"}, code=413)
-                return
+        if text is None:
+            self.reply({"ok": False, "error": "request too large"}, code=413)
+        elif path == "/sim/command" and Panel.sim:
+            self.simulate(text)
+        elif path in ("/api/config", "/api/import"):
             self.save(text)
+        elif Panel.sim and path in SIM_REQUESTS:
+            self.simulate(SIM_REQUESTS[path](text))
         elif path in ("/api/screen", "/api/notify"):
             logger.info("{}: {}", path, parse_qs(text))
             self.reply(OK)
@@ -272,13 +357,17 @@ class Panel(BaseHTTPRequestHandler):
         except ValueError:
             self.reply({"error": "bad JSON"}, code=400)
             return
+        if Panel.sim:
+            # Written again on one line, as the simulator reads it.
+            self.simulate("settings " + json.dumps(update))
+            return
         merge(Panel.config, update)
         logger.info("settings saved: {}", ", ".join(sorted(update)))
         self.reply(OK)
 
 
-def main():
-    """Read the options and serve until Ctrl+C."""
+def parse_args():
+    """The command line options (see --help)."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument(
         "--port", type=int, default=8080, help="port to listen on (8080)"
@@ -291,14 +380,37 @@ def main():
     parser.add_argument(
         "--alert", action="store_true", help="the status says an alert is on"
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--screen",
+        action="store_true",
+        help="also draw the panel's screen, at /sim",
+    )
+    parser.add_argument(
+        "--arduinojson",
+        help="with --screen: folder with ArduinoJson.h 7.4.3 (default: the "
+             "ARDUINOJSON variable or an earlier PlatformIO build)",
+    )
+    return parser.parse_args()
+
+
+def main():
+    """Read the options and serve until Ctrl+C."""
+    args = parse_args()
     Panel.alert = args.alert
+    if args.screen:
+        Panel.sim = screen_sim.start(args.arduinojson)
+        if Panel.sim is None:
+            raise SystemExit(1)
     server = ThreadingHTTPServer((args.host, args.port), Panel)
-    logger.info("open http://{}:{}/ (Ctrl+C stops)", args.host, args.port)
+    page = "sim" if args.screen else ""
+    logger.info("open http://{}:{}/{} (Ctrl+C stops)", args.host, args.port, page)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         logger.info("stopped")
+    finally:
+        if Panel.sim:
+            Panel.sim.close()
 
 
 if __name__ == "__main__":

@@ -38,11 +38,12 @@ class Capture : public smalltv::Sink {
 };
 
 // The status part as JSON text.
-static std::string statusOf(const AlertSkip& skip) {
+// Written at `now` ms since the start, when millis() reads the low 32 bits.
+static std::string statusOf(const AlertSkip& skip, uint64_t now = 100000) {
   Capture sink;
   smalltv::PieceWriter<17> out(sink);
   smalltv::jsonout::raw(out, "{\"x\":0");
-  smalltv::writeAlertSkip(out, skip);
+  smalltv::writeAlertSkip(out, skip, uint32_t(now / 1000), uint32_t(now));
   smalltv::writeStatusEnd(out);
   return sink.body;
 }
@@ -92,6 +93,13 @@ int main() {
         statusOf(moved).find("goodAfterMs") == std::string::npos);
   skip.finish(0x00000400u, "", 31000, 25000);
   check("the clock wraps around: the time stays right", skip.goodAfterMs == 0x800);
+
+  // 50 days after the start: millis() went round once, the uptime did not.
+  AlertSkip late;
+  const uint64_t now = 50ull * 86400 * 1000;
+  late.finish(uint32_t(now) - 5000, "TLS heap before trust", 28500, 25464);
+  check("status after millis() went round: the moment on the uptime's scale",
+        statusOf(late, now).find("\"at\":4319995,") != std::string::npos);
 
   printf("%s: %d failed\n", g_failed ? "FAIL" : "PASS", g_failed);
   return g_failed ? 1 : 0;

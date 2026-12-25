@@ -27,7 +27,7 @@
 | Файл | Откуда | Что это |
 |---|---|---|
 | `SDC2-CAW-Clock-Installer-1.2.0.bin` | [CAW Clock 1.2.0](https://github.com/caw7777/caw-clock/releases/tag/v1.2.0) | Установщик CAW Clock, шаг 1. 626000 байт, SHA‑256 `b9a9a0fcdea8c0125fe85b4403efbff2f5f3ee642e2da8432c3df85ce4a8051d`. Имя файла не меняйте. |
-| `usp-mini-<версия>-sdc2-shelly.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | До 0.6.0: полная прошивка с экраном напряжения Shelly. С 0.6.1 не выпускается. |
+| `usp-mini-<версия>-sdc2-shelly.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Полная прошивка с экраном напряжения Shelly. |
 | `usp-mini-<версия>-sdc2.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | То же без Shelly. |
 | `usp-mini-<версия>-sdc2-nopower.bin` | [наш выпуск](https://github.com/iSentinel/ukraine-status-panel-mini/releases/latest) | Тревоги и погода, без графика отключений. |
 
@@ -91,16 +91,6 @@ python tools/verify_sdc2_image.py usp-mini-<версия>-sdc2.bin
 Дальше прошивка обновляется со страницы самой панели, как на кубике.
 Панель SDC2 видит и предлагает только файлы для SDC2, а кубик на ESP8266
 только свои.
-
-**Панели со сборкой Shelly (`-sdc2-shelly`).** С 0.6.1 сборки SDC2 с Shelly нет:
-в программном разделе не хватает места. Такая панель больше не находит
-обновления сама и не сообщает почему. Переведите её один раз вручную: на
-её странице нажмите **Проверить обновление**, выберите основную сборку
-в списке сборок и нажмите кнопку установки этой сборки, или загрузите
-файлом `usp-mini-<версия>-sdc2.bin`. Настройки сохраняются. В основной
-сборке нет экрана напряжения и отчёта SvitloBot через Shelly (после
-перехода выберите другой способ для SvitloBot). Дальше обновления идут
-как обычно.
 
 Если новая прошивка падает сразу после запуска, панель через 3 падения
 подряд уходит в режим спасения с точкой доступа и страницей обновления

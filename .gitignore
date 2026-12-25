@@ -15,6 +15,8 @@ __pycache__/
 # Settings exports hold Wi-Fi passwords: never commit them
 config.json
 *.export.json
+# The own list of panels of tools/panels.py: home addresses
+/panels.json
 # Files the ESP32-C2 (SDC2) builds create in the project folder
 .dummy/
 managed_components/

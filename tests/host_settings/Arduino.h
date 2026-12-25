@@ -47,6 +47,7 @@ class String : public std::string {
 /** Milliseconds since the start. A test moves the time by setting it. */
 inline unsigned long hostMillis = 0;
 inline unsigned long millis() { return hostMillis; }
+inline uint64_t micros64() { return uint64_t(hostMillis) * 1000; }
 inline void configTime(const char*, const char*, const char*) {}
 
 // Pins: a computer has none, so setting them does nothing.

@@ -24,9 +24,8 @@ class Review(unittest.TestCase):
             raw = report.read_bytes()
             result = json.loads(raw)
             self.assertFalse(result["hardware_verified"])
-            self.assertEqual(len(result["entries"]), 12)
-            for retired in ("sdc2", "c2", "nmtv"):
-                self.assertNotIn(retired, {v for _, v in result["entries"].values()})
+            self.assertEqual(len(result["entries"]), 14)
+            self.assertNotIn("nmtv", {v for _, v in result["entries"].values()})
             with self.assertRaises(FileExistsError):
                 rc.review_catalog(Path(d), report, "0.6.1-rc1")
             self.assertEqual(raw, report.read_bytes())

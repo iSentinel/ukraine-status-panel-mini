@@ -14,6 +14,7 @@
 #include "MiniTlsAdmission.h"
 #include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
+#include "MiniSourceFails.h"
 
 namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
@@ -208,16 +209,35 @@ void writeAlertSuccess(Out& out, bool enabled, const uspmini::AlertSuccess& s, u
 // of the two memory checks, what it saw, and how long the next good check
 // took. Nothing before the first skip; no "goodAfterMs" before a good check
 // or when the alert place changed first.
-template <class Out> void writeAlertSkip(Out& out, const uspmini::AlertSkip& s) {
+// `uptime` is the panel's uptime in seconds and `now` its millis(), which
+// starts again from 0 after 49.7 days, so the moment is counted back from now.
+template <class Out>
+void writeAlertSkip(Out& out, const uspmini::AlertSkip& s, uint32_t uptime, uint32_t now) {
   if (!s.known) return;
   using statusout::member;
-  member(out, PSTR(",\"miniAlertSkip\":{\"at\":"), s.at / 1000);
+  member(out, PSTR(",\"miniAlertSkip\":{\"at\":"), uptime - (now - s.at) / 1000);
   member(out, PSTR(",\"stage\":"),
          uspmini::admissionName(s.afterTrust ? uspmini::TlsAdmissionStage::PostTrust
                                              : uspmini::TlsAdmissionStage::PreTrust));
   member(out, PSTR(",\"free\":"), s.free);
   member(out, PSTR(",\"block\":"), s.block);
   if (s.goodAfterMs) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
+  jsonout::raw(out, PSTR("}"));
+}
+
+// Failed requests of each source since the start (MiniSourceFails.h):
+// `,"miniFails":{"weather":3,"fuel":1}`. Only the sources that failed.
+template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
+  jsonout::raw(out, PSTR(",\"miniFails\":{"));
+  bool first = true;
+  for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) {
+    const uint16_t count = fails.of(uspmini::Source(i));
+    if (!count) continue;
+    jsonout::raw(out, first ? PSTR("\"") : PSTR(",\""));
+    jsonout::raw(out, uspmini::kSourceNames[i]);
+    statusout::member(out, PSTR("\":"), count);
+    first = false;
+  }
   jsonout::raw(out, PSTR("}"));
 }
 

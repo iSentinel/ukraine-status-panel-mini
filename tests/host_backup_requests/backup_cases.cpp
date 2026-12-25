@@ -235,6 +235,7 @@ void testChangedFile() {
   Panel second;
   second.run({{&kOld}, {&kNew}, {&kNew}, {&kNew}, {&kNew}});
   assert(shows(second, kNew));
+  assert(second.client.sourceFails().of(Source::Backup) == 1);   // the refused part
   assert((asked == std::vector<std::string>{kNote, kPlan, kNote, kPlan, kNextDay}));
 
   hostMillis = 0;

@@ -18,10 +18,9 @@ The next version is 0.6.1.
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
-The ESP8266 boards and the Pro have three builds: full, `_noshelly` and
-`_nopower`. From 0.6.1 the SDC2, C2 and NM-TV-154 have only `_noshelly` and
-`_nopower`: their Shelly builds are no longer made, to keep room in the
-flash (PR #97, #109). The ESP8266
+The boards have three builds: full, `_noshelly` and `_nopower`. From
+0.6.1 the NM-TV-154 has only `_noshelly` and `_nopower`: its Shelly build
+is no longer made, to keep room in the flash (PR #109). The ESP8266
 install steps are in [INSTALL_EN.md](INSTALL_EN.md), the SDC2 steps in
 [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md), the C2, NM-TV-154 and Pro steps in
 [INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md). Devices without a test on
