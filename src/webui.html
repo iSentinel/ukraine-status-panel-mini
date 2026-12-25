@@ -2432,8 +2432,11 @@ function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEa
  // SSIDs may end in spaces: keep them as typed
  var s=tr.querySelector('.ws').value;if(!s.trim())return;
  var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
+// A network already in the list keeps its row: only the cursor goes there
 function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
- for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
+ for(var i=0;i<rows.length;i++){var s=rows[i].querySelector('.ws').value;
+  if(s===ssid){tr=rows[i];break}
+  if(!tr&&!s.trim())tr=rows[i]}
  if(!tr){if(rows.length>=4){toast('Max 4');return}addWifiRow({});tr=$('wifiTable').lastChild}
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
