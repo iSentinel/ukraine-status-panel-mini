@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include <initializer_list>
 #include "MiniRotation.h"
 #include "MiniSvitlobot.h"   // Mains
 
@@ -60,8 +61,9 @@ class ScreenEvents {
     return changed;
   }
 
-  /** Ask for `page`. A newer event takes the place of one that waits. */
-  void ask(uint32_t now,Page page) { page_=page;askedAt_=now;waiting_=true; }
+  /** Ask for `page` because of `event` (kEventOutage or kEventMains). A newer
+   *  event takes the place of one that waits. */
+  void ask(uint32_t now,Page page,uint8_t event) { page_=page;askedAt_=now;waiting_=event; }
 
   /** The owner chose a screen (touch, web page): events wait a little. */
   void rest(uint32_t now) { shownAt_=now;resting_=true; }
@@ -71,12 +73,14 @@ class ScreenEvents {
    *
    * @param busy something more important is on the screen, such as an
    *             alert; the event waits, but not longer than kEventWaitMs.
+   * @param wanted the events chosen now; one switched off while it waits is
+   *             dropped.
    */
-  bool due(uint32_t now,bool busy,Page& out) {
+  bool due(uint32_t now,bool busy,uint8_t wanted,Page& out) {
     if(resting_&&uint32_t(now-shownAt_)>=kEventRestMs)resting_=false;
-    if(waiting_&&uint32_t(now-askedAt_)>=kEventWaitMs)waiting_=false;
+    if(!(waiting_&wanted)||uint32_t(now-askedAt_)>=kEventWaitMs)waiting_=0;
     if(!waiting_||busy||resting_)return false;
-    waiting_=false;
+    waiting_=0;
     rest(now);
     out=page_;
     return true;
@@ -88,6 +92,7 @@ class ScreenEvents {
   uint8_t step_=0;                  // 1: announced 30 minutes before, 2: also 10
   Mains mains_=Mains::Unknown;
   Page page_=Page::Time;
-  bool waiting_=false,resting_=false;
+  uint8_t waiting_=0;               // the event that waits, 0: none
+  bool resting_=false;
 };
 } // namespace uspmini

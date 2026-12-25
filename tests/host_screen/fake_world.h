@@ -87,5 +87,9 @@ struct FakeWorld {
   uint32_t weather2Revision = 1;         // independent second-city data change
 };
 
+/** The outage plan an operator has published at `now`: the same hours every
+ *  day, one of them from 21:00 and one from 2:00. */
+uspmini::PowerSnapshot outagePlan(time_t now);
+
 /** The one world of the test program. */
 extern FakeWorld world;

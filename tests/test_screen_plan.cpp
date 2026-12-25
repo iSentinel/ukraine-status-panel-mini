@@ -147,32 +147,35 @@ void mainsEvent() {
 void eventQueue() {
   ScreenEvents e;
   Page page = Page::Time;
-  check("nothing asked", !e.due(0, false, page));
-  e.ask(1000, Page::Power);
-  check("waits while an alert is on", !e.due(1000, true, page) && !e.due(200000, true, page));
-  check("shown after it, once", e.due(200001, false, page) && page == Page::Power &&
-                                    !e.due(200002, false, page));
-  e.ask(200003, Page::Voltage);
-  e.ask(200004, Page::Svitlobot);
-  check("pause of a minute between two events", !e.due(260000, false, page));
-  check("the newest one is kept", e.due(260001, false, page) && page == Page::Svitlobot);
-  e.ask(400000, Page::Power);
-  check("too old after five minutes", !e.due(700000, true, page) && !e.due(700001, false, page));
+  check("nothing asked", !e.due(0, false, kAllEvents, page));
+  e.ask(1000, Page::Power, kEventMains);
+  check("waits while an alert is on", !e.due(1000, true, kAllEvents, page) && !e.due(200000, true, kAllEvents, page));
+  check("shown after it, once", e.due(200001, false, kAllEvents, page) && page == Page::Power &&
+                                    !e.due(200002, false, kAllEvents, page));
+  e.ask(200003, Page::Voltage, kEventMains);
+  e.ask(200004, Page::Svitlobot, kEventMains);
+  check("pause of a minute between two events", !e.due(260000, false, kAllEvents, page));
+  check("the newest one is kept", e.due(260001, false, kAllEvents, page) && page == Page::Svitlobot);
+  e.ask(400000, Page::Power, kEventMains);
+  check("too old after five minutes", !e.due(700000, true, kAllEvents, page) && !e.due(700001, false, kAllEvents, page));
+  e.ask(750000, Page::Power, kEventOutage);
+  check("switched off while it waits", !e.due(750001, true, kEventMains, page) &&
+                                           !e.due(750002, false, kAllEvents, page));
   e.rest(800000);
-  e.ask(800001, Page::Power);
+  e.ask(800001, Page::Power, kEventMains);
   check("the owner's own choice stays a minute first",
-        !e.due(859999, false, page) && e.due(860000, false, page));
+        !e.due(859999, false, kAllEvents, page) && e.due(860000, false, kAllEvents, page));
   // millis() starts again from 0 after 49.7 days.
   ScreenEvents w;
   w.rest(UINT32_MAX - 10);
-  w.ask(UINT32_MAX - 5, Page::Power);
-  check("millis() overflow", !w.due(100, false, page) && w.due(60000, false, page));
+  w.ask(UINT32_MAX - 5, Page::Power, kEventMains);
+  check("millis() overflow", !w.due(100, false, kAllEvents, page) && w.due(60000, false, kAllEvents, page));
   // An event every second for an hour takes at most one turn a minute.
   ScreenEvents flood;
   int shown = 0;
   for (uint32_t s = 0; s < 3600; ++s) {
-    flood.ask(s * 1000, Page::Power);
-    shown += flood.due(s * 1000, false, page);
+    flood.ask(s * 1000, Page::Power, kEventMains);
+    shown += flood.due(s * 1000, false, kAllEvents, page);
   }
   check("a flood of events: once a minute", shown == 60);
 }
