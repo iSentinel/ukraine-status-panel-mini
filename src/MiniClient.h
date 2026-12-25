@@ -3,6 +3,7 @@
 #include "MiniAlertState.h"
 #include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
+#include "MiniSourceFails.h"
 #include "MiniData.h"
 #include "MiniWeatherRevision.h"
 #include "MiniAir.h"
@@ -114,6 +115,8 @@ class MiniClient {
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   /** The last alert check that was not sent for lack of memory. */
   const AlertSkip& alertSkip() const { return alertSkip_; }
+  /** How often each other source failed since boot (MiniSourceFails.h). */
+  const SourceFails& sourceFails() const { return sourceFails_; }
   /** TLS receive buffer of the next alert check, bytes. */
   uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
@@ -437,6 +440,7 @@ class MiniClient {
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
   AlertSkip alertSkip_;            // the last check not sent for lack of memory
+  SourceFails sourceFails_;        // failed requests of the other sources
   WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";

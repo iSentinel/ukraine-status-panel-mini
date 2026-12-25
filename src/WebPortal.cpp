@@ -636,7 +636,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
   d.heap = ESP.getFreeHeap();
   d.maxblk = platformMaxFreeBlock();     // largest contiguous block (TLS handshake needs one)
   d.contstk = platformFreeContStack();   // primary stack headroom (ESP8266)
-  d.uptime = millis() / 1000;
+  d.uptime = platformUptimeSec();
   d.reset = appResetReason();
   d.synced = clockSynced();
   d.time = clock.c_str();
@@ -742,7 +742,8 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   member(out, PSTR(",\"miniAlertChecks\":"), c.alertChecks());
   // Valid alert answers since boot, and seconds since the last one.
   smalltv::writeAlertSuccess(out, c.alertsEnabled(), c.alertSuccess(), millis());
-  smalltv::writeAlertSkip(out, c.alertSkip());
+  smalltv::writeAlertSkip(out, c.alertSkip(), platformUptimeSec(), millis());
+  smalltv::writeSourceFails(out, c.sourceFails());
 }
 
 // Weather place, freshness and the last weather request.
