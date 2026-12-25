@@ -429,6 +429,9 @@ new screen or setting that changes a screen gets its case and its picture
 in the same pull request. What the pictures show and what they do not:
 [tests/screens/README.md](../tests/screens/README.md).
 
+To try the same screens by hand, with running time, alerts and the settings
+page: [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
