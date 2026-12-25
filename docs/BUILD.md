@@ -103,6 +103,12 @@ web page hides its settings. The experimental touch build
 `-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
 has no room left for the world clock, fuel or outage schedule screens.
 
+The own time of each screen, the pinned screen and the screens shown on
+an event ([SCREEN_ORDER.md](SCREEN_ORDER.md)) can be left out of any
+build with the flag `-D USP_MINI_SMART_ROTATION=0`: every screen then has
+the common time, the `miniRotation` setting is not kept, and the web page
+hides these fields. Every published build has them.
+
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the

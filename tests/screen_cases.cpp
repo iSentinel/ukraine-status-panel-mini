@@ -1109,6 +1109,101 @@ bool checkNewYear() {
   return walk.passed();
 }
 
+/** One panel with the clock pinned, the outage plan and the SvitloBot
+ *  screen switched on, and both events chosen (src/MiniScreenEvents.h). */
+class EventWalk {
+ public:
+  EventWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    powerScreen(settings_, PowerLayout::Bands, "uk");
+    svitlobotScreen(settings_, SvitlobotMode::Host, "uk");
+    show(settings_, kTimePageMask | kPowerPageMask | kSvitlobotPageMask);
+    settings_.clock.miniAlertsOn = true;
+    settings_.clock.miniScreenPlan.pinned = uint8_t(Page::Time);
+    settings_.clock.miniScreenPlan.events = kAllEvents;
+    gfxApplyColors(settings_);
+  }
+  /** `seconds` later, drawn every second and with a fresh outage plan, the
+   *  panel must show `page`. */
+  void expect(const char* what, int seconds, Page page) {
+    while (seconds--) {
+      wait(1);
+      world.power = outagePlan(world.now);
+      mode_.service(settings_);
+    }
+    if (mode_.page() == page) return;
+    std::fprintf(stderr, "FAIL events, %s: screen %s\n", what, pageName(mode_.page()));
+    passed_ = false;
+  }
+  MiniMode& mode() { return mode_; }
+  Settings& settings() { return settings_; }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** Events show their screen for one turn, and never during an alert. */
+bool checkEvents() {
+  EventWalk walk;
+  walk.expect("the pinned clock", 100, Page::Time);
+  world.mains = Mains::Off;
+  walk.expect("mains lost", 1, Page::Svitlobot);
+  walk.expect("one turn", 13, Page::Svitlobot);
+  walk.expect("the pinned screen is back", 2, Page::Time);
+  world.alert = Alert::Active;
+  walk.expect("alert", 60, Page::Alert);
+  world.mains = Mains::On;
+  walk.expect("mains back during the alert", 60, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the event waited for the end", 2, Page::Svitlobot);
+  walk.expect("and the clock again", 16, Page::Time);
+  walk.expect("quiet", 100, Page::Time);
+  walk.mode().showPage(Page::Power);
+  world.mains = Mains::Off;
+  walk.expect("the owner's choice first", 1, Page::Power);
+  // The plan of the stand-in world: the next outage begins at 16:00.
+  world.mains = Mains::On;
+  walk.expect("mains back", 400, Page::Time);
+  // The plan of the stand-in world: the next outage begins at 21:00.
+  const int minute = kyivPowerMinute(int64_t(world.now));
+  walk.expect("32 minutes before", (21 * 60 - 32 - minute) * 60 - int(world.now % 60), Page::Time);
+  walk.expect("30 minutes before", 121, Page::Power);
+  walk.expect("one turn only", 60, Page::Time);
+  walk.expect("10 minutes before", 18 * 60, Page::Time);
+  walk.expect("once more", 65, Page::Power);
+  walk.expect("nothing when it begins", 30 * 60, Page::Time);
+  // The next one begins at 2:00 of the next day.
+  const int later = kyivPowerMinute(int64_t(world.now));
+  walk.expect("32 minutes before the next outage",
+              (24 * 60 + 2 * 60 - 32 - later) * 60 - int(world.now % 60), Page::Time);
+  walk.expect("30 minutes before the next outage", 121, Page::Power);
+  walk.expect("10 minutes before the next outage", 20 * 60, Page::Power);
+  return walk.passed();
+}
+
+/** An event the owner switches off while it waits is not shown. */
+bool checkEventSwitchedOff() {
+  EventWalk walk;
+  walk.expect("the pinned clock", 100, Page::Time);
+  world.alert = Alert::Active;
+  walk.expect("alert", 60, Page::Alert);
+  world.mains = Mains::Off;
+  walk.expect("mains lost during the alert", 60, Page::Alert);
+  walk.settings().clock.miniScreenPlan.events = kEventOutage;
+  world.alert = Alert::Clear;
+  walk.expect("switched off before the alert ended", 2, Page::Time);
+  walk.settings().clock.miniScreenPlan.events = kAllEvents;
+  walk.expect("switched on again: only new events", 100, Page::Time);
+  return walk.passed();
+}
+
 /** After the fireworks the rotation goes on with every screen in it. */
 bool checkRotationAfterFireworks() {
   world = FakeWorld();
@@ -1185,6 +1280,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
+  if (!checkEvents() || !checkEventSwitchedOff()) return 1;   // they have named the moment
   if (!checkNewYear()) return 1;   // it has named the moment
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");

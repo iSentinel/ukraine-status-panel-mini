@@ -65,6 +65,9 @@ struct ClockSettings {
   uint16_t miniScreens;   // screens in rotation: bits of uspmini::Page (1 clock, 2 weather, 8 power, 32768 home server)
   uint16_t miniRotateSec;
   uspmini::ScreenOrder miniScreenOrder;  // sixteen packed slot IDs, including disabled screens
+  // Own time of each screen, the pinned screen and the events that show a
+  // screen. JSON: "miniRotation" (MiniScreenPlan.h).
+  uspmini::ScreenPlan miniScreenPlan;
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)

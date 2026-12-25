@@ -101,6 +101,7 @@ const char* const kFull = R"({
     "weatherLocation": {"id": 5128581, "label": "New York", "lat": 40.71, "lon": -74.01},
     "weather2Location": {"id": 1850147, "label": "Tokyo", "lat": 35.69, "lon": 139.69},
     "miniWeatherLayout": 1, "miniScreens": 2051, "miniRotateSec": 30,
+    "miniRotation": {"sec": [0, 40, 0, 20], "pin": 1, "events": 3},
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
@@ -159,6 +160,22 @@ void roundTrip() {
   expect("the file text is taken", apply(b, file.c_str()));
   expect("file text read back is the same", text(b, true) == file);
   expect("it differs from a new panel", file != text(fresh(), true));
+}
+
+// Own times, the pinned screen and the events ("miniRotation"). A build
+// without them (-D USP_MINI_SMART_ROTATION=0) leaves them at "none".
+void rotationWishes() {
+  Settings s = fresh();
+  const uspmini::ScreenPlan& plan = s.clock.miniScreenPlan;
+  expect("a new panel: nothing pinned, no events, one time",
+         plan.pinned == uspmini::kNoPin && !plan.events && !plan.seconds[0]);
+  expect("wishes are taken", apply(s, R"({"clock":{"miniRotation":{"sec":[60],"pin":0,"events":1}}})"));
+  const bool built = USP_MINI_SMART_ROTATION;
+  expect("each wish has its place", plan.seconds[0] == (built ? 60 : 0) && plan.events == built &&
+                                        plan.pinned == (built ? 0 : uspmini::kNoPin));
+  apply(s, R"({"clock":{"miniRotateSec":20,"miniRotation":{"sec":[9],"pin":7}}})");
+  expect("a wrong wish keeps them all, the rest is taken",
+         plan.seconds[0] == (built ? 60 : 0) && s.clock.miniRotateSec == 20);
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -822,6 +839,7 @@ int main(int argc, char** argv) {
   defaults();
   remoteSensor();
   roundTrip();
+  rotationWishes();
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();

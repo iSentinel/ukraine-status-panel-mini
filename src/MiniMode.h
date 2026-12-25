@@ -4,6 +4,7 @@
 #include "MiniCities.h"
 #include "MiniNewYear.h"
 #include "MiniRotation.h"
+#include "MiniScreenEvents.h"
 #include "MiniClockDisplay.h"
 #include "MiniClockWeather.h"
 #include "MiniAlertRecap.h"
@@ -61,6 +62,10 @@ class MiniMode {
   void readPage(View&, const Settings&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  void noteEvents(const ClockSettings&,uint16_t screens);
+  void applyEvents(View&,uint16_t screens,bool busy);
+#endif
   bool needsRepaint(const View&) const;
   void drawFull(const View&);
   void drawAlertParts(const View&);
@@ -73,6 +78,9 @@ class MiniMode {
   void remindUpdate(const View&);
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  uspmini::ScreenEvents events_;   // screens shown because something happened
+#endif
   uspmini::AlertDuration duration_;
   uint32_t lastDuration_=UINT32_MAX;
   uint32_t lastPanelIP_=0;
