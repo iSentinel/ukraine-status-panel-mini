@@ -1,5 +1,10 @@
 # Next version (not released yet)
 
+- **The Ultra's loader downloads the panel firmware itself.** Its page has a
+  new part, "From the Internet": enter the home Wi-Fi, and the loader takes
+  the latest release from GitHub, checks it and installs it. Sending a file
+  from the phone works as before
+  ([src/loader/README.md](src/loader/README.md)).
 - **Alert map of Ukraine**
   (issue 313). A new screen, off until switched on in the settings
   (Screens tab): every region in the colour of its alert, red or yellow,

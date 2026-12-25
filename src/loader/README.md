@@ -3,7 +3,7 @@
 A small separate firmware whose only job is to install another firmware
 file over Wi‑Fi. It exists for the first install over the factory firmware
 of the GeekMagic SmallTV Ultra: the factory update page has room for about
-528 KB, and the panel firmware is about 790 KB. The loader (about 350 KB)
+528 KB, and the panel firmware is about 790 KB. The loader (about 470 KB)
 fits, and once it runs, the whole flash is free for the panel firmware.
 
 Release file: `usp-mini-loader-<version>.bin`. It is never offered by the
@@ -25,7 +25,19 @@ panel's "Check for updates" button.
    in the window's menu (⋮); on iPhone, press "Cancel" and then "Use
    Without Internet". The page says this under the button and has a
    **Copy** button for the address.
-3. Choose the file and press **Install**. Before anything is installed:
+3. **From the Internet**: enter the name and password of the home Wi‑Fi and
+   press **Download and install**. When the factory firmware saved its
+   Wi‑Fi in the chip, the name is filled in and the password may stay empty.
+   The loader closes its own network, joins the home Wi‑Fi, reads
+   `firmware/latest.json` from GitHub and installs the main ESP8266 build of
+   that release (without the Shelly screen), with the checks below. The
+   screen shows every step. If something fails, nothing is installed, the
+   screen shows the reason, and **USP-mini-Loader** opens again.
+
+   The password goes to the loader over its open network, as in the first
+   setup of the panel itself. The panel asks for the Wi‑Fi once more after
+   the installation: the loader saves nothing.
+4. **With a file from this device**: choose the file and press **Install**. Before anything is installed:
    - the page reads the file, checks its first bytes and computes its
      SHA‑256; if you pasted the SHA‑256 from the release's `SHA256SUMS`,
      the two must match;
@@ -40,10 +52,15 @@ panel's "Check for updates" button.
    firmware installed. Otherwise nothing changes and the loader keeps running, so you
    can simply try again.
 
-The loader does not join the home Wi‑Fi, on purpose: its page has no
-password, so only someone next to the panel should reach it, and the
-ESP8266 has one radio, so a second network would move the loader's own
+The loader's own network and the home Wi‑Fi are never open together: the
+page has no password, so only someone next to the panel should reach it, and
+the ESP8266 has one radio, so a second network would move the loader's own
 network to another channel and drop the phone.
+
+Limits of the download: 30 s to join the Wi‑Fi, 20 s to get the time (the
+certificate check needs it), 15 s without data, 5 minutes for the file, 2 KB
+for the list. GitHub's certificate is checked with the list of the panel
+(`src/MiniTrust.h`).
 
 The new file is written to the last 1020 KB before the panel's storage
 area (`kRoom` in `LoaderConfig.h`), away from the loader itself. If the chip
@@ -65,7 +82,10 @@ whole ESP8266 firmware file, the factory one included.
 | File | What it does |
 |---|---|
 | `LoaderMain.cpp` | start-up, own Wi‑Fi, name lookups for the captive page, web addresses |
-| `LoaderUpload.cpp/.h` | receives the file, checks it, installs it |
+| `LoaderInstall.cpp/.h` | checks a file piece by piece and installs it; used by both ways |
+| `LoaderUpload.cpp/.h` | receives the file from the phone |
+| `LoaderOnline.cpp/.h` | downloads the latest release |
+| `LoaderRelease.h` | picks the file from the list of the release, tried on a computer: `tests/test_loader_release.cpp` |
 | `LoaderScreen.cpp/.h` | the screens: start (QR code), progress, refused, done |
 | `LoaderConfig.h` | network name, address, room for the new file |
 | `loader.html` | the upload page (source of `loader_page.h`) |
@@ -92,6 +112,7 @@ After a change of the network name, remake the QR code in
 | Address | What it answers |
 |---|---|
 | `GET /`, `GET /update` | the upload page |
-| `GET /info` | `{"version": "...", "room": 1044480}` (largest file in bytes) |
+| `GET /info` | `{"version": "...", "room": 1044480, "saved": "...", "fault": "..."}`: largest file in bytes, saved Wi‑Fi name, reason code of the last failure |
+| `POST /online` | form fields `name` and `password` of the home Wi‑Fi; reply `ok` or `wifi-form`, then the loader's network closes |
 | `POST /update?sha256=<hex>` | the file, as the form field `firmware`; reply `ok` or a reason code |
 | any other | a redirect to the page |
