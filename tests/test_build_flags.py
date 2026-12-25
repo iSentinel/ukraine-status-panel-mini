@@ -28,12 +28,12 @@ EXPECTED = {
     "usp_mini_release": set(),
     "usp_mini_release_noshelly": {"SHELLY"},
     "usp_mini_release_nopower": {"SHELLY", "POWER"},
-    # SDC2 has MQTT and the home server screen back (PR 300); its main
-    # build leaves out only Shelly and the Formula 1 screen.
-    "usp_mini_sdc2_noshelly": {"SHELLY", "SPORTS"},
+    "usp_mini_sdc2": set(),
+    "usp_mini_sdc2_noshelly": {"SHELLY"},
     "usp_mini_sdc2_nopower": {"SHELLY", "POWER"},
-    "usp_mini_c2_noshelly": {"SHELLY", "MQTT_WIDGETS", "SPORTS", "WIDGETS", "MQTT"},
-    "usp_mini_c2_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "WIDGETS"},
+    "usp_mini_c2": set(),
+    "usp_mini_c2_noshelly": {"SHELLY"},
+    "usp_mini_c2_nopower": {"SHELLY", "POWER"},
     "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT_WIDGETS", "MQTT", "FUEL", "FUEL_AVERAGE",
                                "HOME_DIAG", "WIDGETS", "POWER_TOTALS"},
     "usp_mini_nmtv_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "FUEL", "FUEL_AVERAGE",
@@ -60,9 +60,12 @@ MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
                     "usp_mini_release_nopower", "usp_mini_ultra_soak"}
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
-# The builds with the AIDA64 screen: every Ultra panel build and every
-# SDC2 build (PR 300).
-AIDA64_BUILDS = MONO_IRAM_BUILDS | {"usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower"}
+# The boards with the same features as the Ultra (owner's decision of
+# 24.12.2026). NM-TV-154 has a set of its own.
+EQUAL_BOARDS = ("sdc2", "c2", "pro")
+# Features that a build has only when it sets their flag to 1: on in every
+# build but those of NM-TV-154 and the loader.
+SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
 
 
 def defines_of(ini, env):
@@ -110,16 +113,29 @@ class BuildFlagTests(unittest.TestCase):
                 found = set(defines_of(self.ini, env)) & MONO_IRAM
                 self.assertEqual(found, wanted)
 
-    def test_aida64_only_in_the_esp8266_and_sdc2_panel_builds(self):
-        # The Ultra panel builds and the SDC2 builds. The loader shows no
-        # PC screen, and the other boards do not have the screen yet: none
-        # of them may name the flag at all, with any value.
+    def test_same_features_as_the_ultra(self):
+        # Every feature flag, on or off, is the same as in the Ultra build
+        # of the same kind: full, without Shelly, without the schedule.
+        def feature_flags(env):
+            """The feature flags of a build with their values."""
+            return {d for d in defines_of(self.ini, env)
+                    if d.startswith("USP_MINI_")} - MONO_IRAM
+        for board in EQUAL_BOARDS:
+            for kind in ("", "_noshelly", "_nopower"):
+                with self.subTest(board=board, kind=kind):
+                    self.assertEqual(feature_flags(f"usp_mini_{board}{kind}"),
+                                     feature_flags(f"usp_mini_release{kind}"))
+
+    def test_flags_that_must_be_set(self):
+        # The loader has no such screens and NM-TV-154 has no room: none of
+        # their builds may name the flags at all, with any value.
         for env in self.envs:
-            wanted = ["USP_MINI_AIDA64=1"] if env in AIDA64_BUILDS else []
-            with self.subTest(env=env):
-                found = [d for d in defines_of(self.ini, env)
-                         if d.partition("=")[0] == "USP_MINI_AIDA64"]
-                self.assertEqual(found, wanted)
+            without = "_nmtv" in env or env.endswith("_loader")
+            for flag in SET_FLAGS:
+                with self.subTest(env=env, flag=flag):
+                    found = [d for d in defines_of(self.ini, env)
+                             if d.partition("=")[0] == flag]
+                    self.assertEqual(found, [] if without else [flag + "=1"])
 
     def test_no_flag_twice(self):
         for env in EXPECTED:

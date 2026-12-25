@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Check the requests to the alert servers (#307, #341).
+
+Like test_data_file_requests.py, this test cuts the real functions out of
+src/MiniClient.cpp and builds them with a stand-in for the download
+(tests/host_alert_requests/alert_cases.cpp). It checks for the check of
+Kyiv, the check of a region and the target list that:
+
+1. they start with the short list (GTS WE1 and GTS Root R4);
+2. after a chain that the short list cannot check, the next request to the
+   same server loads the full list and keeps it while it works, also when
+   memory refuses a request in between;
+3. the two servers do not change each other's choice, also after a change
+   of the region;
+4. the target list recovers by itself;
+5. a request of the alert map that fails leaves the last good map and the
+   owner's alert as they were (#341).
+
+Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
+"""
+import os
+import sys
+from pathlib import Path
+
+from loguru import logger
+
+from test_data_file_requests import SOURCE, TESTS, cut_function, run_cases
+
+FUNCTIONS = (
+    "void MiniClient::setAlertRegion(",
+    "void MiniClient::resetAlerts(",
+    "uint8_t MiniClient::unplacedThreats(",
+    "const char* MiniClient::alertRoots(",
+    "void MiniClient::forgetTargets(",
+    "void MiniClient::serviceTargets(",
+    "void MiniClient::noteUnplaced(",
+    "void MiniClient::finishAlert(",
+    "USP_STEP void MiniClient::serviceRegionalAlert(",
+    "USP_STEP void MiniClient::serviceKyivAlert(",
+    "void MiniClient::setAlertMap(",
+    "void MiniClient::noteAlertMap(",
+    "USP_STEP void MiniClient::serviceAlertMap(",
+)
+
+
+def write_code(folder):
+    """Write the functions under test to alert_code.inc in `folder`.
+
+    ARDUINO_ARCH_ESP8266 is set for them only: the choice of certificates
+    exists on that chip, and the headers are built for the computer.
+    """
+    text = SOURCE.read_text(encoding="utf-8")
+    code = [cut_function(text, start) for start in FUNCTIONS]
+    head = "#define ARDUINO_ARCH_ESP8266 1\n#define USP_STEP\n"
+    (Path(folder) / "alert_code.inc").write_text(
+        "\n".join([head, *code, "#undef ARDUINO_ARCH_ESP8266\n"]),
+        encoding="utf-8")
+
+
+def main():
+    """Run the cases; 0 when all of them passed."""
+    arduinojson = os.environ.get("ARDUINOJSON")
+    if not arduinojson:
+        logger.error("set ARDUINOJSON to the folder with ArduinoJson.h")
+        return 1
+    cases = TESTS / "host_alert_requests" / "alert_cases.cpp"
+    return 0 if run_cases(arduinojson, cases, write_code) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

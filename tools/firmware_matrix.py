@@ -12,11 +12,10 @@ always describe the current firmware:
 
 A feature is on when its flag is not set to 0 by the build and its
 default in the source headers is 1 ("#ifndef FLAG / #define FLAG 1").
-The AIDA64 screen has the default 0, so it is on only where a build sets
-its flag to 1.
-A part that needs the outage schedule (the Shelly meter, today's totals,
-the home diagnostics) is off whenever the schedule is off (NEEDS): their
-code is built only with the schedule. MQTT input needs both MQTT and Widgets.
+The AIDA64 screen and the alert map have the default 0, so they are on
+only where a build sets their flag to 1.
+A feature that needs another one (tools/feature_list.py) is off whenever
+that one is off, for example the Shelly meter without the outage schedule.
 An ESP8266 build has monobank only with the flag USP_MINI_MONO_IRAM=1
 (docs/ULTRA_MONOBANK_IRAM.md); the ESP32 builds always have it.
 
@@ -45,9 +44,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
 from build_release_set import (  # noqa: E402
     ESP32_BOARDS, IMAGES, board_images, read_define)
-# Features that are built only together with the outage schedule: the
-# same list the settings page uses (tools/gzip_webui.py).
-from gzip_webui import NEEDS  # noqa: E402
+from feature_list import with_dependents  # noqa: E402
 
 PAGE = ROOT / "docs" / "FIRMWARE_MATRIX.md"
 # Column title -> the build flag of the feature.
@@ -62,6 +59,7 @@ FEATURES = {
     "MQTT in": "USP_MINI_MQTT_WIDGETS",
     "F1": "USP_MINI_SPORTS",
     "AIDA64": "USP_MINI_AIDA64",
+    "Alert map": "USP_MINI_ALERT_MAP",
 }
 # The board whose panels ask monobank only when the build has MONOBANK_FLAG
 # (MiniClient::monoTooLarge, src/MiniMonoIram.h).
@@ -92,11 +90,8 @@ def features_on(defines):
     values = dict(d.partition("=")[::2] for d in defines)
     on = {flag for flag in FEATURES.values()
           if values.get(flag, str(header_default(flag))) != "0"}
-    # An MQTT subscription delivers values to the same store as /api/widgets.
-    if not {"USP_MINI_MQTT", "USP_MINI_WIDGETS"} <= on:
-        on.discard("USP_MINI_MQTT_WIDGETS")
-    # A part that needs a flag that is off is off too.
-    return {flag for flag in on if NEEDS.get(flag, flag) in on}
+    # A feature that needs one that is off is off too.
+    return on - with_dependents(set(FEATURES.values()) - on)
 
 
 def release_builds():

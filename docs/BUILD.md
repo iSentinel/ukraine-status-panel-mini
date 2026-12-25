@@ -68,28 +68,23 @@ choice of 17.12.2026).
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. Every C2 build
-uses it (shared flags `[usp_mini_c2_flags]`):
-with the screen the main build keeps less than the required 8 KB of the
-program slot free, and the `_nopower` build does next to MQTT (owner's
-choices of 18.12.2026, PR 77). The SDC2 builds have the screen again
-(measured in PR 300). The main NM-TV-154 build uses it too (no
+there, and the web page hides the screen. The main NM-TV-154 build uses
+it (no
 room for it next to the outage schedule); its `_nopower` builds have the
 screen and leave out the diagnostics screen instead. All other builds
 have the screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 
+The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
+`-D USP_MINI_ALERT_MAP=1`. Every build sets it except those of NM-TV-154
+(owner's decision of 24.12.2026). The flag also decides whether the web page explains the map.
+
 The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
-`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The main SDC2 and C2
-builds (`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) use that flag:
-their program slot has no room left for it (owner's choice of
-18.12.2026). Their `_nopower` builds keep the screen: they take the
-shared flags of the board (`[usp_mini_sdc2_flags]`,
-`[usp_mini_c2_flags]`), not those of the main build.
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). No published build uses the flag.
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
@@ -98,9 +93,7 @@ web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
 default chains are shown. Every NM-TV-154 build sets it together with
 `-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
-the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
-built without it (owner's choice of 17.12.2026, no room); those builds
-are no longer made (PR 97).
+the fuel screen has the row.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
@@ -436,6 +429,9 @@ new screen or setting that changes a screen gets its case and its picture
 in the same pull request. What the pictures show and what they do not:
 [tests/screens/README.md](../tests/screens/README.md).
 
+To try the same screens by hand, with running time, alerts and the settings
+page: [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -456,18 +452,20 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 The options also turn off the messages that the Espressif libraries write
 to the serial port of the SDC2 (`CONFIG_LOG_DEFAULT_LEVEL_NONE`): their
-texts took about 60 KB of the program slot. To look into a fault inside
-these libraries, take the four `CONFIG_LOG_` lines out and build again;
-the main build may then be too large for a release.
+texts took about 60 KB of the program slot. The C2 builds do the same. To
+look into a fault inside these libraries, take the four `CONFIG_LOG_`
+lines out and build again; the build may then be too large for a release.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
-app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
-the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
-project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
-puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
-no list entry for
-them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
+app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
+`usp_mini_sdc2_nopower`. The SDC2, C2 and Pro have the same features as
+the Ultra in each of the three builds (owner's decision of 24.12.2026);
+`tests/test_build_flags.py` compares the flags. `python tools/build_release_set.py`
+puts `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and
+`-sdc2-nopower.bin` into `dist/`.
+Since 0.6.1 only the NM-TV-154 has no build with Shelly (no room left in
+the program slot; the project rule that Shelly goes first): there is no
+`-nmtv-shelly.bin` and no list entry for it
+(`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
 (`RELEASE_NOTES.md`). A panel offers updates only for its own board.
@@ -719,6 +717,7 @@ they have no data lines on the USB socket.
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
+| `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
@@ -748,6 +747,9 @@ parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
+After changing the list in `tools/build_names.py` run
+`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
+test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 

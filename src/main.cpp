@@ -28,6 +28,7 @@
 
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
+static RestartWhy g_restartWhy = RestartWhy::Restart;   // the same for the owner
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
 static bool     g_crashed = false;    // safe mode because of a crash: left by a restart
 static bool     g_rescue = false;     // restart loop: factory settings, hotspot and update only
@@ -100,6 +101,7 @@ void appSetBrightnessPct(uint8_t pct) {
 
 // Exposed to the web portal (/api/status) so the last reset reason is visible.
 const char* appResetReason() { return g_resetReason.c_str(); }
+RestartWhy appRestartWhy() { return g_restartWhy; }
 bool appMiniSafeMode() { return g_safeMode; }
 
 // Called by the web portal after settings are applied: repaint the screen
@@ -221,6 +223,7 @@ static void leaveIdleRescue() {
   Serial.println(F("[boot] idle, restarting normally"));
   netLogRestart(wifilog::kByRescue);
   platformQuickBootClear();
+  platformNoteRestart(g_rescue ? RestartWhy::RescueEnd : RestartWhy::AfterCrash);
   delay(100);
   ESP.restart();
 }
@@ -238,9 +241,12 @@ void setup() {
   // device's UART isn't exposed — so we also show it on screen below. On the
   // ESP8266 we also keep the crash PC (epc1) for addr2line decoding.
   PlatformReset pr = platformResetInfo();
-  platformCrashRecordBegin();   // keep the registers/uptime of an abnormal reset in RTC memory
+  // Keep the registers/uptime of an abnormal reset in RTC memory.
+  g_restartWhy = platformRestartWhy(platformCrashRecordBegin());
   Serial.print(F("[boot] reset reason: "));
-  Serial.println(pr.reason);
+  Serial.print(pr.reason);
+  Serial.print(F(", "));
+  Serial.println(FPSTR(restartName(g_restartWhy)));
 
   if (pr.wasCrash) {
     g_safeMode = true;                   // crashed last boot -> stay out of the crash path
@@ -308,6 +314,7 @@ void loop() {
     // a crash, so it must not count toward rescue mode.
     netLogRestart(wifilog::kByWebPage);
     platformQuickBootClear();
+    platformNoteRestart(webPortalRebootWhy());
     delay(120);
     ESP.restart();
   }

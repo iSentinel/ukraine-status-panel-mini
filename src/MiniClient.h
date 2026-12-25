@@ -1,12 +1,15 @@
 #pragma once
 #include <memory>
 #include "MiniAlertState.h"
+#include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
+#include "MiniSourceFails.h"
 #include "MiniData.h"
 #include "MiniWeatherRevision.h"
 #include "MiniAir.h"
 #include "MiniFuel.h"
 #include "MiniSports.h"
+#include "MiniAlertMapStore.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -55,7 +58,10 @@ class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
   /** Turn weather downloads on or off (off while the weather screen is hidden). */
-  void setWeatherEnabled(bool enabled) { weatherEnabled_=enabled; }
+  void setWeatherEnabled(bool enabled) {
+    weatherEnabled_=enabled;
+    if(!enabled)sourceFails_.forgetPause(Source::Weather);
+  }
   void setAlertsEnabled(bool enabled);   // false: alerts are not fetched or shown
   void service();
   void setPower(bool enabled,const char* op,const char* group);
@@ -110,6 +116,13 @@ class MiniClient {
   /** The last valid alert answer: when it came and how many came since
    *  boot (MiniAlertSuccess.h, review A02). */
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
+  /** The last alert check that was not sent for lack of memory. */
+  const AlertSkip& alertSkip() const { return alertSkip_; }
+  /** How often each other source failed since boot, and the pauses of the
+   *  sources that do not answer now (MiniSourceFails.h). */
+  const SourceFails& sourceFails() const { return sourceFails_; }
+  /** TLS receive buffer of the next alert check, bytes. */
+  uint16_t alertRx() const { return alertRx_; }
   bool alertsEnabled() const { return alertsEnabled_; }
   /** True when the last alert check was not sent for lack of memory. */
   bool alertStarved() const { return alertRetry_.skips > 0; }
@@ -210,6 +223,19 @@ class MiniClient {
   /** Certificates the next calendar request loads: "x1" or "full". */
   const char* sportsTrust() const { return weatherTrustName(sportsTrust_.profile()); }
 #endif
+#endif
+#if USP_MINI_ALERT_MAP
+  /** Collect the alerts of all regions (MiniAlertMap.h) while `enabled`. */
+  void setAlertMap(bool enabled);
+  // The last levels of all regions and their age (AlertMapStore).
+  const AlertMap* alertMap() const { return mapStore_.levels(); }
+  uint32_t alertMapAgeMs() const { return mapStore_.ageMs(millis()); }
+  bool alertMapFresh() const { return mapStore_.fresh(millis()); }
+  uint32_t alertMapRevision() const { return mapStore_.revision(); }
+  /** Why the last list was not taken ("" after a good list). */
+  const char* alertMapError() const { return mapError_; }
+  /** HTTP code of the map's own last request (0: none yet). */
+  int alertMapStatus() const { return mapStatus_; }
 #endif
 #if USP_MINI_SHELLY
   /** Read the voltage from the Shelly at `host` (IPv4) while `enabled`. */
@@ -329,6 +355,11 @@ class MiniClient {
   inline bool sportsDue(uint32_t now) const;
   void serviceSports();
 #endif
+#if USP_MINI_ALERT_MAP
+  bool alertMapDue(uint32_t now) const;
+  void serviceAlertMap();
+  void noteAlertMap(const AlertMap& seen,uint32_t version);
+#endif
   void serviceCrypto();
   void expireCrypto(uint32_t now);
   void expireRates(uint32_t now);
@@ -350,6 +381,7 @@ class MiniClient {
   bool acceptPower(PowerRuntime& p,bool summary,const PowerSummary& streamed,
                    const char* body,size_t size);
   void finishAlert(int status,bool tooLarge);
+  const char* alertRoots(bool neptun) const;
   void serviceRegionalAlert();
   void serviceKyivAlert();
   struct ForecastJob;
@@ -402,6 +434,7 @@ class MiniClient {
 #if defined(ARDUINO_ARCH_ESP8266)
   WeatherAdmission weatherAdmission_;
   WeatherTrustPolicy weatherTrust_;
+  AlertTrustPolicy kyivTrust_, neptunTrust_;   // one per alert server
 #endif
   uint32_t alertAt_ = 0, weatherAt_ = 0, weatherGood_ = 0;
   uint32_t alertDelay_ = 10000, weatherDelay_ = 900000;
@@ -410,6 +443,8 @@ class MiniClient {
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)
   uint32_t alertChecks_ = 0;       // alert checks started since boot
   AlertSuccess alertSuccess_;      // the last valid alert answer
+  AlertSkip alertSkip_;            // the last check not sent for lack of memory
+  SourceFails sourceFails_;        // failed requests of the other sources
   WeatherRevisions weatherRevisions_;
   const char* alertError_ = "not checked";
   const char* weatherError_ = "not checked";
@@ -479,6 +514,15 @@ class MiniClient {
 #if USP_SPORTS_CUSTOM
   uint32_t sportsTries_ = 0;              // requests made (device check)
 #endif
+#endif
+#if USP_MINI_ALERT_MAP
+  // Alert map (MiniAlertMap.h).
+  AlertMapStore mapStore_;
+  bool mapEnabled_ = false, mapTried_ = false;
+  int16_t mapStatus_ = 0;                 // HTTP code of the map's own last request
+  uint16_t mapRx_ = 4096;                 // grows when a TLS record does not fit
+  uint32_t mapAt_ = 0, mapDelay_ = 0;
+  const char* mapError_ = "disabled";
 #endif
 #if USP_MINI_TARGETS
   uint8_t targets_ = 0;                   // ThreatBits of the last good list

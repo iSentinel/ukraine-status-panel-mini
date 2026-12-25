@@ -17,7 +17,7 @@ The same three builds for each ESP32 board: SDC2, C2, NM-TV-154 and Pro
     usp-mini-<version>-<board>-shelly.bin   with the Shelly voltage screen
     usp-mini-<version>-<board>-nopower.bin  alerts and weather only
 
-Since 0.6.1 the SDC2, C2 and NM-TV-154 have no -shelly file: these builds are no
+Since 0.6.1 the NM-TV-154 has no -shelly file: this build is no
 longer made (RETIRED_BUILDS in tools/check_release_dir.py).
 
 And one factory file for each of C2, NM-TV-154 and Pro: the main build
@@ -62,12 +62,12 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
+from build_names import FORMER_BUILDS, board_builds  # noqa: E402
 from check_release_dir import (  # noqa: E402
     BUILD_VERSION,
     LIST_LIMIT,
     NEW_BOARDS,
     RETIRED_BUILDS,
-    board_builds,
     held_lists,
     lists_for,
 )
@@ -85,11 +85,6 @@ IMAGES = {
 # ESP32 boards. Each has the same three builds; their names start with the
 # board name, so a panel never takes another board's file.
 ESP32_BOARDS = ("sdc2",) + NEW_BOARDS
-# Builds that are no longer made -> the build that replaces them. Panels
-# running them are offered the replacing file in latest.json.
-FORMER_BUILDS = {
-    "esp8266-full": "esp8266",  # 0.4.2 full build: now the Shelly build
-}
 # Our loader: built and checked like the images, but kept out of latest.json.
 LOADER_ENV = "usp_mini_loader"
 # The factory firmware leaves 540672 bytes for an update file. The loader

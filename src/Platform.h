@@ -6,6 +6,7 @@
 // helpers below and does not need to know which chip it runs on.
 #pragma once
 #include "CrashRecord.h"
+#include "RestartWhy.h"
 #include <Arduino.h>
 #include <time.h>
 
@@ -18,6 +19,7 @@
 #include <ESPmDNS.h>
 #include <Update.h>
 #include <esp_system.h>
+#include <esp_timer.h>
 #include <esp_random.h>
 #include <esp_mac.h>
 
@@ -53,6 +55,9 @@ struct TlsSession {};
 
 // Heap figures for the TLS and update checks (largest block in one piece).
 static inline uint32_t platformFreeHeap() { return ESP.getFreeHeap(); }
+// Seconds since the start. millis() starts again from 0 after 49.7 days;
+// this clock does not, so a smaller uptime always means a restart.
+static inline uint32_t platformUptimeSec() { return uint32_t(esp_timer_get_time() / 1000000); }
 static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxAllocHeap(); }
 // ESP8266 only (a separate main stack): 0 here, and the status leaves it out.
 static inline uint32_t platformFreeContStack() { return 0; }
@@ -127,6 +132,9 @@ using TlsSession = BearSSL::Session;
 // Diagnostics for the TLS memory squeeze (largest contiguous heap block the
 // handshake must find, and the separate primary "cont" stack headroom).
 static inline uint32_t platformFreeHeap() { return ESP.getFreeHeap(); }
+// Seconds since the start. millis() starts again from 0 after 49.7 days;
+// this clock does not, so a smaller uptime always means a restart.
+static inline uint32_t platformUptimeSec() { return uint32_t(micros64() / 1000000); }
 static inline uint32_t platformMaxFreeBlock() { return ESP.getMaxFreeBlockSize(); }
 static inline uint32_t platformFreeContStack() { return ESP.getFreeContStack(); }
 // The ESP8266 boot loader has no "confirm" step: nothing to confirm.
@@ -154,8 +162,9 @@ void platformOnTimeSync(void (*cb)());
 // The fields are described at CrashSnapshot (CrashRecord.h).
 typedef CrashSnapshot PlatformCrashRecord;
 // Call once at boot, before anything can reset the chip again. On the ESP8266
-// it also starts the 100 ms sampler of the heap lows.
-void platformCrashRecordBegin();
+// it also starts the 100 ms sampler of the heap lows. Gives true when the
+// last run ended with a crash or a watchdog.
+bool platformCrashRecordBegin();
 // Start the lows over: at boot and on POST /api/crash/clear, never on a status
 // read.
 void platformCrashLowsReset();
@@ -185,3 +194,11 @@ void platformWifiLogWrite(unsigned i, uint32_t v);
 // The chip's own number for why it started (ESP8266 rst_info.reason,
 // ESP32 esp_reset_reason()), for the journal.
 uint8_t platformResetCode();
+
+// ---- the reason of a restart (RestartWhy.h) -------------------------------
+// Call platformNoteRestart() right before ESP.restart(), so the next start
+// can say why. platformRestartWhy() tells why this start happened and
+// deletes the note: call it once, with the answer of
+// platformCrashRecordBegin().
+void platformNoteRestart(RestartWhy why);
+RestartWhy platformRestartWhy(bool crashed);

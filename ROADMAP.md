@@ -18,10 +18,9 @@ The next version is 0.6.1.
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
-The ESP8266 boards and the Pro have three builds: full, `_noshelly` and
-`_nopower`. From 0.6.1 the SDC2, C2 and NM-TV-154 have only `_noshelly` and
-`_nopower`: their Shelly builds are no longer made, to keep room in the
-flash (PR #97, #109). The ESP8266
+The boards have three builds: full, `_noshelly` and `_nopower`. From
+0.6.1 the NM-TV-154 has only `_noshelly` and `_nopower`: its Shelly build
+is no longer made, to keep room in the flash (PR #109). The ESP8266
 install steps are in [INSTALL_EN.md](INSTALL_EN.md), the SDC2 steps in
 [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md), the C2, NM-TV-154 and Pro steps in
 [INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md). Devices without a test on
@@ -133,6 +132,9 @@ Open work after the release list was made (status audited 2026-12-19):
   job was identified, but changing it requires the owner's decision.
 - Issue #108: all planned MQTT phases are implemented in main; real
   broker, Home Assistant and long-run qualification remain.
+- Issue #313: the alert map of Ukraine is in the Ultra builds only
+  (docs/ALERT_MAP.md). The other boards get it after it has proved itself
+  there; SDC2 has room for it after PR #312.
 - Issue #86: [optimization work plan](docs/OPTIMIZATION_NEXT_20261219.md).
   First small code step is PR #157 (weather repaint invalidation).
 

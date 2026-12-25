@@ -136,9 +136,11 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
+    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
              "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
+    # Parts a page has only when the build sets their flag to 1.
+    ONLY_WHEN_SET = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
     # Parts a page without the outage schedule leaves out too.
     POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
                    "USP_MINI_HOME_DIAG"}
@@ -146,9 +148,10 @@ class RealPage(unittest.TestCase):
     def test_power_takes_its_parts_along(self):
         """USP_MINI_POWER 0 alone also turns off the parts that need it,
         so no piece of the Power tab is left without its section."""
-        self.assertEqual(generator.with_needed({"USP_MINI_POWER"}), self.POWER_PARTS)
-        self.assertEqual(generator.with_needed({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
-        self.assertEqual(generator.flags_off(["USP_MINI_POWER=0", "USP_MINI_AIDA64=1"], self.FLAGS),
+        self.assertEqual(generator.with_dependents({"USP_MINI_POWER"}), self.POWER_PARTS)
+        self.assertEqual(generator.with_dependents({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
+        self.assertEqual(generator.flags_off(
+            ["USP_MINI_POWER=0", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], self.FLAGS),
                          self.POWER_PARTS)
         page = generator.source("webui.html", {"USP_MINI_POWER"})
         self.assertEqual(page, generator.source("webui.html", self.POWER_PARTS))
@@ -206,15 +209,17 @@ class BuildPage(unittest.TestCase):
         build; a build with nothing off removes the old file."""
         folder = self.out.parent
         off = generator.build_page([("USP_MINI_FUEL", "0")], folder)
-        self.assertEqual(off, {"USP_MINI_FUEL", "USP_MINI_AIDA64"})
+        self.assertEqual(off, {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE"} | RealPage.ONLY_WHEN_SET)
         self.assertNotIn(b"aidaCard", self.page())
+        self.assertNotIn(b"cod-ab-ukr", self.page())
         self.assertEqual(self.page(), generator.source("webui.html", off))
         for name in ("webui.html", "web/sha256.js"):
             path = generator.ROOT / "src" / name
             path.write_bytes(path.read_bytes() + b"\n<!-- edited -->")
             generator.build_page(["USP_MINI_FUEL=0"], folder)
             self.assertEqual(self.page(), generator.source("webui.html", off))
-        self.assertEqual(generator.build_page(["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1"], folder), set())
+        self.assertEqual(generator.build_page(
+            ["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], folder), set())
         self.assertFalse(self.out.exists())
 
 
@@ -255,53 +260,36 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        # The AIDA64 tab is in every Ultra panel build, in every SDC2
-        # build (PR 300) and in no other build (the loader has no settings
-        # page). The build for test runs gets the page with every part, as
-        # the main Ultra build does.
+        # The AIDA64 tab and the alert map are in every build but those of
+        # NM-TV-154 (the loader has no settings page). The build for test
+        # runs gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
         for name, flags in off.items():
-            self.assertEqual("USP_MINI_AIDA64" not in flags,
-                             "_release" in name or "_sdc2" in name, name)
-        off = {k: v - {"USP_MINI_AIDA64"} for k, v in off.items()}
+            without = "_nmtv" in name or name.endswith("_loader")
+            for flag in RealPage.ONLY_WHEN_SET:
+                self.assertEqual(flag in flags, without, name)
+        off = {k: v - RealPage.ONLY_WHEN_SET for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
         self.assertEqual(off["usp_mini_nmtv_noshelly"],
                          {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
                           "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_POWER_TOTALS",
                           "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
-        # MQTT is off only next to the outage schedule: the NoPower builds
-        # of the small boards do not set the flag.
-        for board in ("c2", "nmtv"):
-            self.assertIn("USP_MINI_MQTT", off[f"usp_mini_{board}_noshelly"])
-            self.assertNotIn("USP_MINI_MQTT", off[f"usp_mini_{board}_nopower"])
-        for name in off:
-            if ("_release" in name or "_pro" in name or "_sdc2" in name
-                    or name.endswith("_loader")):
-                self.assertNotIn("USP_MINI_MQTT", off[name], name)
-        # SDC2 has every part except Shelly and, in the main build, the
-        # Formula 1 screen, which has no part of the page (PR 300).
-        self.assertEqual(off["usp_mini_sdc2_noshelly"], {"USP_MINI_SHELLY"})
-        self.assertEqual(off["usp_mini_sdc2_nopower"], RealPage.POWER_PARTS)
-        # The C2 builds have no home server screen; the touch build keeps
-        # it (PR 77).
-        self.assertEqual(off["usp_mini_c2_noshelly"],
-                         {"USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY",
-                          "USP_MINI_WIDGETS"})
-        # Home server values over MQTT on Ultra, Pro and SDC2 (issue 108,
-        # PR 300), not on C2.
-        self.assertEqual(off["usp_mini_c2_nopower"],
-                         RealPage.POWER_PARTS | {"USP_MINI_MQTT_WIDGETS", "USP_MINI_WIDGETS"})
-        for name in off:
-            if "_release" in name or "_pro" in name or "_sdc2" in name:
-                self.assertNotIn("USP_MINI_MQTT_WIDGETS", off[name], name)
+        # On NM-TV-154 MQTT is off only next to the outage schedule.
+        self.assertIn("USP_MINI_MQTT", off["usp_mini_nmtv_noshelly"])
+        self.assertNotIn("USP_MINI_MQTT", off["usp_mini_nmtv_nopower"])
+        # SDC2, C2 and Pro have the page parts of the Ultra (owner's
+        # decision of 24.12.2026).
+        for board in ("sdc2", "c2", "pro"):
+            self.assertEqual(off[f"usp_mini_{board}"], set())
+            self.assertEqual(off[f"usp_mini_{board}_noshelly"], {"USP_MINI_SHELLY"})
+            self.assertEqual(off[f"usp_mini_{board}_nopower"], RealPage.POWER_PARTS)
         for board in ("release", "sdc2", "c2", "nmtv", "pro"):
             self.assertLessEqual(RealPage.POWER_PARTS, off[f"usp_mini_{board}_nopower"])
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
         self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - {"USP_MINI_WIDGETS", "USP_MINI_AIDA64"})
+                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET - {"USP_MINI_WIDGETS"})
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
-        self.assertIn(frozenset({"USP_MINI_SHELLY", "USP_MINI_AIDA64"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 
     def test_check_image(self):
@@ -324,7 +312,8 @@ class Variants(unittest.TestCase):
                 self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
                 # The same build folder built again as a full build (cut -> full):
                 # the build removes the old page file, and the check passes.
-                generator.build_page(["USP_MINI_AIDA64=1"], build / "webui")
+                generator.build_page(["USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"],
+                                     build / "webui")
                 self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
                 self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])
 

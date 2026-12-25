@@ -68,7 +68,9 @@ SOURCES = [
     TESTS / "screen_cases.cpp",
     TESTS / "host_screen" / "fake_world.cpp",
     TESTS / "host_screen" / "fake_client.cpp",
+    TESTS / "host_screen" / "live_panel.cpp",
     ROOT / "src" / "MiniMode.cpp",
+    ROOT / "src" / "MiniAlertMapDraw.cpp",
     ROOT / "src" / "MiniFont.cpp",
     ROOT / "src" / "MiniSmoothText.cpp",
     ROOT / "src" / "Gfx.cpp",
@@ -100,7 +102,7 @@ def build(binary, arduinojson):
     """
     # As in every release build: the kinds of targets of a region are read.
     command = ["g++", "-std=c++17", "-Wall", "-Wextra", "-DUSP_MINI_TARGETS=1",
-               "-DUSP_MINI_AIDA64=1"]
+               "-DUSP_MINI_AIDA64=1", "-DUSP_MINI_ALERT_MAP=1"]
     for folder in INCLUDES + [arduinojson]:
         command += ["-I", str(folder)]
     command += [str(source) for source in SOURCES] + ["-o", str(binary)]
@@ -130,12 +132,16 @@ def draw(binary, folder, cases):
     return True
 
 
-def read_ppm(path):
-    """The RGB bytes of a picture that the screen program wrote."""
-    data = path.read_bytes()
+def ppm_rgb(data):
+    """The RGB bytes of a picture that the screen program made."""
     if not data.startswith(PPM_HEADER) or len(data) != PPM_SIZE:
-        raise ValueError(f"{path.name} is not a picture of the screen program")
+        raise ValueError("not a picture of the screen program")
     return data[len(PPM_HEADER):]
+
+
+def read_ppm(path):
+    """The RGB bytes of a picture file that the screen program wrote."""
+    return ppm_rgb(path.read_bytes())
 
 
 def png_chunk(kind, data):
@@ -147,19 +153,24 @@ def png_chunk(kind, data):
     )
 
 
-def write_png(path, rgb):
-    """Write the RGB bytes of a 240 x 240 picture as a PNG file."""
+def png_file(rgb):
+    """The bytes of a PNG file with the RGB bytes of a 240 x 240 picture."""
     stride = WIDTH * 3
     # Each row starts with 0: its points are stored as they are.
     rows = b"".join(
         b"\0" + rgb[y * stride:(y + 1) * stride] for y in range(HEIGHT)
     )
-    path.write_bytes(
+    return (
         PNG_SIGNATURE
         + png_chunk(b"IHDR", PNG_HEADER)
         + png_chunk(b"IDAT", zlib.compress(rows, 9))
         + png_chunk(b"IEND", b"")
     )
+
+
+def write_png(path, rgb):
+    """Write the RGB bytes of a 240 x 240 picture as a PNG file."""
+    path.write_bytes(png_file(rgb))
 
 
 def png_chunks(data):

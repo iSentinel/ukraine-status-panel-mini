@@ -10,16 +10,14 @@ that sets this flag to 0 gets a page without that part.
 
 | Build | Page |
 | --- | --- |
-| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1` | `src/webui.h`, the page with every part |
-| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64` | A page without those parts, made while the firmware is built |
+| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1` and `-D USP_MINI_ALERT_MAP=1` | `src/webui.h`, the page with every part |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64` or `USP_MINI_ALERT_MAP` | A page without those parts, made while the firmware is built |
 
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
-The one exception is `USP_MINI_AIDA64`: its part is left out unless the
-build sets the flag to 1 (`flags_off()` in `tools/gzip_webui.py`). The
-Ultra builds and the SDC2 builds set it. The builds of the other boards
-do not, so each of them gets a page made while the firmware is built,
-without the AIDA64 tab.
+The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
+parts are left out unless the build sets the flag to 1 (`flags_off()` in
+`tools/gzip_webui.py`). Every build sets both except those of NM-TV-154.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
@@ -47,6 +45,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
+| `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
@@ -59,7 +58,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 Some parts work only together with the outage schedule: the Shelly card,
 the hint about today's totals and the home diagnostics. A page without
 `USP_MINI_POWER` leaves them out too, also when the build does not set
-their flags to 0 (`NEEDS` in `tools/gzip_webui.py`; a firmware without
+their flags to 0 (`needs` in `tools/feature_list.py`; a firmware without
 the schedule has none of them). This is how the Shelly and totals parts
 can sit inside the Power tab: the Power part is marked around them, and
 they are never left on the page without it.
@@ -144,7 +143,8 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
    Have `zopfli` installed (`pip install zopfli`), as CI does: without it
    the page is packed with zlib and is about 3 KB larger.
 
-4. Add the flag to the table above and to `FLAGS` in
+4. Add the feature to `tools/feature_list.py`, with the features it needs.
+   Add the flag to the table above and to `FLAGS` in
    `tests/test_page_parts.py`. If the part has settings, add it to
    `PARTS` in `tests/page_parts.cjs`: the test checks that the stored value
    is sent back on the full page and not sent at all on the cut page.

@@ -3,7 +3,7 @@
 tools/universal_candidate_catalog.py re-audits the archived standard matrix
 and produces universal-development-catalog.json, with actual BIN hashes,
 byte counts and planned names for the five board families. It requires all
-12 standard variants from one pinned source (the SDC2, C2 and NM-TV-154 have
+14 standard variants from one pinned source (the NM-TV-154 has
 no Shelly build since 0.6.1). The esp8266-full alias references the Shelly image; it
 does not create another binary.
 

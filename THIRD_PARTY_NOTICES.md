@@ -14,10 +14,12 @@
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) 7.4.3 | downloaded by PlatformIO at build time | MIT |
 | [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX) 1.6.9 | downloaded by PlatformIO at build time | see its repository |
 | The classic 5x7 font of the Adafruit GFX library (`glcdfont.c`), the same font the GFX Library for Arduino draws, taken from `examples/font5x8.bin` of the Python package adafruit-circuitpython-framebuf 1.6.12: only the characters the firmware uses, for the screen picture test, not in the firmware | `tests/host_screen/classic_font.h` | MIT, text in the file |
+| Region shapes of the alert map: [COD-AB Ukraine](https://data.humdata.org/dataset/cod-ab-ukr) v05, layer ADM1, by SSPE Kartographia and OCHA Ukraine, from the Humanitarian Data Exchange. Changed: drawn as points and made smaller, Sevastopol joined with Crimea | `assets/alert_map/regions.png`, `src/MiniAlertMapShapes.h` (see `docs/ALERT_MAP.md`) | [CC BY 3.0 IGO](https://creativecommons.org/licenses/by/3.0/igo/) |
 | [ESP Web Tools](https://github.com/esphome/esp-web-tools) 10.5.2 | loaded by the browser install page (`flasher/index.html`), not stored here | Apache-2.0 |
 
 Online services used by the firmware at run time: Kyiv Digital (Kyiv
-alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts and targets),
+alerts), [NEPTUN](https://neptun.in.ua/) (regional alerts, targets and
+the alert map),
 Open-Meteo (weather and, when the owner switches it on, the air quality:
 forecast data of the Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power schedule). The settings page uses Open-Meteo and GeoNames in the

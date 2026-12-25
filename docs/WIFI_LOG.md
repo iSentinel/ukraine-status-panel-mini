@@ -70,6 +70,7 @@ sent line by line, without extra memory.
 ## Where it is kept
 
 ESP8266: RTC user words 43..75, between the quick restart counter (40..41)
+(word 39 before it holds the reason of the last restart)
 and the crash record (76..100); words 0..31 belong to the update hand-off
 and are never touched. Word 42 is left free as a
 spare word for later use.

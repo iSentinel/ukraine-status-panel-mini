@@ -12,7 +12,9 @@
 #include "CrashRecord.h"   // CrashSnapshot: the record of the last crash, written as it is
 
 #include "MiniTlsAdmission.h"
+#include "MiniAlertSkip.h"
 #include "MiniAlertSuccess.h"
+#include "MiniSourceFails.h"
 
 namespace smalltv {
 // The values behind the first part of the reply. Strings are borrowed: they
@@ -200,6 +202,55 @@ void writeAlertSuccess(Out& out, bool enabled, const uspmini::AlertSuccess& s, u
   statusout::member(out, PSTR(",\"miniAlertGoodChecks\":"), s.count);
   if (enabled && s.known)
     statusout::member(out, PSTR(",\"miniAlertGoodAgeSec\":"), s.ageSec(now));
+}
+
+// The last alert check that was not sent for lack of memory
+// (MiniAlertSkip.h, issue #307): when (seconds since the start), at which
+// of the two memory checks, what it saw, and how long the next good check
+// took. Nothing before the first skip; no "goodAfterMs" before a good check
+// or when the alert place changed first.
+// `uptime` is the panel's uptime in seconds and `now` its millis(), which
+// starts again from 0 after 49.7 days, so the moment is counted back from now.
+template <class Out>
+void writeAlertSkip(Out& out, const uspmini::AlertSkip& s, uint32_t uptime, uint32_t now) {
+  if (!s.known) return;
+  using statusout::member;
+  member(out, PSTR(",\"miniAlertSkip\":{\"at\":"), uptime - (now - s.at) / 1000);
+  member(out, PSTR(",\"stage\":"),
+         uspmini::admissionName(s.afterTrust ? uspmini::TlsAdmissionStage::PostTrust
+                                             : uspmini::TlsAdmissionStage::PreTrust));
+  member(out, PSTR(",\"free\":"), s.free);
+  member(out, PSTR(",\"block\":"), s.block);
+  if (s.goodAfterMs) member(out, PSTR(",\"goodAfterMs\":"), s.goodAfterMs);
+  jsonout::raw(out, PSTR("}"));
+}
+
+// One number for each source by its name, without the zeros:
+// `,"key":{"weather":3,"fuel":1}`. `key` opens the object, `valueOf` gives
+// the number of a source.
+template <class Out, class ValueOf>
+void writeSourceNumbers(Out& out, const char* key, ValueOf valueOf) {
+  jsonout::raw(out, key);
+  bool first = true;
+  for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) {
+    const unsigned number = valueOf(uspmini::Source(i));
+    if (!number) continue;
+    jsonout::raw(out, first ? PSTR("\"") : PSTR(",\""));
+    jsonout::raw(out, uspmini::kSourceNames[i]);
+    statusout::member(out, PSTR("\":"), number);
+    first = false;
+  }
+  jsonout::raw(out, PSTR("}"));
+}
+
+// The sources that failed since the start and how often, then the ones that
+// do not answer now and the pause before their next request, in minutes
+// (MiniSourceFails.h).
+template <class Out> void writeSourceFails(Out& out, const uspmini::SourceFails& fails) {
+  writeSourceNumbers(out, PSTR(",\"miniFails\":{"),
+                     [&fails](uspmini::Source source) { return fails.of(source); });
+  writeSourceNumbers(out, PSTR(",\"miniPauses\":{"),
+                     [&fails](uspmini::Source source) { return fails.pauseMinutes(source); });
 }
 
 // Closes the object and sends the last piece.

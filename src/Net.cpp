@@ -366,6 +366,7 @@ void netLoop() {
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
         platformQuickBootClear();   // a planned restart, not a crash
+        platformNoteRestart(RestartWhy::Wifi);
         delay(100);
         ESP.restart();
         break;

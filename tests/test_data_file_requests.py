@@ -10,7 +10,8 @@ file, unchanged, and builds them with a stand-in for the download
 2. after a chain that X1 cannot check, only the next request of the same
    source loads the full list, also when memory refuses that request;
 3. the sources do not change each other's choice;
-4. no source file switches the certificate check off.
+4. no source file switches the certificate check off;
+5. the two fuel files share one growing pause (src/MiniSourceFails.h).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_data_file_requests.py
 """
@@ -25,12 +26,14 @@ from loguru import logger
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SOURCE = ROOT / "src" / "MiniClient.cpp"
+CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 
 # The first words of each function to cut out. It ends at the first line
 # that is only a closing brace.
 FUNCTIONS = (
     "__attribute__((noinline)) bool fetchDataFile(",
     "void MiniClient::fuelNewest(",
+    "int MiniClient::fuelShownFile(",
     "USP_STEP void MiniClient::serviceFuel(",
     "USP_STEP void MiniClient::serviceSports(",
 )
@@ -70,15 +73,18 @@ def write_code(folder):
         "\n".join(parts), encoding="utf-8")
 
 
-def run_cases(arduinojson):
-    """Build and run the cases; True when all of them passed."""
+def run_cases(arduinojson, cases=CASES, write=write_code):
+    """Build and run the cases; True when all of them passed.
+
+    `write` puts the functions under test into the build folder. The test
+    of the alert requests (test_alert_requests.py) gives its own two.
+    """
     with tempfile.TemporaryDirectory() as folder:
-        write_code(folder)
+        write(folder)
         binary = Path(folder) / "cases"
         command = ["g++", "-std=c++17", "-DUSP_MINI_SPORTS=1", "-I", folder]
         for path in (*INCLUDES, arduinojson):
             command += ["-I", str(path)]
-        cases = TESTS / "host_data_files" / "data_file_cases.cpp"
         built = subprocess.run(
             command + [str(cases), "-o", str(binary)],
             capture_output=True, text=True)
