@@ -32,6 +32,18 @@
   Zaporizhzhia was not found. A name typed in Cyrillic is now searched in
   Latin letters too. The list shows up to 100 places of one search instead
   of 5, each with its district.
+- **Settings page: four small fixes.** Settings changed meanwhile in
+  another window or on the phone are no longer put back by a save here;
+  when both changed the same one, the last save wins. A tap on a saved
+  network in the Wi-Fi list no longer adds it a second time (issue 331).
+  "First steps" advises to set a password. The list of power operators
+  gives up after 5 seconds when its server is silent.
+- **SDC2, SmallTV (ESP32-C2), Pro and NM-TV-154: a slow network no longer
+  delays the next alert check** (issue 341). Finding the server's address
+  had no time limit, and the connection and the encryption setup each got
+  the full time. Now they share one limit, and an answer that stops
+  half-way ends in time as well. Checked by tests on a computer, not yet
+  on a real ESP32 panel.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
