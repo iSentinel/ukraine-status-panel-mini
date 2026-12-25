@@ -145,6 +145,13 @@ static void testSameMessage() {
   check("a repeat within 5 minutes", q.send("a") == NoticeError::Repeat);
   q.run(100);
   check("5 minutes later it is taken", q.sent("a"));
+  Panel other;
+  other.sent("a");
+  other.run(20000);
+  other.sent("b");
+  other.run(1000);
+  check("only the last one shown is remembered: \"a\" after \"b\" is taken",
+        other.shown == "a b" && other.sent("a"));
   Panel full;
   full.busy = true;
   for (const char* text : {"a", "b", "c", "d"}) full.sent(text);
@@ -196,6 +203,51 @@ static void testBackToFullLine() {
   p.busy = false;
   p.run(200000);
   check("the interrupted one keeps its place", p.shown == "first fire first a b c");
+}
+
+// Five wait, one of them is shown and an alert interrupts it, again and
+// again, while more important messages arrive: never more than five.
+static void testInterruptedAgain() {
+  Panel p;
+  p.sent("first");
+  p.update();
+  for (const char* text : {"a", "b", "c", "d"}) p.sent(text);
+  p.busy = true;
+  p.update();
+  p.sent("fire", High);   // five wait: it takes the place of the last one
+  check("five wait before the next turn", p.line.waiting() == 5);
+  p.busy = false;
+  p.run(10100);
+  check("one of the five is on the screen", p.shown == "first fire" && p.line.waiting() == 4);
+  p.sent("leak", High);   // four wait: the line stays full
+  p.busy = true;
+  p.update();
+  check("the interrupted one is the fifth again", p.line.waiting() == 5);
+  p.update();
+  check("a longer alert changes nothing", p.line.waiting() == 5 && p.line.lost() == 2);
+  p.busy = false;
+  p.run(200000);
+  check("all five are shown in order", p.shown == "first fire fire leak first a b");
+}
+
+// Random messages, alerts and pauses: the line keeps its limit.
+static void testRandomUse() {
+  Panel p;
+  uint32_t random = 1;
+  bool withinLimit = true;
+  for (int i = 0; i < 200000; ++i) {
+    random = random * 1664525u + 1013904223u;
+    const uint32_t r = random >> 8;
+    if (r % 5 == 0)
+      p.send(("m" + std::to_string(r % 40)).c_str(), NoticePriority(r / 7 % 3),
+             uint16_t(10 + r % 120), "", uint8_t(3 + r % 20));
+    if (r % 11 == 0) p.busy = !p.busy;
+    p.update();
+    p.shown.clear();
+    p.now += r % 1500;
+    withinLimit = withinLimit && p.line.waiting() <= kNoticeWaitMax + 1;
+  }
+  check("random use never goes over the limit", withinLimit);
 }
 
 static void testFlood() {
@@ -252,6 +304,8 @@ int main() {
   testSameMessage();
   testAlert();
   testBackToFullLine();
+  testInterruptedAgain();
+  testRandomUse();
   testFlood();
   testClear();
   testMillisWrap();

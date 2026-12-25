@@ -270,7 +270,8 @@ Rules (`src/MiniNoticeQueue.h`):
   already on the screen.
 - **No repeats.** A message that is the same as the last one shown (the
   same `id`, or the same text when there is no `id`) is refused within
-  five minutes of it. Give a message a new `id` (for example with a
+  five minutes of it. Only the last one shown counts: after another
+  message the first one is taken again. Give a message a new `id` (for example with a
   time in it) when it must be shown again sooner.
 - **The newest text counts.** A message with the `id` of one that still
   waits replaces it, so the panel does not show an old state first.

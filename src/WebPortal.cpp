@@ -1498,16 +1498,18 @@ static bool noticeForQueue() {
   return server.hasArg(F("priority")) || server.hasArg(F("ttl")) || server.hasArg(F("id"));
 }
 
-// Read the fields of /api/notify by the same rules as a message over MQTT.
-static uspmini::NoticeError readNoticeForm(uspmini::Notice& notice) {
-  JsonDocument doc;
-  doc[USP_KEY("notice")] = server.arg(F("text"));
-  doc[USP_KEY("sec")] = requestSeconds();
-  if (server.hasArg(F("id"))) doc[USP_KEY("id")] = server.arg(F("id"));
-  if (server.hasArg(F("priority"))) doc[USP_KEY("priority")] = server.arg(F("priority"));
-  if (server.hasArg(F("ttl"))) doc[USP_KEY("ttl")] = server.arg(F("ttl")).toInt();
-  if (doc.overflowed()) return uspmini::NoticeError::NoMemory;
-  return uspmini::readNotice(doc.as<JsonObjectConst>(), notice);
+// Read the form of /api/notify (readNoticeForm()). The ESP32 server gives
+// copies of the fields, so they are kept here until the form is read.
+static uspmini::NoticeError readNotifyForm(uspmini::Notice& notice) {
+  const String& text = server.arg(F("text"));
+  const String& id = server.arg(F("id"));
+  const String& priority = server.arg(F("priority"));
+  const String& ttl = server.arg(F("ttl"));
+  const uspmini::NoticeForm form{
+      text.c_str(), server.hasArg(F("id")) ? id.c_str() : nullptr,
+      server.hasArg(F("priority")) ? priority.c_str() : nullptr,
+      server.hasArg(F("ttl")) ? ttl.c_str() : nullptr, requestSeconds()};
+  return uspmini::readNoticeForm(form, notice);
 }
 
 // Put the message of /api/notify in the waiting line (MiniNoticeQueue.h).
@@ -1515,7 +1517,7 @@ static uspmini::NoticeError readNoticeForm(uspmini::Notice& notice) {
 static void queueNotify() {
   using uspmini::NoticeError;
   uspmini::Notice notice;
-  NoticeError error = readNoticeForm(notice);
+  NoticeError error = readNotifyForm(notice);
   if (error == NoticeError::None) error = g_miniMode.queueNotice(notice);
   if (error == NoticeError::None) {
     sendOk();

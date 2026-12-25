@@ -107,6 +107,39 @@ inline NoticeError readNotice(JsonObjectConst root, Notice& out) {
   return NoticeError::None;
 }
 
+/** The fields of a message sent as a web form; nullptr: left out. */
+struct NoticeForm {
+  const char* text;
+  const char* id;
+  const char* priority;
+  const char* ttl;
+  uint8_t sec;
+};
+
+/** Read a text of one to four digits; false for anything else ("60x"). */
+inline bool readNoticeDigits(const char* text, uint16_t& out) {
+  out = 0;
+  const char* c = text;
+  for (; *c >= '0' && *c <= '9' && c - text < 4; ++c) out = uint16_t(out * 10 + (*c - '0'));
+  return c != text && !*c;
+}
+
+/** Read a web form into `out` by the same rules as a JSON message. */
+inline NoticeError readNoticeForm(const NoticeForm& form, Notice& out) {
+  JsonDocument doc;
+  uint16_t ttl = 0;
+  doc[USP_KEY("notice")] = form.text;
+  doc[USP_KEY("sec")] = form.sec;
+  if (form.id) doc[USP_KEY("id")] = form.id;
+  if (form.priority) doc[USP_KEY("priority")] = form.priority;
+  if (form.ttl) {
+    if (!readNoticeDigits(form.ttl, ttl)) return NoticeError::Ttl;
+    doc[USP_KEY("ttl")] = ttl;
+  }
+  if (doc.overflowed()) return NoticeError::NoMemory;
+  return readNotice(doc.as<JsonObjectConst>(), out);
+}
+
 /**
  * A short number for "the same message": FNV-1a of the "id", or of the
  * text when there is no "id". The first byte says which of the two it is,

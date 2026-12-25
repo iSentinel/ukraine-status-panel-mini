@@ -169,10 +169,11 @@ curl -X POST http://PANEL/api/notify --data-urlencode "text=Протікання
 ```
 
 Such a message also waits while an alert is on. The panel answers 409 when
-it is a repeat or too many wait already, 503 without free memory and 400
-for a wrong field, each time with the reason in `error`. The builds without
-MQTT messages (NM-TV and C2) ignore the three fields and show the message
-at once.
+too many messages wait already or when it is a repeat: the same as the last
+waiting message that was shown, less than five minutes ago. It answers 503
+without free memory and 400 for a wrong field, each time with the reason in
+`error`. The builds without MQTT messages (NM-TV and C2) ignore the three
+fields and show the message at once.
 
 The same message can also come over MQTT, on the topic for the Home server
 screen. All the rules of the waiting messages are in

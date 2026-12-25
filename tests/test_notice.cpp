@@ -122,6 +122,31 @@ static void testRefused() {
   }
 }
 
+// The form of /api/notify follows the rules of the JSON message.
+static void testForm() {
+  Notice n;
+  check("a form with every field",
+        readNoticeForm({"Leak", "leak", "high", "3600", 30}, n) == NoticeError::None &&
+        !strcmp(n.text, "Leak") && !strcmp(n.id, "leak") && n.sec == 30 &&
+        n.priority == NoticePriority::High && n.ttl == 3600);
+  check("fields left out",
+        readNoticeForm({"Leak", nullptr, nullptr, nullptr, 10}, n) == NoticeError::None &&
+        !n.id[0] && n.priority == NoticePriority::Normal && n.ttl == 300);
+  check("the shortest ttl",
+        readNoticeForm({"a", nullptr, nullptr, "10", 10}, n) == NoticeError::None && n.ttl == 10);
+  for (const char* ttl : {"", "60junk", "junk", "60 ", " 60", "+60", "-60", "6.5", "1e2",
+                          "9", "0", "3601", "9999", "36000", "65596", "4294967356"}) {
+    const std::string what = std::string("a form refused for its ttl \"") + ttl + "\"";
+    check(what.c_str(),
+          readNoticeForm({"a", nullptr, nullptr, ttl, 10}, n) == NoticeError::Ttl);
+  }
+  check("a form refused for its priority",
+        readNoticeForm({"a", nullptr, "urgent", "60", 10}, n) == NoticeError::Priority &&
+        readNoticeForm({"a", nullptr, "", "60", 10}, n) == NoticeError::Priority);
+  check("a form refused for its id",
+        readNoticeForm({"a", "seventeen letters", nullptr, "60", 10}, n) == NoticeError::Id);
+}
+
 static Notice make(const char* text, const char* id = "") {
   Notice n{};
   strlcpy(n.text, text, sizeof(n.text));
@@ -148,6 +173,7 @@ int main() {
   testNotNotice();
   testValuesWithNoticeField();
   testRefused();
+  testForm();
   testKeys();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
