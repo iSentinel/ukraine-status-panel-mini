@@ -67,7 +67,7 @@ class HostFs {
   bool mounts = true;          // false: begin() fails (damaged volume)
   size_t writeLimit = SIZE_MAX;   // bytes a file takes before writes fail
   bool renameWorks = true;     // false: rename() fails
-  bool removeWorks = true;     // false: remove() fails
+  size_t removesLeft = SIZE_MAX;   // remove() fails after so many files
   bool commits = true;         // false: a closed file has nothing of the last write
   size_t opensLeft = SIZE_MAX;   // open() fails after so many files
   int formats = 0;             // how often format() was called
@@ -89,7 +89,11 @@ class HostFs {
     if (mode[0] == 'a') return File(this, path, true, files[path]);
     return exists(path) ? File(this, path, false, files[path]) : File();
   }
-  bool remove(const char* path) { return removeWorks && files.erase(path) > 0; }
+  bool remove(const char* path) {
+    if (!removesLeft || !files.erase(path)) return false;
+    --removesLeft;
+    return true;
+  }
   bool rename(const char* from, const char* to) {
     if (!renameWorks || !exists(from)) return false;
     files[to] = files[from];
