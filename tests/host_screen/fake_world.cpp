@@ -4,6 +4,7 @@
 // screens read is here. Never part of the firmware.
 #include "fake_world.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -24,31 +25,43 @@ namespace {
 
 using namespace uspmini;
 
+/** Write the dates of the forecast, today's first, as "16.12". */
+void forecastDates(Weather& w, time_t now) {
+  Civil date = kyivDay(int64_t(now));
+  for (Day& day : w.days) {
+    std::snprintf(day.date, sizeof(day.date), "%02u.%02u", unsigned(date.d) % 100u,
+                  unsigned(date.m) % 100u);
+    date = nextDay(date);
+  }
+}
+
 /** Weather of Kyiv: light snow, and three days of forecast. */
-Weather kyivWeather() {
+Weather kyivWeather(time_t now) {
   Weather w;
   w.temp = -2.4f;
   w.feels = -6.8f;
   w.humidity = 84;
   w.wind = 4.6f;
   w.code = 71;   // light snow
-  w.days[0] = {-1, -6, 71, "16.12"};
-  w.days[1] = {1, -5, 3, "17.12"};   // cloudy
-  w.days[2] = {3, -1, 61, "18.12"};  // light rain
+  w.days[0] = {-1, -6, 71};
+  w.days[1] = {1, -5, 3};   // cloudy
+  w.days[2] = {3, -1, 61};  // light rain
+  forecastDates(w, now);
   return w;
 }
 
 /** Weather of the second place: fog, a little above zero. */
-Weather secondWeather() {
+Weather secondWeather(time_t now) {
   Weather w;
   w.temp = 1.2f;
   w.feels = -2.5f;
   w.humidity = 91;
   w.wind = 3.1f;
   w.code = 45;   // fog
-  w.days[0] = {2, -1, 45, "16.12"};
-  w.days[1] = {4, 0, 61, "17.12"};
-  w.days[2] = {5, 1, 3, "18.12"};
+  w.days[0] = {2, -1, 45};
+  w.days[1] = {4, 0, 61};
+  w.days[2] = {5, 1, 3};
+  forecastDates(w, now);
   return w;
 }
 
@@ -211,20 +224,24 @@ void localTime(const char* zone, tm& out) {
 }  // namespace
 
 FakeWorld::FakeWorld() {
-  weather = kyivWeather();
-  weather2 = secondWeather();
+  newDay();
   air = {38, 21.5f};   // moderate air: a yellow word when shown
   rates = bankRates();
   crypto = coinPrices();
+  shelly.count = 3;
+  shelly.volts[0] = 229.4f;
+  shelly.volts[1] = 231.2f;
+  shelly.volts[2] = 226.7f;
+}
+
+void FakeWorld::newDay() {
+  weather = kyivWeather(now);
+  weather2 = secondWeather(now);
   fuel = fuelPrices(now);
   sports = raceCalendar(now);
   f1 = raceTables(now);
   football = footballBoard(now);
   power = outagePlan(now);
-  shelly.count = 3;
-  shelly.volts[0] = 229.4f;
-  shelly.volts[1] = 231.2f;
-  shelly.volts[2] = 226.7f;
 }
 
 // ---- the C library clock ------------------------------------------------
