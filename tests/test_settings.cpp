@@ -102,6 +102,8 @@ const char* const kFull = R"({
     "weather2Location": {"id": 1850147, "label": "Tokyo", "lat": 35.69, "lon": 139.69},
     "miniWeatherLayout": 1, "miniScreens": 2051, "miniRotateSec": 30,
     "miniRotation": {"sec": [0, 40, 0, 20], "pin": 1, "events": 3},
+    "miniOwn": [{"on": true, "at": 1, "layout": "Дім|c30|120|n1420270101Новий рік"},
+                {"on": false, "at": 17, "layout": ""}],
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
@@ -176,6 +178,32 @@ void rotationWishes() {
   apply(s, R"({"clock":{"miniRotateSec":20,"miniRotation":{"sec":[9],"pin":7}}})");
   expect("a wrong wish keeps them all, the rest is taken",
          plan.seconds[0] == (built ? 60 : 0) && s.clock.miniRotateSec == 20);
+}
+
+// The screens the owner builds ("miniOwn"). A build without them
+// (-D USP_MINI_OWN_SCREENS=0) never has one in the rotation.
+void ownScreens() {
+  Settings s = fresh();
+  expect("a new panel: no own screens", !s.clock.ownSlots().on && !s.clock.wantsHomeValues());
+  expect("own screens are taken", apply(s, R"({"clock":{"miniOwn":[
+      {"on":true,"at":3,"layout":"A|c30|w20"},{"on":true,"at":0,"layout":""}]}})"));
+  const bool built = USP_MINI_OWN_SCREENS;
+  expect("in the rotation: on and built", s.clock.ownSlots().on == built &&
+                                              s.clock.ownSlots().at[0] == (built ? 3 : 16));
+  expect("what they need", s.clock.ownNeeds('w', 'w') == built && !s.clock.wantsHomeValues());
+  apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|c90"},{"on":false,"at":0,"layout":""}]}})");
+  expect("a wrong list keeps the old one", s.clock.ownNeeds('w', 'w') == built);
+  apply(s, R"({"clock":{"miniOwn":[{"on":true,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
+  expect("values of the home server are wanted", s.clock.wantsHomeValues() == built);
+  apply(s, R"({"clock":{"miniOwn":[{"on":false,"at":5,"layout":"B|210"},{"on":false,"at":0,"layout":""}]}})");
+  expect("not for a screen that is off", !s.clock.wantsHomeValues() && !s.clock.ownSlots().on);
+#if USP_MINI_OWN_SCREENS
+  // A copy of the settings that lost a text for lack of memory is noticed.
+  Settings copy = s;
+  expect("a copy has the same texts", uspmini::sameSettingsStrings(s, copy));
+  copy.clock.miniOwn[0].layout = "";
+  expect("a lost own screen is noticed", !uspmini::sameSettingsStrings(s, copy));
+#endif
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -840,6 +868,7 @@ int main(int argc, char** argv) {
   remoteSensor();
   roundTrip();
   rotationWishes();
+  ownScreens();
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();

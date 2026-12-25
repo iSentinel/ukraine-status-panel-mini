@@ -100,6 +100,11 @@ static void defaultSources(ClockSettings& c) {
   c.weather2Name[0] = 0;     // no second weather place
   c.miniScreens   = uspmini::kDefaultScreens;
   c.miniScreenOrder = uspmini::kDefaultScreenOrder;
+#if USP_MINI_OWN_SCREENS
+  for (uspmini::OwnScreen& own : c.miniOwn) own = uspmini::OwnScreen();
+  c.miniOwnAt[0] = uspmini::kOrderSize;       // after all the others
+  c.miniOwnAt[1] = uspmini::kOrderSize + 1;
+#endif
   c.miniScreenPlan = {};     // one time for all, nothing pinned, no events
   c.miniPowerOperator[0]=c.miniPowerGroup[0]=0;
   c.miniShellyHost[0]=0;
@@ -203,6 +208,9 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniRotateSec")] = c.miniRotateSec;
 #if USP_MINI_SMART_ROTATION
   uspmini::writeScreenPlan(o[USP_KEY("miniRotation")].to<JsonObject>(), c.miniScreenPlan);
+#endif
+#if USP_MINI_OWN_SCREENS
+  uspmini::writeOwnScreens(o[USP_KEY("miniOwn")].to<JsonArray>(), c.miniOwn, c.miniOwnAt);
 #endif
   o[USP_KEY("miniAlertPriority")] = c.miniAlertPriority;
   o[USP_KEY("miniAlertInRotation")] = c.miniAlertInRotation;
@@ -463,7 +471,42 @@ bool ClockSettings::textFromJson(JsonObjectConst o) {
 }
 
 // Night mode, clock look, colours and which screens rotate.
-void ClockSettings::screensFromJson(JsonObjectConst o) {
+uspmini::OwnSlots ClockSettings::ownSlots() const {
+  uspmini::OwnSlots slots;
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i) {
+    slots.at[i] = miniOwnAt[i];
+    if (miniOwn[i].on && miniOwn[i].layout.length()) slots.on |= uint8_t(1u << i);
+  }
+#endif
+  return slots;
+}
+
+bool ClockSettings::sameTexts(const ClockSettings& other) const {
+#if USP_MINI_OWN_SCREENS
+  for (unsigned i = 0; i < uspmini::kOwnScreens; ++i)
+    if (!uspmini::sameNetworkText(miniOwn[i].layout, other.miniOwn[i].layout)) return false;
+#endif
+  return uspmini::sameNetworkText(tz, other.tz) &&
+         uspmini::sameNetworkText(tzPosix, other.tzPosix) &&
+         uspmini::sameNetworkText(lang, other.lang);
+}
+
+bool ClockSettings::ownNeeds(char first, char last) const {
+#if USP_MINI_OWN_SCREENS
+  for (const uspmini::OwnScreen& own : miniOwn)
+    if (own.on && uspmini::ownHasKind(own.layout.c_str(), first, last)) return true;
+#else
+  (void)first; (void)last;
+#endif
+  return false;
+}
+
+bool ClockSettings::wantsHomeValues() const {
+  return (miniScreens & uspmini::kWidgetsPageMask) || ownNeeds('1', '4');
+}
+
+bool ClockSettings::screensFromJson(JsonObjectConst o) {
   readBool(o[USP_KEY("nightEnabled")], nightEnabled);
   if (o[USP_KEY("nightStart")].is<const char*>()) nightStartMin = hhmmToMin(o[USP_KEY("nightStart")], nightStartMin);
   if (o[USP_KEY("nightEnd")].is<const char*>())   nightEndMin = hhmmToMin(o[USP_KEY("nightEnd")], nightEndMin);
@@ -500,10 +543,15 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniRotation")].isUnbound())
     uspmini::readScreenPlan(o[USP_KEY("miniRotation")],miniScreenPlan);
 #endif
+#if USP_MINI_OWN_SCREENS
+  if(uspmini::validOwnScreens(o[USP_KEY("miniOwn")])&&
+     !uspmini::readOwnScreens(o[USP_KEY("miniOwn")],miniOwn,miniOwnAt))return false;
+#endif
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
 #endif
+  return true;
 }
 
 // Alert display and the alert region and district.
@@ -592,8 +640,7 @@ void ClockSettings::weather2FromJson(JsonVariantConst loc) {
 }
 
 bool ClockSettings::fromJson(JsonObjectConst o) {
-  if (!textFromJson(o)) return false;
-  screensFromJson(o);
+  if (!textFromJson(o) || !screensFromJson(o)) return false;
   alertFromJson(o);
   powerFromJson(o);
   weatherFromJson(o);

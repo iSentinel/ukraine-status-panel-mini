@@ -121,6 +121,11 @@ build with the flag `-D USP_MINI_SMART_ROTATION=0`: every screen then has
 the common time, the `miniRotation` setting is not kept, and the web page
 hides these fields. Every published build has them.
 
+The screens the owner builds ([OWN_SCREENS.md](OWN_SCREENS.md)) can be left
+out of any build with the flag `-D USP_MINI_OWN_SCREENS=0`: the web page
+then hides their editor, and a save on such a build drops the stored ones.
+Every published build has them.
+
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the

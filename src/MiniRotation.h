@@ -5,6 +5,11 @@
 #include "MiniAlertState.h"
 #include "MiniTouch.h"
 
+// A build with -D USP_MINI_OWN_SCREENS=0 has no screens built by the owner.
+#ifndef USP_MINI_OWN_SCREENS
+#define USP_MINI_OWN_SCREENS 1
+#endif
+
 // Own time of each screen, a pinned screen and screens shown on an event
 // (ScreenPlan, MiniScreenEvents.h). In every build unless it sets
 // -D USP_MINI_SMART_ROTATION=0; such a build ignores the saved setting.
@@ -20,13 +25,15 @@ namespace uspmini {
 // Sports is the next Formula 1 weekend (MiniSports.h). Diag is the
 // diagnostics screen (MiniDiagScreen.h). Widgets shows the values from a
 // home server (MiniWidget.h). AlertMap is the map of Ukraine with the
-// alerts of all regions (MiniAlertMap.h).
+// alerts of all regions (MiniAlertMap.h). Own1 and Own2 are the screens the
+// owner builds (MiniOwnScreen.h); "miniScreens" has no bits left for them,
+// see OwnSlots.
 enum class Page : uint8_t {
 #if USP_MINI_AIDA64
   Aida64=2,  // runtime only, never restored from the retired settings bit
 #endif
   Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Own1=16, Own2=17, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -192,6 +199,10 @@ inline const char* pageName(Page page) {
 #if USP_MINI_AIDA64
     case Page::Aida64:return "aida64";
 #endif
+#if USP_MINI_OWN_SCREENS
+    case Page::Own1:return "own1";
+    case Page::Own2:return "own2";
+#endif
     case Page::Alert:return "alert";
     default:return "time";
   }
@@ -224,6 +235,9 @@ inline bool namedPage(uint8_t index,Page& out) {
 #endif
 #if USP_MINI_AIDA64
                                   Page::Aida64,
+#endif
+#if USP_MINI_OWN_SCREENS
+                                  Page::Own1,Page::Own2,
 #endif
                                   };
   if(index>=sizeof(kPages)/sizeof(kPages[0]))return false;
@@ -283,6 +297,27 @@ inline uint16_t rotationScreens(uint16_t screens,Alert alert,bool priority,bool 
   const bool add=inRotation && !priority && alarmVisible(alert);
   return add?uint16_t(screens|kAlertPageMask):screens;
 }
+constexpr uint8_t kOwnScreens=2;
+constexpr uint8_t kScreenIds=kOrderSize+kOwnScreens;   // numbers of all screens
+
+/** True for the screens the owner builds (MiniOwnScreen.h). */
+constexpr bool ownPage(Page page) { return page==Page::Own1||page==Page::Own2; }
+
+/**
+ * The owner's screens in the rotation. The 16-bit "miniScreens" and the
+ * 64-bit screen order are full, and older firmware refuses longer ones, so
+ * these two screens are kept beside them: whether each is on, and its place
+ * in the list of all 18 screens. The other sixteen fill the places left
+ * free, in their own order.
+ */
+struct OwnSlots {
+  uint8_t at[kOwnScreens]={kOrderSize,kOrderSize+1};   // two different places, 0..17
+  uint8_t on=0;                                        // bit 0: Own1, bit 1: Own2
+  bool operator==(const OwnSlots& o) const {
+    return at[0]==o.at[0]&&at[1]==o.at[1]&&on==o.on;
+  }
+};
+
 /** ScreenPlan::pinned: no screen is pinned. */
 constexpr uint8_t kNoPin=255;
 
@@ -290,9 +325,10 @@ constexpr uint8_t kNoPin=255;
  * The owner's wishes for the rotation, saved in the settings as
  * "miniRotation" (MiniScreenPlan.h). The numbers of the screens are the
  * ones of the screen order: 0..15, 7 is the alert screen of the rotation.
+ * The owner's screens are 16 and 17.
  */
 struct ScreenPlan {
-  uint16_t seconds[kOrderSize]={};  // own time of each screen, 0: the common one
+  uint16_t seconds[kScreenIds]={};  // own time of each screen, 0: the common one
   uint8_t pinned=kNoPin;            // the screen that stays, or kNoPin
   uint8_t events=0;                 // kEventOutage | kEventMains (MiniScreenEvents.h)
 };
@@ -314,10 +350,12 @@ class Rotation {
    *        the web page, an event) has its turn, then the pinned one is
    *        back. While the alert screen takes its turn in the rotation,
    *        nothing is pinned, so the alert is never hidden.
+   * @param own the screens the owner built.
    */
   Page update(uint32_t now,uint16_t mask,uint16_t sec,bool alarm,
               ScreenAction action=ScreenAction::None,ScreenOrder order=kDefaultScreenOrder,
-              uint16_t widgetsSec=0,const ScreenPlan* plan=nullptr) {
+              uint16_t widgetsSec=0,const ScreenPlan* plan=nullptr,
+              const OwnSlots& own=OwnSlots()) {
     sec=screenInterval(sec);
     const uint16_t screens=visibleScreens(mask);
     mask=uint16_t(screens|(mask&kTransientMask));
@@ -325,18 +363,19 @@ class Rotation {
     // Track the physical slot rather than the rank among active pages.
     // A transient alert before this slot must not move the current screen.
     const uint8_t pinned=plan?plan->pinned:kNoPin;
-    if(!started_||interrupted_||sec!=sec_||screens!=screens_||order!=order_||pinned!=pinned_){
-      sec_=sec;screens_=screens;order_=order;pinned_=pinned;started_=true;interrupted_=false;
+    if(!started_||interrupted_||sec!=sec_||screens!=screens_||order!=order_||pinned!=pinned_||
+       !(own==own_)){
+      sec_=sec;screens_=screens;order_=order;pinned_=pinned;own_=own;started_=true;interrupted_=false;
       if(!selectPinned(now,mask))select(now,mask,0);
     }else if(action==ScreenAction::First){
       if(!selectPinned(now,mask))select(now,mask,0);
     }else if(action==ScreenAction::Next){
       select(now,mask,slot_+1);
-    }else if(!(mask&pageBit(orderedPage(order_,slot_)))||
+    }else if(!enabled(mask,slotPage(slot_))||
              uint32_t(now-at_)>=uint32_t(turnSec(sec,widgetsSec,plan))*1000u){
       if(!selectPinned(now,mask))select(now,mask,slot_+1);
     }
-    return orderedPage(order_,slot_);
+    return slotPage(slot_);
   }
 
   /**
@@ -347,33 +386,44 @@ class Rotation {
    * @return true when the page is shown.
    */
   bool show(uint32_t now,uint16_t mask,Page page) {
-    if(!started_||interrupted_||!(mask&pageBit(page)))return false;
-    for(unsigned i=0;i<kRuntimeSlots;++i){
-      if(orderedPage(order_,i)!=page)continue;
+    if(!started_||interrupted_||!enabled(mask,page))return false;
+    for(unsigned i=0;i<kScreenIds;++i){
+      if(slotPage(i)!=page)continue;
       slot_=uint8_t(i);at_=now;
       return true;
     }
     return false;
   }
  private:
+  // The screen at place `pos` of all 18: an own one, or the next of the order.
+  Page slotPage(unsigned pos) const {
+    if(pos==own_.at[0])return Page::Own1;
+    if(pos==own_.at[1])return Page::Own2;
+    return orderedPage(order_,pos-(own_.at[0]<pos)-(own_.at[1]<pos));
+  }
+  // True when `page` is in the rotation now.
+  bool enabled(uint16_t mask,Page page) const {
+    return ownPage(page)?own_.on>>(page==Page::Own2)&1:(mask&pageBit(page))!=0;
+  }
   // Seconds the screen shown now stays: the time that came with the values
   // of the home server screen, the owner's time for this screen, or `sec`.
   uint16_t turnSec(uint16_t sec,uint16_t widgetsSec,const ScreenPlan* plan) const {
-    if(widgetsSec&&orderedPage(order_,slot_)==Page::Widgets)return screenInterval(widgetsSec);
-    const uint16_t own=plan?plan->seconds[screenId(order_,slot_)]:0;
+    const Page page=slotPage(slot_);
+    if(widgetsSec&&page==Page::Widgets)return screenInterval(widgetsSec);
+    const uint16_t own=plan?plan->seconds[page==Page::Alert?7:uint8_t(page)]:0;
     return own?screenInterval(own):sec;
   }
   // Go to the pinned screen and start its turn again. False when there is
   // none, it cannot be shown now, or the alert screen is in the rotation.
   bool selectPinned(uint32_t now,uint16_t mask) {
-    if(pinned_>=kOrderSize||(mask&kAlertPageMask))return false;
+    if(pinned_>=kScreenIds||(mask&kAlertPageMask))return false;
     return show(now,mask,Page(pinned_));
   }
   void select(uint32_t now,uint16_t mask,unsigned first){
     at_=now;
-    for(unsigned i=0;i<kRuntimeSlots;++i){
-      slot_=uint8_t((first+i)%kRuntimeSlots);
-      if(mask&pageBit(orderedPage(order_,slot_)))return;
+    for(unsigned i=0;i<kScreenIds;++i){
+      slot_=uint8_t((first+i)%kScreenIds);
+      if(enabled(mask,slotPage(slot_)))return;
     }
   }
   uint32_t at_=0;
@@ -382,6 +432,7 @@ class Rotation {
   uint16_t screens_=0;
   uint8_t slot_=0;
   uint8_t pinned_=kNoPin;
+  OwnSlots own_;
   bool started_=false,interrupted_=false;
 };
 }

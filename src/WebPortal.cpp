@@ -1210,6 +1210,10 @@ static bool validMiniLooks(JsonObjectConst clock) {
      !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
 #endif
+#if USP_MINI_OWN_SCREENS
+  if(!clock[USP_KEY("miniOwn")].isUnbound()&&!uspmini::validOwnScreens(clock[USP_KEY("miniOwn")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid own screens"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
@@ -1464,7 +1468,7 @@ static uint8_t requestSeconds() {
 
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets|map
+//        fuel|sports|diag|widgets|map|own1|own2
 //        that screen, when it is switched on, for one full turn;
 //   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
 // A real alert always wins over both.
@@ -1541,7 +1545,7 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+  if (!S->clock.wantsHomeValues()) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
@@ -1602,7 +1606,7 @@ static void handleWidgetsGet() {
   const uint32_t now = millis();
   uspmini::WidgetStore& store = g_miniMode.widgets();
   // A switched off screen keeps no values, also before the display notices.
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
+  if (!S->clock.wantsHomeValues()) store.clear();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.shown(now);
   const bool old = store.stale(now);

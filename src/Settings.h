@@ -15,6 +15,7 @@
 #include "MiniClockLook.h"          // clock screen colours and seconds place
 #include "MiniCurrency.h"           // currency screen choices
 #include "MiniFuel.h"               // fuel screen choices
+#include "MiniOwnScreen.h"
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
@@ -68,6 +69,18 @@ struct ClockSettings {
   // Own time of each screen, the pinned screen and the events that show a
   // screen. JSON: "miniRotation" (MiniScreenPlan.h).
   uspmini::ScreenPlan miniScreenPlan;
+#if USP_MINI_OWN_SCREENS
+  // Screens the owner builds and their places in the list of all screens.
+  // JSON: "miniOwn" (MiniOwnScreen.h).
+  uspmini::OwnScreen miniOwn[uspmini::kOwnScreens];
+  uint8_t miniOwnAt[uspmini::kOwnScreens];
+#endif
+  /** The owner's screens for the rotation: the ones that are on and built. */
+  uspmini::OwnSlots ownSlots() const;
+  /** True when a screen in the rotation has rows of a kind `first`..`last`. */
+  bool ownNeeds(char first,char last) const;
+  /** True when some screen shows the values from the home server. */
+  bool wantsHomeValues() const;
   bool miniAlertPriority;
   bool miniAlertInRotation; // full-screen alert as one more rotation screen
                             // (only while an alert is on and priority is off)
@@ -162,9 +175,11 @@ struct ClockSettings {
   // includeSecrets: also write the SvitloBot key (config file, not web API).
   void toJson(JsonObject o, bool includeSecrets) const;
   bool fromJson(JsonObjectConst o);
+  /** True when every text (String) here is the same as in `other`. */
+  bool sameTexts(const ClockSettings& other) const;
   // The parts of fromJson(), one group of settings each.
   bool textFromJson(JsonObjectConst o);
-  void screensFromJson(JsonObjectConst o);
+  bool screensFromJson(JsonObjectConst o);
   void alertFromJson(JsonObjectConst o);
   void powerFromJson(JsonObjectConst o);
   void weatherFromJson(JsonObjectConst o);

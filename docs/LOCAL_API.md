@@ -129,7 +129,7 @@ curl -X POST http://PANEL/api/screen -d page=weather
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
-`map` (only the screens the build has). The screen is shown for one full turn, then the usual
+`map`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen

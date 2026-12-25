@@ -67,6 +67,14 @@ void show(Settings& s, uint16_t screens, const char* lang = "uk") {
   s.clock.lang = lang;
 }
 
+/** The owner's first screen (src/MiniOwnScreen.h), pinned. */
+void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
+  show(s, kTimePageMask, lang);
+  s.clock.miniOwn[0].layout = layout;
+  s.clock.miniOwn[0].on = true;
+  s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
+}
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
@@ -706,6 +714,47 @@ const Case kCases[] = {
        widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"items\":["
                      "{\"name\":\"Батарея\",\"v\":92,\"u\":\"%\",\"st\":\"ok\"},"
                      "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
+     }},
+    // ---- screens the owner builds (src/MiniOwnScreen.h) ----
+    {"own-home-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c30|d11|w20Надворі|n1420270101До Нового року");
+     }},
+    // Values of the home server: with its own name, a text of the owner, a
+    // warning and one that did not come.
+    {"own-values-ru", [](Settings& s) { ownScreen(s, "Сервер|330Заряд|120|220|420Сеть", "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":600,\"items\":["
+                     "{\"name\":\"Процессор\",\"v\":37,\"u\":\"%\"},"
+                     "{\"name\":\"Диск\",\"v\":91,\"u\":\"%\",\"hi\":80},"
+                     "{\"name\":\"Батарея\",\"v\":98.5,\"u\":\"%\"}]}");
+     }},
+    // A minute later the values are old, then gone.
+    {"own-values-gone", [](Settings& s) { ownScreen(s, "|130Battery|220Load", "en"); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":10,\"items\":["
+                     "{\"name\":\"B\",\"v\":92,\"u\":\"%\"},{\"name\":\"L\",\"v\":120,\"u\":\"W\"}]}");
+       m.service(s);
+     }},
+    // All sizes and colours, a text too long for its size, the day itself
+    // and a date in the past.
+    {"own-texts-en", [](Settings& s) {
+       ownScreen(s, "Texts|t23Good morning|t14A long text gets smaller letters|n2520261216Today|"
+                    "n1120261201Moved in|c22Now", "en");
+     }},
+    // Nothing is known yet: dashes, never old or made up values.
+    {"own-unknown-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c30|d10|w30|n1020270101Свято");
+       world.clockSet = false;
+       world.weatherSeen = false;
+     }},
+    {"own-alert", [](Settings& s) {
+       ownScreen(s, "Дім|c30|t25Дім");
+       kyivAlert(Ballistic);
+     }},
+    {"own-alert-colour-uk", [](Settings& s) {
+       ownScreen(s, "Дім|c31|t25Червоний|w23");
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
      }},
     // ---- alerts ----
     {"alert-kyiv-ballistic-uk", [](Settings& s) {

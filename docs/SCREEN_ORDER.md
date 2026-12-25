@@ -99,8 +99,12 @@ screens go to the end. A firmware from before one of these screens does
 not know its number: it refuses such an order and uses its default one.
 A partial edit without the field preserves the current order.
 Malformed orders are rejected on Web save and import. Each slot takes
-four bits in memory. All sixteen slots of the 64-bit number are used now:
-one more screen needs a wider number and wider screen bits. Changing the order restarts at the first enabled
+four bits in memory. All sixteen slots of the 64-bit number are used now,
+and older firmware refuses a longer list. The two screens the owner builds
+([OWN_SCREENS.md](OWN_SCREENS.md)) are therefore not in this list: their
+IDs are 16 and 17, and `clock.miniOwn` keeps for each its place among all
+18 screens (`OwnSlots` in `src/MiniRotation.h`). `clock.miniRotation`
+takes their own time and the pin by the same IDs. Changing the order restarts at the first enabled
 screen. The touch actions Next and First use this same sequence.
 
 ## Verification
