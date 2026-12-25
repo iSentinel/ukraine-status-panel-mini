@@ -1787,14 +1787,22 @@ void MiniClient::setSports(uint8_t views,uint8_t football) {
     if(changed&(1u<<file))forgetSports(SportsFile(file),files&(1u<<file));
 }
 // The file that should be asked now, or -1: a view needs it, the wait
-// after its last request is over.
+// after its last request is over. Of several files the one that waits
+// longest comes first, so a file that always fails cannot take the turns
+// of the others.
 int MiniClient::sportsDue(uint32_t now) const {
+  int due=-1;
+  uint32_t longest=0;
   for(int file=0;file<kSportsFileCount;file++) {
     const SportsFeed& feed=sportsFeeds_[file];
     if(!(sportsFiles_&(1u<<file)))continue;
-    if(!feed.tried||uint32_t(now-feed.at)>=feed.delay)return file;
+    if(!feed.tried)return file;
+    const uint32_t waited=now-feed.at;
+    if(waited<feed.delay||waited<longest)continue;
+    due=file;
+    longest=waited;
   }
-  return -1;
+  return due;
 }
 // Take over what a downloaded file holds. A good file replaces the old
 // data whole; false, and the old data kept, for a file that is not good or

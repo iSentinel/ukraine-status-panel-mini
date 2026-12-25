@@ -105,6 +105,8 @@ needs the calendar), `miniSportsHttp`, and after a good answer
    publishes them all as the only commit of the branch `sports-data` of
    this repository. A file that cannot be made stays as it was; the others
    are renewed and the job ends as failed, so the failure is seen.
+   When the published files cannot be read, the job stops and changes
+   nothing.
 3. The panel downloads that file about every six hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json`,
    with the same certificate check as the list of new versions and the
@@ -117,7 +119,9 @@ needs the calendar), `miniSportsHttp`, and after a good answer
    calendar it has stays on the screen.
 
 The other files are asked in the same way, one at a time: the tables of
-Formula 1 every six hours, football every three. Panels with an older
+Formula 1 every six hours, football every three. When several files
+are due, the one that waits longest comes first, so a file that always
+fails does not hold up the others. Panels with an older
 firmware ask only for `sports.json`, which has not changed.
 
 No server of the project is involved. The panel asks for the file only in
