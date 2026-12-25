@@ -26,6 +26,10 @@ compared. Then the whole screen is drawn again at the same moment, and it
 must give the same picture: otherwise a part drawn again left something
 old on the screen or missed a change.
 
+A case also fails when it draws outside the screen. A run of all cases
+lets an air alert begin and end over each panel screen: the alert must take
+the whole screen at once and leave nothing behind.
+
 The start-up, Wi-Fi setup and fault screens (`src/Gfx.cpp`) are drawn
 once each. They show a fixed version (0.9.0), so a new release does not
 change the pictures.
@@ -52,6 +56,9 @@ A new screen, layout or setting that changes a screen gets its case in
 picture here, in the same pull request. Look at the new picture before
 committing it: the test only knows that a picture stays the same, not
 that it is right.
+
+To look at a case with running time, open it in the simulator
+([docs/SCREEN_SIMULATOR.md](../../docs/SCREEN_SIMULATOR.md)).
 
 ## What the pictures do not show
 
