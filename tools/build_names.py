@@ -170,7 +170,9 @@ def main():
             logger.error("{} is out of date: run tools/build_names.py", path)
         return 1 if old else 0
     for path in old:
-        path.write_text(outputs()[path], encoding="utf-8", newline="\n")
+        # Not write_text(): its "newline" needs Python 3.10.
+        with path.open("w", encoding="utf-8", newline="\n") as file:
+            file.write(outputs()[path])
         logger.success("{} written; now run tools/gzip_webui.py", path)
     if not old:
         logger.info("nothing to do: both files are up to date")

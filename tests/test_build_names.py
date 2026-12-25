@@ -2,8 +2,10 @@
 """Check the one list of builds (tools/build_names.py) and what is made of it."""
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -19,6 +21,21 @@ class BuildNamesTests(unittest.TestCase):
         """The panel and the page have the list as it is today."""
         self.assertEqual(build_names.out_of_date(), [],
                          "run tools/build_names.py, then tools/gzip_webui.py")
+
+    def test_tool_writes_the_same_files(self):
+        """In an empty folder and over an old file, byte for byte."""
+        names = ("UpdateBuilds.h", "web/update_builds.js")
+        with tempfile.TemporaryDirectory() as folder:
+            made = Path(folder)
+            (made / "web").mkdir()
+            (made / names[0]).write_text("old", encoding="utf-8")
+            with mock.patch.object(build_names, "SRC", made):
+                for arguments, code in ((["--check"], 1), ([], 0), (["--check"], 0)):
+                    with mock.patch.object(sys, "argv", ["build_names.py", *arguments]):
+                        self.assertEqual(build_names.main(), code)
+            for name in names:
+                self.assertEqual((made / name).read_bytes(),
+                                 (ROOT / "src" / name).read_bytes(), name)
 
     def test_released_names_stay(self):
         """Released panels look for exactly these names of the update lists."""
