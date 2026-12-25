@@ -1,3 +1,4 @@
+// Needs: USP_MINI_SPORTS
 // Offline Chromium test of the Formula 1 screen on the settings page
 // (Screens -> Screen rotation). Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/sports_screen.cjs
@@ -16,7 +17,7 @@ async function openPage(browser,clock,sports,writes,asked) {
  const page=await browser.newPage({viewport:{width:900,height:880}});
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,clock};
  const status={fw:'USP Mini',mode:'sta',connected:true,version:'0.6.1'};
- if(sports)status.miniSportsError='disabled';
+ if(sports)Object.assign(status,{miniSportsError:'disabled',miniF1TablesError:'disabled'});
  page.on('pageerror',e=>{throw e});
  await page.route('**/*',async route=>{
   const req=route.request(), url=new URL(req.url());
@@ -70,14 +71,34 @@ async function save(page) {
  await page.locator('#scrSportsBox .moveUp').click();
  await save(page);
  assert.deepEqual(writes[2].clock.miniScreenOrder,[0,11,1,10,3,5,12,7,4,8,9,13,6,15,2,14]);
+ // 4. The Sport card: the race calendar at first; the chosen views and the
+ //    competition are saved; without any view the calendar is.
+ const view=bit=>page.locator('#sportsViews input[data-sports-bit="'+bit+'"]');
+ assert.deepEqual(writes[2].clock.miniSports,{views:1,football:0});
+ assert(await view(1).isChecked());
+ // On a phone every choice keeps its text inside its own box.
+ await page.setViewportSize({width:360,height:800});
+ assert(await page.locator('#sportsViews label').evaluateAll(all=>all.every(el=>el.scrollWidth<=el.clientWidth+1)));
+ await page.setViewportSize({width:900,height:880});
+ await view(1).uncheck(); await view(4).check(); await view(16).check(); await view(32).check();
+ await page.locator('#miniFootball').selectOption('4');
+ await save(page);
+ assert.deepEqual(writes[3].clock.miniSports,{views:52,football:4});
+ for(const bit of [4,16,32])await view(bit).uncheck();
+ await save(page);
+ assert.equal(writes[4].clock.miniSports.views,1);
+ // The Ukrainian clubs in Europe have no table: its box is hidden.
+ await page.locator('#miniFootball').selectOption('1');
+ assert(await page.locator('#sportsLeagueBox').isHidden());
  await page.close();
- // 4. A panel built without the sports screen: the row is hidden, and a
+ // 5. A panel built without the sports screen: the row is hidden, and a
  //    save keeps the screen's bit as the panel has it (an imported setting).
  writes=[];asked=[];
  page=await openPage(browser,{lang:'uk',weatherCity:0,miniScreens:3|SPORTS},false,writes,asked);
  await page.waitForFunction(()=>document.getElementById('scrSportsBox').hidden);
  await save(page);
  assert.equal(writes[0].clock.miniScreens&SPORTS,SPORTS);
+ assert(await page.locator('#sportsCard').isHidden());
  await browser.close();
- console.log('PASS: sports screen: offered only when built, old order, on, show now, order, hidden build');
+ console.log('PASS: sports screen: offered only when built, old order, on, show now, order, views, hidden build');
 })().catch(e=>{console.error(e);process.exit(1)});

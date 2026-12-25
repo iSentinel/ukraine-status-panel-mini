@@ -198,7 +198,7 @@ def firmware_version():
 
 # Settings for a device check of the Formula 1 screen only (docs/SPORTS.md):
 # a test calendar address and a shorter wait. A release image never has them.
-TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_POLL_MIN")
+TEST_ONLY_FLAGS = ("USP_SPORTS_URL", "USP_SPORTS_BASE", "USP_SPORTS_POLL_MIN")
 # Text that only a build with its own calendar address or wait has
 # (USP_SPORTS_CUSTOM in src/MiniSports.h, written by src/WebPortal.cpp).
 CUSTOM_MARK = b"USP-SPORTS-CUSTOM-BUILD"

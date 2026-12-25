@@ -13,6 +13,9 @@ implemented (EVT-01, SPT-01 and the countdown of SPT-02): the "Formula 1"
 screen, the collector and its file are described in
 [../SPORTS.md](../SPORTS.md). The rest of this proposal stays deferred.
 
+Update 2026-12-24: the owner asked for the rest of the group. Results,
+standings and football (SPT-03, SPT-04) are implemented.
+
 ## Scope and display
 
 Start with Formula 1 schedules and a local countdown. Later consider results,
@@ -114,8 +117,8 @@ priority. A sports failure must not block weather, power or alerts.
 | EVT-01 | Bounded event schema, cache and collector fixtures | Done (docs/SPORTS.md) |
 | SPT-01 | F1 next event and session schedule | Done (docs/SPORTS.md) |
 | SPT-02 | Local countdown, reminders, idle hide | Countdown done; reminders and idle hide deferred P3 |
-| SPT-03 | F1 results and driver/constructor standings | Deferred P3 |
-| SPT-04 | Football/teams, provider feasibility | Deferred P3 |
+| SPT-03 | F1 results and driver/constructor standings | Done (docs/SPORTS.md) |
+| SPT-04 | Football/teams, provider feasibility | Done (docs/SPORTS.md); no source for the Ukrainian league |
 | EVT-02 | Local ICS and generic events | Deferred P3 |
 | EVT-03 | Optional Home Assistant integration | Deferred P3 |
 | SPT-05 | Other sports and expanded ESP32 views | Deferred P3 |

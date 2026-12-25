@@ -80,7 +80,7 @@ The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
 `-D USP_MINI_ALERT_MAP=1`. Every build sets it except those of NM-TV-154
 (owner's decision of 24.12.2026). The flag also decides whether the web page explains the map.
 
-The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
+The sports screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with

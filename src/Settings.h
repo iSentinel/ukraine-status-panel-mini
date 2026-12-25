@@ -15,6 +15,7 @@
 #include "MiniClockLook.h"          // clock screen colours and seconds place
 #include "MiniCurrency.h"           // currency screen choices
 #include "MiniFuel.h"               // fuel screen choices
+#include "MiniSportsTables.h"       // sports screen choices
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
@@ -103,6 +104,11 @@ struct ClockSettings {
   // (1 WOG, 2 OKKO, 4 KLO, 8 BVS, 16 Marshal, 32 Autotrans, 64 the average
   // of Ukraine), one to four.
   uint8_t miniFuelList;
+  // Sports screen (shown when bit 4096 of miniScreens is on). JSON:
+  // "miniSports": {"views": 1..63 (bits of uspmini::SportsView),
+  //                "football": 0..5 (uspmini::Football)}.
+  uint8_t miniSportsViews;
+  uint8_t miniFootball;
   uint8_t miniForecastDays;
   bool miniAirOn;         // air quality line on the weather screen (MiniAir.h)
   // Lines shown on the weather screen: bits uspmini::kWeatherFeels,

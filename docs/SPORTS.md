@@ -1,20 +1,47 @@
-# Formula 1 screen
+# Sport screen
 
-The "Formula 1" screen of the panel shows the next race weekend: its name,
-the time left until the next session, and the day and time of every
-session in the panel's own time zone. This page says where the calendar
-comes from and how to look after the collection.
+The "Sport" screen of the panel shows Formula 1 and football: the next race
+weekend, the result of the last race, the standings of drivers and teams,
+football matches and a league table. This page says what each view shows,
+where the data comes from and how to look after the collection.
 
-It is the first step of the deferred proposal
-[proposals/SPORTS_EVENTS_PROPOSAL.md](proposals/SPORTS_EVENTS_PROPOSAL.md)
-(EVT-01, SPT-01 and the countdown of SPT-02). Results, standings,
-reminders, other sports and local events are not part of it.
+It covers EVT-01, SPT-01, the countdown of SPT-02, SPT-03 and SPT-04 of
+[proposals/SPORTS_EVENTS_PROPOSAL.md](proposals/SPORTS_EVENTS_PROPOSAL.md).
 
 ## On the panel
 
-Settings page, tab "Screens": tick "Formula 1" in the rotation list. It is
-off in a new panel. While the screen is off the panel does not download
-the calendar.
+Settings page, tab "Screens": tick "Sport" in the rotation list, then
+choose in the card "Sport" what it shows and which football competition.
+The screen is off in a new panel; at first it shows the next race only, as
+before.
+
+| View | What it shows |
+|---|---|
+| F1: next race | the next race weekend with a countdown (below) |
+| F1: last result | the first five of the last race: time of the winner, then how far behind |
+| F1: drivers, F1: teams | the first five of the standings and their points; until the first race of a year, those of the year before |
+| Football: matches | four matches: two of the last match days with the result, two of the next ones |
+| Football: table | the first five teams and their points |
+
+Each time the screen comes, it shows the next chosen view. When it is the
+only screen, the view changes after every "Seconds per screen". While a
+view is not chosen, the panel does not download its file.
+
+Football competitions: Champions League (at first), Ukrainian clubs in the
+European cups (matches only, they have no common table), Europa League,
+Conference League, Premier League of England, Bundesliga. When many matches
+are played on one day, those of Ukrainian clubs come first, then those of
+the teams higher in the table. The table of a cup counts its league phase
+only. There is no Ukrainian Premier League: no free source that allows
+such use has its matches and results.
+
+Results are not live: they come some hours after the match or the race. A
+match that has begun and has no result yet is grey, because the panel does
+not know if it is still played. The table is counted from the results by
+points, goal difference and goals scored, without points taken away by a
+league.
+
+### The next race
 
 ```
  Формула 1                     ● ● ●
@@ -51,15 +78,18 @@ the calendar.
 The screen can also be shown at once from the web page (the ▶ button in
 the rotation list) or with `POST /api/screen` and `page=sports`
 ([LOCAL_API.md](LOCAL_API.md)). `/api/status` tells how the last download
-went: `miniSportsError` ("" after a good answer, "disabled" while the
-screen is off), `miniSportsHttp`, and after a good answer `miniSportsTime`
-(when the file was made) and `miniSportsWeekends` (0 to 2).
+went: `miniSportsError` ("" after a good answer, "disabled" while no view
+needs the calendar), `miniSportsHttp`, and after a good answer
+`miniSportsTime` (when the file was made) and `miniSportsWeekends` (0 to
+2). The tables of Formula 1 and the football file have the same:
+`miniF1TablesError`, `miniF1TablesHttp`, `miniF1TablesTime` and
+`miniFootballError`, `miniFootballHttp`, `miniFootballTime`.
 
 ## How it works
 
 1. The panel is too small to read a whole season calendar, so a small
    program does it: `tools/sports_events.py`.
-2. GitHub runs that program every six hours
+2. GitHub runs that program every three hours
    (`.github/workflows/sports-events.yml`). It asks the
    [Jolpica F1](https://github.com/jolpica/jolpica-f1) service for the
    races of this year and of the next one (two requests a run), keeps the
@@ -68,8 +98,15 @@ screen is off), `miniSportsHttp`, and after a good answer `miniSportsTime`
    the panel uses (no more than 400 days from now, sessions in order, the
    second weekend after the first race, no repeated round even if written
    as "1" and "01"). If a rule fails, it stops with an error and the old
-   file stays as it was. The job publishes it as the only file of the branch
-   `sports-data` of this repository.
+   file stays as it was. A second program, `tools/sports_tables.py`, makes
+   the other files: `f1-tables.json` (Jolpica F1, up to four requests) and
+   `football-ucl.json`, `-uel`, `-uecl`, `-pl`, `-bl1` and `-ua`
+   ([OpenLigaDB](https://www.openligadb.de/), eight requests). The job
+   publishes them all as the only commit of the branch `sports-data` of
+   this repository. A file that cannot be made stays as it was; the others
+   are renewed and the job ends as failed, so the failure is seen.
+   When the published files cannot be read, the job stops and changes
+   nothing.
 3. The panel downloads that file about every six hours, from
    `https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/sports-data/sports.json`,
    with the same certificate check as the list of new versions and the
@@ -80,6 +117,12 @@ screen is off), `miniSportsHttp`, and after a good answer `miniSportsTime`
    cannot check, the next request (only that one) loads the full list. After a failed download it tries again in 10 minutes (in
    an hour after "no access" or "too many requests", 403 or 429); the
    calendar it has stays on the screen.
+
+The other files are asked in the same way, one at a time: the tables of
+Formula 1 every six hours, football every three. When several files
+are due, the one that waits longest comes first, so a file that always
+fails does not hold up the others. Panels with an older
+firmware ask only for `sports.json`, which has not changed.
 
 No server of the project is involved. The panel asks for the file only in
 a free moment, after the alerts and the weather, like the other low
@@ -115,6 +158,25 @@ the race, or a start more than 400 days away from the file's own time.
 The file is about 300 bytes; the panel reads at most 2048 bytes. After a
 refused file the calendar it had stays.
 
+## The files of tables and matches
+
+```json
+{"v":1,"t":1800000000,"src":"Jolpica F1 (jolpi.ca), CC BY-NC-SA 4.0","race":{"n":"Sao Paulo GP","rows":[["Norris","1:26:07.469"],["Perez","+1 lap"]]},"drivers":{"n":"2026","rows":[["Norris","423.5"]]},"teams":{"n":"2026","rows":[["Haas","833"]]}}
+{"v":1,"t":1800000000,"src":"OpenLigaDB (openligadb.de), ODbL 1.0","table":{"n":"2026/27","rows":[["Arsenal","4"]]},"m":[[1799834400,"Shakhtar","Chelsea",0,0],[1800363600,"Arsenal","Milan"]]}
+```
+
+| Field | Meaning |
+|---|---|
+| `v`, `t`, `src` | as in `sports.json` |
+| `n` | title of a table, 1 to 24 plain Latin letters, digits and signs |
+| `rows` | up to five rows, `[name, value]`, both text: a name of up to 16 letters, a value of up to 12 |
+| `m` | up to four matches in the order they start: `[start, home, away]`, and once a match is over also the goals of both, 0 to 99; a team has up to 12 letters |
+
+A file is taken whole or not at all, like the calendar, and is far below
+the limit of 2048 bytes. The panel keeps its content in memory only while
+one of its views is chosen (about 530 bytes for Formula 1, 330 for
+football).
+
 ## Running it by hand
 
 ```
@@ -122,6 +184,9 @@ pip install loguru
 python3 tools/sports_events.py --out sports.json
 python3 tools/sports_events.py --out sports.json --pages saved/ --now 1804680000
 python3 tools/sports_events.py --help
+python3 tools/sports_tables.py --out publish/
+python3 tools/sports_tables.py --out publish/ --only f1 ucl
+python3 tools/sports_tables.py --help
 ```
 
 `--pages <folder>` reads saved answers of the service (`2027.json`,
@@ -151,8 +216,12 @@ The checks:
   the next session and the countdown text (run by `tools/run_host_tests.py`).
   It also reads `tests/sports_sample.json`, a file the collector writes in
   its own test, so the two sides always agree on the format.
-- `tests/sports_screen.cjs`: the "Formula 1" row of the settings page
-  (run by `tools/run_web_tests.py`).
+- `python3 tests/test_sports_tables.py` and `tests/test_sports_tables.cpp`:
+  the same two sides for the tables and matches, with the samples
+  `tests/samples/f1-tables.json` and `tests/samples/football-ucl.json`
+  (written again with `--update`).
+- `tests/sports_screen.cjs`: the row and the card "Sport" of the settings
+  page (run by `tools/run_web_tests.py`).
 
 ## When the screen says "немає даних" (no data)
 
@@ -172,15 +241,20 @@ The panel has no calendar yet.
 - Every file names its source and licence in its own field `src`.
 - The service asks every program to send its own name: the collector
   sends `usp-mini-sports/1.0` and the address of this repository.
-- Its limits are 4 requests a second and 500 an hour; the collector makes
-  two requests every six hours.
+- Its limits are 4 requests a second and 500 an hour; the two collectors
+  make up to six requests every three hours.
 - Its terms of use allow free non-commercial use. Its data is shared under
   the licence
   [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/):
   the file `sports.json` holds data of Jolpica F1, is shared under the
   same licence and may not be sold. Source: Jolpica F1,
   https://github.com/jolpica/jolpica-f1.
-- The terms were read on 17.12.2026. They can change; read them again
+- OpenLigaDB is run by volunteers and needs no key. Its data is under the
+  [Open Database License](https://www.openligadb.de/lizenz) (ODbL): the
+  football files are shared under the same licence and name their source.
+  The collector asks it eight times every three hours.
+- The terms of Jolpica F1 were read on 17.12.2026, those of OpenLigaDB on
+  24.12.2026. They can change; read them again
   before widening the use (more requests, more data, another kind of use).
 
 ## Build without the screen
@@ -189,13 +263,14 @@ Every published build has the screen.
 
 A build with `-D USP_MINI_SPORTS=0` has no sports screen: it never asks
 for the file and the web page hides the row. A fork that collects its own
-file names its address with `-D USP_SPORTS_URL=...` (see
-`src/MiniSports.h`). For a check on a device, `-D USP_SPORTS_POLL_MIN=...`
+files names their address with `-D USP_SPORTS_URL=...` (the calendar) and
+`-D USP_SPORTS_BASE=...` (the folder of the other files, with "/" at the
+end; see `src/MiniSports.h`). For a check on a device, `-D USP_SPORTS_POLL_MIN=...`
 sets another wait between downloads than 360 minutes (from 5 to 1440
 minutes); a published build never sets it, `tests/test_sports_boards.py`
 checks that no build in `platformio.ini` does. `tools/build_release_set.py` also
 stops when `PLATFORMIO_BUILD_FLAGS` or `PLATFORMIO_BUILD_SRC_FLAGS` sets
-either of them, and refuses an image built with them (a test image left
+any of them, and refuses an image built with them (a test image left
 in `.pio/build`): such an image holds the text `USP-SPORTS-CUSTOM-BUILD`
 (`/api/status` shows it as `miniSportsCustom`), and an image with the
 screen must hold the exact published address. Build a test image in its

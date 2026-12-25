@@ -108,6 +108,7 @@ const char* const kFull = R"({
     "miniAlertFrame": true, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
+    "miniSports": {"views": 50, "football": 1},
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
     "miniPower": {"operator": "dtek-kyiv", "group": "3.1"},
     "miniShelly": {"host": "192.168.1.50", "type": 1, "phase": 2},
@@ -159,6 +160,24 @@ void roundTrip() {
   expect("the file text is taken", apply(b, file.c_str()));
   expect("file text read back is the same", text(b, true) == file);
   expect("it differs from a new panel", file != text(fresh(), true));
+}
+
+// The views of the sports screen: a new panel, and one with the settings of
+// an older firmware, shows the race calendar as before.
+void sportsViews() {
+  Settings s = fresh();
+  expect("a new panel shows the race calendar", s.clock.miniSportsViews == 1 &&
+                                                s.clock.miniFootball == 0);
+  expect("views and competition are taken",
+         apply(s, R"({"clock":{"miniSports":{"views":48,"football":4}}})") &&
+         s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
+  expect("they are saved", has(text(s, false), R"("miniSports":{"views":48,"football":4})"));
+  expect("settings without them change nothing", apply(s, R"({"clock":{"miniRotateSec":20}})") &&
+         s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
+  apply(s, R"({"clock":{"miniSports":{"views":0,"football":6}}})");
+  apply(s, R"({"clock":{"miniSports":{"views":64,"football":-1}}})");
+  apply(s, R"({"clock":{"miniSports":"on"}})");
+  expect("wrong values are left out", s.clock.miniSportsViews == 48 && s.clock.miniFootball == 4);
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -825,6 +844,7 @@ int main(int argc, char** argv) {
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
+  sportsViews();
   fuelAverageChoice();
   secrets();
   mqttSettings();

@@ -136,6 +136,54 @@ SportsSchedule raceCalendar(time_t now) {
   return s;
 }
 
+/** A table of the sports screen into `out`, one name and value a row. */
+void fillTable(SportsTable& out, const char* title, const char* const (*rows)[2], uint8_t count) {
+  strlcpy(out.title, title, sizeof(out.title));
+  out.count = count;
+  for (uint8_t i = 0; i < count; ++i) {
+    strlcpy(out.rows[i].name, rows[i][0], sizeof(out.rows[i].name));
+    strlcpy(out.rows[i].value, rows[i][1], sizeof(out.rows[i].value));
+  }
+}
+
+/** Formula 1 tables with made-up results, collected two hours ago. */
+F1Tables raceTables(time_t now) {
+  static const char* const kRace[][2] = {{"Norris", "1:26:07.469"}, {"Verstappen", "+12.594"},
+      {"Leclerc", "+23.279"}, {"Hulkenberg", "+1 lap"}, {"Antonelli", "+1 lap"}};
+  static const char* const kDrivers[][2] = {{"Norris", "423"}, {"Verstappen", "421"},
+      {"Piastri", "410"}, {"Russell", "319.5"}, {"Leclerc", "242"}};
+  static const char* const kTeams[][2] = {{"McLaren", "833"}, {"Mercedes", "469"},
+      {"Red Bull", "451"}, {"Ferrari", "398"}, {"Aston Martin", "89"}};
+  F1Tables t;
+  t.at = uint32_t(now - 2 * 3600);
+  fillTable(t.race, "Abu Dhabi GP", kRace, 5);
+  fillTable(t.drivers, "2026", kDrivers, 5);
+  fillTable(t.teams, "2026", kTeams, 5);
+  return t;
+}
+
+/** A football board with made-up matches: two are over, one has begun and
+ *  one is planned; and a league table. */
+FootballBoard footballBoard(time_t now) {
+  static const char* const kTable[][2] = {{"Arsenal", "18"}, {"Bayern Munich", "15"},
+      {"Paris SG", "13"}, {"Shakhtar", "12"}, {"Real Madrid", "12"}};
+  static const struct { int hours; const char* home; const char* away; int a, b; } kMatches[] = {
+      {-26, "Shakhtar", "Milan", 2, 1}, {-23, "Real Madrid", "Leverkusen", 10, 0},
+      {-1, "Dynamo Kyiv", "Bayern", -1, -1}, {30, "Barcelona", "Paris SG", -1, -1}};
+  FootballBoard b;
+  b.at = uint32_t(now - 3600);
+  fillTable(b.table, "2026/27", kTable, 5);
+  for (const auto& m : kMatches) {
+    FootballMatch& out = b.matches[b.count++];
+    out.start = uint32_t(now + m.hours * 3600);
+    strlcpy(out.home, m.home, sizeof(out.home));
+    strlcpy(out.away, m.away, sizeof(out.away));
+    out.over = m.a >= 0;
+    if (out.over) { out.goals[0] = uint8_t(m.a); out.goals[1] = uint8_t(m.b); }
+  }
+  return b;
+}
+
 /** Write `count` intervals of [start, end) minutes and their kinds into `day`. */
 void fillDay(PowerDay& day, Civil date, const PowerInterval* slots, uint8_t count) {
   day.date = dateId(date);
@@ -191,6 +239,8 @@ void FakeWorld::newDay() {
   weather2 = secondWeather(now);
   fuel = fuelPrices(now);
   sports = raceCalendar(now);
+  f1 = raceTables(now);
+  football = footballBoard(now);
   power = outagePlan(now);
 }
 
