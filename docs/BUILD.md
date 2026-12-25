@@ -718,6 +718,7 @@ they have no data lines on the USB socket.
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
+| `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
@@ -747,6 +748,9 @@ parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
+After changing the list in `tools/build_names.py` run
+`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
+test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 

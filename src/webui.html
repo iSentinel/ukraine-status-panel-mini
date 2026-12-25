@@ -157,6 +157,7 @@ THEME_MEDIA.onchange=applyTheme;
    <!--@if USP_MINI_POWER-->
    <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
    <!--@endif-->
+   <div class="kv" id="firstStepsPass"><span>Advice: set a password, so that only you can change the settings / Порада: задайте пароль, щоб змінювати налаштування могли лише ви / Совет: задайте пароль, чтобы менять настройки могли только вы</span><button class="btn sec" type="button" onclick="openTab('update');$('authPass').focus()">Open / Відкрити / Открыть</button></div>
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
@@ -1464,12 +1465,12 @@ var toastTimer=0;
 function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
 // Red note under a field (a problem or a warning).
-function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+function fieldNote(id,msg){var n=$(id);if(!n||formQuiet)return;n.textContent=msg;n.classList.add('err')}
 // Empties a note and gives it back its usual grey look.
 function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
 // A field that blocks saving: red note, its tab opened and the note
 // scrolled into view, so the problem is seen even from another tab.
-function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n||formQuiet)return;
  var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
  if(b&&!tab.classList.contains('active'))b.click();
  n.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -1880,6 +1881,7 @@ function loadConfig(){
  sv('authUser',au.user||'admin'); authShow(!!au.passSet);
  var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
  sc('apOpen',!c.apPassSet); apOpenChanged();
+ formLoaded=formRead();
  configReady=true; $('saveRates').disabled=false; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
  $('configNotice').hidden=true;
  }).catch(function(e){
@@ -1897,6 +1899,7 @@ function authProblem(){
 // Shows what the device says: is a password set? Clears both fields.
 function authShow(set){
  var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
+ $('firstStepsPass').hidden=set;   // no advice when there is a password
  sv('authPass','');sv('authPass2','');
  var p=$('authPass');if(p)p.placeholder=set?'(unchanged)':'set a password';
  var p2=$('authPass2');if(p2)p2.placeholder=set?'(unchanged)':'type it again';
@@ -1947,6 +1950,49 @@ function collect(){
  //@endif
  }}
  return o;
+}
+// ---- Settings changed in another window -------------------------------------
+// The page sends every field, also those nobody touched. When the settings
+// were changed elsewhere after this page read them (another tab, a phone, a
+// script), those old values would undo that change. Then only what was
+// changed on this page is sent, and the panel keeps the rest.
+//
+// This is a help, not a lock. A change can still be lost:
+// - when both windows changed the same setting, the last save wins. The
+//   Wi-Fi list, a place, a clock and the like are one setting each;
+// - when both windows save at the same moment: the settings are read just
+//   before they are sent, and a change made between the two is not seen.
+//
+// What the form held right after the settings were read, as collect() gives
+// it; null when the stored settings do not pass its checks.
+var formLoaded=null;
+// True while formRead() runs: its checks then show nothing on the page.
+var formQuiet=false;
+function formRead(){formQuiet=true;try{return collect()}catch(e){return null}finally{formQuiet=false}}
+// Settings that make sense only together: one of them changed, all are sent.
+var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
+// Groups whose parts do not depend on each other: only the changed parts are
+// sent, and the panel keeps the others. Any other group is sent whole.
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
+function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+// Takes out of `now` the settings that are the same in `was`.
+function dropUnchanged(now,was){
+ var changed=Object.keys(now).filter(function(k){return !sameValue(now[k],was[k])});
+ changed.forEach(function(k){if(SENT_IN_PARTS.indexOf(k)>=0&&was[k])dropUnchanged(now[k],was[k])});
+ SENT_TOGETHER.forEach(function(group){
+  if(group.some(function(k){return changed.indexOf(k)>=0}))changed=changed.concat(group)});
+ Object.keys(now).forEach(function(k){if(changed.indexOf(k)<0)delete now[k]});
+}
+// `changes`: what collect() gave. `panel`: the settings on the panel now.
+// Without formLoaded there is nothing to compare with: nothing is saved then.
+function keepOthersChanges(changes,panel){
+ if(sameValue(panel,C))return;
+ if(!formLoaded)throw Error(T('The settings were changed in another window. Reload the page. / Налаштування змінено в іншому вікні. Оновіть сторінку. / Настройки изменены в другом окне. Обновите страницу.'));
+ var clock=changes.clock,screens=clock.miniScreens,touched=screens^formLoaded.clock.miniScreens;
+ dropUnchanged(clock,formLoaded.clock);
+ dropUnchanged(changes,formLoaded);
+ clock.miniScreens=(panel.clock.miniScreens&~touched)|(screens&touched);
+ changes.clock=clock;
 }
 // The "miniPower" object sent to the panel. An operator without a group
 // cannot show a schedule, so it is saved as "power off" (both empty) and the
@@ -2325,9 +2371,10 @@ function mqttSettings(){
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
-  var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  var d=await r.json();if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
+  // At most 5 seconds, as in the place search: picking a place waits for it.
+  var d=await fetchWithin('https://svitlopulse.andrewboyko.name/api/v1/operators',5000,
+   function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()});
+  if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
   var list=$('miniPowerOperators');list.textContent='';
   var valid=d.operators.filter(function(v){
    return typeof v.id==='string'&&v.id.length<=40&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v.id)});
@@ -2376,6 +2423,7 @@ if(hasMqtt())mqttSettings();
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
+  keepOthersChanges(changes,c);
   changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
@@ -2406,8 +2454,11 @@ function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEa
  // SSIDs may end in spaces: keep them as typed
  var s=tr.querySelector('.ws').value;if(!s.trim())return;
  var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
+// A network already in the list keeps its row: only the cursor goes there
 function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
- for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
+ for(var i=0;i<rows.length;i++){var s=rows[i].querySelector('.ws').value;
+  if(s===ssid){tr=rows[i];break}
+  if(!tr&&!s.trim())tr=rows[i]}
  if(!tr){if(rows.length>=4){toast('Max 4');return}addWifiRow({});tr=$('wifiTable').lastChild}
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
@@ -2876,10 +2927,8 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;
 // the file offered by "Install"
 var onlineFile=null;
-// Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
-// and the Pro (8 MB flash, one 2.125 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
+// The builds, their file names and sizes: tools/build_names.py.
+//@include web/update_builds.js
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
@@ -2943,14 +2992,6 @@ function fetchWithin(url,ms,read){
  return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
   .finally(function(){clearTimeout(timer)});
 }
-// The end of each build's file name after "usp-mini-<version>". The panel
-// has the same table (MiniUpdateCheck.h, updateBuild).
-var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly'};
-// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
-// "-<board>", "-<board>-shelly" and "-<board>-nopower".
-['sdc2','c2','nmtv','pro'].forEach(function(b){
- BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){
