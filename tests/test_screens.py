@@ -58,6 +58,13 @@ SAME_AS = {
     "aida64-priority-stale": "clock-uk",
     "aida64-priority-alert": "alert-kyiv-ballistic-uk",
     "aida64-priority-test-alert": "alert-test-uk",
+    # The timer gives way to every alert and leaves nothing behind.
+    "timer-alert": "alert-kyiv-ballistic-uk",
+    "timer-then-alert": "alert-kyiv-ballistic-uk",
+    "timer-test-alert": "alert-test-uk",
+    "timer-over": "clock-uk",
+    # A timer started again looks like one started for the first time.
+    "timer-restart": "timer-uk",
     # The New Year look leaves no trace with the test alert or an unknown time.
     "new-year-test-alert": "alert-test-uk",
     "new-year-no-time": "clock-no-wifi-no-time",
