@@ -791,6 +791,14 @@ const Case kCases[] = {
        m.service(s);
        wait(9 * 60);
      }},
+    // Started again while it is on the screen, with one round instead of
+    // four: the title of the first timer does not stay.
+    {"timer-restart", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10, 4);
+       m.service(s);
+       timer(m, 10);
+     }},
     // A minute after its end the timer leaves no trace.
     {"timer-over", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings& s) {

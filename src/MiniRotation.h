@@ -13,13 +13,14 @@ namespace uspmini {
 // diagnostics screen (MiniDiagScreen.h). Widgets shows the values from a
 // home server (MiniWidget.h). AlertMap is the map of Ukraine with the
 // alerts of all regions (MiniAlertMap.h). Timer is the running timer
-// (MiniTimer.h): never a screen of the rotation, so it has no bit.
+// (MiniTimer.h): never a screen of the rotation, so it has no bit and a
+// number far from theirs.
 enum class Page : uint8_t {
 #if USP_MINI_AIDA64
   Aida64=2,  // runtime only, never restored from the retired settings bit
 #endif
   Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Timer=16, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Timer=254, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -91,10 +92,10 @@ constexpr bool weatherPage(Page page) {
 
 /**
  * Bit of one screen in the rotation mask. The alert screen has its own bit:
- * shifting by its number (255) would not work.
+ * shifting by its number (255) would not work. The timer has none.
  */
 constexpr uint16_t pageBit(Page page) {
-  return page==Page::Alert?kAlertPageMask:uint16_t(1u<<uint8_t(page));
+  return page==Page::Alert?kAlertPageMask:page==Page::Timer?0:uint16_t(1u<<uint8_t(page));
 }
 
 /**

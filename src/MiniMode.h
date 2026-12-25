@@ -36,7 +36,10 @@ class MiniMode {
   bool testAlertOn() const { return testAlert_&&uint32_t(millis()-testAlertAt_)<testAlertMs_; }
 #if USP_MINI_TIMER
   /** Start the timer of the web page, or stop it (MiniTimer.h). */
-  void startTimer(const uspmini::TimerPlan& plan) { timer_.start(millis(),plan); }
+  void startTimer(const uspmini::TimerPlan& plan) {
+    timer_.start(millis(),plan);
+    lastTimerKey_=0;   // no timer has this key: its screen is drawn from the start
+  }
   /** The timer now (status page). */
   uspmini::TimerView timer() { return timer_.view(millis()); }
 #endif
