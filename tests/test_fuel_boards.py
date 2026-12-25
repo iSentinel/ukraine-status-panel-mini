@@ -12,9 +12,7 @@ kept less than 8 KB free. This test reads platformio.ini and checks that:
    without the screen neither asks for prices nor sends them;
 4. -D USP_MINI_FUEL_AVERAGE=0 (no row "Average") is set exactly in the
    builds without the fuel screen; every build with the screen, SDC2
-   and C2 too, has the row. The full SDC2 and C2 builds with Shelly
-   were built without it (owner's choice of 17.12.2026, no room), and
-   those builds are no longer made (PR 97);
+   and C2 too, has the row;
 5. the step 4 check itself catches a build without the fuel screen that
    still has the average row, and a build with the screen that lost it
    (a made-up set of builds): the first page would get the average

@@ -66,6 +66,13 @@ static void testAverage() {
            fuelChainAge(one, kFuelAverage, int64_t(day) + 36 * 3600) == RatesAge::Stale &&
            fuelChainAge(one, kFuelAverage, int64_t(day) + 7 * 86400) == RatesAge::Stale;
   }());
+  check("an average kept by the collector to its limit of 72 hours is shown as old", [] {
+    FuelPrices one;   // the row is 71 h 59 min 59 s older than its file
+    return parse("{\"v\":1,\"t\":1797262000,\"n\":{\"ua\":{\"t\":1797002801,"
+                 "\"a95\":8165}}}", one, kFuelAverageMask) &&
+           one.price[kFuelAverage][0] == 8165 &&
+           fuelChainAge(one, kFuelAverage, 1797262000) == RatesAge::Stale;
+  }());
   check("a file with no valid row preserves prices and timestamps of both feeds",
         !parse(R"({"v":1,"t":1797261000,"n":{"wog":{"t":1797261000,"dp":1}}})", fuel) &&
         fuel.at == 1797260000u && fuel.price[0][0] == 8190 &&
