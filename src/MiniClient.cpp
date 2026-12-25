@@ -22,6 +22,7 @@
 #include "MiniPowerBudget.h"
 #include "MiniPowerSpan.h"
 #include "MiniPowerBackup.h"
+#include "MiniFilePart.h"
 #include "MiniHostPing.h"
 #include "MiniFlashText.h"   // USP_FLASH, textEmpty(): addresses and reasons in flash
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_SHELLY
@@ -689,6 +690,8 @@ struct FetchRequest {
   std::unique_ptr<char[]>* ownedUrl=nullptr;  // consumed by sendGet()
   const char* range=nullptr;    // part of a file to ask for ("bytes=0-99"), or
                                 // nullptr for all of it
+  FileVersion* version=nullptr; // with a range: the version of the file that
+                                // the part must come from
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -777,8 +780,9 @@ void setupClient(DeadlineClient& client,const FetchRequest& rq,TlsRoots& roots) 
 class FetchHttp final : public HTTPClient {
  public:
   bool prepareHeaders(const char* range) {
-    const char* keys[]={"Age","Transfer-Encoding","Content-Encoding"};
-    collectHeaders(keys,3);
+    // The last two are needed for a part of a file only (partError()).
+    const char* keys[]={"Age","Transfer-Encoding","Content-Encoding","Content-Range","ETag"};
+    collectHeaders(keys,range?5:3);
 #if defined(ARDUINO_ARCH_ESP8266)
     // One GET per client. Core 3.1.2 appends _headers verbatim and adds
     // the final blank line. Avoid temporary Strings for both fixed fields.
@@ -796,12 +800,15 @@ class FetchHttp final : public HTTPClient {
   // Core 3.1.2 stores fields in registration order. References are valid
   // only until releaseFields(), called after validation and before streaming.
   bool ageOk(uint32_t limit) const {
-    if (!_currentHeaders || _headerKeysCount != 3) return false;
+    if (!_currentHeaders || _headerKeysCount < 3) return false;
     const String& age=_currentHeaders[0].value;
     return age.isEmpty() || ageAcceptable(age.c_str(),limit);
   }
   const String& transfer() const { return _currentHeaders[1].value; }
   const String& encoding() const { return _currentHeaders[2].value; }
+  // Only after a request for a part of a file.
+  const String& contentRange() const { return _currentHeaders[3].value; }
+  const String& etag() const { return _currentHeaders[4].value; }
   void releaseFields() {
     _headerKeysCount=0;
     _currentHeaders.reset();
@@ -818,12 +825,28 @@ class FetchHttp final : public HTTPClient {
   }
   String transfer() { return header("Transfer-Encoding"); }
   String encoding() { return header("Content-Encoding"); }
+  String contentRange() { return header("Content-Range"); }
+  String etag() { return header("ETag"); }
   void releaseFields() {}
 #endif
 };
 
 /**
+ * Check that the answer is the part of the file that was asked for, and
+ * from the same version of the file as the parts before it.
+ *
+ * @param length  Content-Length of the answer, -1 when there is none
+ * @return "" when it is, else a short English reason
+ */
+const char* partError(FetchHttp& http,const FetchRequest& rq,int length) {
+  if(!samePart(rq.range,http.contentRange().c_str(),length))return PSTR("wrong part of the file");
+  if(!rq.version||rq.version->accept(http.etag().c_str()))return "";
+  return rq.version->changed()?PSTR("file changed between its parts"):PSTR("file version unknown");
+}
+
+/**
  * Check the answer's headers: its age, its size and how the body is framed.
+ * For a part of a file also which part it is (partError()).
  *
  * @param limit     largest body accepted
  * @param expected  gets Content-Length (-1 for a chunked body)
@@ -848,7 +871,9 @@ bool checkHeaders(FetchHttp& http,const FetchRequest& rq,size_t limit,
      unsupportedTransfer||(chunked?expected>=0:expected<=0)){
     error=PSTR("unsupported body framing");return false;
   }
-  return true;
+  if(!rq.range)return true;
+  error=partError(http,rq,expected);
+  return textEmpty(error);
 }
 
 /** Short English reason for a failed GET (HTTP code or transport). */
@@ -1143,6 +1168,7 @@ struct PowerBackup {
   FetchDiag diag;                     // the last request
   const char* error="";               // "" or a short English reason
   DataFileTrustPolicy trust;
+  FileVersion version;                // all parts must be of the same one
   uint16_t rx=4096;
   bool emergency=false;               // the operator's message says so
 };
@@ -1522,6 +1548,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
   FetchRequest rq{nullptr,dataFileRoots(b.trust),b.rx,nullptr};
   rq.ownedUrl=&url;
   rq.range=range;
+  rq.version=&b.version;
   rq.maxAgeSec=kBackupMaxAgeSec;
   // Together as long as a request to the main source, but with more time
   // for the larger answer.
@@ -1541,6 +1568,7 @@ USP_STEP static bool fetchBackupPart(PowerBackup& b,BodySink& sink,const char* r
 USP_STEP static bool fetchBackupNote(PowerBackup& b) {
   BackupNoteScan scan;
   BackupSink<BackupNoteScan> sink(scan);
+  b.version.forget();   // the parts after this one must be of its version
   if(!fetchBackupPart(b,sink,kBackupNoteRange))return false;
   if(!scan.good()){b.error=PSTR("backup file is not updated");return false;}
   b.emergency=scan.emergency();
@@ -1579,7 +1607,7 @@ void MiniClient::serviceBackup(PowerRuntime& p,PowerRequest part) {
   if(good&&part!=PowerRequest::BackupNote)++powerRevision_;
   networkDone_=millis();
   networkTried_=true;
-  p.poll.finish(part,networkDone_,good,p.backup.diag.status,more);
+  p.poll.finish(part,networkDone_,good,p.backup.diag.status,more,p.backup.version.changed());
 }
 const char* MiniClient::powerBackupError() const {
   return powerRuntime_?powerRuntime_->backup.error:"";

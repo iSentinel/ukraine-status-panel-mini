@@ -11,7 +11,8 @@
 //   2. the beginning (BackupPlanScan): the schedule of today, and that of
 //      tomorrow in every region but Kyiv;
 //   3. for Kyiv in the evening, the part after it with tomorrow's schedule.
-// Each part is read byte by byte and is never kept in memory.
+// Each part is read byte by byte and is never kept in memory. All parts must
+// come from the same version of the file (MiniFilePart.h).
 //
 // Plain code with no network calls. Tests: tests/test_power_backup.cpp.
 #include <stdint.h>

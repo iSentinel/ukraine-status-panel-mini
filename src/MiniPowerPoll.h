@@ -48,11 +48,14 @@ class PowerPoll {
    * @param valid  the answer was good.
    * @param http   HTTP code of a request to the main source.
    * @param more   a good BackupPlan left tomorrow for one more request.
+   * @param changed  the part was refused: the backup file has changed since
+   *                 its first part.
    */
-  bool finish(PowerRequest request,uint32_t now,bool valid,int http,bool more=false){
+  bool finish(PowerRequest request,uint32_t now,bool valid,int http,bool more=false,
+              bool changed=false){
     if(!enabled_||!running_||request!=phase_)return false;
     running_=false;at_=now;
-    if(backupNext()){finishBackup(now,valid,more);return true;}
+    if(backupNext()){finishBackup(now,valid,more,changed);return true;}
     if(valid&&http==200&&request==PowerRequest::Summary){
       phase_=PowerRequest::Group;delay_=2000;return true;
     }
@@ -62,15 +65,20 @@ class PowerPoll {
     delay_=valid&&http==200?900000:(http==403||http==429?600000:300000);
     if(valid&&http==200)backupGood_=false;   // the next failure asks at once
     else if(backup_&&(!backupGood_||uint32_t(now-backupAt_)>=kBackupRefreshMs)){
-      retry_=delay_;phase_=PowerRequest::BackupNote;delay_=2000;
+      retry_=delay_;phase_=PowerRequest::BackupNote;delay_=2000;restarted_=false;
     }
     return true;
   }
  private:
   // Each part follows a good one before it. After the last one, and after
   // any failure, the main source is asked again when its own pause is over.
-  void finishBackup(uint32_t now,bool valid,bool more){
+  // Only when the file has changed in between, the parts are read again from
+  // the first one, once: the file changes about every 5 minutes.
+  void finishBackup(uint32_t now,bool valid,bool more,bool changed){
     if(valid&&phase_!=PowerRequest::BackupNote){backupGood_=true;backupAt_=now;}
+    if(changed&&!restarted_){
+      restarted_=true;phase_=PowerRequest::BackupNote;delay_=2000;return;
+    }
     const bool next=valid&&(phase_==PowerRequest::BackupNote||
                             (phase_==PowerRequest::BackupPlan&&more));
     phase_=next?PowerRequest(uint8_t(phase_)+1):PowerRequest::Summary;
@@ -79,5 +87,6 @@ class PowerPoll {
   uint32_t at_=0,delay_=0,retry_=0,backupAt_=0;
   PowerRequest phase_=PowerRequest::Summary;
   bool enabled_=false,running_=false,backup_=false,backupGood_=false;
+  bool restarted_=false;   // the parts of the backup file are read again
 };
 }

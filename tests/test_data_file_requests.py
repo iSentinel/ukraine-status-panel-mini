@@ -45,12 +45,15 @@ INCLUDES = (
 )
 
 
-def cut_function(text, start):
-    """Return the one function of `text` that begins with `start`."""
+def cut_function(text, start, end="\n}\n"):
+    """Return the one function of `text` that begins with `start`.
+
+    `end` is its last line; for a struct give "\\n};\\n".
+    """
     if text.count("\n" + start) != 1:
         raise ValueError(f"not found once in {SOURCE.name}: {start}")
     begin = text.index("\n" + start) + 1
-    return text[begin:text.index("\n}\n", begin) + 3]
+    return text[begin:text.index(end, begin) + len(end)]
 
 
 def write_code(folder):

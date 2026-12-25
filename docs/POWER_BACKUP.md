@@ -46,6 +46,13 @@ had announced. Without a backup:
   are separate requests, so alert checks run between them. Each one starts
   only when it fits before the next alert check, like any request for the
   schedule.
+- The file may change between the steps. Each answer carries a mark of its
+  version ("ETag"), and a part of another version is not used: the panel
+  begins again with step 1, once, and after a second change it waits for its
+  next turn. So the emergency mark and the schedule are always from the same
+  version of the file.
+- The panel also checks that the server sent the very part it asked for
+  ("Content-Range"). Any other answer is refused.
 - SvitloPulse is still asked every 5 minutes, the backup source at most
   every 15 minutes.
 - The answer is read byte by byte; nothing of it is kept but the schedule
@@ -66,6 +73,7 @@ with it ([LOCAL_API.md](LOCAL_API.md)).
   message. A message about a part of the region counts for all its groups.
 - On the two days a year when the clocks change the backup is not used.
 
-The code: `src/MiniPowerBackup.h`, `src/MiniPowerPoll.h` and `serviceBackup()`
-in `src/MiniClient.cpp`. The tests: `tests/test_power_backup.cpp` and
-`tests/test_power_poll.cpp`.
+The code: `src/MiniPowerBackup.h`, `src/MiniFilePart.h`, `src/MiniPowerPoll.h`
+and `serviceBackup()` in `src/MiniClient.cpp`. The tests:
+`tests/test_power_backup.cpp`, `tests/test_file_part.cpp`,
+`tests/test_power_poll.cpp` and `tests/test_backup_requests.py`.

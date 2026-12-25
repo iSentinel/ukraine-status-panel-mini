@@ -90,6 +90,43 @@ static void checkBackup(uint32_t start) {
   assert(poll.backupNext());
 }
 
+// Ends a request for a part that came from another version of the file.
+static void answerChanged(PowerPoll& poll,uint32_t now,PowerRequest due) {
+  assert(poll.next(now-1,true,true,false)==PowerRequest::None);
+  assert(poll.next(now,true,true,false)==due);
+  assert(poll.finish(due,now,false,206,false,true));
+}
+
+// The backup file changes between its parts: they are read again from the
+// first one, but only once. Then the main source has its turn as usual.
+static void checkBackupChanged(PowerRequest second) {
+  const bool tomorrow=second==PowerRequest::BackupTomorrow;
+  PowerPoll poll;
+  poll.reset(0);
+  poll.setBackup(true);
+  assert(poll.next(0,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,0,false,-1));
+  uint32_t now=2000;
+  for(int round=0;round<2;++round){
+    answer(poll,now,PowerRequest::BackupNote,true);
+    if(tomorrow)answer(poll,now+=2000,PowerRequest::BackupPlan,true,true);
+    answerChanged(poll,now+=2000,second);
+    assert(poll.backupNext()==(round==0));
+    now+=2000;
+  }
+  now+=298000;
+  answer(poll,now,PowerRequest::Summary,false);
+  // The next time the parts may be read again once more. A plan for today
+  // that came in the meantime is good for 15 minutes.
+  assert(poll.backupNext()==!tomorrow);
+  if(tomorrow)return;
+  answer(poll,now+2000,PowerRequest::BackupNote,true);
+  answerChanged(poll,now+4000,second);
+  answer(poll,now+6000,PowerRequest::BackupNote,true);
+  answer(poll,now+8000,PowerRequest::BackupPlan,true);
+  assert(!poll.backupNext());
+}
+
 // The long pause a server asked for stays, also when the backup finds no
 // free time for a minute.
 static void checkBackupBlocked() {
@@ -113,6 +150,8 @@ int main() {
   checkRefresh();
   checkBackup(0);
   checkBackup(UINT32_MAX-5000);
+  checkBackupChanged(PowerRequest::BackupPlan);
+  checkBackupChanged(PowerRequest::BackupTomorrow);
   checkBackupBlocked();
   std::puts("PASS: power readiness, group expiry, cooldowns, backup and rollover");
 }
