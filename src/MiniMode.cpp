@@ -2480,7 +2480,9 @@ const char* footballName(Language lang,uint8_t football) {
 void sportsTitle(Language lang,uspmini::SportsView view,uint8_t football,uint16_t bg) {
   char title[40];
   const bool ball=uspmini::sportsViewBit(view)&uspmini::kSportsFootballViews;
-  uspmini::copyFlashLabel(title,ball?footballName(lang,football):
+  uspmini::copyFlashLabel(title,view==uspmini::SportsView::Events?
+      pick(lang,MINI_LABEL_LITERAL("Події"),MINI_LABEL_LITERAL("События"),
+           MINI_LABEL_LITERAL("Events")):ball?footballName(lang,football):
       pick(lang,MINI_LABEL_LITERAL("Формула 1"),MINI_LABEL_LITERAL("Формула 1"),
            MINI_LABEL_LITERAL("Formula 1")));
   screenTitle(title,ink(),bg);
@@ -2643,6 +2645,17 @@ void drawSportsStandings(Language lang,uspmini::SportsView view,uint16_t bg) {
 // A match that should have started and has no result yet is grey: the panel
 // does not know if it is still played.
 constexpr int kMatchTop=56,kMatchStep=31,kMatchLine=15;
+// "Сб 19.12 21:00" by the panel's clock, without the time for a whole day.
+void weekDayAndDate(Language lang,const struct tm& local,bool withTime,char (&out)[40]) {
+  char day[8];
+  strncpy_P(day,uspmini::kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2]
+                                       [unsigned(local.tm_wday)%7],sizeof(day));
+  day[sizeof(day)-1]=0;
+  USP_SNPRINTF(out,sizeof(out),"%s %02d.%02d",day,local.tm_mday,local.tm_mon+1);
+  if(!withTime)return;
+  const size_t used=strlen(out);
+  USP_SNPRINTF(out+used,sizeof(out)-used," %02d:%02d",local.tm_hour,local.tm_min);
+}
 void drawFootballMatch(Language lang,const uspmini::FootballMatch& match,int top,
                        bool started,uint16_t bg) {
   using namespace uspmini;
@@ -2650,12 +2663,8 @@ void drawFootballMatch(Language lang,const uspmini::FootballMatch& match,int top
     const time_t at=time_t(match.start);
     struct tm local;
     localtime_r(&at,&local);
-    char day[8],line[24];
-    strncpy_P(day,kShortWeekdays[lang==Language::Uk?0:lang==Language::Ru?1:2][unsigned(local.tm_wday)%7],
-              sizeof(day));
-    day[sizeof(day)-1]=0;
-    USP_SNPRINTF(line,sizeof(line),"%s %02d.%02d %02d:%02d",day,local.tm_mday,local.tm_mon+1,
-                 local.tm_hour,local.tm_min);
+    char line[40];
+    weekDayAndDate(lang,local,true,line);
     smoothText(kSmoothSmall,line,kSportsDayX,top,muted(),bg);
   }
   int right=240-kScreenEdge;
@@ -2687,11 +2696,54 @@ void drawFootballMatches(Language lang,bool valid,uint16_t bg) {
       MINI_LABEL_LITERAL("матчей пока нет"),MINI_LABEL_LITERAL("no matches planned")));
   smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
 }
+#if USP_MINI_EVENTS
+// The owner's next events, in the places of the football matches:
+//   "Сб 19.12 18:30 · завтра"
+//   "Стоматолог"
+// The days are counted by the date: "tomorrow" may be ten minutes away.
+void drawEventRow(Language lang,const uspmini::NextEvent& event,time_t now,int top,uint16_t bg) {
+  using namespace uspmini;
+  struct tm local,today;
+  localtime_r(&event.start,&local);
+  localtime_r(&now,&today);
+  char line[40];
+  weekDayAndDate(lang,local,!event.wholeDay,line);
+  int x=smoothText(kSmoothSmall,line,kSportsDayX,top,muted(),bg);
+  const long days=long(localSeconds(local)/86400-localSeconds(today)/86400);
+  if(days==0)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL(" · сьогодні"),
+      MINI_LABEL_LITERAL(" · сегодня"),MINI_LABEL_LITERAL(" · today")));
+  else if(days==1)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL(" · завтра"),
+      MINI_LABEL_LITERAL(" · завтра"),MINI_LABEL_LITERAL(" · tomorrow")));
+  else if(lang==Language::En)USP_SNPRINTF(line,sizeof(line)," · in %ld d",days);
+  else USP_SNPRINTF(line,sizeof(line)," · через %ld дн",days);
+  smoothText(kSmoothSmall,line,x,top,days<=1?accent():muted(),bg);
+  char text[kEventTextBytes+1];
+  fitText(kSmoothSmall,event.text,text,240-kScreenEdge-kSportsDayX);
+  smoothText(kSmoothSmall,text,kSportsDayX,top+kMatchLine,ink(),bg);
+}
+void drawEvents(Language lang,const ClockSettings& clock,bool valid,uint16_t bg) {
+  using namespace uspmini;
+  const time_t now=time(nullptr);
+  NextEvent events[kMatchRows];
+  const int count=valid?nextEvents(clock.miniEvents.c_str(),g_miniMode.homeEvents(),now,events):0;
+  for(int i=0;i<count;i++)drawEventRow(lang,events[i],now,kMatchTop+i*kMatchStep,bg);
+  if(count)return;
+  char line[48];
+  copyFlashLabel(line,valid?pick(lang,MINI_LABEL_LITERAL("подій немає"),
+      MINI_LABEL_LITERAL("событий нет"),MINI_LABEL_LITERAL("no events")):
+      pick(lang,MINI_LABEL_LITERAL("час невідомий"),
+      MINI_LABEL_LITERAL("время неизвестно"),MINI_LABEL_LITERAL("time not synced")));
+  smoothCentered(kSmoothText,line,kSportsCountTop,muted(),bg);
+}
+#else
+void drawEvents(Language,const ClockSettings&,bool,uint16_t) {}
+#endif
 // Everything under the clock; redrawn once a minute and when
 // sportsDrawKey() changes.
-void drawSports(Language lang,uspmini::SportsView view,bool valid,uint16_t bg) {
+void drawSports(Language lang,const ClockSettings& clock,uspmini::SportsView view,bool valid,uint16_t bg) {
   using namespace uspmini;
   gfxDev()->fillRect(kScreenEdge,kSportsNameTop,240-2*kScreenEdge,kRateAgeTop-kSportsNameTop,bg);
+  if(view==SportsView::Events){drawEvents(lang,clock,valid,bg);return;}
   if(view==SportsView::Calendar)drawSportsCalendar(lang,valid,bg);
   else if(view==SportsView::Matches)drawFootballMatches(lang,valid,bg);
   else drawSportsStandings(lang,view,bg);
@@ -2706,7 +2758,7 @@ void drawSports(Language lang,uspmini::SportsView view,bool valid,uint16_t bg) {
 uint8_t chosenSportsViews(const ClockSettings&) { return uspmini::kSportsViewsDefault; }
 uint32_t sportsDrawKey(uspmini::SportsView) { return 0; }
 void sportsTitle(Language,uspmini::SportsView,uint8_t,uint16_t) {}
-void drawSports(Language,uspmini::SportsView,bool,uint16_t) {}
+void drawSports(Language,const ClockSettings&,uspmini::SportsView,bool,uint16_t) {}
 #endif  // USP_MINI_SPORTS
 #if USP_MINI_ALERT_MAP
 // ---------------------------------------------------------------------------
@@ -4121,8 +4173,98 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   updateReminder_.shown(now);
 }
 
+#if USP_MINI_EVENTS
+bool MiniMode::setHomeEvents(const String& list) {
+  homeEvents_.reset(list.length()?new(std::nothrow) HomeEvents{list,millis()}:nullptr);
+  if(lastPage_==Page::Sports)drawn_=false;   // draw the new events
+  return strlen(homeEvents())==list.length();
+}
+
+// A list of a home server that was not renewed for a day is dropped, and
+// one is dropped at once when an alert check was short of memory, as the
+// values of the home server screen are: alerts come first.
+void MiniMode::expireHomeEvents() {
+  if(!homeEvents_)return;
+  const bool starved=miniClient.alertsEnabled()&&miniClient.alertStarved();
+  if(starved||uint32_t(millis()-homeEvents_->at)>=uspmini::kHomeEventsMs)setHomeEvents(String());
+}
+
+// Offer the start of an event to the `search`; its text goes
+// to `best` when it is the one to show so far.
+static void offerReminder(uspmini::ReminderSearch& search,uspmini::Reminder& best,time_t start,
+                          int before,bool wholeDay,const char* text) {
+  if(!search.offer(start,before,text))return;
+  best.start=start;
+  best.wholeDay=wholeDay;
+  strlcpy(best.text,text,sizeof(best.text));
+}
+
+// Everything that may have a reminder: both lists of events, and with the
+// owner's choice the race, the qualifying and the sprint of the calendar
+// and the football matches the panel has.
+void MiniMode::offerReminders(const View& v,uspmini::ReminderSearch& search,uspmini::Reminder& best) {
+  using namespace uspmini;
+  const time_t now=time(nullptr);
+  const char* const lists[]={v.clock->miniEvents.c_str(),homeEvents()};
+  for(const char* at:lists) {
+    PanelEvent event;
+    while(nextEventLine(at,event)) {
+      const bool wholeDay=event.minute<0;
+      time_t start=eventStart(event,wholeDay?now:now-time_t(kReminderLateSec));
+      if(start&&wholeDay)start+=kWholeDayHour*3600;
+      if(start)offerReminder(search,best,start,event.before,wholeDay,event.text);
+    }
+  }
+#if USP_MINI_SPORTS
+  static_assert(kReminderSameMoment==2*kEventLines+1+kMatchRows,
+                "room for all reminders of one moment");
+  const int before=v.clock->miniSportsRemind;
+  if(!before)return;
+  char text[sizeof(best.text)];
+  const SportsSchedule* races=miniClient.sports();
+  const SportsWeekend* weekend=races?sportsShownWeekend(*races,now):nullptr;
+  for(int i=0;weekend&&i<weekend->count;i++) {
+    if(weekend->kind[i]<=uint8_t(SportsSession::Practice3))continue;
+    char session[40];
+    copyFlashLabel(session,sportsSessionName(v.lang,weekend->kind[i]));
+    USP_SNPRINTF(text,sizeof(text),"%s, %s",weekend->name,session);
+    offerReminder(search,best,weekend->start[i],before,false,text);
+  }
+  const FootballBoard* board=miniClient.football();
+  for(int i=0;board&&i<board->count;i++) {
+    USP_SNPRINTF(text,sizeof(text),"%s - %s",board->matches[i].home,board->matches[i].away);
+    offerReminder(search,best,board->matches[i].start,before,false,text);
+  }
+#endif
+}
+
+// Every ten seconds: show the reminder that is due as a message on the
+// whole screen. It waits while an alert, the test alert or another message
+// is on. Kept out of render() so its texts take stack room only here.
+__attribute__((noinline)) void MiniMode::remindEvents(const View& v) {
+  if(!v.valid||v.alarm||v.test||notice_)return;
+  if(uint32_t(millis()-remindersAt_)<10000)return;
+  remindersAt_=millis();
+  uspmini::ReminderSearch search(lastReminder_,time(nullptr));
+  uspmini::Reminder best;
+  offerReminders(v,search,best);
+  if(!search.found())return;
+  char text[kNoticeSize];
+  struct tm local;
+  localtime_r(&best.start,&local);
+  char when[40];
+  weekDayAndDate(v.lang,local,!best.wholeDay,when);
+  USP_SNPRINTF(text,sizeof(text),"%s %s",when,best.text);
+  if(showNotice(text,uspmini::kReminderShownSec))search.shown();
+}
+#endif
+
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+#if USP_MINI_EVENTS
+  expireHomeEvents();
+  remindEvents(v);
+#endif
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);
@@ -4170,7 +4312,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   // The countdown changes once a minute; a new calendar redraws at once.
   if(v.page==Page::Sports&&(repaint||v.currencyRevision!=lastCurrencyRevision_||
                             v.second/60!=lastSecond_/60))
-    drawSports(v.lang,v.sports,v.valid,v.bg);
+    drawSports(v.lang,*v.clock,v.sports,v.valid,v.bg);
   // The values change all the time: every 10 seconds by the panel's own
   // counter, so they move on also while the clock is not set.
   uptimeTick();   // keep the uptime counter going on every screen

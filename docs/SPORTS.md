@@ -5,13 +5,13 @@ weekend, the result of the last race, the standings of drivers and teams,
 football matches and a league table. This page says what each view shows,
 where the data comes from and how to look after the collection.
 
-It covers EVT-01, SPT-01, the countdown of SPT-02, SPT-03 and SPT-04 of
+It covers EVT-01, SPT-01 to SPT-04 (without the idle hide of SPT-02) of
 [proposals/SPORTS_EVENTS_PROPOSAL.md](proposals/SPORTS_EVENTS_PROPOSAL.md).
 
 ## On the panel
 
-Settings page, tab "Screens": tick "Sport" in the rotation list, then
-choose in the card "Sport" what it shows and which football competition.
+Settings page, tab "Screens": tick "Sport and events" in the rotation list,
+then choose in the card of that name what it shows and which football competition.
 The screen is off in a new panel; at first it shows the next race only, as
 before.
 
@@ -22,10 +22,14 @@ before.
 | F1: drivers, F1: teams | the first five of the standings and their points; until the first race of a year, those of the year before |
 | Football: matches | four matches: two of the last match days with the result, two of the next ones |
 | Football: table | the first five teams and their points |
+| My events | your own events and those of a calendar ([EVENTS.md](EVENTS.md)) |
 
 Each time the screen comes, it shows the next chosen view. When it is the
 only screen, the view changes after every "Seconds per screen". While a
 view is not chosen, the panel does not download its file.
+
+A reminder before a race or a match can be switched on in the same card
+([EVENTS.md](EVENTS.md#reminders)).
 
 Football competitions: Champions League (at first), Ukrainian clubs in the
 European cups (matches only, they have no common table), Europa League,
@@ -220,7 +224,7 @@ The checks:
   the same two sides for the tables and matches, with the samples
   `tests/samples/f1-tables.json` and `tests/samples/football-ucl.json`
   (written again with `--update`).
-- `tests/sports_screen.cjs`: the row and the card "Sport" of the settings
+- `tests/sports_screen.cjs`: the row and the cards of the settings
   page (run by `tools/run_web_tests.py`).
 
 ## When the screen says "немає даних" (no data)

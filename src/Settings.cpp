@@ -135,6 +135,8 @@ static void defaultLooks(ClockSettings& c) {
   c.miniFuelList = uspmini::kFuelDefault;
   c.miniSportsViews = uspmini::kSportsViewsDefault;
   c.miniFootball = uint8_t(uspmini::Football::ChampionsLeague);
+  c.miniSportsRemind = 0;
+  c.miniEvents = "";
   c.miniForecastDays = 0;
   c.miniAirOn = false;     // one more request an hour: the owner switches it on
   c.miniWeatherLines = uspmini::kWeatherAllLines;
@@ -230,6 +232,10 @@ static void lookToJson(const ClockSettings& c, JsonObject o) {
   auto sports = o[USP_KEY("miniSports")].to<JsonObject>();
   sports[USP_KEY("views")] = c.miniSportsViews;
   sports[USP_KEY("football")] = c.miniFootball;
+  sports[USP_KEY("remind")] = c.miniSportsRemind;
+#if USP_MINI_EVENTS
+  o[USP_KEY("miniEvents")] = c.miniEvents;
+#endif
   o[USP_KEY("miniForecastDays")] = c.miniForecastDays;
   o[USP_KEY("miniAirOn")] = c.miniAirOn;
   o[USP_KEY("miniWeatherLines")] = c.miniWeatherLines;
@@ -486,6 +492,11 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   const JsonObjectConst sports=o[USP_KEY("miniSports")];
   readValid(sports[USP_KEY("views")], miniSportsViews, uspmini::validSportsViews);
   readValid(sports[USP_KEY("football")], miniFootball, uspmini::validFootball);
+  readValid(sports[USP_KEY("remind")], miniSportsRemind, uspmini::validSportsRemind);
+#if USP_MINI_EVENTS
+  const char* events=o[USP_KEY("miniEvents")].as<const char*>();
+  if(uspmini::validEventList(events))miniEvents=events;
+#endif
   readValid(o[USP_KEY("miniForecastDays")], miniForecastDays, uspmini::validForecastDays);
   readBool(o[USP_KEY("miniAirOn")], miniAirOn);
   readValid(o[USP_KEY("miniWeatherLines")], miniWeatherLines, uspmini::validWeatherLines);

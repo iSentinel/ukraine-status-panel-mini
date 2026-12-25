@@ -84,11 +84,16 @@ static void testViews() {
   const uint8_t matches = sportsViewBit(SportsView::Matches);
   const uint8_t league = sportsViewBit(SportsView::League);
   const uint8_t ua = uint8_t(Football::UkraineInEurope);
-  check("limits of the settings", validSportsViews(1) && validSportsViews(63) &&
-        !validSportsViews(0) && !validSportsViews(64) && validFootball(5) && !validFootball(6) &&
+  check("limits of the settings", validSportsViews(1) && validSportsViews(127) &&
+        !validSportsViews(0) && !validSportsViews(128) && validFootball(5) && !validFootball(6) &&
         !validFootball(-1));
   check("Ukrainian clubs have no table", shownSportsViews(league, ua) == matches &&
         shownSportsViews(league | 1, ua) == (matches | 1) && shownSportsViews(league, 0) == league);
+  check("reminders before a race", validSportsRemind(0) && validSportsRemind(15) &&
+        validSportsRemind(30) && validSportsRemind(60) && !validSportsRemind(10) &&
+        !validSportsRemind(-15) && !validSportsRemind(120));
+  const uint8_t events = sportsViewBit(SportsView::Events);
+  check("the owner's events need no file", shownSportsViews(events, 0) == events && !sportsFiles(events));
   check("each view asks only its file", sportsFiles(1) == 1 && sportsFiles(2) == 2 &&
         sportsFiles(4 | 8) == 2 && sportsFiles(16) == 4 && sportsFiles(63) == 7 && !sportsFiles(0));
 }

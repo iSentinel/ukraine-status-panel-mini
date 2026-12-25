@@ -30,6 +30,7 @@
 #include <ArduinoJson.h>
 #include <stdint.h>
 #include <string.h>
+#include "MiniEvents.h"     // USP_MINI_EVENTS
 #include "MiniFlashText.h"  // USP_KEY(), USP_SNPRINTF()
 #include "MiniSports.h"
 
@@ -40,10 +41,11 @@ namespace uspmini {
 /**
  * The views of the sports screen. The value is the number of the view's bit
  * in the setting "miniSports": {"views": ...}. Each time the screen comes,
- * it shows the next chosen view.
+ * it shows the next chosen view. Events are the owner's own ones
+ * (MiniEvents.h); they need no file.
  */
-enum class SportsView : uint8_t { Calendar, Race, Drivers, Teams, Matches, League };
-constexpr uint8_t kSportsViewCount = 6;
+enum class SportsView : uint8_t { Calendar, Race, Drivers, Teams, Matches, League, Events };
+constexpr uint8_t kSportsViewCount = 7;
 constexpr uint8_t kSportsViewsAll = (1u << kSportsViewCount) - 1;
 constexpr uint8_t kSportsViewsDefault = 1;   // the race calendar, as before
 constexpr uint8_t sportsViewBit(SportsView view) { return uint8_t(1u << uint8_t(view)); }
@@ -61,6 +63,10 @@ constexpr char kFootballKeys[kFootballCount][5] USP_FLASH = {
     "ucl", "ua", "uel", "uecl", "pl", "bl1"};
 
 inline bool validSportsViews(int views) { return views >= 1 && views <= kSportsViewsAll; }
+/** Minutes a reminder comes before a race or a match; 0: no reminders. */
+inline bool validSportsRemind(int minutes) {
+  return minutes == 0 || minutes == 15 || minutes == 30 || minutes == 60;
+}
 inline bool validFootball(int football) { return football >= 0 && football < kFootballCount; }
 
 /**
@@ -70,6 +76,9 @@ inline bool validFootball(int football) { return football >= 0 && football < kFo
  */
 inline uint8_t shownSportsViews(uint8_t views, uint8_t football) {
   views &= kSportsViewsAll;
+#if !USP_MINI_EVENTS
+  views &= uint8_t(~sportsViewBit(SportsView::Events));
+#endif
   const uint8_t league = sportsViewBit(SportsView::League);
   if (football == uint8_t(Football::UkraineInEurope) && (views & league))
     views = uint8_t((views & ~league) | sportsViewBit(SportsView::Matches));

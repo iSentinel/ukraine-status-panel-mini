@@ -370,6 +370,7 @@ static uint32_t g_usedAt = 0;   // webPortalUsedAt()
 static bool repeatedRequest() {
   const String& uri = server.uri();
   return uri == F("/api/status") || uri == F("/api/notify") || uri == F("/api/widgets") ||
+         uri == F("/api/events") ||
          uri == F("/api/screen");
 }
 
@@ -1621,6 +1622,39 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_EVENTS
+// The text of a request; "" when it has none.
+static String requestText() {
+#if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
+  const String* plain = server.plainBody();
+  return plain ? *plain : String();
+#else
+  return server.arg("plain");
+#endif
+}
+
+// POST /api/events: the list of events of a home server (MiniEvents.h,
+// docs/EVENTS.md). It replaces the last one whole; an empty line drops it.
+// A list with any mistake is refused and the last one stays.
+static void handleEventsPost() {
+  if (!requireAuth()) return;
+  bodyrelease::ReleaseOnExit<PortalServer> release(server);
+  const String body = requestText();
+  server.releaseBody();   // the copy above is enough
+  if (!body.length()) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"no body\"}"));
+    return;
+  }
+  const bool drop = body == F("\n");
+  if (!drop && !uspmini::validEventList(body.c_str())) {
+    server.send_P(400, "application/json", PSTR("{\"ok\":false,\"error\":\"up to 8 lines: 2027-01-05 18:30 n 30 Text\"}"));
+    return;
+  }
+  if (g_miniMode.setHomeEvents(drop ? String() : body)) sendOk();
+  else server.send_P(503, "application/json", PSTR("{\"ok\":false,\"error\":\"no memory\"}"));
+}
+#endif  // USP_MINI_EVENTS
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1934,6 +1968,9 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_EVENTS
+    {"/api/events", HTTP_POST, handleEventsPost, uspmini::kEventListBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
