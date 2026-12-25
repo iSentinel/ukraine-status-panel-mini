@@ -4,8 +4,10 @@
 // CAW Clock v1.2.0, https://github.com/caw7777/caw-clock; MIT licence, see
 // LICENSE-CAW-CLOCK next to this project). Changed here: it downloads USP
 // Mini (from the same place as the panel's own update), the names, texts
-// and colours, and the crow picture is left out. The steps and the flash
-// handling are the original ones.
+// and colours, the crow picture is left out, a wrong write of the partition
+// table is repaired (table_write.h), and two faults of the setup network are
+// fixed (gRejoin, kFormBytes). The
+// steps are the original ones.
 //
 // The clock's factory update page installs this image (a file named
 // "SDC2...", at most 768 KB). It then:
@@ -51,6 +53,7 @@
 
 #define RELAY_TABLE 0x8000u
 #include "relay_table.h"
+#include "table_write.h"
 
 #ifndef USP_INSTALLER_VERSION
 #error "USP_INSTALLER_VERSION is required"
@@ -147,13 +150,17 @@ void screenStart() {
 // -------------------------------------------------------------------- wifi
 esp_netif_t *gSta = nullptr;
 volatile bool gGotIp = false;
+// Join again after a lost connection. Off while the setup network is open:
+// each new try searches all channels, and the phone would lose the setup
+// network again and again.
+volatile bool gRejoin = false;
 volatile int gLastReason = 0;
 
 void onEvent(void *, esp_event_base_t base, int32_t id, void *data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     gGotIp = false;
     gLastReason = static_cast<wifi_event_sta_disconnected_t *>(data)->reason;
-    esp_wifi_connect();
+    if (gRejoin) esp_wifi_connect();
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     gGotIp = true;
   }
@@ -179,6 +186,7 @@ bool join(char *ssid, size_t ssidSize) {
   snprintf(ssid, ssidSize, "%s", reinterpret_cast<const char *>(config.sta.ssid));
   screen("JOINING WI-FI", ssid);
   esp_wifi_set_mode(WIFI_MODE_STA);
+  gRejoin = true;
   esp_wifi_start();
   esp_wifi_connect();
   const uint32_t started = millis();
@@ -228,8 +236,13 @@ esp_err_t getPage(httpd_req_t *r) {
   return httpd_resp_send(r, kSetupPage, HTTPD_RESP_USE_STRLEN);
 }
 
+// The longest form: a name of 32 bytes and a password of 64, where the
+// browser may send every byte as three characters (%D0), for example for a
+// name in Ukrainian.
+constexpr size_t kFormBytes = sizeof("ssid=&pass=") + 3 * (32 + 64);
+
 esp_err_t postWifi(httpd_req_t *r) {
-  char body[256] = {0};
+  char body[kFormBytes] = {0};
   if (r->content_len >= sizeof(body)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "Too long");
   int got = 0;
   while (got < int(r->content_len)) {
@@ -263,6 +276,7 @@ void setupNetwork(const char *why) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char name[24];
   snprintf(name, sizeof(name), "USP-Install-%02X%02X%02X", mac[3], mac[4], mac[5]);
+  gRejoin = false;
   esp_wifi_stop();
   esp_wifi_set_mode(WIFI_MODE_APSTA);
   wifi_config_t ap = {};
@@ -472,23 +486,33 @@ bool selectSlot(uint32_t slot) {
   return esp_partition_read(otadata, older * 0x1000, &check, sizeof(check)) == ESP_OK && check.ota_seq == seq;
 }
 
+// The flash calls for table_write.h.
+bool eraseTable() { return esp_flash_erase_region(nullptr, RELAY_TABLE, 0x1000) == ESP_OK; }
+bool writeTable(const uint8_t *table, size_t size) {
+  return esp_flash_write(nullptr, table, RELAY_TABLE, size) == ESP_OK;
+}
+bool readTable(uint8_t *table, size_t size) { return esp_flash_read(nullptr, table, RELAY_TABLE, size) == ESP_OK; }
+constexpr TableFlash kTableFlash = {eraseTable, writeTable, readTable};
+
 // Factory layout -> the new layout, with the downloaded firmware (already
 // at 0x190000, its app1) started next. The boot choice first: under either
 // table, OTA slot 1 then holds a firmware that starts (under the factory
 // table the one in its app1), so a power cut between the two writes is safe.
 const char *relayAndStart() {
   if (!selectSlot(1)) return "BOOT CHOICE FAILED";
-  static uint8_t old[RELAY_TABLE_BYTES], table[RELAY_TABLE_BYTES];
-  if (esp_flash_read(nullptr, old, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK) return "TABLE READ FAILED";
+  static uint8_t old[RELAY_TABLE_BYTES], table[RELAY_TABLE_BYTES], check[RELAY_TABLE_BYTES];
+  if (!readTable(old, sizeof(old))) return "TABLE READ FAILED";
   if (const char *why = relay_build_table_md5(old, table, installedMd5)) return why;
   // The one write that must not be interrupted (a few milliseconds).
-  if (esp_flash_erase_region(nullptr, RELAY_TABLE, 0x1000) != ESP_OK ||
-      esp_flash_write(nullptr, table, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK)
-    return "TABLE WRITE FAILED";
-  if (esp_flash_read(nullptr, old, RELAY_TABLE, RELAY_TABLE_BYTES) != ESP_OK ||
-      memcmp(old, table, RELAY_TABLE_BYTES) != 0)
-    return "TABLE CHECK FAILED";
-  return nullptr;
+  const TableResult result = replaceTable(kTableFlash, old, table, check, sizeof(table));
+  if (result == TableResult::Replaced) return nullptr;
+  if (result == TableResult::Lost) {
+    // Without a table the clock would not start again, so it must not
+    // restart: keep trying to put the old one back.
+    screen("DO NOT UNPLUG", "FLASH WRITE ERROR", "TRYING TO REPAIR", "", kRed);
+    while (!putTable(kTableFlash, old, check, sizeof(old))) delay(10000);
+  }
+  return "TABLE WRITE FAILED";
 }
 
 // Failed runs in a row (NVS). The installer tries again after a restart; the
