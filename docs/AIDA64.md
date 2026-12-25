@@ -1,11 +1,11 @@
-# AIDA64 RemoteSensor on Ultra and SDC2
+# AIDA64 RemoteSensor
 
 The screen is in a firmware only when it is built with
 `-D USP_MINI_AIDA64=1`. Every Ultra build of `platformio.ini` sets it
 (`usp_mini_release` and the builds that extend it), and so does every
-SDC2 build (`[usp_mini_sdc2_flags]`). On SDC2 the screen is checked by
-build and host tests only: no SDC2 panel has run it yet. The builds of the
-other boards omit the client and its web controls. A new configuration
+SDC2, C2 and Pro build. On these three boards the screen is checked by
+build and host tests only: no such panel has run it yet. The builds of the
+NM-TV-154 omit the client and its web controls. A new configuration
 leaves monitoring off until the owner enables it, and a panel updated
 from an older firmware keeps it off too.
 

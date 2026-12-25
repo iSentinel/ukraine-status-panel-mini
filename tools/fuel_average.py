@@ -45,9 +45,9 @@ from pathlib import Path
 
 from loguru import logger
 
-from fuel_prices import (KEEP_HOURS, MAX_PRICE, MIN_PRICE, PageError, download,
+from fuel_prices import (MAX_PRICE, MIN_PRICE, PageError, fetch,
                          file_text, kopecks, load_previous, merge_chains,
-                         robots_allow, write_file)
+                         page_summary, robots_allow, write_file)
 
 # The open data file of AZS24: one row per day and fuel, for all of Ukraine.
 SOURCE_URL = "https://azs24.com.ua/vidkryti-dani/tsiny-ukraina.csv"
@@ -71,6 +71,10 @@ MIN_PRICES = 100
 # than today (UTC) is not used either: it cannot be complete yet, and the
 # day before is still there.
 MAX_DATA_DAYS = 2
+# An average that cannot be read anew is kept until the same moment, the
+# end of the last day on which it would still be read from the site. Its
+# time is the start (00:00 UTC) of its own day, so that day is added.
+AVERAGE_KEEP_HOURS = (MAX_DATA_DAYS + 1) * 24
 
 
 def row_value(row):
@@ -193,37 +197,45 @@ def utc_today():
 
 
 def read_source(saved):
-    """The text of the CSV: from the file `saved`, or from the site.
+    """The text of the CSV, from the file `saved` or from the site, and
+    where it came from, in words for the log.
 
     Returns None when robots.txt of the site does not allow reading it.
     """
     if saved:
-        return Path(saved).read_text(encoding="utf-8")
+        return Path(saved).read_text(encoding="utf-8"), "saved copy"
     if not robots_allow(SOURCE_URL):
         logger.warning("robots.txt of the site does not allow reading, skipped")
         return None
-    return download(SOURCE_URL)
+    return fetch(SOURCE_URL)
 
 
 def read_average(saved=None, today=None):
     """The record of the average prices of Ukraine (see average_record),
     or None when it cannot be read.
 
-    `saved` is a saved copy of the CSV to read in place of the site.
+    `saved` is a saved copy of the CSV to read in place of the site. When
+    the answer has no usable prices, the log says what came instead.
     """
     try:
-        text = read_source(saved)
-        if text is None:
-            return None
-        day = today or utc_today()
-        diagnostics = new_diagnostics(text, day)
-        record = average_record(latest_averages(text, day, diagnostics))
-        logger.info("AZS24 evidence: {}", json.dumps(diagnostics, sort_keys=True))
-    except (OSError, ValueError) as error:   # network, bad file
+        source = read_source(saved)
+    except (OSError, ValueError) as error:   # network, HTTP error, too long
         logger.warning("average prices not read: {}", error)
         return None
+    if source is None:
+        return None
+    text, facts = source
+    day = today or utc_today()
+    diagnostics = new_diagnostics(text, day)
+    try:
+        record = average_record(latest_averages(text, day, diagnostics))
+    except (ValueError, csv.Error) as error:   # not the expected file
+        logger.warning("average prices not read: {} ({}; {})", error, facts,
+                       page_summary(text))
+        return None
+    logger.info("AZS24 evidence: {}", json.dumps(diagnostics, sort_keys=True))
     if not record:
-        logger.warning("no current average prices in the file")
+        logger.warning("no current average prices in the file ({})", facts)
         return None
     logger.info("average of Ukraine: {}", record)
     return record
@@ -241,8 +253,9 @@ def parse_args():
                         "average cannot be read now, it is kept from there")
     parser.add_argument("--csv", help="saved copy of the CSV of AZS24 to read in "
                         "place of the site, for trying the reader")
-    parser.add_argument("--keep-hours", type=int, default=KEEP_HOURS,
-                        help=f"how long an old average is kept ({KEEP_HOURS})")
+    parser.add_argument("--keep-hours", type=int, default=AVERAGE_KEEP_HOURS,
+                        help="how old a kept average may be, counted from the start "
+                        f"of its day ({AVERAGE_KEEP_HOURS})")
     return parser.parse_args()
 
 

@@ -1,6 +1,7 @@
 #include "MiniAida64.h"
 #include "WebPortal.h"
 #include "PortalJsonReply.h"
+#include "AnswerLimit.h"
 #ifdef USP_POWER_CONNECT_TRACE
 #include "MiniPowerConnectTrace.h"
 #endif
@@ -25,6 +26,7 @@
 #endif
 #include <MD5Builder.h>
 #if defined(ARDUINO_ARCH_ESP32)
+#include <lwip/sockets.h>           // select(), for AnswerLink
 #include <mbedtls/sha256.h>         // mbedTLS's hash, already linked for TLS
 #else
 #include <bearssl/bearssl_hash.h>   // br_sha256_*: BearSSL's hash, already linked for TLS
@@ -390,6 +392,54 @@ static bool requireAuth() {
 
 
 // ---------------------------------------------------------------------------
+// The connection of the current answer, for answer::LimitedClient. The pieces
+// go straight to it: sendContent() of the web server sends the same bytes but
+// does not say when a write came up short.
+struct AnswerLink {
+  static bool hasRoom(size_t count) {
+#if defined(ARDUINO_ARCH_ESP32)
+    // This core tells only "there is room", and then at least 2.8 KB fit.
+    // It waits here for up to 50 ms. An error counts as room: the write that
+    // follows then fails at once.
+    (void)count;
+    const int socket = server.client().fd();
+    if (socket < 0) return true;
+    fd_set waiting;
+    FD_ZERO(&waiting);
+    FD_SET(socket, &waiting);
+    timeval wait = {0, 50000};
+    return select(socket + 1, nullptr, &waiting, nullptr, &wait) != 0;
+#else
+    WiFiClient& client = server.client();
+    // To a closed connection the write below fails at once.
+    if (!client.connected() || size_t(client.availableForWrite()) >= count) return true;
+    delay(1);
+    return false;
+#endif
+  }
+  static size_t write(const uint8_t* data, size_t count) {
+    const size_t taken = server.client().write(data, count);
+    yield();   // CONTRIBUTING: a loop over input-sized data yields
+    return taken;
+  }
+  // stop() would only queue the end of the connection and leave the unsent
+  // data on the heap for minutes; abort() frees it at once (ESP8266 core
+  // 3.1.2).
+  static void abandon() {
+#if defined(ARDUINO_ARCH_ESP32)
+    server.client().stop();   // the ESP32 client has no abort(); stop() frees it
+#else
+    server.client().abort();
+#endif
+  }
+};
+using AnswerClient = answer::LimitedClient<AnswerLink, millis>;
+// Room for the headers of any answer: an open connection can still hold data
+// of the answer before. Without room the connection is given up, but the
+// headers must still be "sent" after it, because the web server would keep
+// them for the next answer.
+constexpr size_t HeaderRoom = 512;
+
 // How long an answer waits while the browser takes no data, before it is
 // given up.
 constexpr uint32_t SendStallMs = 4000;
@@ -400,15 +450,23 @@ constexpr uint32_t SendStallMs = 4000;
 // takes no data for 1 second (the wait of the core's own text reader, used
 // by send() and send_P()). A lost Wi-Fi packet is sent again only after 1
 // to 3 seconds, so one lost packet cut the page or the settings part way.
-// Here the wait is SendStallMs; it starts again after every piece taken.
+// Here the wait is SendStallMs; it starts again after every piece taken, and
+// the whole answer has the limit of AnswerLimit.h.
 static void sendBytes(int code, const char* type, const char* data, size_t size) {
+  AnswerClient client(SendStallMs);
+  client.readyOrAbandon(HeaderRoom);
 #if defined(ARDUINO_ARCH_ESP8266)
-  StreamConstPtr source(data, size);
+  answer::LimitedSource<StreamConstPtr, millis> source(client.limit(), data, size);
   source.setTimeout(SendStallMs);
   server.send(code, type, &source, size);
+  const bool sent = source.allSent();
 #else
-  server.send_P(code, type, data, size);   // this core waits long enough itself
+  constexpr size_t PacketBytes = 1436;
+  server.setContentLength(size);
+  server.send(code, type, "");   // the headers only
+  const bool sent = client.sendAll(reinterpret_cast<const uint8_t*>(data), size, PacketBytes);
 #endif
+  if (!sent) client.abandon();
 }
 
 // Share the flash literals across routes, including builds without widgets.
@@ -469,30 +527,8 @@ static void handleGetConfig() {
   sendJson(doc);
 }
 
-// The client of the status reply, for smalltv::ChunkedSink (JsonStream.h): the
-// pieces go straight to it, with a pause after each write (CONTRIBUTING: a
-// loop over input-sized data yields). sendContent() does the same bytes but
-// does not say when a write came up short, so a client that stopped reading
-// was never noticed and every piece waited for the send timeout.
-struct StatusClient {
-  size_t write(const uint8_t* data, size_t count) {
-    const size_t taken = server.client().write(data, count);
-    yield();
-    return taken;
-  }
-  // stop() would only queue a FIN and leave the unsent data on the heap for
-  // minutes; abort() frees the connection at once (ESP8266 core 3.1.2).
-  void abandon() {
-#if defined(ARDUINO_ARCH_ESP32)
-    server.client().stop();   // the ESP32 client has no abort(); stop() frees it
-#else
-    server.client().abort();
-#endif
-  }
-};
-// 128 bytes that no client takes for this long: the client is gone (the wait
-// restarts each time some bytes are taken). The core's 5 s per write held up
-// every other request that long.
+// No room for 128 bytes for this long: the client is gone. The core's 5 s per
+// write held up every other request that long.
 constexpr uint32_t StatusSendTimeoutMs = 1500;
 
 // GET /api/status. The reply is written in 128-byte pieces as the values are
@@ -1066,15 +1102,24 @@ __attribute__((noinline)) static void statusFlash(StatusOut& out) {
 // Keep one framing decision for the entire response. HTTP/1.0 sends
 // bare pieces and closes the connection without a final zero chunk.
 struct PortalStream {
-  StatusClient client;
+  AnswerClient client;
   const bool framed;
-  smalltv::ChunkedSink<StatusClient> sink;
+  smalltv::ChunkedSink<AnswerClient> sink;
   StatusOut out;
 
-  PortalStream() : framed(!server.requestIsHttp10()), sink(client, framed), out(sink) {
+  PortalStream()
+      : client(StatusSendTimeoutMs), framed(!server.requestIsHttp10()), sink(client, framed), out(sink) {
+    client.readyOrAbandon(HeaderRoom);
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, "application/json; charset=utf-8", "");
     server.client().setTimeout(StatusSendTimeoutMs);
+  }
+
+  // True when the web server must still write the last chunk (a chunked reply
+  // only: an HTTP/1.0 reply just ends when the connection closes).
+  bool needsLastChunk() {
+    constexpr size_t LastChunkBytes = 5;
+    return framed && client.readyOrAbandon(LastChunkBytes);
   }
 };
 
@@ -1113,10 +1158,8 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusPortalDiag(out);
 #endif
   if (out.sent()) smalltv::writeStatusEnd(out);
-  // A piece the client did not take ended the reply and gave the connection
-  // up; otherwise the web server writes the last chunk (a chunked reply only:
-  // an HTTP/1.0 reply just ends when the connection closes).
-  return smalltv::endReply(out, stream.sink) && stream.framed;
+  // A piece the client did not take ended the reply and gave the connection up.
+  return smalltv::endReply(out, stream.sink) && stream.needsLastChunk();
 }
 
 // The server's final chunk needs its own temporary stream. Keep it off
@@ -1416,7 +1459,7 @@ static void handlePostConfig() {
 // Keep the chunk buffer off the stack during Wi-Fi scan and JSON construction.
 __attribute__((noinline)) static bool sendScan(const JsonDocument& doc) {
   PortalStream stream;
-  return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.framed;
+  return smalltv::sendDocument(doc, stream.out, stream.sink) && stream.needsLastChunk();
 }
 
 __attribute__((noinline)) static void collectScan(JsonDocument& doc) {

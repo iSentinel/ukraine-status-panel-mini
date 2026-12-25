@@ -18,10 +18,9 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(completed("START pro\nfirmware.bin: OK"), set())
         with self.assertRaises(ValueError):
             completed(line.replace("pro", "unknown"))
-        # A receipt for a retired build (SDC2 or C2 Shelly) is not accepted.
-        for retired in ("sdc2", "c2"):
-            with self.assertRaises(ValueError):
-                completed(line.replace("pro", retired))
+        # A receipt for a retired build (NM-TV-154 Shelly) is not accepted.
+        with self.assertRaises(ValueError):
+            completed(line.replace("pro", "nmtv"))
 
     def test_memory(self):
         log = ("RAM: [==] 10% (used 100 bytes from 1000 bytes)\n"

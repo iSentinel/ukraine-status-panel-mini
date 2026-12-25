@@ -284,8 +284,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except the files of C2
-and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+Every published build has this screen, except
+the main file of NM-TV-154 (no room in its flash slot; the NM-TV-154
 `-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
@@ -354,6 +354,23 @@ After the refusal the panel spends at most 500 ms dropping what the
 client has already sent, then closes the connection. That is the time of
 the drop alone: sending the request and the headers before it takes as
 long as the client and the network need.
+
+Sending has a limit too. The page, the settings, the status and the Wi-Fi
+scan are each given up when the client takes nothing for a few seconds, or
+when the whole answer, headers included, takes longer than 20 s on the
+Ultra and the other ESP8266 boards, and 12 s on the ESP32 boards
+(`src/AnswerLimit.h`). The connection is then closed part way. Before, only
+the pause between two pieces was limited, so a client that took a little
+now and then held the panel, alert checks included, for minutes.
+
+These are the limits after which no new piece is started. A write that has
+already begun can add its own wait when the panel has no memory for the
+network: up to 5 s on the ESP8266 and up to 10 s on the ESP32. So one answer
+holds the panel for at most about 25 s (ESP8266) or 22 s (ESP32), and
+normally much less. This is no guarantee for the time of an alert check:
+several answers, or a download of the panel itself, can follow each other.
+Not limited as a whole are the full copy of the settings with passwords and
+short replies such as "saved" or an error.
 
 **Request line and headers (Ultra and the other ESP8266 boards).** The
 web server of the ESP8266 core reads the request line, the headers and
@@ -424,3 +441,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
