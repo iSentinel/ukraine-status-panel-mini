@@ -22,10 +22,11 @@ CI = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "ci.yml"
 REF = "refs/heads/feature"
 
 
-def checkout_script():
-    """Return the shell text of the step marked "&get-code" in ci.yml."""
-    lines = CI.read_text().splitlines()
-    start = next(i for i, line in enumerate(lines) if "&get-code" in line)
+def step_script(workflow, mark):
+    """Return the shell text of the step of the file `workflow` that has
+    the text `mark` in its first line."""
+    lines = workflow.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if mark in line)
     run = next(i for i in range(start, len(lines))
                if lines[i].strip() == "run: |")
     indent = len(lines[run]) - len(lines[run].lstrip())
@@ -35,6 +36,11 @@ def checkout_script():
             break
         body.append(line)
     return textwrap.dedent("\n".join(body))
+
+
+def checkout_script():
+    """Return the shell text of the step marked "&get-code" in ci.yml."""
+    return step_script(CI, "&get-code")
 
 
 def git(folder, *args):

@@ -50,14 +50,21 @@ jobs:
           git -C code checkout --quiet "$GITHUB_SHA"
 
       # Start from the files published now: one that cannot be made this
-      # time stays. The very first run finds no branch and starts empty.
+      # time stays. The very first run finds no branch (exit code 2) and
+      # starts empty. After any other error the run stops here, so files
+      # that could not be read are never replaced by an incomplete set.
       - name: Get the published files
         run: |
           address="https://github.com/$GITHUB_REPOSITORY.git"
           mkdir publish
-          if git ls-remote --exit-code --heads "$address" sports-data; then
+          found=0
+          git ls-remote --exit-code --heads "$address" sports-data || found=$?
+          if [ "$found" -eq 0 ]; then
             git clone --quiet --depth 1 --branch sports-data "$address" old
             cp old/*.json publish/
+          elif [ "$found" -ne 2 ]; then
+            echo "The published files could not be read; nothing is changed."
+            exit 1
           fi
 
       - name: Collect the files
