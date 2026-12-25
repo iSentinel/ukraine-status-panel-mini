@@ -1,10 +1,12 @@
 // Host test of the requests to the two alert servers: the check of Kyiv
-// (Kyiv Digital), the check of a region and the target list (both NEPTUN).
+// (Kyiv Digital), the check of a region, the target list and the request of
+// the alert map (all three NEPTUN).
 // tests/test_alert_requests.py cuts the real functions out of
 // src/MiniClient.cpp into alert_code.inc and builds them together with the
 // stand-ins below. They note the certificate list of each request and give
 // the next answer.
 #define USP_MINI_TARGETS 1
+#define USP_MINI_ALERT_MAP 1
 #include <Arduino.h>
 
 #include <cassert>
@@ -45,7 +47,7 @@ constexpr uint32_t kTargetsHttpMs = 4000;
 
 struct Session {
   void clear() {}
-} alertSession;
+} alertSession, mapSession;
 
 // The parts of FetchRequest and FetchReport that these requests use.
 struct FetchRequest {
@@ -61,8 +63,9 @@ struct FetchReport {
   const char*& error;
   bool& tooLarge;
 };
+AlertMap* listLevels = nullptr;   // where the request puts the levels it reads
 template<template<class> class Parser, class Out> struct ParserSink {
-  ParserSink(RegionalChoice, Out&, size_t, const char*) {}
+  ParserSink(RegionalChoice choice, Out&, size_t, const char*) { listLevels = choice.map; }
 };
 
 // What the next request gives: HTTP code, TLS error, reason ("" is good).
@@ -78,11 +81,14 @@ const Answer kLost{-1, 0, "HTTP transport"};
 
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
+uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
 // HTTP code to 0 and leaves the TLS error of the request before.
 template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchReport& out) {
   usedTrust = rq.trust;
+  // Also for an answer that breaks off: its first records were read.
+  if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
   out.diag.status = answer.status;
   if (answer.status) out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -162,6 +168,39 @@ void testTargetsRecoverAlone() {
   assert(check(client, kGood) == kFull);
   assert(targets(client, kGood) == kFull);
 }
+
+// A map request that fails or breaks off leaves the last good map and
+// everything about the owner's alert as they were; the next good one counts.
+void testFailedMapChangesNothing() {
+  constexpr uint16_t kFirst = 12, kSecond = 20;
+  MiniClient client;
+  client.setAlertMap(true);
+  answer = kGood;
+  redRegion = kFirst;
+  client.serviceAlertMap();
+  assert(client.alertMap() && client.alertMap()->whole(mapArea(kFirst)) == 2);
+  const uint32_t shown = client.alertMapRevision();
+  const uint32_t checkedAt = client.alertAt_, nextCheck = client.alertDelay_;
+  const std::string alertError = client.alertError_;
+
+  redRegion = kSecond;
+  const Answer kBrokenOff{200, 0, "regional body incomplete or invalid"};
+  const Answer kTimeOver{-1, 0, "request deadline"};
+  for (const Answer& next : {kBrokenOff, kTimeOver, kLost, kNoMemory}) {
+    answer = next;
+    client.serviceAlertMap();
+    assert(client.alertMapRevision() == shown);
+    assert(client.alertMap()->whole(mapArea(kFirst)) == 2);
+    assert(client.alertMap()->whole(mapArea(kSecond)) == 0);
+    assert(client.alertAt_ == checkedAt && client.alertDelay_ == nextCheck);
+    assert(client.alertError_ == alertError);
+  }
+  answer = kGood;
+  client.mapStore_.clear();   // the stand-in gives no versions: start afresh
+  client.serviceAlertMap();
+  assert(client.alertMap()->whole(mapArea(kSecond)) == 2);
+  redRegion = 0;
+}
 }  // namespace
 }  // namespace uspmini
 
@@ -172,5 +211,6 @@ int main() {
   testNothingTrusted();
   testServersAreIndependent();
   testTargetsRecoverAlone();
-  std::puts("PASS: alert requests: short list, full list after an unknown chain");
+  testFailedMapChangesNothing();
+  std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing");
 }
