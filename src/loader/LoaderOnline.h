@@ -10,7 +10,8 @@
 //
 // Reason codes besides those of LoaderInstall.h: wifi (could not join),
 // time (no time from the Internet, needed to check the certificate), list
-// (no usable list of the release), download (the file did not arrive).
+// (no usable list of the release), download (the file did not arrive),
+// memory (too little free memory for a secure connection).
 #pragma once
 #include <Arduino.h>
 

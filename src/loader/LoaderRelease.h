@@ -31,9 +31,9 @@ struct Release {
   uint32_t size;
 };
 
-// Only characters that a version or a file name of ours has: no "/", so
-// the address cannot leave the folder of the releases.
-inline bool plainName(const char* text, size_t maxLen) {
+// Only characters that a version of ours has: no "/", so the address cannot
+// leave the folder of the releases.
+inline bool plainVersion(const char* text, size_t maxLen) {
   if (!text || !*text || strlen(text) > maxLen) return false;
   for (const char* c = text; *c; ++c) {
     const bool good = (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') ||
@@ -56,7 +56,12 @@ inline bool readRelease(JsonDocument& list, uint32_t room, Release& out) {
   const char* name = file["name"];
   const char* sha = file["sha256"];
   out.size = file["size"] | 0u;
-  if (!plainName(version, sizeof(out.version) - 1) || !plainName(name, 64)) return false;
+  if (!plainVersion(version, sizeof(out.version) - 1) || !name) return false;
+  // Exactly the name of this build: a mix-up in the list must not install
+  // another one.
+  char expected[48];
+  snprintf(expected, sizeof(expected), "usp-mini-%s-shelly.bin", version);
+  if (strcmp(name, expected) != 0) return false;
   if (!shaText(sha) || !out.size || out.size > room) return false;
   strcpy(out.version, version);
   strcpy(out.sha256, sha);

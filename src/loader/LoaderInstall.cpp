@@ -79,6 +79,9 @@ bool storedCopyMatches(const char* wanted) {
 void installFail(const char* code) {
   if (!g_up.fault) g_up.fault = code;
   if (Update.isRunning()) Update.end();   // without "true": installs nothing
+  // The updater would still order the copy for a file that filled the whole
+  // room, so an order left by it is always taken back.
+  eboot_command_clear();
   screenFailed(g_up.fault);
 }
 
@@ -128,8 +131,7 @@ void installFinish() {
   g_up.installed = Update.end(true);
   if (!g_up.installed) return installFail("flash");
   if (storedCopyMatches(got)) return;
-  eboot_command_clear();   // the copy in the flash is bad: install nothing
-  g_up.installed = false;
+  g_up.installed = false;   // the copy in the flash is bad: install nothing
   installFail("flash");
 }
 

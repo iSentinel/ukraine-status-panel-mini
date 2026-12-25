@@ -94,6 +94,10 @@ itself (the full build, with the Shelly screen), checks it and installs
 it; the screen shows every step. If something fails, the screen shows the
 reason and the **USP-mini-Loader** network opens again.
 
+> ⚠️ The loader's network is open: someone nearby could read the Wi-Fi
+> password you type. If that matters, install a file (below). If the panel
+> already knows your network, its name is filled in: leave the password empty.
+
 **With a file:**
 
 1. Download the checked panel firmware file to the phone or computer

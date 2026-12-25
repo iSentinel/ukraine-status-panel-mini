@@ -34,8 +34,10 @@ panel's "Check for updates" button.
    screen shows every step. If something fails, nothing is installed, the
    screen shows the reason, and **USP-mini-Loader** opens again.
 
-   The password goes to the loader over its open network, as in the first
-   setup of the panel itself. The panel asks for the Wi‑Fi once more after
+   **The loader's network is open**, so a typed password can be read by
+   someone nearby; the page says so. To avoid it, send a file (step 4), or
+   use the saved Wi‑Fi with an empty password: then no password is sent.
+   The panel asks for the Wi‑Fi once more after
    the installation: the loader saves nothing.
 4. **With a file from this device**: choose the file and press **Install**. Before anything is installed:
    - the page reads the file, checks its first bytes and computes its
@@ -58,8 +60,9 @@ the ESP8266 has one radio, so a second network would move the loader's own
 network to another channel and drop the phone.
 
 Limits of the download: 30 s to join the Wi‑Fi, 20 s to get the time (the
-certificate check needs it), 15 s without data, 5 minutes for the file, 2 KB
-for the list. GitHub's certificate is checked with the list of the panel
+certificate check needs it), 15 s without data, 5 minutes for the file, 30 s and
+2 KB for the list, 34 KB of free memory. The file must have exactly the
+name of the full build of that version. GitHub's certificate is checked with the list of the panel
 (`src/MiniTrust.h`).
 
 The new file is written to the last 1020 KB before the panel's storage
@@ -85,6 +88,7 @@ whole ESP8266 firmware file, the factory one included.
 | `LoaderInstall.cpp/.h` | checks a file piece by piece and installs it; used by both ways |
 | `LoaderUpload.cpp/.h` | receives the file from the phone |
 | `LoaderOnline.cpp/.h` | downloads the latest release |
+| `LoaderBody.h` | reads an answer within its limits, tried on a computer: `tests/test_loader_body.cpp` |
 | `LoaderRelease.h` | picks the file from the list of the release, tried on a computer: `tests/test_loader_release.cpp` |
 | `LoaderScreen.cpp/.h` | the screens: start (QR code), progress, refused, done |
 | `LoaderConfig.h` | network name, address, room for the new file |

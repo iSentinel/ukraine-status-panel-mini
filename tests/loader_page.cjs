@@ -6,7 +6,8 @@
 //      password may stay empty; the hint goes when another name is typed;
 //   2. name and password reach the panel unchanged, letters of other
 //      alphabets and signs included;
-//   3. a refusal and the reason of the last failure are shown in words.
+//   3. the page warns that the password goes over an open network;
+//   4. a refusal and the reason of the last failure are shown in words.
 //
 // Run:  node tests/loader_page.cjs
 const assert = require('node:assert/strict');
@@ -63,7 +64,16 @@ async function main() {
     assert.deepEqual(errors, []);
     await page.close();
 
-    // 3. A refusal, then the reason of the last failure, in each language.
+    // 3. The warning, in each language.
+    ({page, errors} = await openLoader(browser));
+    for (const [lang, word] of [['en', 'open'], ['uk', 'відкрита'], ['ru', 'открыта']]) {
+      await page.click(`[data-l=${lang}]`);
+      assert((await page.innerText('#netWarn')).includes(word), 'no warning in ' + lang);
+    }
+    assert.deepEqual(errors, []);
+    await page.close();
+
+    // 4. A refusal, then the reason of the last failure, in each language.
     ({page, errors} = await openLoader(browser, {answer: {status: 400, body: 'wifi-form'}}));
     assert(!await page.isVisible('#netSaved'), 'a hint without a saved network');
     await page.click('#netGo');
@@ -72,7 +82,7 @@ async function main() {
     assert(!await page.isDisabled('#netGo'), 'no second try after a refusal');
     assert.deepEqual(errors, []);
     await page.close();
-    for (const fault of ['wifi', 'time', 'list', 'download', 'flash', 'sha256']) {
+    for (const fault of ['wifi', 'time', 'list', 'download', 'memory', 'flash', 'sha256']) {
       ({page, errors} = await openLoader(browser, {info: {fault}}));
       const texts = await page.evaluate(key => Object.values(TX).map(table => table[key]), fault);
       assert(texts.every(Boolean), 'no text in some language for ' + fault);

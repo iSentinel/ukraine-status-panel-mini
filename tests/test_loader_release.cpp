@@ -47,7 +47,7 @@ static void checkRealList() {
 int main() {
   checkRealList();
   loader::Release out{};
-  const std::string name = "usp-mini-0.6.1.bin";
+  const std::string name = "usp-mini-0.6.1-shelly.bin";
   check("a good list", reads("0.6.1", name, "891088", kSha, out) && out.size == 891088);
   check("a file of exactly the room fits", reads("0.6.1", name, "1044480", kSha, out));
   check("a larger file is refused", !reads("0.6.1", name, "1044481", kSha, out));
@@ -59,9 +59,11 @@ int main() {
   check("a name with a folder is refused", !reads("0.6.1", "a/b.bin", "891088", kSha, out));
   check("a version with dots only is refused", !reads("..", name, "891088", kSha, out));
   check("a long version is refused", !reads(std::string(21, '1'), name, "891088", kSha, out));
-  check("a long name is refused", !reads("0.6.1", std::string(65, 'a'), "891088", kSha, out));
-  check("the longest address fits",
-        reads(std::string(20, '1'), std::string(64, 'a'), "891088", kSha, out));
+  for (const char* other : {"usp-mini-0.6.1.bin", "usp-mini-0.6.1-nopower.bin", "usp-mini-0.6.1-sdc2-shelly.bin",
+                            "usp-mini-0.6.0-shelly.bin", "usp-mini-loader-0.6.1.bin"})
+    check("the name of another file is refused", !reads("0.6.1", other, "891088", kSha, out));
+  const std::string longest(20, '1');
+  check("the longest version fits", reads(longest, "usp-mini-" + longest + "-shelly.bin", "891088", kSha, out));
 
   JsonDocument empty;
   check("an empty list is refused", !loader::readRelease(empty, kRoom, out));
