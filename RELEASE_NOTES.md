@@ -27,6 +27,11 @@
   times in a row, and a new schedule then came minutes late. Now the second
   half of an update that has begun is asked for first, and the list follows
   after the next alert check. Alert checks still come before both.
+- **The place search finds small villages.** Many Ukrainian villages have
+  only a Latin name in the place catalogue, so "Новопетрівка" near
+  Zaporizhzhia was not found. A name typed in Cyrillic is now searched in
+  Latin letters too. The list shows up to 100 places of one search instead
+  of 5, each with its district.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
