@@ -225,6 +225,49 @@ latency with a bounded streaming JSON parser on ESP8266.
 
 Version numbers are a plan, not a promise.
 
+### Future enclosed display platforms (HW-XL, 2026-12-25)
+
+Owner requested future planning only. No implementation or purchase commitment;
+not a blocker for 0.6.1, 0.6.2 or 0.7.0. Prefer factory-enclosed devices with
+larger displays, USB power and a documented custom firmware/recovery path.
+
+| Candidate | Display | Proposed role |
+|---|---|---|
+| [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://www.waveshare.com/esp32-s3-touch-amoled-2.16.htm) | 2.16", 480x480 AMOLED | Ultra 2; first investigation |
+| Waveshare ESP32-S3-Touch-LCD-4B Smart 86 Box | 4", 480x480 | XL; first investigation |
+| GUITION ESP32-4848S040 | 4", 480x480 | Alternative XL; wall-mount enclosure |
+| Waveshare ESP32-S3-Touch-LCD-3.5-C | 3.5", 320x480 | Portrait LCD, SPI candidate |
+| Waveshare ESP32-S3-Touch-LCD-3.5B-C | 3.5", 320x480 | Portrait LCD, QSPI candidate |
+| Waveshare ESP32-S3-Touch-LCD-3.49B | 3.49", 640x172 | Bar under monitor |
+| Waveshare ESP32-S3-Touch-LCD-4.3C-BOX | 4.3", 800x480 | Larger dashboard |
+| M5Stack CoreS3 V1B | 2", 320x240 | Compact reference/alternative |
+| M5Stack Tab5 | 5", 1280x720 | Max; ESP32-P4 + C6, separate feasibility study |
+
+Candidate specifications and enclosure SKUs are preliminary, not verified
+hardware support. Confirm factory enclosure, desktop mounting, USB flashing,
+power supply, exact display/touch controller and pinout, flash/PSRAM capacity,
+partition layout, SDK/library support, and recovery before buying or porting.
+Prefer ESP32-S3 with 16 MiB flash and 8 MiB PSRAM where available.
+
+- HW-XL-01: compare exact SKUs, documentation, price and availability; shortlist
+  AMOLED 2.16 and LCD-4B first. Verify desk stand and power requirements.
+- HW-XL-02: hardware intake, two matching stock backups where readable,
+  documented recovery, display/touch/brightness/RTC/audio bring-up.
+- HW-XL-03: board abstraction and resolution-aware layouts; reuse square
+  screens at 480x480, adapt portrait and bar layouts separately. Preserve
+  existing devices, feature flags and firmware-builder compatibility.
+- HW-XL-04: evaluate AIDA64/FPS history, MQTT/HA widgets, multi-widget dashboard,
+  detailed alert map, weather/currency, Shelly and outage charts, touch gestures
+  and optional audio. AMOLED requires pixel shifting, dimming and idle blanking
+  to mitigate burn-in without hiding active alerts.
+- HW-XL-05: per-board CI, exact-image flash/RAM/PSRAM/stack/OTA reports,
+  TLS internal-memory reserves, alert latency, network recovery, OTA rollback,
+  display/touch acceptance and 24-hour soak. No public support claim before
+  physical qualification. ESP32-P4 networking and graphics are a separate port.
+
+Product names Ultra 2, XL, Bar and Max are provisional. Start only after
+a separate owner decision; no changes to current release scope.
+
 ## Rules that stay
 
 - The panel reads its data itself; no extra server is needed.
