@@ -92,31 +92,12 @@ static void sources() {
   assert(source(true, true, 3 * 3600, false, out, true) == DiagTone::Warn && !strcmp(out, "3 год"));
 }
 
-// The uptime goes on past the turn of millis() (every 2^32 ms, about
-// 49.7 days) instead of starting again from zero.
-static void uptimeRollover() {
-  Uptime up;
-  assert(up.seconds(0) == 0);
-  assert(up.seconds(4000) == 4);
-  assert(up.seconds(UINT32_MAX) == UINT32_MAX / 1000u);
-  assert(up.seconds(500) == uint32_t((0x100000000ull + 500u) / 1000u));   // first turn
-  assert(up.seconds(2000) == uint32_t((0x100000000ull + 2000u) / 1000u));
-  up.tick(100);                                                             // second turn,
-  up.tick(UINT32_MAX);                                                      // seen by tick()
-  up.tick(5);                                                               // third turn
-  assert(up.seconds(1000) == uint32_t((0x300000000ull + 1000u) / 1000u));
-  char out[24];
-  formatUptime(out, sizeof(out), up.seconds(1000), "д");
-  assert(!strcmp(out, "149 д 03:08"));
-}
-
 int main() {
   uptime();
   wifi();
   memory();
   sources();
-  uptimeRollover();
   assert(kDiagRows == uint8_t(DiagRow::Shelly) + 1);
-  printf("PASS: diagnostics screen: uptime and its rollover, Wi-Fi, memory, source ages, staleness and colours\n");
+  printf("PASS: diagnostics screen: uptime, Wi-Fi, memory, source ages, staleness and colours\n");
   return 0;
 }

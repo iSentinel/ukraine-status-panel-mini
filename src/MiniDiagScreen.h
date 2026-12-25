@@ -123,29 +123,4 @@ inline DiagTone formatSource(char* out, size_t size, const DiagSource& s, const 
   return s.known ? DiagTone::Good : DiagTone::Off;
 }
 
-/**
- * Time since the start in seconds, also after millis() starts again from
- * zero (it does so every 2^32 ms, about 49.7 days). Call tick() at least
- * once in every 49 days (the panel calls it on every screen update: a
- * cheap comparison); seconds() does the division, only when the value is
- * shown.
- */
-class Uptime {
- public:
-  /** Notice a turn of millis(); `nowMs` is millis(). */
-  void tick(uint32_t nowMs) {
-    if (nowMs < lastMs_) ++turns_;   // millis() went round once more
-    lastMs_ = nowMs;
-  }
-  /** Seconds since the start; `nowMs` is millis(). */
-  uint32_t seconds(uint32_t nowMs) {
-    tick(nowMs);
-    return uint32_t(((uint64_t(turns_) << 32) | nowMs) / 1000u);
-  }
-
- private:
-  uint32_t lastMs_ = 0;
-  uint32_t turns_ = 0;   // how many times millis() went round
-};
-
 }  // namespace uspmini

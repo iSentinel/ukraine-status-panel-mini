@@ -9,8 +9,9 @@ screen, does not use the map and is never changed by it. A region without a
 colour only means that the list had no record for it. The list does not
 promise that the region is safe.
 
-Only the Ultra builds (ESP8266) have the screen for now. The other boards
-get it after it has proved itself there.
+Every build has the screen except those of NM-TV-154. It ran on a real
+Ultra (ESP8266); on SDC2, C2 and Pro it is checked by build and host tests
+only.
 
 ## On the panel
 
@@ -100,6 +101,7 @@ python3 tools/make_alert_map.py --help
 | `src/MiniAlertMapShapes.h` | the table of shapes, made by the script |
 | `src/MiniAlertMapDraw.cpp` | drawing, row by row, without a picture in memory |
 | `src/MiniClient.cpp` | `serviceAlertMap()`: the map's own request |
+| `src/MiniNameLookup.h` | ESP32 boards: the wait for the address of a server ends in time |
 | `src/MiniBlockReader.h` | takes the answer from the connection in blocks, so that a very long list is read in time |
 
 The flag `USP_MINI_ALERT_MAP=1` builds the screen in ([BUILD.md](BUILD.md)).

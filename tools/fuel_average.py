@@ -45,7 +45,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from fuel_prices import (KEEP_HOURS, MAX_PRICE, MIN_PRICE, PageError, fetch,
+from fuel_prices import (MAX_PRICE, MIN_PRICE, PageError, fetch,
                          file_text, kopecks, load_previous, merge_chains,
                          page_summary, robots_allow, write_file)
 
@@ -71,6 +71,10 @@ MIN_PRICES = 100
 # than today (UTC) is not used either: it cannot be complete yet, and the
 # day before is still there.
 MAX_DATA_DAYS = 2
+# An average that cannot be read anew is kept until the same moment, the
+# end of the last day on which it would still be read from the site. Its
+# time is the start (00:00 UTC) of its own day, so that day is added.
+AVERAGE_KEEP_HOURS = (MAX_DATA_DAYS + 1) * 24
 
 
 def row_value(row):
@@ -249,8 +253,9 @@ def parse_args():
                         "average cannot be read now, it is kept from there")
     parser.add_argument("--csv", help="saved copy of the CSV of AZS24 to read in "
                         "place of the site, for trying the reader")
-    parser.add_argument("--keep-hours", type=int, default=KEEP_HOURS,
-                        help=f"how long an old average is kept ({KEEP_HOURS})")
+    parser.add_argument("--keep-hours", type=int, default=AVERAGE_KEEP_HOURS,
+                        help="how old a kept average may be, counted from the start "
+                        f"of its day ({AVERAGE_KEEP_HOURS})")
     return parser.parse_args()
 
 

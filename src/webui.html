@@ -157,6 +157,7 @@ THEME_MEDIA.onchange=applyTheme;
    <!--@if USP_MINI_POWER-->
    <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
    <!--@endif-->
+   <div class="kv" id="firstStepsPass"><span>Advice: set a password, so that only you can change the settings / Порада: задайте пароль, щоб змінювати налаштування могли лише ви / Совет: задайте пароль, чтобы менять настройки могли только вы</span><button class="btn sec" type="button" onclick="openTab('update');$('authPass').focus()">Open / Відкрити / Открыть</button></div>
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
@@ -1032,7 +1033,8 @@ function sc(id,v){var e=$(id);if(e)e.checked=!!v}
 function gv(id){var e=$(id);return e?e.value:''}
 function gc(id){var e=$(id);return e?e.checked:false}
 // sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
-function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
+// The district (admin2) tells apart places of one name in the same region.
+function placeLabel(p){return [p.name,p.admin2!==p.name&&p.admin2,p.admin1,p.country].filter(Boolean).join(', ')}
 let miniPlaceId=0, miniMatches=[];
 // Cities of the panel's built-in list, by their number in the settings
 // ("weatherCity"), in English, Ukrainian and Russian. The page no longer
@@ -1192,38 +1194,64 @@ function setSearchLang(choice){
 }
 // Languages for a place search: the page's language and, when it is
 // another one, the "Second search language" (by default the browser's own,
-// "pl" in a Polish browser). Still at most two requests per search.
+// "pl" in a Polish browser).
 // Open-Meteo matches a name only in the language of the request:
 // "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
 function searchLangs(pageLang){
  const own=(searchLangChoice()||String(navigator.language||'').slice(0,2)).toLowerCase();
  return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
 }
-// Places found by name in each of `langs` (at most 5 each), every place
-// once, in the order found. A failed search in one language is skipped;
-// only when all of them fail is the error passed on.
+// Ukrainian letters in Latin, by the official Ukrainian rules (2010).
+const UA_LATIN={'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ie','ж':'zh','з':'z','и':'y',
+ 'і':'i','ї':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u',
+ 'ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'iu','я':'ia',"'":'','’':'','ʼ':''};
+// These letters are written in another way at the start of a word.
+const UA_LATIN_START={'є':'ye','ї':'yi','й':'y','ю':'yu','я':'ya'};
+// "Новопетрівка" -> "novopetrivka". Returns '' for a name without Cyrillic
+// letters or with letters that Ukrainian does not have (ы, э, ё, ъ).
+function uaLatin(name){
+ const text=name.toLowerCase();
+ if(!/[а-яіїєґ]/.test(text)||/[ыэёъ]/.test(text))return '';
+ return text.replace(/зг/g,'zgh')
+  .replace(/(^|[\s-])([єїйюя])/g,function(m,before,c){return before+UA_LATIN_START[c]})
+  .replace(/[а-яіїєґ'’ʼ]/g,function(c){return UA_LATIN[c]});
+}
+// The catalogue spells Latin names in several ways ("Mykolay-Pole",
+// "Kam”yanka"); names equal after this are taken as the same name.
+function latinKey(name){return name.toLowerCase().replace(/[’'ʼ”]/g,'').replace(/[iy]+/g,'i')}
+// Places found by name in each of `langs`, every place once, in the order
+// found. Many Ukrainian villages have no Ukrainian name in GeoNames, only
+// a Latin one, so a Cyrillic name is also searched in Latin letters: at
+// most three requests, sent together. Each gives up to PLACES_MAX places,
+// so the joined list can be longer. A place in Ukraine found under that
+// Latin name is shown as it was typed; a foreign one keeps its own name.
+// A failed request is skipped; only when all of them fail is the error
+// passed on.
 async function geoSearchAll(query,langs){
- const seen=new Set(), out=[];
- let failure=null, answered=false;
- for(const lang of langs){
-  try{
-   const rows=await geoSearch(query,false,lang);
-   answered=true;
-   rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
-  }catch(e){failure=e;}
- }
- if(!answered)throw failure;
+ const latin=uaLatin(query), seen=new Set(), out=[];
+ const asks=langs.map(function(lang){return geoSearch(query,false,lang)});
+ if(latin)asks.push(geoSearch(latin,false,langs[0]));
+ const answers=await Promise.allSettled(asks);
+ if(answers.every(function(a){return a.status==='rejected'}))throw answers[0].reason;
+ answers.forEach(function(a){(a.value||[]).forEach(function(p){
+  if(seen.has(p.id))return;
+  seen.add(p.id);
+  if(latin&&p.country_code==='UA'&&latinKey(p.name)===latinKey(latin))p.name=cityCase(query);
+  out.push(p);
+ })});
  return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
-// byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
+// byId: `query` is a GeoNames ID. Returns up to PLACES_MAX checked places
+// (the most Open-Meteo gives: dozens of villages share one name); throws
 // an Error with a short message when the search fails.
+const PLACES_MAX=100;
 async function geoSearch(query,byId,lang){
  if(!query || (byId && !/^[1-9]\d{0,9}$/.test(query)))throw Error('Enter a place name, postal code or valid GeoNames ID.');
  const url=new URL('https://geocoding-api.open-meteo.com/v1/'+(byId?'get':'search'));
  url.searchParams.set(byId?'id':'name',query);
  url.searchParams.set('language',lang);
- if(!byId)url.searchParams.set('count','5');
+ if(!byId)url.searchParams.set('count',PLACES_MAX);
  let d;
  // At most 5 seconds, so a stalled answer cannot hold the search forever.
  try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
@@ -1233,7 +1261,7 @@ async function geoSearch(query,byId,lang){
    Number.isInteger(p.id) && p.id>0 && p.id<=4294967295 &&
    Number.isFinite(p.latitude) && Math.abs(p.latitude)<=90 &&
    Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
-   (!byId || p.id===Number(query))).slice(0,5);
+   (!byId || p.id===Number(query))).slice(0,PLACES_MAX);
 }
 // The search fields of city 1; city 2 has the same kind (WEATHER2_SEARCH).
 const MINI_SEARCH={query:'miniQuery',status:'miniFindStatus',list:'miniMatches'};
@@ -1462,12 +1490,12 @@ var toastTimer=0;
 function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
 // Red note under a field (a problem or a warning).
-function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+function fieldNote(id,msg){var n=$(id);if(!n||formQuiet)return;n.textContent=msg;n.classList.add('err')}
 // Empties a note and gives it back its usual grey look.
 function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
 // A field that blocks saving: red note, its tab opened and the note
 // scrolled into view, so the problem is seen even from another tab.
-function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n||formQuiet)return;
  var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
  if(b&&!tab.classList.contains('active'))b.click();
  n.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -1878,6 +1906,7 @@ function loadConfig(){
  sv('authUser',au.user||'admin'); authShow(!!au.passSet);
  var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
  sc('apOpen',!c.apPassSet); apOpenChanged();
+ formLoaded=formRead();
  configReady=true; $('saveRates').disabled=false; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
  $('configNotice').hidden=true;
  }).catch(function(e){
@@ -1895,6 +1924,7 @@ function authProblem(){
 // Shows what the device says: is a password set? Clears both fields.
 function authShow(set){
  var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
+ $('firstStepsPass').hidden=set;   // no advice when there is a password
  sv('authPass','');sv('authPass2','');
  var p=$('authPass');if(p)p.placeholder=set?'(unchanged)':'set a password';
  var p2=$('authPass2');if(p2)p2.placeholder=set?'(unchanged)':'type it again';
@@ -1945,6 +1975,49 @@ function collect(){
  //@endif
  }}
  return o;
+}
+// ---- Settings changed in another window -------------------------------------
+// The page sends every field, also those nobody touched. When the settings
+// were changed elsewhere after this page read them (another tab, a phone, a
+// script), those old values would undo that change. Then only what was
+// changed on this page is sent, and the panel keeps the rest.
+//
+// This is a help, not a lock. A change can still be lost:
+// - when both windows changed the same setting, the last save wins. The
+//   Wi-Fi list, a place, a clock and the like are one setting each;
+// - when both windows save at the same moment: the settings are read just
+//   before they are sent, and a change made between the two is not seen.
+//
+// What the form held right after the settings were read, as collect() gives
+// it; null when the stored settings do not pass its checks.
+var formLoaded=null;
+// True while formRead() runs: its checks then show nothing on the page.
+var formQuiet=false;
+function formRead(){formQuiet=true;try{return collect()}catch(e){return null}finally{formQuiet=false}}
+// Settings that make sense only together: one of them changed, all are sent.
+var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
+// Groups whose parts do not depend on each other: only the changed parts are
+// sent, and the panel keeps the others. Any other group is sent whole.
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
+function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+// Takes out of `now` the settings that are the same in `was`.
+function dropUnchanged(now,was){
+ var changed=Object.keys(now).filter(function(k){return !sameValue(now[k],was[k])});
+ changed.forEach(function(k){if(SENT_IN_PARTS.indexOf(k)>=0&&was[k])dropUnchanged(now[k],was[k])});
+ SENT_TOGETHER.forEach(function(group){
+  if(group.some(function(k){return changed.indexOf(k)>=0}))changed=changed.concat(group)});
+ Object.keys(now).forEach(function(k){if(changed.indexOf(k)<0)delete now[k]});
+}
+// `changes`: what collect() gave. `panel`: the settings on the panel now.
+// Without formLoaded there is nothing to compare with: nothing is saved then.
+function keepOthersChanges(changes,panel){
+ if(sameValue(panel,C))return;
+ if(!formLoaded)throw Error(T('The settings were changed in another window. Reload the page. / Налаштування змінено в іншому вікні. Оновіть сторінку. / Настройки изменены в другом окне. Обновите страницу.'));
+ var clock=changes.clock,screens=clock.miniScreens,touched=screens^formLoaded.clock.miniScreens;
+ dropUnchanged(clock,formLoaded.clock);
+ dropUnchanged(changes,formLoaded);
+ clock.miniScreens=(panel.clock.miniScreens&~touched)|(screens&touched);
+ changes.clock=clock;
 }
 // The "miniPower" object sent to the panel. An operator without a group
 // cannot show a schedule, so it is saved as "power off" (both empty) and the
@@ -2323,9 +2396,10 @@ function mqttSettings(){
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
-  var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  var d=await r.json();if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
+  // At most 5 seconds, as in the place search: picking a place waits for it.
+  var d=await fetchWithin('https://svitlopulse.andrewboyko.name/api/v1/operators',5000,
+   function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()});
+  if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
   var list=$('miniPowerOperators');list.textContent='';
   var valid=d.operators.filter(function(v){
    return typeof v.id==='string'&&v.id.length<=40&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v.id)});
@@ -2374,6 +2448,7 @@ if(hasMqtt())mqttSettings();
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
+  keepOthersChanges(changes,c);
   changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
@@ -2404,8 +2479,11 @@ function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEa
  // SSIDs may end in spaces: keep them as typed
  var s=tr.querySelector('.ws').value;if(!s.trim())return;
  var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
+// A network already in the list keeps its row: only the cursor goes there
 function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
- for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
+ for(var i=0;i<rows.length;i++){var s=rows[i].querySelector('.ws').value;
+  if(s===ssid){tr=rows[i];break}
+  if(!tr&&!s.trim())tr=rows[i]}
  if(!tr){if(rows.length>=4){toast('Max 4');return}addWifiRow({});tr=$('wifiTable').lastChild}
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
@@ -2565,7 +2643,9 @@ function showStatus(s){
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
-  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',RESTART_TEXTS[s.miniRestart]||s.reset||'-')+
+  (s.miniFails?kv('Failed requests since the start / Невдалих запитів від запуску / Неудачных запросов с запуска',failsText(s)):'')+
+  (sourcesText(s.miniPauses)?kv('No answer now, asked less often / Зараз не відповідають, питаємо рідше / Сейчас не отвечают, спрашиваем реже',sourcesText(s.miniPauses,'min / хв / мин')):'')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
   (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
@@ -2591,6 +2671,37 @@ function showStatus(s){
     (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
+}
+// Why the panel started (RestartWhy.h). An older panel sends only the words
+// of the chip.
+var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапуск',
+ power:'Power was switched on / Увімкнули живлення / Включили питание',
+ 'low-power':'The supply voltage dropped / Просіла напруга живлення / Просело напряжение питания',
+ crash:'Program error, the panel restarted itself / Збій програми, панель перезапустилася сама / Сбой программы, панель перезапустилась сама',
+ frozen:'The panel froze and restarted itself / Панель зависла й перезапустилася сама / Панель зависла и перезапустилась сама',
+ button:'Restart from this page / Перезапуск із цієї сторінки / Перезапуск с этой страницы',
+ settings:'New network settings / Нові налаштування мережі / Новые настройки сети',
+ backup:'Settings restored from a file / Налаштування відновлено з файлу / Настройки восстановлены из файла',
+ update:'Firmware update / Оновлення прошивки / Обновление прошивки',
+ factory:'Factory reset / Скидання до заводських налаштувань / Сброс до заводских настроек',
+ wifi:'The saved Wi-Fi network is back / Збережена мережа Wi-Fi знову доступна / Сохранённая сеть Wi-Fi снова доступна',
+ 'rescue-end':'Rescue mode ended / Завершився режим порятунку / Завершился режим спасения',
+ 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя'};
+// Sources that failed since the panel started, for the status list, such as
+// "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
+var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
+ power:'Power schedule / Графік світла / График света',targets:'Target list / Список цілей / Список целей',
+ map:'Alert map / Мапа тривог / Карта тревог',
+ currency:'Bank rates / Курси валют / Курсы валют',crypto:'Crypto / Криптовалюти / Криптовалюты',fuel:'Fuel prices',
+ sports:'Formula 1 / Формула 1 / Формула 1',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot'};
+function failsText(s){
+ var fails=Object.assign({alerts:(s.miniAlertChecks-s.miniAlertGoodChecks)||0},s.miniFails);
+ return sourcesText(fails)||'0';
+}
+// Sources with their numbers above 0 and a unit; "" when there are none.
+function sourcesText(numbers,unit){
+ return Object.keys(numbers||{}).filter(function(k){return numbers[k]>0})
+  .map(function(k){return T(SOURCE_NAMES[k]||k)+': '+numbers[k]+(unit?' '+T(unit):'')}).join('; ');
 }
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.
@@ -2860,10 +2971,8 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;
 // the file offered by "Install"
 var onlineFile=null;
-// Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
-// and the Pro (8 MB flash, one 2.125 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
+// The builds, their file names and sizes: tools/build_names.py.
+//@include web/update_builds.js
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
@@ -2927,14 +3036,6 @@ function fetchWithin(url,ms,read){
  return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
   .finally(function(){clearTimeout(timer)});
 }
-// The end of each build's file name after "usp-mini-<version>". The panel
-// has the same table (MiniUpdateCheck.h, updateBuild).
-var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly'};
-// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
-// "-<board>", "-<board>-shelly" and "-<board>-nopower".
-['sdc2','c2','nmtv','pro'].forEach(function(b){
- BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){
