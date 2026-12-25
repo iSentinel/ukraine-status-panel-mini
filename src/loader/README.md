@@ -29,8 +29,8 @@ panel's "Check for updates" button.
    press **Download and install**. When the factory firmware saved its
    Wi‑Fi in the chip, the name is filled in and the password may stay empty.
    The loader closes its own network, joins the home Wi‑Fi, reads
-   `firmware/latest.json` from GitHub and installs the main ESP8266 build of
-   that release (without the Shelly screen), with the checks below. The
+   `firmware/latest.json` from GitHub and installs the full ESP8266 build of
+   that release (with the Shelly screen), with the checks below. The
    screen shows every step. If something fails, nothing is installed, the
    screen shows the reason, and **USP-mini-Loader** opens again.
 

@@ -90,7 +90,7 @@ factory firmware and try again.
 **Without a file on the phone** (loaders newer than 0.6.0). Do steps 2 and 3
 below, enter the name and password of the home Wi-Fi (2.4 GHz) on the page and
 press **Download and install**. The panel takes the latest release from GitHub
-itself (the main build, without the Shelly screen), checks it and installs
+itself (the full build, with the Shelly screen), checks it and installs
 it; the screen shows every step. If something fails, the screen shows the
 reason and the **USP-mini-Loader** network opens again.
 

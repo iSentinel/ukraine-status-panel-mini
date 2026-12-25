@@ -1,4 +1,4 @@
-// Which file the loader downloads (src/loader/LoaderRelease.h): the main
+// Which file the loader downloads (src/loader/LoaderRelease.h): the full
 // ESP8266 build of the list of the latest release, and nothing when the
 // list is odd. The first check reads the real list, firmware/latest.json.
 //
@@ -24,7 +24,7 @@ static const char kSha[] = "694edbabb1544763e7f9fe6c7d3e7a9f7fbc4a4e9370fd81d22f
 // Reads a list with these values for our build.
 static bool reads(const std::string& version, const std::string& name, const std::string& size,
                   const std::string& sha, loader::Release& out) {
-  const std::string text = "{\"version\":\"" + version + "\",\"files\":{\"esp8266-noshelly\":{\"name\":\"" +
+  const std::string text = "{\"version\":\"" + version + "\",\"files\":{\"esp8266\":{\"name\":\"" +
                            name + "\",\"size\":" + size + ",\"sha256\":\"" + sha + "\"}}}";
   JsonDocument list;
   return !deserializeJson(list, text) && loader::readRelease(list, kRoom, out);
@@ -40,8 +40,8 @@ static void checkRealList() {
   loader::Release release{};
   check("the real list is read", !deserializeJson(list, text.str()) && loader::readRelease(list, kRoom, release));
   const std::string version = release.version;
-  check("the main ESP8266 build is chosen",
-        release.url == std::string(LOADER_FOLDER) + version + "/usp-mini-" + version + ".bin");
+  check("the build with Shelly is chosen",
+        release.url == std::string(LOADER_FOLDER) + version + "/usp-mini-" + version + "-shelly.bin");
 }
 
 int main() {

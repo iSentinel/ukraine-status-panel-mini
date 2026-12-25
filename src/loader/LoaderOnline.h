@@ -3,7 +3,7 @@
 // The page asks for it with the name and password of the home Wi-Fi. The
 // loader then closes its own network (the chip has one radio), joins the
 // home Wi-Fi, reads the list of the latest release on GitHub, downloads the
-// main ESP8266 build and installs it (LoaderInstall.h) with the size and
+// full ESP8266 build and installs it (LoaderInstall.h) with the size and
 // SHA-256 from that list. The connection is HTTPS with a checked
 // certificate. On any failure nothing is installed and the loader's own
 // network comes back, so the file can still be sent from the phone.

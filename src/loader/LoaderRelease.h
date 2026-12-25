@@ -2,8 +2,8 @@
 //
 // The list of the latest release (firmware/latest.json in the project's
 // GitHub repository, the one the panel's own update check reads) names each
-// file with its size and SHA-256. The loader takes the main build for the
-// ESP8266 from it: the one without the Shelly screen, the usual file.
+// file with its size and SHA-256. The loader takes the full build for the
+// ESP8266 from it, with the Shelly screen: a project rule for the Ultra.
 //
 // Pure: no Arduino types, so tests/test_loader_release.cpp runs it on a
 // computer.
@@ -21,8 +21,8 @@ namespace loader {
 constexpr char kListUrl[] = LOADER_FOLDER "latest.json";
 // The list is about 1.5 KB. The panels take at most 2 KB of it.
 constexpr int kListMax = 2048;
-// Key of the main ESP8266 build in the list.
-constexpr char kBuildKey[] = "esp8266-noshelly";
+// Key of the full ESP8266 build in the list.
+constexpr char kBuildKey[] = "esp8266";
 
 struct Release {
   char version[21];
