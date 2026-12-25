@@ -111,7 +111,8 @@ The code of 0.6.1 is ready since 2026-12-25 in the branch `release/0.6.1`.
   settings code, weather and Kyiv alert answers, web login, brightness
   rules and more browser tests (PR #67, #70, #78, #80, #88, #89, #94);
 - test channel: 0.6.1-dev1 for Ultra and SDC2 (PR #53), 0.6.1-dev2 for
-  ESP8266 and SDC2 (PR #65), tested on the Ultra.
+  ESP8266 and SDC2 (PR #65), tested on the Ultra, 0.6.1-dev3 for the same
+  boards (PR #377, #378).
 
 Closed from the list before the release:
 
@@ -125,40 +126,58 @@ Closed from the list before the release:
 - Browser tests of the settings page in CI (PR #61).
 
 The 24-hour run on the Ultra, passed from 2026-12-25 00:07 to 2026-12-26
-00:07 Kyiv time. Commit bd7732a, with MQTT and its commands on:
+00:07 Kyiv time, with MQTT and its commands on. Commit bd7732a, image SHA-256
+`8bcf8b2d801ceb98b1cd2c90501e6355368923d0f81da588db2349804303b41e`:
 
-- no unplanned restart; 7,763 of 7,772 alert checks good. None of the nine
-  lost checks was refused for memory; their cause is not proven;
+- no unplanned restart, but one planned restart at 08:38:03, so this is not
+  24 hours without a break;
+- 7,763 of 7,772 alert checks good. None of the nine lost checks was
+  refused for memory; their cause is not proven;
 - lowest free stack 1,520 B (at least 900 B were asked for), lowest free
   memory 10,440 B;
-- latest alert check 1.9 s late; the cause is not known;
+- the latest alert check came 1,936 ms late; the cause is not known;
 - 24 good monobank updates, no memory refusal of the fuel prices;
-- a real alert of four hours was shown without a gap, and weather, rates
-  and the outage schedule kept updating.
+- a real alert from 08:08 to 12:08 was shown in the readings before and
+  after the planned restart, which fell into it. During the restart itself
+  the panel shows nothing; how long that took is not written down here.
+  Weather, rates and the outage schedule kept updating.
+
+This is an observation of one image, not the approval of the release.
 
 The release code is newer than this run. In the ESP8266 firmware only the
 settings page has changed since; a test build of it (0.6.1-dev3) ran for
 30 minutes on the Ultra with 152 of 152 alert checks good.
 
-What the run does not settle. These issues stay open:
+Still required. The run does not replace these points, and the issues stay
+open until they are met:
 
-- #333: the Wi-Fi library stopped itself once, on 2026-12-24, and the
-  watchdog restarted the panel. It did not come back in 31 hours, but the
-  cause is not known. After the release: a comparison with a newer version
-  of that library on the Ultra.
-- #42: the cause of the slow return to Wi-Fi after an update.
-- #83: a short check of the final 0.6.1 file.
-- #146: monobank after HTTP 429 and with little free memory.
+- #83, on the exact final 0.6.1 file, with its commit and SHA-256 written
+  down: at least 900 B of free stack, no unexpected restart. The 1,520 B
+  above belong to the image of the run. The slow server and the restart
+  after an import were checked on 2026-12-24 on an earlier build (d36bd2a),
+  where the stack once fell to 788 B; PR #325 fixed that later.
+- #307: no alert check fails because of the local network, and no check is
+  refused for memory and no restart happens, also under load right after a
+  cold start and with many widget messages at once. The run had MQTT and
+  careful readers only.
+- #146: monobank recovers after a loss of the network, after HTTP 429 and
+  with little free memory. The run had none of these.
 - #290 and #341: long alerts, the alert map and the time limit of a request
   on a real ESP32-C2 board. An SDC2 of our own is expected in early January.
-- #307: a cold start under load and many widget messages at once.
-- #321: one rare case of the certificates of the fuel prices, on a device.
+- #321: the one request with the full certificate list, on a device.
+
+Open faults with an unknown cause:
+
+- #333: the Wi-Fi library stopped itself once, on 2026-12-24, and the
+  watchdog restarted the panel. It did not come back in 31 hours of
+  watching, which does not show that it is gone. After the release: a
+  comparison with a newer version of that library on the Ultra.
+- #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
 Left before the release (checked on 2026-12-26):
 
-1. The test channel: 0.6.1-dev3 for Ultra and SDC2 (PR #377, #378).
-2. Final release set: `tools/build_release_set.py` builds the whole set
+1. Final release set: `tools/build_release_set.py` builds the whole set
    of the approved builds: `_noshelly` and `_nopower` for each of the
    five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
    all of them except NM-TV-154, our loader and the three factory files.
@@ -166,7 +185,7 @@ Left before the release (checked on 2026-12-26):
    0.6.1 in `latest.json`; C2, NM-TV-154 and Pro keep 0.6.0 in their
    release lists and get 0.6.1 only through their test lists
    (docs/BUILD.md, "Boards not tested on hardware").
-3. Test the exact release files on Ultra and SDC2 and record them with
+2. Test the exact release files on Ultra and SDC2 and record them with
    `tools/record_tested.py`. The release is published only after the
    owner says so.
 
@@ -192,7 +211,7 @@ Still to merge, each after a check on the Ultra:
 Then a joined build, a check on the Ultra and a new 24-hour run.
 
 A15 is done (size report of every build, PR #128 and #159). A03 is in the
-code and passed the 24-hour run on the Ultra; issue #290 stays open for the
+code and was watched for 24 hours on the Ultra; issue #290 stays open for the
 ESP32-C2.
 
 The plan of measurements is in
