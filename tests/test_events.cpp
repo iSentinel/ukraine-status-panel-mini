@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <string>
 #include "../src/MiniEvents.h"
@@ -130,35 +131,88 @@ static void testNext() {
 static void testReminders() {
   ReminderMark mark;
   const time_t start = at(2027, 1, 5, 18, 30);
-  const auto due = [&](time_t now) { return ReminderSearch(mark, now).offer(start, 30); };
+  const auto due = [&](time_t now) { return ReminderSearch(mark, now).offer(start, 30, "Dentist"); };
   check("not yet", !due(start - 1801));
   check("due", due(start - 1800));
   check("still due while nothing showed it", due(start + 299));
   check("too late", !due(start + 300));
   ReminderSearch search(mark, start - 100);
   check("nothing found before the first offer", !search.found());
-  check("due again", search.offer(start, 30) && search.found());
+  check("due again", search.offer(start, 30, "Dentist") && search.found());
   search.shown();
   check("shown only once", !due(start - 90));
 
-  ReminderSearch same(mark, start);
-  check("no reminder wanted", !same.offer(start + 60, -1));
-  const bool first = same.offer(start, 0), second = same.offer(start, 0);
-  check("two at the same moment: the first", first && !second);
-  same.shown();
-  ReminderSearch next(mark, start + 1);
-  check("then the second", !next.offer(start, -1) && !next.offer(start, 0) && next.offer(start, 0));
+  check("no reminder wanted", !ReminderSearch(mark, start).offer(start + 60, -1, "Dentist"));
 
   ReminderMark later;   // switched on after the moment of the reminder
   check("nothing from before the panel was switched on",
-        !ReminderSearch(later, start - 600).offer(start, 30));
+        !ReminderSearch(later, start - 600).offer(start, 30, "X"));
   ReminderMark exact;   // switched on just at it
-  check("due at the first search", ReminderSearch(exact, start - 1800).offer(start, 30));
+  check("due at the first search", ReminderSearch(exact, start - 1800).offer(start, 30, "X"));
   ReminderMark early;
   ReminderSearch(early, start - 7200);
   ReminderSearch order(early, start);
   check("the earliest one comes first",
-        order.offer(start + 600, 20) && order.offer(start + 600, 30) && !order.offer(start + 600, 15));
+        order.offer(start + 600, 20, "B") && order.offer(start + 600, 30, "A") &&
+        !order.offer(start + 600, 15, "C"));
+}
+
+// One look at the lists, as MiniMode::remindEvents() does it: the reminder
+// of `now` is shown. All events of these tests start at half past six and
+// are reminded of at six. Returns its text, "" when there is none.
+static std::string remind(ReminderMark& mark, std::initializer_list<const char*> events) {
+  const time_t start = at(2027, 1, 5, 18, 30);
+  ReminderSearch search(mark, start - 1800);
+  std::string shown;
+  for (const char* text : events) if (search.offer(start, 30, text)) shown = text;
+  if (search.found()) search.shown();
+  return shown;
+}
+
+// Reminders of the same moment while the lists change in between: each
+// event is reminded of once, whatever its place in the lists.
+static void testChangedLists() {
+  ReminderMark both;
+  check("two at the same moment, one after the other",
+        remind(both, {"A", "B"}) == "A" && remind(both, {"A", "B"}) == "B" &&
+        remind(both, {"A", "B"}).empty());
+  ReminderMark order;
+  check("another order of the list",
+        remind(order, {"A", "B", "C"}) == "A" && remind(order, {"C", "B", "A"}) == "C" &&
+        remind(order, {"B", "A", "C"}) == "B" && remind(order, {"C", "A", "B"}).empty());
+  ReminderMark removed;
+  check("an event that was shown is removed",
+        remind(removed, {"A", "B", "C"}) == "A" && remind(removed, {"B", "C"}) == "B" &&
+        remind(removed, {"C"}) == "C" && remind(removed, {"A", "B", "C"}).empty());
+  ReminderMark added;
+  check("an event is added in front of those shown",
+        remind(added, {"B"}) == "B" && remind(added, {"A", "B"}) == "A" &&
+        remind(added, {"A", "B"}).empty());
+  ReminderMark twice;
+  check("the same event in both lists comes once",
+        remind(twice, {"A", "A"}) == "A" && remind(twice, {"A", "A"}).empty());
+  ReminderMark many;
+  const std::initializer_list<const char*> nine = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
+  std::string all;
+  for (int i = 0; i < 12; ++i) all += remind(many, nine);
+  check("at most eight of one moment, none twice", all == "12345678");
+  const time_t start = at(2027, 1, 5, 18, 31);
+  check("the next moment has room again",
+        ReminderSearch(many, start).offer(start, 30, "1"));
+}
+
+// The same text at another time is another event: a changed start, or the
+// next day of one that repeats.
+static void testMovedEvent() {
+  const time_t start = at(2027, 1, 5, 18, 30);
+  ReminderMark mark;
+  ReminderSearch first(mark, start);
+  check("an event at its start", first.offer(start, 0, "Pill"));
+  first.shown();
+  check("moved to a later start",
+        !ReminderSearch(mark, start + 60).offer(start, 0, "Pill") &&
+        ReminderSearch(mark, start + 60).offer(start + 600, 10, "Pill"));
+  check("the next day again", ReminderSearch(mark, start + 86400).offer(start + 86400, 0, "Pill"));
 }
 
 // eventTime() gives what mktime() gives, on every hour of two years. The
@@ -198,6 +252,8 @@ int main() {
   testRepeats();
   testNext();
   testReminders();
+  testChangedLists();
+  testMovedEvent();
   testTimeOfZones();
   if (failed) std::printf("%d checks failed\n", failed);
   else std::puts("all checks passed");

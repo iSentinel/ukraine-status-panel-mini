@@ -45,8 +45,13 @@ switched off.
 - Alerts come first. A reminder never covers an alert; one that is due
   during an alert is shown after it, if the event began no more than five
   minutes ago.
-- Each reminder is shown once. A panel that was switched on after the
-  moment of a reminder does not show it.
+- Each reminder is shown once, also when a list is sent again in another
+  order, and an event that is in both lists is reminded of once. A panel
+  that was switched on after the moment of a reminder does not show it.
+- At most eight reminders of the same minute are shown, one after the
+  other.
+- An event that is added late, so that its reminder should have come before
+  the last one shown, is not reminded of.
 - There is no sound: the panel has no speaker.
 - While the clock of the panel is not set, nothing is reminded of.
 

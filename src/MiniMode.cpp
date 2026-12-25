@@ -4193,7 +4193,7 @@ void MiniMode::expireHomeEvents() {
 // to `best` when it is the one to show so far.
 static void offerReminder(uspmini::ReminderSearch& search,uspmini::Reminder& best,time_t start,
                           int before,bool wholeDay,const char* text) {
-  if(!search.offer(start,before))return;
+  if(!search.offer(start,before,text))return;
   best.start=start;
   best.wholeDay=wholeDay;
   strlcpy(best.text,text,sizeof(best.text));

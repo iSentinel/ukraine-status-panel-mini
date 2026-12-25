@@ -250,11 +250,31 @@ struct Reminder {
   char text[80] = "";  // an event, or the longest race name with its session
 };
 
-/** The last reminder shown: all that is kept between two searches. */
+// Most reminders shown for one and the same moment; more are left out.
+constexpr uint8_t kReminderSameMoment = 8;
+
+/** The last reminders shown: all that is kept between two searches. */
 struct ReminderMark {
-  uint32_t moment = 0;   // when it was due, Unix seconds; 0: no search yet
-  uint32_t key = 0;      // its place among those offered
+  uint32_t moment = 0;   // when they were due, Unix seconds; 0: no search yet
+  uint8_t count = 0;     // how many of that moment were shown
+  uint32_t keys[kReminderSameMoment] = {};   // and which: reminderKey()
+  /** True when the reminder of that moment with this key may not be shown. */
+  bool holds(uint32_t key) const {
+    for (uint8_t i = 0; i < count; ++i) if (keys[i] == key) return true;
+    return count == kReminderSameMoment;
+  }
 };
+
+/**
+ * A number that tells one reminder from another: made of its start and its
+ * text (FNV-1a). It does not depend on the place in a list, so a list may
+ * be sent again, put in another order or made shorter at any time.
+ */
+inline uint32_t reminderKey(time_t start, const char* text) {
+  uint32_t key = (2166136261u ^ uint32_t(start)) * 16777619u;
+  for (; *text; ++text) key = (key ^ uint8_t(*text)) * 16777619u;
+  return key;
+}
 
 /**
  * One search for the reminder to show now. Offer it everything that has a
@@ -267,23 +287,22 @@ struct ReminderMark {
 class ReminderSearch {
  public:
   ReminderSearch(ReminderMark& last, time_t now) : last_(last), now_(now) {
-    if (last.moment) return;
-    last.moment = uint32_t(now - 1);
-    last.key = UINT32_MAX;
+    if (!last.moment) last.moment = uint32_t(now);
   }
   /**
-   * Offer what starts at `start`, reminded `before` minutes earlier.
+   * Offer the event `text` that starts at `start`, reminded `before`
+   * minutes earlier. The same event in both lists is reminded of once.
    *
    * @return true when it is the one to show so far: the caller then fills
    *         in its own text.
    */
-  bool offer(time_t start, int before) {
-    const uint32_t key = index_++;
+  bool offer(time_t start, int before, const char* text) {
     const time_t moment = start - time_t(before) * 60;
     if (before < 0 || moment > now_ || now_ >= start + time_t(kReminderLateSec)) return false;
     const time_t shown = time_t(last_.moment);
-    if (moment < shown || (moment == shown && key <= last_.key)) return false;
-    if (found() && moment >= moment_) return false;
+    if (moment < shown || (found() && moment >= moment_)) return false;
+    const uint32_t key = reminderKey(start, text);
+    if (moment == shown && last_.holds(key)) return false;
     moment_ = moment;
     key_ = key;
     return true;
@@ -291,14 +310,15 @@ class ReminderSearch {
   bool found() const { return moment_ != 0; }
   /** The found reminder is on the screen: do not offer it again. */
   void shown() {
+    if (last_.moment != uint32_t(moment_)) last_.count = 0;
     last_.moment = uint32_t(moment_);
-    last_.key = key_;
+    last_.keys[last_.count++] = key_;   // there is room: see holds()
   }
 
  private:
   ReminderMark& last_;
   const time_t now_;
   time_t moment_ = 0;
-  uint32_t index_ = 0, key_ = 0;
+  uint32_t key_ = 0;
 };
 }  // namespace uspmini
