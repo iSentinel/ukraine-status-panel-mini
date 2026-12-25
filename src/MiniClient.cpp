@@ -1481,13 +1481,8 @@ bool MiniClient::servicePower(uint32_t now) {
   networkTried_=true;
   p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
-  uint32_t failPause=0;
-  // Only a whole update ends the pause: a good summary with a bad group
-  // after it, again and again, is a source that fails.
-  if(valid&&request==PowerRequest::Summary)sourceFails_.note(Source::Power,true);
-  else failPause=sourceFails_.pauseAfter(Source::Power,valid,p.diag.status,
-      powerRetryDelay(p.diag.status),kLongestPowerPauseMs);
-  p.poll.finish(request,networkDone_,valid,p.diag.status,failPause);
+  p.poll.finish(request,networkDone_,valid,p.diag.status,
+      powerFailPause(sourceFails_,request,valid,p.diag.status));
   return true;
 }
 
@@ -1773,10 +1768,15 @@ USP_STEP void MiniClient::serviceFuel(int file) {
   feed.tried=true;
   feed.at=networkDone_=millis();
   networkTried_=true;
-  // Both files come from one server, so they share one growing pause.
-  const bool good=textEmpty(feed.error);
-  feed.delay=sourceFails_.pauseAfter(Source::Fuel,good,status,
-      good?kFuelPollMs:currencyDelay(false,status));
+  // Both files come from one server, so they share one growing pause. It
+  // ends when no chosen file is left without a good answer.
+  if(!textEmpty(feed.error))
+    feed.delay=sourceFails_.pauseAfter(Source::Fuel,false,status,currencyDelay(false,status));
+  else {
+    feed.delay=kFuelPollMs;
+    sourceFails_.note(Source::Fuel,true);
+    if(textEmpty(fuelError()))sourceFails_.forgetPause(Source::Fuel);
+  }
 }
 #endif  // USP_MINI_FUEL
 

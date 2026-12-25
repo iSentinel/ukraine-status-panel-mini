@@ -88,16 +88,70 @@ static void testLimits() {
   fails.internetWorks();
   assert(fails.pauseAfter(Source::Power, false, 429, 10 * kMinute, kLongestPowerPauseMs) ==
          10 * kMinute);
-  // A request that was not sent counts, but does not change the pause.
+}
+
+// A request that was not sent counts as failed, but its pause stays: it is
+// neither made longer nor cut short, and the status tells the real one.
+static void testUnsentRequest() {
+  SourceFails fails;
   fails.internetWorks();
-  assert(fails.pauseAfter(Source::Currency, false, 0, kUsual) == kUsual);
-  assert(fails.of(Source::Currency) == 1 && fails.pauseMinutes(Source::Currency) == 0);
+  assert(failFuel(fails, 0) == 10);
+  assert(fails.of(Source::Fuel) == 1 && fails.pauseMinutes(Source::Fuel) == 0);
+  for (uint32_t minutes : {10, 20, 40}) {
+    fails.internetWorks();
+    assert(failFuel(fails) == minutes);
+    for (int i = 0; i < 3; ++i) {
+      assert(failFuel(fails, 0) == minutes);
+      assert(fails.pauseMinutes(Source::Fuel) == minutes);
+    }
+  }
+  // The weather: its usual pause without a request is one minute.
+  for (uint32_t usual : {1, 2, 5, 5, 5}) {
+    fails.internetWorks();
+    fails.pauseAfter(Source::Weather, false, -1, usual * kMinute, uspmini::kLongestWeatherPauseMs);
+  }
+  assert(fails.pauseAfter(Source::Weather, false, 0, kMinute, uspmini::kLongestWeatherPauseMs) ==
+         15 * kMinute);
+}
+
+// The summary of the schedule is good every time, the group never. The pause
+// grows as for a silent server, and only a good group ends it.
+static void testPowerGroupFails() {
+  using uspmini::PowerPoll;
+  using uspmini::PowerRequest;
+  using uspmini::powerFailPause;
+  SourceFails fails;
+  PowerPoll poll;
+  uint32_t now = 0;
+  // Ends the request that is due now; `waited` minutes must have passed.
+  const auto answer = [&](PowerRequest due, bool ok, uint32_t waitedMs) {
+    if (waitedMs) assert(poll.next(now + waitedMs - 1, true, true, false) == PowerRequest::None);
+    now += waitedMs;
+    assert(poll.next(now, true, true, false) == due);
+    assert(poll.finish(due, now, ok, 200, powerFailPause(fails, due, ok, 200)));
+  };
+  uint32_t wait = 0;
+  for (uint32_t minutes : {5, 10, 10, 10}) {
+    answer(PowerRequest::Summary, true, wait);
+    answer(PowerRequest::Group, false, 2000);
+    wait = minutes * kMinute;
+    assert(fails.pauseMinutes(Source::Power) == minutes);
+  }
+  assert(fails.of(Source::Power) == 4);
+  answer(PowerRequest::Summary, true, wait);
+  assert(fails.pauseMinutes(Source::Power) == 10);
+  answer(PowerRequest::Group, true, 2000);
+  assert(fails.pauseMinutes(Source::Power) == 0);
+  answer(PowerRequest::Summary, false, 15 * kMinute);
+  answer(PowerRequest::Summary, true, 5 * kMinute);
 }
 
 int main() {
   testGrowingPause();
   testInternetGone();
   testLimits();
+  testUnsentRequest();
+  testPowerGroupFails();
 
   SourceFails fails;
   assert(statusOf(fails) == "{\"x\":0,\"miniFails\":{},\"miniPauses\":{}}");

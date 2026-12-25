@@ -21,8 +21,10 @@ is twice as long as the one before, up to the longest one.
   source in the settings, and a restart of the panel.
 - When the Internet is gone, every source fails and none of them is to blame.
   The pauses then do not grow, so the data is back soon after the Internet.
-- A request that the panel did not send, for example for lack of memory, does
-  not make the pause longer.
+- A request that the panel did not send, for example for lack of memory, makes
+  the pause neither longer nor shorter.
+- Some data comes in parts: the power schedule in two, fuel prices in one or
+  two files. The usual pace is back only when no part is missing.
 - The Shelly, SvitloBot, MQTT and the check for new firmware have pauses of
   their own, as before.
 

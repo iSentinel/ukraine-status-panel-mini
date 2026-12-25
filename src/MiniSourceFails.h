@@ -18,6 +18,7 @@
 // (tests/test_source_fails.cpp).
 #include <stdint.h>
 #include "MiniFlashText.h"   // USP_FLASH
+#include "MiniPowerPoll.h"   // PowerRequest, powerRetryDelay()
 
 namespace uspmini {
 
@@ -56,8 +57,8 @@ class SourceFails {
 
   /**
    * note() for a source whose pause grows. A request that was not sent, for
-   * example for lack of memory, is counted as failed but does not change
-   * the pause: it says nothing about the server.
+   * example for lack of memory, is counted as failed but leaves the pause
+   * of the source as it is: it says nothing about the server.
    *
    * @param ok      the request brought a valid answer.
    * @param status  its HTTP code; negative without an answer, 0: not sent.
@@ -70,9 +71,9 @@ class SourceFails {
     note(source, ok);
     uint8_t& minutes = pauses_[uint8_t(source)];
     if (ok) minutes = 0;
-    if (ok || !status) return usual;
-    const uint16_t bit = uint16_t(1u << uint8_t(source));
     uint32_t pause = minutes * kPauseMinuteMs;
+    if (ok || !status) return pause > usual ? pause : usual;
+    const uint16_t bit = uint16_t(1u << uint8_t(source));
     if (othersWork_ & bit) pause *= 2;
     othersWork_ &= uint16_t(~bit);   // until the next good answer of any source
     if (pause > longest) pause = longest;
@@ -96,5 +97,19 @@ class SourceFails {
   uint16_t othersWork_ = 0;
   uint8_t pauses_[kSourceCount] = {};   // see pauseMinutes()
 };
+
+/**
+ * The end of a request for the power schedule: counts it and gives the pause
+ * after a failure (PowerPoll::finish()). Only a whole update ends a longer
+ * pause: a good summary with a bad group after it, again and again, is a
+ * source that fails.
+ */
+inline uint32_t powerFailPause(SourceFails& fails, PowerRequest request, bool ok, int status) {
+  if (ok && request == PowerRequest::Summary) {
+    fails.note(Source::Power, true);
+    return 0;   // the group follows at once
+  }
+  return fails.pauseAfter(Source::Power, ok, status, powerRetryDelay(status), kLongestPowerPauseMs);
+}
 
 }  // namespace uspmini
