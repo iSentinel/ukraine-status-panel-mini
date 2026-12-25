@@ -1463,12 +1463,12 @@ var toastTimer=0;
 function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
 // Red note under a field (a problem or a warning).
-function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+function fieldNote(id,msg){var n=$(id);if(!n||formQuiet)return;n.textContent=msg;n.classList.add('err')}
 // Empties a note and gives it back its usual grey look.
 function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
 // A field that blocks saving: red note, its tab opened and the note
 // scrolled into view, so the problem is seen even from another tab.
-function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n||formQuiet)return;
  var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
  if(b&&!tab.classList.contains('active'))b.click();
  n.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -1879,6 +1879,7 @@ function loadConfig(){
  sv('authUser',au.user||'admin'); authShow(!!au.passSet);
  var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
  sc('apOpen',!c.apPassSet); apOpenChanged();
+ formLoaded=formRead();
  configReady=true; $('saveRates').disabled=false; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
  $('configNotice').hidden=true;
  }).catch(function(e){
@@ -1947,6 +1948,49 @@ function collect(){
  //@endif
  }}
  return o;
+}
+// ---- Settings changed in another window -------------------------------------
+// The page sends every field, also those nobody touched. When the settings
+// were changed elsewhere after this page read them (another tab, a phone, a
+// script), those old values would undo that change. Then only what was
+// changed on this page is sent, and the panel keeps the rest.
+//
+// This is a help, not a lock. A change can still be lost:
+// - when both windows changed the same setting, the last save wins. The
+//   Wi-Fi list, a place, a clock and the like are one setting each;
+// - when both windows save at the same moment: the settings are read just
+//   before they are sent, and a change made between the two is not seen.
+//
+// What the form held right after the settings were read, as collect() gives
+// it; null when the stored settings do not pass its checks.
+var formLoaded=null;
+// True while formRead() runs: its checks then show nothing on the page.
+var formQuiet=false;
+function formRead(){formQuiet=true;try{return collect()}catch(e){return null}finally{formQuiet=false}}
+// Settings that make sense only together: one of them changed, all are sent.
+var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
+// Groups whose parts do not depend on each other: only the changed parts are
+// sent, and the panel keeps the others. Any other group is sent whole.
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
+function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+// Takes out of `now` the settings that are the same in `was`.
+function dropUnchanged(now,was){
+ var changed=Object.keys(now).filter(function(k){return !sameValue(now[k],was[k])});
+ changed.forEach(function(k){if(SENT_IN_PARTS.indexOf(k)>=0&&was[k])dropUnchanged(now[k],was[k])});
+ SENT_TOGETHER.forEach(function(group){
+  if(group.some(function(k){return changed.indexOf(k)>=0}))changed=changed.concat(group)});
+ Object.keys(now).forEach(function(k){if(changed.indexOf(k)<0)delete now[k]});
+}
+// `changes`: what collect() gave. `panel`: the settings on the panel now.
+// Without formLoaded there is nothing to compare with: nothing is saved then.
+function keepOthersChanges(changes,panel){
+ if(sameValue(panel,C))return;
+ if(!formLoaded)throw Error(T('The settings were changed in another window. Reload the page. / Налаштування змінено в іншому вікні. Оновіть сторінку. / Настройки изменены в другом окне. Обновите страницу.'));
+ var clock=changes.clock,screens=clock.miniScreens,touched=screens^formLoaded.clock.miniScreens;
+ dropUnchanged(clock,formLoaded.clock);
+ dropUnchanged(changes,formLoaded);
+ clock.miniScreens=(panel.clock.miniScreens&~touched)|(screens&touched);
+ changes.clock=clock;
 }
 // The "miniPower" object sent to the panel. An operator without a group
 // cannot show a schedule, so it is saved as "power off" (both empty) and the
@@ -2377,6 +2421,7 @@ if(hasMqtt())mqttSettings();
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
+  keepOthersChanges(changes,c);
   changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
