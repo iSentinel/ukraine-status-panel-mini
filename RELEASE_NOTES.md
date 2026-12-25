@@ -34,7 +34,8 @@
   of 5, each with its district.
 - **Settings page: four small fixes.** Settings changed meanwhile in
   another window or on the phone are no longer put back by a save here;
-  when both changed the same one, the last save wins. A tap on a saved
+  when both changed the same one, the last save wins, and two saves at the
+  very same moment can still undo each other (issue 355). A tap on a saved
   network in the Wi-Fi list no longer adds it a second time (issue 331).
   "First steps" advises to set a password. The list of power operators
   gives up after 5 seconds when its server is silent.
