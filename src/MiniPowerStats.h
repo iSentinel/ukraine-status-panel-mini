@@ -146,7 +146,7 @@ class StatsKeeper {
   /** The files may have moved: a count that is running begins again. */
   void interrupt() { counting_ = false; }
 
-  /** The history has new records: count again from its beginning. */
+  /** The history has new records or lost old ones: count again from its beginning. */
   void changed() {
     interrupt();
     ready_ = false;

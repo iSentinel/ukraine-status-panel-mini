@@ -101,10 +101,11 @@ uint8_t MiniHistory::statsRevision() const { return stats_.revision(); }
 #endif
 
 void MiniHistory::save() {
-  const uint8_t saved = saveEvents(LittleFS, log_.waiting(), log_.waitingCount());
+  bool moved = false;
+  const uint8_t saved = saveEvents(LittleFS, log_.waiting(), log_.waitingCount(), &moved);
   log_.saved(saved);
 #if USP_MINI_POWER_STATS
-  if (saved) stats_.changed();
+  if (saved || moved) stats_.changed();
   else stats_.interrupt();
 #endif
   failed_ = log_.waitingCount() > 0;
