@@ -58,7 +58,10 @@ class MiniClient {
  public:
   void setWeatherLocation(float lat, float lon, uint32_t id,uint8_t days);
   /** Turn weather downloads on or off (off while the weather screen is hidden). */
-  void setWeatherEnabled(bool enabled) { weatherEnabled_=enabled; }
+  void setWeatherEnabled(bool enabled) {
+    weatherEnabled_=enabled;
+    if(!enabled)sourceFails_.forgetPause(Source::Weather);
+  }
   void setAlertsEnabled(bool enabled);   // false: alerts are not fetched or shown
   void service();
   void setPower(bool enabled,const char* op,const char* group);
@@ -120,7 +123,8 @@ class MiniClient {
   const AlertSuccess& alertSuccess() const { return alertSuccess_; }
   /** The last alert check that was not sent for lack of memory. */
   const AlertSkip& alertSkip() const { return alertSkip_; }
-  /** How often each other source failed since boot (MiniSourceFails.h). */
+  /** How often each other source failed since boot, and the pauses of the
+   *  sources that do not answer now (MiniSourceFails.h). */
   const SourceFails& sourceFails() const { return sourceFails_; }
   /** TLS receive buffer of the next alert check, bytes. */
   uint16_t alertRx() const { return alertRx_; }

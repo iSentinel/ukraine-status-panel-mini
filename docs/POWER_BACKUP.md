@@ -53,8 +53,9 @@ had announced. Without a backup:
   version of the file.
 - The panel also checks that the server sent the very part it asked for
   ("Content-Range"). Any other answer is refused.
-- SvitloPulse is still asked every 5 minutes, the backup source at most
-  every 15 minutes.
+- SvitloPulse is still asked, every 5 minutes at first and every 10 minutes
+  when it stays silent ([SELF_RECOVERY.md](SELF_RECOVERY.md)). The backup
+  source is asked after such a request, every 15 to 20 minutes.
 - The answer is read byte by byte; nothing of it is kept but the schedule
   of one group.
 - A file without today's date is never used. A missing day, group or hour

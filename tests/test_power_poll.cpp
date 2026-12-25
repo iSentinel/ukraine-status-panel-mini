@@ -1,5 +1,6 @@
 // Host coverage for scheduling the two-stage power download.
 #include "MiniPowerPoll.h"
+#include "MiniSourceFails.h"
 #include <cassert>
 #include <cstdio>
 
@@ -55,11 +56,27 @@ static void checkRefresh() {
   assert(checks==1);
 }
 
+// A source that stays silent is given a longer pause, never a shorter one,
+// and a good answer is not held back by it.
+static void checkLongerPause() {
+  PowerPoll poll;
+  assert(poll.next(0,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,0,false,-1,600000));
+  assert(poll.next(599999,true,true,false)==PowerRequest::None);
+  assert(poll.next(600000,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,600000,false,429,300000));
+  assert(poll.next(1199999,true,true,false)==PowerRequest::None);
+  assert(poll.next(1200000,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,1200000,true,200,600000));
+  assert(poll.next(1202000,true,true,false)==PowerRequest::Group);
+}
+
 // Ends the request that is due now; the answer comes at once.
 static void answer(PowerPoll& poll,uint32_t now,PowerRequest due,bool valid,bool more=false) {
   assert(poll.next(now-1,true,true,false)==PowerRequest::None);
   assert(poll.next(now,true,true,false)==due);
-  assert(poll.finish(due,now,valid,valid?200:-1,more));
+  if(poll.backupNext())assert(poll.finishBackup(due,now,valid,more,false));
+  else assert(poll.finish(due,now,valid,valid?200:-1));
 }
 
 // The main source fails: the backup source is asked, then the main one again.
@@ -94,7 +111,7 @@ static void checkBackup(uint32_t start) {
 static void answerChanged(PowerPoll& poll,uint32_t now,PowerRequest due) {
   assert(poll.next(now-1,true,true,false)==PowerRequest::None);
   assert(poll.next(now,true,true,false)==due);
-  assert(poll.finish(due,now,false,206,false,true));
+  assert(poll.finishBackup(due,now,false,false,true));
 }
 
 // The backup file changes between its parts: they are read again from the
@@ -127,6 +144,45 @@ static void checkBackupChanged(PowerRequest second) {
   assert(!poll.backupNext());
 }
 
+// SvitloPulse stays silent for a day and is asked less and less often
+// (MiniSourceFails.h). The backup plan must not get old (45 minutes) because
+// of that, also when every second request to the backup source fails.
+static void checkBackupInLongOutage(bool shaky) {
+  PowerPoll poll;
+  SourceFails fails;
+  poll.setBackup(true);
+  uint32_t goodAt=0;
+  bool good=true;
+  for(uint32_t now=0;now<86400000;now+=1000){
+    const auto request=poll.next(now,true,true,false);
+    if(request==PowerRequest::Summary)
+      assert(poll.finish(request,now,false,-1,powerFailPause(fails,request,false,-1)));
+    if(request==PowerRequest::BackupNote){
+      good=!shaky||!good;
+      assert(poll.finishBackup(request,now,good,false,false));
+      fails.note(Source::Backup,good);
+    }
+    if(request==PowerRequest::BackupPlan){
+      assert(poll.finishBackup(request,now,true,false,false));
+      goodAt=now;
+    }
+    assert(now-goodAt<45*60000);
+  }
+  assert(fails.pauseMinutes(Source::Power)==10);
+}
+
+// A request ends only with the method of its own source.
+static void checkWrongFinish() {
+  PowerPoll poll;
+  poll.setBackup(true);
+  assert(poll.next(0,true,true,false)==PowerRequest::Summary);
+  assert(!poll.finishBackup(PowerRequest::Summary,0,true,false,false));
+  assert(poll.finish(PowerRequest::Summary,0,false,-1));
+  assert(poll.next(2000,true,true,false)==PowerRequest::BackupNote);
+  assert(!poll.finish(PowerRequest::BackupNote,2000,true,200));
+  assert(poll.finishBackup(PowerRequest::BackupNote,2000,true,false,false));
+}
+
 // The long pause a server asked for stays, also when the backup finds no
 // free time for a minute.
 static void checkBackupBlocked() {
@@ -148,10 +204,14 @@ int main() {
   checkBackoff(429,600000);
   checkBlockedGroup();
   checkRefresh();
+  checkLongerPause();
   checkBackup(0);
   checkBackup(UINT32_MAX-5000);
   checkBackupChanged(PowerRequest::BackupPlan);
   checkBackupChanged(PowerRequest::BackupTomorrow);
   checkBackupBlocked();
+  checkBackupInLongOutage(false);
+  checkBackupInLongOutage(true);
+  checkWrongFinish();
   std::puts("PASS: power readiness, group expiry, cooldowns, backup and rollover");
 }

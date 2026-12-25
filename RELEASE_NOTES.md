@@ -22,12 +22,6 @@
   "no plan yet" while the operator has not published one. Emergency
   outages are now also recognised in Kyiv (DTEK): the source reports them
   in a field the panel did not read.
-- **A backup source for the outage schedule.** When SvitloPulse does not
-  answer or its data is old, the panel takes the schedule from
-  outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
-  screen then says "Backup plan", and the settings page names the source.
-  SvitloPulse comes back by itself with its next good answer
-  ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)).
 - **During a regional alert the outage schedule goes before the list of
   targets.** The list could take the turn of a schedule update several
   times in a row, and a new schedule then came minutes late. Now the second

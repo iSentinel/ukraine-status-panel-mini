@@ -7,6 +7,10 @@ enum class PowerRequest : uint8_t { None, Summary, Group, BackupNote, BackupPlan
 // While the main source fails, the backup source is asked again only this
 // long after its last good answer.
 constexpr uint32_t kBackupRefreshMs=900000;
+// The usual pause after a failed request with the HTTP code `http`: 5 minutes
+// (10 when the server asks to slow down), so a slow or broken server cannot
+// keep the panel busy.
+constexpr uint32_t powerRetryDelay(int http){return http==403||http==429?600000:300000;}
 // Policy only: never start a concurrent HTTPS session. Caller owns network
 // readiness, higher-priority alerts/weather and the actual TLS client.
 class PowerPoll {
@@ -43,46 +47,55 @@ class PowerPoll {
     return phase_>=PowerRequest::BackupNote;
   }
   /**
-   * Note the end of a request and choose the next one.
+   * Note the end of a request to the main source and choose the next one.
    *
-   * @param valid  the answer was good.
-   * @param http   HTTP code of a request to the main source.
-   * @param more   a good BackupPlan left tomorrow for one more request.
-   * @param changed  the part was refused: the backup file has changed since
-   *                 its first part.
+   * @param http      HTTP code of the answer.
+   * @param failPause a longer pause after a failure than powerRetryDelay(),
+   *                  for a server that stays silent (MiniSourceFails.h).
    */
-  bool finish(PowerRequest request,uint32_t now,bool valid,int http,bool more=false,
-              bool changed=false){
-    if(!enabled_||!running_||request!=phase_)return false;
-    running_=false;at_=now;
-    if(backupNext()){finishBackup(now,valid,more,changed);return true;}
+  bool finish(PowerRequest request,uint32_t now,bool valid,int http,uint32_t failPause=0){
+    if(backupNext()||!ended(request,now))return false;
     if(valid&&http==200&&request==PowerRequest::Summary){
       phase_=PowerRequest::Group;delay_=2000;return true;
     }
     phase_=PowerRequest::Summary;
-    // After a failure wait 5 minutes (10 when the server asks to slow down),
-    // so a slow or broken server cannot keep the panel busy.
-    delay_=valid&&http==200?900000:(http==403||http==429?600000:300000);
+    const uint32_t retry=powerRetryDelay(http);
+    delay_=valid&&http==200?900000:failPause>retry?failPause:retry;
     if(valid&&http==200)backupGood_=false;   // the next failure asks at once
     else if(backup_&&(!backupGood_||uint32_t(now-backupAt_)>=kBackupRefreshMs)){
       retry_=delay_;phase_=PowerRequest::BackupNote;delay_=2000;restarted_=false;
     }
     return true;
   }
- private:
-  // Each part follows a good one before it. After the last one, and after
-  // any failure, the main source is asked again when its own pause is over.
-  // Only when the file has changed in between, the parts are read again from
-  // the first one, once: the file changes about every 5 minutes.
-  void finishBackup(uint32_t now,bool valid,bool more,bool changed){
-    if(valid&&phase_!=PowerRequest::BackupNote){backupGood_=true;backupAt_=now;}
+  /**
+   * Note the end of a request to the backup source and choose the next one.
+   *
+   * Each part follows a good one before it. After the last one, and after
+   * any failure, the main source is asked again when its own pause is over.
+   * Only when the file has changed in between, the parts are read again from
+   * the first one, once: the file changes about every 5 minutes.
+   *
+   * @param more     a good BackupPlan left tomorrow for one more request.
+   * @param changed  the part was refused: the file has changed since its
+   *                 first part.
+   */
+  bool finishBackup(PowerRequest request,uint32_t now,bool valid,bool more,bool changed){
+    if(!backupNext()||!ended(request,now))return false;
+    if(valid&&request!=PowerRequest::BackupNote){backupGood_=true;backupAt_=now;}
     if(changed&&!restarted_){
-      restarted_=true;phase_=PowerRequest::BackupNote;delay_=2000;return;
+      restarted_=true;phase_=PowerRequest::BackupNote;delay_=2000;return true;
     }
-    const bool next=valid&&(phase_==PowerRequest::BackupNote||
-                            (phase_==PowerRequest::BackupPlan&&more));
-    phase_=next?PowerRequest(uint8_t(phase_)+1):PowerRequest::Summary;
+    const bool next=valid&&(request==PowerRequest::BackupNote||
+                            (request==PowerRequest::BackupPlan&&more));
+    phase_=next?PowerRequest(uint8_t(request)+1):PowerRequest::Summary;
     delay_=next?2000:retry_;
+    return true;
+  }
+ private:
+  // The running request has ended. False when it was not this one.
+  bool ended(PowerRequest request,uint32_t now){
+    if(!enabled_||!running_||request!=phase_)return false;
+    running_=false;at_=now;return true;
   }
   uint32_t at_=0,delay_=0,retry_=0,backupAt_=0;
   PowerRequest phase_=PowerRequest::Summary;
