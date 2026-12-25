@@ -1,0 +1,41 @@
+#pragma once
+// New Year look of the clock screen (owner's request, 24.12.2026).
+//
+// It comes and goes by the panel's own clock, there is no setting for it:
+//   31 December   garland, fir trees, snow and the time left until midnight
+//   1 January     the year and a greeting on the clock screen; from 00:00 to
+//                 01:00 with fireworks and in place of any screen of the
+//                 rotation, later with the clock, fir trees and the date
+//   2 January     the usual look again, from 00:00
+// The usual look also stays while an alert is on (the test alert too) and
+// while the time is not known.
+//
+// A build with -D USP_MINI_NEW_YEAR=0 leaves this out (smaller firmware).
+//
+// The rule of the dates is plain code, checked by tests/test_new_year.cpp.
+// The drawing is in MiniNewYearDraw.h.
+#include <stdint.h>
+#include <time.h>
+
+#ifndef USP_MINI_NEW_YEAR
+#define USP_MINI_NEW_YEAR 1
+#endif
+
+namespace uspmini {
+/** Which part of the New Year look is on. */
+enum class NewYear : uint8_t { Off, Eve, Fireworks, Day };
+
+/** The part for the panel's local time `now`. `valid`: the time is known.
+ *  `alarm`: an alert or the test alert is on. */
+inline NewYear newYearNow(const tm& now, bool valid, bool alarm) {
+  if (!USP_MINI_NEW_YEAR || !valid || alarm) return NewYear::Off;
+  if (now.tm_mon == 11 && now.tm_mday == 31) return NewYear::Eve;   // months count from 0
+  if (now.tm_mon != 0 || now.tm_mday != 1) return NewYear::Off;
+  return now.tm_hour == 0 ? NewYear::Fireworks : NewYear::Day;
+}
+
+/** Seconds from the local time `now` of 31 December to midnight. */
+inline int newYearSecondsLeft(const tm& now) {
+  return 86400 - (now.tm_hour * 3600 + now.tm_min * 60 + now.tm_sec);
+}
+}  // namespace uspmini

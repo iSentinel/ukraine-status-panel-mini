@@ -6,6 +6,10 @@
 void webPortalBegin(Settings& settings);
 void webPortalLoop();
 bool webPortalRebootDue();   // main polls this and calls ESP.restart()
+// millis() when a person last used the settings page (opened it, saved,
+// looked for networks, sent a firmware file), 0 when never. The requests
+// that programs repeat (status, messages, widgets, screen) do not count.
+uint32_t webPortalUsedAt();
 // Called just before an alert check starts. On the ESP8266 a large request
 // body that is still arriving is refused with 503 ("try again"), so that
 // its memory is free for the check: alerts come first. Does nothing on

@@ -32,14 +32,11 @@ static uint16_t    g_failSeq = 0;           // bumped on every new failure text
 // one is decided in MiniWifiRetryPolicy.h (SetupRetry).
 static uspmini::SetupRetry g_setup;
 static bool        g_retryAllowed = true;   // off in safe mode, see netAllowRetry()
-// What the boot scan found, one bit per saved network, for SetupRetry.
-// g_longJoin: the join gets the long time limit. A retry gets the same limit
-// the boot join gave it: a longer one would join here, reboot, fail the
-// shorter boot join again, and cycle like that forever.
-// g_inRange: the scan really found the network. Differs from g_longJoin for
-// a single saved network, which always gets the long limit.
+// One bit per saved network, for SetupRetry: its join gets the long time
+// limit. A retry gets the same limit the boot join gave it: a longer one
+// would join here, reboot, fail the shorter boot join again, and cycle like
+// that forever.
 static uint8_t     g_longJoin = 0;
-static uint8_t     g_inRange = 0;
 static_assert(MAX_WIFI_NETS <= 8, "one bit per saved network");
 
 static void onStaDisconnected(uint16_t reason) {
@@ -122,7 +119,7 @@ static void beginJoin(const WifiCred& n) {
 
 static void startAP(const Settings& s) {
   g_mode = NET_AP;
-  g_setup.begin(millis(), s.wifiCount, g_inRange, g_longJoin);
+  g_setup.begin(millis(), s.wifiCount, g_longJoin);
   // With saved networks keep the station side on, so netLoop can retry them.
   // netLoop drives every attempt itself: the driver's own reconnect would keep
   // the radio scanning off the AP channel between attempts.
@@ -250,15 +247,12 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   bool seen[MAX_WIFI_NETS] = {false};
   // With one network the scan still runs (about 2 s at boot): part of the
   // fix for the 203 refusal described in beginJoin(). Its result does not
-  // shorten the join of a single network, it only tells the setup-mode
-  // retry whether the router was there (g_inRange).
+  // shorten the join of a single network.
   scanOrder(s, order, seen);
-  g_inRange = g_longJoin = 0;
-  for (uint8_t i = 0; i < s.wifiCount; i++) {
-    if (seen[i]) g_inRange |= uint8_t(1u << i);
-    if (s.wifiCount == 1) seen[i] = true;
+  if (s.wifiCount == 1) seen[0] = true;
+  g_longJoin = 0;
+  for (uint8_t i = 0; i < s.wifiCount; i++)
     if (seen[i]) g_longJoin |= uint8_t(1u << i);
-  }
   for (uint8_t k = 0; k < s.wifiCount; k++) {
     // Unseen networks get a shorter timeout each.
     const uint32_t budget = seen[order[k]] ? uspmini::kWifiJoinBudgetMs

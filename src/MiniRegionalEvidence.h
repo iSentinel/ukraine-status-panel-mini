@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include "MiniAlertMap.h"
 #ifdef ARDUINO
 #include <pgmspace.h>
 #endif
@@ -87,6 +88,9 @@ struct RegionalChoice {
   // The owner's place on the map, in degrees, for the nearest target
   // (MiniNearest.h). These defaults mean "not set".
   float lat=91, lon=181;
+#if USP_MINI_ALERT_MAP
+  AlertMap* map=nullptr;   // gets the levels of all regions; nullptr: not needed
+#endif
 };
 inline bool validRegion(uint16_t id) {
   return id==3 || id==4 || id==5 || (id>=8 && id<=28) ||
@@ -108,7 +112,12 @@ template<class Reader> class RegionalParser {
   void setDistrict(const char* key){district_=key&&key[0]?key:nullptr;}
   // Everything a reader takes from the owner's choice of place. The alert
   // list needs the district; TargetScanner has its own setChoice().
-  void setChoice(const RegionalChoice& choice){setDistrict(choice.district);}
+  void setChoice(const RegionalChoice& choice) {
+    setDistrict(choice.district);
+#if USP_MINI_ALERT_MAP
+    map_=choice.map;
+#endif
+  }
   bool parse(uint16_t selected,RegionalFrame& output) {
     if(!validRegion(selected) || !take('{'))return false;
     RegionalFrame frame;
@@ -147,6 +156,9 @@ template<class Reader> class RegionalParser {
   const char* district_=nullptr;   // see setDistrict()
   bool textCut_=false;             // the last kept text() was too long: kept as ""
   bool raionList_=false;           // reading the "raions" list now
+#if USP_MINI_ALERT_MAP
+  AlertMap* map_=nullptr;          // see RegionalChoice::map
+#endif
   void advance() {
     c_=input_.next();
     if(c_>=0 && ++bytes_>maxBytes_) {overflow_=true;c_=-1;}
@@ -416,6 +428,9 @@ template<class Reader> class RegionalParser {
     }while(take(','));
     if(fields!=31 || !take('}') || !region || evidence==RegionalEvidence::Unknown)return false;
     ++frame.entries;
+#if USP_MINI_ALERT_MAP
+    if(map_)map_->note(region,uint8_t(evidence),raionList_);
+#endif
     // A district narrows only the "raions" list (see setDistrict()).
     if(region==selected && (!district_ || !raionList_ || ownDistrict)){
       ++frame.matched;

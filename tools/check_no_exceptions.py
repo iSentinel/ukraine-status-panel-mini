@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check a built program that must not have C++ exceptions (SDC2).
+"""Check a built program that must not have C++ exceptions (SDC2, C2).
 
-The SDC2 builds leave exceptions out to save room (docs/BUILD.md). The
+The SDC2 and C2 builds leave exceptions out to save room (docs/BUILD.md). The
 settings alone do not prove it: the ESP-IDF libraries must really have been
 built again, and src/NothrowNew.cpp must really be in use. So this looks
 at the finished program, firmware.elf:

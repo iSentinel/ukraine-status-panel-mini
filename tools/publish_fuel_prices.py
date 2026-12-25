@@ -9,8 +9,9 @@ does the whole round:
   1. runs tools/fuel_prices.py, which reads the sites of the chains, and
      tools/fuel_average.py, which reads the average prices (AZS24);
   2. fetches the commit published now and adds from its files what they
-     know better: a chain (or the average) that cannot be read now keeps
-     its prices for a day, and a newer record is never replaced by an
+     know better: a chain that cannot be read now keeps its prices for a
+     day, the average for as long as its day is current (see
+     AVERAGE_KEEP_HOURS), and a newer record is never replaced by an
      older one;
   3. publishes the new files as the only commit of the branch "fuel-data"
      (each run replaces that commit, so the repository does not grow).
@@ -57,7 +58,7 @@ from pathlib import Path
 
 from loguru import logger
 
-from fuel_average import AREAS, SOURCE
+from fuel_average import AREAS, AVERAGE_KEEP_HOURS, SOURCE
 from fuel_prices import (CHAINS, KEEP_HOURS, file_text, load_previous,
                          merge_chains, write_file)
 
@@ -221,14 +222,14 @@ def prepare(folder, remote, fresh, average=None):
     start_repository(folder)
     expected, published = fetch_published(folder, remote)
     now = int(time.time())
-    keep_sec = KEEP_HOURS * 3600
     if fresh:
-        chains = merge_chains(list(CHAINS), fresh, published[FILE_NAME], now, keep_sec)
+        chains = merge_chains(list(CHAINS), fresh, published[FILE_NAME], now,
+                              KEEP_HOURS * 3600)
         write_file(folder / FILE_NAME, file_text(chains, now))
     else:
         keep_published_chains(folder, published[FILE_NAME])
     areas = merge_chains(list(AREAS), average or {}, published[AVERAGE_FILE_NAME],
-                         now, keep_sec)
+                         now, AVERAGE_KEEP_HOURS * 3600)
     if areas:
         write_file(folder / AVERAGE_FILE_NAME, file_text(areas, now, SOURCE))
     commit(folder, utc_stamp())

@@ -56,9 +56,9 @@ class BundleTest(unittest.TestCase):
             draft_receipts(document)
 
     def test_current_counts(self):
-        """A 0.6.1 candidate has 12 apps, without the SDC2/C2/NM-TV Shelly builds."""
-        self.assertEqual(len(self.review["images"]), 12)
-        self.assertEqual(factory_count(), 9)
+        """A 0.6.1 candidate has 14 apps, without the NM-TV Shelly build."""
+        self.assertEqual(len(self.review["images"]), 14)
+        self.assertEqual(factory_count(), 11)
         reconcile(self.report, self.review, self.version)
 
     def test_historical_rc(self):

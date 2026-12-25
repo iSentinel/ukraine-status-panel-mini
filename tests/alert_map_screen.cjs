@@ -1,0 +1,116 @@
+// Offline Chromium test of the alert map line in the screen list
+// (Screens -> Screen rotation, docs/ALERT_MAP.md).
+// Point WEBUI_HTML at src/webui.html:
+//   WEBUI_HTML=src/webui.html node tests/alert_map_screen.cjs
+//
+// Checks that:
+//  - the line is shown only when the panel says it has the screen
+//    ("miniMapError" in /api/status);
+//  - its check box follows bit 16384 of "miniScreens" and saves it;
+//  - an order saved before the screen existed gets it at the end, and the
+//    screen can be moved like the others;
+//  - its "show now" button asks the panel for the screen "map";
+//  - a panel without the screen keeps the owner's choice when saving;
+//  - the page of a build with the screen names the source of the shapes.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright-core');
+const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
+const MAP = 16384;
+const ORDER = [0, 11, 1, 10, 3, 5, 6, 7, 4, 8, 9, 13, 12, 15, 2];   // saved without the map
+
+// Open the page of a panel with the settings `clock`. `hasScreen` is
+// whether the panel's build has the alert map. `writes` collects
+// what the page saves, `asked` the screens asked for with "show now".
+async function openPage(browser, clock, hasScreen, writes, asked) {
+  const page = await browser.newPage({viewport: {width: 900, height: 880}});
+  const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true, clock};
+  const status = {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.6.1'};
+  if (hasScreen) status.miniMapError = 'disabled';
+  page.on('pageerror', e => { throw e; });
+  await page.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
+    if (url.pathname === '/api/config') {
+      if (req.method() === 'GET') return route.fulfill({json: state});
+      const patch = req.postDataJSON();
+      writes.push(patch);
+      Object.assign(state.clock, patch.clock);
+      return route.fulfill({json: {ok: true, reboot: false}});
+    }
+    if (url.pathname === '/api/screen') {
+      asked.push(req.postData());
+      return route.fulfill({json: {ok: true}});
+    }
+    if (url.pathname === '/api/status') return route.fulfill({json: status});
+    return route.abort();
+  });
+  page.setDefaultTimeout(4000);
+  await page.goto('http://mock.test/');
+  await page.waitForFunction(() => window.configReady);
+  await page.locator('nav [data-t="screenSettings"]').click();
+  return page;
+}
+
+// Press the main Save button and wait until the save is over.
+async function save(page) {
+  await page.locator('#saveSettings').click();
+  await page.waitForFunction(() => !document.getElementById('saveSettings').disabled);
+}
+
+// A panel with the screen: the line is there, off by default, and saves.
+async function withScreen(browser) {
+  const writes = [], asked = [];
+  const page = await openPage(browser, {lang: 'en', miniScreens: 3, miniScreenOrder: ORDER}, true, writes, asked);
+  const row = page.locator('#scrMapBox');
+  await page.waitForFunction(() => !document.getElementById('scrMapBox').hidden);
+  assert(!await page.locator('#scrMap').isChecked());
+  assert.deepEqual(await page.evaluate(() => screenOrder()), [...ORDER, 14]);
+  // Switched on and moved up by one. The rows of screens this panel lacks
+  // are hidden and skipped: the map changes places with the crypto screen.
+  await page.locator('#scrMap').check();
+  await row.locator('.moveUp').click();
+  await save(page);
+  assert.equal(writes[0].clock.miniScreens, 3 | MAP);
+  assert.deepEqual(writes[0].clock.miniScreenOrder, [0, 11, 1, 10, 3, 5, 14, 7, 4, 8, 9, 13, 12, 15, 2, 6]);
+  // "Show now" asks the panel for the screen by its name.
+  await row.locator('.peek').click();
+  await page.waitForFunction(() => document.getElementById('toast').classList.contains('show'));
+  assert.deepEqual(asked, ['page=map']);
+  // Switched off again: the bit goes away.
+  await page.locator('#scrMap').uncheck();
+  await save(page);
+  assert.equal(writes[1].clock.miniScreens, 3);
+  await page.close();
+}
+
+// A panel without the screen: the line is hidden, and a save keeps the
+// bit and the place the owner set on another build.
+async function withoutScreen(browser) {
+  const writes = [], asked = [], order = [14, ...ORDER];
+  const page = await openPage(browser, {lang: 'en', miniScreens: 3 | MAP, miniScreenOrder: order}, false, writes, asked);
+  assert(await page.locator('#scrMapBox').isHidden());
+  await save(page);
+  assert.equal(writes[0].clock.miniScreens, 3 | MAP);
+  assert.deepEqual(writes[0].clock.miniScreenOrder, order);
+  await page.close();
+}
+
+// The licence of the shapes asks for their source wherever the map is.
+function namesSource() {
+  const hint = html.includes('Alert map: red and yellow');
+  for (const text of ['data.humdata.org/dataset/cod-ab-ukr', 'SSPE Kartographia', 'CC BY 3.0 IGO'])
+    assert.equal(html.includes(text), hint, text);
+}
+
+(async () => {
+  namesSource();
+  const browser = await chromium.launch();
+  try {
+    await withScreen(browser);
+    await withoutScreen(browser);
+  } finally {
+    await browser.close();
+  }
+  console.log('PASS: alert map line: shown only with the screen, saves its bit and order, show now, source named');
+})().catch(e => { console.error(e); process.exit(1); });

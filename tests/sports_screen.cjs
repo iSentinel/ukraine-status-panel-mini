@@ -56,7 +56,7 @@ async function save(page) {
  assert(!await page.locator('#scrSports').isChecked());
  await save(page);
  assert.equal(writes[0].clock.miniScreens&SPORTS,0);
- assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2]);
+ assert.deepEqual(writes[0].clock.miniScreenOrder,[0,11,1,10,3,5,6,7,4,8,9,13,12,15,2,14]);
  // 2. Switched on, it is saved; "show now" asks the panel for "sports".
  await page.locator('#scrSports').check();
  await save(page);
@@ -69,7 +69,7 @@ async function save(page) {
  //    skipped: the screen changes places with the crypto screen (6).
  await page.locator('#scrSportsBox .moveUp').click();
  await save(page);
- assert.deepEqual(writes[2].clock.miniScreenOrder,[0,11,1,10,3,5,12,7,4,8,9,13,6,15,2]);
+ assert.deepEqual(writes[2].clock.miniScreenOrder,[0,11,1,10,3,5,12,7,4,8,9,13,6,15,2,14]);
  await page.close();
  // 4. A panel built without the sports screen: the row is hidden, and a
  //    save keeps the screen's bit as the panel has it (an imported setting).

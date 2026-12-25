@@ -9,7 +9,7 @@ panel: its ordinary new stops the program when there is no memory.
 1. With src/NothrowNew.cpp a request that is too large gives nullptr, and
    ordinary requests work, also one for 0 bytes.
 2. Without it the same program is stopped: the test really sees the fault.
-3. The SDC2 builds turn exceptions off, and no source file of the panel
+3. The SDC2 and C2 builds turn exceptions off, and no source file of the panel
    uses try, catch or throw.
 
 Run: python3 tests/test_nothrow_new.py (no device, no network).
@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
 
-SDC2_BUILDS = ("usp_mini_sdc2_noshelly", "usp_mini_sdc2_nopower")
+SMALL_BUILDS = tuple(f"usp_mini_{board}{kind}" for board in ("sdc2", "c2")
+                     for kind in ("", "_noshelly", "_nopower"))
 PROGRAM = r"""
 #include <cstdint>
 #include <cstdlib>
@@ -90,9 +91,9 @@ class NothrowNewTests(unittest.TestCase):
     def test_fault_is_seen_without_the_file(self):
         self.assertNotEqual(run_program(), 0)
 
-    def test_sdc2_builds_have_no_exceptions(self):
+    def test_small_builds_have_no_exceptions(self):
         ini = page_builds.read_ini()
-        for build in SDC2_BUILDS:
+        for build in SMALL_BUILDS:
             with self.subTest(build=build):
                 flags = page_builds.build_flags(ini, build).split()
                 self.assertIn("-fno-exceptions", flags)

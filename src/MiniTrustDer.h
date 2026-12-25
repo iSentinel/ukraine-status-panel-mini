@@ -502,6 +502,9 @@ static const uint8_t kDerCert8[] PROGMEM = {
 static const DerCert kAlertRootsDer[] PROGMEM = {{kDerCert0,675},{kDerCert1,525},{kDerCert2,889}};
 static const DerCert kWeatherRootsDer[] PROGMEM = {{kDerCert3,655},{kDerCert4,656},{kDerCert5,543},{kDerCert6,1391}};
 #if defined(ARDUINO_ARCH_ESP8266)
+static const DerCert kAlertGoogleRootsDer[] PROGMEM = {{kDerCert0,675},{kDerCert1,525}};
+#endif
+#if defined(ARDUINO_ARCH_ESP8266)
 static const DerCert kWeatherX1Der[] PROGMEM = {{kDerCert6,1391}};
 #endif
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -512,6 +515,9 @@ static const DerCert kBankRootsDer[] PROGMEM = {{kDerCert7,1122},{kDerCert8,837}
 static const DerTrustList kDerTrustLists[] PROGMEM = {
   {kAlertRoots,kAlertRootsDer,3},
   {kWeatherRoots,kWeatherRootsDer,4},
+#if defined(ARDUINO_ARCH_ESP8266)
+  {kAlertGoogleRoots,kAlertGoogleRootsDer,2},
+#endif
 #if defined(ARDUINO_ARCH_ESP8266)
   {kWeatherX1,kWeatherX1Der,1},
 #endif

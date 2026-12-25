@@ -14,6 +14,8 @@
 #include "Settings.h"
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
+#include "CrashRestart.h"
+#include "LoopDiag.h"
 #include "Gfx.h"
 #include "WebPortal.h"
 #include "MiniMode.h"
@@ -26,6 +28,7 @@
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
+static bool     g_crashed = false;    // safe mode because of a crash: left by a restart
 static bool     g_rescue = false;     // restart loop: factory settings, hotspot and update only
 static char     g_epcStr[16] = "";
 static char     g_addrStr[16] = "";
@@ -199,15 +202,22 @@ static void markStableStart() {
   confirmed = platformConfirmFirmware();
 }
 
-// Called from loop() in rescue mode: leave it by a normal restart once
-// nobody has used the hotspot for kRescueIdleMs (an update needs a joined
-// device, so a running update is never cut off).
+// Called from loop() in rescue mode and after a crash: leave them by a
+// normal restart. Rescue mode ends once nobody has used the hotspot for
+// kRescueIdleMs (an update needs a joined device, so a running update is
+// never cut off). The time after a crash is in CrashRestart.h.
 static void leaveIdleRescue() {
   static uint32_t lastUsed = 0;
-  if (!g_rescue) return;
-  if (netApClients() > 0) lastUsed = millis();
-  if (millis() - lastUsed < kRescueIdleMs) return;
-  Serial.println(F("[rescue] idle, restarting normally"));
+  if (!g_rescue && !g_crashed) return;
+  const uint32_t now = millis();
+  if (netApClients() > 0) lastUsed = now;
+  if (g_rescue) {
+    if (now - lastUsed < kRescueIdleMs) return;
+  } else if (webPortalTakingLargeBody() ||   // settings are arriving: at most 3 s
+             !uspmini::crashRestartDue(now, g_setupDoneMs, max(lastUsed, webPortalUsedAt()))) {
+    return;
+  }
+  Serial.println(F("[boot] idle, restarting normally"));
   platformQuickBootClear();
   delay(100);
   ESP.restart();
@@ -252,6 +262,8 @@ void setup() {
     g_safeMode=true;
     Serial.println(F("[boot] display init failed; safe mode"));
   }
+  // Without a display a restart would not help: the panel stays reachable.
+  g_crashed = pr.wasCrash && gfxDev();
   gfxBoot(g_rescue ? "Rescue" : g_safeMode ? "Crashed" : FW_NAME, FW_VERSION_FULL);
 
   Serial.println(F("[boot] net"));
@@ -283,8 +295,11 @@ void setup() {
 void loop() {
   markStableStart();
   leaveIdleRescue();
-  netLoop();
-  webPortalLoop();
+#if USP_MINI_PORTAL_DIAG
+  ++loopdiag::totals().passes;
+#endif
+  { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {
     // A restart asked for in the web page (settings, firmware update) is not
@@ -331,12 +346,15 @@ void loop() {
   IPAddress aidaAddress;
   const bool aidaEnabled = g_settings.aida64.enabled &&
       aidaAddress.fromString(g_settings.aida64.host);
-  uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
+  {
+    loopdiag::Scope timed(loopdiag::Aida64);
+    uspmini::aida64Service(aidaEnabled, aidaAddress, g_settings.aida64.port);
+  }
 #endif
 #if USP_MINI_MQTT
   // Optional MQTT / Home Assistant report: after the screens, and only in
   // a free moment before the next alert check (MiniMqtt.h).
-  uspmini::miniMqtt.service(g_settings);
+  { loopdiag::Scope timed(loopdiag::Mqtt); uspmini::miniMqtt.service(g_settings); }
 #endif
   delay(5);
 }

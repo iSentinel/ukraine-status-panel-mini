@@ -19,6 +19,7 @@ Returns JSON. Useful fields:
 |---|---|
 | `miniAlert` | alert state of the chosen region |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
+| `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
@@ -35,6 +36,8 @@ Returns JSON. Useful fields:
 | `miniSportsError`, `miniSportsHttp` | Formula 1 calendar (`docs/SPORTS.md`): `disabled` while the Formula 1 screen is off, empty after a good answer, otherwise a short reason (`invalid sports data`: the file was refused); and the HTTP code of the last request. A build without the screen sends neither |
 | `miniSportsCustom` | Only in a device-check build with its own calendar address or wait (`docs/SPORTS.md`): the text `USP-SPORTS-CUSTOM-BUILD`; with it `miniSportsTries` (calendar requests ended so far, good or not, a request refused by the memory check included; switching the screen off does not reset it) and `miniSportsSinceSec` (seconds since the last one ended; left out before the first, and wraps after about 49 days of uptime) and `miniSportsTrust` (certificates of the next request on the ESP8266: `x1` or `full`). A published build never sends them |
 | `miniSportsTime`, `miniSportsWeekends` | when the calendar on the panel was collected (Unix time, seconds) and how many race weekends it has (0 to 2). Left out while the panel has no calendar |
+| `miniMapError`, `miniMapHttp` | the list of all regions for the alert map (`docs/ALERT_MAP.md`): `disabled` while the map screen is off, empty after a good list, otherwise a short reason (`conflicting list`: two lists with the same version did not say the same); and the HTTP code of the map's own last request (0 while the map uses the list of the alert check). A build without the map sends neither |
+| `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
@@ -59,6 +62,20 @@ numeric snapshots held in RAM until reset, not logs of request content.
 | `portalDiagMemoryReason` | 0 none, 1 intake allocation/admission, 2 body yielded for alert, 3 empty plain copy, 4 JSON NoMemory |
 | `portalDiagMemoryBodyBytes` | valid declared request body length, or 0 if unknown |
 | `portalDiagMemoryHeap`, `portalDiagMemoryBlock` | free heap and largest block at the refusal, before sending the response and freeing the request |
+
+The same build also reports where the main loop spends its time (#307):
+
+| Field | Meaning |
+|---|---|
+| `loopPasses` | passes of the main loop since boot |
+| `loopWebTaken`, `loopWebAnswered` | connections the web page took from the waiting list, and complete requests it handed on to be answered, since boot. A connection that is refused, sends nothing in time or closes before its request is complete is taken and not answered; a second request on a kept connection is answered and not taken |
+| `loopNetMs`, `loopWebMs`, `loopScreensMs`, `loopDownloadsMs`, `loopAida64Ms`, `loopMqttMs` | time spent in each part of the loop since boot (ms) |
+| the same six names ending in `MaxMs` | the longest single run of that part since the previous status read (ms); every read starts them again |
+| `loopSlowDownload` | which download ran in the longest `loopDownloadsMaxMs`, as a character code: 65 alert, 84 targets, 87 weather, 77 alert map, 76 local network, 80 other, 45 none; starts again with the `MaxMs` values |
+
+Read the status at a fixed interval and take the differences of the sums:
+passes per second and the share of each part show what keeps the loop busy.
+More than one reader shares the `MaxMs` values.
 
 Read status before and after a single controlled probe, compare the sequence
 numbers, and correlate a changed record with the HTTP result. Ordinary short
@@ -111,8 +128,8 @@ curl -X POST http://PANEL/api/screen -d page=weather
 ```
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
-`currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`
-(only the screens the build has). The screen is shown for one full turn, then the usual
+`currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
+`map` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
 
 ## Test the alert screen
@@ -263,8 +280,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except the files of C2
-and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+Every published build has this screen, except
+the main file of NM-TV-154 (no room in its flash slot; the NM-TV-154
 `-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
@@ -403,3 +420,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).

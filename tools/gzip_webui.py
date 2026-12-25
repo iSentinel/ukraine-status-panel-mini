@@ -124,6 +124,10 @@ NEEDS = {
     "USP_MINI_HOME_DIAG": "USP_MINI_POWER",
 }
 
+# Features that a build has only when it sets their flag to 1: the default
+# in the code is 0, and so the page leaves their parts out as well.
+DEFAULT_OFF = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
+
 # File name of the settings page of a build that turns features off, in
 # the folder that build_page() is given.
 CUT_HEADER = "webui_cut.h"
@@ -246,10 +250,11 @@ def flags_off(defines, flags) -> set:
 
     `defines` is the build's list of macros as SCons keeps them
     (CPPDEFINES): "NAME", ("NAME", value) or ["NAME", value]. A flag is
-    off when the build sets it to 0. AIDA64 defaults to off. Otherwise a flag the build does
-    not set keeps its part, as the full page does, unless it needs a flag
-    that is off (with_needed). A flag of `flags` set
-    twice with different values raises ValueError: which one the
+    off when the build sets it to 0. The flags of DEFAULT_OFF are off
+    unless the build sets them. Any other flag the build does not set
+    keeps its part, as the full page does, unless it needs a flag that is
+    off (with_needed). A flag of `flags` set twice with different values
+    raises ValueError: which one the
     compiler keeps is not something to rely on.
     """
     values = {}
@@ -262,7 +267,8 @@ def flags_off(defines, flags) -> set:
         if name in flags and values.get(name, value) != value:
             raise ValueError(f"{name} is set twice, to {values[name]} and to {value}")
         values[name] = value
-    values.setdefault("USP_MINI_AIDA64", "0")
+    for name in DEFAULT_OFF:
+        values.setdefault(name, "0")
     off = {name for name in flags if values.get(name) == "0"}
     return with_needed(off) & set(flags)
 

@@ -26,6 +26,7 @@ inline bool prepareTcp(Transport* transport, uint32_t now, uint32_t start,
 
 // ESP8266 core 3.1.2 resets the owned TLS context to 5000 ms after
 // connecting. Both availableForWrite() and write() can wait in BearSSL.
+// Also used just before the TLS handshake, where the core sets 15000 ms.
 // Never extend a shorter core timeout or pass zero as a fresh timeout.
 template <class Transport>
 inline bool prepareHttpWrite(Transport* transport, uint32_t now, uint32_t start,
@@ -36,6 +37,24 @@ inline bool prepareHttpWrite(Transport* transport, uint32_t now, uint32_t start,
   if (transport && transport->getTimeout() > left)
     transport->setTimeout(left);
   return true;
+}
+
+/**
+ * Look up the address of a server within the time limit of a request.
+ *
+ * @param transport  the TCP client; its time limit becomes what is left.
+ * @param start      millis() when the request started.
+ * @param budget     time limit for address, connection and handshake.
+ * @param now        returns the current millis().
+ * @param lookup     looks the address up, waiting at most the given time.
+ * @return true when the address is known and there is time left.
+ */
+template <class Transport, class Clock, class Lookup>
+inline bool lookupInTime(Transport* transport, uint32_t start, uint32_t budget,
+                         Clock now, Lookup lookup) {
+  const uint32_t elapsed = now() - start;
+  if (elapsed >= budget || !lookup(budget - elapsed)) return false;
+  return prepareHttpWrite(transport, now(), start, budget);
 }
 
 /**

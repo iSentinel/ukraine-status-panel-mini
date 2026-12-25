@@ -16,7 +16,13 @@
 // The start-up, setup and fault screens (src/Gfx.cpp) are drawn once each:
 // the firmware draws them whole.
 //
+// Nothing may be drawn outside the screen: the panel would cut it off.
+//
+// When all cases are drawn, an air alert also begins and ends over each of
+// them (checkAlertOverCases).
+//
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
+//        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -28,6 +34,8 @@
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
+#include "live_panel.h"
+#include "picture.h"
 #include "MiniAida64Display.h"
 
 namespace uspmini {
@@ -75,12 +83,39 @@ void widgetsScreen(const char* json) {
   g_miniMode.widgets().put(json, std::strlen(json), millis());
 }
 
+/** Alerts of eight areas for the map: all of a region or only some of its
+ *  districts, red and yellow, and a red district in a yellow region. */
+void usualAlerts() {
+  world.map.note(16, 2, false);    // Luhansk
+  world.map.note(28, 2, false);    // Donetsk
+  world.map.note(12, 2, false);    // Zaporizhzhia
+  world.map.note(22, 2, false);    // Kharkiv
+  world.map.note(20, 2, true);     // Sumy: some districts
+  world.map.note(9, 1, false);     // Dnipro: yellow, some districts red
+  world.map.note(9, 2, true);
+  world.map.note(25, 1, false);    // Chernihiv
+  world.map.note(23, 1, true);     // Kherson: some districts, yellow
+}
+
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
 void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   show(s, kPowerPageMask, lang);
   strlcpy(s.clock.miniPowerOperator, "yasno", sizeof(s.clock.miniPowerOperator));
   strlcpy(s.clock.miniPowerGroup, "1.1", sizeof(s.clock.miniPowerGroup));
   s.clock.miniPowerLayout = uint8_t(layout);
+}
+
+/** Emergency outages: the plan is off, but it stays on the screen. */
+void emergencyOutages() {
+  world.power.reportedPlan = false;
+  world.power.emergency = true;
+}
+
+/** The operator has not published the plan of today yet. */
+void planAwaited() {
+  world.power.today.count = world.power.tomorrow.count = 0;
+  world.power.reportedPlan = false;
+  world.power.waiting = true;
 }
 
 /** The SvitloBot screen with a made-up channel key, reporting by `mode`. */
@@ -162,6 +197,8 @@ struct Case {
   int step = 61;                // seconds between the two drawings
 };
 
+// 1 January 2027, 00:00 in Kyiv.
+constexpr time_t kNewYear = 1798754400;
 // The alert of the case "clock-all-clear" began 1 hour 24 minutes earlier.
 constexpr int kAlertLength = 84 * 60;
 
@@ -295,6 +332,58 @@ const Case kCases[] = {
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
      }},
+    {"power-bands-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       emergencyOutages();
+     }},
+    {"power-grid-emergency-until-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       emergencyOutages();
+       world.power.restoreAt = int64_t(world.now) + 95 * 60;
+     }},
+    {"power-list-unsure-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "uk");
+       world.power.reportedPlan = false;   // the source does not confirm the plan
+     }},
+    {"power-waiting-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       planAwaited();
+     }},
+    {"power-list-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "ru");
+       planAwaited();
+     }},
+    {"power-grid-waiting-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "en");
+       planAwaited();
+     }},
+    {"power-list-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       emergencyOutages();
+     }},
+    {"power-compare-emergency-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Compare, "uk");
+       emergencyOutages();
+     }},
+    {"power-compare-host-waiting-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::CompareHost, "ru");
+       planAwaited();
+     }},
+    // No network and no time server: the kept plan is marked old.
+    {"power-grid-offline-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+       world.wifi = world.clockConfirmed = false;
+     }},
+    // A changed plan within the same hour: every changed cell is drawn again.
+    {"power-grid-new-plan-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "uk");
+     }, [] {
+       for (uint8_t i = 0; i < world.power.today.count; ++i) {
+         auto& kind = world.power.today.slots[i].kind;
+         kind = kind == PowerSlot::Off ? PowerSlot::NotPlanned : PowerSlot::Off;
+       }
+       ++world.revision;   // as MiniClient does after an answer
+     }},
     {"power-no-data", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
        world.power = PowerSnapshot{};   // no plan came
@@ -422,6 +511,52 @@ const Case kCases[] = {
     {"sports-season-over-ru", [](Settings& s) {
        show(s, kSportsPageMask, "ru");
        world.sports.count = 0;   // no race planned yet
+     }},
+    // ---- alert map (src/MiniAlertMap.h) ----
+    {"map-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+     }},
+    {"map-region-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       s.clock.miniAlertRegion = 20;   // Sumy: the white line is around it
+       usualAlerts();
+     }},
+    // New levels redraw only the map; the old ones leave no trace.
+    {"map-all-red-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualAlerts();
+     }, []() {
+       for (uint16_t region = 3; region <= 28; ++region) world.map.note(region, 2, false);
+       world.map.note(31, 2, false);
+       world.map.note(9999, 2, false);
+       world.mapAt = millis();
+       ++world.revision;
+     }},
+    {"map-old-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.mapAt -= 22 * 60 * 1000;   // the grey map hides all levels
+     }},
+    {"map-no-data-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       world.mapKnown = false;
+       world.clockSet = false;
+     }},
+    {"map-own-alert-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.map.note(31, 2, false);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Drone);
+     }},
+    {"map-alert-frame-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       world.map.note(31, 2, false);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
      }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
@@ -628,6 +763,82 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
+    {"new-year-eve-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;   // 31.12.2026 14:25
+     }},
+    // The last second of the year; the seconds stand beside the clock.
+    {"new-year-eve-last-second-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.clock.miniSecondsPosition = uint8_t(SecondsPosition::LowerRight);
+       world.now = kNewYear - 60;
+     }, nullptr, nullptr, 59},
+    // The greeting comes at 00:00:00 over the clock ...
+    {"new-year-midnight-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 1;
+     }, nullptr, nullptr, 1},
+    // ... and over any other screen.
+    {"new-year-midnight-over-weather-ru", [](Settings& s) {
+       show(s, kWeatherPageMask, "ru");
+       world.now = kNewYear - 30;
+     }, nullptr, nullptr, 3629},                    // 00:59:59, its last second
+    // At 01:00 the greeting stays, the fireworks go.
+    {"new-year-day-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 3600 - 1;
+     }, nullptr, nullptr, 1},
+    // The date line follows the weather there too.
+    {"new-year-day-en", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       world.now = kNewYear + 12 * 3600;
+     }, [] { world.weatherFresh = false; }},
+    // From 01:00 on the other screens take their turns as usual.
+    {"new-year-day-weather-uk", [](Settings& s) {
+       show(s, kWeatherPageMask);
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-day-second-city-ru", [](Settings& s) {
+       show(s, kTimePageMask, "ru");
+       s.clock.miniTimeFormat = 1;
+       s.clock.miniDateFormat = 0;
+       strlcpy(s.clock.clock2Label, "ВАРШАВА", sizeof(s.clock.clock2Label));
+       strlcpy(s.clock.clock2Posix, kWarsaw, sizeof(s.clock.clock2Posix));
+       world.now = kNewYear + 12 * 3600;
+     }},
+    {"new-year-over-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear + 86400 - 1;            // 1 January, 23:59:59
+     }, nullptr, nullptr, 1},
+    // Nothing of it with an alert, the test alert or an unknown time.
+    {"new-year-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-midnight-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 60;
+       kyivAlert(Ballistic);
+     }},
+    {"new-year-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    {"new-year-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;               // the clock stays, with a frame
+       world.now = kNewYear - 9 * 3600 - 35 * 60;
+     }, [] { kyivAlert(Ballistic); }},
+    {"new-year-no-time", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.now = kNewYear;
+       world.wifi = false;
+       world.clockSet = false;
+       world.weatherSeen = false;
+       world.alert = Alert::Unknown;
+     }},
     // ---- messages ----
     {"notice-uk", [](Settings& s) { show(s, kTimePageMask); }, nullptr,
      [](MiniMode& m, const Settings&) {
@@ -701,15 +912,8 @@ bool save(const std::vector<uint16_t>& pixels, const char* folder, const char* n
     std::printf("FAIL %s: cannot write %s\n", name, path.c_str());
     return false;
   }
-  std::fprintf(f, "P6\n%d %d\n255\n", Arduino_GFX::kWidth, Arduino_GFX::kHeight);
-  for (const uint16_t c : pixels) {
-    // RGB565: 5 bits of red, 6 of green, 5 of blue, spread to 0..255.
-    const unsigned char rgb[3] = {uint8_t((c >> 11) * 255 / 31),
-                                  uint8_t(((c >> 5) & 63) * 255 / 63),
-                                  uint8_t((c & 31) * 255 / 31)};
-    std::fwrite(rgb, 1, 3, f);
-  }
-  return std::fclose(f) == 0;
+  const bool written = writePpm(pixels.data(), f);
+  return std::fclose(f) == 0 && written;
 }
 
 /** Points where `a` and `b` differ; `first` gets the first of them. */
@@ -724,23 +928,37 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
   return count;
 }
 
-/** Draw one case, save its picture and check the full repaint. */
-bool drawCase(const Case& c, const char* folder) {
+/** Start the panel `m` with the settings and data of a case, and draw the
+ *  screen twice, as the panel does (see the top). */
+void startCase(const Case& c, Settings& s, MiniMode& m) {
   pc = {};
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
-  Settings s;
   s.setDefaults();
   c.setup(s);
   world.zone = s.clock.tzPosix;
   gfxApplyColors(s);
-  MiniMode m;
   if (c.before) c.before(m, s);
   m.service(s);
   wait(c.step);
   if (c.later) c.later();
   m.service(s);
+}
+
+/** True when the last case drew no point outside the screen. */
+bool stayedInside(const char* name) {
+  const unsigned outside = gfxDev()->outside;
+  gfxDev()->outside = 0;
+  if (outside) std::printf("FAIL %s: %u points outside the screen\n", name, outside);
+  return !outside;
+}
+
+/** Draw one case, save its picture and check the full repaint. */
+bool drawCase(const Case& c, const char* folder) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
   const std::vector<uint16_t> drawn = picture();
   m.invalidate(s);   // the same moment, the whole screen drawn again
   m.service(s);
@@ -828,6 +1046,162 @@ bool checkClockWrites() {
   return picture() == lost;
 }
 
+/** Walks one panel through the New Year (src/MiniNewYear.h) and reports the
+ *  first moment that shows a wrong screen. Only the weather is in the
+ *  rotation, so the clock screen can only be there for the fireworks. */
+class NewYearWalk {
+ public:
+  NewYearWalk() {
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    pc = {};
+    settings_.setDefaults();
+    show(settings_, kWeatherPageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+  }
+  Settings& settings() { return settings_; }
+  /** One second later, at `offset` seconds from the New Year in Kyiv, the
+   *  panel must show `page`, without anything left of the last screen. */
+  void expect(const char* what, long offset, Page page) {
+    world.now = kNewYear + offset;
+    hostMillis += 1000;
+    mode_.service(settings_);
+    const bool right = mode_.page() == page;
+    const std::vector<uint16_t> drawn = picture();
+    mode_.invalidate(settings_);
+    mode_.service(settings_);
+    if (right && picture() == drawn) return;
+    std::fprintf(stderr, "FAIL New Year, %s: %s\n", what, right ? "old points left" : "wrong screen");
+    passed_ = false;
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  Settings settings_;
+  MiniMode mode_;
+  bool passed_ = true;
+};
+
+/** The fireworks come and go on time, and an alert, the priority PC screen
+ *  and a changed clock always win over them. */
+bool checkNewYear() {
+  NewYearWalk walk;
+  walk.expect("23:59:59", -1, Page::Weather);
+  walk.expect("00:00:00", 0, Page::Time);
+
+  world.alert = Alert::Active;
+  walk.expect("alert begins", 10, Page::Alert);
+  world.alert = Alert::StaleActive;
+  walk.expect("alert with old data", 11, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("alert ends", 12, Page::Time);
+  world.alert = Alert::Unknown;
+  walk.expect("alert state lost", 13, Page::Time);
+  world.alert = Alert::Clear;
+
+  walk.settings().aida64.priority = true;
+  pc = {{800, 4800, 1080, 1500, 4900, 1610, 420}, 127};
+  walk.expect("priority PC screen", 20, Page::Aida64);
+  world.alert = Alert::Active;
+  walk.expect("alert over the PC screen", 21, Page::Alert);
+  world.alert = Alert::Clear;
+  pc = {};
+  walk.expect("PC readings stop", 22, Page::Time);
+
+  world.clockSet = false;
+  walk.expect("clock lost", 30, Page::Weather);
+  world.clockSet = true;
+  walk.expect("clock set again", 31, Page::Time);
+  walk.expect("clock set back before midnight", -3, Page::Weather);
+  walk.expect("midnight again", 0, Page::Time);
+
+  walk.expect("00:59:59", 3599, Page::Time);
+  walk.expect("01:00:00, the rotation is back", 3600, Page::Weather);
+  walk.expect("2 January", 86400, Page::Weather);
+  pc = {};
+  return walk.passed();
+}
+
+/** After the fireworks the rotation goes on with every screen in it. */
+bool checkRotationAfterFireworks() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kWeatherPageMask);
+  gfxApplyColors(s);
+  MiniMode mode;
+  bool weather = false, time = false;
+  for (int second = 3590; second < 3720; ++second) {
+    world.now = kNewYear + second;
+    hostMillis += 1000;
+    mode.service(s);
+    if (second < 3600 && mode.page() != Page::Time) return false;
+    weather = weather || mode.page() == Page::Weather;
+    time = time || (second >= 3600 && mode.page() == Page::Time);
+  }
+  return weather && time;
+}
+
+/** True when a full repaint changes nothing on the screen of `m`. */
+bool repaintsTheSame(MiniMode& m, const Settings& s) {
+  const std::vector<uint16_t> drawn = picture();
+  m.invalidate(s);
+  m.service(s);
+  return picture() == drawn;
+}
+
+/** An air alert begins and ends over case `c`, with the alert screen first:
+ *  the alert takes the whole screen at once and leaves no trace. */
+bool alertOverCase(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertPriority = true;
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.invalidate(s);
+  m.service(s);
+  wait(1);
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Missile;
+  m.service(s);
+  const bool shown = m.page() == Page::Alert && repaintsTheSame(m, s);
+  wait(1);
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.service(s);
+  const bool gone = m.page() != Page::Alert && repaintsTheSame(m, s);
+  if (!shown) std::fprintf(stderr, "FAIL %s: the alert does not take the screen\n", c.name);
+  if (!gone) std::fprintf(stderr, "FAIL %s: the alert does not leave the screen\n", c.name);
+  return shown && gone;
+}
+
+/** The check of alertOverCase() for every case. */
+bool checkAlertOverCases() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertOverCase(c) && passed;
+  return passed;
+}
+
+/** The scenes of the live panel: the cases of the panel screens. */
+const char* sceneName(size_t index) {
+  return index < sizeof(kCases) / sizeof(kCases[0]) ? kCases[index].name : nullptr;
+}
+bool startScene(const char* name, Settings& s, MiniMode& m) {
+  for (const Case& c : kCases) {
+    if (std::strcmp(name, c.name)) continue;
+    m = MiniMode();   // only now: an unknown name must change nothing
+    startCase(c, s, m);
+    return true;
+  }
+  return false;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -850,8 +1224,14 @@ const char* unknownName(int count, char** names) {
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <folder> [case ...]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s <folder> [case ...] | --live\n", argv[0]);
     return 2;
+  }
+  if (!std::strcmp(argv[1], "--live")) {
+    Settings start;
+    start.setDefaults();
+    gfxBegin(start);
+    return livePanel({sceneName, startScene});
   }
   const char* folder = argv[1];
   const int count = argc - 2;   // the case names asked for
@@ -871,17 +1251,23 @@ int main(int argc, char** argv) {
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawCase(c, folder);
+    failed += !(drawCase(c, folder) && stayedInside(c.name));
   }
   for (const StatusCase& c : kStatusCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawStatusCase(c, folder);
+    failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
+  if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkRotationAfterFireworks()) {
+    std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
+    return 1;
+  }
+  if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }
