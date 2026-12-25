@@ -95,6 +95,11 @@ default chains are shown. Every NM-TV-154 build sets it together with
 `-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
 the fuel screen has the row.
 
+The history of events (`docs/EVENT_HISTORY.md`) can be left out of any
+build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
+`/api/history` is not there, and the settings page has no card for it.
+Every build has it now; the owner of the panel switches it on.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the

@@ -166,6 +166,7 @@ bool ClockSettings::setDefaults() {
   defaultLooks(*this);
   defaultLight(*this);
   miniBetaUpdates = false;   // update check: releases only
+  miniHistory = false;       // writes to flash: the owner switches it on
   return tzOk&&posixOk&&langOk;
 }
 
@@ -294,6 +295,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   devicesToJson(*this, o, includeSecrets);
   lightToJson(*this, o);
   o[USP_KEY("miniBetaUpdates")] = miniBetaUpdates;   // update check: test versions too
+  o[USP_KEY("miniHistory")] = miniHistory;
 }
 
 // A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
@@ -591,6 +593,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   readClamped(o[USP_KEY("miniWeatherLayout")], miniWeatherLayout, 0, 2);
   if (!o[USP_KEY("weather2Location")].isUnbound()) weather2FromJson(o[USP_KEY("weather2Location")]);
   readBool(o[USP_KEY("miniBetaUpdates")], miniBetaUpdates);
+  readBool(o[USP_KEY("miniHistory")], miniHistory);
   return true;
 }
 

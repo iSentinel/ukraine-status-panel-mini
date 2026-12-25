@@ -39,6 +39,11 @@ class File {
   void flush() {}
   bool getWriteError() const { return writeError_; }
   size_t size() const { return text_.size(); }
+  bool seek(size_t at) {
+    if (at > text_.size()) return false;
+    at_ = at;
+    return true;
+  }
   void close();
 
  private:
@@ -67,6 +72,9 @@ class HostFs {
   bool mounts = true;          // false: begin() fails (damaged volume)
   size_t writeLimit = SIZE_MAX;   // bytes a file takes before writes fail
   bool renameWorks = true;     // false: rename() fails
+  size_t removesLeft = SIZE_MAX;   // remove() fails after so many files
+  bool commits = true;         // false: a closed file has nothing of the last write
+  size_t opensLeft = SIZE_MAX;   // open() fails after so many files
   int formats = 0;             // how often format() was called
 
   bool setConfig(const LittleFSConfig&) { return true; }
@@ -75,10 +83,17 @@ class HostFs {
   bool format() { ++formats; files.clear(); mounts = true; return true; }
   bool exists(const char* path) const { return files.count(path) > 0; }
   File open(const char* path, const char* mode) {
+    if (!opensLeft) return File();
+    --opensLeft;
     if (mode[0] == 'w') return File(this, path, true, "");
+    if (mode[0] == 'a') return File(this, path, true, files[path]);
     return exists(path) ? File(this, path, false, files[path]) : File();
   }
-  bool remove(const char* path) { return files.erase(path) > 0; }
+  bool remove(const char* path) {
+    if (!removesLeft || !files.erase(path)) return false;
+    --removesLeft;
+    return true;
+  }
   bool rename(const char* from, const char* to) {
     if (!renameWorks || !exists(from)) return false;
     files[to] = files[from];
@@ -99,11 +114,11 @@ inline size_t File::write(const uint8_t* data, size_t n) {
   const size_t count = n < room ? n : room;
   text_.append(reinterpret_cast<const char*>(data), count);
   if (count < n) writeError_ = true;
-  fs_->files[path_] = text_;   // what reached the disk so far
+  if (fs_->commits) fs_->files[path_] = text_;   // what reached the disk so far
   return count;
 }
 inline void File::close() {
-  if (fs_ && writing_) fs_->files[path_] = text_;
+  if (fs_ && writing_ && fs_->commits) fs_->files[path_] = text_;
   fs_ = nullptr;
 }
 

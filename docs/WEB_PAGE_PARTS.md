@@ -49,6 +49,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |
+| `USP_MINI_HISTORY` | Event history card (Status tab), its code and the line about failed writes (docs/EVENT_HISTORY.md). No build sets it to 0 now |
 | `USP_MINI_HOME_DIAG` | Shelly and SvitloBot diagnostics in the Device card and its health line (PR 71) |
 | `USP_MINI_WORLD_CLOCK` | World clock card (Clock tab), its style and the code that builds its four clocks |
 | `USP_MINI_WIDGETS` | The code that shows the "Home server" row of the screen order and its "show now" name; the row itself stays, hidden (PR 77) |
@@ -90,6 +91,7 @@ generator cost calculator):
 | `USP_MINI_WIDGETS` | 20 B |
 | `USP_MINI_MQTT_WIDGETS` | 445 B (page of 18.12.2026) |
 | `USP_MINI_POWER_TOTALS` | 199 B (measured later, with that hint) |
+| `USP_MINI_HISTORY` | 2 603 B (page of 24.12.2026) |
 | `USP_MINI_FUEL`, `USP_MINI_SHELLY` | 2 927 B |
 | all three | 3 415 B |
 

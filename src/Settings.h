@@ -110,6 +110,7 @@ struct ClockSettings {
   // "miniWeatherLines", 0..15; all on by default.
   uint8_t miniWeatherLines;
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
+  bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];
   uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar

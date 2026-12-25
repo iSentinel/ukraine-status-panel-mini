@@ -75,6 +75,11 @@ bool platformRestartedAfterFault() {
   return crash;
 }
 
+bool platformPoweredOn() {
+  const esp_reset_reason_t why = esp_reset_reason();
+  return why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT;
+}
+
 // The crash record's reason code for this reset, or 0 for a normal one.
 static uint8_t crashCode(esp_reset_reason_t why) {
   if (why == ESP_RST_PANIC) return CRASH_RST_PANIC;

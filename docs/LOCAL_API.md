@@ -411,6 +411,34 @@ same time before the memory readings before and after the checks, and
 `--track-alerts` reads the alert delay after every case
 (`python3 tools/probe_body_limits.py --help`).
 
+## Event history
+
+```
+curl "http://PANEL/api/history?file=new&from=0" -o part.bin
+curl -X POST http://PANEL/api/history/clear -d ""
+```
+
+The first request reads the history of events ([EVENT_HISTORY.md](EVENT_HISTORY.md)):
+`file` is `old` or `new`, `from` the number of the first record, counted
+from 0. The answer has at most 2048 bytes (256 records of 8 bytes). A
+shorter answer is the last part of the file. The second request deletes
+the history, or answers with code 500 when the memory did not let it go.
+The status has `miniHistoryFails`, the number of failed writes since the
+start, only when there were any.
+
+| Byte of a record | Meaning |
+| --- | --- |
+| 0 to 3 | Unix time in seconds, low byte first |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
+| 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
+| 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
+| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
+
+A state holds until the next record, but at most 3900 seconds. Between a
+record and a start after it nothing is known.
+
 ## Try the web page without a panel
 
 ```

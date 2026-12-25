@@ -160,6 +160,18 @@ THEME_MEDIA.onchange=applyTheme;
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+  <!--@if USP_MINI_HISTORY-->
+  <div class="card" id="historyCard"><h2>Event history / Історія подій / История событий</h2>
+   <div class="chk"><input id="miniHistory" type="checkbox"><label for="miniHistory">Keep the history on the panel / Зберігати історію на панелі / Хранить историю на панели</label></div>
+   <small class="hint">Alerts of your place, mains power and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
+   <div style="margin-top:12px"><button class="btn sec" type="button" onclick="historyShow()">Show / Показати / Показать</button>
+    <button class="btn sec" type="button" onclick="historyCsv()">Download CSV / Завантажити CSV / Скачать CSV</button>
+    <button class="btn danger" type="button" onclick="historyClear()">Delete / Видалити / Удалить</button></div>
+   <div id="historyNote" class="muted" role="status" style="margin-top:8px"></div>
+   <div id="historyFails" class="muted err" role="status"></div>
+   <table id="historyTable"></table>
+  </div>
+  <!--@endif-->
  </section>
 
  <!-- WIFI -->
@@ -911,7 +923,7 @@ var I18N=[
  ['Imported, rebooting...','Імпортовано, перезавантаження...','Импортировано, перезагрузка...'],['Import failed','Не вдалося імпортувати','Не удалось импортировать'],
  ['Reboot device?','Перезавантажити пристрій?','Перезагрузить устройство?'],['Rebooting...','Перезавантаження...','Перезагрузка...'],
  ['Erase ALL settings and reboot?','Стерти ВСІ налаштування й перезавантажити?','Стереть ВСЕ настройки и перезагрузить?'],
- ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
+ ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['History not deleted; settings unchanged','Історію не видалено; налаштування не змінено','История не удалена; настройки не изменены'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
  ['Check for updates','Перевірити оновлення','Проверить обновление'],
@@ -1865,6 +1877,9 @@ function loadConfig(){
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ //@if USP_MINI_HISTORY
+ sc('miniHistory',ck.miniHistory===true);
+ //@endif
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
@@ -1940,6 +1955,9 @@ function collect(){
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_HISTORY
+ o.clock.miniHistory=gc('miniHistory');
+ //@endif
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif
@@ -2539,6 +2557,9 @@ function showStatus(s){
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
  featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['scrMapBox'],s.miniMapError!==undefined);
+//@if USP_MINI_HISTORY
+ $('historyFails').textContent=s.miniHistoryFails?'The memory of the panel did not take the last records / Памʼять панелі не прийняла останні записи / Память панели не приняла последние записи':'';
+//@endif
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);
 //@endif
@@ -2751,6 +2772,118 @@ function kvHtml(k,html){return '<div class="kv"><span class="muted">'+k+'</span>
 function kv(k,v){return kvHtml(k,esc(v))}
 function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
+
+//@if USP_MINI_HISTORY
+// ---- event history (src/MiniEventLog.h) ----
+// The panel sends its records as they are in its file, 8 bytes each: time
+// (Unix seconds, 4 bytes, low byte first), kind, state, detail, check byte.
+var HISTORY_KIND={start:1,change:2,check:3,stop:4};
+// a state holds this long without a newer record (kEventHoldSec)
+var HISTORY_HOLD=3900;
+// the largest answer of /api/history, bytes (kHistoryPart in WebPortal.cpp)
+var HISTORY_PART=2048;
+// check byte of the seven bytes from `at` (eventCheck in MiniEventLog.h)
+function historySum(bytes,at){
+ var crc=255;
+ for(var i=at;i<at+7;i++){crc^=bytes[i];
+  for(var bit=0;bit<8;bit++)crc=(crc&128?crc<<1^7:crc<<1)&255}
+ return crc}
+// Bytes of a file -> records. A damaged record is left out.
+function historyParse(bytes){
+ var out=[],view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+ for(var at=0;at+8<=bytes.length;at+=8){
+  if(historySum(bytes,at)!==bytes[at+7])continue;
+  var state=bytes[at+5];
+  out.push({at:view.getUint32(at,true),kind:bytes[at+4],detail:bytes[at+6],
+   mains:state&3,alert:state>>2&3,source:state>>4&3})}
+ return out}
+// Reads both files part by part, the older one first. The parts are short,
+// so the panel checks alerts in between.
+async function historyRead(){
+ var all=[],files=['old','new'];
+ for(var f=0;f<files.length;f++)for(var from=0;from<4096;){
+  var bytes=await fetchWithin('/api/history?file='+files[f]+'&from='+from,15000,function(r){
+   if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()});
+  all=all.concat(historyParse(new Uint8Array(bytes)));
+  // a part that is not full is the last one
+  if(bytes.byteLength<HISTORY_PART)break;
+  from+=HISTORY_PART/8}
+ return all}
+// Records -> times in which the state was known: [{from,to,mains,alert,
+// source}]. What the panel did not see is left out, never filled in.
+function historySpans(records,now){
+ var spans=[];
+ records.forEach(function(r,i){
+  var next=records[i+1],K=HISTORY_KIND;
+  if(r.kind===K.stop||r.kind===K.start||next&&next.kind===K.start)return;
+  var to=Math.min(next?next.at:now,r.at+HISTORY_HOLD);
+  if(to>r.at)spans.push({from:r.at,to:to,mains:r.mains,alert:r.alert,source:r.source})});
+ return spans}
+// Joins the spans with the same known `field` ("mains" or "alert"). A hole
+// of up to `bridge` seconds between two equal states, such as a restart of
+// the panel, does not split them.
+function historyRuns(spans,field,bridge){
+ var runs=[];
+ spans.forEach(function(s){
+  var last=runs[runs.length-1];
+  if(!s[field])return;
+  if(last&&last.value===s[field]&&s.from-last.to<=bridge)last.to=Math.max(last.to,s.to);
+  else runs.push({from:s.from,to:s.to,value:s[field],source:s.source})});
+ return runs}
+var HISTORY_WORDS={
+ mains:[,'Power on / Світло є / Свет есть','No power / Світла немає / Света нет'],
+ alert:[,'All clear / Відбій / Отбой','Alert / Тривога / Тревога'],
+ start:['Panel restarted / Панель перезапущено / Панель перезапущена',
+  'Panel got power / Панель отримала живлення / Панель получила питание',
+  'Panel restarted after a fault / Панель перезапущено після збою / Панель перезапущена после сбоя']};
+// Every event for the table, the newest first: {at,text,length}.
+function historyEvents(records,now){
+ var spans=historySpans(records,now),out=[];
+ ['mains','alert'].forEach(function(field){
+  historyRuns(spans,field,600).forEach(function(run){
+   out.push({at:run.from,text:HISTORY_WORDS[field][run.value],length:run.to-run.from})})});
+ records.forEach(function(r){
+  if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
+ return out.sort(function(a,b){return b.at-a.at})}
+// Day, month and time by the panel's time zone.
+function historyTime(at){
+ var look={day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
+ try{return new Date(at*1000).toLocaleString('uk',Object.assign({timeZone:gv('tz')||undefined},look))}
+ catch(e){return new Date(at*1000).toLocaleString('uk',look)}}
+// Seconds as hours and minutes: "3:07".
+function historyLength(sec){var min=Math.round(sec/60);return Math.floor(min/60)+':'+('0'+min%60).slice(-2)}
+var HISTORY_ROWS=100;
+async function historyShow(){
+ $('historyNote').textContent='Loading… / Завантаження… / Загрузка…';
+ try{
+  var events=historyEvents(await historyRead(),Date.now()/1000);
+  $('historyTable').innerHTML=events.slice(0,HISTORY_ROWS).map(function(e){
+   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text))+'</td><td>'+(e.length?historyLength(e.length):'')+'</td></tr>'}).join('');
+  $('historyNote').textContent=!events.length?'No records yet / Записів ще немає / Записей ещё нет':
+   events.length>HISTORY_ROWS?'The newest 100 events; the CSV file has them all / Останні 100 подій; у файлі CSV є всі / Последние 100 событий; в файле CSV есть все':
+   'Time, event, how long (hours:minutes) / Час, подія, скільки тривала (години:хвилини) / Время, событие, сколько длилось (часы:минуты)';
+ }catch(e){historyFailed()}}
+function historyFailed(){$('historyNote').textContent='The history could not be read, try again / Не вдалося прочитати історію, спробуйте ще / Не удалось прочитать историю, попробуйте ещё'}
+// Records as a table for a spreadsheet, one line per record.
+function historyTable(records){
+ var kinds=[,'start','change','check','stop'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
+ var sources=['','shelly','ping','panel'],starts=['restart','power on','fault'];
+ return ['time_utc,unix,record,power,alert,power_source,start'].concat(records.map(function(r){
+  return [new Date(r.at*1000).toISOString().slice(0,19)+'Z',r.at,kinds[r.kind]||r.kind,mains[r.mains]||'',alerts[r.alert]||'',
+   sources[r.source],r.kind===HISTORY_KIND.start?starts[r.detail]||'':''].join(',')})).join('\r\n')+'\r\n'}
+async function historyCsv(){
+ try{
+  var link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([historyTable(await historyRead())],{type:'text/csv'}));
+  link.download='panel-history.csv';link.click();
+  setTimeout(function(){URL.revokeObjectURL(link.href)},1000);
+ }catch(e){historyFailed()}}
+function historyClear(){
+ if(!confirm(T('Delete the whole history on the panel? / Видалити всю історію на панелі? / Удалить всю историю на панели?')))return;
+ j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
+  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
+  $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
+//@endif
 
 // settings backup
 // Downloads the settings as a file. The usual copy has no passwords; the
