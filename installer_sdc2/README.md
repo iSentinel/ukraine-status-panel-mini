@@ -40,6 +40,10 @@ What to know:
   failed download or a wrong checksum shows the reason in red and the
   installer tries again in 30 seconds. After 3 failed runs in a row it
   starts the factory firmware again.
+* The new flash layout is read back after writing. If it is wrong, it is
+  written again, up to 3 times; if that does not help, the factory layout
+  is put back. Only if that fails too, the screen shows **DO NOT UNPLUG**
+  and the installer keeps trying: without a layout the clock cannot start.
 * After step 4 there is **no way back** to the factory firmware without
   your own copy of the flash: the factory firmware is not published.
 * USP Mini asks for the Wi-Fi again: it does not read the one saved by the
@@ -84,12 +88,31 @@ takes several minutes. Every pull request builds the installer too (job
    of USP Mini after the first setup. If something failed: the red text on
    the screen and what the clock did next.
 
+### What must pass before users get it
+
+Until all of this is done on a real clock, the guides keep CAW Clock as
+the first step. Put your own copy of the flash back before each try, so
+that every try starts from the factory firmware.
+
+| # | Try | Passed when |
+|---|---|---|
+| 1 | The normal way: the clock is on the home Wi-Fi | USP Mini starts and opens **USP-mini-Setup**; after the setup, alerts and weather arrive |
+| 2 | An update of USP Mini from its own page after try 1 | the new version starts, the settings are kept |
+| 3 | The home Wi-Fi is switched off right after the upload | **USP-Install-XXXXXX** opens, the phone stays connected to it, and after the Wi-Fi is back and entered the installation finishes |
+| 4 | Try 3 with a Wi-Fi name in Ukrainian and a long password | the same |
+| 5 | The router has no internet | the reason in red; after 3 failed runs the factory firmware starts again |
+| 6 | Power off during **DOWNLOADING** | the clock starts the installer again and it finishes |
+
+Do not try to unplug the clock during **INSTALLING**: it can leave the
+clock without a flash layout, and then only the serial adapter helps.
+
 ## Files
 
 | File | What it is |
 |---|---|
 | `src/installer.cpp` | The installer itself. |
 | `src/relay_table.h` | Builds the new flash layout from the factory one. Checked on a computer by `tests/test_sdc2_installer_table.cpp`. |
+| `src/table_write.h` | Writes the new layout, checks it and puts the old one back if needed. Checked on a computer by `tests/test_sdc2_installer_table_write.cpp`. |
 | `src/port/` | The few screen and timing calls the installer uses. |
 | `partitions-factory.csv` | The factory flash layout the installer is built for. |
 | `certs/github_roots.pem` | The certificate roots trusted for the download. |
@@ -100,6 +123,8 @@ takes several minutes. Every pull request builds the installer too (job
 The installer is the one of [CAW Clock](https://github.com/caw7777/caw-clock)
 v1.2.0 (`caw-c2/installer`), which is tested on SDC2 clocks, with these
 changes: it downloads USP Mini instead of CAW Clock, the names, texts and
-colours, and the crow picture is left out. The steps and the flash handling
-are the original ones. CAW Clock is under the MIT licence: see
+colours, and the crow picture is left out; a wrong write of the flash layout
+is repaired; it stops searching for the home Wi-Fi while the setup network is
+open, and that page takes the longest Wi-Fi names and passwords. The steps are the
+original ones. CAW Clock is under the MIT licence: see
 [LICENSE-CAW-CLOCK](LICENSE-CAW-CLOCK).
