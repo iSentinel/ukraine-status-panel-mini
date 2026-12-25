@@ -280,8 +280,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except the files of C2
-and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+Every published build has this screen, except
+the main file of NM-TV-154 (no room in its flash slot; the NM-TV-154
 `-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
@@ -448,3 +448,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).

@@ -22,6 +22,9 @@ constexpr unsigned long kStartMillis = 10UL * 3600 * 1000;
 /** The time, the network and the last answers of all services. */
 struct FakeWorld {
   FakeWorld();   // a usual winter afternoon in Kyiv, see fake_world.cpp
+  /** The answers of the services that belong to a day, for the day of
+   *  `now`: forecasts, the outage plan, fuel prices and the race calendar. */
+  void newDay();
 
   unsigned feedConfigurations = 0;
   unsigned serviceCalls = 0;
