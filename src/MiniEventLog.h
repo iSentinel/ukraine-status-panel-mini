@@ -26,6 +26,7 @@
 // MiniHistory.h connects them to the panel.
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <initializer_list>
 #include "MiniAlertState.h"
 #include "MiniFlashText.h"   // USP_FLASH, USP_TEXT_BYTE()
@@ -48,6 +49,9 @@ constexpr uint32_t kEventCheckMs = 3600000;     // "still the same" after an hou
 constexpr uint32_t kEventHoldSec = 3900;        // 65 minutes: an hour and a delay
 constexpr uint32_t kEventUnknownMs = 120000;    // "unknown" must last two minutes
 constexpr uint8_t kEventsPerHour = 30;          // changes written in one hour
+// Records that wait for the flash. A start needs two and a restart one more.
+// They wait for a few seconds, until the next alert check is done.
+constexpr uint8_t kEventsWaiting = 4;
 
 /** The name of a file, copied from flash into RAM only while it is used. */
 struct EventFileName {
@@ -199,17 +203,14 @@ class EventLog {
 
   // When the file cannot be written for long, the oldest record is lost.
   void add(uint32_t epoch, EventKind kind, uint8_t packed, uint8_t detail = 0) {
-    if (count_ == kWaiting) saved(1);
+    if (count_ == kEventsWaiting) saved(1);
     EventRecord& record = records_[count_++];
     record = {epoch, uint8_t(kind), packed, detail, 0};
     record.check = eventCheck(record);
     written_ = packed;
   }
 
-  // A start needs two records and a restart one more. They wait for a few
-  // seconds, until the next alert check is done.
-  static constexpr uint8_t kWaiting = 4;
-  EventRecord records_[kWaiting];
+  EventRecord records_[kEventsWaiting];
   uint32_t hourAt_ = 0;       // millis() of the last Check
   uint32_t unknownAt_ = 0;    // millis() when a state was lost
   uint8_t count_ = 0;         // records in records_
@@ -221,38 +222,68 @@ class EventLog {
 };
 
 /**
+ * Looks for records at the end of the newer file.
+ *
+ * @return how many of `records`, the oldest first, are the last ones of the
+ *         file; -1 when the file is there but cannot be read.
+ */
+template <class FileSystem>
+int storedEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
+  const EventFileName name(false);
+  if (!fs.exists(name.text)) return 0;
+  auto file = fs.open(name.text, "r");
+  if (!file) return -1;
+  const size_t whole = file.size() / sizeof(EventRecord);
+  EventRecord tail[kEventsWaiting];
+  if (count > kEventsWaiting) count = kEventsWaiting;
+  if (count > whole) count = uint8_t(whole);
+  const size_t bytes = count * sizeof(EventRecord);
+  const bool read = !count || (file.seek((whole - count) * sizeof(EventRecord)) &&
+                               size_t(file.read(reinterpret_cast<uint8_t*>(tail), bytes)) == bytes);
+  file.close();
+  if (!read) return -1;
+  while (count && memcmp(tail, records, count * sizeof(EventRecord))) {
+    --count;
+    for (uint8_t i = 0; i < count; ++i) tail[i] = tail[i + 1];
+  }
+  return count;
+}
+
+/**
  * Adds `count` records to the file. A full file, or one that does not end
  * with a whole record, becomes the old file first.
  *
- * @return how many of the records, the oldest first, are in the file now.
- *         Fewer than `count`: the flash did not take the rest. Only the rest
- *         may be tried again, or a record would be in the history twice.
+ * Neither write() nor close() says for sure what reached the flash, so the
+ * file is read before and after the write. Records that an earlier try left
+ * there are not written again.
+ *
+ * @return how many of the records, the oldest first, were seen in the file.
+ *         The others may be tried again at any time.
  */
 template <class FileSystem>
 uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
+  const int found = storedEvents(fs, records, count);
+  if (found < 0) return 0;   // not known: a write now could double a record
+  const uint8_t kept = uint8_t(found);
+  if (kept == count) return count;
+  records += kept;
+  count -= kept;
   const size_t bytes = count * sizeof(EventRecord);
   const EventFileName name(false);
   auto file = fs.open(name.text, "a");
-  if (!file) return 0;
-  size_t before = file.size();
-  if (before + bytes > kEventFileBytes || before % sizeof(EventRecord)) {
+  if (!file) return kept;
+  const size_t size = file.size();
+  if (size + bytes > kEventFileBytes || size % sizeof(EventRecord)) {
     file.close();
     // rename() replaces the old file in one step.
-    if (!fs.rename(name.text, EventFileName(true).text)) return 0;
+    if (!fs.rename(name.text, EventFileName(true).text)) return kept;
     file = fs.open(name.text, "a");
-    if (!file) return 0;
-    before = 0;
+    if (!file) return kept;
   }
-  size_t after = before + file.write(reinterpret_cast<const uint8_t*>(records), bytes);
+  file.write(reinterpret_cast<const uint8_t*>(records), bytes);
   file.close();
-  // The end of a write happens in close(), which does not tell about errors.
-  // So the length of the file decides.
-  file = fs.open(name.text, "r");
-  if (file) {
-    after = file.size();
-    file.close();
-  }
-  return after > before ? uint8_t((after - before) / sizeof(EventRecord)) : 0;
+  const int added = storedEvents(fs, records, count);
+  return added > 0 ? uint8_t(kept + added) : kept;
 }
 
 /**
