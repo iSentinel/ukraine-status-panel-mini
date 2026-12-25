@@ -1032,7 +1032,8 @@ function sc(id,v){var e=$(id);if(e)e.checked=!!v}
 function gv(id){var e=$(id);return e?e.value:''}
 function gc(id){var e=$(id);return e?e.checked:false}
 // sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
-function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
+// The district (admin2) tells apart places of one name in the same region.
+function placeLabel(p){return [p.name,p.admin2!==p.name&&p.admin2,p.admin1,p.country].filter(Boolean).join(', ')}
 let miniPlaceId=0, miniMatches=[];
 // Cities of the panel's built-in list, by their number in the settings
 // ("weatherCity"), in English, Ukrainian and Russian. The page no longer
@@ -1192,38 +1193,62 @@ function setSearchLang(choice){
 }
 // Languages for a place search: the page's language and, when it is
 // another one, the "Second search language" (by default the browser's own,
-// "pl" in a Polish browser). Still at most two requests per search.
+// "pl" in a Polish browser).
 // Open-Meteo matches a name only in the language of the request:
 // "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
 function searchLangs(pageLang){
  const own=(searchLangChoice()||String(navigator.language||'').slice(0,2)).toLowerCase();
  return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
 }
-// Places found by name in each of `langs` (at most 5 each), every place
-// once, in the order found. A failed search in one language is skipped;
-// only when all of them fail is the error passed on.
+// Ukrainian letters in Latin, by the official Ukrainian rules (2010).
+const UA_LATIN={'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ie','ж':'zh','з':'z','и':'y',
+ 'і':'i','ї':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u',
+ 'ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'iu','я':'ia',"'":'','’':'','ʼ':''};
+// These letters are written in another way at the start of a word.
+const UA_LATIN_START={'є':'ye','ї':'yi','й':'y','ю':'yu','я':'ya'};
+// "Новопетрівка" -> "novopetrivka". Returns '' for a name without Cyrillic
+// letters or with letters that Ukrainian does not have (ы, э, ё, ъ).
+function uaLatin(name){
+ const text=name.toLowerCase();
+ if(!/[а-яіїєґ]/.test(text)||/[ыэёъ]/.test(text))return '';
+ return text.replace(/зг/g,'zgh')
+  .replace(/(^|[\s-])([єїйюя])/g,function(m,before,c){return before+UA_LATIN_START[c]})
+  .replace(/[а-яіїєґ'’ʼ]/g,function(c){return UA_LATIN[c]});
+}
+// The catalogue spells Latin names in several ways ("Mykolay-Pole",
+// "Kam”yanka"); names equal after this are taken as the same name.
+function latinKey(name){return name.toLowerCase().replace(/[’'ʼ”]/g,'').replace(/[iy]+/g,'i')}
+// Places found by name in each of `langs`, every place once, in the order
+// found. Many Ukrainian villages have no Ukrainian name in GeoNames, only
+// a Latin one, so a Cyrillic name is also searched in Latin letters: at
+// most three requests, sent together. A place found under that Latin
+// name is shown as it was typed. A failed request is skipped; only
+// when all of them fail is the error passed on.
 async function geoSearchAll(query,langs){
- const seen=new Set(), out=[];
- let failure=null, answered=false;
- for(const lang of langs){
-  try{
-   const rows=await geoSearch(query,false,lang);
-   answered=true;
-   rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
-  }catch(e){failure=e;}
- }
- if(!answered)throw failure;
+ const latin=uaLatin(query), seen=new Set(), out=[];
+ const asks=langs.map(function(lang){return geoSearch(query,false,lang)});
+ if(latin)asks.push(geoSearch(latin,false,langs[0]));
+ const answers=await Promise.allSettled(asks);
+ if(answers.every(function(a){return a.status==='rejected'}))throw answers[0].reason;
+ answers.forEach(function(a){(a.value||[]).forEach(function(p){
+  if(seen.has(p.id))return;
+  seen.add(p.id);
+  if(latin&&latinKey(p.name)===latinKey(latin))p.name=cityCase(query);
+  out.push(p);
+ })});
  return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
-// byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
+// byId: `query` is a GeoNames ID. Returns up to PLACES_MAX checked places
+// (the most Open-Meteo gives: dozens of villages share one name); throws
 // an Error with a short message when the search fails.
+const PLACES_MAX=100;
 async function geoSearch(query,byId,lang){
  if(!query || (byId && !/^[1-9]\d{0,9}$/.test(query)))throw Error('Enter a place name, postal code or valid GeoNames ID.');
  const url=new URL('https://geocoding-api.open-meteo.com/v1/'+(byId?'get':'search'));
  url.searchParams.set(byId?'id':'name',query);
  url.searchParams.set('language',lang);
- if(!byId)url.searchParams.set('count','5');
+ if(!byId)url.searchParams.set('count',PLACES_MAX);
  let d;
  // At most 5 seconds, so a stalled answer cannot hold the search forever.
  try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
@@ -1233,7 +1258,7 @@ async function geoSearch(query,byId,lang){
    Number.isInteger(p.id) && p.id>0 && p.id<=4294967295 &&
    Number.isFinite(p.latitude) && Math.abs(p.latitude)<=90 &&
    Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
-   (!byId || p.id===Number(query))).slice(0,5);
+   (!byId || p.id===Number(query))).slice(0,PLACES_MAX);
 }
 // The search fields of city 1; city 2 has the same kind (WEATHER2_SEARCH).
 const MINI_SEARCH={query:'miniQuery',status:'miniFindStatus',list:'miniMatches'};
