@@ -138,18 +138,21 @@ class CutParts(unittest.TestCase):
 class RealPage(unittest.TestCase):
     FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HISTORY",
              "USP_MINI_HOME_DIAG", "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
-             "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
+             "USP_MINI_POWER_TOTALS", "USP_MINI_POWER_STATS", "USP_MINI_POWER"}
     # Parts a page has only when the build sets their flag to 1.
     ONLY_WHEN_SET = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
     # Parts a page without the outage schedule leaves out too.
     POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
-                   "USP_MINI_HOME_DIAG"}
+                   "USP_MINI_HOME_DIAG", "USP_MINI_POWER_STATS"}
 
     def test_power_takes_its_parts_along(self):
         """USP_MINI_POWER 0 alone also turns off the parts that need it,
         so no piece of the Power tab is left without its section."""
         self.assertEqual(generator.with_needed({"USP_MINI_POWER"}), self.POWER_PARTS)
         self.assertEqual(generator.with_needed({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
+        # The statistics need both the Power tab and the event history.
+        self.assertEqual(generator.with_needed({"USP_MINI_HISTORY"}),
+                         {"USP_MINI_HISTORY", "USP_MINI_POWER_STATS"})
         self.assertEqual(generator.flags_off(
             ["USP_MINI_POWER=0", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], self.FLAGS),
                          self.POWER_PARTS)

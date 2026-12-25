@@ -71,6 +71,12 @@ td{padding:6px 4px}
 .kv:last-child{border:0}.kv b{font-weight:600}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
+/*@if USP_MINI_POWER_STATS*/
+.statbar{display:flex;height:12px;min-width:80px;border-radius:3px;overflow:hidden;background:var(--bd)}
+#statsTable th{font-size:12px;font-weight:400;color:var(--mut);text-align:left;padding:4px}
+.statbar i{background:var(--acc)}
+.statbar i+i{background:var(--red)}
+/*@endif*/
 .toast.err{border-color:var(--red);color:var(--red);font-weight:600}
 .muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
@@ -598,6 +604,16 @@ THEME_MEDIA.onchange=applyTheme;
     <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
    </div>
    <div class="muted" id="miniShellyStatus"></div>
+  </div>
+  <!--@endif-->
+  <!--@if USP_MINI_POWER_STATS-->
+  <div class="card" id="statsCard"><h2>Power statistics / Статистика світла / Статистика света</h2>
+   <small class="hint">Counted from the event history of the panel (Status tab), so the history must be on. "Unknown" is time when the panel was off or the meter did not answer; it is not counted as "no power". / Рахується з історії подій панелі (вкладка «Стан»), тому історію треба ввімкнути. «Невідомо» це час, коли панель була вимкнена або лічильник не відповідав; він не вважається відключенням. / Считается по истории событий панели (вкладка «Состояние»), поэтому историю нужно включить. «Неизвестно» это время, когда панель была выключена или счётчик не отвечал; оно не считается отключением.</small>
+   <label for="statsBy">Group by / Групувати за / Группировать по</label>
+   <select id="statsBy" onchange="statsShow()"><option value="day">Days / Днями / Дням</option><option value="week">Weeks / Тижнями / Неделям</option><option value="month">Months / Місяцями / Месяцам</option></select>
+   <button class="btn sec" type="button" style="margin-top:12px" onclick="statsShow()">Show / Показати / Показать</button>
+   <div id="statsNote" class="muted" role="status" style="margin-top:8px"></div>
+   <table id="statsTable"></table>
   </div>
   <!--@endif-->
  <!--@if USP_MINI_POWER-->
@@ -2845,11 +2861,14 @@ function historyEvents(records,now){
  records.forEach(function(r){
   if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
  return out.sort(function(a,b){return b.at-a.at})}
-// Day, month and time by the panel's time zone.
+// Writes a time by the panel's time zone, or by the one of the browser when
+// it does not know the panel's.
+function historyFormat(locale,look){
+ try{return new Intl.DateTimeFormat(locale,Object.assign({timeZone:gv('tz')||undefined},look))}
+ catch(e){return new Intl.DateTimeFormat(locale,look)}}
+// Day, month and time.
 function historyTime(at){
- var look={day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};
- try{return new Date(at*1000).toLocaleString('uk',Object.assign({timeZone:gv('tz')||undefined},look))}
- catch(e){return new Date(at*1000).toLocaleString('uk',look)}}
+ return historyFormat('uk',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at*1000)}
 // Seconds as hours and minutes: "3:07".
 function historyLength(sec){var min=Math.round(sec/60);return Math.floor(min/60)+':'+('0'+min%60).slice(-2)}
 var HISTORY_ROWS=100;
@@ -2863,7 +2882,8 @@ async function historyShow(){
    events.length>HISTORY_ROWS?'The newest 100 events; the CSV file has them all / Останні 100 подій; у файлі CSV є всі / Последние 100 событий; в файле CSV есть все':
    'Time, event, how long (hours:minutes) / Час, подія, скільки тривала (години:хвилини) / Время, событие, сколько длилось (часы:минуты)';
  }catch(e){historyFailed()}}
-function historyFailed(){$('historyNote').textContent='The history could not be read, try again / Не вдалося прочитати історію, спробуйте ще / Не удалось прочитать историю, попробуйте ещё'}
+var HISTORY_FAILED='The history could not be read, try again / Не вдалося прочитати історію, спробуйте ще / Не удалось прочитать историю, попробуйте ещё';
+function historyFailed(){$('historyNote').textContent=HISTORY_FAILED}
 // Records as a table for a spreadsheet, one line per record.
 function historyTable(records){
  var kinds=[,'start','change','check','stop'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
@@ -2883,6 +2903,71 @@ function historyClear(){
  j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
   $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
   $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
+//@endif
+//@if USP_MINI_POWER_STATS
+// ---- statistics of the mains, counted from the event history ----
+// Day of a moment by the panel's clock: "2026-12-24". A week is named after
+// its Monday, a month is "2026-12".
+function statsGroup(by){
+ var format=historyFormat('sv',{year:'numeric',month:'2-digit',day:'2-digit'});
+ return function(at){
+  var day=format.format(at*1000);
+  if(by==='month')return day.slice(0,7);
+  if(by!=='week')return day;
+  var date=new Date(day+'T12:00Z');
+  date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+  return date.toISOString().slice(0,10)}}
+// The card shows the last 200 days. A full history holds at most 171 days
+// (4096 hourly records) unless the panel was off in between. The limit also
+// keeps the count short when a record has a wrong, much older time.
+var STATS_DAYS=200;
+// Seconds with and without power in each day, week or month, the oldest
+// first: [{key,on,off,all,cuts}]. `all` counts from the first record to now,
+// so all-on-off is the time that is not known. `cuts` counts the outages
+// that began in this group.
+function statsCount(spans,now,by){
+ var groupOf=statsGroup(by),groups=[],byKey={};
+ function group(at){
+  var key=groupOf(at);
+  if(!byKey[key])groups.push(byKey[key]={key:key,on:0,off:0,all:0,cuts:0});
+  return byKey[key]}
+ // In every time zone a day begins at a whole quarter of an hour, so time
+ // is counted by quarters. Days of 23 and 25 hours come out right too.
+ function add(from,to,field){
+  for(var at=from,end;at<to;at=end){
+   end=Math.min(to,(Math.floor(at/900)+1)*900);
+   group(at)[field]+=end-at}}
+ // only the time from the limit to now
+ var first=now-STATS_DAYS*86400;
+ spans=spans.filter(function(s){return s.to>first&&s.from<now}).map(function(s){
+  return Object.assign({},s,{from:Math.max(s.from,first),to:Math.min(s.to,now)})});
+ if(!spans.length)return groups;
+ add(spans.reduce(function(from,s){return Math.min(from,s.from)},now),now,'all');
+ spans.forEach(function(s){if(s.mains)add(s.from,s.to,s.mains===1?'on':'off')});
+ historyRuns(spans,'mains',600).forEach(function(run){if(run.value===2)group(run.from).cuts++});
+ return groups}
+// "Thu, 24.12", "21.12 – 27.12" or "December 2026".
+function statsName(key,by){
+ var locale=['en-GB','uk','ru'][i18nCol()],date=new Date((by==='month'?key+'-01':key)+'T12:00Z');
+ function text(look){look.timeZone='UTC';return date.toLocaleDateString(locale,look)}
+ if(by==='month')return text({month:'long',year:'numeric'});
+ if(by!=='week')return text({weekday:'short',day:'2-digit',month:'2-digit'});
+ var first=text({day:'2-digit',month:'2-digit'});
+ date.setUTCDate(date.getUTCDate()+6);
+ return first+' – '+text({day:'2-digit',month:'2-digit'})}
+function statsRow(g,by){
+ function bar(sec){return '<i style="width:'+(100*sec/g.all).toFixed(1)+'%"></i>'}
+ return '<tr><td>'+esc(statsName(g.key,by))+'</td><td><div class="statbar" aria-hidden="true">'+bar(g.on)+bar(g.off)+
+  '</div></td><td>'+historyLength(g.off)+'</td><td>'+g.cuts+'</td><td>'+historyLength(Math.max(0,g.all-g.on-g.off))+'</td></tr>'}
+async function statsShow(){
+ $('statsNote').textContent='Loading… / Завантаження… / Загрузка…';
+ try{
+  var by=gv('statsBy'),now=Date.now()/1000,groups=statsCount(historySpans(await historyRead(),now),now,by);
+  var known=groups.some(function(g){return g.on||g.off});
+  $('statsTable').innerHTML=known?'<tr>'+['','','No power, h:min / Без світла, год:хв / Без света, ч:мин','Outages / Відключень / Отключений','Unknown / Невідомо / Неизвестно'].map(function(name){
+   return '<th scope="col">'+esc(T(name))+'</th>'}).join('')+'</tr>'+groups.reverse().map(function(g){return statsRow(g,by)}).join(''):'';
+  $('statsNote').textContent=known?'':'No records of the mains yet: switch on the event history and set up a Shelly or SvitloBot monitoring / Записів про світло ще немає: увімкніть історію подій і налаштуйте Shelly або стеження Світлобота / Записей о свете ещё нет: включите историю событий и настройте Shelly или наблюдение Светлобота';
+ }catch(e){$('statsNote').textContent=HISTORY_FAILED}}
 //@endif
 
 // settings backup

@@ -119,9 +119,11 @@ PART_MARK = re.compile(
 # lets the Power tab hold the Shelly and totals parts: the Power part is
 # cut around them, never with them left alone.
 NEEDS = {
-    "USP_MINI_SHELLY": "USP_MINI_POWER",
-    "USP_MINI_POWER_TOTALS": "USP_MINI_POWER",
-    "USP_MINI_HOME_DIAG": "USP_MINI_POWER",
+    "USP_MINI_SHELLY": ("USP_MINI_POWER",),
+    "USP_MINI_POWER_TOTALS": ("USP_MINI_POWER",),
+    "USP_MINI_HOME_DIAG": ("USP_MINI_POWER",),
+    # The mains statistics are counted from the event history.
+    "USP_MINI_POWER_STATS": ("USP_MINI_POWER", "USP_MINI_HISTORY"),
 }
 
 # Features that a build has only when it sets their flag to 1: the default
@@ -242,7 +244,8 @@ def page_flags(src: str) -> set:
 
 def with_needed(off) -> set:
     """`off` and every part that needs one of its flags (NEEDS)."""
-    return set(off) | {part for part, need in NEEDS.items() if need in off}
+    off = set(off)
+    return off | {part for part, needs in NEEDS.items() if off.intersection(needs)}
 
 
 def flags_off(defines, flags) -> set:
