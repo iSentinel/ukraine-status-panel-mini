@@ -30,8 +30,8 @@
 - **The place search finds small villages.** Many Ukrainian villages have
   only a Latin name in the place catalogue, so "Новопетрівка" near
   Zaporizhzhia was not found. A name typed in Cyrillic is now searched in
-  Latin letters too. The list shows up to 100 places of one search instead
-  of 5, each with its district.
+  Latin letters too. The list shows up to 100 places for each spelling and
+  language instead of 5, each with its district.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting

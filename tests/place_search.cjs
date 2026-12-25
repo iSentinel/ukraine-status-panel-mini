@@ -39,7 +39,8 @@
 //      does;
 //  13. a Ukrainian village without a Ukrainian name in GeoNames
 //      (Новопетрівка near Zaporizhzhia) is found by its Latin name, is
-//      shown as typed and with its district; a place far down a long
+//      shown as typed and with its district (a place abroad with the same
+//      Latin name keeps its own name); a place far down a long
 //      answer is offered too; the Latin spelling follows the official
 //      rules, and a name without Ukrainian letters makes no extra request.
 //
@@ -79,6 +80,9 @@ const NOVOPETRIVKA = {id: 11125185, name: 'Novopetrivka', latitude: 48.06659,
 // Spelled in the catalogue in another way than by the official rules.
 const MYKOLAI_POLE = {...NOVOPETRIVKA, id: 11125174, name: 'Mykolay-Pole',
   latitude: 48.07171, longitude: 34.89942};
+// A place abroad with the same Latin name (made up).
+const FOREIGN = {...NOVOPETRIVKA, id: 2000, name: 'Novopetrivka', country_code: 'MD',
+  admin1: 'Chisinau', admin2: undefined, timezone: 'Europe/Chisinau'};
 // Other places of the same name that Open-Meteo lists before it.
 const NAMESAKES = Array.from({length: 17}, (_, i) => ({...NOVOPETRIVKA, id: 1000 + i,
   admin1: 'Одеська область', admin2: 'Березівський район'}));
@@ -94,7 +98,7 @@ function geocoding(url) {
   if (name === 'mykolai-pole') return {results: [MYKOLAI_POLE]};
   // As the real service: no more places than the page asked for.
   if (name === 'novopetrivka')
-    return {results: [...NAMESAKES, NOVOPETRIVKA].slice(0, Number(url.searchParams.get('count')))};
+    return {results: [FOREIGN, ...NAMESAKES, NOVOPETRIVKA].slice(0, Number(url.searchParams.get('count')))};
   return {};
 }
 
@@ -345,6 +349,8 @@ async function main() {
     const villages = await search(t.page, 'новопетрівка');
     assert.deepEqual(villages.filter(label => label.includes('#11125185')),
       ['Новопетрівка, Запорізький район, Запорізька область (#11125185)']);
+    // A place abroad keeps the name of the catalogue.
+    assert(villages.includes('Novopetrivka, Chisinau (#2000)'), String(villages));
     await t.page.selectOption('#miniMatches', {label: villages.at(-1)});
     assert.equal(await t.page.inputValue('#miniPlaceLabel'), 'Новопетрівка');
     assert.equal(await t.page.inputValue('#miniLat'), '48.06659');
