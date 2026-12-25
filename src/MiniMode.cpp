@@ -1352,6 +1352,21 @@ void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::Power
 }
 // Top of the big countdown "HH:MM": a little higher in the low card.
 int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}
+#if USP_MINI_POWER
+// Under the Kyiv clock, only while the plan is a backup one: when its file
+// last changed, "ЗМІНЕНО 13:41" (or "ЗМІНЕНО 24.12" on another day).
+void powerChanged(Language lang,const uspmini::PowerSnapshot& s,int64_t epoch,
+    const uspmini::PowerGeometry& g){
+  using namespace uspmini;
+  char when[6],word[20],line[32];
+  if(!powerChangedText(s,epoch,when))return;
+  // Without "Ё" in Russian: the small font has no capital one.
+  copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("ЗМІНЕНО"),
+      MINI_LABEL_LITERAL("ИЗМЕНЕН"),MINI_LABEL_LITERAL("CHANGED")));
+  USP_SNPRINTF(line,sizeof(line),"%s %s",word,when);
+  powerText(line,150,powerDigitsY(g)+31,78,1,muted(),tile());
+}
+#endif
 // Card body, redrawn once a minute: title, countdown "HH:MM" and, in the
 // tall card, the progress bar.
 void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
@@ -1371,6 +1386,9 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
   smoothText(kSmoothBig,cd,16,top,digits?ink():muted(),tile());
+#if USP_MINI_POWER
+  if(s)powerChanged(lang,*s,epoch,g);
+#endif
   if(!g.progress)return;
   // Progress of the outage that is going on now; empty otherwise.
   const int y=kPowerCardY+g.cardH-12;

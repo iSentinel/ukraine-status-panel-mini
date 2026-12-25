@@ -1,4 +1,5 @@
 #pragma once
+#include "MiniClockDigits.h"
 #include "MiniPowerView.h"
 namespace uspmini {
 struct PowerBoundary {
@@ -26,6 +27,24 @@ inline bool powerDayKept(const PowerSnapshot& s,bool tomorrow,int64_t now) {
   if(!powerEpochValid(now))return false;
   const auto date=tomorrow?nextDay(kyivDay(now)):kyivDay(now);
   return reportOnlyDay(tomorrow?s.tomorrow:s.today,date);
+}
+/**
+ * When the backup plan last changed, in Kyiv time: "13:41" when that was
+ * today, "24.12" when it was on another day.
+ *
+ * @return false when it is not known or the plan is not a backup one.
+ */
+inline bool powerChangedText(const PowerSnapshot& s,int64_t now,char (&out)[6]) {
+  if(!s.backup||!s.changedAt||!powerEpochValid(now))return false;
+  const Civil day=kyivDay(s.changedAt);
+  if(dateId(day)==dateId(kyivDay(now))){
+    writePowerTime(out,unsigned(kyivPowerMinute(s.changedAt)));
+    return true;
+  }
+  writeClockPair(out,unsigned(day.d));
+  out[2]='.';
+  writeClockPair(out+3,unsigned(day.m));
+  return true;
 }
 inline uint8_t powerProgressPercent(const PowerBoundary& b,int minute) {
   if(!b.valid||!b.active||b.tomorrow||b.end<=b.start||minute<b.start)return 0;

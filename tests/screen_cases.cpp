@@ -111,6 +111,12 @@ void emergencyOutages() {
   world.power.emergency = true;
 }
 
+/** The plan comes from the backup source; its file changed `hours` ago. */
+void backupPlan(int hours) {
+  world.power.backup = true;
+  world.power.changedAt = uint32_t(world.now) - uint32_t(hours) * 3600;
+}
+
 /** The operator has not published the plan of today yet. */
 void planAwaited() {
   world.power.today.count = world.power.tomorrow.count = 0;
@@ -334,17 +340,17 @@ const Case kCases[] = {
      }},
     {"power-backup-bands-uk", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
-       world.power.backup = true;   // SvitloPulse does not answer
+       backupPlan(1);   // SvitloPulse does not answer
      }},
     {"power-backup-large-cells-ru", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "ru");
        s.clock.miniPowerLargeCells = true;
-       world.power.backup = true;
+       backupPlan(24);   // the backup file did not change since yesterday
        world.power.tomorrow = PowerDay{};
      }},
     {"power-backup-emergency-en", [](Settings& s) {
        powerScreen(s, PowerLayout::List, "en");
-       world.power.backup = true;
+       backupPlan(3);
        emergencyOutages();
      }},
     {"power-bands-emergency-uk", [](Settings& s) {

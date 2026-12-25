@@ -11,6 +11,11 @@ operators and keeps them as files on GitHub. There is nothing to set up.
 
 - The title of the Power screen is "Запасний план · 10.1"
   ("Backup plan · 10.1") while the schedule comes from the backup source.
+- Under the clock of that screen is the time when this schedule last changed,
+  in Kyiv time: "ЗМІНЕНО 13:41" ("CHANGED 13:41"), or the date, "ЗМІНЕНО
+  24.12", when that was on another day. A schedule published the evening
+  before and not changed since is a usual thing, so an old time alone is not
+  an error.
 - The status list of the web page has a line "Power source".
 - As soon as SvitloPulse gives a good answer, its schedule comes back.
 
@@ -39,7 +44,7 @@ had announced. Without a backup:
 | Step | Request | What for |
 |---|---|---|
 | 1 | last 4 KB of the region's file | was the last update good; does the operator's message speak of emergency outages |
-| 2 | first 36 KB | today's schedule, and tomorrow's in every region but Kyiv |
+| 2 | first 36 KB | when the file last changed; today's schedule, and tomorrow's in every region but Kyiv |
 | 3 | 40 KB from byte 32,768 | tomorrow's schedule in Kyiv, only when step 2 did not reach it |
 
 - Step 1 comes two seconds after a failed request to SvitloPulse. The steps
@@ -68,8 +73,11 @@ with it ([LOCAL_API.md](LOCAL_API.md)).
 ## Known limits
 
 - The file does not say when it was last checked, only when it last
-  changed. If the collector stops during the day, the panel cannot see it
-  and shows the last schedule published for that day, until midnight.
+  changed. If the collector stops during the day, or cannot read the new
+  schedule of a region, the panel cannot see it and shows the last schedule
+  it has for that day, until midnight. The change time on the screen helps
+  to notice this. The state of the regions is on the collector's
+  [status page](https://github.com/uapowerguardkit/outage-data-ua/blob/main/STATUS.md).
 - Emergency outages are recognised by the word "екстрені" in the operator's
   message. A message about a part of the region counts for all its groups.
 - On the two days a year when the clocks change the backup is not used.
