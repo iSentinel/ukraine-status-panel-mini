@@ -1222,9 +1222,11 @@ function latinKey(name){return name.toLowerCase().replace(/[’'ʼ”]/g,'').rep
 // Places found by name in each of `langs`, every place once, in the order
 // found. Many Ukrainian villages have no Ukrainian name in GeoNames, only
 // a Latin one, so a Cyrillic name is also searched in Latin letters: at
-// most three requests, sent together. A place found under that Latin
-// name is shown as it was typed. A failed request is skipped; only
-// when all of them fail is the error passed on.
+// most three requests, sent together. Each gives up to PLACES_MAX places,
+// so the joined list can be longer. A place in Ukraine found under that
+// Latin name is shown as it was typed; a foreign one keeps its own name.
+// A failed request is skipped; only when all of them fail is the error
+// passed on.
 async function geoSearchAll(query,langs){
  const latin=uaLatin(query), seen=new Set(), out=[];
  const asks=langs.map(function(lang){return geoSearch(query,false,lang)});
@@ -1234,7 +1236,7 @@ async function geoSearchAll(query,langs){
  answers.forEach(function(a){(a.value||[]).forEach(function(p){
   if(seen.has(p.id))return;
   seen.add(p.id);
-  if(latin&&latinKey(p.name)===latinKey(latin))p.name=cityCase(query);
+  if(latin&&p.country_code==='UA'&&latinKey(p.name)===latinKey(latin))p.name=cityCase(query);
   out.push(p);
  })});
  return out;
