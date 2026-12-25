@@ -54,6 +54,37 @@ void platformQuickBootClear() {
   ESP.rtcUserMemoryWrite(QUICK_BOOT_WORD, w, sizeof(w));
 }
 
+// ---- the reason of a restart -------------------------------------------------
+// One RTC user word, in front of the quick restart counter.
+static const uint32_t RESTART_NOTE_WORD = 39;
+static_assert(RESTART_NOTE_WORD >= 32 && RESTART_NOTE_WORD < QUICK_BOOT_WORD,
+              "restart note must stay in the free RTC words");
+
+void platformNoteRestart(RestartWhy why) {
+  uint32_t note = restartNote(why);
+  ESP.rtcUserMemoryWrite(RESTART_NOTE_WORD, &note, sizeof(note));
+}
+
+// What the chip says. It reports a slow rise of the power as an external reset.
+static RestartWhy chipRestartWhy() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  switch (info ? info->reason : uint32_t(REASON_SOFT_RESTART)) {
+    case REASON_DEFAULT_RST:
+    case REASON_EXT_SYS_RST:   return RestartWhy::Power;
+    case REASON_EXCEPTION_RST: return RestartWhy::Crash;
+    case REASON_WDT_RST:
+    case REASON_SOFT_WDT_RST:  return RestartWhy::Frozen;
+    default:                   return RestartWhy::Restart;
+  }
+}
+
+RestartWhy platformRestartWhy(bool crashed) {
+  uint32_t note = 0, none = 0;
+  ESP.rtcUserMemoryRead(RESTART_NOTE_WORD, &note, sizeof(note));
+  ESP.rtcUserMemoryWrite(RESTART_NOTE_WORD, &none, sizeof(none));
+  return restartWhy(chipRestartWhy(), crashed, note);
+}
+
 // ---- crash record in RTC user memory ---------------------------------------
 // The RTC block has 128 user words (512 B). The core's OTA hand-off to eboot
 // (struct eboot_command at 0x60001200) takes the first 32 of them (128 bytes,
@@ -144,21 +175,21 @@ extern "C" void custom_crash_callback(struct rst_info* ri, uint32_t stack, uint3
   ESP.rtcUserMemoryWrite(CRASH_RTC_WORD, reinterpret_cast<uint32_t*>(&r), sizeof(r));
 }
 
-void platformCrashRecordBegin() {
+bool platformCrashRecordBegin() {
   s_lows.reset();
   os_timer_setfn(&s_lowsTimer, lowsTick, nullptr);
   os_timer_arm(&s_lowsTimer, 100, true);
   struct rst_info* ri = ESP.getResetInfoPtr();
-  if (!ri) return;
+  if (!ri) return false;
   CrashRtc r;
   bool have = crashLoad(r);
   switch (crashBootAction(have, have && (r.flags & CRASH_PENDING), ri->reason)) {
     case CRASH_KEEP:
-      return;
+      break;
     case CRASH_ADOPT:   // custom_crash_callback() wrote this one
       r.flags = crashAdoptFlags(r.flags);
       crashStore(r);
-      return;
+      return true;
     case CRASH_CAPTURE:
       // Hardware watchdog, or a crash the callback didn't see: the ROM still
       // left the registers in rst_info, only the uptime is gone.
@@ -173,8 +204,9 @@ void platformCrashRecordBegin() {
       r.rstReason = ri->reason;
       strlcpy(r.fw, FW_VERSION, sizeof(r.fw));   // the booted image, not necessarily the crashed one
       crashStore(r);
-      return;
+      return true;
   }
+  return false;
 }
 
 bool platformCrashRecordGet(PlatformCrashRecord& out) {

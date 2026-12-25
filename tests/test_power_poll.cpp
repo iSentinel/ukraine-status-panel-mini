@@ -55,11 +55,27 @@ static void checkRefresh() {
   assert(checks==1);
 }
 
+// A source that stays silent is given a longer pause, never a shorter one,
+// and a good answer is not held back by it.
+static void checkLongerPause() {
+  PowerPoll poll;
+  assert(poll.next(0,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,0,false,-1,600000));
+  assert(poll.next(599999,true,true,false)==PowerRequest::None);
+  assert(poll.next(600000,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,600000,false,429,300000));
+  assert(poll.next(1199999,true,true,false)==PowerRequest::None);
+  assert(poll.next(1200000,true,true,false)==PowerRequest::Summary);
+  assert(poll.finish(PowerRequest::Summary,1200000,true,200,600000));
+  assert(poll.next(1202000,true,true,false)==PowerRequest::Group);
+}
+
 int main() {
   checkBackoff(-1,300000);
   checkBackoff(403,600000);
   checkBackoff(429,600000);
   checkBlockedGroup();
   checkRefresh();
+  checkLongerPause();
   std::puts("PASS: power readiness, group expiry, cooldowns and rollover");
 }

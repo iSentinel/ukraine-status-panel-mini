@@ -77,6 +77,7 @@ extern void appInvalidate();
 extern bool appApplyMiniSettings();
 extern bool appMiniSafeMode();
 extern const char* appResetReason();   // last reset reason (diagnostics)
+extern RestartWhy appRestartWhy();     // the same for the owner (RestartWhy.h)
 extern void appApplyBrightness();   // main.cpp: re-resolve effective brightness now
 extern int  appBacklightSteps();    // main.cpp: backlight level now, 0..255
 
@@ -144,6 +145,7 @@ static PortalServer     server(80);
 static Settings*        S = nullptr;
 static bool             g_reboot = false;
 static uint32_t         g_rebootAt = 0;
+static RestartWhy       g_rebootWhy = RestartWhy::Button;
 
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT && USP_MINI_PORTAL_DIAG
 // Only the latest qualifying event of each kind, never request text or headers.
@@ -182,8 +184,9 @@ static void recordPortalHeader(const intake::Intake& request) {
 }
 #endif
 
-static void scheduleReboot(uint32_t inMs) {
+static void scheduleReboot(uint32_t inMs, RestartWhy why) {
   g_reboot = true;
+  g_rebootWhy = why;
   g_rebootAt = millis() + inMs;
 }
 
@@ -651,6 +654,7 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
 
 // Screen settings and the firmware update notice.
 __attribute__((noinline)) static void statusScreen(StatusOut& out) {
+  memberReason(out, PSTR(",\"miniRestart\":"), restartName(appRestartWhy()));
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
@@ -1413,8 +1417,8 @@ static inline __attribute__((always_inline)) void sendSettingsFailure(JsonDocume
   server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"could not save settings\"}"));
 }
 
-static inline __attribute__((always_inline)) void rebootAfterSave() {
-  scheduleReboot(800);
+static inline __attribute__((always_inline)) void rebootAfterSave(RestartWhy why) {
+  scheduleReboot(800, why);
   server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":true})"));
 }
 
@@ -1446,7 +1450,7 @@ static void handlePostConfig() {
 
   // Fixed response: no second JSON document or response allocation.
   if(wifiChanged){
-    rebootAfterSave();
+    rebootAfterSave(RestartWhy::Settings);
   }else if(!liveApplied){
     server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));
   }else server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false})"));
@@ -1489,7 +1493,7 @@ static void handleScan() {
 static void handleReboot() {
   if (!requireAuth()) return;
   sendOk();
-  scheduleReboot(400);
+  scheduleReboot(400, RestartWhy::Button);
 }
 
 // Seconds from the "sec" argument, kept between 3 and 60 (10 without it).
@@ -1670,7 +1674,7 @@ static void handleFactory() {
     return;
   }
   // Block any further request before sending success with cleared auth.
-  scheduleReboot(400);
+  scheduleReboot(400, RestartWhy::Factory);
   sendOk();
 }
 
@@ -1711,7 +1715,7 @@ static void handleImport() {
     sendSettingsFailure(doc);
     return;
   }
-  rebootAfterSave();
+  rebootAfterSave(RestartWhy::Backup);
 }
 
 // Ordinary Web OTA, protected by the web password.
@@ -1847,7 +1851,7 @@ static void handleUpdateDone() {
     return;
   }
   server.send(200, "text/plain", "OK");
-  scheduleReboot(1200);
+  scheduleReboot(1200, RestartWhy::Update);
 }
 
 // The upload callback runs while the body streams in, ahead of
@@ -2444,6 +2448,8 @@ bool webPortalTakingLargeBody() {
 }
 
 uint32_t webPortalUsedAt() { return g_usedAt; }
+
+RestartWhy webPortalRebootWhy() { return g_rebootWhy; }
 
 bool webPortalRebootDue() {
   return g_reboot && (int32_t)(millis() - g_rebootAt) >= 0;

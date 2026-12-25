@@ -128,6 +128,11 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "synced": True,
         "time": time.strftime("%H:%M:%S"),
         "uptime": int(time.time() - started),
+        "reset": "Software/System restart",
+        "miniRestart": "update",
+        # The fuel prices do not answer, so they are asked less often.
+        "miniFails": {"weather": 1, "fuel": 4},
+        "miniPauses": {"fuel": 60},
         "heap": 31000,
         "maxblk": 28000,
         "lowHeap": 6584,

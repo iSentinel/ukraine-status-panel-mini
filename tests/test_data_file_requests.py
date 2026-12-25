@@ -10,7 +10,8 @@ file, unchanged, and builds them with a stand-in for the download
 2. after a chain that X1 cannot check, only the next request of the same
    source loads the full list, also when memory refuses that request;
 3. the sources do not change each other's choice;
-4. no source file switches the certificate check off.
+4. no source file switches the certificate check off;
+5. the two fuel files share one growing pause (src/MiniSourceFails.h).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_data_file_requests.py
 """
@@ -32,6 +33,7 @@ CASES = TESTS / "host_data_files" / "data_file_cases.cpp"
 FUNCTIONS = (
     "__attribute__((noinline)) bool fetchDataFile(",
     "void MiniClient::fuelNewest(",
+    "int MiniClient::fuelShownFile(",
     "USP_STEP void MiniClient::serviceFuel(",
     "USP_STEP void MiniClient::serviceSports(",
 )

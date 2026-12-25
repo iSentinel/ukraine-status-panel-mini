@@ -1315,6 +1315,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     if(forecastDays_!=days&&weather2_){
       weather2_->tried=false;
       weather2_->errors=0;
+      sourceFails_.forgetPause(Source::Weather2);
       weatherRevisions_.secondaryChanged();
     }
     forecastDays_=days;
@@ -1325,6 +1326,7 @@ void MiniClient::setWeatherLocation(float lat, float lon, uint32_t id,uint8_t da
     weatherExpired_=false;
     weatherTried_=false;
     weatherErrors_=0;
+    sourceFails_.forgetPause(Source::Weather);
     weatherError_=PSTR("city changed");
     weatherDiag_=FetchDiag{};
     if(airEnabled_)forgetAir(PSTR("city changed"));
@@ -1339,6 +1341,7 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   // A build without the schedule (USP_MINI_POWER 0) keeps it switched off.
   enabled=USP_MINI_POWER&&enabled&&safeId(op,false)&&safeId(group,true);
   if(!enabled){
+    sourceFails_.forgetPause(Source::Power);
     if(powerRuntime_){delete powerRuntime_;powerRuntime_=nullptr;++powerRevision_;}
     powerEnabled_=false;powerAllocationTried_=false;powerError_=PSTR("disabled");return;
   }
@@ -1353,6 +1356,7 @@ void MiniClient::setPower(bool enabled,const char* op,const char* group) {
   if(!powerRuntime_){powerError_=PSTR("Power allocation gate");return;}
   strcpy(powerRuntime_->op,op);strcpy(powerRuntime_->group,group);
   powerRuntime_->poll.reset(now);
+  sourceFails_.forgetPause(Source::Power);
   powerError_=PSTR("not checked");++powerRevision_;
 }
 #if USP_MINI_SHELLY
@@ -1559,8 +1563,8 @@ bool MiniClient::servicePower(uint32_t now) {
   networkTried_=true;
   p.diag.elapsedMs=networkDone_-started;
   p.rx=nextRx(p.rx,tooLarge);
-  p.poll.finish(request,networkDone_,valid,p.diag.status);
-  sourceFails_.note(Source::Power,valid);
+  p.poll.finish(request,networkDone_,valid,p.diag.status,
+      powerFailPause(sourceFails_,request,valid,p.diag.status));
   return true;
 }
 
@@ -1644,6 +1648,7 @@ void MiniClient::setCrypto(bool enabled,uint32_t mask) {
   cryptoEnabled_=enabled;cryptoMask_=mask;
   tickerSession.clear();
   cryptoDelay_=0;
+  sourceFails_.forgetPause(Source::Crypto);
   cryptoAge_ = RatesAge::Expired;
   cryptoError_ = enabled ? PSTR("not checked") : PSTR("disabled");
   cryptoDiag_ = FetchDiag{};
@@ -1681,8 +1686,8 @@ void MiniClient::serviceCrypto() {
   cryptoRx_ = nextRx(cryptoRx_, tooLarge);
   cryptoAt_ = networkDone_ = millis();
   networkTried_ = true;
-  cryptoDelay_ = ok ? kTickerPeriodMs : currencyDelay(false, cryptoDiag_.status);
-  sourceFails_.note(Source::Crypto, ok);
+  cryptoDelay_ = sourceFails_.pauseAfter(Source::Crypto, ok, cryptoDiag_.status,
+      ok ? kTickerPeriodMs : currencyDelay(false, cryptoDiag_.status));
 }
 
 void MiniClient::expireCrypto(uint32_t now) {
@@ -1712,6 +1717,7 @@ void MiniClient::forgetAir(const char* reason) {
   airDiag_=FetchDiag{};
   airTime_[0]=0;
   airError_=reason;
+  sourceFails_.forgetPause(Source::Air);
 }
 // True when the air quality should be asked now: it is switched on, the
 // weather is downloaded too, the wait after the last request is over.
@@ -1755,8 +1761,9 @@ USP_STEP void MiniClient::serviceAir() {
   airTried_=true;
   airAt_=networkDone_=millis();
   networkTried_=true;
-  airDelay_=currencyDelay(textEmpty(airError_),airDiag_.status);
-  sourceFails_.note(Source::Air,textEmpty(airError_));
+  const bool good=textEmpty(airError_);
+  airDelay_=sourceFails_.pauseAfter(Source::Air,good,airDiag_.status,
+      currencyDelay(good,airDiag_.status));
 }
 // Mark the air values as old when no request has worked for 3 hours. They
 // stay on the screen (owner's choice of 2026-12-23), and stay old until a
@@ -1799,6 +1806,7 @@ void MiniClient::setFuel(uint8_t list) {
     fuelNewest();
   }
   fuelList_=list;
+  sourceFails_.forgetPause(Source::Fuel);
 }
 // The file whose error and HTTP code the status page shows: the first
 // chosen file that failed, else the first chosen file.
@@ -1842,8 +1850,15 @@ USP_STEP void MiniClient::serviceFuel(int file) {
   feed.tried=true;
   feed.at=networkDone_=millis();
   networkTried_=true;
-  feed.delay=textEmpty(feed.error)?kFuelPollMs:currencyDelay(false,status);
-  sourceFails_.note(Source::Fuel,textEmpty(feed.error));
+  // Both files come from one server, so they share one growing pause. It
+  // ends when no chosen file is left without a good answer.
+  if(!textEmpty(feed.error))
+    feed.delay=sourceFails_.pauseAfter(Source::Fuel,false,status,currencyDelay(false,status));
+  else {
+    feed.delay=kFuelPollMs;
+    sourceFails_.note(Source::Fuel,true);
+    if(textEmpty(fuelError()))sourceFails_.forgetPause(Source::Fuel);
+  }
 }
 #endif  // USP_MINI_FUEL
 
@@ -1858,6 +1873,7 @@ void MiniClient::setSports(bool enabled) {
   sportsKnown_=false;
   sportsTried_=false;
   sportsStatus_=0;
+  sourceFails_.forgetPause(Source::Sports);
   sportsError_=enabled?PSTR("not checked"):PSTR("disabled");
 }
 // True when the calendar file should be asked now: the screen is on, the
@@ -1886,8 +1902,9 @@ USP_STEP void MiniClient::serviceSports() {
   sportsTried_=true;
   sportsAt_=networkDone_=millis();
   networkTried_=true;
-  sportsDelay_=textEmpty(sportsError_)?kSportsPollMs:currencyDelay(false,status);
-  sourceFails_.note(Source::Sports,textEmpty(sportsError_));
+  const bool good=textEmpty(sportsError_);
+  sportsDelay_=sourceFails_.pauseAfter(Source::Sports,good,status,
+      good?kSportsPollMs:currencyDelay(false,status));
 }
 #endif  // USP_MINI_SPORTS
 
@@ -1906,6 +1923,7 @@ void MiniClient::setCurrency(bool enabled,uint8_t source) {
   }
   currencyEnabled_=enabled;
   currencyTried_=false;   // a new source or switched on again: ask soon
+  sourceFails_.forgetPause(Source::Currency);
   currencyError_=!enabled?PSTR("disabled"):monoTooLarge()?kMonoTooLarge:PSTR("not checked");
 }
 // True when the rates should be asked now: the screen is on, the wait after
@@ -1948,8 +1966,9 @@ void MiniClient::serviceCurrency() {
   currencyTried_=true;
   currencyAt_=networkDone_=millis();
   networkTried_=true;
-  currencyDelay_=currencyDelay(textEmpty(currencyError_),currencyDiag_.status);
-  sourceFails_.note(Source::Currency,textEmpty(currencyError_));
+  const bool good=textEmpty(currencyError_);
+  currencyDelay_=sourceFails_.pauseAfter(Source::Currency,good,currencyDiag_.status,
+      currencyDelay(good,currencyDiag_.status));
 }
 // Tell the screen when the rates become old. They stay on the screen, and
 // stay old until a new answer, also when millis() wraps around.
@@ -2266,6 +2285,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
 #endif
   alertAt_=networkDone_=millis();
   alertSuccess_.finish(alertAt_,alertError_);
+  if(textEmpty(alertError_))sourceFails_.internetWorks();
   const TlsGateStats& seen=tlsGateStats();   // of this check: nothing ran in between
   alertSkip_.finish(alertAt_,alertError_,seen.free,seen.block);
   networkTried_=true;
@@ -2375,7 +2395,6 @@ USP_STEP void MiniClient::serviceWeather() {
   int status=0;
   const ForecastJob job{latitude_,longitude_,weather_,weatherDiag_,weatherError_,weatherRx_,receipt};
   const bool ok=fetchForecast(job,status);
-  sourceFails_.note(Source::Weather,ok);
   if (ok) {
     weatherSeen_=true;
     weatherExpired_=false;
@@ -2383,7 +2402,8 @@ USP_STEP void MiniClient::serviceWeather() {
     weatherRevisions_.primaryChanged();
   }
   weatherAt_=networkDone_;
-  weatherDelay_=weatherRetryDelay(status,weatherError_,weatherErrors_);
+  weatherDelay_=sourceFails_.pauseAfter(Source::Weather,ok,status,
+      weatherRetryDelay(status,weatherError_,weatherErrors_),kLongestWeatherPauseMs);
 }
 
 // ---- Second weather place ---------------------------------------------------
@@ -2392,6 +2412,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
   if(!enabled) {
     weather2NoMemory_=false;
     if(!old)return;          // off already
+    sourceFails_.forgetPause(Source::Weather2);
     weather2_.reset();
     weatherRevisions_.secondaryChanged();
     return;
@@ -2399,6 +2420,7 @@ void MiniClient::setWeather2(bool enabled,float lat,float lon,uint32_t id) {
   if(old&&old->lat==lat&&old->lon==lon&&old->id==id)return;
   if(old) {
     *old=SecondWeather{};    // another place: the same memory, an empty state
+    sourceFails_.forgetPause(Source::Weather2);
   } else {
     // After a failed try memory is asked for again only a minute later.
     const uint32_t now=millis();
@@ -2435,7 +2457,6 @@ USP_STEP void MiniClient::serviceWeather2() {
   ++weather2Requests_;
   const ForecastJob job{w.lat,w.lon,w.data,w.diag,w.error,w.rx,nullptr};
   const bool ok=fetchForecast(job,status);
-  sourceFails_.note(Source::Weather2,ok);
   if (ok) {
     w.seen=true;
     w.expired=false;
@@ -2445,7 +2466,8 @@ USP_STEP void MiniClient::serviceWeather2() {
   w.at=networkDone_;
   weather2Asked_=true;
   weather2AskedAt_=networkDone_;
-  w.delay=weatherRetryDelay(status,w.error,w.errors);
+  w.delay=sourceFails_.pauseAfter(Source::Weather2,ok,status,
+      weatherRetryDelay(status,w.error,w.errors),kLongestWeatherPauseMs);
 }
 
 // Select one optional feed. Keep selection scratch off the network stack.
