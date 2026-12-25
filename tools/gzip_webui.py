@@ -122,7 +122,7 @@ PART_MARK = re.compile(
 
 # Features that a build has only when it sets their flag to 1: the default
 # in the code is 0, and so the page leaves their parts out as well.
-DEFAULT_OFF = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
+DEFAULT_OFF = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY")
 
 # File name of the settings page of a build that turns features off, in
 # the folder that build_page() is given.

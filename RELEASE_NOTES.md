@@ -11,6 +11,12 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Not on NM-TV-154 (no room).
+- **Your own alert server as an additional source.** Off by default. A
+  small program on a computer at home asks several alert services every few
+  seconds and tells the panel about an alert at once. The panel keeps
+  asking its usual sources: an alert of either one is shown, the all-clear
+  needs both, and without the server everything works as before
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Not on NM-TV-154 (no room).
 - **The outage schedule stays on the screen.** The Power screen used to
   say "no data" when the source marked its own data as old, and it hid the
   schedule during emergency outages. Now the last known schedule of the

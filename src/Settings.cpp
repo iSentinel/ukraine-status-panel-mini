@@ -713,6 +713,9 @@ void Settings::setDefaults() {
 #if USP_MINI_AIDA64
   aida64 = {};
 #endif
+#if USP_MINI_ALERT_RELAY
+  alertRelay = {};
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1010,6 +1013,9 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
     pair.add(s.aida64.limits.high[kind]);
   }
 #endif
+#if USP_MINI_ALERT_RELAY
+  s.alertRelay.toJson(root[USP_KEY("alertRelay")].to<JsonObject>(), includeSecrets);
+#endif
 }
 
 #if USP_MINI_AIDA64
@@ -1129,6 +1135,9 @@ void settingsApplyJson(Settings& s, JsonObjectConst root) {
 
 #if USP_MINI_AIDA64
   s.aida64.apply(root[USP_KEY("aida64")]);
+#endif
+#if USP_MINI_ALERT_RELAY
+  s.alertRelay.apply(root[USP_KEY("alertRelay")]);
 #endif
 
   // The sun schedule and the light sensor each pick the brightness alone: not

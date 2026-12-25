@@ -76,6 +76,9 @@ The bottom line of every screen shows the alert state for your city or region.
   When NEPTUN knows where a target is, the panel also names the nearest
   one: what it is, about how far from your place and on which side (for
   example "DRONES ~23 KM / NE OF YOU").
+- **Your own alert server** (off by default): a small program on a computer at
+  home can tell the panel about an alert as an additional source
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)); not on NM-TV-154 (no room).
 - **Priority alert screen**: during an alert the panel shows a large alert
   page with a timer and "GO TO SHELTER". Switched off, the screens keep
   rotating with a coloured background or a coloured frame.
@@ -155,6 +158,7 @@ What depends on the model:
 | 🏎️ Formula 1 screen | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 🏠 MQTT report to a broker and Home Assistant | ✅ | ✅ | ✅ | ✅ ⁶ | ✅ |
 | 🗺️ Alert map of Ukraine | ✅ | ✅ | ✅ | — ⁴ | ✅ |
+| 🖥️ Own alert server as an additional source | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 🖥️ PC sensors from AIDA64 | ✅ | ✅ | ✅ | — ⁴ | ✅ |
 | 💡 Light sensor (automatic brightness) | ✅ ² | — | — | — | — |
 | 👆 Touch button | — | — | — | — ³ | — ³ |

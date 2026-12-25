@@ -28,3 +28,5 @@ dependencies.lock
 !installer_sdc2/sdkconfig.defaults
 # Browser test tools (npm ci), not part of the firmware
 node_modules/
+# Filled-in secrets of the alert server
+tools/alert_relay/alert-relay.env

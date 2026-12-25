@@ -10,6 +10,7 @@
 #include "MiniFuel.h"
 #include "MiniSports.h"
 #include "MiniAlertMapStore.h"
+#include "MiniAlertRelay.h"
 #include "MiniRegionalState.h"
 #include "MiniRegionalTargets.h"
 #include "MiniPowerView.h"
@@ -84,6 +85,12 @@ class MiniClient {
   bool regionalMode() const { return alertRegion()!=31; }
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
+#if USP_MINI_ALERT_RELAY
+  /** A level from the owner's alert relay for the place watched now. */
+  void noteRelay(RegionalEvidence level) { noteRelayLevel(relay_,level,millis()); }
+  /** The relay is switched off: what it said no longer counts. */
+  void forgetRelay() { relay_.clear(); }
+#endif
   /** ThreatBits of the alert shown now: Kyiv causes, or (regional mode,
    *  USP_MINI_TARGETS) kinds of targets inside the region; 0 when unknown. */
   uint8_t threats() const;
@@ -409,6 +416,10 @@ class MiniClient {
   const char* powerError_="disabled";
   AlertState alerts_;
   RegionalState regional_;
+#if USP_MINI_ALERT_RELAY
+  RegionalState relay_;    // what the alert relay says about the same place
+  AlertBlend blend_;
+#endif
   char alertDistrict_[kDistrictKeySize]={};       // see setAlertDistrict()
   char alertDistrictName_[kDistrictNameSize]={};
   Weather weather_;

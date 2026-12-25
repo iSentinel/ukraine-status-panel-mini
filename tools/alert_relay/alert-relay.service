@@ -1,0 +1,15 @@
+# systemd service of the alert server, for one user (README.md, step 4).
+# It expects the program in ~/alert_relay.
+[Unit]
+Description=Own alert server for Ukraine Status Panel
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/alert_relay
+EnvironmentFile=%h/alert_relay/alert-relay.env
+ExecStart=%h/alert_relay/venv/bin/python alert_relay.py serve
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -97,6 +97,17 @@ authenticated valid save and read-back, invalid 8192-byte payload and separate
 immediately after and after idle; do not declare the issue resolved from
 host tests alone. This diagnostic build is not a release candidate.
 
+### Own alert server
+
+Only while the own alert server ([ALERT_RELAY.md](ALERT_RELAY.md)) is
+switched on in the settings:
+
+| Field | Meaning |
+|---|---|
+| `miniRelayOnline` | the connection to the server is open |
+| `miniRelayMessages` | good messages since it was switched on |
+| `miniRelayError` | why the server is not used: `setup`, `connect`, `closed`, `silent`, `key`, `clock`, `no data` or `memory`; empty while all is well |
+
 ### Average fuel file
 
 The boolean `miniFuelAverage` advertises support, not a successful

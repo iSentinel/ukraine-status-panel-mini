@@ -1,0 +1,89 @@
+// Offline Chromium test of the card "Own alert server" (Alerts tab): what
+// the page saves for it and its line on Status.
+// Needs: USP_MINI_ALERT_RELAY
+// Point WEBUI_HTML at src/webui.html:
+//   WEBUI_HTML=src/webui.html node tests/relay_settings.cjs
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright-core');
+const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
+const KEY = 'aB3dE5gH7jK9mN1pQ2sT4vW6xY8zA0cD';
+
+// Open the page of a panel whose stored settings have this "alertRelay"
+// (undefined: a firmware without the feature).
+async function openPage(browser, alertRelay) {
+  const page = await browser.newPage();
+  const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
+    clock: {lang: 'en', miniScreens: 3}, alertRelay};
+  page.on('pageerror', e => { throw e; });
+  await page.route('**/*', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
+    if (path === '/api/config') return route.fulfill({json: state});
+    if (path === '/api/status') {
+      return route.fulfill({json: {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.6.2'}});
+    }
+    return route.abort();
+  });
+  page.setDefaultTimeout(4000);
+  await page.goto('http://mock.test/');
+  await page.waitForFunction(() => window.configReady);
+  return page;
+}
+
+// Fill the card and return what the page would save, or the error text.
+function settings(page, fields) {
+  return page.evaluate(f => {
+    document.getElementById('relayOn').checked = f.on;
+    document.getElementById('relayHost').value = f.host;
+    document.getElementById('relayPort').value = f.port;
+    document.getElementById('relayKey').value = f.key;
+    try { return {saved: relaySettings()}; } catch (e) { return {error: e.message}; }
+  }, fields);
+}
+
+const cardHidden = page => page.evaluate(() => document.getElementById('relayCard').hidden);
+
+async function newServer(browser) {
+  const page = await openPage(browser, {enabled: false, host: '', port: 8642, keySet: false});
+  assert.equal(await cardHidden(page), false);
+  const good = {on: true, host: '192.168.1.10', port: '8642', key: KEY};
+  assert.deepEqual((await settings(page, good)).saved,
+    {enabled: true, host: '192.168.1.10', port: 8642, key: KEY});
+  for (const host of ['', 'relay.local', '10.1.2.256']) {
+    assert.match((await settings(page, {...good, host})).error, /address/, host);
+  }
+  for (const port of ['0', '65536', '1.5', '']) {
+    assert.match((await settings(page, {...good, port})).error, /port/i, port);
+  }
+  for (const key of ['', KEY.slice(1), KEY.slice(1) + '-']) {
+    assert.match((await settings(page, {...good, key})).error, /key/, key);
+  }
+  // Switched off, empty fields are fine.
+  assert.deepEqual((await settings(page, {on: false, host: '', port: '8642', key: ''})).saved,
+    {enabled: false, host: '', port: 8642});
+  await page.close();
+}
+
+async function storedServer(browser) {
+  const page = await openPage(browser, {enabled: true, host: '192.168.1.10', port: 9000, keySet: true});
+  // The stored values are shown; an empty key field keeps the stored key.
+  assert.deepEqual(await page.evaluate(() => relaySettings()),
+    {enabled: true, host: '192.168.1.10', port: 9000});
+  const line = status => page.evaluate(s => relayStatus(s), status);
+  assert.match(await line({miniRelayOnline: true, miniRelayError: ''}), /^connected/);
+  assert.match(await line({miniRelayOnline: false, miniRelayError: ''}), /^waiting/);
+  assert.match(await line({miniRelayOnline: false, miniRelayError: 'key'}), /^the keys differ/);
+  assert.match(await line({miniRelayOnline: true, miniRelayError: 'no data'}), /^no alert service/);
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  await newServer(browser);
+  await storedServer(browser);
+  const other = await openPage(browser, undefined);
+  assert.equal(await cardHidden(other), true);
+  await browser.close();
+  console.log('PASS own alert server: settings and status');
+})().catch(e => { console.error(e); process.exit(1); });
