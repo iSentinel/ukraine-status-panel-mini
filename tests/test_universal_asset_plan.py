@@ -36,8 +36,8 @@ class AssetPlanTests(unittest.TestCase):
         doc = plan_assets(self.root, self.report, "0.5.4")
         self.assertFalse(doc["release_ready"])
         self.assertFalse(doc["install_authorized"])
-        self.assertEqual(len(doc["assets"]), 16)
-        for role, count in (("legacy-app", 3), ("ota-app", 9), ("serial-factory", 4)):
+        self.assertEqual(len(doc["assets"]), 18)
+        for role, count in (("legacy-app", 3), ("ota-app", 11), ("serial-factory", 4)):
             self.assertEqual(sum(a["role"] == role for a in doc["assets"]), count)
         for a in doc["assets"]:
             self.assertFalse(a["install_authorized"])

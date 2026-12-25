@@ -80,7 +80,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | | |
 | `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | | |
 
-ESP32 filenames include `-sdc2`, `-c2`, `-nmtv` or `-pro`. For example, `usp-mini-<version>-pro-shelly.bin` is for the 8 MiB Pro. The planned 0.6.1 set drops Shelly on SDC2, C2 and NM-TV-154 to fit their flash slots. These panels need a one-time manual move from the former Shelly build to the standard image for the same board when available (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+ESP32 filenames include `-sdc2`, `-c2`, `-nmtv` or `-pro`. For example, `usp-mini-<version>-pro-shelly.bin` is for the 8 MiB Pro. The planned 0.6.1 set drops Shelly on NM-TV-154 to fit its flash slot. Such a panel needs a one-time manual move from the former Shelly build to the standard image for the same board when available (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What else differs between the builds and the models (monobank, fuel prices, today's power totals, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
 
@@ -103,6 +103,7 @@ Already running USP Mini? In the web page open **System → Firmware update** an
 - [Event history: power cuts, alerts and restarts kept on the panel](docs/EVENT_HISTORY.md)
 - [Optimization plan and measured flash and RAM use by build](docs/OPTIMIZATION_PLAN.md)
 - 🛠️ [Build and developer notes](docs/BUILD.md): PlatformIO environments, `tools/build_release_set.py`, source tree
+- 🧮 [Several panels](docs/SEVERAL_PANELS.md): one list with versions, and what differs in their settings (`tools/panels.py`)
 - 📝 [Release notes](RELEASE_NOTES.md)
 - 📜 [Third-party code and licenses](THIRD_PARTY_NOTICES.md)
 
