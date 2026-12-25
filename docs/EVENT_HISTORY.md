@@ -46,6 +46,17 @@ A week begins on Monday. Days follow the time zone of the panel, also on
 the two days when the clocks change. An outage is counted in the day it
 began, its hours in the days they belong to.
 
+The panel itself can show the same: Power tab, "Screen layout",
+**Statistics of 7 and 30 days**. The screen then has the usual countdown
+and under it how long there was no power today, a bar for each of the last
+7 days (today on the right) and the total hours without power in 7 and in
+30 days. In a bar orange is time without power, green time with power,
+gray not known or still to come. The numbers are counted again after each
+event, at midnight and every 10 minutes, a small part of the history at a
+time, so alert checks do not wait for it. The panel counts in whole minutes
+to save memory, so its totals can differ from the settings page by a few
+minutes.
+
 ## Time without records
 
 While the panel is off or has no answer from the meter, it does not know
@@ -79,11 +90,14 @@ hour.
 ## For developers
 
 - Rules and file format: `src/MiniEventLog.h` (`tests/test_event_log.cpp`).
-- Connection to the panel: `src/MiniHistory.cpp`. A record is written only
+- Connection to the panel: `src/MiniHistory.cpp`
+  (`tests/test_history_service.cpp`). A record is written only
   when the write surely ends before the next alert check. Up to four
   records wait in memory until then.
 - Card of the settings page: `tests/event_history.cjs`; statistics:
   `tests/power_stats.cjs`.
+- Statistics on the screen: `src/MiniPowerStats.h`
+  (`tests/test_power_stats.cpp`, pictures `tests/screens/power-stats-*`).
 - Requests: [LOCAL_API.md](LOCAL_API.md#event-history).
 - `-D USP_MINI_HISTORY=0` builds the firmware without the history and
   without its card.

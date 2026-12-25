@@ -10,7 +10,8 @@
 //  - weeks begin on Monday, months by the calendar;
 //  - an outage over midnight or a restart is counted once;
 //  - records of years ago or of the future do not keep the browser busy;
-//  - an empty history gives an explanation.
+//  - an empty history gives an explanation;
+//  - the screen layout "Statistics" is offered only by a panel that has it.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -18,7 +19,7 @@ const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 const HOUR = 3600;
 const at = text => Date.parse(text) / 1000;
 
-async function openPage(browser, lang) {
+async function openPage(browser, lang, stats) {
   const page = await browser.newPage({viewport: {width: 420, height: 900}, timezoneId: 'America/New_York'});
   page.on('pageerror', e => { throw e; });
   await page.route('**/*', route => {
@@ -28,7 +29,7 @@ async function openPage(browser, lang) {
       return route.fulfill({json: {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0, apPassSet: true,
         clock: {lang, tz: 'Europe/Kyiv', miniScreens: 3}}});
     if (path === '/api/status')
-      return route.fulfill({json: {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.6.1', miniPowerEnabled: true}});
+      return route.fulfill({json: {fw: 'USP Mini', mode: 'sta', connected: true, version: '0.6.1', miniPowerEnabled: true, ...stats}});
     if (path === '/api/history') return route.fulfill({contentType: 'application/octet-stream', body: ''});
     return route.abort();
   });
@@ -133,6 +134,16 @@ async function testTable(page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
 
+// The layout of the Power screen, by "miniPowerStats" in the status.
+async function testLayout(browser) {
+  for (const stats of [{miniPowerStats: true}, {}]) {
+    const page = await openPage(browser, 'en', stats);
+    await page.waitForFunction(() => document.getElementById('fwVer').textContent.includes('0.6.1'));
+    assert.equal(await page.evaluate(() => document.getElementById('planStatsOption').hidden), !stats.miniPowerStats);
+    await page.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -142,6 +153,7 @@ async function testTable(page) {
     await testLongGaps(page);
     await testWeeksAndMonths(page);
     await testTable(page);
+    await testLayout(browser);
   } finally {
     await browser.close();
   }

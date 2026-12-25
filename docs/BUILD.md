@@ -100,7 +100,8 @@ build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
 `/api/history` is not there, and the settings page has no card for it.
 Every build has it now; the owner of the panel switches it on. The power
 statistics on the Power tab are counted from it by the browser;
-`-D USP_MINI_POWER_STATS=0` leaves out that card.
+`-D USP_MINI_POWER_STATS=0` leaves out that card and the layout
+"Statistics" of the Power screen.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the

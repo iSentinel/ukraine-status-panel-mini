@@ -111,6 +111,21 @@ void emergencyOutages() {
   world.power.emergency = true;
 }
 
+/** The statistics of the mains, with a made-up week. */
+void statsScreen(Settings& s, const char* lang) {
+  powerScreen(s, PowerLayout::Stats, lang);
+  s.clock.miniHistory = true;
+  constexpr uint16_t hour = 60;   // the totals are in minutes
+  auto& stats = world.powerStats;
+  stats.days[0] = {4 * hour, 9 * hour + 48};  // the longest text of the first line
+  stats.days[1] = {24 * hour, 0};
+  stats.days[2] = {16 * hour, 8 * hour};
+  stats.days[3] = {23 * hour + 55, 5};         // a short outage
+  stats.days[4] = {6 * hour, 4 * hour};                    // the panel was off for long
+  stats.days[6] = {0, 24 * hour};                          // and the day before that
+  stats.period = {500 * hour, 118 * hour};
+}
+
 /** The operator has not published the plan of today yet. */
 void planAwaited() {
   world.power.today.count = world.power.tomorrow.count = 0;
@@ -353,6 +368,22 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "ru");
        planAwaited();
      }},
+    {"power-stats-uk", [](Settings& s) { statsScreen(s, "uk"); }},
+    {"power-stats-alert-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.alert = Alert::Active;
+       s.clock.miniAlertPriority = false;   // the alert only colours the screen
+     }},
+    {"power-stats-long-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.powerStats.days[0] = {0, 11 * 60 + 50};   // shown in whole hours
+     }},
+    {"power-stats-waiting-en", [](Settings& s) {
+       statsScreen(s, "en");
+       planAwaited();
+       world.powerStats = {};
+     }},
+    {"power-stats-history-off-uk", [](Settings& s) { powerScreen(s, PowerLayout::Stats, "uk"); }},
     {"power-grid-waiting-en", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "en");
        planAwaited();

@@ -148,7 +148,7 @@ static int testLayoutValues() {
                                                 uspmini::validPowerLayout(2));
   failed += check("other layouts are refused", !uspmini::validPowerLayout(-1) &&
                                                    uspmini::validPowerLayout(3) && uspmini::validPowerLayout(4) &&
-                                                   !uspmini::validPowerLayout(5));
+                                                   uspmini::validPowerLayout(5) && !uspmini::validPowerLayout(6));
   return failed;
 }
 

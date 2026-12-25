@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "MiniEventLog.h"
+#include "MiniPowerStats.h"
 
 struct Settings;
 
@@ -35,8 +36,18 @@ class MiniHistory {
   /** How many times the flash refused a record since the start. */
   uint16_t failures() const { return failures_; }
 
+#if USP_MINI_POWER_STATS
+  /** Totals of the mains; counted only while the Power screen shows them. */
+  const PowerStats& stats() const;
+  /** Changes whenever stats() does. */
+  uint8_t statsRevision() const;
+#endif
+
  private:
   void save();
+#if USP_MINI_POWER_STATS
+  StatsKeeper stats_;
+#endif
 
   EventLog log_;
   uint32_t failedAt_ = 0;    // millis() of the last failed write

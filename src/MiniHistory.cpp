@@ -6,6 +6,7 @@
 #include <time.h>
 #include "Clock.h"
 #include "MiniClient.h"
+#include "MiniPowerLayout.h"
 #include "Platform.h"
 #include "Settings.h"
 
@@ -19,6 +20,9 @@ namespace {
 constexpr uint32_t kWriteWorstMs = 1000;
 // After a failed write the next try comes a minute later.
 constexpr uint32_t kRetryMs = 60000;
+// One step of the totals: a file is opened and 512 bytes are read, a few
+// milliseconds. The rest is reserve for a slow or worn flash chip.
+constexpr uint32_t kCountWorstMs = 100;
 // Opening a file needs a little memory; alert checks need it more.
 constexpr uint32_t kMinBlock = 4096;
 
@@ -78,14 +82,32 @@ void MiniHistory::service(const Settings& settings) {
   if (on) log_.note(millis(), epochNow(), stateNow(settings), startReason());
   else if (on_) log_.stop(epochNow());
   on_ = on;
-  if (!log_.waitingCount()) return;
-  if (failed_ && uint32_t(millis() - failedAt_) < kRetryMs) return;
-  if (platformMaxFreeBlock() < kMinBlock || !miniClient.lanStepFits(kWriteWorstMs)) return;
-  save();
+  if (platformMaxFreeBlock() < kMinBlock) return;
+  const bool retryLater = failed_ && uint32_t(millis() - failedAt_) < kRetryMs;
+  if (log_.waitingCount() && !retryLater) {
+    if (miniClient.lanStepFits(kWriteWorstMs)) save();
+    return;
+  }
+#if USP_MINI_POWER_STATS
+  if (settings.clock.miniPowerLayout == uint8_t(PowerLayout::Stats) && clockTrusted() &&
+      miniClient.lanStepFits(kCountWorstMs))
+    stats_.step(LittleFS, uint32_t(time(nullptr)));
+#endif
 }
 
+#if USP_MINI_POWER_STATS
+const PowerStats& MiniHistory::stats() const { return stats_.totals(); }
+uint8_t MiniHistory::statsRevision() const { return stats_.revision(); }
+#endif
+
 void MiniHistory::save() {
-  log_.saved(saveEvents(LittleFS, log_.waiting(), log_.waitingCount()));
+  bool moved = false;
+  const uint8_t saved = saveEvents(LittleFS, log_.waiting(), log_.waitingCount(), &moved);
+  log_.saved(saved);
+#if USP_MINI_POWER_STATS
+  if (saved || moved) stats_.changed();
+  else stats_.interrupt();
+#endif
   failed_ = log_.waitingCount() > 0;
   if (!failed_) return;
   failedAt_ = millis();
@@ -104,7 +126,12 @@ size_t MiniHistory::read(bool old, uint32_t from, uint8_t* out, size_t size) con
 
 bool MiniHistory::clear() {
   log_.clear();
-  return deleteEvents(LittleFS);
+  const bool gone = deleteEvents(LittleFS);
+#if USP_MINI_POWER_STATS
+  if (gone) stats_.clear();
+  else stats_.changed();   // the totals show what is still there
+#endif
+  return gone;
 }
 }  // namespace uspmini
 #endif  // USP_MINI_HISTORY

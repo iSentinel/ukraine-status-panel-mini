@@ -76,6 +76,8 @@ HOST_SETTINGS_TESTS = (
     "test_settings_no_mqtt",
     "test_settings_aida64",
     "test_event_log",
+    "test_history_service",
+    "test_power_stats",
 )
 
 # One settings file handed between builds: written by the full settings

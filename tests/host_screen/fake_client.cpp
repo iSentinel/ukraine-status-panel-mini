@@ -9,12 +9,18 @@
 #include <cstring>
 
 #include "Clock.h"
+#include "MiniHistory.h"
 #include "Net.h"
 #include "fake_world.h"
 
 namespace uspmini {
 
 MiniClient miniClient;
+
+// The event history of src/MiniHistory.cpp: only its totals are drawn.
+MiniHistory miniHistory;
+const PowerStats& MiniHistory::stats() const { return world.powerStats; }
+uint8_t MiniHistory::statsRevision() const { return 0; }
 
 // ---- alerts -------------------------------------------------------------
 void MiniClient::setAlertsEnabled(bool enabled) { alertsEnabled_ = enabled; }

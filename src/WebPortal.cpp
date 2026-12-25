@@ -649,6 +649,7 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   // Today's totals on the "Plan vs actual" screen: only a build that has
   // them sends this field, so the web page shows their hint only there.
   if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
+  if (USP_MINI_POWER_STATS) member(out, PSTR(",\"miniPowerStats\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   memberReason(out, PSTR(",\"miniPowerError\":"), c.powerError());

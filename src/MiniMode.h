@@ -111,6 +111,7 @@ class MiniMode {
                                 // "large cells" and tomorrow's band
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
+  uint8_t lastStatsRevision_=0; // totals of the mains last drawn (MiniPowerStats.h)
   int8_t lastComparePhase_=-1;  // bottom line of "Plan vs actual" (CompareLine)
   uint32_t lastShellyRevision_=0, lastStatusRevision_=0;
   uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
