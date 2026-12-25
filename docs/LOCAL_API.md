@@ -153,9 +153,9 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
-Such a message is shown at once and replaces the one on the screen. In the
-Ultra, Pro and SDC2 builds a message can instead wait for its turn: add at
-least one of these fields.
+Such a message is shown at once and replaces the one on the screen. In
+every build except those for NM-TV a message can instead wait for its turn:
+add at least one of these fields.
 
 | Field | Meaning |
 |---|---|
@@ -172,8 +172,8 @@ Such a message also waits while an alert is on. The panel answers 409 when
 too many messages wait already or when it is a repeat: the same as the last
 waiting message that was shown, less than five minutes ago. It answers 503
 without free memory and 400 for a wrong field, each time with the reason in
-`error`. The builds without MQTT messages (NM-TV and C2) ignore the three
-fields and show the message at once.
+`error`. The NM-TV builds, which take no messages over MQTT, ignore the
+three fields and show the message at once.
 
 The same message can also come over MQTT, on the topic for the Home server
 screen. All the rules of the waiting messages are in
@@ -303,8 +303,8 @@ rest_command:
 `float(none) | tojson` sends `null` while the sensor has no number, so the
 panel shows a dash instead of 0.
 
-Every published build has this screen, except the files of C2
-and the main file of NM-TV-154 (no room in their flash slot; the NM-TV-154
+Every published build has this screen, except
+the main file of NM-TV-154 (no room in its flash slot; the NM-TV-154
 `-nopower` file has it). Any
 build made with `-D USP_MINI_WIDGETS=0` has no
 such screen (docs/BUILD.md).
@@ -443,3 +443,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).

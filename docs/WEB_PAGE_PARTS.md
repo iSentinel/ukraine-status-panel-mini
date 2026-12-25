@@ -17,9 +17,7 @@ Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
 parts are left out unless the build sets the flag to 1 (`flags_off()` in
-`tools/gzip_webui.py`). The Ultra builds set both, the SDC2 builds only
-`USP_MINI_AIDA64`, the builds of the other boards neither. So each build
-that is not for the Ultra gets a page made while the firmware is built.
+`tools/gzip_webui.py`). Every build sets both except those of NM-TV-154.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,

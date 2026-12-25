@@ -64,7 +64,7 @@ def main():
             release.check_sports_url, "usp_mini_release", SAME_END, ini),
         "main C2 image with the mark": stops(
             release.check_sports_url, "usp_mini_c2_noshelly", POLL_ONLY, ini),
-        "main C2 image (no screen)": not stops(
+        "main C2 image with a test address": stops(
             release.check_sports_url, "usp_mini_c2_noshelly", TEST, ini),
         "loader image": not stops(
             release.check_sports_url, release.LOADER_ENV, TEST, ini),

@@ -75,10 +75,11 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
                 self.assertEqual(cells["monobank"], "Yes")
-                self.assertEqual(cells["AIDA64"] == "Yes",
-                                 row[0].startswith(("`esp8266", "`sdc2")))
                 variant = row[0].strip("`")
-                listens = variant.startswith(("esp8266", "pro", "sdc2"))
+                # Every board but NM-TV-154 has the features of the Ultra.
+                listens = not variant.startswith("nmtv")
+                for name in ("AIDA64", "Alert map"):
+                    self.assertEqual(cells[name], "Yes" if listens else "—")
                 widgets = listens or variant == "nmtv-nopower"
                 publishes = listens or variant.endswith("-nopower")
                 self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")
