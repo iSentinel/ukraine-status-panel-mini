@@ -210,9 +210,9 @@ void files() {
   expect("never more than two files",
          LittleFS.files.size() == 2 && LittleFS.files[USP_EVENT_FILE].size() == 8 &&
              readEvents(LittleFS, true, 0, out, sizeof part) && part[0].at == kInFile);
-  LittleFS.removeWorks = false;
-  expect("files that cannot be deleted are reported", !deleteEvents(LittleFS));
-  LittleFS.removeWorks = true;
+  LittleFS.removesLeft = 1;
+  expect("a file that cannot be deleted is reported", !deleteEvents(LittleFS) && LittleFS.files.size() == 1);
+  LittleFS.removesLeft = SIZE_MAX;
   expect("a deleted history leaves no files", deleteEvents(LittleFS) && LittleFS.files.empty());
   expect("nothing to delete is no error", deleteEvents(LittleFS));
 }
@@ -245,6 +245,21 @@ std::vector<uint32_t> storedTimes() {
   return times;
 }
 
+/** Saves what waits, as MiniHistory does; the number of saved records. */
+uint8_t saveWaiting(Run& run) {
+  const uint8_t saved = saveEvents(LittleFS, run.log.waiting(), run.log.waitingCount());
+  run.log.saved(saved);
+  return saved;
+}
+
+/** The flash works again; its files stay. */
+void goodFlash() {
+  const HostFs good;
+  LittleFS.writeLimit = good.writeLimit;
+  LittleFS.opensLeft = good.opensLeft;
+  LittleFS.commits = good.commits;
+}
+
 /**
  * Four changes wait. They are saved with a bad flash, then once more with a
  * good one. True when each record is in the history once, in the right order.
@@ -263,13 +278,9 @@ bool savedOnce(size_t stored, uint8_t expectedFirst, void (*spoil)(HostFs&)) {
     times.push_back(run.epoch());
   }
   spoil(LittleFS);
-  const uint8_t first = saveEvents(LittleFS, run.log.waiting(), run.log.waitingCount());
-  run.log.saved(first);
-  const HostFs good;
-  LittleFS.writeLimit = good.writeLimit;
-  LittleFS.opensLeft = good.opensLeft;
-  LittleFS.commits = good.commits;
-  run.log.saved(saveEvents(LittleFS, run.log.waiting(), run.log.waitingCount()));
+  const uint8_t first = saveWaiting(run);
+  goodFlash();
+  saveWaiting(run);
   return first == expectedFirst && run.log.waitingCount() == 0 && storedTimes() == times;
 }
 
@@ -282,12 +293,48 @@ void shortWrites() {
          savedOnce(3, 2, [](HostFs& fs) { fs.writeLimit = 5 * 8 + 5; }));
   expect("closing the file loses the write: all are tried again",
          savedOnce(3, 0, [](HostFs& fs) { fs.commits = false; }));
-  expect("the length cannot be checked: what write() said counts",
-         savedOnce(3, 4, [](HostFs& fs) { fs.opensLeft = 1; }));
+  // A save opens the file to read its end, to write, and to read it again.
+  expect("the end of the file cannot be read: nothing is written",
+         savedOnce(3, 0, [](HostFs& fs) { fs.opensLeft = 0; }));
+  expect("the file does not open for the write",
+         savedOnce(3, 0, [](HostFs& fs) { fs.opensLeft = 1; }));
+  expect("written, but it cannot be checked: found at the next try",
+         savedOnce(3, 0, [](HostFs& fs) { fs.opensLeft = 2; }));
+  expect("closing loses the write and it cannot be checked: written at the next try",
+         savedOnce(3, 0, [](HostFs& fs) {
+           fs.commits = false;
+           fs.opensLeft = 2;
+         }));
+  expect("two and a half records fit and it cannot be checked",
+         savedOnce(3, 0, [](HostFs& fs) {
+           fs.writeLimit = 5 * 8 + 5;
+           fs.opensLeft = 2;
+         }));
   expect("a full file is put away and only three records fit",
          savedOnce(kInFile, 3, [](HostFs& fs) { fs.writeLimit = 3 * 8; }));
   expect("a full file is put away and the new one does not open",
-         savedOnce(kInFile, 0, [](HostFs& fs) { fs.opensLeft = 1; }));
+         savedOnce(kInFile, 0, [](HostFs& fs) { fs.opensLeft = 2; }));
+  expect("a full file is put away and the new one cannot be checked",
+         savedOnce(kInFile, 0, [](HostFs& fs) { fs.opensLeft = 3; }));
+}
+
+/** New changes come between a write that cannot be checked and the next try. */
+void changesBetweenTries() {
+  LittleFS = HostFs();
+  std::vector<uint32_t> times;
+  Run run = started();
+  const auto change = [&](int i) {
+    run.step(kSecond, state(i % 2 ? Mains::On : Mains::Off, Alert::Clear));
+    times.push_back(run.epoch());
+  };
+  for (int i = 0; i < 4; ++i) change(i);
+  LittleFS.opensLeft = 1;   // there is no file yet: only the write opens it
+  const uint8_t first = saveWaiting(run);
+  goodFlash();
+  change(4);   // the oldest waiting records give their place
+  change(5);
+  expect("changes between two tries: no record is lost or in the history twice",
+         first == 0 && saveWaiting(run) == 4 && storedTimes() == times);
 }
 }  // namespace
 
@@ -301,6 +348,7 @@ int main() {
   files();
   damage();
   shortWrites();
+  changesBetweenTries();
   std::printf(failures ? "%d checks failed\n" : "All checks passed\n", failures);
   return failures ? 1 : 0;
 }
