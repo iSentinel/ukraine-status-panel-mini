@@ -130,9 +130,21 @@ void fillDay(PowerDay& day, Civil date, const PowerInterval* slots, uint8_t coun
   for (uint8_t i = 0; i < count; ++i) day.slots[i] = slots[i];
 }
 
+/** The local time of `zone` (a POSIX TZ rule) at world.now. The main zone is
+ *  set back afterwards, as the panel keeps it for the whole firmware. */
+void localTime(const char* zone, tm& out) {
+  setenv("TZ", zone, 1);
+  tzset();
+  localtime_r(&world.now, &out);
+  setenv("TZ", world.zone.c_str(), 1);
+  tzset();
+}
+
+}  // namespace
+
 /** An outage plan of today and tomorrow, as an operator publishes it. Today
  *  the power is off from 13:00 to 16:30, so at 14:25 an outage goes on. */
-PowerSnapshot outagePlan(time_t now) {
+uspmini::PowerSnapshot outagePlan(time_t now) {
   using S = PowerSlot;
   static const PowerInterval kToday[] = {
       {0, 120, S::NotPlanned},   {120, 330, S::Off},  {330, 780, S::NotPlanned},
@@ -149,18 +161,6 @@ PowerSnapshot outagePlan(time_t now) {
   s.fresh = s.matchingSummary = s.reportedPlan = true;
   return s;
 }
-
-/** The local time of `zone` (a POSIX TZ rule) at world.now. The main zone is
- *  set back afterwards, as the panel keeps it for the whole firmware. */
-void localTime(const char* zone, tm& out) {
-  setenv("TZ", zone, 1);
-  tzset();
-  localtime_r(&world.now, &out);
-  setenv("TZ", world.zone.c_str(), 1);
-  tzset();
-}
-
-}  // namespace
 
 FakeWorld::FakeWorld() {
   weather = kyivWeather();

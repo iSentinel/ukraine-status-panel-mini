@@ -1132,7 +1132,7 @@ class EventWalk {
   void expect(const char* what, int seconds, Page page) {
     while (seconds--) {
       wait(1);
-      world.power.snapshotAt = world.power.operatorAt = int64_t(world.now) - 60;
+      world.power = outagePlan(world.now);
       mode_.service(settings_);
     }
     if (mode_.page() == page) return;
@@ -1140,6 +1140,7 @@ class EventWalk {
     passed_ = false;
   }
   MiniMode& mode() { return mode_; }
+  Settings& settings() { return settings_; }
   bool passed() const { return passed_; }
 
  private:
@@ -1178,6 +1179,28 @@ bool checkEvents() {
   walk.expect("10 minutes before", 18 * 60, Page::Time);
   walk.expect("once more", 65, Page::Power);
   walk.expect("nothing when it begins", 30 * 60, Page::Time);
+  // The next one begins at 2:00 of the next day.
+  const int later = kyivPowerMinute(int64_t(world.now));
+  walk.expect("32 minutes before the next outage",
+              (24 * 60 + 2 * 60 - 32 - later) * 60 - int(world.now % 60), Page::Time);
+  walk.expect("30 minutes before the next outage", 121, Page::Power);
+  walk.expect("10 minutes before the next outage", 20 * 60, Page::Power);
+  return walk.passed();
+}
+
+/** An event the owner switches off while it waits is not shown. */
+bool checkEventSwitchedOff() {
+  EventWalk walk;
+  walk.expect("the pinned clock", 100, Page::Time);
+  world.alert = Alert::Active;
+  walk.expect("alert", 60, Page::Alert);
+  world.mains = Mains::Off;
+  walk.expect("mains lost during the alert", 60, Page::Alert);
+  walk.settings().clock.miniScreenPlan.events = kEventOutage;
+  world.alert = Alert::Clear;
+  walk.expect("switched off before the alert ended", 2, Page::Time);
+  walk.settings().clock.miniScreenPlan.events = kAllEvents;
+  walk.expect("switched on again: only new events", 100, Page::Time);
   return walk.passed();
 }
 
@@ -1257,7 +1280,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
-  if (!checkEvents()) return 1;      // it has named the moment
+  if (!checkEvents() || !checkEventSwitchedOff()) return 1;   // they have named the moment
   if (!checkNewYear()) return 1;   // it has named the moment
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");

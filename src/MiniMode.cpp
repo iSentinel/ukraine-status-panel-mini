@@ -3607,10 +3607,11 @@ void MiniMode::noteEvents(const ClockSettings& c,uint16_t screens) {
   const uint8_t wanted=c.miniScreenPlan.events;
   Page page=Page::Power;
   if(events_.mainsChanged(mainsNow())&&(wanted&uspmini::kEventMains)&&
-     uspmini::mainsPage(screens,page))events_.ask(now,page);
+     uspmini::mainsPage(screens,page))events_.ask(now,page,uspmini::kEventMains);
+  if(!(wanted&uspmini::kEventOutage)||!(screens&uspmini::kPowerPageMask))return;
   uint32_t start=0;
-  if((wanted&uspmini::kEventOutage)&&(screens&uspmini::kPowerPageMask)&&
-     events_.outageNear(outageLeft(start),start))events_.ask(now,Page::Power);
+  const int left=outageLeft(start);   // sets `start`, so not inside the next call
+  if(events_.outageNear(left,start))events_.ask(now,Page::Power,uspmini::kEventOutage);
 }
 
 // Show the screen an event asks for, for one turn. A screen the owner has
@@ -3619,7 +3620,7 @@ void MiniMode::applyEvents(View& v,uint16_t screens,bool busy) {
   const uint32_t now=millis();
   if(v.asked)events_.rest(now);
   Page page;
-  if(!events_.due(now,busy||v.alarm||v.test||notice_,page))return;
+  if(!events_.due(now,busy||v.alarm||v.test||notice_,v.clock->miniScreenPlan.events,page))return;
   if(!rotation_.show(now,screens,page))return;
   v.page=page;
   v.asked=true;
