@@ -31,9 +31,13 @@ PANEL_NAMES = {
     "новоград-волинський": "звягельський",
     "червоноградський": "шептицький",
 }
-# Communities next to the front have an alert for months. With them the
-# whole district would never get its all-clear, so they are left out.
+# Communities next to the front have an alert for months. Such an alert does
+# not make the whole district red, but the relay never calls that district
+# clear either: the level is UNKNOWN.
 LONG_ALERT = timedelta(days=1)
+
+# From the least to the most important when several levels meet.
+IMPORTANCE = (Level.CLEAR, Level.UNKNOWN, Level.YELLOW, Level.RED).index
 
 Area = Tuple[int, Optional[str]]
 Alerts = Dict[Area, Level]
@@ -72,8 +76,8 @@ class Places:
 
 
 def add(alerts, area, level):
-    """Note an alert; the most dangerous level of an area stays."""
-    alerts[area] = max(level, alerts.get(area, Level.CLEAR))
+    """Note a level; the most important one of an area stays."""
+    alerts[area] = max(level, alerts.get(area, Level.CLEAR), key=IMPORTANCE)
 
 
 def level_of(name):
@@ -94,10 +98,10 @@ def read_official(data, places, now):
         for alert in item["activeAlerts"]:
             if alert["type"] != "AIR":
                 continue
-            if is_long(item["regionType"], alert["lastUpdate"], now):
-                continue
             names = [part["alertLevel"] for part in alert.get("activeAlertLevels") or []]
             level = max(map(level_of, names), default=Level.RED)
+            if is_long(item["regionType"], alert["lastUpdate"], now):
+                level = Level.UNKNOWN
             add(alerts, places.by_id[item["regionId"]], level)
     return alerts
 
@@ -112,8 +116,6 @@ def read_alerts_in_ua(data, places, now):
     for item in data["alerts"]:
         if item["alert_type"] != "air_raid" or item.get("finished_at"):
             continue
-        if is_long(item["location_type"], item["started_at"], now):
-            continue
         number = str(item["location_oblast_uid"])
         region, _ = places.by_id[CRIMEA_NUMBERS.get(number, number)]
         name = item["location_title"] if item["location_type"] == "raion" \
@@ -121,7 +123,10 @@ def read_alerts_in_ua(data, places, now):
         district = district_key(name) if name else None
         if item["location_type"] == "oblast" or not places.knows(region, district):
             district = None
-        add(alerts, (region, district), level_of(item.get("alert_level")))
+        level = level_of(item.get("alert_level"))
+        if is_long(item["location_type"], item["started_at"], now):
+            level = Level.UNKNOWN
+        add(alerts, (region, district), level)
     return alerts
 
 
@@ -166,16 +171,16 @@ def make_sources(environment):
 def level_for(sources, region, district):
     """Return the alert level of one place.
 
-    The highest level of all services that answer: an all-clear needs all
-    of them. Without a `district` an alert anywhere in the region counts.
+    An alert of any service with a fresh answer counts. CLEAR needs a fresh
+    answer without an alert from every service; otherwise the level is
+    UNKNOWN. Without a `district` an alert anywhere in the region counts.
     """
-    levels = [Level.UNKNOWN]
+    levels = [Level.CLEAR]
     for source in sources:
         if not source.fresh():
+            levels.append(Level.UNKNOWN)
             continue
-        if levels[0] is Level.UNKNOWN:
-            levels = [Level.CLEAR]
         for (where, part), level in source.alerts.items():
             if where == region and (not district or part in (None, district)):
                 levels.append(level)
-    return max(levels)
+    return max(levels, key=IMPORTANCE)

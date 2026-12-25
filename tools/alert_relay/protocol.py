@@ -43,7 +43,7 @@ class Level(IntEnum):
     CLEAR = 0
     YELLOW = 1
     RED = 2
-    UNKNOWN = 3   # no service answers: the panel must not rely on the relay
+    UNKNOWN = 3   # no alert reported, but an all-clear cannot be confirmed
 
 
 def new_key():

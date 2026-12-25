@@ -74,7 +74,7 @@ async function storedServer(browser) {
   assert.match(await line({miniRelayOnline: true, miniRelayError: ''}), /^connected/);
   assert.match(await line({miniRelayOnline: false, miniRelayError: ''}), /^waiting/);
   assert.match(await line({miniRelayOnline: false, miniRelayError: 'key'}), /^the keys differ/);
-  assert.match(await line({miniRelayOnline: true, miniRelayError: 'no data'}), /^no alert service/);
+  assert.match(await line({miniRelayOnline: true, miniRelayError: 'no data'}), /cannot confirm the all-clear/);
   await page.close();
 }
 

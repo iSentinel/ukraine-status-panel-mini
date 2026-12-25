@@ -104,11 +104,15 @@ class Lists(unittest.TestCase):
             {(9999, None): Level.RED, (14, "бучанський"): Level.YELLOW,
              (12, "запорізький"): Level.RED})
 
-    def test_community_counts_for_its_district_for_a_day(self):
+    def test_long_alert_of_a_community_is_never_clear(self):
         new = official("351", "Community")
         old = official("351", "Community", since="2026-12-24T11:00:00Z")
         self.assertEqual(self.read(new), {(9, "нікопольський"): Level.RED})
-        self.assertEqual(self.read(old), {})
+        self.assertEqual(self.read(old), {(9, "нікопольський"): Level.UNKNOWN})
+        # A new alert in the same district still counts, in any order.
+        for records in ((old, official("47", level="Yellow")),
+                        (official("47", level="Yellow"), old)):
+            self.assertEqual(self.read(*records), {(9, "нікопольський"): Level.YELLOW})
         # A district or region with a long alert keeps it.
         long_one = official("47", since="2022-04-04T16:45:39Z")
         self.assertEqual(self.read(long_one), {(9, "нікопольський"): Level.RED})
@@ -136,11 +140,14 @@ class Lists(unittest.TestCase):
             item("raion", "Бучанський район", 14, alert_level="yellow"),
             item("hromada", "Нікопольська", "9", location_raion="Нікопольський район"),
             item("city", "м. Запоріжжя", "12"),
+            item("hromada", "Кам'янська", "9", location_raion="Кам'янський район",
+                 started_at="2026-12-20T11:00:00.000Z"),
             item("oblast", "м. Київ", "31", finished_at="2026-12-25T11:30:00.000Z"),
         ]}, PLACES, NOW)
         self.assertEqual(read, {
             (9999, None): Level.RED, (14, "бучанський"): Level.YELLOW,
-            (9, "нікопольський"): Level.RED, (12, None): Level.RED})
+            (9, "нікопольський"): Level.RED, (12, None): Level.RED,
+            (9, "кам'янський"): Level.UNKNOWN})
 
     def test_token(self):
         """alerts.in.ua is asked only with a token, which never shows in a log."""
@@ -159,14 +166,32 @@ class Levels(unittest.TestCase):
                 (31, None, Level.CLEAR)):
             self.assertEqual(sources.level_for(made, number, district), level)
 
-    def test_all_clear_needs_every_service_that_answers(self):
+    def test_silent_service_with_an_alert_is_not_clear(self):
+        """The service that reported the alert falls silent, then is back."""
         alert, clear = source({(31, None): Level.RED}), source({})
-        self.assertEqual(sources.level_for([alert, clear], 31, None), Level.RED)
+        both = [alert, clear]
+        self.assertEqual(sources.level_for(both, 31, None), Level.RED)
         alert.good_at -= sources.FRESH_S
-        self.assertEqual(sources.level_for([alert, clear], 31, None), Level.CLEAR)
-        clear.good_at -= sources.FRESH_S
-        self.assertEqual(sources.level_for([alert, clear], 31, None), Level.UNKNOWN)
-        self.assertEqual(sources.level_for([], 31, None), Level.UNKNOWN)
+        self.assertEqual(sources.level_for(both, 31, None), Level.UNKNOWN)
+        alert.accept("[]", PLACES)
+        self.assertEqual(sources.level_for(both, 31, None), Level.CLEAR)
+
+    def test_partial_outage(self):
+        """One silent service: alerts of the others count, an all-clear does not."""
+        silent, works = source({}, age=1000), source({(14, None): Level.YELLOW})
+        self.assertEqual(sources.level_for([silent, works], 14, None), Level.YELLOW)
+        self.assertEqual(sources.level_for([silent, works], 31, None), Level.UNKNOWN)
+        works.good_at -= sources.FRESH_S
+        self.assertEqual(sources.level_for([silent, works], 14, None), Level.UNKNOWN)
+
+    def test_long_community_alert(self):
+        """Its district and region are not clear, the rest of the region is."""
+        made = [source({(9, "нікопольський"): Level.UNKNOWN}), source({})]
+        for district, level in (("нікопольський", Level.UNKNOWN), (None, Level.UNKNOWN),
+                                ("кам'янський", Level.CLEAR)):
+            self.assertEqual(sources.level_for(made, 9, district), level)
+        made[1].alerts = {(9, "нікопольський"): Level.RED}
+        self.assertEqual(sources.level_for(made, 9, "нікопольський"), Level.RED)
 
     def test_panel_names_of_districts(self):
         self.assertEqual(sources.district_key("Кам’янський район"), "кам'янський")

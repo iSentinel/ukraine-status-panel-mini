@@ -191,7 +191,7 @@ class RelaySession {
       case 0: level = RegionalEvidence::Unknown; return RelayProblem::None;   // no alert
       case 1: level = RegionalEvidence::Warning; return RelayProblem::None;
       case 2: level = RegionalEvidence::Active; return RelayProblem::None;
-      default: return RelayProblem::NoData;   // no service answers the relay
+      default: return RelayProblem::NoData;   // the relay cannot confirm an all-clear
     }
   }
 

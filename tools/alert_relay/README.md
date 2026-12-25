@@ -40,9 +40,9 @@ usual system has that) and a fixed address of this computer in the router.
    venv/bin/python alert_relay.py check --region 31
    ```
 
-   The answer is `CLEAR`, `YELLOW`, `RED`, or `UNKNOWN` while no service has
-   answered yet. Both windows need the first line. Stop the server with
-   Ctrl+C.
+   The answer is `CLEAR`, `YELLOW`, `RED`, or `UNKNOWN` while not every
+   service has answered. Both windows need the first line. Stop the server
+   with Ctrl+C.
 
 4. Let it start by itself:
 
@@ -72,8 +72,9 @@ only. All options: `alert_relay.py --help`, `alert_relay.py serve --help`.
 | alerts.in.ua | every 12 s | your own, optional |
 
 It works without any token. An alert of any service counts; an all-clear
-needs all services that answer. A service that says "forbidden" or "too
-many requests" is left alone for 5 minutes.
+needs a fresh answer of every service in use. While one is silent the
+server still passes on alerts of the others, but no all-clear. A service
+that says "forbidden" or "too many requests" is left alone for 5 minutes.
 
 ### Your own token
 
@@ -100,7 +101,7 @@ after switching it on: it must say `alerts.in.ua: answers`.
 | the server closed the connection | Look at the log. "unknown place": the server does not know this district (see the limits in docs/ALERT_RELAY.md) |
 | the keys differ | Enter the key of `alert-relay.env` in the panel again |
 | the clocks differ | Check the time of the computer: `timedatectl` |
-| no alert service answers the server | Look at the log; is the internet there? |
+| no alert reported, but the server cannot confirm the all-clear | A service does not answer: look at the log. Or a community of your district has had an alert for over a day: then this is normal |
 | closed for a moment: the panel needs the memory | Nothing: it connects again by itself |
 
 In every one of these cases the panel shows alerts from its usual sources,

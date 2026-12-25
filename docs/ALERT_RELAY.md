@@ -17,11 +17,14 @@ the regions) exactly as before, and joins the two answers:
 | alert | any | alert |
 | any | alert | alert; red goes before yellow |
 | no alert | no alert | no alert |
-| no alert | no answer | no alert, as without the server |
+| no alert | no answer or "not known" | no alert, as without the server |
 | no answer | no alert | no alert |
-| no answer | no answer | the last alert as "stale", or "state unknown" |
+| no answer | no answer or "not known" | the last alert as "stale", or "state unknown" |
 
 - The server's "no alert" counts only after a whole minute of such answers.
+- The server says "no alert" only when every service it asks gave a fresh
+  answer (under 30 s old) without an alert. Otherwise it passes on alerts,
+  but for the rest says "not known", which counts as "no answer" here.
 - When the source that reported an alert falls silent, the other one's
   "no alert" is believed only after 2 more minutes, because it may just be
   slower.
@@ -45,8 +48,11 @@ the usual sources only.
 - **Some districts are unknown to the services**: four in Luhansk region and
   those of Crimea. For them the server closes the connection and the panel
   goes on with its usual sources. The whole region can be watched.
-- An alert of a single community that lasts over a day is left out.
-  Otherwise the districts next to the front would never get an all-clear.
+- **An alert of a single community that lasts over a day** (usual next to the
+  front) does not make its whole district red, but the server never reports
+  this district as clear. It then only adds new alerts, and the all-clear
+  comes from the usual source, up to 2 minutes later than without the
+  server.
 - How much sooner an alert comes and how the panel's memory behaves over a
   day has not been measured on a real panel yet.
 
@@ -84,7 +90,7 @@ every 5 s:
 | --- | --- |
 | 0-3 | `USPA` |
 | 4 | version, 1 |
-| 5 | 0 no alert, 1 yellow, 2 red, 3 no service answers |
+| 5 | 0 no alert, 1 yellow, 2 red, 3 not known: no alert reported, but the all-clear is not confirmed |
 | 6-7 | 0 |
 | 8-15 | time of sending, milliseconds since 1970 |
 | 16-31 | signature: the first 16 bytes of HMAC-SHA256 with the key, over the request and bytes 0-15 |
