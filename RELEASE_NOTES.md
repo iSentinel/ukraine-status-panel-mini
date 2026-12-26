@@ -1,4 +1,21 @@
-# Next version (not released yet)
+# 0.6.1
+
+**Known problems**
+
+- **After an update the panel may take long to come back to Wi-Fi** (issue 42).
+  It then shows the QR code of its setup hotspot and keeps trying by itself,
+  usually for a few minutes. On the test Ultra this happened after 6 of 50
+  updates. If it does not come back within 10 minutes, unplug it from power
+  for 10 seconds. The settings are kept.
+- **A rare restart by itself on the Ultra is not explained** (issue 333,
+  "mac 684"): seen once, on 24 December. The panel starts again by itself.
+- **SDC2 with the PC sensors screen has little free memory.** All alert
+  checks were good on the panel seen so far. MQTT together with the PC
+  sensors has not been tried there.
+- **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.1
+  only as a test version ("Get test versions" on the System tab).
+
+**What is new**
 
 - **Alert map of Ukraine**
   (issue 313). A new screen, off until switched on in the settings
@@ -136,8 +153,9 @@
   ([docs/AIDA64.md](docs/AIDA64.md)), both off until switched on in the
   settings. The files with Shelly stay for SDC2 and C2, so a panel with
   the Shelly build of 0.6.0 moves to the new one as before. NM-TV-154 keeps
-  its own smaller set. Checked by build and host tests only: no SDC2, C2
-  or Pro panel was at hand. After the update enter the MQTT settings on
+  its own smaller set. A user's SDC2 has run test versions of 0.6.1 with the
+  PC sensors; MQTT was off there. C2 and Pro: checked by build and host
+  tests only, no such panel was at hand. After the update enter the MQTT settings on
   the MQTT tab: the older main files of SDC2 and C2 did not store them.
 - **An impatient program on the network no longer costs alert checks**
   (issue 307, Ultra and the other ESP8266 files). A program that asks the
