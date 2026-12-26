@@ -44,9 +44,23 @@
   <img src="assets/screens/alert-nearest.png" width="200" alt="Тривога в області з найближчою ціллю">
   <img src="assets/screens/fuel.png" width="200" alt="Ціни на пальне">
   <img src="assets/screens/crypto.png" width="200" alt="Криптовалюти">
-  <img src="assets/screens/svitlobot.png" width="200" alt="Світлобот">
 </p>
-<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (0.5.4; погода й останні чотири: 0.6.0), з вигаданими даними.</sub></p>
+<p align="center">
+  <img src="tests/screens/map-uk.png" width="200" alt="Карта тривог України">
+  <img src="tests/screens/world-4-uk.png" width="200" alt="Світовий час">
+  <img src="tests/screens/weather-two-places.png" width="200" alt="Погода у двох місцях">
+</p>
+<p align="center">
+  <img src="tests/screens/sports-uk.png" width="200" alt="Формула 1">
+  <img src="tests/screens/aida64-large-temperature.png" width="200" alt="Датчики ПК з великою температурою">
+  <img src="tests/screens/aida64-gpu-fps-uk.png" width="200" alt="Датчики ПК з FPS">
+</p>
+<p align="center">
+  <img src="tests/screens/widgets-rows-colours-uk.png" width="200" alt="Значення з домашнього сервера">
+  <img src="tests/screens/svitlobot-uk.png" width="200" alt="Світлобот як таймер">
+  <img src="tests/screens/clock-no-dots.png" width="200" alt="Годинник зі схованими крапками стану">
+</p>
+<p align="center"><sub>Картинки намальовані на комп'ютері тим самим кодом, що й у прошивці (від 0.5.4 до 0.6.0; три останні ряди: 0.6.1), з вигаданими даними.</sub></p>
 
 | Екран | Що на ньому |
 |---|---|
@@ -61,7 +75,7 @@
 | 🏎️ Формула 1 (типово вимкнено) | найближчий етап: скільки лишилося до наступної сесії, день і час кожної сесії у вашому часовому поясі ([docs/SPORTS.md](docs/SPORTS.md)) |
 | 🪙 Криптовалюти (типово вимкнено) | до трьох монет із 24, ціни в доларах з Kraken |
 | 🏠 Домашній сервер (типово вимкнено) | заголовок і до чотирьох значень, які надсилає ваш розумний дім ([місцевий API](docs/LOCAL_API.md)), наприклад заряд ДБЖ; показується, лише поки вони свіжі; на NM-TV-154 лише у файлі `-nopower` (бракує місця) |
-| 🖥️ Датчики ПК (типово вимкнено) | процесор, відеокарта, пам'ять, диск, мережа і FPS комп'ютера з Windows та AIDA64, за готовим профілем для імпорту ([docs/AIDA64.md](docs/AIDA64.md)); немає на NM-TV-154 (бракує місця) |
+| 🖥️ Датчики ПК (типово вимкнено) | процесор, відеокарта, пам'ять, диск, мережа і FPS комп'ютера з Windows та AIDA64, великими цифрами завантаження або температура, за готовим профілем для імпорту ([docs/AIDA64.md](docs/AIDA64.md)); немає на NM-TV-154 (бракує місця) |
 | 💡 Світлобот (типово вимкнено) | є світло чи немає, як довго, і останній звіт |
 
 Нижній рядок кожного екрана показує стан тривоги у вашому місті чи області.

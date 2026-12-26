@@ -44,9 +44,23 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
   <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
   <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
   <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
-  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/map-uk.png" width="200" alt="Alert map of Ukraine">
+  <img src="tests/screens/world-4-uk.png" width="200" alt="World clock">
+  <img src="tests/screens/weather-two-places.png" width="200" alt="Weather in two places">
+</p>
+<p align="center">
+  <img src="tests/screens/sports-uk.png" width="200" alt="Formula 1">
+  <img src="tests/screens/aida64-large-temperature.png" width="200" alt="PC sensors with large temperature">
+  <img src="tests/screens/aida64-gpu-fps-uk.png" width="200" alt="PC sensors with FPS">
+</p>
+<p align="center">
+  <img src="tests/screens/widgets-rows-colours-uk.png" width="200" alt="Values from the home server">
+  <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
+  <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
 
 | Screen | What you see |
 |---|---|
@@ -61,7 +75,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh; on NM-TV-154 only in the `-nopower` file (no room) |
-| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)); not on NM-TV-154 (no room) |
+| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)); not on NM-TV-154 (no room) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.

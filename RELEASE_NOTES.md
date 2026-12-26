@@ -43,6 +43,12 @@
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
+- **"Save & connect" always tries the network again in setup mode**
+  (issue 398). When the network and its password were already saved, the
+  button did nothing, and only a power cut helped. Now the panel restarts and
+  tries the saved networks at once. A connected panel still restarts only
+  when something about the network changed. Checked by tests on a computer,
+  not yet on a real panel.
 - **ESP8266: memory of vanished connections comes back sooner**
   (issue 389). When a phone left the Wi-Fi or a server disappeared, the
   connection the panel had already closed could hold up to about 1 KB of
