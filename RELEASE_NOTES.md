@@ -90,6 +90,14 @@
   script `tools/ups_to_panel.py`
   ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
   by tests on a computer, not yet on a real panel.
+- **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
+  scripts for a computer at home, the firmware itself does not change.
+  `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
+  on the PC sensors screen. `tools/server_to_panel.py` shows the load of a
+  Proxmox server or the state of a GitHub repository on the Home server
+  screen; their keys stay on that computer
+  ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
+  compared with a real server; nothing was tried on a real panel yet.
 - **Energy saving at night or on a low UPS battery.** Off until switched on
   (Brightness tab). The clock then has no seconds, and the weather and
   crypto prices are updated half as often; a low battery also limits the
