@@ -246,6 +246,21 @@ like the PC sensors screen:
 - Old values (`keep`) are shown as the grey `rows`. A panel without this
   layout shows the same text as `rows`.
 
+A solar inverter (Deye and others that Home Assistant already reads): the
+battery, the sun, the house and the grid. Put your own sensor names in the
+`payload` ([where it goes](MQTT_HOME_ASSISTANT.md#values-on-the-home-server-screen)).
+The names here are made up: every integration has its own. The grid needs a
+sensor that says `on` or `off`. A sensor without an answer is a dash.
+
+```yaml
+{"title":"Inverter","ttl":180,"layout":"cards","items":[
+ {"name":"Battery","v":{{ states('sensor.inverter_battery') | float(none) | tojson }},"u":"%","d":0,"lo":30},
+ {"name":"Sun","v":{{ states('sensor.inverter_pv_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"House","v":{{ states('sensor.inverter_load_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"Grid","v":{{ {'on':'on','off':'off'}.get(states('binary_sensor.inverter_grid')) | tojson }},
+  "st":{{ {'on':'ok','off':'bad'}.get(states('binary_sensor.inverter_grid')) | tojson }}}]}
+```
+
 ### A UPS or a power station
 
 The layout `battery` draws the first value as a battery filled up to the

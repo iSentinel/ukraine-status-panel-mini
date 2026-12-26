@@ -219,6 +219,11 @@ static void testCards() {
   check("\"cards\" with one value is \"single\"",
         parse(oneItem("", ",\"layout\":\"cards\""), w) == WidgetError::None &&
         w.layout == WidgetLayout::Single);
+  // An inverter without an answer (docs/LOCAL_API.md): "st" may be null too.
+  check("\"st\":null is no colour",
+        parse("{\"title\":\"T\",\"layout\":\"cards\",\"items\":[{\"name\":\"Sun\",\"v\":null,"
+              "\"u\":\"W\"},{\"name\":\"Grid\",\"v\":null,\"st\":null}]}", w) == WidgetError::None &&
+        w.items[1].tone == WidgetTone::Plain && !w.items[1].value[0]);
   const struct { const char* v; const char* unit; bool bar; } cases[] = {
       {"42", "%", true}, {"0", "%", true},   {"null", "%", true}, {"101", "%", false},
       {"9", "", false},  {"53", "C", false}, {"\"on\"", "%", false}};

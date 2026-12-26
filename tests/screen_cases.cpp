@@ -812,6 +812,15 @@ const Case kCases[] = {
                      "{\"name\":\"Темп. CPU\",\"v\":53,\"u\":\"°C\",\"hi\":80},"
                      "{\"name\":\"NVMe\",\"v\":61,\"u\":\"°C\",\"hi\":75}]}");
      }},
+    // A solar inverter; the grid is off (docs/LOCAL_API.md).
+    {"widgets-cards-inverter-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Інвертор\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Батарея\",\"v\":78,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Сонце\",\"v\":2430,\"d\":0,\"u\":\"Вт\"},"
+                     "{\"name\":\"Дім\",\"v\":920,\"d\":0,\"u\":\"Вт\"},"
+                     "{\"name\":\"Мережа\",\"v\":\"немає\",\"st\":\"bad\"}]}");
+     }},
     // Yellow, red, not known and a long value; the frame of an alert.
     {"widgets-cards-colours-uk", [](Settings& s) {
        show(s, kWidgetsPageMask);
