@@ -1231,10 +1231,15 @@ bool checkAlertOverCases() {
   return passed;
 }
 
+/** The largest reading that the AIDA64 parser accepts (number() in
+ *  MiniAida64Stream.h): 10000009.99 degrees, in hundredths. */
+constexpr int32_t kLargestReading = 1000000999;
+
 /** True when `reading` (hundredths of a degree) as the large temperature of
- *  both cards stays inside them, is a dash unless `fits`, and leaves
- *  nothing behind when a usual reading comes next. */
-bool largeTemperatureStays(int32_t reading, bool fits) {
+ *  one card changes nothing outside that card, is a dash unless `fits`, and
+ *  leaves nothing behind when a usual reading comes next. The card is that
+ *  of the CPU, or of the GPU with `gpu`. */
+bool largeTemperatureStays(bool gpu, int32_t reading, bool fits) {
   const auto start = [](Settings& s) {
     show(s, kTimePageMask, "en");
     s.aida64.largeTemperature = true;
@@ -1245,31 +1250,35 @@ bool largeTemperatureStays(int32_t reading, bool fits) {
   MiniMode m;
   startCase(c, s, m);
   const std::vector<uint16_t> usual = picture();
-  const auto drawWith = [&](int32_t cpu, int32_t gpu) {
-    pc.values[1] = cpu;
-    pc.values[9] = gpu;
+  const auto drawWith = [&](int32_t value) {
+    pc.values[gpu ? kAidaGpuTemp : 1] = value;
     m.service(s);
     return picture();
   };
-  const std::vector<uint16_t> odd = drawWith(reading, reading);
-  bool inside = true;   // points outside the two cards must not change
+  const std::vector<uint16_t> odd = drawWith(reading);
+  const int left = gpu ? 232 - kAidaCardW : 8;
+  bool inside = true;
   for (int i = 0; i < int(odd.size()); ++i) {
     const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
     const bool card = y >= kAidaTop && y < kAidaTop + kAidaCardH &&
-                      ((x >= 8 && x < 8 + kAidaCardW) || (x >= 232 - kAidaCardW && x < 232));
+                      x >= left && x < left + kAidaCardW;
     if (!card && odd[i] != usual[i]) inside = false;
   }
   // Every reading that does not fit gives the same picture: the dash.
-  const bool dash = odd == drawWith(INT32_MAX, INT32_MAX);
-  return inside && dash != fits && drawWith(6100, 7700) == usual;
+  const bool dash = odd == drawWith(kLargestReading);
+  return inside && dash != fits && drawWith(gpu ? 7700 : 6100) == usual;
 }
 
 /** The check of largeTemperatureStays() for usual, longest and impossible
  *  readings of both signs. */
 bool checkLargeTemperature() {
-  return largeTemperatureStays(10400, true) && largeTemperatureStays(99900, true) &&
-         largeTemperatureStays(-9900, true) && largeTemperatureStays(100000, false) &&
-         largeTemperatureStays(-100000, false) && largeTemperatureStays(INT32_MIN, false);
+  for (const bool gpu : {false, true}) {
+    for (const int32_t reading : {10400, 99900, -9900})
+      if (!largeTemperatureStays(gpu, reading, true)) return false;
+    for (const int32_t reading : {100000, -100000, -kLargestReading})
+      if (!largeTemperatureStays(gpu, reading, false)) return false;
+  }
+  return true;
 }
 
 /** The scenes of the live panel: the cases of the panel screens. */
