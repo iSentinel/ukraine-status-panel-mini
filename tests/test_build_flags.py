@@ -34,13 +34,9 @@ EXPECTED = {
     "usp_mini_c2": set(),
     "usp_mini_c2_noshelly": {"SHELLY"},
     "usp_mini_c2_nopower": {"SHELLY", "POWER"},
-    "usp_mini_nmtv_noshelly": {"SHELLY", "MQTT_WIDGETS", "MQTT", "FUEL", "FUEL_AVERAGE",
-                               "HOME_DIAG", "WIDGETS", "POWER_TOTALS"},
-    "usp_mini_nmtv_nopower": {"SHELLY", "MQTT_WIDGETS", "POWER", "FUEL", "FUEL_AVERAGE",
-                              "HOME_DIAG", "DIAG_SCREEN", "POWER_TOTALS"},
-    "usp_mini_nmtv_nopower_touch": {"SHELLY", "MQTT_WIDGETS", "POWER", "WORLD_CLOCK", "MQTT",
-                                    "FUEL", "FUEL_AVERAGE", "HOME_DIAG", "DIAG_SCREEN",
-                                    "POWER_TOTALS"},
+    "usp_mini_nmtv_noshelly": {"SHELLY"},
+    "usp_mini_nmtv_nopower": {"SHELLY", "POWER"},
+    "usp_mini_nmtv_nopower_touch": {"SHELLY", "POWER"},
     "usp_mini_pro": set(),
     "usp_mini_pro_noshelly": {"SHELLY"},
     "usp_mini_pro_nopower": {"SHELLY", "POWER"},
@@ -64,10 +60,10 @@ KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 # The boards with the same features as the Ultra (owner's decision of
-# 24.12.2026). NM-TV-154 has a set of its own.
-EQUAL_BOARDS = ("sdc2", "c2", "pro")
+# 24.12.2026, NM-TV-154 of 26.12.2026; NM-TV-154 has no Shelly build).
+EQUAL_BOARDS = ("sdc2", "c2", "nmtv", "pro")
 # Features that a build has only when it sets their flag to 1: on in every
-# build but those of NM-TV-154 and the loader.
+# build but the loader.
 SET_FLAGS = ("USP_MINI_AIDA64", "USP_MINI_ALERT_MAP")
 
 
@@ -132,15 +128,17 @@ class BuildFlagTests(unittest.TestCase):
                     if d.startswith("USP_MINI_")} - MONO_IRAM
         for board in EQUAL_BOARDS:
             for kind in ("", "_noshelly", "_nopower"):
+                if board == "nmtv" and not kind:
+                    continue   # no Shelly build for NM-TV-154 (PR 109)
                 with self.subTest(board=board, kind=kind):
                     self.assertEqual(feature_flags(f"usp_mini_{board}{kind}"),
                                      feature_flags(f"usp_mini_release{kind}"))
 
     def test_flags_that_must_be_set(self):
-        # The loader has no such screens and NM-TV-154 has no room: none of
-        # their builds may name the flags at all, with any value.
+        # The loader has no such screens: it may not name the flags at all,
+        # with any value.
         for env in self.envs:
-            without = "_nmtv" in env or env.endswith("_loader")
+            without = env.endswith("_loader")
             for flag in SET_FLAGS:
                 with self.subTest(env=env, flag=flag):
                     found = [d for d in defines_of(self.ini, env)
