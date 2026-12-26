@@ -33,6 +33,9 @@
   box for every screen. All dots are shown until you change that. Without
   them an alert is still shown by the bottom line and the colour of the
   screen.
+- **Large temperature on the PC sensors screen.** With the new box "Large
+  temperature" on the AIDA64 tab, the CPU and GPU cards show the
+  temperature in large digits and the load in small ones. Off by default.
 - **The outage schedule stays on the screen.** The Power screen used to
   say "no data" when the source marked its own data as old, and it hid the
   schedule during emergency outages. Now the last known schedule of the
@@ -191,7 +194,7 @@
   9 KB receive buffer, so the panel builds now keep a second memory area
   for it, taken from the instruction cache. Alerts still come first: the
   rates are asked in the same low-priority turn as before. Before going
-  back to 0.6.1 or older, choose PrivatBank or the National Bank. See
+  back to 0.6.0 or older, choose PrivatBank or the National Bank. See
   [docs/ULTRA_MONOBANK_IRAM.md](docs/ULTRA_MONOBANK_IRAM.md).
 - **Commands from Home Assistant** (issue 108, phase 4). Off by default:
   with "Take commands from Home Assistant" on the MQTT tab, the panel

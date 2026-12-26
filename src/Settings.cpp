@@ -1004,6 +1004,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   aida[USP_KEY("enabled")] = s.aida64.enabled;
   aida[USP_KEY("inRotation")] = s.aida64.inRotation;
   aida[USP_KEY("priority")] = s.aida64.priority;
+  aida[USP_KEY("largeTemperature")] = s.aida64.largeTemperature;
   aida[USP_KEY("host")] = s.aida64.host;
   aida[USP_KEY("port")] = s.aida64.port;
   auto limits = aida[USP_KEY("limits")].to<JsonObject>();
@@ -1049,6 +1050,11 @@ bool Aida64Settings::apply(JsonVariantConst value) {
   if (!stay.isUnbound()) {
     if (!stay.is<bool>()) return false;
     next.priority = stay.as<bool>();
+  }
+  const auto large = value[USP_KEY("largeTemperature")];
+  if (!large.isUnbound()) {
+    if (!large.is<bool>()) return false;
+    next.largeTemperature = large.as<bool>();
   }
   const auto on = value[USP_KEY("enabled")];
   const auto ip = value[USP_KEY("host")];

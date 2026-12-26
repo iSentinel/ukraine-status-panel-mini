@@ -679,6 +679,28 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The owner's large temperature changes places with the load. A shorter
+    // reading must erase the previous digits.
+    {"aida64-large-temperature", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 6540, 4100, 4400, 161000, 4200, 0, 10000, 9900}, 0x37f};
+     }, []() {
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Three digits fit the card; the memory has no temperature and keeps
+    // its load large.
+    {"aida64-large-temperature-hot-ram", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A CPU without a temperature sensor keeps its load large too.
+    {"aida64-large-temperature-no-sensor", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{2300, 0, 6540, 4100, 4400, 161000, 4200}, 125};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-gpu-fps-uk", [](Settings& s) {
        show(s, kTimePageMask);
        pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
@@ -1224,6 +1246,47 @@ bool checkAlertOverCases() {
   return passed;
 }
 
+/** True when `reading` (hundredths of a degree) as the large temperature of
+ *  both cards stays inside them, is a dash unless `fits`, and leaves
+ *  nothing behind when a usual reading comes next. */
+bool largeTemperatureStays(int32_t reading, bool fits) {
+  const auto start = [](Settings& s) {
+    show(s, kTimePageMask, "en");
+    s.aida64.largeTemperature = true;
+    pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+  };
+  const Case c = {"", start, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1};
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  const std::vector<uint16_t> usual = picture();
+  const auto drawWith = [&](int32_t cpu, int32_t gpu) {
+    pc.values[1] = cpu;
+    pc.values[9] = gpu;
+    m.service(s);
+    return picture();
+  };
+  const std::vector<uint16_t> odd = drawWith(reading, reading);
+  bool inside = true;   // points outside the two cards must not change
+  for (int i = 0; i < int(odd.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool card = y >= kAidaTop && y < kAidaTop + kAidaCardH &&
+                      ((x >= 8 && x < 8 + kAidaCardW) || (x >= 232 - kAidaCardW && x < 232));
+    if (!card && odd[i] != usual[i]) inside = false;
+  }
+  // Every reading that does not fit gives the same picture: the dash.
+  const bool dash = odd == drawWith(INT32_MAX, INT32_MAX);
+  return inside && dash != fits && drawWith(6100, 7700) == usual;
+}
+
+/** The check of largeTemperatureStays() for usual, longest and impossible
+ *  readings of both signs. */
+bool checkLargeTemperature() {
+  return largeTemperatureStays(10400, true) && largeTemperatureStays(99900, true) &&
+         largeTemperatureStays(-9900, true) && largeTemperatureStays(100000, false) &&
+         largeTemperatureStays(-100000, false) && largeTemperatureStays(INT32_MIN, false);
+}
+
 /** The scenes of the live panel: the cases of the panel screens. */
 const char* sceneName(size_t index) {
   return index < sizeof(kCases) / sizeof(kCases[0]) ? kCases[index].name : nullptr;
@@ -1303,6 +1366,10 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkLargeTemperature()) {
+    std::fprintf(stderr, "FAIL a large temperature leaves its card\n");
+    return 1;
+  }
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;

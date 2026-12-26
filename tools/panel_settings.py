@@ -84,6 +84,7 @@ NAMES = {
     "mqtt": "MQTT",
     "aida64": "AIDA64 (computer readings)",
     "aida64.limits": "AIDA64: yellow and red level",
+    "aida64.largeTemperature": "AIDA64: temperature in large digits",
 }
 
 # Settings that belong to one device: its name, its screen and its own

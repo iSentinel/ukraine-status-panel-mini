@@ -195,6 +195,8 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">The PC screen appears while readings are fresh / Екран ПК з’являється за наявності свіжих даних / Экран ПК появляется при наличии свежих данных</small>
    <div class="chk"><input id="aidaFirst" type="checkbox"><label for="aidaFirst">Priority PC screen / Пріоритетний екран ПК / Приоритетный экран ПК</label></div>
    <small class="hint">While readings arrive only the PC screen is shown, the other screens wait. An alert still takes the screen as set on the Alerts tab. / Поки надходять показання, показується лише екран ПК, інші екрани чекають. Тривога все одно займає екран так, як налаштовано на вкладці «Тривоги». / Пока поступают показания, показывается только экран ПК, остальные экраны ждут. Тревога всё равно занимает экран так, как настроено на вкладке «Тревоги».</small>
+   <div class="chk"><input id="aidaLargeTemp" type="checkbox"><label for="aidaLargeTemp">Large temperature / Велика температура / Крупная температура</label></div>
+   <small class="hint">The CPU and GPU blocks show the temperature in large digits and the load in small ones. The bar still shows the load. / Блоки CPU і GPU показують температуру великими цифрами, а навантаження малими. Смужка, як і раніше, показує навантаження. / Блоки CPU и GPU показывают температуру крупными цифрами, а загрузку мелкими. Полоска, как и раньше, показывает загрузку.</small>
    <label for="aidaHost">PC address in the home network (IPv4) / Адреса ПК в домашній мережі (IPv4) / Адрес ПК в домашней сети (IPv4)</label>
    <input id="aidaHost" type="text" maxlength="15" autocomplete="off" placeholder="192.168.1.10">
    <small class="hint">Reserve this address for the PC in the router, so that it does not change / Закріпіть цю адресу за ПК в роутері, щоб вона не змінювалась / Закрепите этот адрес за ПК в роутере, чтобы он не менялся</small>
@@ -1872,7 +1874,7 @@ function loadConfig(){
  featureShown(['navAida','aidaSettings','scrAidaBox'],!!c.aida64);
  sc('scrAida',!c.aida64||c.aida64.inRotation!==false);
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
- if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
+ if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sc('aidaLargeTemp',c.aida64.largeTemperature===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
  firstStepsShow(c.clock);
  // shared
@@ -2301,7 +2303,7 @@ function aidaSettings(){
  if((enabled&&!host)||(host&&(!ipv4(host)||/(^|\.)0\d/.test(host)||!first||first===127||first>=224)))
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
- return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida'),priority:gc('aidaFirst'),limits:aidaLimitsRead()}}
+ return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida'),priority:gc('aidaFirst'),largeTemperature:gc('aidaLargeTemp'),limits:aidaLimitsRead()}}
 // The readings of the panel: the key of /api/status, the short name
 // for the Status line, the unit, the full name and the label that the PC
 // sends (the same labels as in src/MiniAida64Stream.h).
