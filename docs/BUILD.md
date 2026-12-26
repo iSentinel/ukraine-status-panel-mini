@@ -119,6 +119,10 @@ The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
 with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
 colours, and the web page hides the list. Every published build has them.
 
+The timer ([TIMER.md](TIMER.md)) can be left out of any build with the
+flag `-D USP_MINI_TIMER=0`: the web page then hides its card. Every
+published build has it.
+
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the

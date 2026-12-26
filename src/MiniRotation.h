@@ -27,13 +27,14 @@ namespace uspmini {
 // home server (MiniWidget.h). AlertMap is the map of Ukraine with the
 // alerts of all regions (MiniAlertMap.h). Own1 and Own2 are the screens the
 // owner builds (MiniOwnScreen.h); "miniScreens" has no bits left for them,
-// see OwnSlots.
+// see OwnSlots. Timer is the running timer (MiniTimer.h): never a screen of the
+// rotation, so it has no bit and a number far from theirs.
 enum class Page : uint8_t {
 #if USP_MINI_AIDA64
   Aida64=2,  // runtime only, never restored from the retired settings bit
 #endif
   Time=0, Weather=1, Power=3, Voltage=4, Currency=5, Crypto=6, Svitlobot=8, Fuel=9,
-                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Own1=16, Own2=17, Alert=255 };
+                            Weather2=10, World=11, Sports=12, Diag=13, AlertMap=14, Widgets=15, Own1=16, Own2=17, Timer=254, Alert=255 };
 constexpr uint16_t kTimePageMask=1;
 constexpr uint16_t kWeatherPageMask=2;
 constexpr uint16_t kPowerPageMask=8;
@@ -105,10 +106,10 @@ constexpr bool weatherPage(Page page) {
 
 /**
  * Bit of one screen in the rotation mask. The alert screen has its own bit:
- * shifting by its number (255) would not work.
+ * shifting by its number (255) would not work. The timer has none.
  */
 constexpr uint16_t pageBit(Page page) {
-  return page==Page::Alert?kAlertPageMask:uint16_t(1u<<uint8_t(page));
+  return page==Page::Alert?kAlertPageMask:page==Page::Timer?0:uint16_t(1u<<uint8_t(page));
 }
 
 /**
@@ -213,6 +214,7 @@ inline const char* pageName(Page page) {
     case Page::Own1:return "own1";
     case Page::Own2:return "own2";
 #endif
+    case Page::Timer:return "timer";
     case Page::Alert:return "alert";
     default:return "time";
   }

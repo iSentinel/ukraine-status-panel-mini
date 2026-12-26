@@ -62,6 +62,9 @@
 - **Colour themes.** The Screens tab has five themes for the panel: the
   usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
   and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+- **A timer on the panel.** Start it in the Screens tab: 1 to 180
+  minutes, up to 8 rounds with breaks. An alert always comes first, and a
+  restart of the panel ends the timer ([docs/TIMER.md](docs/TIMER.md)).
   Checked by tests on a computer, not yet on a real panel.
 
 # 0.6.1

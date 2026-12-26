@@ -85,6 +85,14 @@ void ownScreen(Settings& s, const char* layout, const char* lang = "uk") {
   s.clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
 }
 
+/** A running timer: `minutes` of work, `rounds` of them, breaks of 5. */
+void timer(MiniMode& m, uint8_t minutes, uint8_t rounds = 1) {
+  TimerPlan plan;
+  plan.work = minutes;
+  plan.rounds = rounds;
+  m.startTimer(plan);
+}
+
 /** The home server screen with the values `json` (src/MiniWidget.h),
  *  sent just before the first drawing. The screen reads the panel's own
  *  store (g_miniMode), so the values go there. */
@@ -899,6 +907,72 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- the timer (src/MiniTimer.h) ----
+    {"timer-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    // From 1:00:30 to 59:29: the digits change their size on the way.
+    {"timer-last-hour-en", [](Settings& s) { show(s, kTimePageMask, "en"); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 61);
+       wait(30);
+     }},
+    {"timer-hours-ru", [](Settings& s) { show(s, kTimePageMask, "ru"); },
+     nullptr, [](MiniMode& m, const Settings&) { timer(m, 180); }},
+    // Four rounds: the second one, then the break after it.
+    {"timer-round-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(35 * 60);
+     }},
+    {"timer-break-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 25, 4);
+       wait(54 * 60 + 30);
+     }},
+    {"timer-done-uk", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);
+       wait(9 * 60);
+     }},
+    // Started again while it is on the screen, with one round instead of
+    // four: the title of the first timer does not stay.
+    {"timer-restart", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10, 4);
+       m.service(s);
+       timer(m, 10);
+     }},
+    // A minute after its end the timer leaves no trace.
+    {"timer-over", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       wait(-10 * 60);
+       timer(m, 10);
+       m.service(s);
+       wait(10 * 60);
+     }},
+    // Alerts come first: the pictures are those of the alert cases, and
+    // without the priority screen the timer has the colour of the alert.
+    {"timer-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       kyivAlert(Ballistic);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
+    {"timer-then-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings& s) {
+       timer(m, 10);
+       m.service(s);   // the timer is on the screen
+       kyivAlert(Ballistic);   // and the alert begins
+     }},
+    {"timer-test-alert", [](Settings& s) { show(s, kTimePageMask); },
+     nullptr, [](MiniMode& m, const Settings&) {
+       timer(m, 10);
+       m.showTestAlert(120);
+     }},
+    {"timer-on-alert-colour", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }, nullptr, [](MiniMode& m, const Settings&) { timer(m, 10); }},
     // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
     {"new-year-eve-uk", [](Settings& s) {
        show(s, kTimePageMask);
@@ -1129,6 +1203,45 @@ bool checkFeedSettings() {
          !miniClient.alertsEnabled();
 }
 
+/** The screen shown after `seconds` more. */
+Page pageAfter(MiniMode& m, const Settings& s, int seconds) {
+  wait(seconds);
+  m.service(s);
+  return m.page();
+}
+
+/** What a running timer gives way to: the alert screen, also when it only
+ *  has its turn in the rotation, and a screen the owner asked for. */
+bool checkTimerOrder() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kTimePageMask | kDiagPageMask);
+  s.clock.miniRotateSec = 10;
+  s.clock.miniAlertPriority = false;
+  s.clock.miniAlertInRotation = true;
+  MiniMode m;
+  m.service(s);
+  timer(m, 30);
+  if (pageAfter(m, s, 1) != Page::Timer || pageAfter(m, s, 15) != Page::Timer) return false;
+  m.showPage(Page::Diag);   // for one turn, then the timer is back
+  if (pageAfter(m, s, 0) != Page::Diag || pageAfter(m, s, 9) != Page::Diag ||
+      pageAfter(m, s, 1) != Page::Timer) return false;
+  kyivAlert(Missile);
+  bool alert = false, timerToo = false;
+  for (int i = 0; i < 40; ++i) {
+    const Page page = pageAfter(m, s, 1);
+    alert = alert || page == Page::Alert;
+    timerToo = timerToo || page == Page::Timer;
+    if (page != Page::Alert && page != Page::Timer) return false;
+  }
+  m.startTimer(TimerPlan());   // stopped
+  world.alert = Alert::Clear;
+  return alert && timerToo && pageAfter(m, s, 0) != Page::Timer;
+}
+
 /** Draw one start-up, setup or fault screen with the usual colours and save it. */
 bool drawStatusCase(const StatusCase& c, const char* folder) {
   Settings s;
@@ -1352,6 +1465,45 @@ bool checkEventSwitchedOff() {
   walk.settings().clock.miniScreenPlan.events = kAllEvents;
   walk.expect("switched on again: only new events", 100, Page::Time);
   return walk.passed();
+}
+
+/** The timer together with both screens the owner builds: the alert first,
+ *  then the timer, a screen asked for only for one turn, then the pinned
+ *  screen, and without a pin every screen in its turn. */
+bool checkOwnScreensWithTimer() {
+  EventWalk walk;
+  ClockSettings& clock = walk.settings().clock;
+  clock.miniScreens = kTimePageMask;
+  clock.miniRotateSec = 15;
+  clock.miniOwn[0].layout = "First|c30";
+  clock.miniOwn[1].layout = "Second|d20";
+  clock.miniOwn[0].on = clock.miniOwn[1].on = true;
+  clock.miniScreenPlan.events = 0;
+  clock.miniScreenPlan.pinned = uint8_t(Page::Own1);
+  walk.expect("the pinned own screen", 100, Page::Own1);
+  timer(walk.mode(), 5);
+  walk.expect("the timer over the pinned screen", 60, Page::Timer);
+  walk.mode().showPage(Page::Own2);
+  walk.expect("the other own screen when asked", 1, Page::Own2);
+  walk.expect("for one turn", 13, Page::Own2);
+  walk.expect("then the timer again", 2, Page::Timer);
+  world.alert = Alert::Active;
+  walk.expect("the alert over the timer", 60, Page::Alert);
+  walk.mode().showPage(Page::Own2);
+  walk.expect("and over a screen asked for", 1, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the timer after the alert", 20, Page::Timer);
+  walk.expect("the pinned screen after the timer", 240, Page::Own1);
+  clock.miniScreenPlan.pinned = kNoPin;
+  bool first = false, second = false, time = false;
+  for (int i = 0; i < 60; ++i) {
+    const Page page = pageAfter(walk.mode(), walk.settings(), 1);
+    first = first || page == Page::Own1;
+    second = second || page == Page::Own2;
+    time = time || page == Page::Time;
+    if (page == Page::Timer || page == Page::Alert) return false;
+  }
+  return walk.passed() && first && second && time;
 }
 
 /** After the fireworks the rotation goes on with every screen in it. */
@@ -1615,6 +1767,14 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!checkEvents() || !checkEventSwitchedOff()) return 1;   // they have named the moment
+  if (!checkOwnScreensWithTimer()) {
+    std::fprintf(stderr, "FAIL own screens together with the timer\n");
+    return 1;
+  }
+  if (!checkTimerOrder()) {
+    std::fprintf(stderr, "FAIL what the timer gives way to\n");
+    return 1;
+  }
   if (!checkHiddenDots()) {
     std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
     return 1;
