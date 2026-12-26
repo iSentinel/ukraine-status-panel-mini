@@ -56,6 +56,8 @@ SLOW_SECONDS = 90
 # a bad moment the panel gets the time to join by itself. After that the
 # series stops and a person has to look at the panel.
 COME_BACK_SECONDS = 600
+# Number of lines the journal keeps (wifilog::kSlots in src/WifiLog.h).
+JOURNAL_SLOTS = 31
 # Pause between two checks while the panel is away.
 POLL_SECONDS = 2
 # Pause after the panel is back, before the next restart, so the router
@@ -173,6 +175,23 @@ def uptime(status):
     return value
 
 
+class NotBackError(RuntimeError):
+    """The panel did not answer again within COME_BACK_SECONDS."""
+
+
+def since_restart(last_line, lines):
+    """Return the journal lines written after the restart of this run.
+
+    These are the lines after the last line seen before the restart. A
+    setup-mode retry that joins restarts the panel once more, so they can
+    span more than one boot. Without that line (empty or pushed out) all
+    lines are returned.
+    """
+    if last_line in lines:
+        return lines[len(lines) - lines[::-1].index(last_line) :]
+    return list(lines)
+
+
 def wait_back(host, auth, old_uptime):
     """Wait until the panel answers again after its restart.
 
@@ -191,7 +210,7 @@ def wait_back(host, auth, old_uptime):
         except (requests.RequestException, RuntimeError, ValueError):
             pass  # still away: the restart or the join is not done yet
         time.sleep(POLL_SECONDS)
-    raise RuntimeError(f"the panel was not back after {COME_BACK_SECONDS} s")
+    raise NotBackError(f"the panel was not back after {COME_BACK_SECONDS} s")
 
 
 def identity_problems(kind, image, before, after):
@@ -233,6 +252,11 @@ def journal_problems(last_line, lines, expect_reset):
     if expect_reset:
         return ["entries from before the layout change"] if earlier else []
     if last_line and last_line not in earlier:
+        # A full journal is not a lost one: many new events (a long stay
+        # in setup mode) can push the old line out. A lost journal starts
+        # again almost empty.
+        if len(lines) >= JOURNAL_SLOTS:
+            return []
         return ["the last line from before the restart is lost"]
     return []
 
@@ -274,7 +298,8 @@ def one_run(host, auth, kind, image, expect_reset):
         "seconds": round(seconds, 1),
         "slow": seconds > SLOW_SECONDS,
         "setup_mode": any(
-            line.split()[2:3] == ["ap"] for line in this_boot(lines)
+            line.split()[2:3] == ["ap"]
+            for line in since_restart(last_line, lines)
         ),
         "problems": problems,
         "wifiLog": lines,
@@ -317,6 +342,23 @@ def summary(records):
             )
 
 
+def stopped_record(kind, image, error):
+    """Describe a run that stopped the series.
+
+    "not_back" means the restart began and the panel did not answer within
+    COME_BACK_SECONDS: a slow join to count. "error" means something else
+    went wrong (the restart was refused, the journal was missing), so the
+    run says nothing about joining and must not be counted as slow.
+    """
+    key = "not_back" if isinstance(error, NotBackError) else "error"
+    return {
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "kind": kind,
+        "image": image.name if image else None,
+        key: str(error),
+    }
+
+
 def run_series(args, auth):
     """Run every planned restart and add each record to the output file.
 
@@ -336,14 +378,9 @@ def run_series(args, auth):
                     args.expect_reset and number == 0,
                 )
             except RuntimeError as error:
-                # Note the run that did not come back, then stop the series.
-                lost = {
-                    "time": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "kind": kind,
-                    "image": image.name if image else None,
-                    "not_back": str(error),
-                }
-                out.write(json.dumps(lost, ensure_ascii=False) + "\n")
+                # Note the run that stopped the series, then stop.
+                stopped = stopped_record(kind, image, error)
+                out.write(json.dumps(stopped, ensure_ascii=False) + "\n")
                 raise
             out.write(json.dumps(record, ensure_ascii=False) + "\n")
             out.flush()  # keep what was measured even if a later run stops
