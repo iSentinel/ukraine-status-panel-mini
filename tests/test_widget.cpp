@@ -160,13 +160,54 @@ static void testLayouts() {
             WidgetError::None && w.layout == WidgetLayout::Status &&
         !strcmp(w.status, "Мережа"));
   check("an unknown layout is shown as rows",
-        parse(oneItem("", ",\"layout\":\"battery\""), w) == WidgetError::None &&
+        parse(oneItem("", ",\"layout\":\"gauge\""), w) == WidgetError::None &&
         w.layout == WidgetLayout::Rows);
   check("a layout that is not a text is shown as rows",
         parse(oneItem("", ",\"layout\":3"), w) == WidgetError::None &&
         w.layout == WidgetLayout::Rows);
   check("\"keep\" and \"sec\"", parse(oneItem("", ",\"keep\":600,\"sec\":20"), w) ==
         WidgetError::None && w.keep == 600 && w.sec == 20);
+}
+
+/** The charge drawn for the value `v` with the unit `unit`. */
+static int chargeOf(const char* v, const char* unit) {
+  WidgetSnapshot w;
+  const std::string text = std::string("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":") +
+                           v + ",\"u\":\"" + unit + "\"}]}";
+  return parse(text, w) == WidgetError::None ? batteryCharge(w.items[0]) : -99;
+}
+
+static void testBattery() {
+  const struct { const char* v; const char* unit; int charge; } cases[] = {
+      {"92", "%", 92},      {"92", "", 92},         {"0", "%", 0},
+      {"100", "%", 100},    {"99.96", "%", 99},     {"0.4", "%", 0},
+      {"\"85\"", "%", 85},  {"null", "%", kChargeUnknown},
+      {"100.5", "%", kNotACharge}, {"101", "%", kNotACharge},
+      {"-1", "%", kNotACharge},    {"4000000", "%", kNotACharge},
+      {"\"full\"", "%", kNotACharge}, {"\"9 of 10\"", "%", kNotACharge},
+      {"92", "V", kNotACharge},    {"null", "V", kNotACharge}};
+  for (const auto& c : cases)
+    check((std::string("charge of ") + c.v + " " + c.unit).c_str(),
+          chargeOf(c.v, c.unit) == c.charge);
+
+  WidgetSnapshot w;
+  const std::string battery = ",\"layout\":\"battery\",\"status\":\"On battery\"";
+  check("\"battery\" with a charge", parse(oneItem("", battery), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Battery && !strcmp(w.status, "On battery"));
+  check("\"battery\" without a charge is shown as rows",
+        parse("{\"title\":\"T\",\"layout\":\"battery\",\"items\":["
+              "{\"name\":\"Input\",\"v\":230,\"u\":\"V\"}]}", w) == WidgetError::None &&
+        w.layout == WidgetLayout::Rows);
+  // What Home Assistant sends while the station does not answer
+  // (docs/LOCAL_API.md, tests/test_battery_example.py).
+  check("\"battery\" of a station without an answer",
+        parse("{\"title\":\"EcoFlow\",\"ttl\":180,\"keep\":600,\"layout\":\"battery\","
+              "\"status\":\"State unknown\",\"items\":["
+              "{\"name\":\"Charge\",\"v\":null,\"u\":\"%\",\"lo\":30},{\"name\":\"Input\",\"v\":null,\"u\":\"W\"},"
+              "{\"name\":\"Output\",\"v\":null,\"u\":\"W\"},{\"name\":\"Time left\",\"v\":null,\"u\":\"min\"}]}",
+              w) == WidgetError::None &&
+            w.layout == WidgetLayout::Battery && !strcmp(w.status, "State unknown") &&
+            batteryCharge(w.items[0]) == kChargeUnknown);
 }
 
 static void testTones() {
@@ -396,6 +437,7 @@ int main() {
   testAlertPriority();
   testDigits();
   testLayouts();
+  testBattery();
   testTones();
   testRefusedTemplates();
   testKeepOldValues();

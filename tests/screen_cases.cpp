@@ -729,6 +729,44 @@ const Case kCases[] = {
                      "\"items\":[{\"name\":\"N\",\"v\":\"WWWWWWWWWWWWWWWW\",\"u\":\"units\","
                      "\"st\":\"warn\"}]}");
      }},
+    // A UPS or a power station: layout "battery".
+    {"widgets-battery-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"EcoFlow\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"Від мережі\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":92,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Вхід\",\"v\":410,\"u\":\"Вт\"},"
+                     "{\"name\":\"Вихід\",\"v\":145,\"u\":\"Вт\"},"
+                     "{\"name\":\"Залишилось\",\"v\":\"6:20\",\"u\":\"год\"}]}");
+     }},
+    // A low charge (yellow), a load that is too high and a time not known.
+    {"widgets-battery-low-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ИБП\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"От батареи\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":18,\"u\":\"%\",\"lo\":30},"
+                     "{\"name\":\"Нагрузка\",\"v\":85,\"u\":\"%\",\"hi\":80},"
+                     "{\"name\":\"Осталось\",\"v\":null,\"u\":\"мин\"}]}");
+     }},
+    // The widest charge, with "!" before it, and nothing else.
+    {"widgets-battery-widest-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"UPS\",\"ttl\":600,\"layout\":\"battery\","
+                     "\"items\":[{\"name\":\"Charge\",\"v\":99.99,\"u\":\"%\",\"st\":\"bad\"}]}");
+     }},
+    // The charge is not known: an empty battery and a dash.
+    {"widgets-battery-unknown-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":600,\"layout\":\"battery\",\"status\":\"Немає зв'язку\","
+                     "\"items\":[{\"name\":\"Заряд\",\"v\":null,\"u\":\"%\"},"
+                     "{\"name\":\"Навантаження\",\"v\":null,\"u\":\"%\"}]}");
+     }},
+    // A minute after "ttl" ran out: all grey, the age in place of the status.
+    {"widgets-battery-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"ДБЖ\",\"ttl\":30,\"keep\":600,\"layout\":\"battery\","
+                     "\"status\":\"Від мережі\",\"items\":["
+                     "{\"name\":\"Заряд\",\"v\":64,\"u\":\"%\"},"
+                     "{\"name\":\"Навантаження\",\"v\":28,\"u\":\"%\"}]}");
+     }},
     // Sent with "ttl":30 and "keep":600: a minute later they are old.
     {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {

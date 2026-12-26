@@ -208,8 +208,8 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
-| `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it) or `battery` (a UPS or a power station, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
 | `d` (item) | digits after the point, 0 to 2: `21.456` with `"d":1` is `21.5`, `92` with `"d":1` is `92.0`. Left out: at most two, without trailing zeros |
@@ -223,6 +223,67 @@ On a screen coloured by an alert the values keep the usual colour (the
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
 ```
+
+### A UPS or a power station
+
+The layout `battery` draws the first value as a battery filled up to the
+charge, with the percent beside it. Under it come the `status` text and up
+to three more values, one row each: what goes in, what goes out, the time
+left.
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"On mains",
+ "items":[{"name":"Charge","v":92,"u":"%","lo":30},
+          {"name":"Input","v":410,"u":"W"},
+          {"name":"Output","v":145,"u":"W"},
+          {"name":"Time left","v":"6:20","u":"h"}]}
+```
+
+- The first value must be the charge: 0 to 100 with the unit `%` (or no
+  unit). With anything else the values are shown as `rows`. `null` means
+  the charge is not known: an empty battery and a dash.
+- The battery is green; below `lo` it is yellow, and `st` sets the colour
+  as for any value.
+- The panel does not ask the UPS itself and does not work out the time
+  left: it shows what was sent. An older panel shows the same text as
+  `rows`.
+
+Home Assistant, for any battery that it already knows (EcoFlow, Bluetti,
+Deye, Victron, a UPS over NUT): put your own sensor names into this
+`payload` of the `rest_command` below, or of `mqtt.publish`. The sensor
+`binary_sensor.station_mains` must say itself whether the mains is there
+(`on` or `off`). Do not work it out from the input power: a full battery
+can take 0 W with the mains on.
+
+```yaml
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery",
+ "status":{{ {'on':'On mains','off':'On battery'}.get(states('binary_sensor.station_mains'), 'State unknown') | tojson }},
+ "items":[
+ {"name":"Charge","v":{{ states('sensor.station_battery') | float(none) | tojson }},"u":"%","lo":30},
+ {"name":"Input","v":{{ states('sensor.station_input') | float(none) | tojson }},"u":"W"},
+ {"name":"Output","v":{{ states('sensor.station_output') | float(none) | tojson }},"u":"W"},
+ {"name":"Time left","v":{{ states('sensor.station_time_left') | float(none) | tojson }},"u":"min"}]}
+```
+
+While Home Assistant has no answer from the station, its sensors are
+`unavailable` or `unknown`. The panel then gets this text and shows an
+empty battery, dashes and "State unknown", never zeros or "On battery":
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"State unknown",
+ "items":[{"name":"Charge","v":null,"u":"%","lo":30},{"name":"Input","v":null,"u":"W"},
+          {"name":"Output","v":null,"u":"W"},{"name":"Time left","v":null,"u":"min"}]}
+```
+
+A UPS connected to a computer with [NUT](https://networkupstools.org/),
+without Home Assistant: `tools/ups_to_panel.py` reads it and sends the
+values. Run it every minute (cron); `--help` explains the options.
+
+```
+python3 tools/ups_to_panel.py --ups ups@localhost --panel http://PANEL
+```
+
+### Rules and answers
 
 Other fields are left alone. The same text can also come over MQTT, on
 the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
