@@ -167,9 +167,9 @@ What depends on the model:
 
 ⁴ Nobody has run these functions on a real NM-TV-154. This board got them in 0.7.0, checked only by trial builds and tests on a computer. Make a backup before installing, and tell us how it went. There is no Shelly build for it.
 
-The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
+The tables describe the code in development (after 0.6.1), not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule yet. A new feature that some builds leave out gets its row here when it is added.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.1](firmware/0.6.1/) folder.
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
@@ -205,7 +205,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock |
+| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
 | 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |

@@ -211,6 +211,19 @@ constexpr int kAlertLength = 84 * 60;
 const Case kCases[] = {
     // ---- clock screen ----
     {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    // The dots are hidden on this screen only: see also checkHiddenDots().
+    {"clock-no-dots", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+     }},
+    // Without the dots the bottom line and the frame still tell the alert.
+    {"clock-no-dots-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
+     }},
     {"clock-ru-seconds-second-city", [](Settings& s) {
        show(s, kTimePageMask, "ru");
        s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
@@ -686,6 +699,28 @@ const Case kCases[] = {
     {"aida64-gpu", [](Settings& s) {
        show(s, kTimePageMask, "en");
        pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The owner's large temperature changes places with the load. A shorter
+    // reading must erase the previous digits.
+    {"aida64-large-temperature", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 6540, 4100, 4400, 161000, 4200, 0, 10000, 9900}, 0x37f};
+     }, []() {
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Three digits fit the card; the memory has no temperature and keeps
+    // its load large.
+    {"aida64-large-temperature-hot-ram", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A CPU without a temperature sensor keeps its load large too.
+    {"aida64-large-temperature-no-sensor", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{2300, 0, 6540, 4100, 4400, 161000, 4200}, 125};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-gpu-fps-uk", [](Settings& s) {
        show(s, kTimePageMask);
@@ -1202,11 +1237,84 @@ bool alertOverCase(const Case& c) {
   return shown && gone;
 }
 
+/** The screen after a save that changed only the hidden dots. */
+std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint16_t hidden) {
+  s.clock.miniDotsHidden = hidden;
+  m.service(s);
+  return picture();
+}
+
+/** Hiding the dots of the shown screen wipes them at once, and showing them
+ *  again brings the same picture back. The choice for other screens changes
+ *  nothing here. */
+bool checkHiddenDots() {
+  Settings s;
+  MiniMode m;
+  startCase(kCases[0], s, m);   // the clock screen
+  const std::vector<uint16_t> usual = withHiddenDots(m, s, 0);
+  const uint16_t others = uint16_t(~kTimePageMask);
+  int first = 0;
+  const bool wiped = differences(usual, withHiddenDots(m, s, kTimePageMask), first) > 0;
+  const bool clean = repaintsTheSame(m, s);
+  const bool back = withHiddenDots(m, s, 0) == usual;
+  return wiped && clean && back && withHiddenDots(m, s, others) == usual;
+}
+
 /** The check of alertOverCase() for every case. */
 bool checkAlertOverCases() {
   bool passed = true;
   for (const Case& c : kCases) passed = alertOverCase(c) && passed;
   return passed;
+}
+
+/** The largest reading that the AIDA64 parser accepts (number() in
+ *  MiniAida64Stream.h): 10000009.99 degrees, in hundredths. */
+constexpr int32_t kLargestReading = 1000000999;
+
+/** True when `reading` (hundredths of a degree) as the large temperature of
+ *  one card changes nothing outside that card, is a dash unless `fits`, and
+ *  leaves nothing behind when a usual reading comes next. The card is that
+ *  of the CPU, or of the GPU with `gpu`. */
+bool largeTemperatureStays(bool gpu, int32_t reading, bool fits) {
+  const auto start = [](Settings& s) {
+    show(s, kTimePageMask, "en");
+    s.aida64.largeTemperature = true;
+    pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+  };
+  const Case c = {"", start, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1};
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  const std::vector<uint16_t> usual = picture();
+  const auto drawWith = [&](int32_t value) {
+    pc.values[gpu ? kAidaGpuTemp : 1] = value;
+    m.service(s);
+    return picture();
+  };
+  const std::vector<uint16_t> odd = drawWith(reading);
+  const int left = gpu ? 232 - kAidaCardW : 8;
+  bool inside = true;
+  for (int i = 0; i < int(odd.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool card = y >= kAidaTop && y < kAidaTop + kAidaCardH &&
+                      x >= left && x < left + kAidaCardW;
+    if (!card && odd[i] != usual[i]) inside = false;
+  }
+  // Every reading that does not fit gives the same picture: the dash.
+  const bool dash = odd == drawWith(kLargestReading);
+  return inside && dash != fits && drawWith(gpu ? 7700 : 6100) == usual;
+}
+
+/** The check of largeTemperatureStays() for usual, longest and impossible
+ *  readings of both signs. */
+bool checkLargeTemperature() {
+  for (const bool gpu : {false, true}) {
+    for (const int32_t reading : {10400, 99900, -9900})
+      if (!largeTemperatureStays(gpu, reading, true)) return false;
+    for (const int32_t reading : {100000, -100000, -kLargestReading})
+      if (!largeTemperatureStays(gpu, reading, false)) return false;
+  }
+  return true;
 }
 
 /** The scenes of the live panel: the cases of the panel screens. */
@@ -1283,7 +1391,15 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
+  if (!checkHiddenDots()) {
+    std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
+    return 1;
+  }
   if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkLargeTemperature()) {
+    std::fprintf(stderr, "FAIL a large temperature leaves its card\n");
+    return 1;
+  }
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;

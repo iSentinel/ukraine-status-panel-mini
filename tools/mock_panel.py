@@ -74,6 +74,7 @@ DEFAULT_CONFIG = {
         "miniDateFormat": 2,
         "miniAlertDuration": True,
         "miniAlertFrame": False,
+        "miniDotsHidden": 0,
         "miniBackground": "",
         "miniCurrency": {"source": 0, "list": 3, "crypto": 0},
         "miniFuel": 15,
