@@ -8,6 +8,7 @@
 #include "WifiLog.h"
 #include "config.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
+#include "WebPortal.h"      // webPortalUsedAt(): when a person last used the page
 #include <DNSServer.h>
 
 static NetMode     g_mode = NET_AP;
@@ -344,10 +345,13 @@ void netLoop() {
     g_dns.processNextRequest();
     // Retry the saved networks in the background. Joining moves the radio to
     // the router's channel, which drops anyone on the setup AP, so wait while
-    // a client is connected. A successful join reboots: the normal boot path
-    // then brings everything up in station mode.
+    // a person uses it (hotspotInUse() in MiniWifiRetryPolicy.h). A device
+    // that only sits on the hotspot does not stop the tries. A successful
+    // join reboots: the normal boot path then brings everything up in
+    // station mode.
     if (!g_retryAllowed || !g_cfg || !g_cfg->wifiCount) return;
-    const bool busy = WiFi.softAPgetStationNum() > 0;
+    const bool busy = uspmini::hotspotInUse(millis(), WiFi.softAPgetStationNum(),
+                                            webPortalUsedAt());
     switch (g_setup.step(millis(), busy, WiFi.status() == WL_CONNECTED, g_assoc)) {
       case uspmini::SetupStep::Join:
         g_curNet = (int8_t)g_setup.network();
