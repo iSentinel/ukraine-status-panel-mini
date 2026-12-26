@@ -60,15 +60,21 @@ struct MqttCommand {
   Notice notice{};           // Notice
 };
 
+/** True when `key` is a field that only a message has beside its text. */
+inline bool mqttNoticeField(const char* key) {
+  return USP_TEXT_IS(key, "sec") || USP_TEXT_IS(key, "id") ||
+         USP_TEXT_IS(key, "priority") || USP_TEXT_IS(key, "ttl");
+}
+
 /**
  * True when every field of `root` is one this list knows: the three
- * commands, and "sec" and "id" of a message.
+ * commands, and the fields that belong to a message.
  */
 inline bool mqttCommandFieldsKnown(JsonObjectConst root) {
   for (JsonPairConst field : root) {
     const char* key = field.key().c_str();
     if (!USP_TEXT_IS(key, "brightness") && !USP_TEXT_IS(key, "screen") &&
-        !USP_TEXT_IS(key, "notice") && !USP_TEXT_IS(key, "sec") && !USP_TEXT_IS(key, "id"))
+        !USP_TEXT_IS(key, "notice") && !mqttNoticeField(key))
       return false;
   }
   return true;
@@ -76,15 +82,14 @@ inline bool mqttCommandFieldsKnown(JsonObjectConst root) {
 
 /**
  * Which command `root` holds; false when it holds none or more than one.
- * "sec" and "id" belong to a message only.
+ * The fields of a message (mqttNoticeField()) belong to a message only.
  */
 inline bool mqttCommandKind(JsonObjectConst root, MqttCommandKind& kind) {
   const bool brightness = !root[USP_KEY("brightness")].isUnbound();
   const bool screen = !root[USP_KEY("screen")].isUnbound();
   const bool notice = !root[USP_KEY("notice")].isUnbound();
   if (int(brightness) + int(screen) + int(notice) != 1) return false;
-  const bool extras = !root[USP_KEY("sec")].isUnbound() || !root[USP_KEY("id")].isUnbound();
-  if (extras && !notice) return false;
+  if (!notice && root.size() != 1) return false;
   kind = brightness ? MqttCommandKind::Brightness :
          screen ? MqttCommandKind::Screen : MqttCommandKind::Notice;
   return true;

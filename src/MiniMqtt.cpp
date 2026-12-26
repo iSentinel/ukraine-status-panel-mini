@@ -150,7 +150,7 @@ class PanelPort final : public MqttPort {
     if (isNotice(root)) {
       Notice notice;
       const NoticeError error = readNotice(root, notice);
-      return uint8_t(error != NoticeError::None ? error : showNotice(notice));
+      return uint8_t(error != NoticeError::None ? error : g_miniMode.queueNotice(notice));
     }
     if (!(clock_.miniScreens & kWidgetsPageMask)) return kMqttScreenOff;
     return uint8_t(g_miniMode.widgets().put(root, millis()));
@@ -173,21 +173,8 @@ class PanelPort final : public MqttPort {
     switch (c.kind) {
       case MqttCommandKind::Brightness: appSetBrightnessPct(c.brightness); return 0;
       case MqttCommandKind::Screen: g_miniMode.showPage(c.page); return 0;
-      default: return uint8_t(showNotice(c.notice));
+      default: return uint8_t(g_miniMode.queueNotice(c.notice));
     }
-  }
-
-  // Show a short message (MiniNotice.h) unless an alert or the test alert
-  // is on, or it is a repeat or comes too soon after the last one.
-  static NoticeError showNotice(const Notice& notice) {
-    if (alarmVisible(miniClient.alert()) || g_miniMode.testAlertOn()) return NoticeError::Alert;
-    const uint32_t now = millis();
-    const uint32_t key = noticeKey(notice);
-    const NoticeError gate = miniMqtt.notices().check(key, now);
-    if (gate != NoticeError::None) return gate;
-    if (!g_miniMode.showNotice(notice.text, notice.sec)) return NoticeError::NoMemory;
-    miniMqtt.notices().shown(key, now);
-    return NoticeError::None;
   }
 #endif
 
@@ -221,9 +208,6 @@ void MiniMqtt::makeNames(const MqttSettings& m) {
 
 void MiniMqtt::service(const Settings& settings) {
   const MqttSettings& m = settings.mqtt;
-#if USP_MINI_MQTT_WIDGETS
-  notices_.forget(millis());   // also while switched off: see NoticeGate::forget()
-#endif
   if (!m.enabled && session_.idle(m.revision)) return;   // switched off: nothing to do
   if (!named_ || namesFor_ != m.revision) makeNames(m);
   MqttInputs in;
