@@ -6,18 +6,18 @@ The panel picks its network name by itself:
 
     usp-<model>-<last 6 hex digits of the Wi-Fi MAC>
 
-For example `usp-ultra-d85812` for a SmallTV-Ultra with the Wi-Fi MAC
-`ec:64:c9:d8:58:12`. The name shows which device it is in the router's list
+For example `usp-ultra-4d5e6f` for a SmallTV-Ultra with the Wi-Fi MAC
+`02:00:00:4d:5e:6f`. The name shows which device it is in the router's list
 of devices, and the MAC part keeps two panels in one network apart (see
 "The MAC part is short" below for the rare exception).
 
 | Build | Model word | Example |
 |---|---|---|
-| ESP8266 (SmallTV-Ultra, the first SmallTV, SDPro) | `ultra` | `usp-ultra-d85812` |
-| JUZIPi SD PRO (SDC2) | `sdc2` | `usp-sdc2-d85812` |
-| SmallTV ESP32-C2 | `c2` | `usp-c2-d85812` |
-| NM-TV-154 | `nmtv` | `usp-nmtv-d85812` |
-| SmallTV Pro | `pro` | `usp-pro-d85812` |
+| ESP8266 (SmallTV-Ultra, the first SmallTV, SDPro) | `ultra` | `usp-ultra-4d5e6f` |
+| JUZIPi SD PRO (SDC2) | `sdc2` | `usp-sdc2-4d5e6f` |
+| SmallTV ESP32-C2 | `c2` | `usp-c2-4d5e6f` |
+| NM-TV-154 | `nmtv` | `usp-nmtv-4d5e6f` |
+| SmallTV Pro | `pro` | `usp-pro-4d5e6f` |
 
 The ESP8266 build cannot tell the three ESP8266 devices apart, so all of them
 are called `ultra`, after the tested and most common one.
@@ -53,7 +53,7 @@ panel makes its own.
 the automatic name. The web page refuses to save such a name as a custom one
 ("Hostname reserved for the automatic name; leave it empty"); leave the field
 empty instead. Network names do not depend on letter case, so the same
-name in capitals or mixed case (`USP-Ultra-D85812`, `Usp-Pro`) is refused
+name in capitals or mixed case (`USP-Ultra-4D5E6F`, `Usp-Pro`) is refused
 too. 0.6.0 accepted these names as ordinary ones, so a name of this
 form that is already saved, or that comes in a backup, was typed by the owner:
 it is kept as it is, and the page lets you save it again unchanged.

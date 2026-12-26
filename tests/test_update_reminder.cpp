@@ -123,8 +123,8 @@ static void texts() {
     check(what, uspmini::noticeFits(out, line, cardWidth));
   }
   char out[97], line[97];
-  uspmini::updateReminderText(Language::Uk, "0.6.2", 0xC0A88314u, out, sizeof(out));
-  check("Ukrainian text", !std::strcmp(out, "Нова версія 0.6.2. Оновіть за адресою 192.168.131.20"));
+  uspmini::updateReminderText(Language::Uk, "0.6.2", 0xC0A80114u, out, sizeof(out));
+  check("Ukrainian text", !std::strcmp(out, "Нова версія 0.6.2. Оновіть за адресою 192.168.1.20"));
   uspmini::updateReminderText(Language::En, "0.6.2", 0xC0A80132u, out, sizeof(out));
   check("English text", !std::strcmp(out, "New version 0.6.2. Update it at 192.168.1.50"));
   check("width of the first Ukrainian line", cardWidth("Нова версія 0.6.2.") == 176);

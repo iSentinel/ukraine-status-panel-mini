@@ -2,7 +2,7 @@
 // report.
 //
 // The panel publishes, under one base topic (for example
-// "usp-mini/ultra-d85812"):
+// "usp-mini/ultra-4d5e6f"):
 //   <base>/availability  "online" / "offline" (retained; "offline" is also
 //                        the last will the broker sends if the panel vanishes)
 //   <base>/state         a small JSON with the panel's own readings
@@ -92,7 +92,7 @@ inline bool mqttValidPort(long port) { return port >= 1 && port <= 65535; }
 /**
  * Panel id that does not change when the panel is renamed: "usp_<model>_"
  * and the 12 hex digits of its Wi-Fi MAC address, for example
- * "usp_ultra_ec64c9d85812". Used as MQTT client name and as the Home
+ * "usp_ultra_0200004d5e6f". Used as MQTT client name and as the Home
  * Assistant device id.
  */
 inline void mqttPanelId(const uint8_t mac[6], const char* model, char (&out)[kMqttIdSize]) {
@@ -102,7 +102,7 @@ inline void mqttPanelId(const uint8_t mac[6], const char* model, char (&out)[kMq
 
 /**
  * Automatic base topic: "usp-mini/<model>-<last 6 hex of the MAC>", for
- * example "usp-mini/ultra-d85812" (the same tail as the network name).
+ * example "usp-mini/ultra-4d5e6f" (the same tail as the network name).
  */
 inline void mqttDefaultBase(const uint8_t mac[6], const char* model,
                             char (&out)[kMqttTopicSize]) {
@@ -128,7 +128,7 @@ constexpr size_t kMqttSensorCount = sizeof(kMqttSensorKeys) / sizeof(kMqttSensor
 /** Who the panel is, for the Home Assistant device card. */
 struct MqttDevice {
   const char* id;       // mqttPanelId()
-  const char* hostname; // network name, e.g. "usp-ultra-d85812"
+  const char* hostname; // network name, e.g. "usp-ultra-4d5e6f"
   const char* model;    // firmware variant, e.g. "esp8266-noshelly"
   const char* version;  // firmware version
   const char* url;      // settings page, e.g. "http://192.168.1.50/"

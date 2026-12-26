@@ -3,7 +3,7 @@
 //
 // Off by default ("commands" on the MQTT tab). When on, the panel listens
 // to one more exact topic, "<base>/set", for example
-// "usp-mini/ultra-d85812/set". Each message there is one small JSON text
+// "usp-mini/ultra-4d5e6f/set". Each message there is one small JSON text
 // with exactly one command from this fixed list:
 //
 //   {"brightness":40}            backlight 0 to 100 %, until the panel

@@ -261,7 +261,7 @@ Owner confirmed backup power and recovery readiness and requested flashing.
 One RC7 ESP8266 Shelly OTA completed with HTTP 200 OK in 18.46 s;
 the panel subsequently reported RC7. Previous RC4 observation was stopped.
 The full exported settings compare equal before and after; the effective
-hostname remains usp-mini-ec64c9d85812. The served gzip UI matches the
+hostname remains usp-mini-0200004d5e6f. The served gzip UI matches the
 55559-byte embedded payload exactly. No retry or rollback was performed.
 First postcheck evidence SHA256:
 bef8e478240e292b635b25033de6b8b9ba518e27f349be84d6217dae574784d0.
