@@ -2,6 +2,7 @@
 // Host-only stand-in for flash string access; never on target include paths.
 #include <cstdint>
 #include <cstring>
+#define PROGMEM
 #define PSTR(s) (s)
 #define strlen_P strlen
 #define memcpy_P memcpy

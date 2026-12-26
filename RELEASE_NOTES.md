@@ -92,6 +92,10 @@
   changed.
   SvitloPulse comes back by itself with its next good answer
   ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)).
+- **SmallTV Ultra: about 1 KB more free memory** (issue 307). Tables of the
+  C library that the panel does not need no longer take memory for good. The
+  new functions use some of this room; the rest helps the alert checks while
+  the settings page is under heavy use.
 - **The panel asks a silent source less and less often, and says why
   it restarted.** A server that does not answer could stop the screen for up
   to 10 seconds, every few minutes. Now each pause is twice the one before, up
