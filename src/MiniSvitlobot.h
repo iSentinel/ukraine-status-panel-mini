@@ -31,9 +31,8 @@
 
 // The Shelly and SvitloBot diagnostics on the voltage and SvitloBot
 // screens and in /api/status (ROADMAP 0.6.2, F03). 0 builds them out: the
-// screens then look as in 0.6.1. NM-TV-154 builds have no room for them
-// (owner's choice of 2026-12-17, platformio.ini). The counters below stay
-// in every build: they take a few bytes and no screen space.
+// screens then look as in 0.6.1. Every published build has them. The counters
+// below stay in every build: they take a few bytes and no screen space.
 #ifndef USP_MINI_HOME_DIAG
 #define USP_MINI_HOME_DIAG 1
 #endif

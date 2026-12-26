@@ -55,8 +55,8 @@ consumption is never more exact than that.
   not on the panel and not in its backup.
 - The panel itself does nothing new: no extra requests, no screen, no
   setting. It only adds the prices it already has to its status reply.
-- NM-TV-154 builds have neither the fuel screen nor this calculator: its
-  program slot has no room left for them (docs/BUILD.md).
+- Every build has it. On NM-TV-154 (since 0.7.0) it was checked by build
+  and host tests only.
 
 ## The chains
 
@@ -191,8 +191,7 @@ average only kept from the published file never causes a publication on
 its own. When neither the chains nor the average can be read, nothing is
 published.
 
-Every build with the fuel screen offers the row; NM-TV-154 has no fuel
-screen at all (docs/BUILD.md).
+Every build with the fuel screen offers the row.
 
 The collector accepts the AZS24 CSV with or without a UTF-8 byte order mark.
 If the published files contain no usable average after the fallback check,

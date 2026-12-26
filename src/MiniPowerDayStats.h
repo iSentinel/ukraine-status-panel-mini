@@ -27,9 +27,8 @@
 #include "MiniFlashText.h"     // USP_SNPRINTF()
 #include "MiniPowerHistory.h"
 
-// 0 leaves the totals out of a build that has no room for them (NM-TV-154,
-// C2 and SDC2, set in platformio.ini); the "Plan vs actual" screen then
-// works as before.
+// 0 leaves the totals out of a build that has no room for them; the "Plan
+// vs actual" screen then works as before. No published build does so.
 #ifndef USP_MINI_POWER_TOTALS
 #define USP_MINI_POWER_TOTALS 1
 #endif

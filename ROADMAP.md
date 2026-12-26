@@ -20,7 +20,9 @@ The next version is 0.6.1.
 
 The boards have three builds: full, `_noshelly` and `_nopower`. From
 0.6.1 the NM-TV-154 has only `_noshelly` and `_nopower`: its Shelly build
-is no longer made, to keep room in the flash (PR #109). The ESP8266
+is no longer made, to keep room in the flash (PR #109). From 0.7.0 its two
+builds have the other functions of the Ultra (issue #385), never run on a
+real board. The ESP8266
 install steps are in [INSTALL_EN.md](INSTALL_EN.md), the SDC2 steps in
 [INSTALL_SDC2_EN.md](INSTALL_SDC2_EN.md), the C2, NM-TV-154 and Pro steps in
 [INSTALL_ESP32_EN.md](INSTALL_ESP32_EN.md). Devices without a test on

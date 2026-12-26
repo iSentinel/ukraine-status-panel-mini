@@ -61,25 +61,19 @@ The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
 build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
 the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
-`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). Every NM-TV-154 build has
-it: with the fuel screen and the generator cost of the web page its
-1.5 MB program slot keeps less than the required 8 KB free (owner's
-choice of 17.12.2026).
+`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). No published build leaves
+the screen out.
 
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. The main NM-TV-154 build uses
-it (no
-room for it next to the outage schedule); its `_nopower` builds have the
-screen and leave out the diagnostics screen instead. All other builds
-have the screen. Panels without it keep its
+there, and the web page hides the screen. All published builds have the
+screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 
 The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
-`-D USP_MINI_ALERT_MAP=1`. Every build sets it except those of NM-TV-154
-(owner's decision of 24.12.2026). The flag also decides whether the web page explains the map.
+`-D USP_MINI_ALERT_MAP=1`. Every build sets it. The flag also decides whether the web page explains the map.
 
 The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
@@ -92,24 +86,18 @@ second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the
 web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
-default chains are shown. Every NM-TV-154 build sets it together with
-`-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
-the fuel screen has the row.
+default chains are shown. Every build with the fuel screen has the row.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
-web page hides its settings. The experimental touch build
-`usp_mini_nmtv_nopower_touch` uses it, together with
-`-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
-has no room left for the world clock, fuel or outage schedule screens.
+web page hides its settings. No build uses the flag.
 
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
 reading now, the panel does not send `miniPowerTotals` in `/api/status`,
-and the web page hides the hint about the totals. The NM-TV-154
-builds use it, because their program slot has no room for it
+and the web page hides the hint about the totals. No build uses the flag
 (`tests/test_power_totals_flag.py` checks this).
 
 The small weather picture and the temperature in the date line of the
@@ -175,9 +163,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 sees (the check of the source) and what it delivered (the reports) are kept
 apart, so a lost report is never taken for a power outage. The ages are
 counted from the panel's own millisecond counter, so they are right only
-below about 49.7 days. NM-TV-154 builds leave these diagnostics out
-(`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
-their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
+below about 49.7 days. A build with `USP_MINI_HOME_DIAG=0` leaves these
+diagnostics out: its screens look as in 0.6.1 and the status has none of
+these fields. No build does so today. `tests/test_home_diag_boards.py` checks the list.
 
 The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
 default) shows the panel's own state on one screen of the rotation: the
@@ -194,8 +182,7 @@ only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out (the NM-TV-154 `_nopower` builds do: no room next to the home
-server screen, owner's choice of 18.12.2026, PR 77): it cannot be asked for by name, a rotation of only that screen
+it out (no build does so today): it cannot be asked for by name, a rotation of only that screen
 shows the clock, and the settings file and the web page keep the saved
 choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first
@@ -459,12 +446,14 @@ lines out and build again; the build may then be too large for a release.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
 `usp_mini_sdc2_nopower`. The SDC2, C2 and Pro have the same features as
-the Ultra in each of the three builds (owner's decision of 24.12.2026);
+the Ultra in each of the three builds (owner's decision of 24.12.2026),
+the NM-TV-154 in its two builds (owner's decision of 26.12.2026, not tested
+on a real NM-TV-154);
 `tests/test_build_flags.py` compares the flags. `python tools/build_release_set.py`
 puts `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and
 `-sdc2-nopower.bin` into `dist/`.
-Since 0.6.1 only the NM-TV-154 has no build with Shelly (no room left in
-the program slot; the project rule that Shelly goes first): there is no
+Since 0.6.1 only the NM-TV-154 has no build with Shelly (the room is kept
+for new functions; the project rule that Shelly goes first): there is no
 `-nmtv-shelly.bin` and no list entry for it
 (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
