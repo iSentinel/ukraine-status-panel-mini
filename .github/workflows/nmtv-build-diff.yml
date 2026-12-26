@@ -10,6 +10,10 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        start: ['05:00:14', '05:00:38', '05:01:02']
     env:
       V: usp_mini_nmtv_noshelly
       PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
@@ -41,22 +45,11 @@ jobs:
             pio run -e "$V" > build.log 2>&1
             grep -E 'Flash: .*used' build.log | tail -1 | grep -oE 'used [0-9]+'
           }
-          first=$(date -u -d '2026-12-26 05:01:08' +%s)
+          first=$(date -u -d '2026-12-26 ${{ matrix.start }}' +%s)
+          # As in the benchmark: its log files make the build commit "-dirty"
+          touch default.log
           echo "warm up: $(build "$first")"
-          # The failed job compiled this file somewhere in these 15 seconds
-          for s in $(seq 0 14); do
+          # The failed job compiled this file somewhere in these 70 seconds
+          for s in $(seq 0 23); do
             echo "$(date -u -d "@$((first+s))" +%T) $(build $((first+s))) file $(stat -c %s "$image")"
           done
-      - name: One fixed time, page 0 - 1 - 0
-        shell: bash
-        run: |
-          set -euo pipefail
-          export SOURCE_DATE_EPOCH=1700000000
-          image=".pio/build/$V/firmware.bin"
-          rm -rf .pio/build
-          for n in 1 2 3; do
-            mode=0; if [ "$n" = 2 ]; then mode=1; fi
-            USP_WEBUI_MINIFY=$mode pio run -e "$V" > build.log 2>&1
-            cp "$image" "$RUNNER_TEMP/$n.bin"; stat -c '%s bytes' "$image"
-          done
-          cmp "$RUNNER_TEMP/1.bin" "$RUNNER_TEMP/3.bin" && echo 'builds 1 and 3 are equal byte for byte'
