@@ -64,8 +64,12 @@ struct FetchReport {
   bool& tooLarge;
 };
 AlertMap* listLevels = nullptr;   // where the request puts the levels it reads
+AreaKinds* listKinds = nullptr;   // the same for the kinds of targets
 template<template<class> class Parser, class Out> struct ParserSink {
-  ParserSink(RegionalChoice choice, Out&, size_t, const char*) { listLevels = choice.map; }
+  ParserSink(RegionalChoice choice, Out&, size_t, const char*) {
+    listLevels = choice.map;
+    listKinds = choice.kinds;
+  }
 };
 
 // What the next request gives: HTTP code, TLS error, reason ("" is good).
@@ -82,6 +86,7 @@ const Answer kLost{-1, 0, "HTTP transport"};
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
+uint16_t droneRegion = 0;   // the target list has a drone there (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
 // HTTP code to 0 and leaves the TLS error of the request before.
@@ -89,6 +94,7 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   usedTrust = rq.trust;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
+  if (listKinds && droneRegion && answer.status == 200) listKinds->note(droneRegion, Drone);
   out.diag.status = answer.status;
   if (answer.status) out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -201,6 +207,44 @@ void testFailedMapChangesNothing() {
   assert(client.alertMap()->whole(mapArea(kSecond)) == 2);
   redRegion = 0;
 }
+
+// The kinds of threats on the map: from a request of the map itself, which
+// leaves everything about the own alert alone, or from the target list of
+// the own alert. A request that fails or breaks off keeps the last kinds.
+void testMapKinds() {
+  constexpr uint16_t kFirst = 12, kSecond = 20;
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  client.setMapKinds(true);
+  droneRegion = kFirst;
+  answer = kGood;
+  const uint32_t checkedAt = client.alertAt_, nextCheck = client.alertDelay_;
+  client.serviceMapKinds();
+  assert(client.mapKinds() && client.mapKinds()->of(mapArea(kFirst)) == Drone);
+  assert(!*client.mapKindsError() && client.kindsDelay_ == 120000);
+  assert(!client.targetsTried_ && !client.targetsKnown_ && !client.targets_);
+  assert(client.alertAt_ == checkedAt && client.alertDelay_ == nextCheck);
+
+  droneRegion = kSecond;
+  const Answer kBrokenOff{200, 0, "target list incomplete or invalid"};
+  const Answer kSlowDown{429, 0, "HTTP status"};
+  for (const Answer& next : {kBrokenOff, kLost, kNoMemory, kSlowDown}) {
+    answer = next;
+    client.serviceMapKinds();
+    assert(*client.mapKindsError());
+    assert(client.mapKinds()->of(mapArea(kFirst)) == Drone);
+    assert(!client.mapKinds()->of(mapArea(kSecond)));
+    assert(client.kindsDelay_ == (next.status == 429 ? 600000u : 120000u));
+  }
+  assert(targets(client, kLost) != "" && !client.mapKinds()->of(mapArea(kSecond)));
+  targets(client, kGood);   // the list of the own alert brings the kinds too
+  assert(client.mapKinds()->of(mapArea(kSecond)) == Drone && !*client.mapKindsError());
+  client.setMapKinds(false);
+  assert(!client.mapKinds());
+  targets(client, kGood);   // switched off: nothing is kept
+  assert(!client.mapKinds());
+  droneRegion = 0;
+}
 }  // namespace
 }  // namespace uspmini
 
@@ -212,5 +256,6 @@ int main() {
   testServersAreIndependent();
   testTargetsRecoverAlone();
   testFailedMapChangesNothing();
-  std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing");
+  testMapKinds();
+  std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, map kinds");
 }

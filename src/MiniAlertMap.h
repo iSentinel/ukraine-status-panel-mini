@@ -23,7 +23,8 @@
 #endif
 
 namespace uspmini {
-/** Areas of the map: 24 regions, Crimea with Sevastopol, the city of Kyiv. */
+/** Areas of the map: 24 regions, Crimea with Sevastopol, and, as the last
+ *  one, the city of Kyiv. */
 constexpr uint8_t kMapAreas=26;
 
 /**
@@ -77,6 +78,37 @@ class AlertMap {
   // Low four bits: the level of the whole area; high four: of its districts.
   uint8_t areas_[kMapAreas+1]={};
 };
+
+/**
+ * Kinds of the targets in every area, as one target list of NEPTUN gave
+ * them (ThreatBits of MiniThreat.h). A kind belongs to the area as a whole:
+ * where in it the target is, is not kept. An area without a kind only means
+ * that the list named no target there, not that the area is safe.
+ */
+class AreaKinds {
+ public:
+  /** Note one target. A target of an unknown region is left out. */
+  void note(uint16_t region,uint8_t kinds) {
+    if(const uint8_t area=mapArea(region))areas_[area-1]|=kinds;
+  }
+  /** Kinds in the area (1 to kMapAreas); 0: none in the list. */
+  uint8_t of(uint8_t area) const { return areas_[area-1]; }
+  bool operator==(const AreaKinds& other) const {
+    return !memcmp(areas_,other.areas_,kMapAreas);
+  }
+ private:
+  uint8_t areas_[kMapAreas]={};
+};
+
+// Kinds older than this are no longer shown: targets move on. The levels of
+// the areas have a limit of their own and stay.
+constexpr uint32_t kMapKindsFreshMs=300000;
+/** Wait after a request with the HTTP code `status` for the kinds: two
+ *  minutes, so that the other sources keep their pace, or ten when the
+ *  server asks to slow down. */
+constexpr uint32_t mapKindsDelay(int status) {
+  return status==403||status==429?600000UL:120000UL;
+}
 
 // A map older than this is shown in grey: the levels change within minutes.
 constexpr uint32_t kMapFreshMs=180000;

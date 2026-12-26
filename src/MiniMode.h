@@ -98,6 +98,10 @@ class MiniMode {
   uint32_t lastNearest_=0;       // nearest target in the last drawing, see View::nearest
   uint16_t lastBg_=0,lastFrame_=0;   // alert colours: a missile's first minute ends
   uint16_t lastRegion_=0;
+  uint16_t lastOblast_=0;        // map screen: region last shown enlarged, 0: Ukraine
+#if USP_MINI_ALERT_MAP
+  uspmini::MapViewTurn mapTurn_;   // which view of the map is on
+#endif
   uspmini::RegionalDisplay lastRegional_=uspmini::RegionalDisplay::Unknown;
   bool lastWeather_=false,lastWeather2_=false,lastCombined_=false;
 #if USP_MINI_CLOCK_WEATHER

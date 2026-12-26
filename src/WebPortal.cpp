@@ -1121,6 +1121,9 @@ __attribute__((noinline)) static void statusRates(StatusOut& out) {
     member(out, PSTR(",\"miniMapAgeSec\":"), c.alertMapAgeMs() / 1000);
     member(out, PSTR(",\"miniMapAlerts\":"), unsigned(map->alerts()));
   }
+  // The kinds of targets on the map: the same, "disabled" while they are off.
+  memberReason(out, PSTR(",\"miniMapKindsError\":"), c.mapKindsError());
+  if (c.mapKinds()) member(out, PSTR(",\"miniMapKindsAgeSec\":"), c.mapKindsAgeMs() / 1000);
 #endif
 }
 
@@ -1358,6 +1361,9 @@ static bool validMiniObjects(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniDistrict")].isUnbound()&&
      !stored.validDistrict(clock[USP_KEY("miniDistrict")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid district"})"));
+  if(!clock[USP_KEY("miniMap")].isUnbound()&&
+     !ClockSettings::validMap(clock[USP_KEY("miniMap")].as<JsonObjectConst>()))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert map settings"})"));
   if(!clock[USP_KEY("miniShelly")].isUnbound()&&
      !ClockSettings::validShelly(clock[USP_KEY("miniShelly")].as<JsonObjectConst>()))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid Shelly settings"})"));

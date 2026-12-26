@@ -11,7 +11,9 @@
 //    screen can be moved like the others;
 //  - its "show now" button asks the panel for the screen "map";
 //  - a panel without the screen keeps the owner's choice when saving;
-//  - the page of a build with the screen names the source of the shapes.
+//  - the page of a build with the screen names the source of the shapes;
+//  - the views, the enlarged region and the threat signs ("miniMap") are
+//    shown as stored, and a save sends them without the alert region.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -96,6 +98,35 @@ async function withoutScreen(browser) {
   await page.close();
 }
 
+// The two views, the enlarged region and the signs of the threats.
+async function views(browser) {
+  const writes = [], stored = {views: 2, kinds: true, region: 22};
+  // Settings from before the views: Ukraine alone, no signs, no other region.
+  let page = await openPage(browser, {lang: 'en', miniScreens: 3 | MAP, miniAlertRegion: 14}, true, writes, []);
+  if (!await page.locator('#mapSettings').count()) return page.close();   // page of a build without the map
+  await page.waitForFunction(() => !document.getElementById('mapSettings').hidden);
+  assert(await page.locator('#mapUkraine').isChecked());
+  assert(!await page.locator('#mapOblast').isChecked() && !await page.locator('#mapKinds').isChecked());
+  assert.equal(await page.locator('#mapRegion').inputValue(), '0');
+  assert.equal(await page.locator('#mapRegion option').count(), 27);   // 26 regions and "alert region"
+  await page.locator('#mapOblast').check();
+  await page.locator('#mapKinds').check();
+  await page.locator('#mapRegion').selectOption('9999');
+  await save(page);
+  assert.deepEqual(writes[0].clock.miniMap, {views: 3, kinds: true, region: 9999});
+  assert.equal(writes[0].clock.miniAlertRegion, 14);   // the own alert stays
+  // With no view ticked the panel shows Ukraine.
+  await page.locator('#mapUkraine').uncheck();
+  await page.locator('#mapOblast').uncheck();
+  await save(page);
+  assert.equal(writes[1].clock.miniMap.views, 1);
+  await page.close();
+  page = await openPage(browser, {lang: 'uk', miniScreens: 3, miniMap: stored}, true, writes, []);
+  await save(page);
+  assert.deepEqual(writes[2].clock.miniMap, stored);
+  await page.close();
+}
+
 // The licence of the shapes asks for their source wherever the map is.
 function namesSource() {
   const hint = html.includes('Alert map: red and yellow');
@@ -109,8 +140,9 @@ function namesSource() {
   try {
     await withScreen(browser);
     await withoutScreen(browser);
+    await views(browser);
   } finally {
     await browser.close();
   }
-  console.log('PASS: alert map line: shown only with the screen, saves its bit and order, show now, source named');
+  console.log('PASS: alert map line: shown only with the screen, saves its bit and order, show now, source named, views saved');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -2340,12 +2340,16 @@ void MiniClient::forgetTargets() {
   targetsKnown_=targetsTried_=false;
   targetsError_=PSTR("not checked");
 }
+// The panel's own alert needs the target list now.
+bool MiniClient::ownTargets() const {
+  return alertsEnabled_&&regionalMode()&&regionalReported();
+}
 // True when the target list should be read now: during a reported regional
 // alert (red or yellow level), not more often than planned, only when the
 // request surely ends before the next alert check, and only with enough
 // free memory.
 bool MiniClient::targetsDue(uint32_t now) {
-  if(!alertsEnabled_||!regionalMode()||!regionalReported()) {
+  if(!ownTargets()) {
     if(targetsTried_)forgetTargets();   // the next alert starts afresh
     return false;
   }
@@ -2368,6 +2372,10 @@ void MiniClient::serviceTargets() {
   RegionalChoice place(alertRegion());
   place.lat=latitude_;
   place.lon=longitude_;
+#if USP_MINI_ALERT_MAP
+  AreaKinds kinds;   // the same answer has the kinds of all regions
+  if(kindsEnabled_)place.kinds=&kinds;
+#endif
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
       kTargetsMaxBytes,"target list incomplete or invalid");
   const bool ok=fetchBody(rq,sink,FetchReport{diag,targetsError_,tooLarge});
@@ -2390,6 +2398,12 @@ void MiniClient::serviceTargets() {
   networkTried_=true;
   targetsDelay_=!ok?kTargetsRetryMs:unplacedThreats()?kUnplacedWaitMs:kTargetsPollMs;
   sourceFails_.note(Source::Targets,ok);
+#if USP_MINI_ALERT_MAP
+  if(kindsEnabled_) {
+    kindsError_=targetsError_;
+    finishMapKinds(kinds,diag);
+  }
+#endif
 }
 // Missiles without a region: the minute starts when one first appears, and
 // again when a new one appears (newUnplaced() tells them apart by "id").
@@ -2459,6 +2473,57 @@ USP_STEP void MiniClient::serviceAlertMap() {
   mapTried_=networkTried_=true;
   mapAt_=networkDone_=millis();
   mapDelay_=mapDelay(diag.status);
+}
+// Switched on or off: the kinds are forgotten.
+void MiniClient::setMapKinds(bool enabled) {
+  if(enabled==kindsEnabled_)return;
+  kindsEnabled_=enabled;
+  kindsStore_.clear();
+  kindsTried_=false;
+  kindsError_=enabled?PSTR("not checked"):PSTR("disabled");
+}
+// True when the map should ask for the target list itself now. During the
+// alert of the panel's own region serviceTargets() reads it, and the map
+// takes the kinds from there. Otherwise the rules are those of the map's
+// list of levels (alertMapDue()).
+bool MiniClient::mapKindsDue(uint32_t now) const {
+  if(!kindsEnabled_||ownTargets())return false;
+  if(kindsTried_&&uint32_t(now-kindsAt_)<kindsDelay_)return false;
+  if(!fitsBeforeAlert(now,kTargetsWorstMs)||!lowPriorityReady())return false;
+  return platformMaxFreeBlock()>=kTargetsMinBlock;   // checked last: slow
+}
+/** One request of the map to the target list (NEPTUN). It changes nothing
+ *  of what the panel knows about its own alert. */
+USP_STEP void MiniClient::serviceMapKinds() {
+  RegionalTargets unused;   // the summary for the own region: not needed here
+  AreaKinds seen;
+  FetchDiag diag;
+  bool tooLarge=false;
+  RegionalChoice all;
+  all.kinds=&seen;
+  ParserSink<TargetScanner,RegionalTargets> sink(all,unused,
+      kTargetsMaxBytes,"target list incomplete or invalid");
+  FetchRequest rq{kTargetsUrl,alertRoots(true),kTargetsRx,&mapSession};
+  rq.handshakeMs=uint16_t{kTargetsConnectMs};
+  rq.httpMs=uint16_t{kTargetsHttpMs};
+  if(fetchBody(rq,sink,FetchReport{diag,kindsError_,tooLarge}))kindsError_="";
+  else mapSession.clear();
+  sourceFails_.note(Source::Targets,textEmpty(kindsError_));
+#if defined(ARDUINO_ARCH_ESP8266)
+  neptunTrust_.finish(diag.status,diag.tls);
+#endif
+  networkTried_=true;
+  networkDone_=millis();
+  finishMapKinds(seen,diag);
+}
+// After any request for the target list: keep the kinds of a list that was
+// read to its end (kindsError_ is ""), and plan the map's next request.
+void MiniClient::finishMapKinds(const AreaKinds& seen,const FetchDiag& diag) {
+  const bool ok=textEmpty(kindsError_);
+  kindsAt_=millis();
+  if(ok)kindsStore_.accept(seen,kindsAt_);
+  kindsTried_=true;
+  kindsDelay_=mapKindsDelay(diag.status);
 }
 #endif  // USP_MINI_ALERT_MAP
 
@@ -2735,6 +2800,7 @@ void MiniClient::service() {
   alertSuccess_.tick(now);   // a very old answer stays very old
 #if USP_MINI_ALERT_MAP
   mapStore_.tick(now);
+  kindsStore_.tick(now);
 #endif
 #if USP_MINI_POWER
   serviceHostWatch(now);   // in the background: needs no free network turn
@@ -2779,6 +2845,7 @@ void MiniClient::service() {
   }
 #if USP_MINI_ALERT_MAP
   if (alertMapDue(now)) { loopdiag::mark('M'); serviceAlertMap(); return; }
+  if (mapKindsDue(now)) { loopdiag::mark('K'); serviceMapKinds(); return; }
 #endif
   loopdiag::mark('L');
   if (serviceLan(now,true)) return;

@@ -98,6 +98,27 @@ void usualAlerts() {
   world.map.note(23, 1, true);     // Kherson: some districts, yellow
 }
 
+/** Threat signs on, with drones, missiles and bombs in some regions. */
+void usualThreats(Settings& s) {
+  s.clock.miniMapKinds = true;
+  world.kinds.note(25, Drone);
+  world.kinds.note(20, Drone | Bomb);
+  world.kinds.note(22, Ballistic | Bomb | Drone);
+  world.kinds.note(28, Bomb);
+  world.kinds.note(18, Missile);
+  world.kinds.note(31, Mig);
+  world.kinds.note(4, Other);
+}
+
+/** The map screen with `region` enlarged; 0: the watched one. */
+void oblast(Settings& s, uint16_t region, const char* lang) {
+  show(s, kAlertMapPageMask, lang);
+  usualAlerts();
+  usualThreats(s);
+  s.clock.miniMapViews = 2;
+  s.clock.miniMapRegion = region;
+}
+
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
 void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
   show(s, kPowerPageMask, lang);
@@ -593,6 +614,67 @@ const Case kCases[] = {
        s.clock.miniAlertFrame = true;
        kyivAlert(Missile);
      }},
+    // ---- the two views of the alert map (src/MiniMapViews.h) ----
+    {"map-signs-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }},
+    // Every region with every kind: the signs never cover each other.
+    {"map-signs-all-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualThreats(s);
+       for (uint16_t region = 3; region <= 28; ++region) world.kinds.note(region, 63);
+       world.kinds.note(31, 63);
+       world.kinds.note(9999, 63);
+     }},
+    // The target list got old: only the signs go away.
+    {"map-signs-gone-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       usualThreats(s);
+     }, []() { world.kindsKnown = false; }},
+    {"oblast-districts-uk", [](Settings& s) { oblast(s, 20, "uk"); }},
+    {"oblast-all-kinds-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       world.kinds.note(22, 63);
+     }},
+    {"oblast-all-kinds-en", [](Settings& s) {
+       oblast(s, 13, "en");
+       world.map.note(13, 1, false);
+       world.kinds.note(13, 63);
+     }},
+    {"oblast-no-record-en", [](Settings& s) { oblast(s, 27, "en"); }},
+    {"oblast-no-record-uk", [](Settings& s) { oblast(s, 27, "uk"); }},
+    // The city of Kyiv, and the Kyiv region around it with a hole.
+    {"oblast-kyiv-city-uk", [](Settings& s) {
+       oblast(s, 0, "uk");   // 0: the watched region, here the city
+       world.map.note(31, 2, false);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-kyiv-region-ru", [](Settings& s) {
+       oblast(s, 14, "ru");
+       world.map.note(31, 2, false);
+       world.map.note(14, 1, true);
+       world.kinds.note(31, Ballistic);
+       world.kinds.note(14, Drone);
+     }},
+    {"oblast-crimea-ru", [](Settings& s) {
+       oblast(s, 9999, "ru");
+       world.map.note(9999, 2, false);
+     }},
+    // Old levels and no target list: grey, and nothing is claimed.
+    {"oblast-old-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       world.mapAt -= 22 * 60 * 1000;
+       world.kindsKnown = false;
+     }},
+    // Both views: the second one comes after the seconds per screen.
+    {"map-both-views-uk", [](Settings& s) {
+       oblast(s, 22, "uk");
+       s.clock.miniMapViews = 3;
+     }, []() { wait(15); }},
     // ---- world clock ----
     {"world-4-uk", [](Settings& s) {
        show(s, kWorldPageMask);

@@ -104,6 +104,7 @@ const char* const kFull = R"({
     "miniAlertPriority": false, "miniAlertInRotation": true, "miniAlerts": false,
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
+    "miniMap": {"views": 3, "kinds": true, "region": 9999},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
     "miniAlertFrame": true, "miniDotsHidden": 32769, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
@@ -393,6 +394,33 @@ void places() {
   expect("a save without the second place keeps it", !strcmp(s.clock.weather2Name, "Tokyo"));
   apply(s, R"({"clock":{"weather2Location":null}})");
   expect("null removes the second place", !s.clock.weather2Name[0] && s.clock.weather2Id == 0);
+}
+
+// The views of the alert map: Ukraine alone on a new panel and after an
+// update; the enlarged region never changes the alert region.
+void mapViews() {
+  Settings s = fresh();
+  const auto is = [&s](int views, bool kinds, int region) {
+    return s.clock.miniMapViews == views && s.clock.miniMapKinds == kinds &&
+           s.clock.miniMapRegion == region;
+  };
+  expect("the map shows Ukraine without signs by default", is(1, false, 0));
+  apply(s, R"({"clock":{"miniScreens":16385}})");
+  expect("settings from before the views keep the map as it was", is(1, false, 0));
+  apply(s, R"({"clock":{"miniMap":{"views":2,"kinds":true,"region":22}}})");
+  expect("the enlarged region is not the alert region",
+         is(2, true, 22) && s.clock.miniAlertRegion == 31);
+  for (const char* wrong : {R"({"views":0,"kinds":false,"region":0})",
+                            R"({"views":4,"kinds":false,"region":0})",
+                            R"({"views":1,"kinds":1,"region":0})",
+                            R"({"views":1,"kinds":false,"region":7})",
+                            R"({"views":1,"kinds":false,"region":-1})",
+                            R"({"views":1,"kinds":false,"region":65558})",
+                            R"({"views":1,"kinds":false})", "null", "[]", "3"})
+    apply(s, (std::string(R"({"clock":{"miniMap":)") + wrong + "}}").c_str());
+  expect("a wrong or partial object changes nothing", is(2, true, 22));
+  apply(s, R"({"clock":{"miniMap":{"views":3,"kinds":false,"region":0}}})");
+  expect("0 follows the alert region again", is(3, false, 0));
 }
 
 // The alert region and its district.
@@ -864,6 +892,7 @@ int main(int argc, char** argv) {
   colours();
   wrongKinds();
   places();
+  mapViews();
   alertPlace();
   otherClocks();
   devices();

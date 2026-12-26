@@ -130,6 +130,12 @@ void MiniClient::setAlertMap(bool enabled) {
   mapEnabled_ = enabled;
   if (enabled && world.mapKnown) noteAlertMap(world.map, 0);
 }
+// The kinds of threats of `world`, while the signs are on.
+void MiniClient::setMapKinds(bool enabled) {
+  if (enabled != kindsEnabled_) kindsStore_.clear();
+  kindsEnabled_ = enabled;
+  if (enabled && world.kindsKnown) kindsStore_.accept(world.kinds, millis());
+}
 void MiniClient::noteAlertMap(const AlertMap& seen, uint32_t) {
   static uint32_t lists = 0;   // every list is a new one: they never conflict
   mapStore_.accept(seen, ++lists, uint32_t(world.mapAt));
@@ -219,6 +225,8 @@ void MiniClient::service() {
   }
   // New levels of the regions come with the network work.
   if (mapEnabled_ && world.mapKnown) noteAlertMap(world.map, 0);
+  if (!world.kindsKnown) kindsStore_.clear();
+  else if (kindsEnabled_) kindsStore_.accept(world.kinds, millis());
 }
 
 }  // namespace uspmini

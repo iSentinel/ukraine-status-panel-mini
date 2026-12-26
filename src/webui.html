@@ -256,6 +256,15 @@ THEME_MEDIA.onchange=applyTheme;
     </ol>
     <!--@if USP_MINI_ALERT_MAP-->
     <small class="hint">Alert map: red and yellow are the levels of NEPTUN, stripes mean only some districts. For information only. / Мапа тривог: червоний і жовтий — рівні NEPTUN, смуги — лише частина районів. Лише для довідки. / Карта тревог: красный и жёлтый — уровни NEPTUN, полосы — только часть районов. Только для справки. <a href="https://data.humdata.org/dataset/cod-ab-ukr" target="_blank" rel="noopener">COD-AB Ukraine v05</a>, SSPE Kartographia / OCHA, <a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener">CC BY 3.0 IGO</a></small>
+    <div id="mapSettings" hidden>
+     <label>Views of the alert map / Вигляди мапи тривог / Виды карты тревог</label>
+     <div class="chk"><input id="mapUkraine" type="checkbox"><label for="mapUkraine">All of Ukraine / Уся Україна / Вся Украина</label></div>
+     <div class="chk"><input id="mapOblast" type="checkbox"><label for="mapOblast">One region, enlarged / Одна область, збільшена / Одна область, увеличенная</label></div>
+     <label for="mapRegion">Enlarged region / Збільшена область / Увеличенная область</label>
+     <select id="mapRegion"><option value="0">Alert region / Регіон тривог / Регион тревог</option></select>
+     <div class="chk"><input id="mapKinds" type="checkbox"><label for="mapKinds">Signs of the threats / Значки загроз / Значки угроз</label></div>
+     <small class="hint">With both views on they take turns. The enlarged region does not change your own alert. A sign belongs to the whole region, not to a place in it; no sign does not mean that it is safe. With the signs on, the panel also asks for the target list every 2 minutes. / Якщо ввімкнено обидва вигляди, вони чергуються. Збільшена область не змінює вашу тривогу. Значок стосується всієї області, а не місця в ній; відсутність значка не означає безпеку. Зі значками панель додатково запитує список цілей кожні 2 хвилини. / Если включены оба вида, они чередуются. Увеличенная область не меняет вашу тревогу. Значок относится ко всей области, а не к месту в ней; отсутствие значка не означает безопасность. Со значками панель дополнительно запрашивает список целей каждые 2 минуты.</small>
+    </div>
     <!--@endif-->
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -1341,6 +1350,19 @@ function districtSetting(){
  return {key:key,name:key?districtName(key):''};
 }
 $('miniAlertRegion').addEventListener('change',function(){fillDistricts('')});
+//@if USP_MINI_ALERT_MAP
+// ---- Views of the alert map ---------------------------------------------
+// "miniMap": views 1 Ukraine, 2 one region, 3 both; region 0 is the alert
+// region. With no view ticked the panel shows Ukraine.
+Array.from($('miniAlertRegion').options).forEach(function(o){$('mapRegion').add(new Option(o.text,o.value))});
+function mapLoad(map){
+ var views=map.views||1;
+ sc('mapUkraine',views&1); sc('mapOblast',views&2); sc('mapKinds',map.kinds===true); sv('mapRegion',map.region||0);
+}
+function mapSettings(){
+ return {views:(gc('mapUkraine')?1:0)|(gc('mapOblast')?2:0)||1,kinds:gc('mapKinds'),region:Number(gv('mapRegion'))};
+}
+//@endif
 
 // ---- Main city: time zone, alert region and power operator ------------------
 // Ukrainian place name in lower case without "м."/"місто" (city) and
@@ -1924,6 +1946,9 @@ function loadConfig(){
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
+ //@if USP_MINI_ALERT_MAP
+ mapLoad(ck.miniMap||{});
+ //@endif
  dotsHidden=Number(ck.miniDotsHidden)||0; setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
@@ -2003,6 +2028,9 @@ function collect(){
   sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniDotsHidden=dotsHidden; o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
+ //@endif
+ //@if USP_MINI_ALERT_MAP
+ o.clock.miniMap=mapSettings();
  //@endif
  }}
  return o;
@@ -2647,7 +2675,7 @@ function showStatus(s){
  featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
- featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['scrMapBox'],s.miniMapError!==undefined);
+ featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['scrMapBox','mapSettings'],s.miniMapError!==undefined);
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);
 //@endif

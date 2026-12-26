@@ -65,6 +65,7 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_map_views",
 )
 
 # Tests that build the real settings code (Settings.cpp) need fuller

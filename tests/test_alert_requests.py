@@ -14,7 +14,10 @@ Kyiv, the check of a region and the target list that:
    of the region;
 4. the target list recovers by itself;
 5. a request of the alert map that fails leaves the last good map and the
-   owner's alert as they were (#341).
+   owner's alert as they were (#341);
+6. the kinds of threats on the map come with the target list of the own
+   alert, or with a request of their own that changes nothing about the
+   own alert; a failed one keeps the last good kinds (#409).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
@@ -40,6 +43,9 @@ FUNCTIONS = (
     "void MiniClient::setAlertMap(",
     "void MiniClient::noteAlertMap(",
     "USP_STEP void MiniClient::serviceAlertMap(",
+    "void MiniClient::setMapKinds(",
+    "USP_STEP void MiniClient::serviceMapKinds(",
+    "void MiniClient::finishMapKinds(",
 )
 
 

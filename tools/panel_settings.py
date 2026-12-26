@@ -44,6 +44,7 @@ NAMES = {
     "clock.miniAlerts": "Air raid alerts",
     "clock.miniAlertRegion": "Alert region (number)",
     "clock.miniDistrict": "Alert district",
+    "clock.miniMap": "Views of the alert map",
     "clock.miniOffAbroad": "Switched off by the web page abroad (number)",
     "clock.miniAlertPriority": "Alert takes the whole screen",
     "clock.miniAlertInRotation": "Alert as one of the screens",
