@@ -119,11 +119,8 @@
   at the start, for example because the router is not ready after a power
   cut, it opens the setup hotspot (the QR code on the screen) and tries the
   saved networks again. The first of these tries now comes after 15
-  seconds and the later ones 30 seconds apart (90 in version 0.6.0). The
-  tries wait only while a person uses the settings page on the hotspot,
-  and at most 5 minutes after the last thing done there. A phone that
-  joined the hotspot by itself, or a page left open, no longer stops them.
-  If the router has let the panel in but has not given it an
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
+  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue
