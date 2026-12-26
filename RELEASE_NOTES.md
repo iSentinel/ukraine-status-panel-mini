@@ -74,8 +74,10 @@
   program that downloads `/api/export?secrets=1` from a panel without a page
   password now gets the answer 403. "Export settings", the copy without
   passwords, works as before, and every copy saved earlier can still be
-  restored. A panel without a page password still lets anyone on the network
-  change its settings.
+  restored. This stops the plain download only. A panel without a page
+  password still lets anyone on the network change its settings, set a
+  password of their own or install other firmware. Set a page password to
+  protect it.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
