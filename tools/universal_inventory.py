@@ -9,16 +9,15 @@ from pathlib import Path
 
 from loguru import logger
 
+from build_names import SLOT_BYTES
 from check_release_dir import RETIRED_BUILDS, RETIRED_FROM
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
 
+# Board -> (start of its PlatformIO environments, bytes of its program slot).
 BOARDS = {
-    "esp8266": ("usp_mini_release", 1044464),
-    "sdc2": ("usp_mini_sdc2", 1572864),
-    "c2": ("usp_mini_c2", 1572864),
-    "nmtv": ("usp_mini_nmtv", 1572864),
-    "pro": ("usp_mini_pro", 2228224),
+    board: ("usp_mini_" + ("release" if board == "esp8266" else board), slot)
+    for board, slot in SLOT_BYTES.items()
 }
 MODES = (("noshelly", "_noshelly"), ("shelly", ""), ("nopower", "_nopower"))
 # A release candidate label, such as 0.6.1-rc1.

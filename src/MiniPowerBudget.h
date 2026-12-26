@@ -6,6 +6,13 @@ namespace uspmini {
 constexpr uint32_t kPowerHandshakeMs=8000;
 constexpr uint32_t kPowerHttpMs=2000;
 constexpr uint32_t kPowerReserveMs=0;
+// The backup source (MiniPowerBackup.h) sends up to 40 KB at once, so it gets more
+// time for the answer and less for the handshake. Together they are not
+// longer than a request to the main source: powerWindow() covers both.
+constexpr uint32_t kBackupHandshakeMs=6000;
+constexpr uint32_t kBackupHttpMs=4000;
+static_assert(kBackupHandshakeMs+kBackupHttpMs<=kPowerHandshakeMs+kPowerHttpMs,
+              "a backup request must fit the time kept free for a schedule request");
 // A schedule request may push the next alert check back by up to this much.
 // It happens at most twice per schedule refresh (summary and group requests,
 // normally every 15 minutes).

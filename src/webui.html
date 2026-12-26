@@ -75,6 +75,12 @@ td{padding:6px 4px}
 .kv:last-child{border:0}.kv b{font-weight:600}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--in);border:1px solid var(--bd);padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none}
 .toast.show{opacity:1}
+/*@if USP_MINI_POWER_STATS*/
+.statbar{display:flex;height:12px;min-width:80px;border-radius:3px;overflow:hidden;background:var(--bd)}
+#statsTable th{font-size:12px;font-weight:400;color:var(--mut);text-align:left;padding:4px}
+.statbar i{background:var(--acc)}
+.statbar i+i{background:var(--red)}
+/*@endif*/
 .toast.err{border-color:var(--red);color:var(--red);font-weight:600}
 .muted.err,small.err{color:var(--red);font-weight:600;font-size:14px}
 .net{padding:8px;border:1px solid var(--bd);border-radius:8px;margin:4px 0;cursor:pointer;display:flex;justify-content:space-between}
@@ -112,6 +118,16 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
+/*@if USP_MINI_SMART_ROTATION*/
+#screenOrder .ownSec{flex:0 0 54px;width:54px;height:40px;padding:4px;margin:0;text-align:center}
+@media(max-width:480px){#screenOrder .move,#screenOrder .peek{flex-basis:32px}#screenOrder .ownSec{flex-basis:44px;width:44px}#screenOrder label,.orderLink{font-size:13px}}
+/*@endif*/
+/*@if USP_MINI_OWN_SCREENS*/
+.ownRow{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--bd);padding:8px 0}
+.ownRow select,.ownRow input{flex:1 1 25%;width:auto;min-width:0;margin:0}.ownRow .ownWhat{flex-basis:40%}.ownRow input{flex-basis:100px}
+#ownPreview{display:block;margin:10px auto;border-radius:10px;max-width:100%}
+/*@endif*/
+#dotScreens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 </style>
 <script>
 // Page theme. "auto" follows the phone or computer; "light" and "dark" are
@@ -161,9 +177,22 @@ THEME_MEDIA.onchange=applyTheme;
    <!--@if USP_MINI_POWER-->
    <div class="kv" id="firstStepsPower"><span>Choose your power outage group / Виберіть свою чергу відключень / Выберите свою очередь отключений</span><button class="btn sec" type="button" onclick="openTab('powerSettings')">Open / Відкрити / Открыть</button></div>
    <!--@endif-->
+   <div class="kv" id="firstStepsPass"><span>Advice: set a password, so that only you can change the settings / Порада: задайте пароль, щоб змінювати налаштування могли лише ви / Совет: задайте пароль, чтобы менять настройки могли только вы</span><button class="btn sec" type="button" onclick="openTab('update');$('authPass').focus()">Open / Відкрити / Открыть</button></div>
    <div style="margin-top:12px"><button class="btn" type="button" onclick="firstStepsDone()">Done, hide this / Готово, сховати / Готово, скрыть</button></div>
   </div>
   <div class="card"><h2>Device</h2><div id="healthBox" class="health" role="status"></div><div id="statusNotice" role="status" hidden></div><div id="statusBox" class="muted">Loading...</div></div>
+  <!--@if USP_MINI_HISTORY-->
+  <div class="card" id="historyCard"><h2>Event history / Історія подій / История событий</h2>
+   <div class="chk"><input id="miniHistory" type="checkbox"><label for="miniHistory">Keep the history on the panel / Зберігати історію на панелі / Хранить историю на панели</label></div>
+   <small class="hint">Alerts of your place, mains power and restarts of the panel, for one to two months. Mains power needs a Shelly or SvitloBot monitoring. Time when the panel was off is left out: it is not known. Press "Save settings" after a change. / Тривоги вашого місця, світло й перезапуски панелі, за один-два місяці. Для світла потрібен Shelly або стеження Світлобота. Час, коли панель була вимкнена, пропущено: про нього нічого не відомо. Після зміни натисніть «Зберегти налаштування». / Тревоги вашего места, свет и перезапуски панели, за один-два месяца. Для света нужен Shelly или наблюдение Светлобота. Время, когда панель была выключена, пропущено: о нём ничего не известно. После изменения нажмите «Сохранить настройки».</small>
+   <div style="margin-top:12px"><button class="btn sec" type="button" onclick="historyShow()">Show / Показати / Показать</button>
+    <button class="btn sec" type="button" onclick="historyCsv()">Download CSV / Завантажити CSV / Скачать CSV</button>
+    <button class="btn danger" type="button" onclick="historyClear()">Delete / Видалити / Удалить</button></div>
+   <div id="historyNote" class="muted" role="status" style="margin-top:8px"></div>
+   <div id="historyFails" class="muted err" role="status"></div>
+   <table id="historyTable"></table>
+  </div>
+  <!--@endif-->
  </section>
 
  <!-- WIFI -->
@@ -197,6 +226,8 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">The PC screen appears while readings are fresh / Екран ПК з’являється за наявності свіжих даних / Экран ПК появляется при наличии свежих данных</small>
    <div class="chk"><input id="aidaFirst" type="checkbox"><label for="aidaFirst">Priority PC screen / Пріоритетний екран ПК / Приоритетный экран ПК</label></div>
    <small class="hint">While readings arrive only the PC screen is shown, the other screens wait. An alert still takes the screen as set on the Alerts tab. / Поки надходять показання, показується лише екран ПК, інші екрани чекають. Тривога все одно займає екран так, як налаштовано на вкладці «Тривоги». / Пока поступают показания, показывается только экран ПК, остальные экраны ждут. Тревога всё равно занимает экран так, как настроено на вкладке «Тревоги».</small>
+   <div class="chk"><input id="aidaLargeTemp" type="checkbox"><label for="aidaLargeTemp">Large temperature / Велика температура / Крупная температура</label></div>
+   <small class="hint">The CPU and GPU blocks show the temperature in large digits and the load in small ones. The bar still shows the load. / Блоки CPU і GPU показують температуру великими цифрами, а навантаження малими. Смужка, як і раніше, показує навантаження. / Блоки CPU и GPU показывают температуру крупными цифрами, а загрузку мелкими. Полоска, как и раньше, показывает загрузку.</small>
    <label for="aidaHost">PC address in the home network (IPv4) / Адреса ПК в домашній мережі (IPv4) / Адрес ПК в домашней сети (IPv4)</label>
    <input id="aidaHost" type="text" maxlength="15" autocomplete="off" placeholder="192.168.1.10">
    <small class="hint">Reserve this address for the PC in the router, so that it does not change / Закріпіть цю адресу за ПК в роутері, щоб вона не змінювалась / Закрепите этот адрес за ПК в роутере, чтобы он не менялся</small>
@@ -259,7 +290,68 @@ THEME_MEDIA.onchange=applyTheme;
     <!--@endif-->
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
-    <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
+    <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15" oninput="refreshOrder()">
+    <!--@if USP_MINI_SMART_ROTATION-->
+    <small class="hint">The number beside a screen is its own time in seconds, 5 to 300. Empty: the time above. / Число біля екрана — його власний час у секундах, від 5 до 300. Порожньо: час, указаний вище. / Число рядом с экраном — его собственное время в секундах, от 5 до 300. Пусто: время, указанное выше.</small>
+    <label for="pinnedScreen">Pinned screen / Закріплений екран / Закреплённый экран</label>
+    <select id="pinnedScreen"></select>
+    <small class="hint">This screen stays. A screen you ask for or an event has one turn, then it is back. An alert always comes first. / Цей екран залишається. Викликаний екран або подія показується один раз, потім він повертається. Тривога завжди перша. / Этот экран остаётся. Вызванный экран или событие показывается один раз, потом он возвращается. Тревога всегда первая.</small>
+    <div id="rotationEvents">
+    <h3>Show on an event / Показати при події / Показать при событии</h3>
+    <div class="chk"><input id="eventOutage" type="checkbox"><label for="eventOutage">30 and 10 minutes before an outage: Power / За 30 і 10 хвилин до відключення: Електрика / За 30 и 10 минут до отключения: Электричество</label></div>
+    <div class="chk"><input id="eventMains" type="checkbox"><label for="eventMains">Power lost or back: SvitloBot, Voltage or Power / Світло зникло або з’явилося: SvitloBot, Напруга або Електрика / Свет пропал или появился: SvitloBot, Напряжение или Электричество</label></div>
+    <small class="hint">The screen must be switched on in the list. Power lost or back is seen by a Shelly or by the device SvitloBot checks; the panel itself then needs a UPS. / Екран має бути ввімкнений у списку. Зникнення світла бачить Shelly або пристрій, який перевіряє SvitloBot; сама панель тоді має працювати від ДБЖ. / Экран должен быть включён в списке. Пропажу света видит Shelly или устройство, которое проверяет SvitloBot; сама панель тогда должна работать от ИБП.</small>
+    </div>
+    <!--@endif-->
+  </div>
+  <!--@if USP_MINI_OWN_SCREENS-->
+  <div class="card" id="ownCard" hidden><h2>Own screens / Свої екрани / Свои экраны</h2>
+    <small class="hint">Build a screen from rows, switch it on in the list above, then save. / Складіть екран із рядків, увімкніть його в списку вище та збережіть. / Соберите экран из строк, включите его в списке выше и сохраните.</small>
+    <select id="ownPick" aria-label="Own screen / Свій екран / Свой экран" onchange="ownShow()"><option value="0">Own screen 1 / Свій екран 1 / Свой экран 1</option><option value="1">Own screen 2 / Свій екран 2 / Свой экран 2</option></select>
+    <label for="ownTitle">Name / Назва / Название</label>
+    <input id="ownTitle" type="text" maxlength="24" oninput="ownTitleSet(this.value)">
+    <div id="ownRows"></div>
+    <button id="ownAdd" class="btn sec" type="button" onclick="ownAddRow()">Add a row / Додати рядок / Добавить строку</button>
+    <div class="muted" id="ownWhy" role="status"></div>
+    <canvas id="ownPreview" width="240" height="240" role="img" aria-label="Preview / Попередній вигляд / Предпросмотр"></canvas>
+    <small class="hint">The preview is close to the panel; the values in it are examples. Home server values: the numbers sent to the panel as for the Home server screen. / Вигляд приблизний, значення в ньому для прикладу. Значення домашнього сервера: числа, надіслані на панель, як для екрана «Домашній сервер». / Вид приблизительный, значения в нём для примера. Значения домашнего сервера: числа, отправленные на панель, как для экрана «Домашний сервер».</small>
+  </div>
+  <!--@endif-->
+  <!--@if USP_MINI_THEMES-->
+  <div class="card"><h2>Screen colours / Кольори екранів / Цвета экранов</h2>
+    <label for="miniTheme">Theme / Тема / Тема</label>
+    <select id="miniTheme">
+     <option value="0">Usual, dark blue / Звичайна, темно-синя / Обычная, тёмно-синяя</option>
+     <option value="1">High contrast, black / Контрастна, чорна / Контрастная, чёрная</option>
+     <option value="2">Blue and yellow / Синьо-жовта / Сине-жёлтая</option>
+     <option value="3">Forest, green / Лісова, зелена / Лесная, зелёная</option>
+     <option value="4">Warm, for the evening / Тепла, для вечора / Тёплая, для вечера</option>
+    </select>
+    <small class="hint">Alerts, warnings and the outage plan keep their colours in every theme. / Тривоги, попередження і графік світла мають свої кольори в кожній темі. / Тревоги, предупреждения и график света сохраняют свои цвета в любой теме.</small>
+  </div>
+  <!--@endif-->
+  <!--@if USP_MINI_TIMER-->
+  <div class="card" id="timerCard" hidden><h2>Timer / Таймер / Таймер</h2>
+    <label for="timerWork">Minutes / Хвилини / Минуты</label>
+    <input id="timerWork" type="number" min="1" max="180" value="10">
+    <div class="row">
+     <div><label for="timerRounds">Rounds / Підходи / Подходы</label><input id="timerRounds" type="number" min="1" max="8" value="1"></div>
+     <div><label for="timerRest">Break between them, minutes / Перерва між ними, хвилини / Перерыв между ними, минуты</label><input id="timerRest" type="number" min="1" max="60" value="5"></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px">
+    <button id="timerStart" class="btn sec" type="button" onclick="timerStart()">Start / Запустити / Запустить</button>
+    <button id="timerPomodoro" class="btn sec" type="button" onclick="timerStart(25,4)">4 × 25 minutes of work / 4 × 25 хвилин роботи / 4 × 25 минут работы</button>
+    <button id="timerStop" class="btn sec" type="button" onclick="showOnPanel('timer=0','Stopped / Зупинено / Остановлено').then(loadStatus)" hidden>Stop / Зупинити / Остановить</button>
+    </div>
+    <div class="muted" id="timerState"></div>
+    <small class="hint">Starts at once, nothing to save. The time left stays on the panel; an alert always comes first. A restart of the panel ends the timer. / Починається одразу, зберігати не треба. Час, що лишився, видно на панелі; тривога завжди важливіша. Перезапуск панелі зупиняє таймер. / Начинается сразу, сохранять не нужно. Оставшееся время видно на панели; тревога всегда важнее. Перезапуск панели останавливает таймер.</small>
+  </div>
+  <!--@endif-->
+  <div class="card"><h2>Status dots / Точки стану / Точки состояния</h2>
+    <small class="hint">Dots in the top right corner, from left to right: Wi-Fi, alerts, weather, outage schedule and, when it is set up, Shelly. Green: fine. Yellow: old data or not known yet. Red: no data, or an alert. Grey: off. / Точки у правому верхньому куті, зліва направо: Wi-Fi, тривоги, погода, графік світла і, якщо налаштовано, Shelly. Зелена: все гаразд. Жовта: дані застаріли або ще невідомі. Червона: немає даних або триває тривога. Сіра: вимкнено. / Точки в правом верхнем углу, слева направо: Wi-Fi, тревоги, погода, график света и, если настроена, Shelly. Зелёная: всё в порядке. Жёлтая: данные устарели или ещё неизвестны. Красная: нет данных или идёт тревога. Серая: выключено.</small>
+    <label>Show the dots on these screens / Показувати точки на цих екранах / Показывать точки на этих экранах</label>
+    <div id="dotScreens"></div>
+    <small class="hint">Without the dots an alert is still shown by the bottom line and the colour of the screen. / Без точок тривогу й далі показують нижній рядок і колір екрана. / Без точек тревогу по-прежнему показывают нижняя строка и цвет экрана.</small>
   </div>
   <!--@if USP_MINI_SPORTS-->
   <div class="card" id="sportsCard" hidden><h2>Sport / Спорт / Спорт</h2>
@@ -539,6 +631,21 @@ THEME_MEDIA.onchange=applyTheme;
    <select id="sunOverlap"><option value="0">Night mode first</option><option value="1">Sun schedule first</option><option value="2">The darker of the two</option></select>
    <small class="hint" id="sunNow">The screen rises from the lowest to the normal brightness (the slider above) over the sunrise fade, and falls back over the sunset fade. Sunrise and sunset are worked out on the device. Replaces auto-brightness.</small>
   </div>
+ <!--@if USP_MINI_SAVING-->
+  <div class="card" id="savingCard" hidden><h2>Energy saving / Енергозбереження / Энергосбережение</h2>
+   <div class="chk"><input id="miniSaveNight" type="checkbox"><label for="miniSaveNight">Save at night, in the hours of the schedule above / Заощаджувати вночі, у години розкладу вище / Экономить ночью, в часы расписания выше</label></div>
+   <div id="saveBatteryBox">
+    <div class="chk"><input id="miniSaveBatteryOn" type="checkbox"><label for="miniSaveBatteryOn">Save when the UPS battery is low / Заощаджувати, коли батарея ДБЖ розряджена / Экономить, когда батарея ИБП разряжена</label></div>
+    <div class="row">
+     <div><label for="miniSaveBattery">Charge below, % / Заряд нижче, % / Заряд ниже, %</label><input id="miniSaveBattery" type="number" min="5" max="90" value="30"></div>
+     <div><label for="miniSaveLevel">Highest brightness then, % / Найбільша яскравість тоді, % / Наибольшая яркость тогда, %</label><input id="miniSaveLevel" type="number" min="0" max="100" value="10"></div>
+    </div>
+    <small class="hint">The charge comes from the "Home server" screen: switch it on and send the UPS values to it with the layout "battery". / Заряд надходить з екрана «Домашній сервер»: увімкніть його і надсилайте туди дані ДБЖ з виглядом "battery". / Заряд приходит с экрана «Домашний сервер»: включите его и отправляйте туда данные ИБП с видом "battery".</small>
+   </div>
+   <small class="hint">While saving, the clock has no seconds, and the weather and crypto prices are updated half as often. Alerts work as always and get their usual brightness. / Під час заощадження годинник без секунд, а погода і курси криптовалют оновлюються вдвічі рідше. Тривоги працюють як завжди, зі звичайною яскравістю. / При экономии часы без секунд, а погода и курсы криптовалют обновляются вдвое реже. Тревоги работают как всегда, с обычной яркостью.</small>
+   <div id="savingNow" class="muted"></div>
+  </div>
+ <!--@endif-->
  </section>
  <section id="alertSettings" class="tab">
   <div class="card" id="miniAlertOptions"><h2>Alerts / Тривоги / Тревоги</h2>
@@ -581,7 +688,7 @@ THEME_MEDIA.onchange=applyTheme;
    <input id="miniPowerGroup" type="text" maxlength="12" placeholder="1.1">
    <div class="muted" id="miniPowerLookupStatus"></div>
    <label for="miniPowerLayout">Screen layout / Вигляд екрана / Вид экрана</label>
-   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option></select>
+   <select id="miniPowerLayout" onchange="planFactShown()"><option value="0">Two 12-hour bands / Дві смуги по 12 годин / Две полосы по 12 часов</option><option value="1">List of next outages / Список найближчих відключень / Список ближайших отключений</option><option value="2">Grid of 24 hours / Сітка з 24 годин / Сетка из 24 часов</option><option id="planFactOption" value="3" hidden>Plan vs actual (Shelly) / План і факт (Shelly) / План и факт (Shelly)</option><option id="planHostOption" value="4" hidden>Plan and IP estimate (SvitloBot) / План і оцінка за IP (Світлобот) / План и оценка по IP (Світлобот)</option><option id="planStatsOption" value="5" hidden>Statistics of 7 and 30 days / Статистика за 7 і 30 днів / Статистика за 7 и 30 дней</option></select>
    <small id="planFactHint" class="hint" hidden>Selected phase, latest reading per 5 min. Green ≥50 V, orange &lt;50 V, yellow dash no reply, dark no sample. Today only, cleared on restart. / Обрана фаза, останній замір за 5 хв. Зелений ≥50 В, помаранчевий &lt;50 В, жовта риска без відповіді, темний без даних. За сьогодні, до перезапуску. / Выбранная фаза, последний замер за 5 мин. Зелёный ≥50 В, оранжевый &lt;50 В, жёлтая черта без ответа, тёмный без данных. За сегодня, до перезагрузки.</small>
    <small class="hint" id="planHostHint" hidden>Enable IP monitoring in SvitloBot. Green means reply, yellow pending, orange likely outage after the delay. Ping cannot confirm voltage. / Увімкніть перевірку IP у Світлоботі. Зелений — є відповідь, жовтий — очікування, помаранчевий — імовірне відключення після затримки. Пінг не вимірює напругу. / Включите проверку IP в Світлоботе. Зелёный — есть ответ, жёлтый — ожидание, оранжевый — вероятное отключение после задержки. Пинг не измеряет напряжение.</small>
    <!--@endif-->
@@ -593,7 +700,7 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">Grid of 24 hours only. The cells get taller; tomorrow's band is shown only when tomorrow's plan is known. The two boxes below choose what stays: without the note the title says "Plan". / Лише для сітки з 24 годин. Клітинки вищі; смуга завтрашнього дня є лише тоді, коли план на завтра відомий. Дві галочки нижче вибирають, що залишити: без напису в заголовку «План». / Только для сетки из 24 часов. Ячейки выше; полоса завтрашнего дня есть только тогда, когда план на завтра известен. Две галочки ниже выбирают, что оставить: без надписи в заголовке «План».</small>
    <div class="chk"><input id="miniPowerShowProgress" type="checkbox"><label for="miniPowerShowProgress">With large cells: progress bar / З великими клітинками: смуга прогресу / С крупными ячейками: полоса прогресса</label></div>
    <div class="chk"><input id="miniPowerShowNote" type="checkbox"><label for="miniPowerShowNote">With large cells: note "plan, not live" / З великими клітинками: напис «план, не факт» / С крупными ячейками: надпись «план, не факт»</label></div>
-   <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>. Verify your group with the official operator.</small>
+   <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>, backup: <a href="https://github.com/uapowerguardkit/outage-data-ua" target="_blank" rel="noopener noreferrer">outage-data-ua</a>. Verify your group with the official operator.</small>
   </div>
   <!--@endif-->
   <!--@if USP_MINI_SHELLY-->
@@ -613,6 +720,16 @@ THEME_MEDIA.onchange=applyTheme;
     <select id="miniShellyPhase"><option value="0">A (L1)</option><option value="1">B (L2)</option><option value="2">C (L3)</option></select>
    </div>
    <div class="muted" id="miniShellyStatus"></div>
+  </div>
+  <!--@endif-->
+  <!--@if USP_MINI_POWER_STATS-->
+  <div class="card" id="statsCard"><h2>Power statistics / Статистика світла / Статистика света</h2>
+   <small class="hint">Counted from the event history of the panel (Status tab), so the history must be on. "Unknown" is time when the panel was off or the meter did not answer; it is not counted as "no power". / Рахується з історії подій панелі (вкладка «Стан»), тому історію треба ввімкнути. «Невідомо» це час, коли панель була вимкнена або лічильник не відповідав; він не вважається відключенням. / Считается по истории событий панели (вкладка «Состояние»), поэтому историю нужно включить. «Неизвестно» это время, когда панель была выключена или счётчик не отвечал; оно не считается отключением.</small>
+   <label for="statsBy">Group by / Групувати за / Группировать по</label>
+   <select id="statsBy" onchange="statsShow()"><option value="day">Days / Днями / Дням</option><option value="week">Weeks / Тижнями / Неделям</option><option value="month">Months / Місяцями / Месяцам</option></select>
+   <button class="btn sec" type="button" style="margin-top:12px" onclick="statsShow()">Show / Показати / Показать</button>
+   <div id="statsNote" class="muted" role="status" style="margin-top:8px"></div>
+   <table id="statsTable"></table>
   </div>
   <!--@endif-->
  <!--@if USP_MINI_POWER-->
@@ -716,7 +833,7 @@ THEME_MEDIA.onchange=applyTheme;
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -881,6 +998,7 @@ var I18N=[
  //@if USP_MINI_POWER
  ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
  ['Load operators','Завантажити операторів','Загрузить операторов'],
+ [', backup:',', запасне:',', запасной:'],
  ['. Verify your group with the official operator.','. Перевірте свою чергу в офіційного оператора.','. Проверьте свою группу у официального оператора.'],
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
  //@endif
@@ -938,7 +1056,7 @@ var I18N=[
  ['Imported, rebooting...','Імпортовано, перезавантаження...','Импортировано, перезагрузка...'],['Import failed','Не вдалося імпортувати','Не удалось импортировать'],
  ['Reboot device?','Перезавантажити пристрій?','Перезагрузить устройство?'],['Rebooting...','Перезавантаження...','Перезагрузка...'],
  ['Erase ALL settings and reboot?','Стерти ВСІ налаштування й перезавантажити?','Стереть ВСЕ настройки и перезагрузить?'],
- ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
+ ['Reset not saved','Скидання не збереглося','Сброс не сохранился'],['History not deleted; settings unchanged','Історію не видалено; налаштування не змінено','История не удалена; настройки не изменены'],['Reset failed','Не вдалося скинути','Не удалось сбросить'],
  ['Reset, rebooting...','Скинуто, перезавантаження...','Сброшено, перезагрузка...'],
  ['Pick a .bin first','Спершу виберіть файл .bin','Сначала выберите файл .bin'],
  ['Check for updates','Перевірити оновлення','Проверить обновление'],
@@ -998,6 +1116,7 @@ var I18N=[
  ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
+ ['Power source','Джерело графіка','Источник графика'],['backup: outage-data-ua','запасне: outage-data-ua','запасной: outage-data-ua'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
  ['Air quality','Якість повітря','Качество воздуха'],['Fuel prices','Ціни на пальне','Цены на топливо'],
  ['invalid fuel data','файл цін не прочитано','файл цен не прочитан'],['no data yet','даних ще немає','данных пока нет'],
@@ -1059,7 +1178,8 @@ function sc(id,v){var e=$(id);if(e)e.checked=!!v}
 function gv(id){var e=$(id);return e?e.value:''}
 function gc(id){var e=$(id);return e?e.checked:false}
 // sun begin (device location, sun schedule; tested by tests/sun/test_webui.js)
-function placeLabel(p){return [p.name,p.admin1,p.country].filter(Boolean).join(', ')}
+// The district (admin2) tells apart places of one name in the same region.
+function placeLabel(p){return [p.name,p.admin2!==p.name&&p.admin2,p.admin1,p.country].filter(Boolean).join(', ')}
 let miniPlaceId=0, miniMatches=[];
 // Cities of the panel's built-in list, by their number in the settings
 // ("weatherCity"), in English, Ukrainian and Russian. The page no longer
@@ -1219,38 +1339,64 @@ function setSearchLang(choice){
 }
 // Languages for a place search: the page's language and, when it is
 // another one, the "Second search language" (by default the browser's own,
-// "pl" in a Polish browser). Still at most two requests per search.
+// "pl" in a Polish browser).
 // Open-Meteo matches a name only in the language of the request:
 // "Warszawa" asked in Ukrainian finds a park in Ohio, in Polish Warsaw.
 function searchLangs(pageLang){
  const own=(searchLangChoice()||String(navigator.language||'').slice(0,2)).toLowerCase();
  return /^[a-z]{2}$/.test(own)&&own!==pageLang?[pageLang,own]:[pageLang];
 }
-// Places found by name in each of `langs` (at most 5 each), every place
-// once, in the order found. A failed search in one language is skipped;
-// only when all of them fail is the error passed on.
+// Ukrainian letters in Latin, by the official Ukrainian rules (2010).
+const UA_LATIN={'а':'a','б':'b','в':'v','г':'h','ґ':'g','д':'d','е':'e','є':'ie','ж':'zh','з':'z','и':'y',
+ 'і':'i','ї':'i','й':'i','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u',
+ 'ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ь':'','ю':'iu','я':'ia',"'":'','’':'','ʼ':''};
+// These letters are written in another way at the start of a word.
+const UA_LATIN_START={'є':'ye','ї':'yi','й':'y','ю':'yu','я':'ya'};
+// "Новопетрівка" -> "novopetrivka". Returns '' for a name without Cyrillic
+// letters or with letters that Ukrainian does not have (ы, э, ё, ъ).
+function uaLatin(name){
+ const text=name.toLowerCase();
+ if(!/[а-яіїєґ]/.test(text)||/[ыэёъ]/.test(text))return '';
+ return text.replace(/зг/g,'zgh')
+  .replace(/(^|[\s-])([єїйюя])/g,function(m,before,c){return before+UA_LATIN_START[c]})
+  .replace(/[а-яіїєґ'’ʼ]/g,function(c){return UA_LATIN[c]});
+}
+// The catalogue spells Latin names in several ways ("Mykolay-Pole",
+// "Kam”yanka"); names equal after this are taken as the same name.
+function latinKey(name){return name.toLowerCase().replace(/[’'ʼ”]/g,'').replace(/[iy]+/g,'i')}
+// Places found by name in each of `langs`, every place once, in the order
+// found. Many Ukrainian villages have no Ukrainian name in GeoNames, only
+// a Latin one, so a Cyrillic name is also searched in Latin letters: at
+// most three requests, sent together. Each gives up to PLACES_MAX places,
+// so the joined list can be longer. A place in Ukraine found under that
+// Latin name is shown as it was typed; a foreign one keeps its own name.
+// A failed request is skipped; only when all of them fail is the error
+// passed on.
 async function geoSearchAll(query,langs){
- const seen=new Set(), out=[];
- let failure=null, answered=false;
- for(const lang of langs){
-  try{
-   const rows=await geoSearch(query,false,lang);
-   answered=true;
-   rows.forEach(function(p){if(!seen.has(p.id)){seen.add(p.id);out.push(p);}});
-  }catch(e){failure=e;}
- }
- if(!answered)throw failure;
+ const latin=uaLatin(query), seen=new Set(), out=[];
+ const asks=langs.map(function(lang){return geoSearch(query,false,lang)});
+ if(latin)asks.push(geoSearch(latin,false,langs[0]));
+ const answers=await Promise.allSettled(asks);
+ if(answers.every(function(a){return a.status==='rejected'}))throw answers[0].reason;
+ answers.forEach(function(a){(a.value||[]).forEach(function(p){
+  if(seen.has(p.id))return;
+  seen.add(p.id);
+  if(latin&&p.country_code==='UA'&&latinKey(p.name)===latinKey(latin))p.name=cityCase(query);
+  out.push(p);
+ })});
  return out;
 }
 // Place search through Open-Meteo (GeoNames data), in the browser.
-// byId: `query` is a GeoNames ID. Returns up to 5 checked places; throws
+// byId: `query` is a GeoNames ID. Returns up to PLACES_MAX checked places
+// (the most Open-Meteo gives: dozens of villages share one name); throws
 // an Error with a short message when the search fails.
+const PLACES_MAX=100;
 async function geoSearch(query,byId,lang){
  if(!query || (byId && !/^[1-9]\d{0,9}$/.test(query)))throw Error('Enter a place name, postal code or valid GeoNames ID.');
  const url=new URL('https://geocoding-api.open-meteo.com/v1/'+(byId?'get':'search'));
  url.searchParams.set(byId?'id':'name',query);
  url.searchParams.set('language',lang);
- if(!byId)url.searchParams.set('count','5');
+ if(!byId)url.searchParams.set('count',PLACES_MAX);
  let d;
  // At most 5 seconds, so a stalled answer cannot hold the search forever.
  try{d=await fetchWithin(url,5000,function(r){if(!r.ok)throw Error();return r.json()});}
@@ -1260,7 +1406,7 @@ async function geoSearch(query,byId,lang){
    Number.isInteger(p.id) && p.id>0 && p.id<=4294967295 &&
    Number.isFinite(p.latitude) && Math.abs(p.latitude)<=90 &&
    Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180 &&
-   (!byId || p.id===Number(query))).slice(0,5);
+   (!byId || p.id===Number(query))).slice(0,PLACES_MAX);
 }
 // The search fields of city 1; city 2 has the same kind (WEATHER2_SEARCH).
 const MINI_SEARCH={query:'miniQuery',status:'miniFindStatus',list:'miniMatches'};
@@ -1489,12 +1635,12 @@ var toastTimer=0;
 function toast(m,bad){var t=$('toast');t.textContent=m;t.classList.toggle('err',!!bad);t.classList.add('show');
  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},bad?6000:2200)}
 // Red note under a field (a problem or a warning).
-function fieldNote(id,msg){var n=$(id);if(!n)return;n.textContent=msg;n.classList.add('err')}
+function fieldNote(id,msg){var n=$(id);if(!n||formQuiet)return;n.textContent=msg;n.classList.add('err')}
 // Empties a note and gives it back its usual grey look.
 function fieldClear(id){var n=$(id);if(!n)return;n.textContent='';n.classList.remove('err')}
 // A field that blocks saving: red note, its tab opened and the note
 // scrolled into view, so the problem is seen even from another tab.
-function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n)return;
+function fieldError(id,msg){fieldNote(id,msg);var n=$(id);if(!n||formQuiet)return;
  var tab=n.closest('.tab'),b=tab&&document.querySelector('nav button[data-t="'+tab.id+'"]');
  if(b&&!tab.classList.contains('active'))b.click();
  n.scrollIntoView({block:'center',behavior:'smooth'})}
@@ -1712,14 +1858,61 @@ function openRateScreen(id){
  $(id).scrollIntoView({block:'center'});
  $(id).focus({preventScroll:true});
 }
+var ownIds=[];   // numbers of the owner's screens, when the panel has them
 function setScreenOrder(ids){
- var list=$('screenOrder');
+ var list=$('screenOrder'),all=defaultOrder.concat(ownIds);
  // Screens an older list does not have yet go to the end.
- if(Array.isArray(ids))ids=ids.concat([2,14].filter(n=>!ids.includes(n)));
- if(!Array.isArray(ids)||ids.length!==defaultOrder.length||!defaultOrder.every(n=>ids.includes(n)))ids=defaultOrder;
+ if(Array.isArray(ids))ids=ids.concat([2,14].concat(ownIds).filter(n=>!ids.includes(n)));
+ if(!Array.isArray(ids)||ids.length!==all.length||!all.every(n=>ids.includes(n)))ids=all;
  ids.forEach(id=>list.appendChild(list.querySelector('[data-page="'+id+'"]')));
  refreshOrder();
 }
+//@if USP_MINI_SMART_ROTATION
+// ---- Own times, the pinned screen and events (clock.miniRotation) ---------
+// Seconds of the screens by their number; 0 or nothing: the common time.
+function ownSecondsRow(row){
+ var name=T(row.firstElementChild.textContent.trim()),field=row.querySelector('.ownSec');
+ if(!field){
+  field=document.createElement('input');field.type='number';field.className='ownSec';
+  field.min=5;field.max=300;field.step=1;
+  row.insertBefore(field,row.querySelector('.peek,.move'));
+ }
+ field.placeholder=gv('miniRotateSec');
+ field.title=T('Own time, seconds / Власний час, секунд / Своё время, секунд')+' · '+name;
+ field.setAttribute('aria-label',field.title);
+}
+// The list of screens that can be pinned: the rows shown, but not the alert.
+function pinnedChoices(rows){
+ var list=$('pinnedScreen'),chosen=list.dataset.pin||'-1';
+ list.textContent='';
+ list.add(new Option(T('None, screens take turns / Немає, екрани змінюються / Нет, экраны сменяются'),'-1'));
+ rows.forEach(function(row){
+  if(row.dataset.page!=='7')list.add(new Option(T(row.firstElementChild.textContent.trim()),row.dataset.page));
+ });
+ // A pinned screen this build does not show stays the saved choice.
+ if(!list.querySelector('[value="'+chosen+'"]'))list.add(new Option(T('Not on this panel / Немає на цій панелі / Нет на этой панели'),chosen));
+ list.value=chosen;
+ list.onchange=function(){list.dataset.pin=list.value};
+}
+function rotationPlanLoad(plan){
+ plan=plan||{};
+ document.querySelectorAll('#screenOrder li').forEach(function(row){
+  row.querySelector('.ownSec').value=(plan.sec||[])[row.dataset.page]||'';
+ });
+ $('pinnedScreen').dataset.pin=plan.pin==null?-1:plan.pin;
+ // A build without the outage schedule has no events; the choice is kept.
+ $('rotationEvents').hidden=!$('miniPowerOperator');
+ sc('eventOutage',plan.events&1);sc('eventMains',plan.events&2);
+ refreshOrder();
+}
+function rotationPlan(){
+ var sec=defaultOrder.concat(ownIds).map(function(n,i){
+  var value=$('screenOrder').querySelector('[data-page="'+i+'"] .ownSec').value;
+  return value?numIn(value,0,5,300):0;
+ });
+ return {sec:sec,pin:Number($('pinnedScreen').dataset.pin||-1),events:(gc('eventOutage')?1:0)|(gc('eventMains')?2:0)};
+}
+//@endif
 function moveScreen(row,step){
  var ids=screenOrder(),i=ids.indexOf(Number(row.dataset.page)),j=i+step;
  while(j>=0&&j<ids.length&&$('screenOrder').children[j].hidden)j+=step;
@@ -1735,12 +1928,194 @@ var PAGE_NAMES={0:'time',1:'weather',3:'power',4:'voltage',5:'currency',6:'crypt
 //@if USP_MINI_WIDGETS
 PAGE_NAMES[15]='widgets';
 //@endif
+//@if USP_MINI_OWN_SCREENS
+PAGE_NAMES[16]='own1';PAGE_NAMES[17]='own2';
+// ---- Screens the owner builds (clock.miniOwn, src/MiniOwnScreen.h) --------
+// What a row can show: its letter in the saved text, its name, an example of
+// the value and the unit for the preview.
+var OWN_KINDS=[['c','Clock / Годинник / Часы'],['d','Date / Дата / Дата'],['w','Temperature outside / Температура надворі / Температура на улице'],
+ ['t','Text / Текст / Текст'],['n','Days to a date / Днів до дати / Дней до даты'],['1','Home server, value 1 / Домашній сервер, значення 1 / Домашний сервер, значение 1'],
+ ['2','Home server, value 2 / Домашній сервер, значення 2 / Домашний сервер, значение 2'],['3','Home server, value 3 / Домашній сервер, значення 3 / Домашний сервер, значение 3'],
+ ['4','Home server, value 4 / Домашній сервер, значення 4 / Домашний сервер, значение 4']];
+var OWN_SIZES=[['1','Small / Малий / Мелкий'],['2','Medium / Середній / Средний'],['3','Large / Великий / Крупный']];
+var OWN_COLORS=[['0','Usual / Звичайний / Обычный','#efecee'],['1','Blue / Синій / Синий','#4abeff'],['2','Grey / Сірий / Серый','#9ca6b5'],
+ ['3','Green / Зелений / Зелёный','#00ff00'],['4','Yellow / Жовтий / Жёлтый','#ffca00'],['5','Red / Червоний / Красный','#ff0000']];
+var OWN_ROWS=6,OWN_ROOM=168,OWN_BYTES=128,OWN_TEXT_BYTES=48;   // as in src/MiniOwnScreen.h
+var ownScreens=[],ownHome=false;   // ownHome: the panel takes values from a home server
+// The saved text of a screen as an object, and back.
+function ownRead(layout){
+ var parts=layout.split('|');
+ return {title:parts[0],rows:parts.slice(1).map(function(p){
+  var dated=p[0]==='n';
+  return {kind:p[0],size:p[1],color:p[2],date:dated?p.slice(3,11):'',text:p.slice(dated?11:3)}})};
+}
+function ownLayout(o){
+ if(!o.rows.length)return '';
+ return [o.title].concat(o.rows.map(function(r){return r.kind+r.size+r.color+(r.kind==='n'?r.date:'')+r.text})).join('|');
+}
+function ownRowHeight(r){return r.size==='3'?(r.kind==='c'&&!r.text?72:52):r.size==='2'?36:26}
+// Why the panel would refuse this screen; '' when it is good.
+function ownProblem(o){
+ var bytes=function(s){return new TextEncoder().encode(s).length};
+ if(o.rows.some(function(r){return r.kind==='t'&&!r.text.trim()}))return 'A text row is empty. / Рядок тексту порожній. / Строка текста пуста.';
+ if(o.rows.some(function(r){return r.kind==='n'&&!/^20(2[4-9]|[3-9]\d)\d{4}$/.test(r.date)}))return 'Choose the date, 2024 to 2099. / Виберіть дату, 2024–2099. / Выберите дату, 2024–2099.';
+ if(o.rows.reduce(function(sum,r){return sum+ownRowHeight(r)},0)>OWN_ROOM)return 'The rows are too high: take a smaller size or remove one. / Рядки зависокі: зменште розмір або приберіть рядок. / Строки слишком высокие: уменьшите размер или уберите строку.';
+ if(bytes(ownLayout(o))>OWN_BYTES||o.rows.some(function(r){return bytes(r.text)>OWN_TEXT_BYTES}))return 'Too much text, shorten it. / Забагато тексту, скоротіть. / Слишком много текста, сократите.';
+ return '';
+}
+// Offer the values of a home server only on a panel that takes them.
+function ownHomeShown(on){if(on!==ownHome){ownHome=on;ownShow()}}
+function ownNow(){return ownScreens[Number(gv('ownPick'))]}
+// The separator of the saved text and control characters cannot be typed.
+function ownClean(text){return text.replace(/[|\x00-\x1f\x7f]/g,'')}
+function ownTitleSet(text){ownNow().title=ownClean(text);ownCheck()}
+// The rows of the screens list for them, made only when the panel has them.
+function ownListRows(){
+ ownIds=[16,17];
+ ownIds.forEach(function(id){
+  if(document.querySelector('#screenOrder [data-page="'+id+'"]'))return;
+  var row=document.createElement('li'),label=document.createElement('label'),box=document.createElement('input'),n=id-15;
+  row.dataset.page=id;box.type='checkbox';box.id='scrOwn'+n;
+  label.append(box,'Own screen '+n+' / Свій екран '+n+' / Свой экран '+n);
+  row.append(label);$('screenOrder').append(row);
+ });
+}
+function ownLoad(list){
+ $('ownCard').hidden=!Array.isArray(list);
+ if(!Array.isArray(list))return;
+ ownListRows();
+ ownScreens=list.map(function(o){return ownRead(o.layout||'')});
+ list.forEach(function(o,i){sc('scrOwn'+(i+1),o.on)});
+ refreshOrder();ownShow();
+}
+// Put them at their saved places among the other screens.
+function ownPlace(list){
+ if(!Array.isArray(list))return;
+ var ids=screenOrder().filter(function(id){return id<16});
+ list.map(function(o,i){return [o.at,16+i]}).sort(function(a,b){return a[0]-b[0]}).forEach(function(p){ids.splice(p[0],0,p[1])});
+ setScreenOrder(ids);
+}
+// The part of a save. A screen the panel would refuse stops the save.
+function ownSettings(){
+ var ids=screenOrder();
+ return ownScreens.map(function(o,i){
+  var why=ownProblem(o);
+  if(why)throw Error(T('Own screen '+(i+1)+' / Свій екран '+(i+1)+' / Свой экран '+(i+1))+': '+T(why));
+  return {on:gc('scrOwn'+(i+1)),at:ids.indexOf(16+i),layout:ownLayout(o)};
+ });
+}
+function ownAddRow(){ownNow().rows.push({kind:'t',size:'2',color:'0',date:'',text:''});ownShow()}
+// One list of choices of a row; `key` is what it changes.
+function ownChoice(row,key,items,name){
+ var list=document.createElement('select');
+ items.forEach(function(item){list.add(new Option(T(item[1]),item[0]))});
+ list.value=row[key];list.setAttribute('aria-label',T(name));
+ list.onchange=function(){row[key]=list.value;ownShow()};
+ return list;
+}
+function ownButton(text,name,disabled,action){
+ var button=document.createElement('button');
+ button.type='button';button.className='move';button.textContent=text;button.disabled=disabled;
+ button.title=T(name);button.setAttribute('aria-label',button.title);
+ button.onclick=function(){action();ownShow()};
+ return button;
+}
+function ownInput(type,value,name,change){
+ var input=document.createElement('input');
+ input.type=type;input.value=value;input.placeholder=T(name);input.setAttribute('aria-label',T(name));
+ input.oninput=function(){change(input.value);ownCheck()};
+ return input;
+}
+function ownRowEditor(row,i,rows){
+ var box=document.createElement('div'),what=ownChoice(row,'kind',OWN_KINDS.filter(function(k){return ownHome||!(k[0]>='1'&&k[0]<='4')||k[0]===row.kind}),'Shows / Показує / Показывает');
+ box.className='ownRow';what.className='ownWhat';
+ box.append(what,ownChoice(row,'size',OWN_SIZES,'Size / Розмір / Размер'),ownChoice(row,'color',OWN_COLORS,'Colour / Колір / Цвет'));
+ if(row.kind==='n')box.append(ownInput('date',row.date.replace(/(....)(..)(..)/,'$1-$2-$3'),'Date / Дата / Дата',function(v){row.date=v.replace(/-/g,'')}));
+ var text=ownInput('text',row.text,row.kind==='t'?'Text / Текст / Текст':'Text before it / Текст перед ним / Текст перед ним',function(v){row.text=ownClean(v)});
+ text.maxLength=OWN_TEXT_BYTES;
+ box.append(text,
+  ownButton('↑','Move up / Підняти / Поднять',!i,function(){rows.splice(i-1,0,rows.splice(i,1)[0])}),
+  ownButton('↓','Move down / Опустити / Опустить',i+1===rows.length,function(){rows.splice(i+1,0,rows.splice(i,1)[0])}),
+  ownButton('✕','Remove / Прибрати / Убрать',false,function(){rows.splice(i,1)}));
+ return box;
+}
+// The chosen screen in the editor.
+function ownShow(){
+ var o=ownNow();
+ if(!o)return;
+ sv('ownTitle',o.title);
+ $('ownRows').replaceChildren(...o.rows.map(ownRowEditor));
+ $('ownAdd').hidden=o.rows.length>=OWN_ROWS;
+ ownCheck();
+}
+function ownCheck(){
+ var why=ownProblem(ownNow());
+ $('ownWhy').textContent=T(why);
+ ownPreview(ownNow());
+}
+// An example of what a row shows: [text, value, unit].
+function ownExample(r){
+ var now=new Date(),two=function(n){return String(n).padStart(2,'0')};
+ if(r.kind==='c')return [r.text,two(now.getHours())+':'+two(now.getMinutes()),''];
+ if(r.kind==='d')return [r.text,two(now.getDate())+'.'+two(now.getMonth()+1)+'.'+now.getFullYear(),''];
+ if(r.kind==='w')return [r.text,'+5','°C'];
+ if(r.kind==='t')return [r.text,'',''];
+ if(r.kind!=='n')return [r.text||T('Value / Значення / Значение'),'42','%'];
+ var day=Date.UTC(+r.date.slice(0,4),+r.date.slice(4,6)-1,+r.date.slice(6)),left=Math.round((day-Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()))/864e5);
+ if(!left)return [r.text,T('today / сьогодні / сегодня'),''];
+ return [r.text,isNaN(left)?'-':String(Math.abs(left)),left<0?T('days ago / дн. тому / дн. назад'):T('days / дн. / дн.')];
+}
+// Draw one row as drawOwnRow() of the firmware does: a row that is too wide
+// gets smaller letters.
+function ownDrawRow(g,r,mid){
+ var parts=ownExample(r),color=OWN_COLORS[r.color][2],font=function(px){return 'bold '+px+'px "DejaVu Sans",Verdana,sans-serif'};
+ var side=[13,17,24,17],big=[13,17,24,/^[-+0-9:. ]*$/.test(parts[1])?38:24],size=Number(r.size),widths,sum;
+ if(r.kind==='c'&&size===3&&!r.text)big[3]=68;
+ for(;;size--){
+  widths=parts.map(function(p,i){g.font=font((i===1?big:side)[size]);return p?g.measureText(p).width+(i===1?0:parts[1]?6:0):0});
+  sum=widths[0]+widths[1]+widths[2];
+  if(!size||sum<=228)break;
+ }
+ var x=120-Math.min(sum,228)/2,line=mid+(parts[1]?big:side)[size]*.36;
+ parts.forEach(function(p,i){
+  g.font=font((i===1?big:side)[size]);g.fillStyle=i===1||!parts[1]?color:OWN_COLORS[2][2];
+  g.fillText(p,x+(i===2?6:0),line);x+=widths[i];
+ });
+}
+function ownPreview(o){
+ var g=$('ownPreview').getContext('2d'),y=112;
+ g.fillStyle='#080810';g.fillRect(0,0,240,240);
+ g.fillStyle='#1a2429';g.fillRect(8,200,224,34);
+ [185,200,215,230].forEach(function(x){g.fillStyle='#00c000';g.beginPath();g.arc(x-5,13,4,0,7);g.fill()});
+ g.font='bold 17px "DejaVu Sans",Verdana,sans-serif';g.fillStyle=OWN_COLORS[0][2];g.fillText(o.title,8,18,155);
+ g.font='bold 14px monospace';g.fillStyle=OWN_COLORS[3][2];g.textAlign='center';
+ g.fillText(T('NO ALERT / ТРИВОГИ НЕМАЄ / ТРЕВОГИ НЕТ'),120,222);g.textAlign='left';
+ o.rows.forEach(function(r){y-=ownRowHeight(r)/2});
+ o.rows.forEach(function(r){var h=ownRowHeight(r);ownDrawRow(g,r,y+h/2);y+=h});
+}
+//@endif
 // Ask the panel to show a screen or the test alert now (POST /api/screen).
-function showOnPanel(query){
- j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
-  .then(function(){toast(T(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён'))})
+// `done` is the message for any other request.
+function showOnPanel(query,done){
+ return j('/api/screen',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query})
+  .then(function(){toast(T(done||(query.indexOf('test=')===0?'Test alert is on the panel for 10 seconds / Пробна тривога на панелі 10 секунд / Пробная тревога на панели 10 секунд':'Shown, if this screen is switched on and saved / Показано, якщо цей екран увімкнено і збережено / Показано, если этот экран включён и сохранён')))})
   .catch(function(e){toast(e.message,true)});
 }
+//@if USP_MINI_TIMER
+// Start the timer with the numbers of the card. `work` and `rounds`, when
+// given (the 4 × 25 button), are put into the card first.
+function timerStart(work,rounds){
+ if(work){sv('timerWork',work);sv('timerRounds',rounds);sv('timerRest',5)}
+ showOnPanel('timer='+gv('timerWork')+'&rounds='+gv('timerRounds')+'&rest='+gv('timerRest'),'Timer started / Таймер запущено / Таймер запущен').then(loadStatus);
+}
+// The timer of the panel in its card: what it counts and the time left.
+function timerShow(s){
+ var text={work:'Running, left / Триває, лишилось / Идёт, осталось',rest:'Break, left / Перерва, лишилось / Перерыв, осталось',done:'Time is up / Час вийшов / Время вышло'}[s.miniTimer];
+ var left=s.miniTimerLeft;
+ $('timerStop').hidden=!text;
+ $('timerState').textContent=!text?'':T(text)+(left?' '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'');
+}
+//@endif
 // ---- Weather switches and the two-city layout -----------------------------
 // A weather check box in the rotation list: it switches the same screen as
 // the "Show its weather screen" box on the Weather tab (`switchId`).
@@ -1781,6 +2156,22 @@ function pickWeatherLayout(layout){
  sv('miniWeatherLayout',layout);
  refreshOrder();
 }
+// Screens without status dots: a bit for each number of the order list.
+var dotsHidden=0;
+// One check box for each screen of the order list, under the same name. The
+// full-screen alert (7) never has dots.
+function dotScreensShow(rows){
+ $('dotScreens').replaceChildren(...rows.filter(row=>row.dataset.page!=='7').map(function(row){
+  var bit=1<<Number(row.dataset.page),line=document.createElement('div'),
+      box=document.createElement('input'),label=document.createElement('label');
+  line.className='chk';box.type='checkbox';box.id=label.htmlFor='dots'+row.dataset.page;
+  box.checked=!(dotsHidden&bit);
+  box.onchange=function(){dotsHidden=box.checked?dotsHidden&~bit:dotsHidden|bit};
+  label.textContent=T(row.firstElementChild.textContent.trim());
+  line.append(box,label);
+  return line;
+ }));
+}
 function refreshOrder(){
  var list=$('screenOrder');
  if(!list)return;
@@ -1788,6 +2179,7 @@ function refreshOrder(){
  if(second)second.hidden=weatherLayoutShow();
  $('orderAlert').hidden=!gc('miniAlerts')||gc('miniAlertPriority')||!gc('miniAlertInRotation');
  var rows=Array.from(list.children).filter(row=>!row.hidden);
+ dotScreensShow(rows);
  rows.forEach(function(row,index){
   var name=T(row.firstElementChild.textContent.trim()),id=row.dataset.page;
   if(['5','6','9'].includes(id)){
@@ -1819,6 +2211,10 @@ function refreshOrder(){
    row.querySelector('.peek').setAttribute('aria-label',hint);row.querySelector('.peek').title=hint;
   }
  });
+ //@if USP_MINI_SMART_ROTATION
+ Array.from(list.children).forEach(ownSecondsRow);   // hidden rows keep theirs too
+ pinnedChoices(rows);
+ //@endif
 }
 // "First steps" card on the status tab. It is shown while the settings are
 // still the ones of a new panel (Kyiv everywhere, no outage group) and the
@@ -1849,7 +2245,7 @@ function loadConfig(){
  featureShown(['navAida','aidaSettings','scrAidaBox'],!!c.aida64);
  sc('scrAida',!c.aida64||c.aida64.inRotation!==false);
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
- if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
+ if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sc('aidaLargeTemp',c.aida64.largeTemperature===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
  firstStepsShow(c.clock);
  // shared
@@ -1892,19 +2288,38 @@ function loadConfig(){
   weather2Fill(ck.weather2Location); sv('miniWeatherLayout',[1,2].includes(ck.miniWeatherLayout)?ck.miniWeatherLayout:0);
  }
  sv('miniPowerOperator',(ck.miniPower||{}).operator||''); sv('miniPowerGroup',(ck.miniPower||{}).group||''); var sh=ck.miniShelly||{}; sv('miniShellyHost',sh.host||''); sv('miniShellyType',sh.type||0); sv('miniShellyPhase',sh.phase||0); shellyPhaseShown(); sv('miniRotateSec',ck.miniRotateSec||15); var scr=ck.miniScreens==null?11:ck.miniScreens; sc('scrTime',scr&1); sc('scrWeather',scr&2); sc('scrPower',scr&8); sc('scrVoltage',scr&16); sc('scrSvitlobot',scr&256); sc('scrFuel',scr&512); sc('scrWeather2',scr&1024); sc('scrWorld',scr&2048); sc('scrSports',scr&4096); sc('scrDiag',scr&8192); sc('scrMap',scr&16384); sc('scrWidgets',scr&32768); fuelLoad(ck.miniFuel); sportsLoad(ck.miniSports); sc('scrCurrency',scr&32); sc('scrCrypto',scr&64); var cur=ck.miniCurrency||{}; sv('miniCurrencySource',cur.source||0); var cl=cur.list||3; sc('curUSD',cl&1); sc('curEUR',cl&2); sc('curPLN',cl&4); currencyBoxes();
+ //@if USP_MINI_OWN_SCREENS
+ ownLoad(ck.miniOwn);
+ //@endif
+ //@if USP_MINI_SMART_ROTATION
+ rotationPlanLoad(ck.miniRotation);
+ //@endif
+ //@if USP_MINI_HISTORY
+ sc('miniHistory',ck.miniHistory===true);
+ //@endif
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
- setScreenOrder(ck.miniScreenOrder);
+ dotsHidden=Number(ck.miniDotsHidden)||0; setScreenOrder(ck.miniScreenOrder);
+ //@if USP_MINI_OWN_SCREENS
+ ownPlace(ck.miniOwn);
+ //@endif
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
+ //@if USP_MINI_THEMES
+ sv('miniTheme',ck.miniTheme||0);
+ //@endif
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
+ //@if USP_MINI_SAVING
+ sc('miniSaveNight',ck.miniSaveNight===true); sc('miniSaveBatteryOn',ck.miniSaveBattery>0); sv('miniSaveBattery',ck.miniSaveBattery||30); sv('miniSaveLevel',ck.miniSaveLevel!=null?ck.miniSaveLevel:10);
+ //@endif
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
  var au=c.auth||{};
  sv('authUser',au.user||'admin'); authShow(!!au.passSet);
  var ap=$('apPass'); if(ap){ap.value='';ap.placeholder=c.apPassSet?'(unchanged)':'(open)';}
  sc('apOpen',!c.apPassSet); apOpenChanged();
+ formLoaded=formRead();
  configReady=true; $('saveRates').disabled=false; $('saveSettings').disabled=false; $('saveWifiBtn').disabled=false;
  $('configNotice').hidden=true;
  }).catch(function(e){
@@ -1919,9 +2334,13 @@ function esc(s){return (''+(s==null?'':s)).replace(/[<>&"]/g,function(c){return 
 function authProblem(){
  if(gv('authPass')!==gv('authPass2'))return 'The two passwords are not the same. Nothing was saved.';
  return ''}
+// True while the panel has a page password; exportCfg() needs to know.
+var pagePassSet=false;
 // Shows what the device says: is a password set? Clears both fields.
 function authShow(set){
+ pagePassSet=set;
  var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
+ $('firstStepsPass').hidden=set;   // no advice when there is a password
  sv('authPass','');sv('authPass2','');
  var p=$('authPass');if(p)p.placeholder=set?'(unchanged)':'set a password';
  var p2=$('authPass2');if(p2)p2.placeholder=set?'(unchanged)':'type it again';
@@ -1966,12 +2385,70 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniSports=sportsSettings(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder().filter(n=>n<16); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniDotsHidden=dotsHidden; o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+ //@if USP_MINI_OWN_SCREENS
+ if(ownScreens.length)o.clock.miniOwn=ownSettings();
+ //@endif
+ //@if USP_MINI_SMART_ROTATION
+ o.clock.miniRotation=rotationPlan();
+ //@endif
+ //@if USP_MINI_THEMES
+ o.clock.miniTheme=Number(gv('miniTheme'))||0;
+ //@endif
+ //@if USP_MINI_SAVING
+ o.clock.miniSaveNight=gc('miniSaveNight'); o.clock.miniSaveBattery=gc('miniSaveBatteryOn')?numIn(gv('miniSaveBattery'),30,5,90):0; o.clock.miniSaveLevel=numIn(gv('miniSaveLevel'),10,0,100);
+ //@endif
+ //@if USP_MINI_HISTORY
+ o.clock.miniHistory=gc('miniHistory');
+ //@endif
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif
  }}
  return o;
+}
+// ---- Settings changed in another window -------------------------------------
+// The page sends every field, also those nobody touched. When the settings
+// were changed elsewhere after this page read them (another tab, a phone, a
+// script), those old values would undo that change. Then only what was
+// changed on this page is sent, and the panel keeps the rest.
+//
+// This is a help, not a lock. A change can still be lost:
+// - when both windows changed the same setting, the last save wins. The
+//   Wi-Fi list, a place, a clock and the like are one setting each;
+// - when both windows save at the same moment: the settings are read just
+//   before they are sent, and a change made between the two is not seen.
+//
+// What the form held right after the settings were read, as collect() gives
+// it; null when the stored settings do not pass its checks.
+var formLoaded=null;
+// True while formRead() runs: its checks then show nothing on the page.
+var formQuiet=false;
+function formRead(){formQuiet=true;try{return collect()}catch(e){return null}finally{formQuiet=false}}
+// Settings that make sense only together: one of them changed, all are sent.
+var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
+// Groups whose parts do not depend on each other: only the changed parts are
+// sent, and the panel keeps the others. Any other group is sent whole.
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
+function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+// Takes out of `now` the settings that are the same in `was`.
+function dropUnchanged(now,was){
+ var changed=Object.keys(now).filter(function(k){return !sameValue(now[k],was[k])});
+ changed.forEach(function(k){if(SENT_IN_PARTS.indexOf(k)>=0&&was[k])dropUnchanged(now[k],was[k])});
+ SENT_TOGETHER.forEach(function(group){
+  if(group.some(function(k){return changed.indexOf(k)>=0}))changed=changed.concat(group)});
+ Object.keys(now).forEach(function(k){if(changed.indexOf(k)<0)delete now[k]});
+}
+// `changes`: what collect() gave. `panel`: the settings on the panel now.
+// Without formLoaded there is nothing to compare with: nothing is saved then.
+function keepOthersChanges(changes,panel){
+ if(sameValue(panel,C))return;
+ if(!formLoaded)throw Error(T('The settings were changed in another window. Reload the page. / Налаштування змінено в іншому вікні. Оновіть сторінку. / Настройки изменены в другом окне. Обновите страницу.'));
+ var clock=changes.clock,screens=clock.miniScreens,touched=screens^formLoaded.clock.miniScreens;
+ dropUnchanged(clock,formLoaded.clock);
+ dropUnchanged(changes,formLoaded);
+ clock.miniScreens=(panel.clock.miniScreens&~touched)|(screens&touched);
+ changes.clock=clock;
 }
 // The "miniPower" object sent to the panel. An operator without a group
 // cannot show a schedule, so it is saved as "power off" (both empty) and the
@@ -2230,7 +2707,7 @@ function aidaSettings(){
  if((enabled&&!host)||(host&&(!ipv4(host)||/(^|\.)0\d/.test(host)||!first||first===127||first>=224)))
   throw Error('AIDA64: Enter PC IPv4 / Введіть IPv4 ПК / Введите IPv4 ПК');
  if(!Number.isInteger(port)||port<1||port>65535)throw Error('AIDA64: Port / Порт 1–65535');
- return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida'),priority:gc('aidaFirst'),limits:aidaLimitsRead()}}
+ return {enabled:enabled,host:host,port:port,inRotation:gc('scrAida'),priority:gc('aidaFirst'),largeTemperature:gc('aidaLargeTemp'),limits:aidaLimitsRead()}}
 // The readings of the panel: the key of /api/status, the short name
 // for the Status line, the unit, the full name and the label that the PC
 // sends (the same labels as in src/MiniAida64Stream.h).
@@ -2350,9 +2827,10 @@ function mqttSettings(){
 async function powerLoadOperators(){
  var status=$('miniPowerLookupStatus');fieldClear('miniPowerLookupStatus');status.textContent='Loading…';
  try{
-  var r=await fetch('https://svitlopulse.andrewboyko.name/api/v1/operators',{cache:'no-store'});
-  if(!r.ok)throw Error('HTTP '+r.status);
-  var d=await r.json();if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
+  // At most 5 seconds, as in the place search: picking a place waits for it.
+  var d=await fetchWithin('https://svitlopulse.andrewboyko.name/api/v1/operators',5000,
+   function(r){if(!r.ok)throw Error('HTTP '+r.status);return r.json()});
+  if(!Array.isArray(d.operators)||d.operators.length>100)throw Error('Invalid catalogue');
   var list=$('miniPowerOperators');list.textContent='';
   var valid=d.operators.filter(function(v){
    return typeof v.id==='string'&&v.id.length<=40&&/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(v.id)});
@@ -2401,6 +2879,7 @@ if(hasMqtt())mqttSettings();
  return quiet(j('/api/config',{cache:'no-store'}).then(function(c){
   var mask=c.clock&&c.clock.miniScreens;
   if(c.mode!=='mini'||!Number.isInteger(mask)||mask<0||mask>65535)throw Error('Invalid screen settings');
+  keepOthersChanges(changes,c);
   changes.clock.miniScreens=((mask&~(27|256|512|1024|2048|4096|8192|16384|32768))|changes.clock.miniScreens)||1;
   return j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(changes)});
  })).then(function(r){
@@ -2413,7 +2892,9 @@ if(hasMqtt())mqttSettings();
 function saveWifi(){
  if(settingsSaving)return;
  if(!configReady){toast("Load settings first");return;}
- var o={wifi:collectWifi()};
+ // connect: in setup mode the panel restarts and tries the saved networks
+ // even when nothing in them changed.
+ var o={wifi:collectWifi(),connect:true};
  quiet(j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast('Save failed: '+e.message,true)});
@@ -2431,8 +2912,11 @@ function collectWifi(){var w=[];document.querySelectorAll('#wifiTable tr').forEa
  // SSIDs may end in spaces: keep them as typed
  var s=tr.querySelector('.ws').value;if(!s.trim())return;
  var e={ssid:s};var p=tr.querySelector('.wp').value;if(p)e.pass=p;w.push(e);});return w}
+// A network already in the list keeps its row: only the cursor goes there
 function scanPick(ssid){var rows=document.querySelectorAll('#wifiTable tr');var tr=null;
- for(var i=0;i<rows.length;i++){if(!rows[i].querySelector('.ws').value.trim()){tr=rows[i];break}}
+ for(var i=0;i<rows.length;i++){var s=rows[i].querySelector('.ws').value;
+  if(s===ssid){tr=rows[i];break}
+  if(!tr&&!s.trim())tr=rows[i]}
  if(!tr){if(rows.length>=4){toast('Max 4');return}addWifiRow({});tr=$('wifiTable').lastChild}
  tr.querySelector('.ws').value=ssid;tr.querySelector('.wp').focus();}
 
@@ -2527,7 +3011,7 @@ function healthProblems(s){
  else if(!s.synced)list.push('The clock is not set yet');
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
- if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
+ if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup)list.push('Power schedule: no answer from the source');
  // SvitloBot counts only while it is switched on and a report was really
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
@@ -2544,8 +3028,24 @@ function showHealth(s){
  box.className='health'+(list.length?' bad':'');
  box.innerHTML=list.length?list.map(function(t){return '<div>'+esc(T(t))+'</div>'}).join(''):esc(T('Everything works'));
 }
+//@if USP_MINI_SAVING
+// The energy saving card: whether the panel saves now, and the charge.
+function savingShown(s){
+ featureShown(['savingCard'],s.miniSaving!==undefined); featureShown(['saveBatteryBox'],s.miniWidgets===true);
+ var ck=C.clock||{},text=!ck.miniSaveNight&&!ck.miniSaveBattery?'':
+  s.miniSaving==='night'?'Now: saving, night / Зараз: заощаджує, ніч / Сейчас: экономит, ночь':
+  s.miniSaving==='battery'?'Now: saving, the battery is low / Зараз: заощаджує, батарея розряджена / Сейчас: экономит, батарея разряжена':
+  'Now: works as usual / Зараз: працює як завжди / Сейчас: работает как обычно';
+ text=T(text);
+ if(ck.miniSaveBattery&&s.miniWidgets===true)text+='. '+(s.miniSavingCharge>=0?T('Charge / Заряд / Заряд')+' '+s.miniSavingCharge+'%':T('The charge is not known / Заряд невідомий / Заряд неизвестен'));
+ $('savingNow').textContent=text;
+}
+//@endif
 function showStatus(s){
  showHealth(s);
+ //@if USP_MINI_SAVING
+ savingShown(s);
+ //@endif
  var recovery=recoveryStatus(s);
  $('dot').className='dot'+(s.connected?' ok':'');
  $('hi').textContent=recovery.header;
@@ -2565,12 +3065,20 @@ function showStatus(s){
  featureShown(['fuelAverageBox','fuelAverageHint'],s.miniFuelAverage===true); genPrices=s.miniFuelPrices||null; generatorShow();
 //@endif
  featureShown(['worldClockCard','scrWorldBox'],s.miniWorldClock===true);
+//@if USP_MINI_TIMER
+ featureShown(['timerCard'],s.miniTimer!==undefined); timerShow(s);
+//@endif
  featureShown(['scrDiagBox'],s.miniDiagScreen===true); featureShown(['scrSportsBox'],s.miniSportsError!==undefined); featureShown(['sportsCard'],s.miniF1TablesError!==undefined); featureShown(['scrMapBox'],s.miniMapError!==undefined);
+//@if USP_MINI_HISTORY
+ $('historyFails').textContent=s.miniHistoryFails?'The memory of the panel did not take the last records / Памʼять панелі не прийняла останні записи / Память панели не приняла последние записи':'';
+//@endif
 //@if USP_MINI_WIDGETS
  featureShown(['scrWidgetsBox'],s.miniWidgets===true);
+ if(window.ownHomeShown)ownHomeShown(s.miniWidgets===true);   // a page part of its own
 //@endif
  featureShown(['navPower','scrPowerBox'],s.miniPowerEnabled!==undefined);
  refreshOrder();
+ featureShown(['planStatsOption'],s.miniPowerStats===true);
  featureShown(['planHostOption'],s.miniPowerEnabled!==undefined);
  featureShown(['planFactOption'],s.miniShelly!==undefined&&s.miniPowerEnabled!==undefined);
  powerTotals=s.miniPowerTotals===true;
@@ -2592,7 +3100,9 @@ function showStatus(s){
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
-  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',s.reset||'-')+
+  kv('Uptime',fmtUp(s.uptime))+kv('Last reset',RESTART_TEXTS[s.miniRestart]||s.reset||'-')+
+  (s.miniFails?kv('Failed requests since the start / Невдалих запитів від запуску / Неудачных запросов с запуска',failsText(s)):'')+
+  (sourcesText(s.miniPauses)?kv('No answer now, asked less often / Зараз не відповідають, питаємо рідше / Сейчас не отвечают, спрашиваем реже',sourcesText(s.miniPauses,'min / хв / мин')):'')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
   (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
@@ -2605,7 +3115,7 @@ function showStatus(s){
     (s.miniWeather2City?kv('Second weather place',s.miniWeather2City+(s.miniWeather2Error?' ('+s.miniWeather2Error+')':'')):'')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
 //@if USP_MINI_HOME_DIAG
     (s.miniShelly&&s.miniShelly!=='off'?kv('Shelly',shellyText(s)):'')+
 //@endif
@@ -2618,6 +3128,39 @@ function showStatus(s){
     (s.miniWeatherRx?kv('Weather transport','HTTP '+s.miniWeatherStatus+' / TLS '+s.miniWeatherTls+' / body '+s.miniWeatherBodyResult+' ('+s.miniWeatherBodyBytes+' B) / '+s.miniWeatherElapsedMs+' ms / handshake '+s.miniWeatherHandshakeMs+' ms / RX '+s.miniWeatherRx):'')+
     (s.miniWeatherSeen?kv('Weather age',s.miniWeatherAgeSec+' s'):'')+
     kv('Flash chip',s.flashRealBytes+' B')+kv('Free sketch space',s.freeSketchBytes+' B'):'');
+}
+// Why the panel started (RestartWhy.h). An older panel sends only the words
+// of the chip.
+var RESTART_TEXTS={restart:'Restart / Перезапуск / Перезапуск',
+ power:'Power was switched on / Увімкнули живлення / Включили питание',
+ 'low-power':'The supply voltage dropped / Просіла напруга живлення / Просело напряжение питания',
+ crash:'Program error, the panel restarted itself / Збій програми, панель перезапустилася сама / Сбой программы, панель перезапустилась сама',
+ frozen:'The panel froze and restarted itself / Панель зависла й перезапустилася сама / Панель зависла и перезапустилась сама',
+ button:'Restart from this page / Перезапуск із цієї сторінки / Перезапуск с этой страницы',
+ settings:'New network settings / Нові налаштування мережі / Новые настройки сети',
+ backup:'Settings restored from a file / Налаштування відновлено з файлу / Настройки восстановлены из файла',
+ update:'Firmware update / Оновлення прошивки / Обновление прошивки',
+ factory:'Factory reset / Скидання до заводських налаштувань / Сброс до заводских настроек',
+ wifi:'The saved Wi-Fi network is back / Збережена мережа Wi-Fi знову доступна / Сохранённая сеть Wi-Fi снова доступна',
+ 'rescue-end':'Rescue mode ended / Завершився режим порятунку / Завершился режим спасения',
+ 'wifi-stuck':'The router stopped answering / Роутер перестав відповідати / Роутер перестал отвечать',
+ 'after-crash':'Back to normal work after a program error / Повернення до звичайної роботи після збою / Возврат к обычной работе после сбоя'};
+// Sources that failed since the panel started, for the status list, such as
+// "Weather: 3; Fuel prices: 1". The panel counts alert checks on its own.
+var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather place',air:'Air quality',
+ power:'Power schedule / Графік світла / График света',targets:'Target list / Список цілей / Список целей',
+ map:'Alert map / Мапа тривог / Карта тревог',
+ currency:'Bank rates / Курси валют / Курсы валют',crypto:'Crypto / Криптовалюти / Криптовалюты',fuel:'Fuel prices',
+ sports:'Sport / Спорт / Спорт',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot',
+ backup:'Backup schedule / Запасний графік / Запасной график'};
+function failsText(s){
+ var fails=Object.assign({alerts:(s.miniAlertChecks-s.miniAlertGoodChecks)||0},s.miniFails);
+ return sourcesText(fails)||'0';
+}
+// Sources with their numbers above 0 and a unit; "" when there are none.
+function sourcesText(numbers,unit){
+ return Object.keys(numbers||{}).filter(function(k){return numbers[k]>0})
+  .map(function(k){return T(SOURCE_NAMES[k]||k)+': '+numbers[k]+(unit?' '+T(unit):'')}).join('; ');
 }
 // Air quality for the status list: the word for the index, the index and
 // PM2.5 joined with "; ". Without values: why there are none.
@@ -2793,10 +3336,195 @@ function kv(k,v){return kvHtml(k,esc(v))}
 function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m'}
 
+//@if USP_MINI_HISTORY
+// ---- event history (src/MiniEventLog.h) ----
+// The panel sends its records as they are in its file, 8 bytes each: time
+// (Unix seconds, 4 bytes, low byte first), kind, state, detail, check byte.
+var HISTORY_KIND={start:1,change:2,check:3,stop:4};
+// a state holds this long without a newer record (kEventHoldSec)
+var HISTORY_HOLD=3900;
+// the largest answer of /api/history, bytes (kHistoryPart in WebPortal.cpp)
+var HISTORY_PART=2048;
+// check byte of the seven bytes from `at` (eventCheck in MiniEventLog.h)
+function historySum(bytes,at){
+ var crc=255;
+ for(var i=at;i<at+7;i++){crc^=bytes[i];
+  for(var bit=0;bit<8;bit++)crc=(crc&128?crc<<1^7:crc<<1)&255}
+ return crc}
+// Bytes of a file -> records. A damaged record is left out.
+function historyParse(bytes){
+ var out=[],view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+ for(var at=0;at+8<=bytes.length;at+=8){
+  if(historySum(bytes,at)!==bytes[at+7])continue;
+  var state=bytes[at+5];
+  out.push({at:view.getUint32(at,true),kind:bytes[at+4],detail:bytes[at+6],
+   mains:state&3,alert:state>>2&3,source:state>>4&3})}
+ return out}
+// Reads both files part by part, the older one first. The parts are short,
+// so the panel checks alerts in between.
+async function historyRead(){
+ var all=[],files=['old','new'];
+ for(var f=0;f<files.length;f++)for(var from=0;from<4096;){
+  var bytes=await fetchWithin('/api/history?file='+files[f]+'&from='+from,15000,function(r){
+   if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()});
+  all=all.concat(historyParse(new Uint8Array(bytes)));
+  // a part that is not full is the last one
+  if(bytes.byteLength<HISTORY_PART)break;
+  from+=HISTORY_PART/8}
+ return all}
+// Records -> times in which the state was known: [{from,to,mains,alert,
+// source}]. What the panel did not see is left out, never filled in.
+function historySpans(records,now){
+ var spans=[];
+ records.forEach(function(r,i){
+  var next=records[i+1],K=HISTORY_KIND;
+  if(r.kind===K.stop||r.kind===K.start||next&&next.kind===K.start)return;
+  var to=Math.min(next?next.at:now,r.at+HISTORY_HOLD);
+  if(to>r.at)spans.push({from:r.at,to:to,mains:r.mains,alert:r.alert,source:r.source})});
+ return spans}
+// Joins the spans with the same known `field` ("mains" or "alert"). A hole
+// of up to `bridge` seconds between two equal states, such as a restart of
+// the panel, does not split them.
+function historyRuns(spans,field,bridge){
+ var runs=[];
+ spans.forEach(function(s){
+  var last=runs[runs.length-1];
+  if(!s[field])return;
+  if(last&&last.value===s[field]&&s.from-last.to<=bridge)last.to=Math.max(last.to,s.to);
+  else runs.push({from:s.from,to:s.to,value:s[field],source:s.source})});
+ return runs}
+var HISTORY_WORDS={
+ mains:[,'Power on / Світло є / Свет есть','No power / Світла немає / Света нет'],
+ alert:[,'All clear / Відбій / Отбой','Alert / Тривога / Тревога'],
+ start:['Panel restarted / Панель перезапущено / Панель перезапущена',
+  'Panel got power / Панель отримала живлення / Панель получила питание',
+  'Panel restarted after a fault / Панель перезапущено після збою / Панель перезапущена после сбоя']};
+// Every event for the table, the newest first: {at,text,length}.
+function historyEvents(records,now){
+ var spans=historySpans(records,now),out=[];
+ ['mains','alert'].forEach(function(field){
+  historyRuns(spans,field,600).forEach(function(run){
+   out.push({at:run.from,text:HISTORY_WORDS[field][run.value],length:run.to-run.from})})});
+ records.forEach(function(r){
+  if(r.kind===HISTORY_KIND.start)out.push({at:r.at,text:HISTORY_WORDS.start[r.detail]||HISTORY_WORDS.start[0]})});
+ return out.sort(function(a,b){return b.at-a.at})}
+// Writes a time by the panel's time zone, or by the one of the browser when
+// it does not know the panel's.
+function historyFormat(locale,look){
+ try{return new Intl.DateTimeFormat(locale,Object.assign({timeZone:gv('tz')||undefined},look))}
+ catch(e){return new Intl.DateTimeFormat(locale,look)}}
+// Day, month and time.
+function historyTime(at){
+ return historyFormat('uk',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(at*1000)}
+// Seconds as hours and minutes: "3:07".
+function historyLength(sec){var min=Math.round(sec/60);return Math.floor(min/60)+':'+('0'+min%60).slice(-2)}
+var HISTORY_ROWS=100;
+async function historyShow(){
+ $('historyNote').textContent='Loading… / Завантаження… / Загрузка…';
+ try{
+  var events=historyEvents(await historyRead(),Date.now()/1000);
+  $('historyTable').innerHTML=events.slice(0,HISTORY_ROWS).map(function(e){
+   return '<tr><td style="white-space:nowrap">'+esc(historyTime(e.at))+'</td><td>'+esc(T(e.text))+'</td><td>'+(e.length?historyLength(e.length):'')+'</td></tr>'}).join('');
+  $('historyNote').textContent=!events.length?'No records yet / Записів ще немає / Записей ещё нет':
+   events.length>HISTORY_ROWS?'The newest 100 events; the CSV file has them all / Останні 100 подій; у файлі CSV є всі / Последние 100 событий; в файле CSV есть все':
+   'Time, event, how long (hours:minutes) / Час, подія, скільки тривала (години:хвилини) / Время, событие, сколько длилось (часы:минуты)';
+ }catch(e){historyFailed()}}
+var HISTORY_FAILED='The history could not be read, try again / Не вдалося прочитати історію, спробуйте ще / Не удалось прочитать историю, попробуйте ещё';
+function historyFailed(){$('historyNote').textContent=HISTORY_FAILED}
+// Records as a table for a spreadsheet, one line per record.
+function historyTable(records){
+ var kinds=[,'start','change','check','stop'],mains=['unknown','on','off'],alerts=['unknown','clear','alert'];
+ var sources=['','shelly','ping','panel'],starts=['restart','power on','fault'];
+ return ['time_utc,unix,record,power,alert,power_source,start'].concat(records.map(function(r){
+  return [new Date(r.at*1000).toISOString().slice(0,19)+'Z',r.at,kinds[r.kind]||r.kind,mains[r.mains]||'',alerts[r.alert]||'',
+   sources[r.source],r.kind===HISTORY_KIND.start?starts[r.detail]||'':''].join(',')})).join('\r\n')+'\r\n'}
+async function historyCsv(){
+ try{
+  var link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([historyTable(await historyRead())],{type:'text/csv'}));
+  link.download='panel-history.csv';link.click();
+  setTimeout(function(){URL.revokeObjectURL(link.href)},1000);
+ }catch(e){historyFailed()}}
+function historyClear(){
+ if(!confirm(T('Delete the whole history on the panel? / Видалити всю історію на панелі? / Удалить всю историю на панели?')))return;
+ j('/api/history/clear',{method:'POST'}).then(function(){$('historyTable').innerHTML='';
+  $('historyNote').textContent='Deleted / Видалено / Удалено'}).catch(function(){
+  $('historyNote').textContent='The history was not deleted, try again / Історію не видалено, спробуйте ще / История не удалена, попробуйте ещё'})}
+//@endif
+//@if USP_MINI_POWER_STATS
+// ---- statistics of the mains, counted from the event history ----
+// Day of a moment by the panel's clock: "2026-12-24". A week is named after
+// its Monday, a month is "2026-12".
+function statsGroup(by){
+ var format=historyFormat('sv',{year:'numeric',month:'2-digit',day:'2-digit'});
+ return function(at){
+  var day=format.format(at*1000);
+  if(by==='month')return day.slice(0,7);
+  if(by!=='week')return day;
+  var date=new Date(day+'T12:00Z');
+  date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+  return date.toISOString().slice(0,10)}}
+// The card shows the last 200 days. A full history holds at most 171 days
+// (4096 hourly records) unless the panel was off in between. The limit also
+// keeps the count short when a record has a wrong, much older time.
+var STATS_DAYS=200;
+// Seconds with and without power in each day, week or month, the oldest
+// first: [{key,on,off,all,cuts}]. `all` counts from the first record to now,
+// so all-on-off is the time that is not known. `cuts` counts the outages
+// that began in this group.
+function statsCount(spans,now,by){
+ var groupOf=statsGroup(by),groups=[],byKey={};
+ function group(at){
+  var key=groupOf(at);
+  if(!byKey[key])groups.push(byKey[key]={key:key,on:0,off:0,all:0,cuts:0});
+  return byKey[key]}
+ // In every time zone a day begins at a whole quarter of an hour, so time
+ // is counted by quarters. Days of 23 and 25 hours come out right too.
+ function add(from,to,field){
+  for(var at=from,end;at<to;at=end){
+   end=Math.min(to,(Math.floor(at/900)+1)*900);
+   group(at)[field]+=end-at}}
+ // only the time from the limit to now
+ var first=now-STATS_DAYS*86400;
+ spans=spans.filter(function(s){return s.to>first&&s.from<now}).map(function(s){
+  return Object.assign({},s,{from:Math.max(s.from,first),to:Math.min(s.to,now)})});
+ if(!spans.length)return groups;
+ add(spans.reduce(function(from,s){return Math.min(from,s.from)},now),now,'all');
+ spans.forEach(function(s){if(s.mains)add(s.from,s.to,s.mains===1?'on':'off')});
+ historyRuns(spans,'mains',600).forEach(function(run){if(run.value===2)group(run.from).cuts++});
+ return groups}
+// "Thu, 24.12", "21.12 – 27.12" or "December 2026".
+function statsName(key,by){
+ var locale=['en-GB','uk','ru'][i18nCol()],date=new Date((by==='month'?key+'-01':key)+'T12:00Z');
+ function text(look){look.timeZone='UTC';return date.toLocaleDateString(locale,look)}
+ if(by==='month')return text({month:'long',year:'numeric'});
+ if(by!=='week')return text({weekday:'short',day:'2-digit',month:'2-digit'});
+ var first=text({day:'2-digit',month:'2-digit'});
+ date.setUTCDate(date.getUTCDate()+6);
+ return first+' – '+text({day:'2-digit',month:'2-digit'})}
+function statsRow(g,by){
+ function bar(sec){return '<i style="width:'+(100*sec/g.all).toFixed(1)+'%"></i>'}
+ return '<tr><td>'+esc(statsName(g.key,by))+'</td><td><div class="statbar" aria-hidden="true">'+bar(g.on)+bar(g.off)+
+  '</div></td><td>'+historyLength(g.off)+'</td><td>'+g.cuts+'</td><td>'+historyLength(Math.max(0,g.all-g.on-g.off))+'</td></tr>'}
+async function statsShow(){
+ $('statsNote').textContent='Loading… / Завантаження… / Загрузка…';
+ try{
+  var by=gv('statsBy'),now=Date.now()/1000,groups=statsCount(historySpans(await historyRead(),now),now,by);
+  var known=groups.some(function(g){return g.on||g.off});
+  $('statsTable').innerHTML=known?'<tr>'+['','','No power, h:min / Без світла, год:хв / Без света, ч:мин','Outages / Відключень / Отключений','Unknown / Невідомо / Неизвестно'].map(function(name){
+   return '<th scope="col">'+esc(T(name))+'</th>'}).join('')+'</tr>'+groups.reverse().map(function(g){return statsRow(g,by)}).join(''):'';
+  $('statsNote').textContent=known?'':'No records of the mains yet: switch on the event history and set up a Shelly or SvitloBot monitoring / Записів про світло ще немає: увімкніть історію подій і налаштуйте Shelly або стеження Світлобота / Записей о свете ещё нет: включите историю событий и настройте Shelly или наблюдение Светлобота';
+ }catch(e){$('statsNote').textContent=HISTORY_FAILED}}
+//@endif
+
 // settings backup
 // Downloads the settings as a file. The usual copy has no passwords; the
-// full one is sent only after the owner has read the warning.
+// full one is sent only after the owner has read the warning, and only by a
+// panel with a page password: without one it would be open to the network.
 function exportCfg(secrets){
+ if(secrets&&!pagePassSet){
+  toast('First set a page password below and save: without it anyone on your network could download this copy. / Спершу задайте нижче пароль сторінки й збережіть: без нього цю копію міг би завантажити будь-хто у вашій мережі. / Сначала задайте ниже пароль страницы и сохраните: без него эту копию мог бы скачать кто угодно в вашей сети.',true);
+  $('authPass').focus();return}
  if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key and the MQTT password as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота й пароль MQTT відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота и пароль MQTT открытым текстом. Скачать?')))return;
  location.href='/api/export'+(secrets?'?secrets=1':'');
 }
@@ -2901,10 +3629,8 @@ var FW_BASE='https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mi
 var fwStatus=null;
 // the file offered by "Install"
 var onlineFile=null;
-// Largest firmware each board's flash layout takes: the ESP8266 (4 MB, 1 MB
-// storage), the SDC2, C2 and NM-TV-154 boards (one 1.5 MB program slot)
-// and the Pro (8 MB flash, one 2.125 MB program slot).
-var FW_MAX_BY_BOARD={esp8266:1044464,sdc2:1572864,c2:1572864,nmtv:1572864,pro:2228224};
+// The builds, their file names and sizes: tools/build_names.py.
+//@include web/update_builds.js
 // The board a build name is for: the part before the first "-".
 function boardOf(v){return String(v).split('-')[0]}
 function fwMax(){return FW_MAX_BY_BOARD[boardOf(fwStatus.variant)]||0}
@@ -2968,14 +3694,6 @@ function fetchWithin(url,ms,read){
  return fetch(url,{cache:'no-store',signal:stop.signal}).then(read)
   .finally(function(){clearTimeout(timer)});
 }
-// The end of each build's file name after "usp-mini-<version>". The panel
-// has the same table (MiniUpdateCheck.h, updateBuild).
-var BUILD_FILES={'esp8266-noshelly':'','esp8266':'-shelly','esp8266-nopower':'-nopower',
- 'esp8266-full':'-shelly'};
-// The ESP32 boards: <board>-noshelly, <board> and <board>-nopower give
-// "-<board>", "-<board>-shelly" and "-<board>-nopower".
-['sdc2','c2','nmtv','pro'].forEach(function(b){
- BUILD_FILES[b+'-noshelly']='-'+b;BUILD_FILES[b]='-'+b+'-shelly';BUILD_FILES[b+'-nopower']='-'+b+'-nopower'});
 // True for a usable entry of latest.json for build `v`: exactly the file
 // name of that build and version, a SHA-256 and a size the panel can take.
 function goodFile(f,version,v){
@@ -3160,7 +3878,11 @@ function applyLang(lang){
  pageLang=(lang==='uk'||lang==='ru')?lang:'en';
  document.documentElement.lang=pageLang;
  try{localStorage.setItem('uspLang',pageLang)}catch(e){}
- i18nTree(document.body);refreshOrder()}
+ i18nTree(document.body);refreshOrder();
+ //@if USP_MINI_OWN_SCREENS
+ ownShow();
+ //@endif
+}
 
 // Texts the page writes later (messages, the status list) are translated as
 // soon as they appear.
