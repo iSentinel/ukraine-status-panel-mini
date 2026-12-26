@@ -28,7 +28,8 @@ constexpr uint32_t kWaitMs = 10000;
 template <class Connection>
 class Watch {
  public:
-  // Connections watched at a time. More than that wait for a free place.
+  // Connections watched at a time. More than that wait for a free place, so
+  // kWaitMs is not an upper limit from the close.
   static constexpr uint8_t kPlaces = 4;
 
   /**
@@ -68,8 +69,8 @@ class Watch {
   }
 
   // True once the connection has had no progress for kWaitMs. A new
-  // connection at the address of a freed one has another `lastack`, so its
-  // time starts from the beginning.
+  // connection at the address of a freed one is told apart by its
+  // `lastack`; then its time starts from the beginning.
   bool waitedTooLong(const Connection& c, uint32_t now) {
     Place* const place = placeOf(c);
     if (!place) return false;

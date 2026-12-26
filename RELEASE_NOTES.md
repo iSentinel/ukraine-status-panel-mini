@@ -43,6 +43,12 @@
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
+- **ESP8266: memory of vanished connections comes back sooner**
+  (issue 389). When a phone left the Wi-Fi or a server disappeared, the
+  connection the panel had already closed could hold up to about 1 KB of
+  memory for more than half an hour. Now it is usually freed after
+  10 seconds without progress. Open connections are not touched. Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 
