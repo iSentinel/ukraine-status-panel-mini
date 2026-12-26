@@ -53,6 +53,13 @@
   restarted it. Now it restarts normally after 3 minutes. Using the
   settings page gives 3 more minutes each time, for example for a firmware
   update, up to 15 minutes in all. The crash stays on the status page as before.
+- **The Ultra no longer restarts when the router stops answering for a
+  while** (issue 333). The panel regularly sends the router a short message
+  to stay connected. When too many of them waited for an answer, the Wi-Fi
+  library of the ESP8266 stopped on purpose, and the panel restarted by
+  itself. Now such a message is left out, and the panel goes on. The status
+  page data count them (`wifiKeepAliveSkips`,
+  [docs/LOCAL_API.md](docs/LOCAL_API.md)).
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to

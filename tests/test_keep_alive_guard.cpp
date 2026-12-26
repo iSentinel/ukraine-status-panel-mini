@@ -1,0 +1,88 @@
+// Host test for src/KeepAliveGuard.cpp (issue 333): the Wi-Fi library asks
+// for a buffer for a keep-alive message while none is free.
+// The functions of the closed library are played by small stand-ins here;
+// that the real one behaves the same was checked on the panel.
+#define ARDUINO_ARCH_ESP8266
+#define NONOSDK22x_190703
+#include "../src/KeepAliveGuard.cpp"
+
+#include <cassert>
+#include <cstdio>
+#include <cstring>
+
+namespace {
+
+constexpr int kBuffers = 8;   // the library has 8 small buffers
+Frame g_pool[kBuffers];
+int g_used = 0;               // buffers in use
+int g_sent = 0;               // messages that reached the real send function
+bool g_stopped = false;       // the library would have stopped in its loop
+uint8_t g_body;               // stands for the body of a real message
+
+}  // namespace
+
+extern "C" Frame* __real_ieee80211_getmgtframe(uint8_t** body, int, int) {
+  if (g_used == kBuffers) return nullptr;
+  *body = &g_body;
+  return &g_pool[g_used++];
+}
+
+extern "C" int __real_ppTxPkt(Frame*) {
+  g_sent++;
+  return 7;   // any value: the guard must pass it on
+}
+
+// The callers are far apart in memory, as in the library, so that the guard
+// can tell them from each other.
+#define LIBRARY_CODE extern "C" __attribute__((noinline, aligned(4096)))
+
+// The keep-alive message of the library: stops when it gets no buffer, and
+// writes the header, the lengths and the flags otherwise.
+LIBRARY_CODE void pm_send_nullfunc(int, int) {
+  uint8_t* body = nullptr;
+  Frame* frame = __wrap_ieee80211_getmgtframe(&body, 24, 0);
+  if (!frame) {
+    g_stopped = true;
+    return;
+  }
+  if (frame == &g_spare) {
+    assert(body == frame->data + 24 && frame->first->data == frame->data);
+    std::memset(frame->data, 0xAA, 24);
+    std::memset(frame->flags, 0xAA, 32);
+    frame->headerBytes = 24;
+  }
+  __wrap_ppTxPkt(frame);
+}
+
+// Another function of the library with the same request. It handles "no
+// buffer" itself.
+LIBRARY_CODE Frame* otherSender(int header, int payload) {
+  uint8_t* body = nullptr;
+  Frame* frame = __wrap_ieee80211_getmgtframe(&body, header, payload);
+  asm volatile("");   // keeps this a real call with its own return address
+  return frame;
+}
+
+int main() {
+  // Buffers are free: the library's own message is sent.
+  pm_send_nullfunc(0, 0);
+  assert(g_used == 1 && g_sent == 1 && keepalive::skipped() == 0);
+
+  // No buffer is free: the message is left out, however often.
+  g_used = kBuffers;
+  for (int i = 0; i < 1000; i++) pm_send_nullfunc(0, 0);
+  assert(!g_stopped && g_sent == 1 && keepalive::skipped() == 1000);
+
+  // Every other function still learns that there is no buffer.
+  assert(otherSender(24, 0) == nullptr);
+  assert(otherSender(24, 40) == nullptr);
+
+  // Buffers are free again: messages go out as before, with the answer of
+  // the send function.
+  g_used = 0;
+  pm_send_nullfunc(0, 0);
+  assert(g_sent == 2 && keepalive::skipped() == 1000);
+  assert(__wrap_ppTxPkt(otherSender(24, 0)) == 7 && g_sent == 3);
+
+  std::puts("PASS keep-alive guard");
+}
