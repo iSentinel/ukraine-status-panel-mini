@@ -81,6 +81,10 @@ struct ClockSettings {
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
+  // Screens without the status dots in their top right corner
+  // (MiniStatusDots.h): bits of uspmini::Page, as in miniScreens, and bit 4
+  // for the PC screen. 0, as on a new panel: every screen has the dots.
+  uint16_t miniDotsHidden;
   // Background of the screens (except a full-screen alert), 0xRRGGBB, or
   // kDefaultBackground (the usual dark one). JSON: "#rrggbb" or "".
   uint32_t miniBackground;
@@ -209,6 +213,7 @@ struct Aida64Settings {
   bool enabled = false;
   bool inRotation = true;
   bool priority = false;   // the PC screen stays while readings are fresh
+  bool largeTemperature = false;   // cards: temperature in large digits, load small
   char host[16] = {};
   uint16_t port = 8080;
   uspmini::Aida64Limits limits;   // yellow and red levels of the PC screen

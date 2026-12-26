@@ -54,7 +54,7 @@ class FirmwareMatrixTests(unittest.TestCase):
                          matrix.features_on(["USP_MINI_FUEL=0"]))
         # Without the outage schedule its parts are off too.
         self.assertEqual(matrix.features_on(["USP_MINI_POWER=0"]),
-                         all_on - {"USP_MINI_POWER"} - set(matrix.NEEDS))
+                         all_on - matrix.with_dependents({"USP_MINI_POWER"}))
 
     def test_mqtt_input_requires_both_features(self):
         for flag in ("USP_MINI_MQTT", "USP_MINI_WIDGETS", "USP_MINI_MQTT_WIDGETS"):

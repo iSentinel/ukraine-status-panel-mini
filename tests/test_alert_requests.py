@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check which certificates the alert requests load (#307).
+"""Check the requests to the alert servers (#307, #341).
 
 Like test_data_file_requests.py, this test cuts the real functions out of
 src/MiniClient.cpp and builds them with a stand-in for the download
@@ -12,7 +12,9 @@ Kyiv, the check of a region and the target list that:
    memory refuses a request in between;
 3. the two servers do not change each other's choice, also after a change
    of the region;
-4. the target list recovers by itself.
+4. the target list recovers by itself;
+5. a request of the alert map that fails leaves the last good map and the
+   owner's alert as they were (#341).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
@@ -35,6 +37,9 @@ FUNCTIONS = (
     "void MiniClient::finishAlert(",
     "USP_STEP void MiniClient::serviceRegionalAlert(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
+    "void MiniClient::setAlertMap(",
+    "void MiniClient::noteAlertMap(",
+    "USP_STEP void MiniClient::serviceAlertMap(",
 )
 
 

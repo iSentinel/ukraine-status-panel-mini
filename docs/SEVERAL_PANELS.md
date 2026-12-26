@@ -51,7 +51,7 @@ python3 tools/panels.py list
 
 ```
 Name     Address               Firmware   Version  Commit        Network name      Running    Newer version
-Kitchen  192.168.1.50          esp8266    0.6.1    1a2b3c4d5e6f  usp-ultra-d85812  3 d 4 h    no
+Kitchen  192.168.1.50          esp8266    0.6.1    1a2b3c4d5e6f  usp-ultra-4d5e6f  3 d 4 h    no
 Office   usp-pro-a1b2c3.local  pro-touch  0.6.0    0f9e8d7c6b5a  usp-pro-a1b2c3    2 h 10 min 0.6.1
 Hall     192.168.1.52          no answer
 ```

@@ -2,6 +2,7 @@
 // Host-only stand-in for the Arduino core, enough to build Settings.cpp
 // (tests/test_settings.cpp) and the screen code (tests/test_screens.py) on
 // a computer; never on target include paths.
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -34,11 +35,19 @@ class String : public std::string {
   bool reserve(unsigned n) { std::string::reserve(n); return true; }
   /** Cut the text off from character `from` on. */
   void remove(unsigned from) { if (from < size()) resize(from); }
+  bool isEmpty() const { return empty(); }
+  /** The same text when capital and small letters count as equal. */
+  bool equalsIgnoreCase(const char* other) const {
+    size_t n = 0;
+    while (n < size() && other[n] && tolower((*this)[n]) == tolower(other[n])) ++n;
+    return n == size() && !other[n];
+  }
 };
 
 /** Milliseconds since the start. A test moves the time by setting it. */
 inline unsigned long hostMillis = 0;
 inline unsigned long millis() { return hostMillis; }
+inline uint64_t micros64() { return uint64_t(hostMillis) * 1000; }
 inline void configTime(const char*, const char*, const char*) {}
 
 // Pins: a computer has none, so setting them does nothing.
