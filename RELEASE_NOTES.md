@@ -71,6 +71,13 @@
   tries the saved networks at once. A connected panel still restarts only
   when something about the network changed. Checked by tests on a computer,
   not yet on a real panel.
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 

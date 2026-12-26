@@ -90,7 +90,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          pip install --quiet loguru zopfli==0.4.3
+          pip install --quiet loguru zopfli==0.4.3 jinja2==3.1.6
           # For the record: test_world_clock_sets.cpp compares the panel's
           # time zone rules with this computer's zone database
           head -n 1 /usr/share/zoneinfo/tzdata.zi || echo "zone database version unknown"
