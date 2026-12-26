@@ -248,7 +248,9 @@
 (погода и, если включено, качество воздуха: данные прогноза службы
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (график
-отключений). Цены на топливо берутся с открытых страниц сетей АЗС и
+отключений; если не отвечает, то
+[outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
+[подробнее](docs/POWER_BACKUP.md) на английском). Цены на топливо берутся с открытых страниц сетей АЗС и
 собираются в один небольшой файл ([как именно](docs/FUEL_PRICES.md), на
 английском); средняя цена по Украине — открытые данные
 [АЗС24](https://azs24.com.ua/vidkryti-dani/) (CC BY 4.0). Поиск места на странице настроек работает через Open-Meteo и

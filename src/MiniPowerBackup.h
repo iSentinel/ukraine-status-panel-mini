@@ -1,0 +1,407 @@
+#pragma once
+// Backup source of the outage schedule: the public files of the project
+// outage-data-ua (https://github.com/uapowerguardkit/outage-data-ua), one
+// JSON file for each region. The panel asks it only while SvitloPulse, the
+// main source, gives no good answer (MiniPowerPoll.h).
+//
+// A file is large (Kyiv: 300 KB), so the panel asks only for parts of it:
+//   1. the end of the file (BackupNoteScan): did the last update of the
+//      file go well, and does the operator say that emergency outages have
+//      put the schedule off;
+//   2. the beginning (BackupPlanScan): the schedule of today, and that of
+//      tomorrow in every region but Kyiv;
+//   3. for Kyiv in the evening, the part after it with tomorrow's schedule.
+// Each part is read byte by byte and is never kept in memory. All parts must
+// come from the same version of the file (MiniFilePart.h).
+//
+// Plain code with no network calls. Tests: tests/test_power_backup.cpp.
+#include <stdint.h>
+#include <string.h>
+#include "MiniFlashText.h"
+#include "MiniPowerIds.h"
+#include "MiniPowerKeep.h"
+#include "MiniPowerSnapshot.h"
+#ifndef PSTR
+#define PSTR(s) (s)   // on a computer (the host tests)
+#endif
+
+namespace uspmini {
+
+constexpr char kBackupUrlBase[] USP_FLASH =
+    "https://raw.githubusercontent.com/uapowerguardkit/outage-data-ua/main/data/";
+
+// GitHub keeps a copy of a file for up to 5 minutes, and the files change
+// at most about every 5 minutes: a copy up to 10 minutes old is good.
+constexpr uint32_t kBackupMaxAgeSec = 600;
+
+// The parts of a file, as the panel asks for them (HTTP "Range"). In all
+// 3857 versions of the files from 20 November to 24 December 2026 the
+// message and the result of the update were in the last 1669 bytes. One day
+// took at most 34.5 KB in Kyiv (60 groups) and 10.5 KB elsewhere, and both
+// days ended before byte 68,628. The second and the third part overlap, so
+// the name of tomorrow is always whole in one of them.
+constexpr char kBackupNoteRange[] USP_FLASH = "bytes=-4096";
+constexpr char kBackupPlanRange[] USP_FLASH = "bytes=0-36863";
+constexpr char kBackupTomorrowRange[] USP_FLASH = "bytes=32768-73727";
+
+// Longest region name with its zero byte ("ivano-frankivsk").
+constexpr size_t kBackupRegionSize = 16;
+
+/** An operator of SvitloPulse and the file that has the same groups. */
+struct BackupFile {
+  char op[24];
+  char region[kBackupRegionSize];
+};
+
+// Checked on 2026-12-24 by comparing the groups of both sources. Left out
+// on purpose: "cek-dnipro" (the file of that region holds only the groups of
+// DTEK, which have other hours) and Chernivtsi (its groups have no second
+// number, "1" and not "1.1"). The other operators have no file.
+constexpr BackupFile kBackupFiles[] USP_FLASH = {
+    {"cherkasyoblenergo", "cherkasy"},
+    {"chernihivoblenergo", "chernihiv"},
+    {"dtek-dnem", "dnipro"},
+    {"dtek-kem", "kyiv"},
+    {"dtek-krem", "kyiv-region"},
+    {"dtek-oem", "odesa"},
+    {"kharkivoblenergo", "kharkiv"},
+    {"khmelnytskoblenergo", "khmelnytskyi"},
+    {"kirovohradoblenergo", "kirovohrad"},
+    {"lvivoblenergo", "lviv"},
+    {"mykolaivoblenergo", "mykolaiv"},
+    {"poltavaoblenergo", "poltava"},
+    {"prykarpattiaoblenergo", "ivano-frankivsk"},
+    {"rivneoblenergo", "rivne"},
+    {"sumyoblenergo", "sumy"},
+    {"ternopiloblenergo", "ternopil"},
+    {"volynoblenergo", "volyn"},
+    {"zakarpattiaoblenergo", "zakarpattia"},
+    {"zaporizhzhiaoblenergo", "zaporizhzhia"},
+    {"zhytomyroblenergo", "zhytomyr"},
+};
+
+/**
+ * Find the file of the backup source for an operator.
+ *
+ * @param op      operator id of SvitloPulse, for example "dtek-kem".
+ * @param region  gets the name of the file without ".json"; "" when the
+ *                backup source does not know this operator.
+ * @return true when there is a file.
+ */
+inline bool backupRegion(const char* op, char (&region)[kBackupRegionSize]) {
+  region[0] = 0;
+  for (const auto& file : kBackupFiles) {
+    // The table is in flash, so it is read byte by byte.
+    size_t at = 0;
+    while (op[at] && op[at] == char(USP_TEXT_BYTE(file.op, at))) ++at;
+    if (op[at] || USP_TEXT_BYTE(file.op, at)) continue;
+    for (at = 0; at < sizeof(region); ++at) region[at] = char(USP_TEXT_BYTE(file.region, at));
+    return true;
+  }
+  return false;
+}
+
+/** Looks for one short text in a stream of bytes. */
+class TextFinder {
+ public:
+  /**
+   * Take the next byte. `text` is kept in flash (PSTR()).
+   *
+   * The texts used here never begin again inside themselves, so after a
+   * wrong byte it is enough to look at that byte as a new beginning.
+   *
+   * @return true when this byte completes `text`.
+   */
+  bool feed(char c, const char* text) {
+    if (c != char(USP_TEXT_BYTE(text, at_))) at_ = 0;
+    if (c == char(USP_TEXT_BYTE(text, at_))) ++at_;
+    if (USP_TEXT_BYTE(text, at_)) return false;
+    at_ = 0;
+    return true;
+  }
+
+ private:
+  uint8_t at_ = 0;
+};
+
+/**
+ * Reads the end of a file: the operator's message ("attention") and the
+ * result of the last update ("lastUpdateStatus").
+ *
+ * The part starts in the middle of the file, so it is not whole JSON. A
+ * quotation mark inside a JSON text is written as \", so the names below
+ * can only be found as names.
+ */
+class BackupNoteScan {
+ public:
+  static constexpr uint32_t kBytes = 4096;   // the part asked for
+
+  /** Take the next byte. Always true: any text may stand before the names. */
+  bool feed(char c) {
+    switch (step_) {
+      case Step::Message:
+        if (finder_.feed(c, PSTR("\"attention\":"))) step_ = Step::Words;
+        break;
+      case Step::Words:
+        // "Екстрені" or "екстрені" (emergency) outages: the first letter is
+        // left out because it may be a capital one.
+        if (words_.feed(c, PSTR("кстрен"))) emergency_ = true;
+        if (finder_.feed(c, PSTR("\"lastUpdateStatus\":"))) step_ = Step::Result;
+        break;
+      case Step::Result:
+        if (finder_.feed(c, PSTR("\"ok\":"))) step_ = Step::Value;
+        break;
+      case Step::Value:
+        if (c == ' ') break;
+        good_ = c == 't';   // true
+        step_ = Step::Done;
+        break;
+      case Step::Done:
+        break;
+    }
+    return true;
+  }
+
+  /** True when everything needed was read; the rest may be left unread. */
+  bool done() const { return step_ == Step::Done; }
+
+  /** True when the last update of the file went well. */
+  bool good() const { return good_; }
+  /** True when the operator's message speaks of emergency outages. */
+  bool emergency() const { return emergency_; }
+
+ private:
+  enum class Step : uint8_t { Message, Words, Result, Value, Done };
+  Step step_ = Step::Message;
+  TextFinder finder_, words_;
+  bool emergency_ = false, good_ = false;
+};
+
+/**
+ * Turn the 48 half-hours of a day into the intervals the panel draws.
+ *
+ * @param half     what is planned in each half-hour.
+ * @param with_on  also keep the intervals with power. Without them these
+ *                 hours count as "nothing is known".
+ * @param day      gets the intervals, or none when they do not fit.
+ * @return false when there are more intervals than a day can hold.
+ */
+inline bool backupIntervals(const PowerSlot (&half)[48], bool with_on, PowerDay& day) {
+  constexpr unsigned kRoom = sizeof(day.slots) / sizeof(day.slots[0]);
+  day.count = 0;
+  for (unsigned from = 0, to; from < 48; from = to) {
+    for (to = from + 1; to < 48 && half[to] == half[from]; ++to) {}
+    if (!with_on && half[from] == PowerSlot::NotPlanned) continue;
+    if (day.count == kRoom) {
+      day.count = 0;
+      return false;
+    }
+    day.slots[day.count++] = {uint16_t(from * 30), uint16_t(to * 30), half[from]};
+  }
+  return true;
+}
+
+/** UTC time of the midnight in Kyiv that begins the day `date`. */
+inline int64_t kyivMidnight(Civil date) {
+  const int64_t utc = dayIndex(date) * 86400;
+  // The clocks change at 01:00 UTC, so three hours before midnight UTC the
+  // offset is still the one of that midnight in Kyiv.
+  return utc - kyivOffset(utc - 3 * 3600) * 60;
+}
+
+/**
+ * Reads the schedule of one group for today and, when it is published, for
+ * tomorrow. The file looks like this ("1" is 00:00 to 01:00):
+ *   {"regionId":"kyiv", ..., "fact":{"data":{"1798063200":{
+ *     "GPV10.1":{"1":"yes","2":"no","3":"first", ...}, ...}, ...}, ...},
+ *    "preset":{ ...
+ * A day has the time of its midnight in Kyiv as its name. The scan looks for
+ * the names of today and tomorrow only, so an old file never passes for a
+ * current one, and it can start in the middle of the file.
+ */
+class BackupPlanScan {
+ public:
+  // Largest part asked for at once.
+  static constexpr uint32_t kBytes = 40960;
+
+  /**
+   * @param group  group number, for example "10.1"; must stay valid.
+   * @param now    current UTC time in seconds.
+   */
+  BackupPlanScan(const char* group, int64_t now) : group_(group) {
+    const Civil today = kyivDay(now);
+    lookFor(0, today);
+    lookFor(1, nextDay(today));
+  }
+
+  /**
+   * Take the next byte.
+   *
+   * @return false when the text cannot be a file of the backup source.
+   */
+  bool feed(char c) {
+    if (!in_day_) return findDay(c);
+    if (quoted_) return textByte(c);
+    switch (c) {
+      case '"': quoted_ = true; length_ = 0; return true;
+      case ':': name(); value_ = true; return true;
+      case ',': value_ = false; return true;
+      case '{': return open();
+      case '}': return close();
+      default: return true;
+    }
+  }
+
+  /** True when nothing more can follow: the rest may be left unread. */
+  bool done() const { return done_; }
+  /** The schedule of today; `count` is 0 when it was not found. */
+  const PowerDay& today() const { return days_[0]; }
+  /** The schedule of tomorrow; `count` is 0 when it was not found. */
+  const PowerDay& tomorrow() const { return days_[1]; }
+
+ private:
+  /** Prepare the name of a day (0 today, 1 tomorrow) as it is in the file. */
+  void lookFor(unsigned index, Civil date) {
+    days_[index].date = dateId(date);
+    // On the two days a year when the clocks change, the hours of the file
+    // cannot be told apart. Such a day is not looked for: this byte is
+    // never in a JSON file.
+    if (transitionDay(date)) strcpy(name_[index], "\x01");
+    else USP_SNPRINTF(name_[index], sizeof(name_[index]), "\"%lu\":",
+                      static_cast<unsigned long>(kyivMidnight(date)));
+  }
+
+  /** Between the days: wait for the name of one, or for the end of them. */
+  bool findDay(char c) {
+    for (unsigned i = 0; i < 2; ++i) {
+      if (!day_finder_[i].feed(c, name_[i])) continue;
+      index_ = uint8_t(i);
+      in_day_ = true;
+      in_group_ = quoted_ = value_ = wanted_ = false;
+      depth_ = 0;
+    }
+    if (end_finder_.feed(c, PSTR("\"preset\":"))) done_ = true;
+    return true;
+  }
+
+  bool textByte(char c) {
+    if (c == '"') {
+      quoted_ = false;
+      text_[length_ < sizeof(text_) ? length_ : 0] = 0;   // too long: ""
+      return !value_ || !in_group_ || hourValue();
+    }
+    // A text that does not fit is none of those looked for: it is cut to "".
+    if (length_ < sizeof(text_)) text_[length_++] = c;
+    return true;
+  }
+
+  /** A name was read: the group, or an hour inside it. */
+  void name() {
+    if (in_group_) {
+      hour_ = hourNumber();
+      return;
+    }
+    wanted_ = depth_ == 1 && text_[0] == 'G' && text_[1] == 'P' && text_[2] == 'V' &&
+              !strcmp(text_ + 3, group_);
+  }
+
+  /** The text as an hour, 1 to 24; 0 when it is not one. */
+  uint8_t hourNumber() const {
+    unsigned value = 0;
+    for (const char* p = text_; *p; ++p) {
+      if (*p < '0' || *p > '9' || value > 24) return 0;
+      value = value * 10 + unsigned(*p - '0');
+    }
+    return value <= 24 ? uint8_t(value) : 0;
+  }
+
+  bool open() {
+    value_ = false;
+    if (++depth_ > 2) return false;   // a day has groups, a group has hours
+    if (depth_ == 2 && wanted_) {
+      in_group_ = true;
+      memset(half_, 0, sizeof(half_));   // PowerSlot::Unknown
+    }
+    return true;
+  }
+
+  bool close() {
+    value_ = false;
+    if (!depth_) return false;
+    if (in_group_) return finishDay();
+    if (!--depth_) in_day_ = false;   // this day has no such group
+    return true;
+  }
+
+  /** One value inside the group: what is planned in that hour. */
+  bool hourValue() {
+    if (!hour_) return false;
+    const auto On = PowerSlot::NotPlanned, Off = PowerSlot::Off, Maybe = PowerSlot::Possible;
+    if (USP_TEXT_IS(text_, "yes")) return setHour(On, On);
+    if (USP_TEXT_IS(text_, "no")) return setHour(Off, Off);
+    if (USP_TEXT_IS(text_, "first")) return setHour(Off, On);
+    if (USP_TEXT_IS(text_, "second")) return setHour(On, Off);
+    if (USP_TEXT_IS(text_, "maybe")) return setHour(Maybe, Maybe);
+    if (USP_TEXT_IS(text_, "mfirst")) return setHour(Maybe, On);
+    if (USP_TEXT_IS(text_, "msecond")) return setHour(On, Maybe);
+    return false;
+  }
+
+  /** Note both halves of the hour. Always true. */
+  bool setHour(PowerSlot first, PowerSlot second) {
+    half_[2 * hour_ - 2] = first;
+    half_[2 * hour_ - 1] = second;
+    return true;
+  }
+
+  /** The group was read: keep its day when all 24 hours are known. */
+  bool finishDay() {
+    for (const auto slot : half_)
+      if (slot == PowerSlot::Unknown) return false;
+    PowerDay& day = days_[index_];
+    if (!backupIntervals(half_, true, day) && !backupIntervals(half_, false, day)) return false;
+    in_day_ = false;
+    if (index_) done_ = true;   // tomorrow comes after today in the file
+    return true;
+  }
+
+  const char* group_;
+  PowerDay days_[2];
+  PowerSlot half_[48]{};
+  char name_[2][16];                // "\"1798063200\":" for each day
+  char text_[4 + kGroupIdMax]{};    // the last name or value: "GPV" and a group
+  TextFinder day_finder_[2], end_finder_;
+  uint8_t length_ = 0, depth_ = 0, hour_ = 0, index_ = 0;
+  bool in_day_ = false, in_group_ = false;
+  bool quoted_ = false, value_ = false, wanted_ = false, done_ = false;
+};
+
+/**
+ * Put a schedule of the backup source into use.
+ *
+ * The file has no time of its last check, only the time of its last change,
+ * and a schedule may stay the same all day. So the schedule counts as
+ * checked at `now`: it is for today's date and the last update went well.
+ *
+ * @param scan       a scan with a schedule for today.
+ * @param emergency  emergency outages: the schedule is shown but not in force.
+ * @param now        current UTC time in seconds.
+ * @param s          what the panel shows; its schedule for tomorrow stays
+ *                   when the backup source has none.
+ */
+inline void useBackupPlan(const BackupPlanScan& scan, bool emergency, int64_t now,
+                          PowerSnapshot& s) {
+  PowerSnapshot next;
+  next.today = scan.today();
+  next.tomorrow = scan.tomorrow();
+  if (!next.tomorrow.count) {
+    const PowerDay* known = storedPowerDay(s, dateId(nextDay(kyivDay(now))));
+    if (known) next.tomorrow = *known;
+  }
+  next.snapshotAt = next.operatorAt = now;
+  next.fresh = next.matchingSummary = next.backup = true;
+  next.reportedPlan = !emergency;
+  next.emergency = emergency;
+  s = next;
+}
+}  // namespace uspmini

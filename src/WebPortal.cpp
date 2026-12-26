@@ -47,6 +47,7 @@
 #include "MiniPowerLayout.h"
 #include "MiniPowerDayStats.h"         // USP_MINI_POWER_TOTALS
 #include "MiniPowerDisplayBoundary.h"
+#include "MiniPowerKeep.h"            // backupPlanHolds()
 #include "MiniScreenOrder.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
@@ -63,6 +64,7 @@
 #include "RequestIntake.h"
 #endif
 #include "Net.h"
+#include "WifiLog.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
@@ -631,6 +633,25 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
   d.bl = appBacklightSteps();            // backlight level now, 0..255
 }
 
+#if USP_WIFI_LOG
+// `,"wifiLog":[...]`: the Wi-Fi event journal (WifiLog.h, issue 42), oldest
+// event first, one short line each, for example "b3 +12s disc 4". It survives
+// restarts, so it still shows a lost connection once the panel is back.
+// Sending can wait for the network, and a Wi-Fi event written meanwhile can
+// shift the lines: the list is a best-effort snapshot.
+__attribute__((noinline)) static void statusWifiLog(StatusOut& out) {
+  smalltv::jsonout::raw(out, PSTR(",\"wifiLog\":["));
+  char line[wifilog::kTextSize];
+  const unsigned n = netLogCount();
+  for (unsigned i = 0; i < n; i++) {
+    if (i) smalltv::jsonout::raw(out, PSTR(","));
+    netLogText(i, line, sizeof(line));
+    smalltv::jsonout::text(out, line);
+  }
+  smalltv::jsonout::raw(out, PSTR("]"));
+}
+#endif
+
 // Screen settings and the firmware update notice.
 __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   memberReason(out, PSTR(",\"miniRestart\":"), restartName(appRestartWhy()));
@@ -669,6 +690,18 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   const auto* plan = c.power();
   member(out, PSTR(",\"miniPowerEmergency\":"),
          plan && uspmini::powerEmergency(*plan, int64_t(time(nullptr)), netConnected()));
+#if USP_MINI_POWER
+  // The backup source: is its plan in use, and how did its last request go.
+  member(out, PSTR(",\"miniPowerBackup\":"),
+         plan && uspmini::backupPlanHolds(*plan, int64_t(time(nullptr))));
+  memberReason(out, PSTR(",\"miniPowerBackupError\":"), c.powerBackupError());
+  const DiagKeys backupKeys{PSTR(",\"miniPowerBackupHttp\":"), PSTR(",\"miniPowerBackupTls\":"),
+                            nullptr, PSTR(",\"miniPowerBackupBodyBytes\":"),
+                            PSTR(",\"miniPowerBackupRx\":"),
+                            PSTR(",\"miniPowerBackupElapsedMs\":"),
+                            PSTR(",\"miniPowerBackupHandshakeMs\":")};
+  statusDiag(out, backupKeys, c.powerBackupDiag());
+#endif
   // Last schedule request: HTTP code, TLS error, body, handshake and total time.
   const DiagKeys keys{PSTR(",\"miniPowerHttp\":"), PSTR(",\"miniPowerTls\":"), nullptr,
                       PSTR(",\"miniPowerBodyBytes\":"), nullptr,
@@ -1149,6 +1182,9 @@ __attribute__((noinline)) static bool streamStatus() {
   // Stop collecting telemetry after a short write. endReply still closes
   // the failed connection exactly once.
   if (out.sent()) statusTls(out);
+#if USP_WIFI_LOG
+  if (out.sent()) statusWifiLog(out);
+#endif
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);

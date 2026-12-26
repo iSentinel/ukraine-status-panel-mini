@@ -580,7 +580,7 @@ THEME_MEDIA.onchange=applyTheme;
    <small class="hint">Grid of 24 hours only. The cells get taller; tomorrow's band is shown only when tomorrow's plan is known. The two boxes below choose what stays: without the note the title says "Plan". / Лише для сітки з 24 годин. Клітинки вищі; смуга завтрашнього дня є лише тоді, коли план на завтра відомий. Дві галочки нижче вибирають, що залишити: без напису в заголовку «План». / Только для сетки из 24 часов. Ячейки выше; полоса завтрашнего дня есть только тогда, когда план на завтра известен. Две галочки ниже выбирают, что оставить: без надписи в заголовке «План».</small>
    <div class="chk"><input id="miniPowerShowProgress" type="checkbox"><label for="miniPowerShowProgress">With large cells: progress bar / З великими клітинками: смуга прогресу / С крупными ячейками: полоса прогресса</label></div>
    <div class="chk"><input id="miniPowerShowNote" type="checkbox"><label for="miniPowerShowNote">With large cells: note "plan, not live" / З великими клітинками: напис «план, не факт» / С крупными ячейками: надпись «план, не факт»</label></div>
-   <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>. Verify your group with the official operator.</small>
+   <small class="hint">Source: <a href="https://svitlopulse.andrewboyko.name/api/" target="_blank" rel="noopener noreferrer">SvitloPulse</a>, backup: <a href="https://github.com/uapowerguardkit/outage-data-ua" target="_blank" rel="noopener noreferrer">outage-data-ua</a>. Verify your group with the official operator.</small>
   </div>
   <!--@endif-->
   <!--@if USP_MINI_SHELLY-->
@@ -868,6 +868,7 @@ var I18N=[
  //@if USP_MINI_POWER
  ['Planned outage schedule for your group, refreshed every 15 minutes. It is a plan, not live data. Leave both fields empty to hide the Power screen.','Графік планових відключень для вашої черги, оновлюється кожні 15 хвилин. Це план, а не дані в реальному часі. Залиште обидва поля порожніми, щоб сховати екран світла.','График плановых отключений для вашей группы, обновляется каждые 15 минут. Это план, а не данные в реальном времени. Оставьте оба поля пустыми, чтобы скрыть экран света.'],
  ['Load operators','Завантажити операторів','Загрузить операторов'],
+ [', backup:',', запасне:',', запасной:'],
  ['. Verify your group with the official operator.','. Перевірте свою чергу в офіційного оператора.','. Проверьте свою группу у официального оператора.'],
  ['Invalid catalogue','Неправильний список','Неправильный список'],['Catalogue unavailable','Список недоступний','Список недоступен'],
  //@endif
@@ -985,6 +986,7 @@ var I18N=[
  ['Power schedule: no answer from the source','Графік світла: джерело не відповідає','График света: источник не отвечает'],['SvitloBot: the report was not accepted','Світлобот: звіт не прийнято','Светлобот: отчёт не принят'],['Nearest target','Найближча ціль','Ближайшая цель'],
  ['emergency outages (the plan is off)','аварійні відключення (графік не діє)','аварийные отключения (график не действует)'],
  ['stale schedule','застарілий графік','устаревший график'],['Power fetch','Отримання графіка','Получение графика'],
+ ['Power source','Джерело графіка','Источник графика'],['backup: outage-data-ua','запасне: outage-data-ua','запасной: outage-data-ua'],
  ['Weather fetch','Отримання погоди','Получение погоды'],['Weather age','Вік погоди','Возраст погоды'],
  ['Air quality','Якість повітря','Качество воздуха'],['Fuel prices','Ціни на пальне','Цены на топливо'],
  ['invalid fuel data','файл цін не прочитано','файл цен не прочитан'],['no data yet','даних ще немає','данных пока нет'],
@@ -2633,7 +2635,7 @@ function healthProblems(s){
  else if(!s.synced)list.push('The clock is not set yet');
  if(s.miniAlert&&s.miniAlertError)list.push('Alerts: no answer from the source');
  if(s.miniWeatherCity&&s.miniWeatherSeen&&!s.miniWeatherFresh)list.push('Weather: the data is old');
- if(s.miniPowerEnabled&&s.miniPowerError)list.push('Power schedule: no answer from the source');
+ if(s.miniPowerEnabled&&s.miniPowerError&&!s.miniPowerBackup)list.push('Power schedule: no answer from the source');
  // SvitloBot counts only while it is switched on and a report was really
  // sent: a panel with SvitloBot off says "disabled", and "not sent" means
  // there was nothing to report yet.
@@ -2716,7 +2718,7 @@ function showStatus(s){
     (s.miniWeather2City?kv('Second weather place',s.miniWeather2City+(s.miniWeather2Error?' ('+s.miniWeather2Error+')':'')):'')+
     kv('Forecast',s.miniForecastDays?s.miniForecastDays+' days':'Current only')+
     kv('Stack now',s.miniStackNow==null?'-':s.miniStackNow+' B')+
-    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK'):'')+
+    (s.miniPowerEnabled?kv('Power report',s.miniPowerEmergency?'emergency outages (the plan is off)':s.miniPowerState===1?'reported schedule (not live power state)':s.miniPowerState===2?'stale schedule':'unknown')+kv('Power fetch',s.miniPowerError||'OK')+(s.miniPowerBackup?kv('Power source','backup: outage-data-ua'):''):'')+
 //@if USP_MINI_HOME_DIAG
     (s.miniShelly&&s.miniShelly!=='off'?kv('Shelly',shellyText(s)):'')+
 //@endif
@@ -2751,7 +2753,8 @@ var SOURCE_NAMES={alerts:'Alerts',weather:'Weather',weather2:'Second weather pla
  power:'Power schedule / Графік світла / График света',targets:'Target list / Список цілей / Список целей',
  map:'Alert map / Мапа тривог / Карта тревог',
  currency:'Bank rates / Курси валют / Курсы валют',crypto:'Crypto / Криптовалюти / Криптовалюты',fuel:'Fuel prices',
- sports:'Formula 1 / Формула 1 / Формула 1',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot'};
+ sports:'Formula 1 / Формула 1 / Формула 1',update:'Firmware update',shelly:'Shelly',svitlobot:'SvitloBot',
+ backup:'Backup schedule / Запасний графік / Запасной график'};
 function failsText(s){
  var fails=Object.assign({alerts:(s.miniAlertChecks-s.miniAlertGoodChecks)||0},s.miniFails);
  return sourcesText(fails)||'0';

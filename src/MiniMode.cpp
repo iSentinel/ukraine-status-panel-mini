@@ -1253,12 +1253,15 @@ void screenTitle(const char* line,uint16_t color,uint16_t bg){
 // Static parts, drawn once per full repaint: the title "Електрика · 1.1"
 // (with the selected group) and the empty card. Without the note "plan,
 // not live" (large cells) the title says "План · 1.1" instead, so it is
-// still clear that the screen shows a plan.
+// still clear that the screen shows a plan. A plan of the backup source has
+// its own title, so nobody takes it for the usual one.
 void powerFrame(Language lang,const ClockSettings& settings,
-    const uspmini::PowerGeometry& g,uint16_t bg){
+    const uspmini::PowerGeometry& g,uint16_t bg,bool backup){
   using namespace uspmini;
-  char title[24],line[48];
-  if(g.note)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
+  char title[32],line[48];
+  if(backup)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Запасний план"),
+      MINI_LABEL_LITERAL("Запасной план"),MINI_LABEL_LITERAL("Backup plan")));
+  else if(g.note)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
       MINI_LABEL_LITERAL("Электрика"),MINI_LABEL_LITERAL("Power")));
   else copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("План"),
       MINI_LABEL_LITERAL("План"),MINI_LABEL_LITERAL("Plan")));
@@ -3742,7 +3745,7 @@ void MiniMode::drawFull(const View& v) {
   gfxDev()->fillScreen(v.bg);
   if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
-  else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
+  else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);

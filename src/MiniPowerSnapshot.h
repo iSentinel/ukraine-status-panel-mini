@@ -17,5 +17,7 @@ struct PowerSnapshot {
   // The operator has not published the plan of today yet
   // ("plan_status":"waiting").
   bool waiting=false;
+  // The plan came from the backup source (MiniPowerBackup.h).
+  bool backup=false;
 };
 }

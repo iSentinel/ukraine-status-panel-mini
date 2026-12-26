@@ -13,6 +13,7 @@
 #include "config.h"
 #include "CrashRecord.h"
 #include "LiveHeapLows.h"
+#include "WifiLog.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/portmacro.h>
 
@@ -125,6 +126,15 @@ void platformQuickBootClear() {
   s_quickBoot[0] = QUICK_BOOT_MAGIC;
   s_quickBoot[1] = 0;
 }
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// Not kept on the ESP32 (config.h refuses USP_WIFI_LOG=1 here): its Wi-Fi
+// events run in their own task, at the same time as the loop, and the
+// journal has no lock. Reading gives 0, so the journal counts as empty.
+uint32_t platformWifiLogRead(unsigned) { return 0; }
+void platformWifiLogWrite(unsigned, uint32_t) {}
+
+uint8_t platformResetCode() { return uint8_t(esp_reset_reason()); }
 
 // ---- the reason of a restart -------------------------------------------------------
 static __NOINIT_ATTR uint32_t s_restartNote;
