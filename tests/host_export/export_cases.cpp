@@ -21,13 +21,17 @@ namespace {
 // The web server: one request in, one answer out.
 struct FakeServer {
   std::string secrets;   // the value of "?secrets=", empty when left out
+  bool loggedIn = true;  // false: requireAuth() turns the request away
   int code = 0;
+  bool noStore = false;  // "Cache-Control: no-store" was sent
   std::string body;
 
   String arg(const char* name) const {
     return std::string(name) == "secrets" ? String(secrets) : String();
   }
-  void sendHeader(const char*, const char*) {}
+  void sendHeader(const char* name, const char* value) {
+    if (std::string(name) == "Cache-Control") noStore = std::string(value) == "no-store";
+  }
   void send_P(int status, const char*, const char* text) {
     code = status;
     body = text;
@@ -40,8 +44,11 @@ struct FakeServer {
 
 Settings* S = nullptr;
 
-// The login has its own tests; here every request has passed it.
-bool requireAuth() { return true; }
+// The login itself has its own tests; here the test decides.
+bool requireAuth() {
+  if (!server.loggedIn) server.code = 401;
+  return server.loggedIn;
+}
 
 void sendJson(JsonDocument& doc) {
   server.code = 200;
@@ -67,33 +74,43 @@ void takeJson(Settings& s, const std::string& json) {
 }
 
 // The answer to GET /api/export with "?secrets=<secrets>".
-FakeServer request(const char* secrets) {
+FakeServer request(const char* secrets, bool loggedIn = true) {
   server = FakeServer();
   server.secrets = secrets;
+  server.loggedIn = loggedIn;
   handleExport();
   return server;
 }
 
-// True when `text` holds a password of the panel under test.
-bool hasPasswords(const std::string& text) {
-  return text.find("home-pass-1") != std::string::npos ||
-         text.find("hotspot-pass") != std::string::npos ||
-         text.find("page-pass-1") != std::string::npos;
+// Every password and key of the panel under test.
+const char* const kSecrets[] = {"home-pass-1", "hotspot-pass", "page-pass-1",
+                                "broker-secret", "channel-key-1"};
+constexpr int kSecretCount = sizeof kSecrets / sizeof kSecrets[0];
+
+// How many of them stand in `text`.
+int secretsIn(const std::string& text) {
+  int found = 0;
+  for (const char* secret : kSecrets) found += text.find(secret) != std::string::npos;
+  return found;
 }
 
 const char* const kOpenPanel = R"({"hostname":"kitchen","apPass":"hotspot-pass",
-  "wifi":[{"ssid":"Home","pass":"home-pass-1"}]})";
+  "wifi":[{"ssid":"Home","pass":"home-pass-1"}],
+  "mqtt":{"enabled":true,"host":"192.168.1.10","port":1883,"user":"panel",
+          "pass":"broker-secret","topic":"home/panel"},
+  "clock":{"miniSvitlobot":{"mode":1,"offSec":180,"key":"channel-key-1","host":"192.168.1.7"}}})";
 
 // No page password: the copy with passwords is refused, the usual one is not.
 void openPanel(Settings& s) {
   const FakeServer full = request("1");
   expect("open panel: the full copy is refused", full.code == 403);
-  expect("open panel: the refusal has no passwords", !hasPasswords(full.body));
+  expect("open panel: the refusal has no passwords", secretsIn(full.body) == 0);
   for (const char* secrets : {"", "0", "11"}) {
     const FakeServer usual = request(secrets);
+    expect("open panel: the usual copy is not kept by the browser", usual.noStore);
     expect("open panel: the usual copy is given", usual.code == 200 &&
            usual.body.find("kitchen") != std::string::npos);
-    expect("open panel: the usual copy has no passwords", !hasPasswords(usual.body));
+    expect("open panel: the usual copy has no passwords", secretsIn(usual.body) == 0);
   }
   // A password that is taken off again closes the full copy too.
   takeJson(s, R"({"auth":{"pass":"page-pass-1"}})");
@@ -106,10 +123,17 @@ std::string lockedPanel(Settings& s) {
   takeJson(s, R"({"auth":{"user":"owner","pass":"page-pass-1"}})");
   expect("the settings are saved", saveSettings(s));
   expect("locked panel: the usual copy has no passwords",
-         request("").code == 200 && !hasPasswords(server.body));
+         request("").code == 200 && secretsIn(server.body) == 0);
   const FakeServer full = request("1");
   expect("locked panel: the full copy is the settings file",
          full.code == 200 && full.body == LittleFS.files["/config.json"]);
+  expect("locked panel: the full copy has every password and key",
+         secretsIn(full.body) == kSecretCount);
+  expect("locked panel: the full copy is not kept by the browser", full.noStore);
+  for (const char* secrets : {"", "1"}) {
+    const FakeServer refused = request(secrets, /*loggedIn=*/false);
+    expect("no login: nothing is given", refused.code == 401 && refused.body.empty());
+  }
   return full.body;
 }
 

@@ -81,6 +81,10 @@ HOST_SETTINGS_TESTS = (
     "test_settings_alert_relay",
 )
 
+# Tests of code that depends on how the compiler places calls: built with
+# optimisation, like the firmware.
+OPTIMISED_TESTS = ("test_keep_alive_guard",)
+
 # One settings file handed between builds: written by the full settings
 # test, saved again by the one without optional screens, checked by the
 # full one (fileStep in tests/test_settings.cpp). So an update to a build
@@ -107,6 +111,8 @@ def run_cpp(source, out_dir, arduinojson, images):
         command += ["-I", str(TESTS / "host_include")]
     if source.stem in HOST_SETTINGS_TESTS:
         command += ["-I", str(TESTS / "host_settings")]
+    if source.stem in OPTIMISED_TESTS:
+        command.append("-O2")
     if arduinojson:
         command += ["-I", str(arduinojson)]
     built = subprocess.run(

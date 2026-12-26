@@ -56,7 +56,8 @@ static void testNames() {
   check("the names stand in the order of the reasons",
         !std::strcmp(restartName(RestartWhy::Restart), "restart") &&
             !std::strcmp(restartName(RestartWhy::Button), "button") &&
-            !std::strcmp(restartName(RestartWhy::AfterCrash), "after-crash"));
+            !std::strcmp(restartName(RestartWhy::AfterCrash), "after-crash") &&
+            !std::strcmp(restartName(RestartWhy::WifiStuck), "wifi-stuck"));
 }
 
 int main() {
