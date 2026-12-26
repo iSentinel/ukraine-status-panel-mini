@@ -63,6 +63,7 @@
 #include "RequestIntake.h"
 #endif
 #include "Net.h"
+#include "KeepAliveGuard.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
@@ -508,6 +509,9 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   uint32_t heap, blk;
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
+#if defined(ARDUINO_ARCH_ESP8266)
+  smalltv::statusout::member(out, PSTR(",\"wifiKeepAliveSkips\":"), keepalive::skipped());
+#endif
 }
 using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;

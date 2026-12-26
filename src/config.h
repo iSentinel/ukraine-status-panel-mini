@@ -12,7 +12,7 @@
 #define FW_NAME     "USP Mini"
 #define FW_VERSION  "0.6.1"
 #ifndef FW_VERSION_SUFFIX
-#define FW_VERSION_SUFFIX "-dev3"
+#define FW_VERSION_SUFFIX "-dev4"
 #endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule or SvitloBot: no schedule/report/ping requests,
