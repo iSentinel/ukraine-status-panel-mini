@@ -28,6 +28,7 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
+#include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
 #include "Platform.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
@@ -1926,6 +1927,81 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerDayStrip(s->today,minute);
 }
 
+#if USP_MINI_POWER_STATS
+// "Statistics" layout (MiniPowerStats.h), in the same area as the list:
+//       y 102..118  "Сьогодні не було" (power) and the length
+//       y 124..163  a bar for each of the last 7 days, today on the right:
+//                   green with power, orange without, gray not known
+//       y 166..181  the day of the month under each bar
+//       y 183..199  the totals of 7 and of 30 days
+constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
+constexpr int kStatsNumberY=165,kStatsTotalY=183;
+
+/** Points of a bar of kStatsBarH for `part` minutes of a day. */
+int statsPoints(uint32_t part){
+  const int points=int((part*kStatsBarH+720)/1440);
+  if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
+  return part&&!points?1:points;            // a short outage is still seen
+}
+
+/** The bar of one day and its number; `ago` days before today. */
+void powerStatsBar(const uspmini::MainsTime& day,int ago,int number,uint16_t bg){
+  using namespace uspmini;
+  const int x=8+(kStatsDays-1-ago)*kStatsBarStep;
+  const int off=statsPoints(day.off);
+  int on=statsPoints(day.on);
+  if(on>kStatsBarH-off)on=kStatsBarH-off;
+  auto* d=gfxDev();
+  d->fillRect(x,kStatsBarY,kStatsBarW,kStatsBarH,powerColor(PowerSlot::Unknown));
+  d->fillRect(x,kStatsBarY,kStatsBarW,off,powerColor(PowerSlot::Off));
+  d->fillRect(x,kStatsBarY+kStatsBarH-on,kStatsBarW,on,powerColor(PowerSlot::NotPlanned));
+  char text[4];
+  USP_SNPRINTF(text,sizeof(text),"%d",number);
+  smoothText(kSmoothSmall,text,x+(kStatsBarW-smoothWidth(kSmoothSmall,text))/2,
+             kStatsNumberY,ago?muted():ink(),bg);
+}
+
+/** Statistics of the observed mains, or why there is none yet. */
+void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
+  using namespace uspmini;
+  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
+  const PowerStats& stats=miniHistory.stats();
+  char words[56],length[32],line[96];
+  if(!historyOn||!epoch||!stats.period.known()){
+    copyFlashLabel(words,historyOn?
+        pick(lang,MINI_LABEL_LITERAL("Даних про світло ще немає"),
+            MINI_LABEL_LITERAL("Данных о свете ещё нет"),MINI_LABEL_LITERAL("No data on the mains yet")):
+        pick(lang,MINI_LABEL_LITERAL("Увімкніть історію подій"),
+            MINI_LABEL_LITERAL("Включите историю событий"),MINI_LABEL_LITERAL("Switch on the event history")));
+    powerNoteRow(words,kPowerRowY,bg==tile()?base():tile());
+    return;
+  }
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("Сьогодні не було"),
+      MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
+  const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
+  // From 10 hours on in whole hours: the line has no room for minutes then.
+  unsigned minutes=stats.days[0].off;
+  if(minutes>=600)minutes=(minutes+30)/60*60;
+  powerDuration(lang,minutes,length);
+  smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
+  for(int ago=0;ago<kStatsDays;++ago){
+    const time_t start=time_t(dayStart(time_t(epoch),ago));
+    struct tm day;
+    localtime_r(&start,&day);
+    powerStatsBar(stats.days[ago],ago,day.tm_mday,bg);
+  }
+  uint32_t week=0;
+  for(const auto& day:stats.days)week+=day.off;
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  char days[8];
+  copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+30)/60),words);
+  smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+30)/60),words);
+  smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
+}
+#endif  // USP_MINI_POWER_STATS
+
 /** Left (x) and top (y) of the cell of `hour` in the grid. */
 struct PowerCellAt { int x,y; };
 PowerCellAt powerCellAt(const uspmini::PowerGeometry& g,int hour){
@@ -3049,6 +3125,10 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
 //               the smallest are too wide with the unit, the unit goes on
 //               its own line (y 146..162)
 //   y 166..186  "status" only: the status text, centred, in the value colour
+//   "battery" (a UPS or a power station):
+//   y  56..98   a battery filled up to the charge, the charge beside it
+//   y 104..120  the status text, or for old values "Застаріло: 7 хв"
+//   y 125..188  the other values, one row each (up to three)
 // A yellow or red value also gets a "!" before it, so its meaning does not
 // rest on the colour alone. Old values are all grey.
 // ---------------------------------------------------------------------------
@@ -3057,6 +3137,9 @@ constexpr int kWidgetOldTop=54;
 constexpr int kWidgetRowTop=76,kWidgetRowStep=27;
 constexpr int kWidgetNameX=8,kWidgetRight=232;
 constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigUnit=146,kWidgetBigStatus=166;
+constexpr int kBatteryX=12,kBatteryTop=56,kBatteryW=76,kBatteryH=42;   // without the tip
+constexpr int kBatteryValueX=104,kBatteryLine=104;
+constexpr int kBatteryRowTop=125,kBatteryRowStep=21;
 
 // Colour of a value. On an alert background, and for old values, only the
 // usual colours: another colour would be hard to read there.
@@ -3123,36 +3206,43 @@ int widgetBigWidth(const uspmini::WidgetItem& item,const char* value,
 // 38 px digits only for values that have no other characters. The last
 // try always fits: 16 bytes in the 13 px letters are at most 224 points.
 // No table or text constants here: on the ESP8266 they would sit in RAM.
-WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bool mark) {
+// `room` is the width the line may take.
+WidgetBigLook widgetBigLook(const uspmini::WidgetItem& item,const char* value,bool mark,int room) {
   using namespace uspmini;
   for(int beside=1;beside>=0;--beside)
     for(int size=0;size<4;++size) {
       const SmoothFont& font=size==0?kSmoothBig:size==1?kSmoothCity:size==2?kSmoothText:kSmoothSmall;
       if(size==0&&!widgetDigitsOnly(value))continue;
-      if(widgetBigWidth(item,value,font,mark,beside)<=240-2*kScreenEdge)return {&font,beside==1};
+      if(widgetBigWidth(item,value,font,mark,beside)<=room)return {&font,beside==1};
     }
   return {&kSmoothSmall,false};
 }
-// The first value large in the middle ("single" and "status" layouts):
-// "!" (when yellow or red), the value and its unit, centred as one line.
-// All fonts end on the same line; a unit that does not fit beside the
-// value is centred under it.
+// One line of large text from `x`: "!" (when yellow or red), the value and
+// its unit when it fits beside it. All fonts end on the line `bottom`.
+void widgetBigLine(const uspmini::WidgetItem& item,const char* value,bool mark,
+                   const WidgetBigLook& look,uint16_t color,int x,int bottom,uint16_t bg) {
+  using namespace uspmini;
+  const SmoothFont& font=*look.font;
+  const SmoothFont& markFont=widgetMarkFont(font);
+  if(mark)x=smoothText(markFont,"!",x,bottom-markFont.inkBottom,color,bg)+4;
+  x=smoothText(font,value,x,bottom-font.inkBottom,color,bg);
+  if(item.unit[0]&&look.unitBeside)
+    smoothText(kSmoothText,item.unit,x+6,bottom-kSmoothText.inkBottom,muted(),bg);
+}
+// The first value large in the middle ("single" and "status" layouts),
+// centred as one line. A unit that does not fit beside the value is centred
+// under it.
 void widgetBigValue(const uspmini::WidgetItem& item,bool old,uint16_t bg) {
   using namespace uspmini;
   const bool known=item.value[0]!=0;
   const char* value=known?item.value:"-";
   const uint16_t color=widgetInk(item.tone,known,old);
   const bool mark=known&&widgetAlarming(item.tone);
-  const WidgetBigLook look=widgetBigLook(item,value,mark);
-  const SmoothFont& font=*look.font;
-  const SmoothFont& markFont=widgetMarkFont(font);
-  const int bottom=kWidgetBigValue+kSmoothBig.inkBottom;   // where the letters end
-  int x=(240-widgetBigWidth(item,value,font,mark,look.unitBeside))/2;
-  if(mark)x=smoothText(markFont,"!",x,bottom-markFont.inkBottom,color,bg)+4;
-  x=smoothText(font,value,x,bottom-font.inkBottom,color,bg);
-  if(!item.unit[0])return;
-  if(look.unitBeside)smoothText(kSmoothText,item.unit,x+6,bottom-kSmoothText.inkBottom,muted(),bg);
-  else smoothCentered(kSmoothSmall,item.unit,kWidgetBigUnit,muted(),bg);
+  const WidgetBigLook look=widgetBigLook(item,value,mark,240-2*kScreenEdge);
+  const int x=(240-widgetBigWidth(item,value,*look.font,mark,look.unitBeside))/2;
+  widgetBigLine(item,value,mark,look,color,x,kWidgetBigValue+kSmoothBig.inkBottom,bg);
+  if(item.unit[0]&&!look.unitBeside)
+    smoothCentered(kSmoothSmall,item.unit,kWidgetBigUnit,muted(),bg);
 }
 // The "single" and "status" layouts: name, large value, status text.
 void widgetSingle(const uspmini::WidgetSnapshot& w,bool old,uint16_t bg) {
@@ -3164,7 +3254,7 @@ void widgetSingle(const uspmini::WidgetSnapshot& w,bool old,uint16_t bg) {
     fitCentered(w.status,kWidgetBigStatus,widgetInk(item.tone,true,old),bg);
 }
 // The line over old values: "Застаріло: 7 хв" (minutes since they came).
-void widgetOldLine(Language lang,uint32_t ageSec,uint16_t bg) {
+void widgetOldLine(Language lang,uint32_t ageSec,int top,uint16_t bg) {
   using namespace uspmini;
   char word[24],unit[12],line[48];
   copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("Застаріло"),
@@ -3172,7 +3262,45 @@ void widgetOldLine(Language lang,uint32_t ageSec,uint16_t bg) {
   copyFlashLabel(unit,pick(lang,MINI_LABEL_LITERAL("хв"),
       MINI_LABEL_LITERAL("мин"),MINI_LABEL_LITERAL("min")));
   USP_SNPRINTF(line,sizeof(line),"%s: %lu %s",word,(unsigned long)(ageSec/60),unit);
-  smoothCentered(kSmoothSmall,line,kWidgetOldTop,muted(),bg);
+  smoothCentered(kSmoothSmall,line,top,muted(),bg);
+}
+// The battery picture, filled up to the charge of `item`. A charge that is
+// not known leaves it empty. The fill is green unless the sender asked for
+// yellow or red ("lo", "hi", "st").
+void widgetBatteryPicture(const uspmini::WidgetItem& item,bool old,uint16_t bg) {
+  using namespace uspmini;
+  auto* d=gfxDev();
+  const uint16_t frame=old?muted():ink();
+  constexpr int tipH=16,border=3,gap=2;
+  d->fillRect(kBatteryX,kBatteryTop,kBatteryW,kBatteryH,frame);
+  d->fillRect(kBatteryX+kBatteryW,kBatteryTop+(kBatteryH-tipH)/2,5,tipH,frame);
+  d->fillRect(kBatteryX+border,kBatteryTop+border,kBatteryW-2*border,kBatteryH-2*border,bg);
+  const int charge=batteryCharge(item);
+  if(charge<=0)return;
+  constexpr int inside=border+gap;
+  constexpr int room=kBatteryW-2*inside;
+  const WidgetTone tone=item.tone==WidgetTone::Plain?WidgetTone::Ok:item.tone;
+  const int width=charge*room/100;
+  d->fillRect(kBatteryX+inside,kBatteryTop+inside,width?width:1,kBatteryH-2*inside,
+              widgetInk(tone,true,old));
+}
+// The "battery" layout: the charge, the status text, the other values.
+void widgetBattery(Language lang,const uspmini::WidgetSnapshot& w,bool old,uint32_t ageSec,
+                   uint16_t bg) {
+  using namespace uspmini;
+  const WidgetItem& charge=w.items[0];
+  const bool known=charge.value[0]!=0;
+  const char* value=known?charge.value:"-";
+  const uint16_t color=widgetInk(charge.tone,known,old);
+  const bool mark=known&&widgetAlarming(charge.tone);
+  widgetBatteryPicture(charge,old,bg);
+  const WidgetBigLook look=widgetBigLook(charge,value,mark,kWidgetRight-kBatteryValueX);
+  widgetBigLine(charge,value,mark,look,color,kBatteryValueX,
+                kBatteryTop+(kBatteryH+kSmoothBig.inkBottom-kSmoothBig.inkTop)/2,bg);
+  if(old)widgetOldLine(lang,ageSec,kBatteryLine,bg);
+  else if(w.status[0])fitCentered(w.status,kBatteryLine,color,bg);
+  for(int i=1;i<w.count;i++)
+    widgetRow(w.items[i],kBatteryRowTop+(i-1)*kBatteryRowStep,old,bg);
 }
 // Changes whenever the screen must be drawn again: new values, and old
 // values every minute (WidgetStore::drawKey).
@@ -3196,7 +3324,8 @@ void drawWidgets(Language lang,uint16_t bg) {
   if(!w)return;
   const bool old=store.stale(now);
   screenTitle(w->title,old?muted():ink(),bg);
-  if(old)widgetOldLine(lang,store.ageSec(now),bg);
+  if(w->layout==WidgetLayout::Battery){widgetBattery(lang,*w,old,store.ageSec(now),bg);return;}
+  if(old)widgetOldLine(lang,store.ageSec(now),kWidgetOldTop,bg);
   if(w->layout!=WidgetLayout::Rows){widgetSingle(*w,old,bg);return;}
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
@@ -3469,7 +3598,9 @@ static void configureFeeds(const Settings& settings) {
 #endif
   const bool compare=(screens&uspmini::kPowerPageMask)&&
       settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::Compare);
-  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare,settings.clock.miniShellyHost,
+  // The history of events needs the meter also without its screen.
+  const bool history=USP_MINI_HISTORY&&settings.clock.miniHistory;
+  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare||history,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
 #if USP_MINI_POWER
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
@@ -3586,13 +3717,45 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
-// A message from /api/notify or MQTT (MiniNotice.h). It replaces the
-// update reminder, if that is on the screen. False when there was no
-// memory for the text: nothing is shown then.
+// A message to show at once (/api/notify). It replaces the message or the
+// update reminder that is on the screen. False when there was no memory
+// for the text: nothing is shown then.
 bool MiniMode::showNotice(const char* text,uint8_t seconds) {
   const bool shown=startNotice(text,seconds);
   noticeUpdate_=false;
+#if USP_MINI_MQTT_WIDGETS
+  noticeQueued_=false;
+#endif
   return shown;
+}
+
+#if USP_MINI_MQTT_WIDGETS
+// While an alert check cannot be sent for lack of memory, no message is
+// taken: the memory is left to the alerts.
+uspmini::NoticeError MiniMode::queueNotice(const uspmini::Notice& notice) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())return uspmini::NoticeError::NoMemory;
+  return notices_.add(notice,millis());
+}
+
+// Put the next waiting message on the screen when its turn has come. An
+// alert, the test alert and a message shown at once come first.
+void MiniMode::nextNotice(const View& v) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())notices_.clear();
+  const bool direct=notice_&&!noticeUpdate_&&!noticeQueued_;
+  const auto* next=notices_.step(millis(),v.alarm||v.test||direct);
+  if(!next)return;
+  if(showNotice(next->text,next->sec))noticeQueued_=true;
+  else notices_.step(millis(),true);   // no memory: it waits for another turn
+}
+#endif
+
+// True while messages wait for their turn: the update reminder then waits too.
+bool MiniMode::noticesWait() const {
+#if USP_MINI_MQTT_WIDGETS
+  return notices_.waiting()>0;
+#else
+  return false;
+#endif
 }
 
 // The text is kept only while it is shown, so a panel that never gets a
@@ -3902,6 +4065,16 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     return;
   }
 #endif
+#if USP_MINI_POWER_STATS
+  if(layout==uspmini::PowerLayout::Stats){
+    // Also without a plan for today, so not only when its marker moves.
+    const uint8_t revision=uspmini::miniHistory.statsRevision();
+    if(update.minute||update.timeline||revision!=lastStatsRevision_)
+      powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
+    lastStatsRevision_=revision;
+    return;
+  }
+#endif
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
   if(layout==uspmini::PowerLayout::List){
@@ -4008,7 +4181,7 @@ bool MiniMode::drawNotice(const View& v) {
 __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   const uint32_t ip=netIPv4();
   const char* version=miniClient.updateVersion();
-  const bool quiet=reminderQuiet(v)&&!notice_&&ip;
+  const bool quiet=reminderQuiet(v)&&!notice_&&!noticesWait()&&ip;
   const uint32_t now=millis();
   if(!updateReminder_.due(now,version[0]!=0,miniClient.updateRevision(),quiet))return;
   char text[kNoticeSize];
@@ -4020,6 +4193,9 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+#if USP_MINI_MQTT_WIDGETS
+  nextNotice(v);
+#endif
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);

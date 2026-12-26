@@ -75,7 +75,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | 🏎️ Formula 1 (off by default) | the next race weekend: the time left until the next session and the day and time of every session in your time zone ([docs/SPORTS.md](docs/SPORTS.md)) |
 | 🪙 Crypto (off by default) | up to three coins out of 24, prices in US dollars from Kraken |
 | 🏠 Home server (off by default) | a title and up to four values that your smart home sends to the panel ([local API](docs/LOCAL_API.md)), for example the charge of a UPS; shown only while they are fresh |
-| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)) |
+| 🖥️ PC sensors (off by default) | processor, graphics, memory, drive, network and FPS of a Windows PC with AIDA64, with the load or the temperature in large digits, from a ready profile to import ([docs/AIDA64.md](docs/AIDA64.md)), or with LibreHardwareMonitor or HWiNFO ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)) |
 | 💡 SvitloBot (off by default) | whether the power is on or off, for how long, and the last report |
 
 The bottom line of every screen shows the alert state for your city or region.

@@ -52,6 +52,7 @@
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
 #endif
@@ -672,6 +673,11 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
   member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+#if USP_MINI_HISTORY
+  // Records of the history that the flash did not take, only when there are any.
+  if (uspmini::miniHistory.failures())
+    member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
+#endif
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -687,6 +693,7 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   // Today's totals on the "Plan vs actual" screen: only a build that has
   // them sends this field, so the web page shows their hint only there.
   if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
+  if (USP_MINI_POWER_STATS) member(out, PSTR(",\"miniPowerStats\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   memberReason(out, PSTR(",\"miniPowerError\":"), c.powerError());
@@ -925,17 +932,18 @@ __attribute__((noinline)) static void statusHome(StatusOut& out) {
 #if USP_MINI_MQTT_WIDGETS
 static PGM_P widgetErrorText(uspmini::WidgetError error);
 
-// Why a short message on the "Home server" topic is not on the screen
-// (MiniNotice.h). The texts stay in flash.
+// Why a short message was not taken (MiniNotice.h). The texts stay in
+// flash.
 static PGM_P noticeErrorText(uspmini::NoticeError error) {
   using uspmini::NoticeError;
   switch (error) {
     case NoticeError::Text: return PSTR("notice: 1 to 96 bytes of text");
     case NoticeError::Sec: return PSTR("sec: whole seconds, 3 to 60");
     case NoticeError::Id: return PSTR("id: up to 16 bytes of text");
+    case NoticeError::Priority: return PSTR("priority: low, normal or high");
+    case NoticeError::Ttl: return PSTR("ttl: whole seconds, 10 to 3600");
     case NoticeError::Repeat: return PSTR("the same notice within 5 minutes, skipped");
-    case NoticeError::TooSoon: return PSTR("notice less than 10 s after the last one, skipped");
-    case NoticeError::Alert: return PSTR("alert on: notice not shown");
+    case NoticeError::Full: return PSTR("too many notices wait already, skipped");
     default: return PSTR("no memory, try again");
   }
 }
@@ -1042,6 +1050,10 @@ __attribute__((noinline)) static void statusMqtt(StatusOut& out) {
   member(out, PSTR(",\"mqttOpenMaxMs\":"), unsigned(m.openMaxMs()));
 #if USP_MINI_MQTT_WIDGETS
   statusMqttListen(out);
+  // Messages waiting for their turn, and those dropped without being shown.
+  const auto& notices = g_miniMode.notices();
+  member(out, PSTR(",\"noticesWaiting\":"), unsigned(notices.waiting()));
+  member(out, PSTR(",\"noticesLost\":"), unsigned(notices.lost()));
 #endif
 #else
   (void)out;
@@ -1591,9 +1603,50 @@ static bool validNotice(const String& text) {
   return true;
 }
 
+#if USP_MINI_MQTT_WIDGETS
+// True when the message of /api/notify has to wait for its turn.
+static bool noticeForQueue() {
+  return server.hasArg(F("priority")) || server.hasArg(F("ttl")) || server.hasArg(F("id"));
+}
+
+// Read the form of /api/notify (readNoticeForm()). The ESP32 server gives
+// copies of the fields, so they are kept here until the form is read.
+static uspmini::NoticeError readNotifyForm(uspmini::Notice& notice) {
+  const String& text = server.arg(F("text"));
+  const String& id = server.arg(F("id"));
+  const String& priority = server.arg(F("priority"));
+  const String& ttl = server.arg(F("ttl"));
+  const uspmini::NoticeForm form{
+      text.c_str(), server.hasArg(F("id")) ? id.c_str() : nullptr,
+      server.hasArg(F("priority")) ? priority.c_str() : nullptr,
+      server.hasArg(F("ttl")) ? ttl.c_str() : nullptr, requestSeconds()};
+  return uspmini::readNoticeForm(form, notice);
+}
+
+// Put the message of /api/notify in the waiting line (MiniNoticeQueue.h).
+// Answers 409 for a repeat or a full line, 503 without free memory.
+static void queueNotify() {
+  using uspmini::NoticeError;
+  uspmini::Notice notice;
+  NoticeError error = readNotifyForm(notice);
+  if (error == NoticeError::None) error = g_miniMode.queueNotice(notice);
+  if (error == NoticeError::None) {
+    sendOk();
+    return;
+  }
+  String answer = F("{\"ok\":false,\"error\":\"");
+  answer += FPSTR(noticeErrorText(error));
+  answer += F("\"}");
+  const int code = error == NoticeError::NoMemory ? 503 :
+                   error == NoticeError::Repeat || error == NoticeError::Full ? 409 : 400;
+  server.send(code, "application/json", answer);
+}
+#endif
+
 // POST /api/notify: text=<message> (up to 96 bytes, about 48 Cyrillic letters), sec=<3..60>.
 // Shows the message on the whole screen, for example from Home Assistant.
-// An alert, and the test alert, remove it at once.
+// An alert, and the test alert, remove it at once. With priority=, ttl= or
+// id= the message waits for its turn instead (queueNotify()).
 static void handleNotify() {
   if (!requireAuth()) return;
   const String& text = server.arg(F("text"));
@@ -1601,6 +1654,12 @@ static void handleNotify() {
     server.send_P(400, "application/json", PSTR("{\"error\":\"text: 1 to 96 bytes, no line breaks\"}"));
     return;
   }
+#if USP_MINI_MQTT_WIDGETS
+  if (noticeForQueue()) {
+    queueNotify();
+    return;
+  }
+#endif
   g_miniMode.showNotice(text.c_str(), requestSeconds());
   sendOk();
 }
@@ -1715,6 +1774,40 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_HISTORY
+// The largest answer of /api/history. The page asks again for the next
+// part, so an alert check can run between two of them.
+constexpr size_t kHistoryPart = 2048;
+
+// GET /api/history?file=old|new&from=N: records of the history of events
+// from number N on, as they are in the file (EventRecord, MiniEventLog.h).
+// An empty answer: there are no more.
+static void handleHistoryGet() {
+  if (!requireAuth()) return;
+  std::unique_ptr<char[]> part(new (std::nothrow) char[kHistoryPart]);
+  if (!part) {
+    sendJsonMemoryError();
+    return;
+  }
+  const bool old = server.arg(F("file")) == F("old");
+  const long from = server.arg(F("from")).toInt();
+  const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
+      old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
+  server.sendHeader("Cache-Control", "no-store");
+  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
+  if (size) sendBytes(200, type.c_str(), part.get(), size);
+  else server.send(200, type.c_str(), "");
+}
+
+// POST /api/history/clear: delete the history. It goes on from now when it
+// is switched on.
+static void handleHistoryClear() {
+  if (!requireAuth()) return;
+  if (uspmini::miniHistory.clear()) sendOk();
+  else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
+}
+#endif  // USP_MINI_HISTORY
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1724,6 +1817,13 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
+#if USP_MINI_HISTORY
+  // First, and only with success: a new owner must not see the old history.
+  if (!uspmini::miniHistory.clear()) {
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
+    return;
+  }
+#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
@@ -2009,7 +2109,8 @@ struct PortalRoute {
 
 // Receive limits of the addresses that take a short form or nothing at all.
 // /api/notify: "text=" with 96 bytes written as %XX (288 characters), plus
-// "&sec=60", with room to spare. /api/screen: "page=svitlobot&sec=60" and
+// "&sec=60", "&priority=normal", "&ttl=3600" and an "&id=" of 16 bytes (48
+// characters), with room to spare. /api/screen: "page=svitlobot&sec=60" and
 // the like. The buttons (reboot, factory reset, clear the crash record)
 // take no body; a few bytes are allowed for scripts that send "{}".
 constexpr uint16_t kMaxNotifyBytes = 512;
@@ -2034,6 +2135,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_HISTORY
+    {"/api/history", HTTP_GET, handleHistoryGet, 0},
+    {"/api/history/clear", HTTP_POST, handleHistoryClear, kMaxButtonBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},
