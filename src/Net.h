@@ -2,6 +2,7 @@
 #pragma once
 #include <Arduino.h>
 #include "Settings.h"
+#include "config.h"   // USP_WIFI_LOG
 
 enum NetMode { NET_STA, NET_AP };
 
@@ -30,3 +31,18 @@ bool netApAvailable();
 int  netApClients();      // devices joined to the setup hotspot now
 const char* netFailReason();
 uint16_t    netFailSeq();     // changes whenever netFailReason() does
+
+// Wi-Fi event journal (WifiLog.h): kept across restarts, shown in
+// /api/status as "wifiLog". netLogRestart() records a planned restart
+// (wifilog::RestartCause) right before ESP.restart(). netLogText() writes
+// event `i` (0 = oldest, up to netLogCount() - 1) as a short text line.
+// Without the journal (USP_WIFI_LOG 0, config.h) they do nothing.
+#if USP_WIFI_LOG
+void     netLogRestart(uint8_t cause);
+unsigned netLogCount();
+void     netLogText(unsigned i, char* buf, unsigned size);
+#else
+inline void     netLogRestart(uint8_t) {}
+inline unsigned netLogCount() { return 0; }
+inline void     netLogText(unsigned, char* buf, unsigned size) { if (size) buf[0] = 0; }
+#endif

@@ -171,10 +171,12 @@ inline __attribute__((noinline)) bool spanMetadata(PowerSpan root,PowerSpan g,co
 /**
  * Read the answer for a group and put it into `out`, which holds the
  * answer before it. An answer that does not belong to the summary only
- * marks `out` as old: the plan already there stays.
+ * marks `out` as old: the plan already there stays. A current plan of the
+ * backup source stays as it is until a good answer comes.
  *
  * @return true when the answer could be read; out.fresh and
- *         out.matchingSummary say whether it is a good one.
+ *         out.matchingSummary say whether it is a good one, and
+ *         out.backup is true when the plan of the backup source stayed.
  */
 inline bool spanGroup(const char* data,size_t size,const char* op,const char* group,
     int64_t now,const PowerSummary& summary,PowerSnapshot& out) {
@@ -186,6 +188,8 @@ inline bool spanGroup(const char* data,size_t size,const char* op,const char* gr
   const Civil day=kyivDay(now);
   if(!spanDay(spanField(g,"today"),day,w->snapshot.today,*w)||
      !spanDay(spanField(g,"tomorrow"),nextDay(day),w->snapshot.tomorrow,*w))return false;
+  const bool good=w->snapshot.fresh&&w->snapshot.matchingSummary;
+  if(!good&&backupPlanHolds(out,now))return true;
   if(!w->snapshot.matchingSummary){out.fresh=out.matchingSummary=false;return true;}
   keepPowerPlan(w->snapshot,out);
   out=w->snapshot;return true;

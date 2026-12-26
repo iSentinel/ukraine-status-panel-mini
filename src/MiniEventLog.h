@@ -38,6 +38,17 @@
 #define USP_MINI_HISTORY 1
 #endif
 
+// A build with -D USP_MINI_POWER_STATS=0 has no statistics of the mains.
+// They are counted from the history and shown with the Power screen, so
+// they need both.
+#ifndef USP_MINI_POWER_STATS
+#define USP_MINI_POWER_STATS 1
+#endif
+#if !USP_MINI_HISTORY || (defined(USP_MINI_POWER) && !USP_MINI_POWER)
+#undef USP_MINI_POWER_STATS
+#define USP_MINI_POWER_STATS 0
+#endif
+
 namespace uspmini {
 
 // Files and limits.
@@ -258,7 +269,9 @@ int storedEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
  * there are not written again.
  *
  * @return how many of the records, the oldest first, were seen in the file.
- *         The others may be tried again at any time.
+ *         The others may be tried again at any time. Two real records with
+ *         exactly the same bytes (same second, kind and state) look like
+ *         such a try, so the second one is left out; it tells nothing new.
  */
 template <class FileSystem>
 uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {

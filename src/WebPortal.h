@@ -1,11 +1,13 @@
 // WebPortal.h — HTTP config UI, REST API, and OTA endpoint
 #pragma once
 #include <Arduino.h>
+#include "RestartWhy.h"
 #include "Settings.h"
 
 void webPortalBegin(Settings& settings);
 void webPortalLoop();
 bool webPortalRebootDue();   // main polls this and calls ESP.restart()
+RestartWhy webPortalRebootWhy();   // what that restart is for
 // millis() when a person last used the settings page (opened it, saved,
 // looked for networks, sent a firmware file), 0 when never. The requests
 // that programs repeat (status, messages, widgets, screen) do not count.
