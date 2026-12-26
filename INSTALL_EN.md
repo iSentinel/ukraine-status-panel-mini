@@ -16,7 +16,7 @@ everything is done over Wi‑Fi in a browser, in two steps.
 ## 📦 Files to download
 
 All files are on the [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) page. They are also in the
-repository folder [firmware/0.6.0](firmware/0.6.0/) (open a file and press **Download raw file**).
+repository folder [firmware/0.6.1](firmware/0.6.1/) (open a file and press **Download raw file**).
 
 | File | What it is |
 |---|---|
@@ -87,7 +87,7 @@ factory firmware and try again.
 
 ## 2️⃣ Step 2. The panel firmware through the loader
 
-**Without a file on the phone** (loaders newer than 0.6.0). Do steps 2 and 3
+**Without a file on the phone** (loaders newer than 0.6.1). Do steps 2 and 3
 below, choose the home Wi-Fi (2.4 GHz) in the list on the page or type its
 name, enter the password and press **Download and install**. The panel takes the latest release from GitHub
 itself (the full build, with the Shelly screen), checks it and installs
