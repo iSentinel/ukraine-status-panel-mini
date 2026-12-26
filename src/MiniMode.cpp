@@ -2865,10 +2865,16 @@ void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t
 }
 
 // The large value of the card at `x`: `text` with its unit, centred
-// together. `unitRoom` is the width kept for the unit.
+// together. `unitRoom` is the width kept for the unit. A value too wide for
+// the card (no real sensor: below -99 or above 999) is a muted dash.
 void aidaCardValue(const char* text, const char* unit, int unitRoom, int x, uint16_t color) {
   using namespace uspmini;
-  const int width = smoothWidth(kSmoothBig, text);
+  int width = smoothWidth(kSmoothBig, text);
+  if (width + unitRoom > kAidaCardW - 2) {   // one free point at each side
+    text = "-";
+    color = muted();
+    width = smoothWidth(kSmoothBig, text);
+  }
   const int left = x + (kAidaCardW - width - unitRoom) / 2;
   smoothText(kSmoothBig, text, left, kAidaTop + 15, color, tile());
   smoothText(kSmoothText, unit, left + width + 2, kAidaTop + 33, muted(), tile());
