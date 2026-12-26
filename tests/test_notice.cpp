@@ -1,6 +1,6 @@
 // Short messages over MQTT (issue 108, phase 3): reading the JSON text,
-// telling a message from screen values, and the duplicate and rate limit
-// (src/MiniNotice.h).
+// telling a message from screen values, and the key of "the same message"
+// (src/MiniNotice.h). Which message is shown when: test_notice_queue.cpp.
 // Build: g++ -std=c++17 -I src -I <ArduinoJson folder> tests/test_notice.cpp
 #include <ArduinoJson.h>
 #include <cstdio>
@@ -41,6 +41,19 @@ static void testGood() {
         !strcmp(n.text, "Прання завершено") && n.sec == 15 && !strcmp(n.id, "washer"));
   check("without sec: 10 s, without id: none",
         read("{\"notice\":\"Hi\"}", n, isOne) == NoticeError::None && n.sec == 10 && !n.id[0]);
+  check("without priority: normal, without ttl: 5 minutes",
+        n.priority == NoticePriority::Normal && n.ttl == 300);
+  check("high priority and a ttl",
+        read("{\"notice\":\"a\",\"priority\":\"high\",\"ttl\":60}", n, isOne) == NoticeError::None &&
+        n.priority == NoticePriority::High && n.ttl == 60);
+  check("low and normal priority",
+        read("{\"notice\":\"a\",\"priority\":\"low\"}", n, isOne) == NoticeError::None &&
+        n.priority == NoticePriority::Low &&
+        read("{\"notice\":\"a\",\"priority\":\"normal\"}", n, isOne) == NoticeError::None &&
+        n.priority == NoticePriority::Normal);
+  check("10 and 3600 seconds are the limits of ttl",
+        read("{\"notice\":\"a\",\"ttl\":10}") == NoticeError::None &&
+        read("{\"notice\":\"a\",\"ttl\":3600}") == NoticeError::None);
   check("96 bytes of text are taken",
         read("{\"notice\":\"" + std::string(96, 'a') + "\"}") == NoticeError::None);
   check("3 and 60 seconds are the limits",
@@ -97,11 +110,41 @@ static void testRefused() {
       {"id of 17 bytes", "{\"notice\":\"a\",\"id\":\"" + std::string(17, 'i') + "\"}",
        NoticeError::Id},
       {"id a number", "{\"notice\":\"a\",\"id\":7}", NoticeError::Id},
+      {"unknown priority", "{\"notice\":\"a\",\"priority\":\"urgent\"}", NoticeError::Priority},
+      {"priority a number", "{\"notice\":\"a\",\"priority\":2}", NoticeError::Priority},
+      {"ttl 9", "{\"notice\":\"a\",\"ttl\":9}", NoticeError::Ttl},
+      {"ttl 3601", "{\"notice\":\"a\",\"ttl\":3601}", NoticeError::Ttl},
+      {"ttl as text", "{\"notice\":\"a\",\"ttl\":\"60\"}", NoticeError::Ttl},
   };
   for (const auto& c : cases) {
     const std::string what = std::string("refused: ") + c.what;
     check(what.c_str(), read(c.text) == c.error);
   }
+}
+
+// The form of /api/notify follows the rules of the JSON message.
+static void testForm() {
+  Notice n;
+  check("a form with every field",
+        readNoticeForm({"Leak", "leak", "high", "3600", 30}, n) == NoticeError::None &&
+        !strcmp(n.text, "Leak") && !strcmp(n.id, "leak") && n.sec == 30 &&
+        n.priority == NoticePriority::High && n.ttl == 3600);
+  check("fields left out",
+        readNoticeForm({"Leak", nullptr, nullptr, nullptr, 10}, n) == NoticeError::None &&
+        !n.id[0] && n.priority == NoticePriority::Normal && n.ttl == 300);
+  check("the shortest ttl",
+        readNoticeForm({"a", nullptr, nullptr, "10", 10}, n) == NoticeError::None && n.ttl == 10);
+  for (const char* ttl : {"", "60junk", "junk", "60 ", " 60", "+60", "-60", "6.5", "1e2",
+                          "9", "0", "3601", "9999", "36000", "65596", "4294967356"}) {
+    const std::string what = std::string("a form refused for its ttl \"") + ttl + "\"";
+    check(what.c_str(),
+          readNoticeForm({"a", nullptr, nullptr, ttl, 10}, n) == NoticeError::Ttl);
+  }
+  check("a form refused for its priority",
+        readNoticeForm({"a", nullptr, "urgent", "60", 10}, n) == NoticeError::Priority &&
+        readNoticeForm({"a", nullptr, "", "60", 10}, n) == NoticeError::Priority);
+  check("a form refused for its id",
+        readNoticeForm({"a", "seventeen letters", nullptr, "60", 10}, n) == NoticeError::Id);
 }
 
 static Notice make(const char* text, const char* id = "") {
@@ -125,53 +168,13 @@ static void testKeys() {
         noticeKey(make("Same", "a")) != noticeKey(make("Same", "b")));
 }
 
-// Show `key` at `now` when the gate lets it; returns the gate's answer.
-static NoticeError offer(NoticeGate& gate, uint32_t key, uint32_t now) {
-  const NoticeError answer = gate.check(key, now);
-  if (answer == NoticeError::None) gate.shown(key, now);
-  return answer;
-}
-
-static void testGate() {
-  NoticeGate gate;
-  check("the first message is shown", offer(gate, 1, 1000) == NoticeError::None);
-  check("the same one again is a repeat", offer(gate, 1, 30000) == NoticeError::Repeat);
-  check("another one within 10 s is too soon", offer(gate, 2, 10999) == NoticeError::TooSoon);
-  check("another one after 10 s is shown", offer(gate, 2, 11000) == NoticeError::None);
-  check("the first one is no longer the last: shown again",
-        offer(gate, 1, 21000) == NoticeError::None);
-  check("the same one 5 min later is shown again",
-        offer(gate, 1, 21000 + kNoticeRepeatMs) == NoticeError::None);
-  NoticeGate unused;
-  check("a refused message does not count as shown",
-        unused.check(3, 0) == NoticeError::None && unused.check(4, 1) == NoticeError::None);
-}
-
-// A message shown just before millis() starts again from 0.
-static void testMillisWrap() {
-  NoticeGate gate;
-  offer(gate, 1, 0xFFFFF000u);
-  check("too soon across the wrap", offer(gate, 2, 0x00000100u) == NoticeError::TooSoon);
-  check("repeat across the wrap", offer(gate, 1, 0x00001000u) == NoticeError::Repeat);
-  check("after 10 s across the wrap another one is shown",
-        offer(gate, 2, 0xFFFFF000u + kNoticeGapMs) == NoticeError::None);
-  // After 49.7 days the same time comes back: forget() runs often, so the
-  // old message is not compared with it.
-  NoticeGate old;
-  offer(old, 1, 1000);
-  old.forget(1000 + kNoticeRepeatMs);
-  check("forgotten after five minutes, also when millis() comes round again",
-        offer(old, 1, 1000) == NoticeError::None);
-}
-
 int main() {
   testGood();
   testNotNotice();
   testValuesWithNoticeField();
   testRefused();
+  testForm();
   testKeys();
-  testGate();
-  testMillisWrap();
   std::printf(failed ? "%d checks FAILED\n" : "all checks passed\n", failed);
   return failed ? 1 : 0;
 }

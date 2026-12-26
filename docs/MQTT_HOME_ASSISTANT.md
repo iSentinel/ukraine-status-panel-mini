@@ -243,24 +243,53 @@ mosquitto_pub -h 192.168.1.10 -u ha -P secret -t home/panel/screen \
 | `notice` | the text, 1 to 96 bytes (about 48 Cyrillic letters), without line breaks; the card wraps it to at most four lines |
 | `sec` | seconds on the screen, 3 to 60; 10 when left out |
 | `id` | optional name of the message, up to 16 bytes |
+| `priority` | `low`, `normal` or `high`; `normal` when left out |
+| `ttl` | how many seconds the message may wait for its turn, 10 to 3600; 300 when left out |
 
-Rules:
+For example, a leak that must be seen even an hour later, and a doorbell
+that nobody needs after 20 seconds:
 
+```json
+{"notice":"Протікання у ванній","priority":"high","ttl":3600,"sec":30,"id":"leak"}
+{"notice":"Дзвінок у двері","priority":"high","ttl":20}
+```
+
+Rules (`src/MiniNoticeQueue.h`):
+
+- **Messages take turns.** The most important one goes first, among equals
+  the oldest one. After each message the usual screen stays for 10
+  seconds, so messages never hide the state of the alerts for long.
+- **A more important message does not wait for the end** of the one on the
+  screen: it takes over once that one was shown for 3 seconds.
+- **At most four messages wait.** When four wait already, a more important
+  message takes the place of the last one in the line; any other is
+  refused.
+- **Late messages are not shown.** A message that is still waiting when
+  its `ttl` is over is dropped. The `ttl` does not cut a message that is
+  already on the screen.
 - **No repeats.** A message that is the same as the last one shown (the
-  same `id`, or the same text when there is no `id`) is not shown again
-  within five minutes of it. Give a message a new `id` (for example with a
+  same `id`, or the same text when there is no `id`) is refused within
+  five minutes of it. Only the last one shown counts: after another
+  message the first one is taken again. Give a message a new `id` (for example with a
   time in it) when it must be shown again sooner.
-- **At most one message every 10 seconds.** One that comes sooner is
-  dropped, not kept for later.
+- **The newest text counts.** A message with the `id` of one that still
+  waits replaces it, so the panel does not show an old state first.
 - **Fresh only.** A retained message is never shown, as for the values.
-- **Alerts come first.** During an alert, or the test alert of the web
-  page, a message is not taken, and an alert or test alert that begins
-  while a message is on the screen removes it at once.
+- **Alerts come first.** An alert, or the test alert of the web page, that
+  begins while a message is on the screen removes it at once. During it no
+  message is shown, new ones wait. The first one comes 10 seconds after
+  the end, if its `ttl` is not over. A message removed before it was shown
+  for 3 seconds is shown again then. When an alert check lacks memory, the
+  waiting messages are dropped and no new one is taken.
+- **While the alert state is not known** messages are shown as usual, with
+  the 10 seconds of the usual screen between them.
 
-The Status tab and `mqttHeardError` say why the last message is not on
-the screen, for example `the same notice within 5 minutes, skipped`,
-`notice less than 10 s after the last one, skipped` or
-`alert on: notice not shown` (also during the test alert).
+The Status tab and `mqttHeardError` say why the last message was not
+taken, for example `the same notice within 5 minutes, skipped` or
+`too many notices wait already, skipped`. In `/api/status`,
+`noticesWaiting` is how many messages wait now, and `noticesLost` how many
+were dropped since the start without being shown: their `ttl` was over, a
+more important one took their place, or the alerts needed the memory.
 
 Home Assistant example (`automations.yaml`):
 
@@ -289,12 +318,12 @@ three controls on the panel's device card:
 |---|---|---|
 | Brightness (number, 0-100 %) | `{"brightness":40}` | sets the backlight until the settings are saved again or the panel restarts; the saved level is not changed. Night mode and the light sensor still decide as for the saved level |
 | Show screen (select) | `{"screen":"weather"}` | shows that screen now for one turn, as `/api/screen?page=weather`; the screen must be switched on |
-| Message (notify) | `{"notice":"Text","sec":15,"id":"x"}` | a short message, with exactly the rules of [Short messages](#short-messages-on-the-whole-screen) (no repeats, one per 10 s) |
+| Message (notify) | `{"notice":"Text","sec":15,"id":"x"}` | a short message, with exactly the rules of [Short messages](#short-messages-on-the-whole-screen) (also with `priority` and `ttl`) |
 
 Rules:
 
-- **A fixed list.** One message holds exactly one command; `sec` and `id`
-  belong only to `notice`. A text with any other field, or with two
+- **A fixed list.** One message holds exactly one command; `sec`, `id`,
+  `priority` and `ttl` belong only to `notice`. A text with any other field, or with two
   commands, is refused as a whole, so a typing mistake is never half
   carried out. There is no command for a restart, an update, the settings
   or Wi-Fi, and none will be added on this topic.
@@ -304,7 +333,7 @@ Rules:
   message is harmless: the panel only notes `not a JSON object`.
 - **Alerts come first.** During an alert the backlight still goes up to at
   least 35 %, whatever was asked; a screen asked for gives way to an
-  alert; a message is not taken during an alert or the test alert.
+  alert; a message waits until an alert or the test alert is over.
 - **Never on the screen topic.** When the topic for the Home server
   screen is `<topic>/set` itself, the panel takes no commands and
   announces no controls; the Status tab shows `MQTT commands: same topic
@@ -441,8 +470,13 @@ status keys, and the web page hides the tab. A settings file with an
   extra fields, two commands in one message, wrong values, the screen
   names for Home Assistant.
 - `tests/test_notice.cpp`: short messages: reading, telling them from
-  screen values (also values with a `notice` field), refusals, no repeats within five minutes, one message
-  per 10 seconds, the wrap of the millisecond clock.
+  screen values (also values with a `notice` field), refusals.
+- `tests/test_notice_queue.cpp`: which message is shown when: priority,
+  the pause between messages, a full line, `ttl`, no repeats within five
+  minutes, waiting during an alert, a sender that never stops, the wrap of
+  the millisecond clock. `tests/screen_cases.cpp` (`checkNotices()`): the
+  same on the drawn screen, with an alert, the test alert, a message shown
+  at once and the update reminder.
 - `tests/test_mqtt_settings.cpp`: the settings JSON: the password only in
   the full copy, restore with and without secrets, refused objects, the
   Home server topic and `commands` (also in an older settings file);

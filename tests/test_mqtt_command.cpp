@@ -43,6 +43,9 @@ static void testGood() {
   check("a message as Home Assistant sends it (tojson)",
         read("{\"notice\":\"Door \\\"A\\\" open\"}", c) == 0 &&
         !strcmp(c.notice.text, "Door \"A\" open"));
+  check("a message with a priority and a ttl",
+        read("{\"notice\":\"Leak\",\"priority\":\"high\",\"ttl\":900}", c) == 0 &&
+        c.notice.priority == NoticePriority::High && c.notice.ttl == 900);
 }
 
 static void testRefused() {
@@ -56,6 +59,10 @@ static void testRefused() {
        refused(MqttCommandError::Unknown)},
       {"sec without a message", "{\"brightness\":40,\"sec\":5}", refused(MqttCommandError::Unknown)},
       {"id without a message", "{\"screen\":\"time\",\"id\":\"x\"}", refused(MqttCommandError::Unknown)},
+      {"priority without a message", "{\"brightness\":40,\"priority\":\"high\"}",
+       refused(MqttCommandError::Unknown)},
+      {"ttl without a message", "{\"screen\":\"time\",\"ttl\":60}",
+       refused(MqttCommandError::Unknown)},
       {"brightness 101", "{\"brightness\":101}", refused(MqttCommandError::Brightness)},
       {"brightness -1", "{\"brightness\":-1}", refused(MqttCommandError::Brightness)},
       {"brightness 40.5", "{\"brightness\":40.5}", refused(MqttCommandError::Brightness)},
@@ -66,6 +73,8 @@ static void testRefused() {
       {"screen with a capital", "{\"screen\":\"Weather\"}", refused(MqttCommandError::Screen)},
       {"empty message", "{\"notice\":\"\"}", uint8_t(NoticeError::Text)},
       {"message sec 61", "{\"notice\":\"a\",\"sec\":61}", uint8_t(NoticeError::Sec)},
+      {"message of an unknown priority", "{\"notice\":\"a\",\"priority\":\"top\"}",
+       uint8_t(NoticeError::Priority)},
   };
   for (const auto& c : cases) {
     const std::string what = std::string("refused: ") + c.what;
