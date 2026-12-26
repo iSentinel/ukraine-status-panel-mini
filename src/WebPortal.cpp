@@ -1482,6 +1482,8 @@ static void handlePostConfig() {
   if (!readSettingsBody(doc) || !validMiniPlace(doc)) return;
 
   bool wifiChanged=false;
+  // Read now: the request is freed before the settings are saved.
+  const bool connectAsked=doc.as<JsonObjectConst>()[USP_KEY("connect")]|false;
 
   // The request is freed once applied, before saveSettings() builds its own
   // document: the two together do not fit on the ESP8266.
@@ -1503,7 +1505,7 @@ static void handlePostConfig() {
   const bool liveApplied=appApplyMiniSettings();
 
   // Fixed response: no second JSON document or response allocation.
-  if(wifiChanged){
+  if(uspmini::saveNeedsRestart(wifiChanged,connectAsked,netMode()==NET_AP,S->wifiCount)){
     rebootAfterSave(RestartWhy::Settings);
   }else if(!liveApplied){
     server.send_P(200,"application/json",PSTR(R"({"ok":true,"reboot":false,"deferred":true})"));

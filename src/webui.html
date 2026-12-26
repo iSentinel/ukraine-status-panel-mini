@@ -2547,7 +2547,9 @@ if(C.alertRelay)relaySettings();
 function saveWifi(){
  if(settingsSaving)return;
  if(!configReady){toast("Load settings first");return;}
- var o={wifi:collectWifi()};
+ // connect: in setup mode the panel restarts and tries the saved networks
+ // even when nothing in them changed.
+ var o={wifi:collectWifi(),connect:true};
  quiet(j('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)})).then(function(r){
   if(configSaved(r)&&!r.reboot)loadStatus();
  }).catch(function(e){toast('Save failed: '+e.message,true)});

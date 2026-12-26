@@ -33,6 +33,12 @@
   answer (`/api/status`) shows them as `wifiLog`, one short line each, for
   example `b3 +12s disc 4`. No network names or passwords are kept. Only the
   ESP8266 builds have it ([docs/WIFI_LOG.md](docs/WIFI_LOG.md)).
+- **Your own alert server as an additional source.** Off by default. A
+  small program on a computer at home asks several alert services every few
+  seconds and tells the panel about an alert at once. The panel keeps
+  asking its usual sources: an alert of either one is shown, the all-clear
+  needs both, and without the server everything works as before
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Not on NM-TV-154 (no room).
 - **Bank rates and the outage schedule load faster on the ESP8266.**
   The panel took these answers from the secure connection one byte at a
   time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
@@ -43,12 +49,12 @@
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
-- **Your own alert server as an additional source.** Off by default. A
-  small program on a computer at home asks several alert services every few
-  seconds and tells the panel about an alert at once. The panel keeps
-  asking its usual sources: an alert of either one is shown, the all-clear
-  needs both, and without the server everything works as before
-  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Not on NM-TV-154 (no room).
+- **"Save & connect" always tries the network again in setup mode**
+  (issue 398). When the network and its password were already saved, the
+  button did nothing, and only a power cut helped. Now the panel restarts and
+  tries the saved networks at once. A connected panel still restarts only
+  when something about the network changed. Checked by tests on a computer,
+  not yet on a real panel.
 
 # 0.6.1
 
