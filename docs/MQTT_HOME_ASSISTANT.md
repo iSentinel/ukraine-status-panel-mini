@@ -26,7 +26,7 @@ Web page -> **MQTT** tab:
 | Broker address | IPv4 address of the broker, for example `192.168.1.10`. A name such as `homeassistant.local` is not taken: looking a name up can wait longer than an alert check allows. Reserve a fixed address for the broker in the router |
 | Port | `1883` unless your broker uses another one |
 | User name, Password | the broker account for the panel. The password is stored on the panel and is never shown again; an empty field keeps the stored one |
-| Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-d85812` |
+| Topic | where the panel publishes. Empty means the automatic topic `usp-mini/<model>-<last 6 characters of the Wi-Fi MAC>`, for example `usp-mini/ultra-4d5e6f` |
 | Add the panel to Home Assistant by itself | sends Home Assistant "MQTT discovery" messages (on by default) |
 | Topic for the Home server screen | one exact topic with values for the "Home server" screen; empty (the default) means none. Ultra and Pro builds only, see below |
 | Take commands from Home Assistant | listen to `<topic>/set` for the three commands below; off by default. Ultra and Pro builds only |
@@ -47,7 +47,7 @@ home network, and give the panel a broker user of its own.
 | `homeassistant/number/<panel id>/brightness/config`, `homeassistant/select/<panel id>/screen/config`, `homeassistant/notify/<panel id>/notice/config` | discovery messages of the three controls, only with commands on (an empty message removes them when commands are off) | yes |
 
 The panel id is `usp_<model>_<12 characters of the Wi-Fi MAC>`, for example
-`usp_ultra_ec64c9d85812`. It does not change when the panel is renamed.
+`usp_ultra_0200004d5e6f`. It does not change when the panel is renamed.
 
 State message:
 
@@ -80,12 +80,12 @@ One broker user per panel, allowed to write only its own topics:
 
 ```text
 user usp_livingroom
-topic write usp-mini/ultra-d85812/availability
-topic write usp-mini/ultra-d85812/state
-topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/number/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/select/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/notify/usp_ultra_ec64c9d85812/+/config
+topic write usp-mini/ultra-4d5e6f/availability
+topic write usp-mini/ultra-4d5e6f/state
+topic write homeassistant/sensor/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/number/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/select/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/notify/usp_ultra_0200004d5e6f/+/config
 ```
 
 The last three lines are for the controls of the commands (Ultra and
@@ -99,10 +99,10 @@ command the panel:
 
 ```text
 user usp_livingroom
-topic read usp-mini/ultra-d85812/set
+topic read usp-mini/ultra-4d5e6f/set
 
 user homeassistant
-topic write usp-mini/ultra-d85812/set
+topic write usp-mini/ultra-4d5e6f/set
 ```
 
 The panel must not be allowed to write `<topic>/set` itself, and no other
@@ -223,10 +223,8 @@ user ha
 topic write home/panel/screen
 ```
 
-Which builds have it: every SmallTV Ultra (ESP8266), Pro and SDC2 build.
-The NM-TV and C2 builds leave it out (`-D USP_MINI_MQTT_WIDGETS=0`):
-their flash slot is nearly full, so it waits for a measurement there.
-Such a build has no field for it on the web page and does not keep the
+Every published build has it. A build can leave it out
+(`-D USP_MINI_MQTT_WIDGETS=0`). Such a build has no field for it on the web page and does not keep the
 setting.
 
 ## Short messages on the whole screen
@@ -287,7 +285,7 @@ Home Assistant example (`automations.yaml`):
 Issue 108, phase 4. Off by default: switch on **Take commands from Home
 Assistant** on the MQTT tab (setting `commands`). The panel then
 subscribes to one more exact topic, `<topic>/set`, for example
-`usp-mini/ultra-d85812/set`, and with discovery on Home Assistant gets
+`usp-mini/ultra-4d5e6f/set`, and with discovery on Home Assistant gets
 three controls on the panel's device card:
 
 | Control | Command sent to `<topic>/set` | What the panel does |
@@ -328,7 +326,7 @@ From the command line:
 
 ```text
 mosquitto_pub -h 192.168.1.10 -u homeassistant -P secret \
-  -t usp-mini/ultra-d85812/set -m '{"brightness":20}'
+  -t usp-mini/ultra-4d5e6f/set -m '{"brightness":20}'
 ```
 
 ## Limits and how alerts stay first
@@ -394,15 +392,12 @@ The steps are in `src/MiniMqttSession.h`; the network side is in
 | Board | full | NoShelly | NoPower |
 |---|---|---|---|
 | SmallTV Ultra and other ESP8266 | yes | yes | yes |
-| Pro | yes | yes | yes |
-| SDC2 (no build with Shelly) | | yes | yes |
-| NM-TV, C2 (no build with Shelly) | | no | yes |
-| NM-TV NoPower with the touch button | | | no |
+| Pro, SDC2, C2 | yes | yes | yes |
+| NM-TV-154 (no build with Shelly) | | yes | yes |
 
-The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot. On NM-TV and
-C2, with the outage schedule in the build, MQTT does not leave the 8 KB
-reserve there, so it is left out (the flag `-D USP_MINI_MQTT=0` in `platformio.ini`). A build without MQTT shows no
-MQTT tab.
+On the NM-TV-154 MQTT was never run on a real board: build and host tests
+only. Its main file has MQTT since 0.7.0. An own build can leave MQTT out
+with the flag `-D USP_MINI_MQTT=0`; it then shows no MQTT tab.
 
 A build without MQTT does not store the MQTT settings: there is no room
 for that code either (owner's choice of 18.12.2026). When a panel is

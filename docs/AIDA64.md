@@ -1,11 +1,10 @@
-# AIDA64 RemoteSensor on Ultra and SDC2
+# AIDA64 RemoteSensor
 
 The screen is in a firmware only when it is built with
 `-D USP_MINI_AIDA64=1`. Every Ultra build of `platformio.ini` sets it
 (`usp_mini_release` and the builds that extend it), and so does every
-SDC2 build (`[usp_mini_sdc2_flags]`). On SDC2 the screen is checked by
-build and host tests only: no SDC2 panel has run it yet. The builds of the
-other boards omit the client and its web controls. A new configuration
+SDC2, C2, NM-TV-154 and Pro build. On these four boards the screen is
+checked by build and host tests only: no such panel has run it yet. A new configuration
 leaves monitoring off until the owner enables it, and a panel updated
 from an older firmware keeps it off too.
 
@@ -18,7 +17,11 @@ from an older firmware keeps it off too.
    RemoteSensor. Tick "Enable RemoteSensor LCD support" and keep port
    8080. Use a trusted LAN since the stream is plain HTTP.
 3. On the page LCD Items press Import and choose the downloaded file.
-4. Let AIDA64 through the Windows firewall for private networks only.
+4. Let AIDA64 through the Windows firewall for private networks only. If
+   the question of Windows was cancelled or the panel says that the PC does
+   not answer, follow the firewall guide:
+   [English](AIDA64_FIREWALL_EN.md), [Українська](AIDA64_FIREWALL_UA.md),
+   [Русский](AIDA64_FIREWALL_RU.md).
 5. On the AIDA64 tab switch on "Read PC sensors", enter the PC's IPv4
    address and TCP port (default 8080), then use Save settings.
    The panel takes only an IPv4 address, not the name of the PC: finding
@@ -101,6 +104,13 @@ layout, and the look of the screen on a photo.
   cards: the memory load (only when the GPU took its card), the drive
   temperature and CPU power in whole watts, then the download and the
   upload rate.
+- Large temperature: the box "Large temperature" of the AIDA64 tab
+  (`aida64.largeTemperature`, off by default) puts the temperature of the
+  CPU and GPU cards in large digits, in the colour of its level, and the
+  load in the corner. The bar still shows the load. A card without a
+  temperature (the memory, or a sensor the PC does not send) keeps its
+  load large. A temperature too wide for the card (below -99 or above
+  999, a broken sensor) is a dash. The game layout does not change.
 - Colours: a load turns yellow from 70 % and red from 90 %, the CPU
   temperature from 70 and 85 °C, the GPU temperature from 75 and 88 °C,
   the drive temperature from 55 and 70 °C. The owner changes these

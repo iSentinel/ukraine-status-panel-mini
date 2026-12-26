@@ -145,5 +145,8 @@ Proxmox at `*/2` and a UPS at `1-59/2`.
 - The names and the form of the data were taken from the source code of
   LibreHardwareMonitor and Proxmox VE and from the published description of
   the shared memory of HWiNFO.
-- Not checked yet: a real PC with LibreHardwareMonitor or HWiNFO, a real
-  Proxmox server, and a panel.
+- A real Proxmox VE 9.3.1 (26.12.2026): with a read-only key made as above
+  the values agreed with those of the server, and the key could not change
+  anything.
+- Not checked yet: a real PC with LibreHardwareMonitor or HWiNFO, and the
+  values on a panel.

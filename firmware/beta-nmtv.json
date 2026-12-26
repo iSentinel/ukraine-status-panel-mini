@@ -1,20 +1,15 @@
 {
-  "version": "0.6.0",
+  "version": "0.6.1",
   "files": {
     "nmtv-noshelly": {
-      "name": "usp-mini-0.6.0-nmtv.bin",
-      "size": 1544560,
-      "sha256": "1f9655c20583c449551cdc3655bfeffa18f7859a5823ba434d7acc28e2a5d8d3"
-    },
-    "nmtv": {
-      "name": "usp-mini-0.6.0-nmtv-shelly.bin",
-      "size": 1553056,
-      "sha256": "4385e6f8e61560b72ecbbccd646c46b7e0528351ad5be2f440621f60994d9a88"
+      "name": "usp-mini-0.6.1-nmtv.bin",
+      "size": 1513008,
+      "sha256": "c09731410de8d54b20331ccf5903cf33cd7a30de7d7f30464afbfaf2cda77a78"
     },
     "nmtv-nopower": {
-      "name": "usp-mini-0.6.0-nmtv-nopower.bin",
-      "size": 1540720,
-      "sha256": "ccc7dfb7ff96485be038a2e4c61317e18e19122f73af1079e3ce9d3fb3efd251"
+      "name": "usp-mini-0.6.1-nmtv-nopower.bin",
+      "size": 1513472,
+      "sha256": "b5dd05c5c99f0543ae99aa191f4d757e65fb553da5faae736b1eb55da49b7c7b"
     }
   }
 }

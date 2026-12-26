@@ -15,13 +15,13 @@ const html = fs.readFileSync(process.env.WEBUI_HTML, 'utf8');
 // Saved name -> name the page must send back on an unrelated save.
 const cases = [
   ['USP-Mini', 'USP-Mini'],              // typed by hand in 0.6.0: kept
-  ['USP-MINI-EC64C9D85812', 'USP-MINI-EC64C9D85812'],
+  ['USP-MINI-0200004D5E6F', 'USP-MINI-0200004D5E6F'],
   ['USP-PRO', 'USP-PRO'],                // reserved form saved before 0.6.1
   ['usp-ultra-a1b2c3', 'usp-ultra-a1b2c3'],
   ['Kitchen-Panel', 'Kitchen-Panel'],
   ['usp-mini', ''],                      // old automatic names: empty field
-  ['usp-mini-ec64c9d85812', ''],
-  ['usp-mini-EC64C9D85812', ''],
+  ['usp-mini-0200004d5e6f', ''],
+  ['usp-mini-0200004D5E6F', ''],
   ['', ''],
 ];
 
@@ -32,7 +32,7 @@ async function openPanel(browser, hostname) {
   const errors = [];
   const writes = [];
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0,
-    apPassSet: true, hostname, effectiveHostname: 'usp-ultra-d85812',
+    apPassSet: true, hostname, effectiveHostname: 'usp-ultra-4d5e6f',
     clock: {lang: 'en', miniScreens: 123, miniRotateSec: 5}};
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/*', async (route) => {

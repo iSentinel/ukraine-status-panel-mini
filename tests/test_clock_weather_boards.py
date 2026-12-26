@@ -3,9 +3,7 @@
 
 The weather picture and temperature in the date line of the clock screen
 (src/MiniClockWeather.h, PR 85) cost about 1.1 KB of the program slot.
-Only the full SDC2 and C2 builds had no room for that (-D
-USP_MINI_CLOCK_WEATHER=0). Those builds are no longer made (Shelly was
-dropped there, RETIRED_BUILDS in tools/check_release_dir.py), so now every
+A build can leave them out with -D USP_MINI_CLOCK_WEATHER=0, but now every
 build has the feature. This test reads platformio.ini and checks that:
 
 1. exactly the builds in BUILDS_WITHOUT (none now) have the flag;
