@@ -88,10 +88,22 @@ web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
 default chains are shown. Every build with the fuel screen has the row.
 
+The history of events (`docs/EVENT_HISTORY.md`) can be left out of any
+build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
+`/api/history` is not there, and the settings page has no card for it.
+Every build has it now; the owner of the panel switches it on. The power
+statistics on the Power tab are counted from it by the browser;
+`-D USP_MINI_POWER_STATS=0` leaves out that card and the layout
+"Statistics" of the Power screen.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
 web page hides its settings. No build uses the flag.
+
+Energy saving ([ENERGY_SAVING.md](ENERGY_SAVING.md)) can be left out of
+any build with the flag `-D USP_MINI_SAVING=0`: its settings are not kept,
+and the web page hides its card. Every published build has it.
 
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
@@ -443,6 +455,11 @@ to the serial port of the SDC2 (`CONFIG_LOG_DEFAULT_LEVEL_NONE`): their
 texts took about 60 KB of the program slot. The C2 builds do the same. To
 look into a fault inside these libraries, take the four `CONFIG_LOG_`
 lines out and build again; the build may then be too large for a release.
+The internal checks of the libraries (`assert`) are still there and still
+restart the panel, but without their texts (the two
+`CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_` lines): the serial port shows the
+address of a failed check, not its file and line. `firmware.elf` of the
+same build turns the address into a file and a line.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
 `usp_mini_sdc2_nopower`. The SDC2, C2 and Pro have the same features as

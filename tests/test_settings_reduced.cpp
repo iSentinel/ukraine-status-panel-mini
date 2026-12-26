@@ -16,4 +16,5 @@
 #define USP_MINI_WIDGETS 0
 #define USP_MINI_SPORTS 0
 #define USP_MINI_POWER 0
+#define USP_MINI_SAVING 0
 #include "test_settings.cpp"

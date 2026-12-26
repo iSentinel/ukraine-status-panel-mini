@@ -21,6 +21,7 @@
 #include "WebPortal.h"
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #include "MiniAida64.h"
 #include "Clock.h"
 #include "SunTimes.h"
@@ -72,6 +73,10 @@ static uint8_t appEffectiveBrightness() {
     in.ldrOn = true;
     in.ldrPct = g_ldrCache;
   }
+#endif
+#if USP_MINI_SAVING
+  in.saving = g_miniMode.saving().state() == uspmini::Saving::Battery;
+  in.savingPct = g_settings.clock.miniSaveLevel;
 #endif
   if (!g_safeMode && g_miniMode.alertAttention()) {
     in.wake = true;
@@ -314,6 +319,9 @@ void loop() {
     // a crash, so it must not count toward rescue mode.
     netLogRestart(wifilog::kByWebPage);
     platformQuickBootClear();
+#if USP_MINI_HISTORY
+    uspmini::miniHistory.beforeRestart();
+#endif
     platformNoteRestart(webPortalRebootWhy());
     delay(120);
     ESP.restart();
@@ -365,6 +373,9 @@ void loop() {
   // Optional MQTT / Home Assistant report: after the screens, and only in
   // a free moment before the next alert check (MiniMqtt.h).
   { loopdiag::Scope timed(loopdiag::Mqtt); uspmini::miniMqtt.service(g_settings); }
+#endif
+#if USP_MINI_HISTORY
+  uspmini::miniHistory.service(g_settings);   // the history of events, when switched on
 #endif
   delay(5);
 }

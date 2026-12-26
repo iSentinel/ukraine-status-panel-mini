@@ -34,6 +34,7 @@
 #include "Gfx.h"
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
+#include "Net.h"   // netIPv4()
 #include "fake_world.h"
 #include "live_panel.h"
 #include "picture.h"
@@ -84,6 +85,15 @@ void widgetsScreen(const char* json) {
   g_miniMode.widgets().put(json, std::strlen(json), millis());
 }
 
+/** A home server tells the panel `m` the charge of the UPS. */
+void upsCharge(MiniMode& m, int percent) {
+  char json[120];
+  std::snprintf(json, sizeof(json),
+                "{\"title\":\"UPS\",\"ttl\":600,\"layout\":\"battery\",\"items\":["
+                "{\"name\":\"Charge\",\"v\":%d,\"u\":\"%%\"}]}", percent);
+  m.widgets().put(json, std::strlen(json), millis());
+}
+
 /** Alerts of eight areas for the map: all of a region or only some of its
  *  districts, red and yellow, and a red district in a yellow region. */
 void usualAlerts() {
@@ -111,6 +121,23 @@ void emergencyOutages() {
   world.power.reportedPlan = false;
   world.power.emergency = true;
 }
+
+#if USP_MINI_POWER_STATS
+/** The statistics of the mains, with a made-up week. */
+void statsScreen(Settings& s, const char* lang) {
+  powerScreen(s, PowerLayout::Stats, lang);
+  s.clock.miniHistory = true;
+  constexpr uint16_t hour = 60;   // the totals are in minutes
+  auto& stats = world.powerStats;
+  stats.days[0] = {4 * hour, 9 * hour + 48};  // the longest text of the first line
+  stats.days[1] = {24 * hour, 0};
+  stats.days[2] = {16 * hour, 8 * hour};
+  stats.days[3] = {23 * hour + 55, 5};         // a short outage
+  stats.days[4] = {6 * hour, 4 * hour};                    // the panel was off for long
+  stats.days[6] = {0, 24 * hour};                          // and the day before that
+  stats.period = {500 * hour, 118 * hour};
+}
+#endif
 
 /** The plan comes from the backup source; its file changed `hours` ago. */
 void backupPlan(int hours) {
@@ -388,6 +415,24 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "ru");
        planAwaited();
      }},
+#if USP_MINI_POWER_STATS
+    {"power-stats-uk", [](Settings& s) { statsScreen(s, "uk"); }},
+    {"power-stats-alert-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.alert = Alert::Active;
+       s.clock.miniAlertPriority = false;   // the alert only colours the screen
+     }},
+    {"power-stats-long-ru", [](Settings& s) {
+       statsScreen(s, "ru");
+       world.powerStats.days[0] = {0, 11 * 60 + 50};   // shown in whole hours
+     }},
+    {"power-stats-waiting-en", [](Settings& s) {
+       statsScreen(s, "en");
+       planAwaited();
+       world.powerStats = {};
+     }},
+    {"power-stats-history-off-uk", [](Settings& s) { powerScreen(s, PowerLayout::Stats, "uk"); }},
+#endif
     {"power-grid-waiting-en", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "en");
        planAwaited();
@@ -912,6 +957,41 @@ const Case kCases[] = {
      }},
     {"alert-test-uk", [](Settings& s) { show(s, kTimePageMask); },
      nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
+    // ---- energy saving (src/MiniSaving.h) ----
+    // The clock loses its seconds at night and on a low battery.
+    {"saving-battery-clock-uk", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    {"saving-night-clock", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }},
+    // No saving: the battery is charged, or the owner did not ask for it.
+    {"saving-battery-charged", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveBattery = 30;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 80); }},
+    {"saving-not-asked", [](Settings& s) {
+       show(s, kTimePageMask);
+       world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { upsCharge(m, 20); }},
+    // Alerts look exactly as without saving, the seconds included.
+    {"saving-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       kyivAlert(Ballistic);
+     }},
+    {"saving-alert-footer", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+       s.clock.miniAlertPriority = false;
+       kyivAlert(Missile);
+     }},
+    {"saving-test-alert", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniSaveNight = world.night = true;
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showTestAlert(120); }},
     // ---- New Year look of the clock screen (src/MiniNewYear.h) ----
     {"new-year-eve-uk", [](Settings& s) {
        show(s, kTimePageMask);
@@ -1295,6 +1375,125 @@ bool checkRotationAfterFireworks() {
   return weather && time;
 }
 
+/** Walks one panel through messages that wait for their turn
+ *  (src/MiniNoticeQueue.h) and compares what is on the screen. */
+class NoticeWalk {
+ public:
+  NoticeWalk() {
+    pc = {};   // no PC readings left from another check: no PC screen
+    world = FakeWorld();
+    miniClient = MiniClient();
+    hostMillis = kStartMillis;
+    settings_.setDefaults();
+    show(settings_, kTimePageMask);
+    settings_.clock.miniAlertsOn = true;
+    gfxApplyColors(settings_);
+    mode_.service(settings_);
+  }
+  MiniMode& mode() { return mode_; }
+  void send(const char* text, NoticePriority priority = NoticePriority::Normal) {
+    Notice notice{};
+    strlcpy(notice.text, text, sizeof(notice.text));
+    notice.sec = 10;
+    notice.ttl = 300;
+    notice.priority = priority;
+    sent_.push_back(text);
+    if (mode_.queueNotice(notice) != NoticeError::None) fail(text, "refused");
+  }
+  /** A newer version is found; its reminder counts as one more message. */
+  void findUpdate() {
+    world.updateVersion = "0.9.1";
+    mode_.invalidate(settings_);   // the stand-in client looks for it then
+    char text[MiniMode::kNoticeSize];
+    updateReminderText(Language::Uk, "0.9.1", netIPv4(), text, sizeof(text));
+    sent_.push_back(text);
+  }
+  /** `seconds` later the message `text` must be on the screen; nullptr:
+   *  no message, but the screen `page` without anything left of one. */
+  void expect(const char* what, int seconds, const char* text, Page page = Page::Time) {
+    for (int i = 0; i < seconds; ++i) {
+      wait(1);
+      mode_.service(settings_);
+    }
+    mode_.service(settings_);
+    const std::vector<uint16_t> drawn = picture();
+    if (mode_.page() != page) fail(what, "wrong screen");
+    if (text) {
+      if (drawn != message(text)) fail(what, "not this message");
+      return;
+    }
+    for (const std::string& one : sent_)
+      if (drawn == message(one.c_str())) fail(what, "a message is still there");
+    mode_.invalidate(settings_);   // the same moment, all drawn again
+    mode_.service(settings_);
+    if (picture() != drawn) fail(what, "points of a message left");
+  }
+  bool passed() const { return passed_; }
+
+ private:
+  void fail(const char* what, const char* why) {
+    std::fprintf(stderr, "FAIL messages, %s: %s\n", what, why);
+    passed_ = false;
+  }
+  /** The picture of the message `text`; the screen stays as it is. */
+  static std::vector<uint16_t> message(const char* text) {
+    const std::vector<uint16_t> before = picture();
+    const Alert alert = world.alert;
+    MiniMode other;
+    Settings s;
+    s.setDefaults();
+    world.alert = Alert::Clear;
+    other.showNotice(text, 60);
+    other.service(s);
+    const std::vector<uint16_t> drawn = picture();
+    world.alert = alert;
+    std::copy(before.begin(), before.end(), gfxDev()->pixels);
+    return drawn;
+  }
+  Settings settings_;
+  MiniMode mode_;
+  std::vector<std::string> sent_;
+  bool passed_ = true;
+};
+
+/** Messages take turns, and an alert, the test alert and a message shown at
+ *  once always win over the waiting ones. */
+bool checkNotices() {
+  NoticeWalk walk;
+  walk.send("Washing is done");
+  walk.expect("the first message", 0, "Washing is done");
+  walk.send("Door is open", NoticePriority::Low);
+  walk.send("Water leak", NoticePriority::High);
+  walk.expect("a more important one takes over", 3, "Water leak");
+  walk.expect("the usual screen after it", 10, nullptr);
+  walk.expect("the next one after the pause", 11, "Door is open");
+
+  world.alert = Alert::Active;
+  walk.expect("an alert begins", 1, nullptr, Page::Alert);
+  walk.send("Window is open");
+  walk.expect("nothing is shown during the alert", 20, nullptr, Page::Alert);
+  world.alert = Alert::Clear;
+  walk.expect("the usual screen after the alert", 1, nullptr);
+  walk.expect("then the waiting message", 10, "Window is open");
+
+  walk.mode().showTestAlert(20);
+  walk.expect("the test alert", 1, nullptr, Page::Alert);
+  walk.expect("the message not seen yet is back", 29, "Window is open");
+  walk.mode().showNotice("Shown at once", 5);
+  walk.expect("a message shown at once", 1, "Shown at once");
+  walk.expect("the usual screen after it", 6, nullptr);
+  walk.expect("the waiting message after the pause", 10, "Window is open");
+
+  NoticeWalk quiet;   // without an alert the reminder may come at any time
+  quiet.send("Washing is done");
+  quiet.expect("the first message again", 0, "Washing is done");
+  quiet.send("Door is open");
+  quiet.findUpdate();
+  quiet.expect("the update reminder does not use the pause", 11, nullptr);
+  quiet.expect("the message goes before the reminder", 10, "Door is open");
+  return walk.passed() && quiet.passed();
+}
+
 /** True when a full repaint changes nothing on the screen of `m`. */
 bool repaintsTheSame(MiniMode& m, const Settings& s) {
   const std::vector<uint16_t> drawn = picture();
@@ -1539,6 +1738,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
+  if (!checkNotices()) return 1;   // it has named the message
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);

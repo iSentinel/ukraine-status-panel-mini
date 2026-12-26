@@ -148,6 +148,9 @@ static void defaultLight(ClockSettings& c) {
   c.nightStartMin = DEFAULT_NIGHT_START_MIN;
   c.nightEndMin   = DEFAULT_NIGHT_END_MIN;
   c.nightLevel    = DEFAULT_NIGHT_LEVEL;
+  c.miniSaveNight = false;
+  c.miniSaveBattery = 0;
+  c.miniSaveLevel = uspmini::kSavingLevelDefault;
   c.miniCurfewOn = false;          // the owner types the local hours first
   c.miniCurfewStartMin = 0;        // 00:00
   c.miniCurfewEndMin = 5 * 60;     // 05:00
@@ -167,6 +170,7 @@ bool ClockSettings::setDefaults() {
   defaultLooks(*this);
   defaultLight(*this);
   miniBetaUpdates = false;   // update check: releases only
+  miniHistory = false;       // writes to flash: the owner switches it on
   return tzOk&&posixOk&&langOk;
 }
 
@@ -275,6 +279,11 @@ static void lightToJson(const ClockSettings& c, JsonObject o) {
   minToHhmm(c.nightStartMin,hhmm);o[USP_KEY("nightStart")]=hhmm;
   minToHhmm(c.nightEndMin,hhmm);o[USP_KEY("nightEnd")]=hhmm;
   o[USP_KEY("nightLevel")]   = c.nightLevel;
+#if USP_MINI_SAVING
+  o[USP_KEY("miniSaveNight")] = c.miniSaveNight;
+  o[USP_KEY("miniSaveBattery")] = c.miniSaveBattery;
+  o[USP_KEY("miniSaveLevel")] = c.miniSaveLevel;
+#endif
   o[USP_KEY("miniCurfewOn")] = c.miniCurfewOn;
   minToHhmm(c.miniCurfewStartMin,hhmm);o[USP_KEY("miniCurfewStart")]=hhmm;
   minToHhmm(c.miniCurfewEndMin,hhmm);o[USP_KEY("miniCurfewEnd")]=hhmm;
@@ -296,6 +305,7 @@ void ClockSettings::toJson(JsonObject o, bool includeSecrets) const {
   devicesToJson(*this, o, includeSecrets);
   lightToJson(*this, o);
   o[USP_KEY("miniBetaUpdates")] = miniBetaUpdates;   // update check: test versions too
+  o[USP_KEY("miniHistory")] = miniHistory;
 }
 
 // A colour from JSON: "" means "no own colour" (the usual one), "#rrggbb"
@@ -465,6 +475,11 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if (o[USP_KEY("nightStart")].is<const char*>()) nightStartMin = hhmmToMin(o[USP_KEY("nightStart")], nightStartMin);
   if (o[USP_KEY("nightEnd")].is<const char*>())   nightEndMin = hhmmToMin(o[USP_KEY("nightEnd")], nightEndMin);
   readClamped(o[USP_KEY("nightLevel")], nightLevel, 0, 100);
+#if USP_MINI_SAVING
+  readBool(o[USP_KEY("miniSaveNight")], miniSaveNight);
+  readValid(o[USP_KEY("miniSaveBattery")], miniSaveBattery, uspmini::validSavingCharge);
+  readValid(o[USP_KEY("miniSaveLevel")], miniSaveLevel, uspmini::validSavingLevel);
+#endif
   readBool(o[USP_KEY("miniCurfewOn")], miniCurfewOn);
   if (o[USP_KEY("miniCurfewStart")].is<const char*>())
     miniCurfewStartMin = hhmmToMin(o[USP_KEY("miniCurfewStart")], miniCurfewStartMin);
@@ -594,6 +609,7 @@ bool ClockSettings::fromJson(JsonObjectConst o) {
   readClamped(o[USP_KEY("miniWeatherLayout")], miniWeatherLayout, 0, 2);
   if (!o[USP_KEY("weather2Location")].isUnbound()) weather2FromJson(o[USP_KEY("weather2Location")]);
   readBool(o[USP_KEY("miniBetaUpdates")], miniBetaUpdates);
+  readBool(o[USP_KEY("miniHistory")], miniHistory);
   return true;
 }
 
