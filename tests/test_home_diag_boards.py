@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Check which builds have the Shelly and SvitloBot diagnostics (PR 71).
 
-The owner chose (17.12.2026) to leave the diagnostics out where the flash
-slot has no room for them: every NM-TV-154 build. A build leaves them out with
--D USP_MINI_HOME_DIAG=0.
+Every panel build has them (NM-TV-154 since issue 385). A build could leave
+them out with -D USP_MINI_HOME_DIAG=0.
 
 The flags of each build are read with tools/page_builds.py, the same
 reader that picks the settings page of a build (build_flags, extends,
@@ -20,11 +19,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402
 
 DIAG_OFF = "USP_MINI_HOME_DIAG=0"
-# Builds without the diagnostics, by the owner's choice.
-EXPECTED_OFF = {
-    "usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower",
-    "usp_mini_nmtv_nopower_touch",
-}
+# Builds without the diagnostics, by the owner's choice: none today.
+EXPECTED_OFF = set()
 
 
 def main():

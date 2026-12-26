@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Check which builds have the fuel screen (docs/BUILD.md, PR 73).
 
-The owner chose (17.12.2026) to build every NM-TV-154 variant without the
-fuel screen and so without the generator cost: with them its 1.5 MB slot
-kept less than 8 KB free. This test reads platformio.ini and checks that:
+Every build has the fuel screen and the generator cost (NM-TV-154 since
+issue 385). This test reads platformio.ini and checks that:
 
-1. every NM-TV variant, the touch one too, has -D USP_MINI_FUEL=0;
-2. no build for another board has it, so they keep the fuel screen;
+1. NM-TV-154 builds are found in platformio.ini;
+2. no build has -D USP_MINI_FUEL=0, so all keep the fuel screen;
 3. in the C++ sources everything that downloads the prices or reports
    them in /api/status sits inside "#if USP_MINI_FUEL", so a build
    without the screen neither asks for prices nor sends them;
@@ -50,14 +49,9 @@ def read_envs():
 
 
 def check_boards(envs):
-    """Steps 1 and 2: the flag is on every NM-TV build and nowhere else."""
-    errors = []
-    for name, flags in envs.items():
-        nmtv = NMTV in flags
-        if nmtv and FUEL_OFF not in flags:
-            errors.append(f"{name}: NM-TV build with the fuel screen")
-        if not nmtv and FUEL_OFF in flags:
-            errors.append(f"{name}: another board lost the fuel screen")
+    """Steps 1 and 2: no build leaves the fuel screen out."""
+    errors = [f"{name}: lost the fuel screen"
+              for name, flags in envs.items() if FUEL_OFF in flags]
     if not any(NMTV in f for f in envs.values()):
         errors.append("no NM-TV build found in platformio.ini")
     return errors
@@ -112,8 +106,6 @@ def main():
         errors += unguarded_lines(ROOT / "src" / name)
     for error in errors:
         print("FAILED:", error)
-    nmtv = sorted(n for n, f in envs.items() if NMTV in f)
-    print(f"NM-TV builds without fuel: {', '.join(nmtv)}")
     print("FAILED" if errors else "all passed")
     return 1 if errors else 0
 

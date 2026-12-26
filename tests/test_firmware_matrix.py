@@ -75,16 +75,9 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
                 self.assertEqual(cells["monobank"], "Yes")
-                variant = row[0].strip("`")
-                # Every board but NM-TV-154 has the features of the Ultra.
-                listens = not variant.startswith("nmtv")
-                for name in ("AIDA64", "Alert map"):
-                    self.assertEqual(cells[name], "Yes" if listens else "—")
-                widgets = listens or variant == "nmtv-nopower"
-                publishes = listens or variant.endswith("-nopower")
-                self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")
-                self.assertEqual(cells["MQTT in"], "Yes" if listens else "—")
-                self.assertEqual(cells["MQTT out"], "Yes" if publishes else "—")
+                # Every board has the features of the Ultra.
+                for name in ("AIDA64", "Alert map", "Widgets", "MQTT in", "MQTT out"):
+                    self.assertEqual(cells[name], "Yes")
 
     def test_monobank_needs_its_flag_on_esp8266(self):
         flag = [matrix.MONOBANK_FLAG]

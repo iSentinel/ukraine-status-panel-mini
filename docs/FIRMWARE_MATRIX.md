@@ -73,8 +73,8 @@ Version in the source: `0.6.1-dev2`.
 | `c2-noshelly` | `usp-mini-<v>-c2.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `c2` | `usp-mini-<v>-c2-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `c2-nopower` | `usp-mini-<v>-c2-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | — | — | — | Yes | — | — | — | Yes | — | — |
-| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | — | Yes | Yes | Yes | — | Yes | — | — |
+| `nmtv-noshelly` | `usp-mini-<v>-nmtv.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| `nmtv-nopower` | `usp-mini-<v>-nmtv-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro-noshelly` | `usp-mini-<v>-pro.bin` | Yes | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro` | `usp-mini-<v>-pro-shelly.bin` | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | `pro-nopower` | `usp-mini-<v>-pro-nopower.bin` | — | — | — | — | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -87,11 +87,12 @@ screen order, brightness schedules, device diagnostics, web settings in Ukrainia
 English, backup and web update. Device diagnostics are optional and separate from home diagnostics.
 
 - **Power + bot** includes schedules, SvitloBot panel or ping reporting and comparison with an IP estimate. An unreachable host alone cannot prove an outage. Shelly adds voltage, meter comparison and reporting by meter. Totals are estimates for today and keep unknown time separate.
-- **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter. NM-TV keeps the basic comparison without daily totals or these extra details.
+- **Home diagnostics** covers reports for SvitloBot and, where compiled, the meter.
 - **Fuel** includes chain prices, the separate national average and the web generator cost calculator. For currency, PrivatBank offers USD and EUR. NBU offers PLN too, and monobank offers it as a cross rate.
 - **MQTT out** publishes panel state and Home Assistant discovery to a trusted LAN broker.
-- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). All Ultra, Pro, SDC2 and C2 profiles support it. On NM-TV only NoPower includes it.
-- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) on Ultra, Pro, SDC2 and C2. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **Widgets** adds the Home server screen. Send a title and up to four values to [`POST /api/widgets`](LOCAL_API.md). Every profile supports it.
+- **MQTT in** feeds the same screen from [one MQTT topic](MQTT_HOME_ASSISTANT.md) in every profile. Leave the topic empty to disable input. Publish fresh values before they expire. The panel skips retained messages.
+- **NM-TV-154** has these functions since 0.7.0, except Shelly. Nobody has run them on a real NM-TV-154: they were checked by trial builds and tests on a computer only.
 - **F1** shows the next race weekend and session countdown. Every profile has it.
 
 ### What happens when RAM is low?

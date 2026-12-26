@@ -1,5 +1,17 @@
 # Next version (not released yet)
 
+- **NM-TV-154: the functions of the other panels, not tested on a real
+  board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
+  the fuel prices with the generator cost, the "Home server" screen, the
+  MQTT report with its topic, messages and commands, the PC sensors screen
+  from AIDA64, the alert map and the diagnostics screen; the main file also
+  has today's power totals and the Shelly and SvitloBot diagnostics. **Nobody
+  has run this firmware on a real NM-TV-154**: it was checked by trial builds
+  and tests on a computer only. Make a backup before the update and tell us
+  how it went. There is still no build with Shelly: its room is kept for new
+  functions. Enter the MQTT settings on the MQTT tab after the update: the
+  older main file did not store them. The notes "Not on NM-TV-154" further
+  down describe version 0.6.1.
 - **The Ultra's loader downloads the panel firmware itself.** Its page has a
   new part, "From the Internet": choose the home Wi-Fi in a list, and the loader takes
   the latest release from GitHub, checks it and installs it. Sending a file

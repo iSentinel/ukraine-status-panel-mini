@@ -9,8 +9,8 @@ screen, does not use the map and is never changed by it. A region without a
 colour only means that the list had no record for it. The list does not
 promise that the region is safe.
 
-Every build has the screen except those of NM-TV-154. It ran on a real
-Ultra (ESP8266); on SDC2, C2 and Pro it is checked by build and host tests
+Every build has the screen. It ran on a real Ultra (ESP8266); on SDC2,
+C2, NM-TV-154 and Pro it is checked by build and host tests
 only.
 
 ## On the panel

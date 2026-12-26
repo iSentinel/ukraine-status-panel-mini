@@ -89,6 +89,10 @@ PlatformIO: smalltv-mod found that the bundled one hangs on this board.
 
 ### NM-TV-154
 
+**Not tested:** nobody has run this firmware on a real NM-TV-154. It was
+checked only by trial builds and tests on a computer. Make the backup above
+first, and tell us how it went.
+
 The same over the USB cable, with `--chip esp32`:
 
 ```
@@ -153,7 +157,7 @@ firmware update) with a plain file without `factory`. The panel takes
 only files of its own model.
 
 **Panels with the Shelly build (`-nmtv-shelly`).** From 0.6.1 on there is no
-NM-TV-154 build with Shelly: the program slot has no room left. Such a panel no
+NM-TV-154 build with Shelly: its room is kept for new functions. Such a panel no
 longer finds updates by itself and does not say why. Move it once by hand:
 on its page press **Check for updates** (with **Get test versions** ticked while the board is untested, see below), pick the main build in the
 build list and press **Install this build**, or upload

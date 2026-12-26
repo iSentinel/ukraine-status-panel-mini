@@ -14,7 +14,7 @@ builds silently lost them. This test keeps that from happening again:
    (platform, board, partitions, source filter, libraries, sdkconfig);
 3. every other build of a board has the same values of these options
    as the main build of the board, the touch builds too;
-4. MQTT is turned off only in the builds that have no room for it;
+4. MQTT is not turned off in any build;
 5. every build the project supports is still in platformio.ini.
 
 Run: python3 tests/test_build_options.py (no device, no network).
@@ -31,8 +31,6 @@ BOARDS = ("sdc2", "c2", "nmtv", "pro")
 KEPT = ("platform", "board", "framework", "board_build.partitions",
         "build_src_filter", "lib_deps", "lib_ignore", "extra_scripts",
         "custom_sdkconfig")
-# The builds without MQTT (docs/MQTT_HOME_ASSISTANT.md).
-NO_MQTT = {"usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower_touch"}
 
 
 # Every build of the project. A new build is added here on purpose.
@@ -105,15 +103,12 @@ def check_board(ini, board):
 
 
 def check_mqtt(ini):
-    """Step 4: -D USP_MINI_MQTT=0 in the listed builds and nowhere else."""
+    """Step 4: no build has -D USP_MINI_MQTT=0."""
     errors = []
     names = [s[4:] for s in ini.sections() if s.startswith("env:")]
-    for name in sorted(NO_MQTT - set(names)):
-        errors.append(f"{name}: not found in platformio.ini")
     for name in names:
-        off = "USP_MINI_MQTT=0" in page_builds.effective_defines(ini, name)
-        if off != (name in NO_MQTT):
-            errors.append(f"{name}: MQTT is {'off' if off else 'on'}, expected the opposite")
+        if "USP_MINI_MQTT=0" in page_builds.effective_defines(ini, name):
+            errors.append(f"{name}: MQTT is off")
         if ini.has_option("env:" + name, "build_unflags"):
             errors.append(f"{name}: build_unflags is not used here, the real build ignored it")
     return errors

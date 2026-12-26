@@ -260,25 +260,20 @@ class Variants(unittest.TestCase):
         """Every variant of platformio.ini is read; the sets to test hold
         the Shelly-less builds and the NM-TV touch build."""
         off = page_builds.variants_off()
-        # The AIDA64 tab and the alert map are in every build but those of
-        # NM-TV-154 (the loader has no settings page). The build for test
+        # The AIDA64 tab and the alert map are in every build (the loader
+        # has no settings page). The build for test
         # runs gets the page with every part, as the main Ultra build does.
         self.assertEqual(off.pop("usp_mini_ultra_soak"), set())
         for name, flags in off.items():
-            without = "_nmtv" in name or name.endswith("_loader")
+            without = name.endswith("_loader")
             for flag in RealPage.ONLY_WHEN_SET:
                 self.assertEqual(flag in flags, without, name)
         off = {k: v - RealPage.ONLY_WHEN_SET for k, v in off.items()}
         self.assertEqual(off["usp_mini_release"], set())
-        self.assertEqual(off["usp_mini_nmtv_noshelly"],
-                         {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG",
-                          "USP_MINI_MQTT", "USP_MINI_MQTT_WIDGETS", "USP_MINI_POWER_TOTALS",
-                          "USP_MINI_SHELLY", "USP_MINI_WIDGETS"})
-        # On NM-TV-154 MQTT is off only next to the outage schedule.
-        self.assertIn("USP_MINI_MQTT", off["usp_mini_nmtv_noshelly"])
-        self.assertNotIn("USP_MINI_MQTT", off["usp_mini_nmtv_nopower"])
         # SDC2, C2 and Pro have the page parts of the Ultra (owner's
-        # decision of 24.12.2026).
+        # decision of 24.12.2026), NM-TV-154 too (issue 385), without a
+        # Shelly build.
+        self.assertEqual(off["usp_mini_nmtv_noshelly"], {"USP_MINI_SHELLY"})
         for board in ("sdc2", "c2", "pro"):
             self.assertEqual(off[f"usp_mini_{board}"], set())
             self.assertEqual(off[f"usp_mini_{board}_noshelly"], {"USP_MINI_SHELLY"})
@@ -287,8 +282,7 @@ class Variants(unittest.TestCase):
             self.assertLessEqual(RealPage.POWER_PARTS, off[f"usp_mini_{board}_nopower"])
             self.assertNotIn("USP_MINI_POWER", off[f"usp_mini_{board}_noshelly"])
         self.assertEqual(off["usp_mini_release_nopower"], RealPage.POWER_PARTS)
-        self.assertEqual(off["usp_mini_nmtv_nopower_touch"],
-                         RealPage.FLAGS - RealPage.ONLY_WHEN_SET - {"USP_MINI_WIDGETS"})
+        self.assertEqual(off["usp_mini_nmtv_nopower_touch"], RealPage.POWER_PARTS)
         self.assertIn(frozenset({"USP_MINI_SHELLY"}), page_builds.flag_sets())
         self.assertNotIn(frozenset(), page_builds.flag_sets())
 
@@ -300,7 +294,9 @@ class Variants(unittest.TestCase):
             image = build / "firmware.bin"
             variant = "usp_mini_nmtv_nopower_touch"
             off = page_builds.variants_off()[variant]
-            generator.build_page([(f, "0") for f in off], build / "webui")
+            generator.build_page(
+                [(f, "0") for f in off] + [(f, "1") for f in RealPage.ONLY_WHEN_SET],
+                build / "webui")
             blob = page_builds.header_blob(build / "webui" / generator.CUT_HEADER)
             image.write_bytes(b"code" + blob + b"more")
             self.assertEqual(page_builds.check_image(variant, image, build), [])

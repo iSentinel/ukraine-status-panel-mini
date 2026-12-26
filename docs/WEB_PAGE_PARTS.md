@@ -17,7 +17,7 @@ Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
 parts are left out unless the build sets the flag to 1 (`flags_off()` in
-`tools/gzip_webui.py`). Every build sets both except those of NM-TV-154.
+`tools/gzip_webui.py`). Every panel build sets both.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
@@ -98,7 +98,7 @@ Measured on 18.12.2026 (page with the Power part marked):
 | Page of | Before | After | Saved |
 | --- | ---: | ---: | ---: |
 | NoPower builds of ESP8266, SDC2, C2 and Pro | 68 866 B | 64 333 B | 4 533 B |
-| NoPower build of NM-TV-154 | 65 945 B | 61 722 B | 4 223 B |
+| NoPower build of NM-TV-154 (with the functions it had then) | 65 945 B | 61 722 B | 4 223 B |
 | Full page and builds with the schedule | | | grows by 51–56 B (code that keeps the stored power look when the Power card is cut) |
 
 To see the number for any set of flags without building the firmware:
