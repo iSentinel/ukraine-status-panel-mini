@@ -8,6 +8,9 @@
 // compared exactly, as Wi-Fi does: "Home" and "home" are two networks, and
 // a space at the end counts. A tap never removes a row, changes the order
 // or touches a password.
+//
+// "Save & connect" with the same networks restarts a panel in setup mode,
+// and the page says so (issue #398).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -53,8 +56,9 @@ const cases = [
 ];
 
 // Opens the Wi-Fi tab against a mock panel with the networks `saved` and
-// runs the scan. Returns the page, its errors and its settings writes.
-async function openWifiTab(browser, saved) {
+// runs the scan. `mode`: 'sta' is a connected panel, 'ap' one in setup mode.
+// Returns the page, its errors and its settings writes.
+async function openWifiTab(browser, saved, mode = 'sta') {
   const page = await browser.newPage();
   const errors = [];
   const writes = [];
@@ -62,7 +66,7 @@ async function openWifiTab(browser, saved) {
     apPassSet: true, clock: {lang: 'en', miniScreens: 123, miniRotateSec: 5},
     wifi: saved.map((ssid) => ({ssid, passSet: ssid !== ''}))};
   const answers = {
-    '/api/status': {fw: 'USP Mini', mode: 'sta', connected: true,
+    '/api/status': {fw: 'USP Mini', mode, connected: mode === 'sta',
       version: '0.6.1-dev'},
     '/api/scan': FOUND.map((ssid, i) => ({ssid, rssi: -40 - i, enc: true})),
   };
@@ -77,7 +81,9 @@ async function openWifiTab(browser, saved) {
     if (path === '/api/config') {
       if (req.method() === 'GET') return route.fulfill({json: state});
       writes.push(req.postDataJSON());
-      return route.fulfill({json: {ok: true, reboot: false}});
+      // Like saveNeedsRestart() in the firmware for unchanged networks
+      const reboot = mode === 'ap' && req.postDataJSON().connect === true;
+      return route.fulfill({json: {ok: true, reboot}});
     }
     if (answers[path]) return route.fulfill({json: answers[path]});
     return route.abort();
@@ -101,7 +107,8 @@ function rowWithCursor(page) {
 }
 
 // Taps the networks of one case and checks the list, the cursor and what
-// "Save" sends: names only, so the panel keeps every stored password.
+// "Save & connect" sends: names only, so the panel keeps every stored
+// password, and the wish to connect (issue 398).
 async function check(browser, {what, saved, taps, names, row}) {
   const {page, errors, writes} = await openWifiTab(browser, saved);
   for (const ssid of taps) {
@@ -115,7 +122,7 @@ async function check(browser, {what, saved, taps, names, row}) {
   await page.evaluate(() => saveWifi());
   await answered;
   assert.deepEqual(writes,
-    [{wifi: names.filter(Boolean).map((ssid) => ({ssid}))}],
+    [{wifi: names.filter(Boolean).map((ssid) => ({ssid})), connect: true}],
     'saved: ' + what);
   assert.deepEqual(errors, []);
   await page.close();
@@ -133,12 +140,25 @@ async function checkTypedPassword(browser) {
   await page.close();
 }
 
+// The button pressed with the same network: what the page then says.
+async function checkConnectAgain(browser, mode, message) {
+  const {page, errors} = await openWifiTab(browser, ['Home'], mode);
+  await page.locator('#saveWifiBtn').click();
+  await page.waitForFunction(
+    (text) => document.getElementById('toast').textContent === text, message);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 (async () => {
   const browser = await chromium.launch({headless: true});
   try {
     for (const one of cases) await check(browser, one);
     await checkTypedPassword(browser);
+    await checkConnectAgain(browser, 'ap', 'Saved — rebooting...');
+    await checkConnectAgain(browser, 'sta', 'Saved');
     console.log('PASS: a tap on a saved network does not add it again');
+    console.log('PASS: "Save & connect" restarts a panel in setup mode');
   } finally {
     await browser.close();
   }
