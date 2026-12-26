@@ -32,6 +32,11 @@ int  netApClients();      // devices joined to the setup hotspot now
 const char* netFailReason();
 uint16_t    netFailSeq();     // changes whenever netFailReason() does
 
+// TEST BUILD (issue 42): say goodbye to the router before a planned
+// restart, so it does not keep the old session. Call right before
+// ESP.restart(), after netLogRestart().
+void netLeaveForRestart();
+
 // Wi-Fi event journal (WifiLog.h): kept across restarts, shown in
 // /api/status as "wifiLog". netLogRestart() records a planned restart
 // (wifilog::RestartCause) right before ESP.restart(). netLogText() writes

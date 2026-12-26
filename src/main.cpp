@@ -222,6 +222,7 @@ static void leaveIdleRescue() {
   }
   Serial.println(F("[boot] idle, restarting normally"));
   netLogRestart(wifilog::kByRescue);
+  netLeaveForRestart();
   platformQuickBootClear();
   platformNoteRestart(g_rescue ? RestartWhy::RescueEnd : RestartWhy::AfterCrash);
   delay(100);
@@ -313,6 +314,7 @@ void loop() {
     // A restart asked for in the web page (settings, firmware update) is not
     // a crash, so it must not count toward rescue mode.
     netLogRestart(wifilog::kByWebPage);
+    netLeaveForRestart();
     platformQuickBootClear();
     platformNoteRestart(webPortalRebootWhy());
     delay(120);

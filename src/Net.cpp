@@ -369,6 +369,7 @@ void netLoop() {
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
+        netLeaveForRestart();
         platformQuickBootClear();   // a planned restart, not a crash
         platformNoteRestart(RestartWhy::Wifi);
         delay(100);
@@ -437,3 +438,13 @@ void netLogText(unsigned i, char* buf, unsigned size) {
   wifilog::text(wifilog::at(g_logStore, i), buf, size);
 }
 #endif
+
+// TEST BUILD (issue 42): end the session with the router before a planned
+// restart. disconnect() sends the router a "leaving" frame; the short wait
+// lets the radio send it before the chip resets. The saved networks stay
+// (WiFi.persistent(false) in netBegin()).
+void netLeaveForRestart() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  WiFi.disconnect();
+  delay(200);
+}
