@@ -93,6 +93,34 @@ class GoodRunTest(unittest.TestCase):
         self.assertEqual(record["problems"], [])
 
 
+class RecordTest(unittest.TestCase):
+    def test_start_reason_and_build_before(self):
+        before = status(600, OLD, "aaa1111")
+        after = dict(
+            status(50, OLD + ["b2 +0s boot 4"], "aaa1111"),
+            miniRestart="update",
+            reset="Software/System restart",
+        )
+        record = run_once(before, after)
+        self.assertEqual(record["from_build"], "aaa1111")
+        self.assertEqual(record["start_reason"], "update")
+        self.assertEqual(record["reset"], "Software/System restart")
+
+    def test_run_not_back_is_written_and_stops(self):
+        argv = ["x", "--host", "panel", "--restarts", "2"]
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "runs.jsonl"
+            with mock.patch.object(
+                sys, "argv", argv + ["--out", str(out)]
+            ), mock.patch.object(
+                check, "one_run", side_effect=RuntimeError("not back")
+            ):
+                self.assertEqual(check.main(), 1)
+            lines = out.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("not back", lines[0])
+
+
 class FailedRunTest(unittest.TestCase):
     def test_lost_journal(self):
         record = run_once(status(600, OLD), status(100, ["b0 +0s boot 4"]))

@@ -52,9 +52,10 @@ from ota_upload import check_panel, read_status, upload
 # A join slower than this counts as slow (normal joins take 40 to 50 s
 # after an update, issue 42).
 SLOW_SECONDS = 90
-# How long to wait for the panel after one restart (setup mode can last
-# many minutes in a bad moment, so this is long on purpose).
-COME_BACK_SECONDS = 900
+# How long to wait for the panel after one restart: 10 minutes, so that in
+# a bad moment the panel gets the time to join by itself. After that the
+# series stops and a person has to look at the panel.
+COME_BACK_SECONDS = 600
 # Pause between two checks while the panel is away.
 POLL_SECONDS = 2
 # Pause after the panel is back, before the next restart, so the router
@@ -266,6 +267,10 @@ def one_run(host, auth, kind, image, expect_reset):
         "kind": kind,
         "image": image.name if image else None,
         "build": after.get("build"),
+        # The build that ran before: it is the one that left the network.
+        "from_build": before.get("build"),
+        "start_reason": after.get("miniRestart"),
+        "reset": after.get("reset"),
         "seconds": round(seconds, 1),
         "slow": seconds > SLOW_SECONDS,
         "setup_mode": any(
@@ -322,9 +327,24 @@ def run_series(args, auth):
     runs = plan_runs(args.flashes, args.restarts, args.image)
     with args.out.open("a", encoding="utf-8") as out:
         for number, (kind, image) in enumerate(runs):
-            record = one_run(
-                args.host, auth, kind, image, args.expect_reset and number == 0
-            )
+            try:
+                record = one_run(
+                    args.host,
+                    auth,
+                    kind,
+                    image,
+                    args.expect_reset and number == 0,
+                )
+            except RuntimeError as error:
+                # Note the run that did not come back, then stop the series.
+                lost = {
+                    "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "kind": kind,
+                    "image": image.name if image else None,
+                    "not_back": str(error),
+                }
+                out.write(json.dumps(lost, ensure_ascii=False) + "\n")
+                raise
             out.write(json.dumps(record, ensure_ascii=False) + "\n")
             out.flush()  # keep what was measured even if a later run stops
             report(record)
