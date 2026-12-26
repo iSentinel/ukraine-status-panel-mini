@@ -201,8 +201,7 @@ come in 0.7.0. Already in `main`:
   checks: issue #387.
 
 Still to merge, after a check on the Ultra: closed connections give their
-memory back sooner (PR #391). To decide: a panel without a page password
-(issue #407).
+memory back sooner (PR #391).
 
 Then a joined build, a check on the Ultra and a new 24-hour run.
 
