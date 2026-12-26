@@ -27,9 +27,6 @@
 #include <MD5Builder.h>
 #if defined(ARDUINO_ARCH_ESP32)
 #include <lwip/sockets.h>           // select(), for AnswerLink
-#include <mbedtls/sha256.h>         // mbedTLS's hash, already linked for TLS
-#else
-#include <bearssl/bearssl_hash.h>   // br_sha256_*: BearSSL's hash, already linked for TLS
 #endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
@@ -41,6 +38,7 @@
 #include "webui.h"
 #endif
 #include "StatusJson.h"
+#include "Sha256Stream.h"
 #include "BoardImageIdentity.h"
 #include "MiniClient.h"
 #include "MiniFuelStatus.h"   // fuel prices in the status reply
@@ -263,30 +261,11 @@ static void digestMd5Hex(const digestauth::Piece* parts, size_t count, char out[
   md5.getChars(out);
 }
 
-// The streaming SHA-256 that digestauth::hmac16Sha256() runs on: BearSSL's own
-// hash (already linked for TLS), called directly. The context lives in the caller's frame.
-#if defined(ARDUINO_ARCH_ESP32)
-// ESP32: the same, with mbedTLS's hash (is224 = 0: SHA-256).
-struct DigestSha256 {
-  mbedtls_sha256_context ctx;
-  void begin() { mbedtls_sha256_init(&ctx); mbedtls_sha256_starts(&ctx, 0); }
-  void add(const void* p, size_t n) { mbedtls_sha256_update(&ctx, static_cast<const uint8_t*>(p), n); }
-  void finish(uint8_t out[32]) { mbedtls_sha256_finish(&ctx, out); mbedtls_sha256_free(&ctx); }
-};
-#else
-struct DigestSha256 {
-  br_sha256_context ctx;
-  void begin() { br_sha256_init(&ctx); }
-  void add(const void* p, size_t n) { br_sha256_update(&ctx, p, n); }
-  void finish(uint8_t out[32]) { br_sha256_out(&ctx, out); }
-};
-#endif
-
 // The crypto policy of DigestAuth.h. Direct calls only, so the stack tools can follow them.
 struct DigestCrypto {
   void md5Hex(const digestauth::Piece* parts, size_t count, char out[33]) const { digestMd5Hex(parts, count, out); }
   void hmac16(const uint8_t key[digestauth::kKeyLen], const uint8_t* msg, size_t len, uint8_t out[16]) const {
-    DigestSha256 sha;
+    Sha256Stream sha;
     digestauth::hmac16Sha256(sha, key, msg, len, out);
   }
 };
@@ -787,6 +766,34 @@ __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   smalltv::writeSourceFails(out, c.sourceFails());
 }
 
+#if USP_MINI_ALERT_RELAY
+// Why the alert relay is not used ("" while all is well), for
+// "miniRelayError". The texts stay in flash.
+static PGM_P relayProblemText(uspmini::RelayProblem problem) {
+  using uspmini::RelayProblem;
+  switch (problem) {
+    case RelayProblem::Setup: return PSTR("setup");
+    case RelayProblem::Connect: return PSTR("connect");
+    case RelayProblem::Closed: return PSTR("closed");
+    case RelayProblem::Silent: return PSTR("silent");
+    case RelayProblem::Signature: return PSTR("key");
+    case RelayProblem::Clock: return PSTR("clock");
+    case RelayProblem::NoData: return PSTR("no data");
+    case RelayProblem::Memory: return PSTR("memory");
+    default: return PSTR("");
+  }
+}
+
+// The owner's own alert server (MiniAlertRelay.h).
+__attribute__((noinline)) static void statusRelay(StatusOut& out) {
+  if (!S->alertRelay.enabled) return;
+  member(out, PSTR(",\"miniRelayOnline\":"), uspmini::relayOnline());
+  member(out, PSTR(",\"miniRelayMessages\":"), uspmini::relayFrames());
+  memberReason(out, PSTR(",\"miniRelayError\":"),
+               relayProblemText(uspmini::relayProblem(S->alertRelay)));
+}
+#endif
+
 // Weather place, freshness and the last weather request.
 __attribute__((noinline)) static void statusWeather(StatusOut& out) {
   const auto& c = uspmini::miniClient;
@@ -1185,6 +1192,9 @@ __attribute__((noinline)) static bool streamStatus() {
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
+#if USP_MINI_ALERT_RELAY
+  if (out.sent()) statusRelay(out);
+#endif
   if (out.sent()) statusWeather(out);
 #if USP_MINI_AIDA64
   if (out.sent()) statusAida64(out);
@@ -1392,6 +1402,10 @@ static bool validMiniPlace(const JsonDocument& doc,bool restoring=false) {
   auto endpoint = S->aida64;
   if (!endpoint.apply(doc[USP_KEY("aida64")]))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid AIDA64 settings"})"));
+#endif
+#if USP_MINI_ALERT_RELAY
+  if (!RelaySettings(S->alertRelay).apply(doc[USP_KEY("alertRelay")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid alert server settings"})"));
 #endif
   if(!validMiniNames(doc,restoring))return false;
   const auto clock = doc[USP_KEY("clock")].as<JsonObjectConst>();
@@ -1781,7 +1795,7 @@ static UploadLatch g_updateLatch;
 static bool g_updateHadFile = false;
 
 static targetid::Reader g_target;
-static DigestSha256 g_uploadSha;
+static Sha256Stream g_uploadSha;
 static bool g_started = false, g_complete = false, g_rejected = false;
 static size_t g_room = 0, g_received = 0;
 #if defined(ARDUINO_ARCH_ESP8266)

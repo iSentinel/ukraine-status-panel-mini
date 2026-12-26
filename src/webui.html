@@ -548,6 +548,19 @@ THEME_MEDIA.onchange=applyTheme;
     </div>
     <small class="hint">The hours differ between regions, so type the ones of your region. During the curfew the bottom line of the screen says until when it lasts. / Години в областях різні, тому введіть години своєї області. Під час комендантської години нижній рядок екрана показує, до котрої вона триває. / Часы в областях разные, поэтому введите часы своей области. Во время комендантского часа нижняя строка экрана показывает, до скольких он длится.</small>
   </div>
+ <!--@if USP_MINI_ALERT_RELAY-->
+  <div class="card" id="relayCard" hidden><h2>Own alert server / Власний сервер тривог / Свой сервер тревог</h2>
+   <small class="hint">An additional source: a small program on a computer at home tells the panel about an alert at once. The panel keeps asking its usual sources too. An alert of either one is shown, and the all-clear needs both while both are reporting. How to install it: docs/ALERT_RELAY.md in the project. / Додаткове джерело: невелика програма на домашньому комп'ютері одразу повідомляє панель про тривогу. Звичайні джерела панель питає й далі. Тривога будь-якого з них показується, а для відбою потрібні обидва, поки обидва відповідають. Як встановити: docs/ALERT_RELAY.md у проєкті. / Дополнительный источник: небольшая программа на домашнем компьютере сразу сообщает панели о тревоге. Обычные источники панель опрашивает и дальше. Тревога любого из них показывается, а для отбоя нужны оба, пока оба отвечают. Как установить: docs/ALERT_RELAY.md в проекте.</small>
+   <div class="chk"><input id="relayOn" type="checkbox"><label for="relayOn">Use my alert server / Використовувати мій сервер тривог / Использовать мой сервер тревог</label></div>
+   <label for="relayHost">Server address / Адреса сервера / Адрес сервера</label>
+   <input id="relayHost" type="text" maxlength="15" autocomplete="off" placeholder="192.168.1.10">
+   <label for="relayPort">Port / Порт / Порт</label>
+   <input id="relayPort" type="number" min="1" max="65535" value="8642">
+   <label for="relayKey">Key (32 letters and digits) / Ключ (32 літери й цифри) / Ключ (32 буквы и цифры)</label>
+   <input id="relayKey" type="password" maxlength="32" autocomplete="new-password">
+   <div class="muted" id="relayStatus"></div>
+  </div>
+ <!--@endif-->
  </section>
 
  <!--@if USP_MINI_POWER-->
@@ -697,7 +710,7 @@ THEME_MEDIA.onchange=applyTheme;
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key, the MQTT password and the key of your alert server are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота, пароля MQTT та ключа сервера тривог в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота, пароля MQTT и ключа сервера тревог в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -1878,6 +1891,9 @@ function loadConfig(){
  if(!c.aida64&&$('aidaSettings').classList.contains('active'))openTab('status');
  if(c.aida64){sc('aidaOn',c.aida64.enabled);sc('aidaFirst',c.aida64.priority===true);sv('aidaHost',c.aida64.host);sv('aidaPort',c.aida64.port);aidaLimitsShow(c.aida64.limits||{})}
  //@endif
+ //@if USP_MINI_ALERT_RELAY
+ featureShown(['relayCard'],!!c.alertRelay);relayLoad(c.alertRelay||{});
+ //@endif
  firstStepsShow(c.clock);
  // shared
  ['apSsid','hostname'].forEach(function(k){$(k).value=c[k]!=null?c[k]:''});
@@ -1982,6 +1998,9 @@ function collect(){
  //@if USP_MINI_AIDA64
  if(C.aida64)o.aida64=aidaSettings();
  //@endif
+ //@if USP_MINI_ALERT_RELAY
+ if(C.alertRelay)o.alertRelay=relaySettings();
+ //@endif
  // Web UI password: same blank-keeps-stored rule as everywhere else. A saved
  // password is the lock, so there is no "enabled" to send; removing it is its
  // own request (authRemove). saveAll() checks the two fields match first.
@@ -2027,7 +2046,7 @@ function formRead(){formQuiet=true;try{return collect()}catch(e){return null}fin
 var SENT_TOGETHER=[['tz','tzPosix'],['miniAlertRegion','miniDistrict'],['miniAlerts','miniOffAbroad']];
 // Groups whose parts do not depend on each other: only the changed parts are
 // sent, and the panel keeps the others. Any other group is sent whole.
-var SENT_IN_PARTS=['display','auth','mqtt','aida64','miniClockColors'];
+var SENT_IN_PARTS=['display','auth','mqtt','aida64','alertRelay','miniClockColors'];
 function sameValue(a,b){return JSON.stringify(a)===JSON.stringify(b)}
 // Takes out of `now` the settings that are the same in `was`.
 function dropUnchanged(now,was){
@@ -2381,6 +2400,39 @@ function aidaProfileSave(){
  a.click();
  URL.revokeObjectURL(a.href)}
 //@endif
+//@if USP_MINI_ALERT_RELAY
+// Own alert server (docs/ALERT_RELAY.md), a card of the Alerts tab.
+var relayKeySet=false;
+// The panel never sends the key back, only whether one is stored.
+function relayLoad(r){
+ sc('relayOn',r.enabled);sv('relayHost',r.host||'');sv('relayPort',r.port||8642);
+ relayKeySet=!!r.keySet;
+ var k=$('relayKey');k.value='';k.placeholder=relayKeySet?'(unchanged)':''}
+// The "alertRelay" object sent to the panel. An empty key keeps the stored
+// one. Throws for values the panel would refuse.
+function relaySettings(){
+ var o={enabled:gc('relayOn'),host:gv('relayHost').trim(),port:Number(gv('relayPort'))},key=gv('relayKey').trim(),msg='';
+ fieldClear('relayStatus');
+ if((o.enabled||o.host)&&!ipv4(o.host))msg='Enter the server address, such as 192.168.1.10 / Введіть адресу сервера, наприклад 192.168.1.10 / Введите адрес сервера, например 192.168.1.10';
+ else if(!(o.port>=1&&o.port<=65535&&o.port===Math.floor(o.port)))msg='Invalid port / Невірний порт / Неверный порт';
+ else if(key?!/^[A-Za-z0-9]{32}$/.test(key):o.enabled&&!relayKeySet)msg='Enter the key the server printed: 32 letters and digits / Введіть ключ, який показав сервер: 32 літери й цифри / Введите ключ, который показал сервер: 32 буквы и цифры';
+ if(msg){fieldError('relayStatus',msg);throw Error(msg)}
+ if(key)o.key=key;
+ return o}
+// Why the server is not used, by the "miniRelayError" of /api/status.
+var RELAY_PROBLEMS={
+ setup:'enter the address and the key / введіть адресу й ключ / введите адрес и ключ',
+ connect:'the server does not answer / сервер не відповідає / сервер не отвечает',
+ closed:'the server closed the connection / сервер закрив з\'єднання / сервер закрыл соединение',
+ silent:'the server went silent / сервер замовк / сервер замолчал',
+ key:'the keys differ / ключі різні / ключи разные',
+ clock:'the clocks of the server and the panel differ / годинники сервера й панелі розходяться / часы сервера и панели расходятся',
+ 'no data':'no alert reported, but the server cannot confirm the all-clear / тривоги немає, але сервер не може підтвердити відбій / тревоги нет, но сервер не может подтвердить отбой',
+ memory:'closed for a moment: the panel needs the memory / тимчасово закрито: панелі потрібна пам\'ять / временно закрыто: панели нужна память'};
+function relayStatus(s){
+ var why=RELAY_PROBLEMS[s.miniRelayError];
+ return why?why:s.miniRelayOnline?'connected / підключено / подключено':'waiting / очікування / ожидание'}
+//@endif
 // MQTT tab. A firmware built without MQTT sends no "mqtt" settings: the tab
 // is then hidden. A page built without the tab has none of this code.
 //@if USP_MINI_MQTT
@@ -2465,6 +2517,9 @@ if(hasSvitlobot())svitlobotSettings();
 //@endif
 //@if USP_MINI_MQTT
 if(hasMqtt())mqttSettings();
+//@endif
+//@if USP_MINI_ALERT_RELAY
+if(C.alertRelay)relaySettings();
 //@endif
 }catch(e){toast(e.message,true);return;}try{miniWeather()}catch(e){toast(e.message,true);return}
  var bad=authProblem();if(bad){toast(bad,true);return}
@@ -2670,6 +2725,9 @@ function showStatus(s){
   //@endif
   //@if USP_MINI_AIDA64
   (aidaStatus(s)?kv('AIDA64',aidaStatus(s)):'')+
+  //@endif
+  //@if USP_MINI_ALERT_RELAY
+  (s.miniRelayMessages==null?'':kv('Own alert server / Власний сервер тривог / Свой сервер тревог',relayStatus(s)))+
   //@endif
   kv('Free heap',s.heap+' B'+(s.maxblk?' ('+s.maxblk+' B largest block)':''))+
   kv('Uptime',fmtUp(s.uptime))+kv('Last reset',RESTART_TEXTS[s.miniRestart]||s.reset||'-')+
@@ -2902,7 +2960,7 @@ function exportCfg(secrets){
  if(secrets&&!pagePassSet){
   toast('First set a page password below and save: without it anyone on your network could download this copy. / Спершу задайте нижче пароль сторінки й збережіть: без нього цю копію міг би завантажити будь-хто у вашій мережі. / Сначала задайте ниже пароль страницы и сохраните: без него эту копию мог бы скачать кто угодно в вашей сети.',true);
   $('authPass').focus();return}
- if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key and the MQTT password as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота й пароль MQTT відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота и пароль MQTT открытым текстом. Скачать?')))return;
+ if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key, the MQTT password and the key of your alert server as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота, пароль MQTT і ключ сервера тривог відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота, пароль MQTT и ключ сервера тревог открытым текстом. Скачать?')))return;
  location.href='/api/export'+(secrets?'?secrets=1':'');
 }
 function importCfg(){var f=$('cfgFile').files[0];if(!f){toast('Pick a config .json first');return}

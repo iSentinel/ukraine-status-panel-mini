@@ -1318,13 +1318,27 @@ void MiniClient::resetAlerts(const char* reason) {
   alertDiag_=FetchDiag{};
   alertError_=reason;
   alertSuccess_.forget();   // an answer about the old place no longer counts
+#if USP_MINI_ALERT_RELAY
+  relay_.clear();
+  blend_=AlertBlend{};
+#endif
   alertSkip_.placeChanged();
 #if USP_MINI_TARGETS
   forgetTargets();
 #endif
 }
+// The state of the place watched: of its own source and, when there is one,
+// of the alert relay (AlertBlend in MiniAlertRelay.h).
 RegionalDisplay MiniClient::regionalDisplay() const {
-  return regional_.state(millis(),netConnected() && clockSynced());
+  const uint32_t now=millis();
+  const bool online=netConnected() && clockSynced();
+#if USP_MINI_ALERT_RELAY
+  const RegionalDisplay own=regionalMode()?regional_.state(now,online)
+                                          :displayOf(alerts_.state(now,online));
+  return blend_.join(own,relay_.state(now,online),now);
+#else
+  return regional_.state(now,online);
+#endif
 }
 uint8_t MiniClient::threats() const {
   if(!alertsEnabled_)return 0;
@@ -1381,15 +1395,7 @@ Alert MiniClient::alert() const {
   // Alerts switched off (for example abroad): nothing alert-based may reach
   // the screen, the brightness or the power schedule.
   if(!alertsEnabled_)return Alert::Clear;
-  if(regionalMode()) {
-    const auto state=regionalDisplay();
-    if(state==RegionalDisplay::Clear)return Alert::Clear;
-    if(state==RegionalDisplay::ReportedWarning || state==RegionalDisplay::ReportedActive)
-      return Alert::Active;
-    if(state==RegionalDisplay::StaleWarning || state==RegionalDisplay::StaleActive)
-      return Alert::StaleActive;
-    return Alert::Unknown;
-  }
+  if(USP_MINI_ALERT_RELAY || regionalMode())return alertOf(regionalDisplay());
   return alerts_.state(millis(),netConnected() && clockSynced());
 }
 bool MiniClient::weatherFresh() const {

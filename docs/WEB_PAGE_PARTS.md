@@ -10,14 +10,15 @@ that sets this flag to 0 gets a page without that part.
 
 | Build | Page |
 | --- | --- |
-| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1` and `-D USP_MINI_ALERT_MAP=1` | `src/webui.h`, the page with every part |
-| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64` or `USP_MINI_ALERT_MAP` | A page without those parts, made while the firmware is built |
+| Sets no marked flag to 0 and sets `-D USP_MINI_AIDA64=1`, `-D USP_MINI_ALERT_MAP=1` and `-D USP_MINI_ALERT_RELAY=1` | `src/webui.h`, the page with every part |
+| Sets one or more marked flags to 0, for example `-D USP_MINI_FUEL=0` in `platformio.ini`, or does not set `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` or `USP_MINI_ALERT_RELAY` | A page without those parts, made while the firmware is built |
 
 Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
-The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
-parts are left out unless the build sets the flag to 1 (`flags_off()` in
-`tools/gzip_webui.py`). Every build sets both except those of NM-TV-154.
+The exceptions are `USP_MINI_AIDA64`, `USP_MINI_ALERT_MAP` and
+`USP_MINI_ALERT_RELAY`: their parts are left out unless the build sets the
+flag to 1 (`flags_off()` in `tools/gzip_webui.py`). Every build sets them
+except those of NM-TV-154.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
@@ -46,6 +47,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
 | `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
+| `USP_MINI_ALERT_RELAY` | The card "Own alert server" of the Alerts tab with its code, and its line on Status. Left out unless the build sets the flag to 1 |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
 | `USP_MINI_MQTT_WIDGETS` | The field "Topic for the Home server screen" of the MQTT tab and its hint (issue 108); its two lines of code stay and work without it. A part between two MQTT parts: every build without MQTT or without the Home server screen sets this flag to 0 too |
 | `USP_MINI_SHELLY` | Voltage (Shelly) card (Power tab) and its two translations |

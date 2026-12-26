@@ -106,6 +106,7 @@ DEFAULT_CONFIG = {
     },
     "display": {},
     "auth": {"passSet": False},
+    "alertRelay": {"enabled": False, "host": "", "port": 8642, "keySet": False},
 }
 
 

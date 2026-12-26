@@ -60,6 +60,7 @@ FEATURES = {
     "F1": "USP_MINI_SPORTS",
     "AIDA64": "USP_MINI_AIDA64",
     "Alert map": "USP_MINI_ALERT_MAP",
+    "Own alert server": "USP_MINI_ALERT_RELAY",
 }
 # The board whose panels ask monobank only when the build has MONOBANK_FLAG
 # (MiniClient::monoTooLarge, src/MiniMonoIram.h).

@@ -44,7 +44,7 @@ class FirmwareMatrixTests(unittest.TestCase):
         all_on = set(matrix.FEATURES.values())
         # The AIDA64 screen and the alert map are off unless a build asks
         # for them.
-        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
+        all_on -= {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY"}
         self.assertEqual(matrix.features_on([]), all_on)
         self.assertEqual(matrix.features_on(["USP_MINI_AIDA64=1"]),
                          all_on | {"USP_MINI_AIDA64"})
@@ -78,7 +78,7 @@ class FirmwareMatrixTests(unittest.TestCase):
                 variant = row[0].strip("`")
                 # Every board but NM-TV-154 has the features of the Ultra.
                 listens = not variant.startswith("nmtv")
-                for name in ("AIDA64", "Alert map"):
+                for name in ("AIDA64", "Alert map", "Own alert server"):
                     self.assertEqual(cells[name], "Yes" if listens else "—")
                 widgets = listens or variant == "nmtv-nopower"
                 publishes = listens or variant.endswith("-nopower")

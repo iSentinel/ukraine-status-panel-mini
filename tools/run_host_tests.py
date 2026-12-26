@@ -65,6 +65,7 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_alert_relay",
 )
 
 # Tests that build the real settings code (Settings.cpp) need fuller
@@ -77,6 +78,7 @@ HOST_SETTINGS_TESTS = (
     "test_settings_diag_off",
     "test_settings_no_mqtt",
     "test_settings_aida64",
+    "test_settings_alert_relay",
 )
 
 # Tests of code that depends on how the compiler places calls: built with

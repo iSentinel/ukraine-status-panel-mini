@@ -136,11 +136,11 @@ class CutParts(unittest.TestCase):
 
 
 class RealPage(unittest.TestCase):
-    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
+    FLAGS = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY", "USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE", "USP_MINI_HOME_DIAG", "USP_MINI_MQTT",
              "USP_MINI_MQTT_WIDGETS", "USP_MINI_SHELLY", "USP_MINI_WIDGETS", "USP_MINI_WORLD_CLOCK",
              "USP_MINI_POWER_TOTALS", "USP_MINI_POWER"}
     # Parts a page has only when the build sets their flag to 1.
-    ONLY_WHEN_SET = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP"}
+    ONLY_WHEN_SET = {"USP_MINI_AIDA64", "USP_MINI_ALERT_MAP", "USP_MINI_ALERT_RELAY"}
     # Parts a page without the outage schedule leaves out too.
     POWER_PARTS = {"USP_MINI_POWER", "USP_MINI_SHELLY", "USP_MINI_POWER_TOTALS",
                    "USP_MINI_HOME_DIAG"}
@@ -151,7 +151,8 @@ class RealPage(unittest.TestCase):
         self.assertEqual(generator.with_dependents({"USP_MINI_POWER"}), self.POWER_PARTS)
         self.assertEqual(generator.with_dependents({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
         self.assertEqual(generator.flags_off(
-            ["USP_MINI_POWER=0", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], self.FLAGS),
+            ["USP_MINI_POWER=0", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1",
+             "USP_MINI_ALERT_RELAY=1"], self.FLAGS),
                          self.POWER_PARTS)
         page = generator.source("webui.html", {"USP_MINI_POWER"})
         self.assertEqual(page, generator.source("webui.html", self.POWER_PARTS))
@@ -219,7 +220,8 @@ class BuildPage(unittest.TestCase):
             generator.build_page(["USP_MINI_FUEL=0"], folder)
             self.assertEqual(self.page(), generator.source("webui.html", off))
         self.assertEqual(generator.build_page(
-            ["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], folder), set())
+            ["USP_MINI_FUEL=1", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1",
+             "USP_MINI_ALERT_RELAY=1"], folder), set())
         self.assertFalse(self.out.exists())
 
 
@@ -312,7 +314,8 @@ class Variants(unittest.TestCase):
                 self.assertEqual(len(page_builds.check_image("usp_mini_release", image, build)), 1)
                 # The same build folder built again as a full build (cut -> full):
                 # the build removes the old page file, and the check passes.
-                generator.build_page(["USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"],
+                generator.build_page(["USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1",
+                                      "USP_MINI_ALERT_RELAY=1"],
                                      build / "webui")
                 self.assertFalse((build / "webui" / generator.CUT_HEADER).exists())
                 self.assertEqual(page_builds.check_image("usp_mini_release", image, build), [])

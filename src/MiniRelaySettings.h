@@ -1,0 +1,76 @@
+// MiniRelaySettings.h — the saved settings of the alert relay
+// (MiniAlertRelay.h) and their JSON form.
+//
+// JSON: "alertRelay", {"enabled", "host", "port", "key"}. Like the other
+// secrets, the key reaches the settings file and the full settings copy,
+// never the web page or the usual export (those only say "keySet"). Uses
+// only ArduinoJson, so the rules are checked on a computer
+// (tests/test_alert_relay.cpp).
+#pragma once
+#include <ArduinoJson.h>
+#include "MiniAlertRelay.h"
+#include "MiniFlashText.h"   // USP_KEY(): JSON keys kept in flash
+#include "MiniJsonText.h"
+#include "MiniShelly.h"      // validShellyHost(): a plain IPv4 address
+
+struct RelaySettings {
+  bool enabled = false;
+  uint16_t port = uspmini::kRelayPort;
+  char host[16] = {};                       // IPv4 address of the relay
+  char key[uspmini::kRelayKeyLen + 1] = {};   // "" = none yet
+  // Changes with every accepted change, so the connection is opened again
+  // with the new values. Not saved.
+  uint16_t revision = 0;
+
+  /** Writes the settings; the key only with `includeSecrets`. */
+  void toJson(JsonObject o, bool includeSecrets) const {
+    o[USP_KEY("enabled")] = enabled;
+    o[USP_KEY("host")] = host;
+    o[USP_KEY("port")] = port;
+    o[USP_KEY("keySet")] = key[0] != 0;
+    if (includeSecrets) o[USP_KEY("key")] = key;
+  }
+
+  /**
+   * Takes an "alertRelay" value. It is checked as a whole: one wrong value
+   * and nothing of it is taken (false). A key left out keeps the stored
+   * value; an empty "key" does too, as the page never receives the key.
+   */
+  bool apply(JsonVariantConst v) {
+    if (v.isUnbound()) return true;
+    if (!v.is<JsonObjectConst>()) return false;
+    RelaySettings next = *this;
+    const JsonVariantConst on = v[USP_KEY("enabled")], address = v[USP_KEY("host")];
+    const JsonVariantConst number = v[USP_KEY("port")], secret = v[USP_KEY("key")];
+    if (!on.isUnbound()) {
+      if (!on.is<bool>()) return false;
+      next.enabled = on.as<bool>();
+    }
+    if (!number.isUnbound()) {
+      if (!number.is<uint16_t>() || !number.as<uint16_t>()) return false;
+      next.port = number.as<uint16_t>();
+    }
+    if (!address.isUnbound()) {
+      if (!uspmini::fitsChecked(host, address, validHost)) return false;
+      uspmini::copyText(next.host, address);
+    }
+    if (!secret.isUnbound()) {
+      if (!uspmini::fitsChecked(key, secret, validKey)) return false;
+      if (secret.as<JsonString>().size()) uspmini::copyText(next.key, secret);
+    }
+    if (!same(next)) ++next.revision;
+    *this = next;
+    return true;
+  }
+
+ private:
+  static bool validHost(const char* s, size_t size) {
+    return strlen(s) == size && (!size || uspmini::validShellyHost(s));
+  }
+  static bool validKey(const char* s, size_t size) {
+    return strlen(s) == size && (!size || uspmini::relayValidKey(s));
+  }
+  bool same(const RelaySettings& b) const {
+    return enabled == b.enabled && port == b.port && !strcmp(host, b.host) && !strcmp(key, b.key);
+  }
+};
