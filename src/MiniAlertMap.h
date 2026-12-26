@@ -15,6 +15,7 @@
 // The shapes are in MiniAlertMapShapes.h, the drawing in MiniAlertMapDraw.cpp.
 #include <stdint.h>
 #include <string.h>
+#include "MiniThreat.h"
 
 // 1 builds the screen in. Only the Ultra builds set it (platformio.ini):
 // the other boards get the map after it has proved itself there.
@@ -79,14 +80,52 @@ class AlertMap {
   uint8_t areas_[kMapAreas+1]={};
 };
 
+/** One target in the enlarged region: its kind (one bit of ThreatBits) and
+ *  its place in the room of the region, in screen points. */
+struct OblastMark { uint8_t kind,x,y; };
+// Signs that the enlarged region has room for.
+constexpr int kOblastMarks=12;
+// Two targets of one kind closer than this (in points) share one sign.
+constexpr int kMarkApart=6;
+
+/** The targets of the enlarged region, the most dangerous first. */
+class OblastMarks {
+ public:
+  /** Add a target. When there is no room left, the least dangerous goes. */
+  void add(uint8_t kind,uint8_t x,uint8_t y) {
+    for(int i=0;i<count_;++i)
+      if(marks_[i].kind==kind&&near(marks_[i].x,x)&&near(marks_[i].y,y))return;
+    int at=count_;
+    while(at>0&&threatRank(marks_[at-1].kind)>threatRank(kind))--at;
+    if(at==kOblastMarks)return;
+    if(count_<kOblastMarks)++count_;
+    for(int i=count_-1;i>at;--i)marks_[i]=marks_[i-1];
+    marks_[at]={kind,x,y};
+  }
+  int count() const { return count_; }
+  const OblastMark& at(int index) const { return marks_[index]; }
+  bool operator==(const OblastMarks& other) const {
+    return count_==other.count_&&!memcmp(marks_,other.marks_,sizeof(marks_));
+  }
+ private:
+  static bool near(int a,int b) { return a-b<kMarkApart&&b-a<kMarkApart; }
+  OblastMark marks_[kOblastMarks]={};
+  uint8_t count_=0;
+};
+
 /**
  * Kinds of the targets in every area, as one target list of NEPTUN gave
- * them (ThreatBits of MiniThreat.h). A kind belongs to the area as a whole:
- * where in it the target is, is not kept. An area without a kind only means
- * that the list named no target there, not that the area is safe.
+ * them (ThreatBits of MiniThreat.h). A kind belongs to the area as a whole;
+ * only for the area shown enlarged the places of the targets are kept too.
+ * An area without a kind only means that the list named no target there, not
+ * that the area is safe.
  */
 class AreaKinds {
  public:
+  OblastMarks marks;   // the targets of the area `enlarged` with a known place
+  /** @param enlarged the area whose targets get marks; 0: none */
+  explicit AreaKinds(uint8_t enlarged=0):enlarged_(enlarged){}
+  uint8_t enlarged() const { return enlarged_; }
   /** Note one target. A target of an unknown region is left out. */
   void note(uint16_t region,uint8_t kinds) {
     if(const uint8_t area=mapArea(region))areas_[area-1]|=kinds;
@@ -94,10 +133,12 @@ class AreaKinds {
   /** Kinds in the area (1 to kMapAreas); 0: none in the list. */
   uint8_t of(uint8_t area) const { return areas_[area-1]; }
   bool operator==(const AreaKinds& other) const {
-    return !memcmp(areas_,other.areas_,kMapAreas);
+    return !memcmp(areas_,other.areas_,kMapAreas)&&enlarged_==other.enlarged_&&
+           marks==other.marks;
   }
  private:
   uint8_t areas_[kMapAreas]={};
+  uint8_t enlarged_;
 };
 
 // Kinds older than this are no longer shown: targets move on. The levels of

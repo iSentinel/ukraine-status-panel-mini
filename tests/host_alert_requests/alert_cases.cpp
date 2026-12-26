@@ -239,6 +239,12 @@ void testMapKinds() {
   assert(targets(client, kLost) != "" && !client.mapKinds()->of(mapArea(kSecond)));
   targets(client, kGood);   // the list of the own alert brings the kinds too
   assert(client.mapKinds()->of(mapArea(kSecond)) == Drone && !*client.mapKindsError());
+  client.setMapKinds(true, mapArea(kFirst));   // another region is enlarged
+  assert(!client.mapKinds() && !client.kindsTried_);
+  client.serviceMapKinds();
+  assert(client.mapKinds()->enlarged() == mapArea(kFirst));
+  client.setMapKinds(true, mapArea(kFirst));   // the same settings again: all is kept
+  assert(client.mapKinds());
   client.setMapKinds(false);
   assert(!client.mapKinds());
   targets(client, kGood);   // switched off: nothing is kept

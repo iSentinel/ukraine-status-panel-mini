@@ -241,8 +241,9 @@ class MiniClient {
   const char* alertMapError() const { return mapError_; }
   /** HTTP code of the map's own last request (0: none yet). */
   int alertMapStatus() const { return mapStatus_; }
-  /** Collect the kinds of targets of all regions too, for the map. */
-  void setMapKinds(bool enabled);
+  /** Collect the kinds of targets of all regions too, for the map, and the
+   *  places of the targets in the area `enlarged` (mapArea(); 0: none). */
+  void setMapKinds(bool enabled,uint8_t enlarged=0);
   // The last kinds of all regions and their age (MapKindsStore).
   const AreaKinds* mapKinds() const { return kindsStore_.fresh(millis()); }
   uint32_t mapKindsAgeMs() const { return kindsStore_.ageMs(millis()); }
@@ -546,6 +547,7 @@ class MiniClient {
   // Kinds of targets on the map (AreaKinds).
   MapKindsStore kindsStore_;
   bool kindsEnabled_ = false, kindsTried_ = false;
+  uint8_t kindsEnlarged_ = 0;             // the area whose targets get marks
   uint32_t kindsAt_ = 0, kindsDelay_ = 0;
   const char* kindsError_ = "disabled";
 #endif

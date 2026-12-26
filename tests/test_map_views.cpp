@@ -11,6 +11,7 @@
 //   /tmp/test_views
 #define USP_MINI_ALERT_MAP 1
 #define USP_MINI_NEAREST 1
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -123,6 +124,84 @@ static void testOwnTargetsUntouched() {
   check("the own region's targets are the same with and without the signs", same);
 }
 
+// ---- places of the targets in the enlarged region ---------------------------
+struct Town { uint16_t region; float lat, lon; };
+// Towns near the border of their region, in all parts of Ukraine.
+static const Town kTowns[] = {
+    {11, 48.6208f, 22.2879f}, {14, 51.2763f, 30.2219f}, {19, 49.0670f, 33.4204f},
+    {15, 49.0481f, 33.2422f}, {16, 48.9049f, 38.4427f}, {28, 48.8656f, 38.1006f},
+    {9, 47.5712f, 34.3964f},  {12, 47.4989f, 34.6574f}, {17, 46.6186f, 31.5394f},
+    {18, 45.3517f, 28.8365f}, {9999, 45.3531f, 36.4743f}, {23, 46.1772f, 34.7989f},
+    {27, 50.0819f, 25.1475f}, {21, 50.1078f, 25.7253f}, {20, 51.6765f, 33.9078f},
+    {26, 48.2908f, 25.9345f}, {31, 50.4501f, 30.5234f}, {10, 50.9594f, 28.6386f}};
+static bool insideAt(uint8_t area, int x, int y) {
+  int16_t cross[kMaxCrossings];
+  const int count = crossings(area, y, cross);
+  bool in = false;
+  for (int i = 0; i < count && cross[i] <= x; ++i) in = !in;
+  return in;
+}
+static void testPlaces() {
+  bool good = true;
+  for (const Town& town : kTowns) {
+    uint8_t x = 255, y = 255;
+    const uint8_t area = mapArea(town.region);
+    const bool ok = oblastPoint(area, town.lat, town.lon, x, y) && insideAt(area, x, y);
+    if (!ok) std::printf("region %u: %u, %u\n", town.region, x, y);
+    good = good && ok;
+  }
+  check("towns near a border are inside the outline of their region", good);
+  bool room = true, outside = true;
+  uint8_t x, y;
+  for (uint8_t area = 1; area <= kMapAreas; ++area) {
+    for (float lat = 44; lat < 53; lat += 0.05f)
+      for (float lon = 21; lon < 41; lon += 0.05f)
+        if (oblastPoint(area, lat, lon, x, y))
+          room = room && x < kOblastWidth && y < kOblastHeight;
+    outside = outside && !oblastPoint(area, 91, 181, x, y) && !oblastPoint(area, 0, 0, x, y) &&
+              !oblastPoint(area, NAN, NAN, x, y) && !oblastPoint(area, 1e30f, -1e30f, x, y);
+  }
+  check("a place never leaves the room of the region", room);
+  check("a place that is not in the region gives no point", outside);
+}
+
+static void testMarks() {
+  OblastMarks marks;
+  marks.add(Drone, 50, 50);
+  marks.add(Drone, 55, 45);
+  check("two drones close together share a sign", marks.count() == 1);
+  marks.add(Missile, 50, 50);
+  marks.add(Drone, 56, 50);
+  check("another kind, or a drone farther away, gets its own",
+        marks.count() == 3 && marks.at(0).kind == Missile);
+  for (int i = 0; i < 40; ++i) marks.add(Drone, uint8_t(i * 6), 100);
+  marks.add(Ballistic, 1, 1);
+  marks.add(Other, 9, 9);
+  check("with no room left the most dangerous ones stay",
+        marks.count() == kOblastMarks && marks.at(0).kind == Ballistic &&
+            marks.at(1).kind == Missile && marks.at(kOblastMarks - 1).kind == Drone);
+
+  // From the bytes of the list: only the enlarged region gets marks.
+  AreaKinds kinds(mapArea(14)), none, city(mapArea(31));
+  RegionalTargets own;
+  const std::string known = target("uav", "Київська область");
+  const std::string areaOnly = "{\"areaOnly\":true," + known.substr(1);
+  const std::string noPlace =
+      "{\"type\":\"uav\",\"region\":\"Київська область\",\"lat\":null,\"lon\":null}";
+  check("a list with places is read",
+        scan("{\"threats\":[" + known + "," + areaOnly + "," + noPlace + "]}", 31, &kinds, own));
+  check("a target with a place gets one mark", kinds.marks.count() == 1);
+  scan("{\"threats\":[" + areaOnly + "," + noPlace + "]}", 31, &(kinds = AreaKinds(mapArea(14))), own);
+  check("without a place it is only named", !kinds.marks.count() && kinds.of(mapArea(14)) == Drone);
+  scan("{\"threats\":[" + known + "]}", 31, &none, own);
+  scan("{\"threats\":[" + known + "]}", 31, &city, own);
+  check("another region gets no marks", !none.marks.count() && !city.marks.count());
+  AreaKinds moved(mapArea(14)), before(mapArea(14));
+  moved.marks.add(Drone, 10, 10);
+  before.marks.add(Drone, 20, 10);
+  check("a target that moved is drawn again", !(moved == before));
+}
+
 static void testKindsStore() {
   MapKindsStore store;
   AreaKinds drone;
@@ -222,6 +301,8 @@ int main() {
   testTurns();
   testKinds();
   testOwnTargetsUntouched();
+  testPlaces();
+  testMarks();
   testKindsStore();
   testOutlines();
   testSignPlaces();

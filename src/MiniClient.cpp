@@ -2373,7 +2373,7 @@ void MiniClient::serviceTargets() {
   place.lat=latitude_;
   place.lon=longitude_;
 #if USP_MINI_ALERT_MAP
-  AreaKinds kinds;   // the same answer has the kinds of all regions
+  AreaKinds kinds(kindsEnlarged_);   // the same answer has the kinds of all regions
   if(kindsEnabled_)place.kinds=&kinds;
 #endif
   ParserSink<TargetScanner,RegionalTargets> sink(place,found,
@@ -2474,10 +2474,11 @@ USP_STEP void MiniClient::serviceAlertMap() {
   mapAt_=networkDone_=millis();
   mapDelay_=mapDelay(diag.status);
 }
-// Switched on or off: the kinds are forgotten.
-void MiniClient::setMapKinds(bool enabled) {
-  if(enabled==kindsEnabled_)return;
+// Switched on or off, or another region enlarged: the kinds are forgotten.
+void MiniClient::setMapKinds(bool enabled,uint8_t enlarged) {
+  if(enabled==kindsEnabled_&&enlarged==kindsEnlarged_)return;
   kindsEnabled_=enabled;
+  kindsEnlarged_=enlarged;
   kindsStore_.clear();
   kindsTried_=false;
   kindsError_=enabled?PSTR("not checked"):PSTR("disabled");
@@ -2496,7 +2497,7 @@ bool MiniClient::mapKindsDue(uint32_t now) const {
  *  of what the panel knows about its own alert. */
 USP_STEP void MiniClient::serviceMapKinds() {
   RegionalTargets unused;   // the summary for the own region: not needed here
-  AreaKinds seen;
+  AreaKinds seen(kindsEnlarged_);
   FetchDiag diag;
   bool tooLarge=false;
   RegionalChoice all;

@@ -70,16 +70,25 @@ The map of Ukraine has room for two signs in a region, the most dangerous
 first; a "+" after them means that there are more kinds. The enlarged region
 names all of them.
 
-**A sign belongs to the whole region.** Its place on the map says nothing
-about where the target is. Targets over the sea and missiles that NEPTUN has
-not placed in any region yet have no sign. A region without a sign is not
-promised to be safe.
+**On the map of Ukraine a sign belongs to the whole region.** Its place there
+says nothing about where the target is.
+
+**In the enlarged region the signs stand where NEPTUN has the targets.** The
+place is not exact: NEPTUN itself is unsure by 4 to 30 kilometres, one point
+of the screen is 1 to 3 kilometres (less for the city of Kyiv), the outline
+is simplified, and the list is up to 2 minutes old. Two targets of
+one kind close together share a sign. There is room for 12 signs, the most
+dangerous kinds first. A target of which NEPTUN knows only the region is
+named on the right, without a sign on the region.
+
+Targets over the sea and missiles that NEPTUN has not placed in any region
+yet have no sign. A region without a sign is not promised to be safe.
 
 The signs have an age of their own. Kinds older than 5 minutes disappear,
 and the levels of the map stay.
 
 ![Pictures of both views](../tests/screens/map-signs-uk.png)
-![One region](../tests/screens/oblast-districts-uk.png)
+![One region](../tests/screens/oblast-targets-uk.png)
 
 The 26 areas are 24 regions, the city of Kyiv, and Crimea together with
 Sevastopol (the list has one number for these two). The city of Kyiv is
@@ -102,7 +111,7 @@ With the threat signs on, the panel also needs the list of targets of NEPTUN:
 - **During an alert of the watched region** the panel reads that list for its
   own alert, and the map takes the kinds of all regions from the same answer.
 - **At any other time** the map asks for it itself, every two minutes, with
-  at most 98,304 bytes. It keeps 26 bytes of it.
+  at most 98,304 bytes. It keeps 64 bytes of it.
 
 The map's own request gives way to everything about the owner's alert:
 
@@ -153,8 +162,10 @@ python3 tools/make_alert_map.py --help
 python3 tools/make_oblast_shapes.py
 ```
 
-The second script makes the outlines of the single regions and the places of
-the signs (4,331 bytes in the firmware).
+The second script makes the outlines of the single regions, the places of
+the signs, and where each region is in the picture (4,539 bytes in the
+firmware). The picture has the same number of points for a degree everywhere,
+so a place on the Earth needs only a multiplication.
 
 ## In the code
 
@@ -165,7 +176,7 @@ the signs (4,331 bytes in the firmware).
 | `src/MiniAlertMapShapes.h` | the table of shapes, made by the script |
 | `src/MiniAlertMapDraw.cpp` | drawing, row by row, without a picture in memory |
 | `src/MiniMapViews.h` | the two views and their turns, the order of the kinds |
-| `src/MiniOblastShapes.h` | the outlines of the regions and the places of the signs, made by the script |
+| `src/MiniOblastShapes.h` | the outlines of the regions, their place on the Earth and the places of the signs, made by the script |
 | `src/MiniOblastOutline.h`, `src/MiniOblastDraw.cpp` | reading and drawing one region, and the signs |
 | `src/MiniRegionNames.h` | names of the regions in three languages |
 | `src/MiniClient.cpp` | `serviceAlertMap()` and `serviceMapKinds()`: the map's own requests |

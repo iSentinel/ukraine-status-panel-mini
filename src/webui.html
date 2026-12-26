@@ -263,7 +263,7 @@ THEME_MEDIA.onchange=applyTheme;
      <label for="mapRegion">Enlarged region / Збільшена область / Увеличенная область</label>
      <select id="mapRegion"><option value="0">Alert region / Регіон тривог / Регион тревог</option></select>
      <div class="chk"><input id="mapKinds" type="checkbox"><label for="mapKinds">Signs of the threats / Значки загроз / Значки угроз</label></div>
-     <small class="hint">With both views on they take turns. The enlarged region does not change your own alert. A sign belongs to the whole region, not to a place in it; no sign does not mean that it is safe. With the signs on, the panel also asks for the target list every 2 minutes. / Якщо ввімкнено обидва вигляди, вони чергуються. Збільшена область не змінює вашу тривогу. Значок стосується всієї області, а не місця в ній; відсутність значка не означає безпеку. Зі значками панель додатково запитує список цілей кожні 2 хвилини. / Если включены оба вида, они чередуются. Увеличенная область не меняет вашу тревогу. Значок относится ко всей области, а не к месту в ней; отсутствие значка не означает безопасность. Со значками панель дополнительно запрашивает список целей каждые 2 минуты.</small>
+     <small class="hint">With both views on they take turns. The enlarged region does not change your own alert. On the map of Ukraine a sign belongs to the whole region; in the enlarged region it stands about where NEPTUN has the target. No sign does not mean that it is safe. With the signs on, the panel also asks for the target list every 2 minutes. / Якщо ввімкнено обидва вигляди, вони чергуються. Збільшена область не змінює вашу тривогу. На карті України значок стосується всієї області, а на збільшеній стоїть приблизно там, де ціль за даними NEPTUN. Відсутність значка не означає безпеку. Зі значками панель додатково запитує список цілей кожні 2 хвилини. / Если включены оба вида, они чередуются. Увеличенная область не меняет вашу тревогу. На карте Украины значок относится ко всей области, а на увеличенной стоит примерно там, где цель по данным NEPTUN. Отсутствие значка не означает безопасность. Со значками панель дополнительно запрашивает список целей каждые 2 минуты.</small>
     </div>
     <!--@endif-->
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
@@ -539,7 +539,7 @@ THEME_MEDIA.onchange=applyTheme;
     <div class="chk"><input id="miniAlertDuration" type="checkbox" checked><label for="miniAlertDuration">Alert timer / Таймер тривоги / Таймер тревоги</label></div>
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
     <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
-    <select id="miniAlertRegion"><option value="31">м. Київ</option><option value="13">Івано-Франківська область</option><option value="9999">Автономна Республіка Крим</option><option value="8">Волинська область</option><option value="4">Вінницька область</option><option value="9">Дніпропетровська область</option><option value="28">Донецька область</option><option value="10">Житомирська область</option><option value="11">Закарпатська область</option><option value="12">Запорізька область</option><option value="14">Київська область</option><option value="15">Кіровоградська область</option><option value="16">Луганська область</option><option value="27">Львівська область</option><option value="17">Миколаївська область</option><option value="18">Одеська область</option><option value="19">Полтавська область</option><option value="5">Рівненська область</option><option value="20">Сумська область</option><option value="21">Тернопільська область</option><option value="22">Харківська область</option><option value="23">Херсонська область</option><option value="3">Хмельницька область</option><option value="24">Черкаська область</option><option value="26">Чернівецька область</option><option value="25">Чернігівська область</option></select>
+    <select id="miniAlertRegion"><option value="31">Kyiv city / м. Київ / г. Киев</option><option value="13">Ivano-Frankivsk region / Івано-Франківська область / Ивано-Франковская область</option><option value="9999">Crimea / Автономна Республіка Крим / Автономная Республика Крым</option><option value="8">Volyn region / Волинська область / Волынская область</option><option value="4">Vinnytsia region / Вінницька область / Винницкая область</option><option value="9">Dnipropetrovsk region / Дніпропетровська область / Днепропетровская область</option><option value="28">Donetsk region / Донецька область / Донецкая область</option><option value="10">Zhytomyr region / Житомирська область / Житомирская область</option><option value="11">Zakarpattia region / Закарпатська область / Закарпатская область</option><option value="12">Zaporizhzhia region / Запорізька область / Запорожская область</option><option value="14">Kyiv region / Київська область / Киевская область</option><option value="15">Kirovohrad region / Кіровоградська область / Кировоградская область</option><option value="16">Luhansk region / Луганська область / Луганская область</option><option value="27">Lviv region / Львівська область / Львовская область</option><option value="17">Mykolaiv region / Миколаївська область / Николаевская область</option><option value="18">Odesa region / Одеська область / Одесская область</option><option value="19">Poltava region / Полтавська область / Полтавская область</option><option value="5">Rivne region / Рівненська область / Ровенская область</option><option value="20">Sumy region / Сумська область / Сумская область</option><option value="21">Ternopil region / Тернопільська область / Тернопольская область</option><option value="22">Kharkiv region / Харківська область / Харьковская область</option><option value="23">Kherson region / Херсонська область / Херсонская область</option><option value="3">Khmelnytskyi region / Хмельницька область / Хмельницкая область</option><option value="24">Cherkasy region / Черкаська область / Черкасская область</option><option value="26">Chernivtsi region / Чернівецька область / Черновицкая область</option><option value="25">Chernihiv region / Чернігівська область / Черниговская область</option></select>
     <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. Check official notifications.</small>
     <label for="miniDistrict">District (NEPTUN) / Район (NEPTUN) / Район (NEPTUN)</label>
     <select id="miniDistrict"></select>
@@ -1336,7 +1336,7 @@ function fillDistricts(chosen){
  var sel=$('miniDistrict'),keys=(DISTRICTS[gv('miniAlertRegion')]||'').split(' ').filter(Boolean);
  keys.sort(function(a,b){return districtName(a).localeCompare(districtName(b),'uk')});
  sel.innerHTML='';
- sel.add(new Option(keys.length?'— вся область —':'— без районів —',''));
+ sel.add(new Option(keys.length?'— whole region — / — уся область — / — вся область —':'— no districts — / — без районів — / — без районов —',''));
  keys.forEach(function(k){
   var label=districtName(k)+(DISTRICT_RENAMED[k]?' ('+keyToName(k)+')':'');
   sel.add(new Option(label,k));
@@ -1376,15 +1376,18 @@ function uaStem(name,len){return uaName(name).split(/[\s-]/)[0].slice(0,len)}
 // Same place name start: "київ" (Київ) and "київсь" (Київська) match.
 function sameStem(a,b){const n=Math.min(a.length,b.length);return n>=4&&a.slice(0,n)===b.slice(0,n)}
 // Alert region id for a Ukrainian place, from its oblast name in Ukrainian
-// (GeoNames "admin1"), or '' when there is no single clear match.
+// (GeoNames "admin1"), or '' when there is no single clear match. The
+// Ukrainian names are kept here before the page translates the list.
+var REGIONS_UA=Array.from($('miniAlertRegion').options).map(function(o){
+ return {id:o.value,name:o.text.split(' / ')[1]}});
 function alertRegionFor(admin1){
  const stem=uaStem(admin1,6), city=uaIsCity(admin1);
  if(!stem)return '';
  // Crimea and Sevastopol
  if(/^(крим|севаст)/.test(stem))return '9999';
- const hit=Array.from($('miniAlertRegion').options).filter(function(o){
-  return sameStem(uaStem(o.textContent,6),stem) && uaIsCity(o.textContent)===city});
- return hit.length===1?hit[0].value:'';
+ const hit=REGIONS_UA.filter(function(r){
+  return sameStem(uaStem(r.name,6),stem) && uaIsCity(r.name)===city});
+ return hit.length===1?hit[0].id:'';
 }
 //@if USP_MINI_POWER
 // Power operators whose Ukrainian name starts like the place's oblast. Six
@@ -3251,9 +3254,9 @@ function T(s){
  }
  return s}
 
-// Places whose text must stay as it is: city and region names (the page
-// reads them back), language names, code samples and scripts.
-var I18N_SKIP='#miniPresetNote,#miniAlertRegion,#miniDistrict,#lang,datalist,code,script,style';
+// Places whose text must stay as it is: city names (the page reads them
+// back), language names, code samples and scripts.
+var I18N_SKIP='#miniPresetNote,#lang,datalist,code,script,style';
 
 // Translates one text node, or one element's placeholder. The English text
 // is kept, so switching back to English or to another language works.

@@ -28,6 +28,13 @@ void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,in
 void drawThreatSign(uint8_t kind,int left,int top);
 
 /**
+ * Draw the signs of the targets at their places in the enlarged region.
+ *
+ * @param left,top the same corner as for drawOblast()
+ */
+void drawOblastMarks(const OblastMarks& marks,int left,int top);
+
+/**
  * Draw the signs of a region on the map of Ukraine: at most two, the most
  * dangerous kinds first. A "+" after them means that there are more kinds.
  *

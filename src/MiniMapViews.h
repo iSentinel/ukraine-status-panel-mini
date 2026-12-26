@@ -4,16 +4,11 @@
 // turns (docs/ALERT_MAP.md). No drawing: tests/test_map_views.cpp.
 #include <stdint.h>
 #include "MiniAlertMap.h"
-#include "MiniThreat.h"
 
 namespace uspmini {
 // Bits of the setting "miniMap.views".
 constexpr uint8_t kMapViewUkraine=1,kMapViewOblast=2;
 constexpr bool validMapViews(int views) { return views>=1&&views<=3; }
-
-// Kinds of threats, the most dangerous first.
-constexpr int kThreatKinds=6;
-constexpr uint8_t kThreatOrder[kThreatKinds]={Ballistic,Missile,Bomb,Mig,Drone,Other};
 
 /** The region to enlarge: the chosen one, or, with 0, the watched one. */
 constexpr uint16_t mapRegion(uint16_t chosen,uint16_t watched) {

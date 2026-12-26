@@ -131,7 +131,7 @@ void MiniClient::setAlertMap(bool enabled) {
   if (enabled && world.mapKnown) noteAlertMap(world.map, 0);
 }
 // The kinds of threats of `world`, while the signs are on.
-void MiniClient::setMapKinds(bool enabled) {
+void MiniClient::setMapKinds(bool enabled, uint8_t) {
   if (enabled != kindsEnabled_) kindsStore_.clear();
   kindsEnabled_ = enabled;
   if (enabled && world.kindsKnown) kindsStore_.accept(world.kinds, millis());

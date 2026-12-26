@@ -51,8 +51,7 @@ void drawOblast(const AlertMap& map,const MapInks& inks,uint8_t area,int left,in
 }
 
 void drawThreatSign(uint8_t kind,int left,int top) {
-  int index=0;
-  while(index<kThreatKinds-1&&kThreatOrder[index]!=kind)++index;
+  const int index=threatRank(kind);
   uint16_t row[kSignSize];
   gfxWindowBegin(left,top,kSignSize,kSignSize);
   for(int y=0;y<kSignSize;++y) {
@@ -62,6 +61,15 @@ void drawThreatSign(uint8_t kind,int left,int top) {
     gfxWindowRow(row,kSignSize);
   }
   gfxWindowEnd();
+}
+
+void drawOblastMarks(const OblastMarks& marks,int left,int top) {
+  for(int i=marks.count();i-->0;) {   // the most dangerous last, so on top
+    const OblastMark& mark=marks.at(i);
+    const int x=constrain(mark.x-kSignSize/2,0,kOblastWidth-kSignSize);
+    const int y=constrain(mark.y-kSignSize/2,0,kOblastHeight-kSignSize);
+    drawThreatSign(mark.kind,left+x,top+y);
+  }
 }
 
 void drawAreaSigns(uint8_t kinds,uint8_t area,int mapLeft,int mapTop) {

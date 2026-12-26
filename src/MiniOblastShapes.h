@@ -197,6 +197,18 @@ constexpr uint16_t kOblastStart[] USP_FLASH = {
   0, 144, 286, 440, 584, 760, 936, 1048, 1212, 1324, 1545, 1705, 1899, 2063, 2325, 2489, 2661, 2765,
   2943, 3168, 3346, 3530, 3624, 3738, 3912, 4131,
 };
+// Where each region is in the picture: left, top, width, height.
+constexpr uint16_t kOblastFrames[] USP_FLASH = {
+  161, 108, 71, 128, 211, 152, 104, 108, 119, 26, 105, 117, 59, 25, 100, 99, 435, 194, 156, 102,
+  204, 42, 99, 128, 0, 197, 100, 73, 481, 255, 124, 113, 57, 172, 83, 109, 286, 51, 114, 142, 306,
+  191, 165, 87, 629, 138, 94, 136, 325, 250, 115, 112, 242, 250, 126, 182, 398, 113, 135, 107, 434,
+  1, 106, 137, 103, 128, 67, 104, 509, 115, 129, 117, 377, 288, 148, 106, 299, 130, 132, 108, 334,
+  0, 121, 124, 112, 223, 105, 58, 20, 105, 111, 116, 576, 191, 101, 141, 413, 372, 167, 109, 324,
+  108, 25, 24,
+};
+// The top left corner of the picture in degrees, and its points in a degree.
+constexpr float kPictureWest = 22.137f, kPictureNorth = 52.379f;
+constexpr float kPicturePerLon = 39.965f, kPicturePerLat = 60.178f;
 // Middle of the signs of each region on the map of Ukraine: x, y.
 constexpr uint8_t kSignPlaces[] USP_FLASH = {
   64, 56, 83, 69, 57, 19, 34, 23, 167, 74, 79, 30, 13, 76, 175, 99, 35, 67, 101, 49, 131, 75, 215,

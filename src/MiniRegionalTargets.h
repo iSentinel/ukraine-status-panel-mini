@@ -17,6 +17,7 @@
 // kept (MiniNearest.h).
 #include "MiniFlashText.h"   // USP_TEXT_IS()
 #include "MiniNearest.h"
+#include "MiniOblastOutline.h"   // oblastPoint()
 #include "MiniRegionalEvidence.h"
 #include "MiniThreat.h"
 
@@ -246,7 +247,7 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
     const uint8_t kind=targetBits(type_);
     const uint16_t place=region_[0]?regionId(region_):0;   // 0: none, or unknown
 #if USP_MINI_ALERT_MAP
-    if(kinds_)kinds_->note(place,kind);
+    if(kinds_)noteOnMap(place,kind);
 #endif
     if(place==region) {
       if(out.matched<0xFFFF)++out.matched;
@@ -262,6 +263,19 @@ template<class Reader> class TargetScanner : public RegionalParser<Reader> {
 #endif
     return true;
   }
+#if USP_MINI_ALERT_MAP
+  // Give the current target to the alert map. In the enlarged region it also
+  // gets a mark at its place, unless only its region is known.
+  void noteOnMap(uint16_t place,uint8_t kind) {
+    kinds_->note(place,kind);
+#if USP_MINI_NEAREST
+    const uint8_t area=mapArea(place);
+    uint8_t x,y;
+    if(area && area==kinds_->enlarged() && !areaOnly_ &&
+       oblastPoint(area,point_.lat,point_.lon,x,y))kinds_->marks.add(kind,x,y);
+#endif
+  }
+#endif
 #if USP_MINI_NEAREST
   // Keep the current target as the nearest one when it is closer than
   // those before it. A target of which only the region is known has no

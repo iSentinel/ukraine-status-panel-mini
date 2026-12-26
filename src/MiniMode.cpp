@@ -2717,7 +2717,10 @@ void drawOblastView(Language lang,uint16_t region,bool withKinds,uint16_t bg) {
   gfxDev()->fillRect(kOblastTextX,kOblastTop,240-kScreenEdge-kOblastTextX,kOblastHeight,bg);
   drawOblast(map,mapInks(fresh,bg),area,kOblastLeft,kOblastTop);
   if(fresh)oblastLevel(lang,map,area,bg);
-  if(withKinds)oblastKinds(lang,miniClient.mapKinds(),area,bg);
+  if(!withKinds)return;
+  const AreaKinds* kinds=miniClient.mapKinds();
+  oblastKinds(lang,kinds,area,bg);
+  if(kinds&&kinds->enlarged()==area)drawOblastMarks(kinds->marks,kOblastLeft,kOblastTop);
 }
 // The parts below the title. `minute` is true when the minute changed,
 // `data` when mapDrawKey() did. `oblast` is the region to show enlarged, or
@@ -3546,7 +3549,9 @@ static void configureFeeds(const Settings& settings) {
 #endif
 #if USP_MINI_ALERT_MAP
   miniClient.setAlertMap(screens&uspmini::kAlertMapPageMask);
-  miniClient.setMapKinds((screens&uspmini::kAlertMapPageMask)&&settings.clock.miniMapKinds);
+  miniClient.setMapKinds((screens&uspmini::kAlertMapPageMask)&&settings.clock.miniMapKinds,
+      settings.clock.miniMapViews&uspmini::kMapViewOblast?uspmini::mapArea(uspmini::mapRegion(
+          settings.clock.miniMapRegion,miniClient.alertRegion())):0);
 #endif
   miniClient.setPower(screens&uspmini::kPowerPageMask,settings.clock.miniPowerOperator,settings.clock.miniPowerGroup);
   // Reuse the same poll for Voltage, the comparison view and SvitloBot.

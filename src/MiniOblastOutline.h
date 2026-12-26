@@ -22,6 +22,36 @@ inline uint16_t flashNumber(const uint16_t& place) {
 // (tests/test_map_views.cpp counts them).
 constexpr int kMaxCrossings=24;
 
+/** How a region of width x height picture points is put into its room. */
+struct OblastFit {
+  int scale,left,top;   // a scale of 256 stands for one to one
+  OblastFit(int width,int height) {
+    const int wide=(kOblastWidth-1)*256/width,high=(kOblastHeight-1)*256/height;
+    scale=wide<high?wide:high;
+    left=(kOblastWidth-1-width*scale/256)/2;
+    top=(kOblastHeight-1-height*scale/256)/2;
+  }
+};
+
+/**
+ * Where a place on the Earth is in the room of an enlarged region.
+ *
+ * @param lat,lon the place in degrees
+ * @param x,y     get the place in screen points, from the corner of the room
+ * @return false when the place is outside the frame around the region
+ */
+inline bool oblastPoint(uint8_t area,float lat,float lon,uint8_t& x,uint8_t& y) {
+  const uint16_t* frame=kOblastFrames+(area-1)*4;
+  const int width=flashNumber(frame[2]),height=flashNumber(frame[3]);
+  const float right=(lon-kPictureWest)*kPicturePerLon-flashNumber(frame[0]);
+  const float down=(kPictureNorth-lat)*kPicturePerLat-flashNumber(frame[1]);
+  if(!(right>=0&&right<=width&&down>=0&&down<=height))return false;
+  const OblastFit fit(width,height);
+  x=uint8_t(fit.left+int(right*fit.scale/256));
+  y=uint8_t(fit.top+int(down*fit.scale/256));
+  return true;
+}
+
 /** Reads the outline of one region corner by corner, in screen points. */
 class OutlineReader {
  public:
@@ -29,11 +59,10 @@ class OutlineReader {
     at_=flashNumber(kOblastStart[area-1]);
     const int width=byte(),height=byte();
     rings_=byte();
-    // 256 stands for a size of one to one.
-    const int wide=(kOblastWidth-1)*256/width,high=(kOblastHeight-1)*256/height;
-    scale_=wide<high?wide:high;
-    left_=left+(kOblastWidth-1-width*scale_/256)/2;
-    top_=top+(kOblastHeight-1-height*scale_/256)/2;
+    const OblastFit fit(width,height);
+    scale_=fit.scale;
+    left_=left+fit.left;
+    top_=top+fit.top;
   }
   /** Call `side(x0,y0,x1,y1)` for every side of every ring. */
   template<class Side> void sides(Side side) {

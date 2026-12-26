@@ -26,6 +26,7 @@
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,7 @@
 
 #include "Gfx.h"
 #include "MiniMode.h"
+#include "MiniOblastOutline.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
 #include "live_panel.h"
@@ -110,6 +112,8 @@ void usualThreats(Settings& s) {
   world.kinds.note(4, Other);
 }
 
+struct TargetAt { uint8_t kind; float lat, lon; };
+
 /** The map screen with `region` enlarged; 0: the watched one. */
 void oblast(Settings& s, uint16_t region, const char* lang) {
   show(s, kAlertMapPageMask, lang);
@@ -117,6 +121,21 @@ void oblast(Settings& s, uint16_t region, const char* lang) {
   usualThreats(s);
   s.clock.miniMapViews = 2;
   s.clock.miniMapRegion = region;
+}
+
+/** Targets with a known place in the enlarged region, as the panel reads
+ *  them from the list. */
+void targetsAt(uint16_t region, std::initializer_list<TargetAt> targets) {
+  const uint8_t area = mapArea(region);
+  const AreaKinds others = world.kinds;
+  world.kinds = AreaKinds(area);
+  for (uint16_t id = 3; id <= 28; ++id)
+    if (const uint8_t other = mapArea(id)) world.kinds.note(id, others.of(other));
+  for (const TargetAt& target : targets) {
+    uint8_t x, y;
+    world.kinds.note(region, target.kind);
+    if (oblastPoint(area, target.lat, target.lon, x, y)) world.kinds.marks.add(target.kind, x, y);
+  }
 }
 
 /** The outage plan of group 1.1 on the power screen, in `layout`. */
@@ -643,6 +662,22 @@ const Case kCases[] = {
        oblast(s, 13, "en");
        world.map.note(13, 1, false);
        world.kinds.note(13, 63);
+     }},
+    // Targets at their places: near Chernihiv, Snovsk, Nizhyn and Pryluky, two
+    // of them so close that they share a sign.
+    {"oblast-targets-uk", [](Settings& s) {
+       oblast(s, 25, "uk");
+       targetsAt(25, {{Drone, 51.49f, 31.29f}, {Drone, 51.50f, 31.30f}, {Drone, 51.82f, 31.95f},
+                      {Missile, 51.05f, 31.89f}, {Ballistic, 50.59f, 32.39f}});
+     }},
+    // More targets than signs, also at the very border of the region.
+    {"oblast-targets-many-ru", [](Settings& s) {
+       oblast(s, 22, "ru");
+       targetsAt(22, {{Drone, 50.27f, 35.5f}, {Drone, 50.2f, 36.5f}, {Drone, 50.0f, 36.23f},
+                      {Drone, 49.7f, 37.6f}, {Drone, 49.4f, 38.0f}, {Drone, 49.2f, 37.3f},
+                      {Drone, 48.9f, 36.3f}, {Drone, 49.4f, 35.4f}, {Drone, 49.7f, 36.3f},
+                      {Drone, 49.9f, 35.1f}, {Drone, 49.4f, 36.8f}, {Bomb, 50.28f, 36.9f},
+                      {Bomb, 49.98f, 37.9f}, {Ballistic, 50.0f, 36.3f}, {Mig, 48.7f, 37.0f}});
      }},
     {"oblast-no-record-en", [](Settings& s) { oblast(s, 27, "en"); }},
     {"oblast-no-record-uk", [](Settings& s) { oblast(s, 27, "uk"); }},

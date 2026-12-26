@@ -13,7 +13,8 @@
 //  - a panel without the screen keeps the owner's choice when saving;
 //  - the page of a build with the screen names the source of the shapes;
 //  - the views, the enlarged region and the threat signs ("miniMap") are
-//    shown as stored, and a save sends them without the alert region.
+//    shown as stored, and a save sends them without the alert region;
+//  - the names of the regions are in the language of the page.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');
@@ -109,6 +110,7 @@ async function views(browser) {
   assert(!await page.locator('#mapOblast').isChecked() && !await page.locator('#mapKinds').isChecked());
   assert.equal(await page.locator('#mapRegion').inputValue(), '0');
   assert.equal(await page.locator('#mapRegion option').count(), 27);   // 26 regions and "alert region"
+  await regionNames(page);
   await page.locator('#mapOblast').check();
   await page.locator('#mapKinds').check();
   await page.locator('#mapRegion').selectOption('9999');
@@ -125,6 +127,29 @@ async function views(browser) {
   await save(page);
   assert.deepEqual(writes[2].clock.miniMap, stored);
   await page.close();
+}
+
+// Both lists of regions, and the words of the district list, follow the
+// language of the page. Going back to a language brings its names back.
+async function regionNames(page) {
+  const expected = {
+    ru: ['Харьковская область', 'г. Киев', '— вся область —'],
+    en: ['Kharkiv region', 'Kyiv city', '— whole region —'],
+    uk: ['Харківська область', 'м. Київ', '— уся область —'],
+  };
+  for (const lang of ['ru', 'en', 'uk', 'en']) {
+    const seen = await page.evaluate(async lang => {
+      applyLang(lang);
+      await new Promise(done => setTimeout(done));
+      const text = (list, value) => document.querySelector(`#${list} option[value="${value}"]`).text;
+      const all = Array.from(document.querySelectorAll('#mapRegion option,#miniAlertRegion option'));
+      return {map: [text('mapRegion', 22), text('mapRegion', 31), text('miniDistrict', '')],
+              alert: [text('miniAlertRegion', 22), text('miniAlertRegion', 31), text('miniDistrict', '')],
+              mixed: all.filter(o => o.text.includes(' / ') || lang === 'en' && /[а-яіїє]/i.test(o.text)).length,
+              found: alertRegionFor('Львівська область')};
+    }, lang);
+    assert.deepEqual(seen, {map: expected[lang], alert: expected[lang], mixed: 0, found: '27'}, lang);
+  }
 }
 
 // The licence of the shapes asks for their source wherever the map is.

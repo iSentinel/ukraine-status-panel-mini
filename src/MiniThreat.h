@@ -7,6 +7,15 @@ enum ThreatBits : uint8_t {
   Bomb=32   // guided aerial bombs (КАБ); only the NEPTUN target list has them
 };
 enum class ThreatColor : uint8_t { General, Drones, Missiles, Ballistic };
+// Kinds of threats, the most dangerous first.
+constexpr int kThreatKinds=6;
+constexpr uint8_t kThreatOrder[kThreatKinds]={Ballistic,Missile,Bomb,Mig,Drone,Other};
+/** Place of a kind (one bit) in kThreatOrder: 0 is the most dangerous. */
+inline int threatRank(uint8_t kind) {
+  int rank=0;
+  while(rank<kThreatKinds-1&&kThreatOrder[rank]!=kind)++rank;
+  return rank;
+}
 inline uint8_t threatBits(const char* cause) {
   if (!cause) return Other;
   if (!strcmp(cause,"drone") || !strcmp(cause,"massive-drone")) return Drone;

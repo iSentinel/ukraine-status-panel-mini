@@ -2,11 +2,13 @@
 """Make the outlines of the single regions (src/MiniOblastShapes.h).
 
 The alert map screen can show one region enlarged and can mark the regions
-with small signs of the threats. This script makes the two tables for that
+with small signs of the threats. This script makes the tables for that
 from the same picture as the map, assets/alert_map/regions.png:
 
 * the outline of every region as a list of corner points;
-* the place of the signs of every region on the map of Ukraine.
+* the place of the signs of every region on the map of Ukraine;
+* where every region is in the picture, and where the picture is on the
+  Earth, so that a target can be shown at its place in the region.
 
 Run it again only when the picture or the size of the map changes, after
 tools/make_alert_map.py:
@@ -33,6 +35,10 @@ MAP_WIDTH = 232      # width of the map of Ukraine, as in make_alert_map.py
 SMALLEST_RING = 20   # smaller islands and holes (in points) are left out
 SIGNS = (21, 11)     # width and height of two signs side by side
 NOTES = (62, 112)    # the notes of the screen: left of x, below y
+# Borders of the picture in degrees: the outermost points of Ukraine. The
+# picture has the same number of points for a degree everywhere.
+WEST, EAST = 22.137, 40.228
+SOUTH, NORTH = 44.386, 52.379
 DEEP = 6             # farther than this from the border counts the same
 
 TEMPLATE = """\
@@ -59,6 +65,13 @@ constexpr uint8_t kOblastShapes[] USP_FLASH = {{
 constexpr uint16_t kOblastStart[] USP_FLASH = {{
 {starts}
 }};
+// Where each region is in the picture: left, top, width, height.
+constexpr uint16_t kOblastFrames[] USP_FLASH = {{
+{frames}
+}};
+// The top left corner of the picture in degrees, and its points in a degree.
+constexpr float kPictureWest = {west}f, kPictureNorth = {north}f;
+constexpr float kPicturePerLon = {per_lon:.3f}f, kPicturePerLat = {per_lat:.3f}f;
 // Middle of the signs of each region on the map of Ukraine: x, y.
 constexpr uint8_t kSignPlaces[] USP_FLASH = {{
 {places}
@@ -141,12 +154,17 @@ def simplify(ring, tolerance):
     return [points[i] for i in sorted(keep)]
 
 
-def pack_outline(rings):
-    """The bytes of one region (the format is in TEMPLATE)."""
+def frame_of(rings):
+    """Left, top, width and height of the frame around a region."""
     left = min(x for ring in rings for x, _ in ring)
     top = min(y for ring in rings for _, y in ring)
-    width = max(x for ring in rings for x, _ in ring) - left
-    height = max(y for ring in rings for _, y in ring) - top
+    return (left, top, max(x for ring in rings for x, _ in ring) - left,
+            max(y for ring in rings for _, y in ring) - top)
+
+
+def pack_outline(rings):
+    """The bytes of one region (the format is in TEMPLATE)."""
+    left, top, width, height = frame_of(rings)
     packed = [width, height, len(rings)]
     for ring in rings:
         packed.append(len(ring))
@@ -226,18 +244,21 @@ def main():
                          args.picture, AREAS)
             return 1
         small = shrink(picture, MAP_WIDTH)
-        width, points = picture.width, picture.tobytes()
+        (width, height), points = picture.size, picture.tobytes()
     rows = [points[i:i + width] for i in range(0, len(points), width)]
-    shapes, starts = [], []
+    shapes, starts, frames = [], [], []
     for area in range(1, AREAS + 1):
         starts.append(len(shapes))
         # The small city of Kyiv is enlarged more, so its line is finer.
         tolerance = args.tolerance / 2 if area == AREAS else args.tolerance
         rings = [simplify(ring, tolerance) for ring in rings_of(rows, area)]
         shapes += pack_outline(rings)
+        frames += frame_of(rings)
     args.out.write_text(TEMPLATE.format(
         shapes=number_lines(shapes), starts=number_lines(starts),
-        places=number_lines(sign_places(small))), encoding="utf-8")
+        frames=number_lines(frames), places=number_lines(sign_places(small)),
+        west=WEST, north=NORTH, per_lon=width / (EAST - WEST),
+        per_lat=height / (NORTH - SOUTH)), encoding="utf-8")
     logger.info("{}: {} bytes of outlines", args.out, len(shapes))
     return 0
 
