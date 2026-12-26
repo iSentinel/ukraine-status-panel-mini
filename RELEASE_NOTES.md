@@ -1,5 +1,27 @@
 # Next version (not released yet)
 
+- **NM-TV-154: the functions of the other panels, not tested on a real
+  board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
+  the fuel prices with the generator cost, the "Home server" screen, the
+  MQTT report with its topic, messages and commands, the PC sensors screen
+  from AIDA64, the alert map and the diagnostics screen; the main file also
+  has today's power totals and the Shelly and SvitloBot diagnostics. **Nobody
+  has run this firmware on a real NM-TV-154**: it was checked by trial builds
+  and tests on a computer only. Make a backup before the update and tell us
+  how it went. There is still no build with Shelly: its room is kept for new
+  functions. Enter the MQTT settings on the MQTT tab after the update: the
+  older main file did not store them. The notes "Not on NM-TV-154" further
+  down describe version 0.6.1.
+- **Messages of the smart home wait for their turn.** A message over MQTT
+  that came during an alert, or less than 10 seconds after another one, was
+  lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
+  New fields: `priority` (`low`, `normal`, `high`), the most important one is
+  shown first, and `ttl`, how many seconds the message may wait. An alert
+  removes a message at once, and the others wait until it is over. The same
+  works for `/api/notify` with `priority`, `ttl` or `id`; without them it
+  shows the message at once, as before
+  ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+  Checked by tests on a computer, not yet on a real panel.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -26,6 +48,12 @@
   sources that do not answer and says in words why the panel started the last
   time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked by tests on a
   computer, not yet on a real panel.
+- **ESP8266: memory of vanished connections comes back sooner**
+  (issue 389). When a phone left the Wi-Fi or a server disappeared, the
+  connection the panel had already closed could hold up to about 1 KB of
+  memory for more than half an hour. Now it is usually freed after
+  10 seconds without progress. Open connections are not touched. Checked
+  by tests on a computer, not yet on a real panel.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
@@ -49,11 +77,12 @@
   tries the saved networks at once. A connected panel still restarts only
   when something about the network changed. Checked by tests on a computer,
   not yet on a real panel.
-- **ESP8266: memory of vanished connections comes back sooner**
-  (issue 389). When a phone left the Wi-Fi or a server disappeared, the
-  connection the panel had already closed could hold up to about 1 KB of
-  memory for more than half an hour. Now it is usually freed after
-  10 seconds without progress. Open connections are not touched. Checked
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
   by tests on a computer, not yet on a real panel.
 
 # 0.6.1

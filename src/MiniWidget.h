@@ -17,9 +17,13 @@
 // Optional fields choose how the screen looks (issue 108, phase 2):
 //   "layout"  "rows" (the usual list), "single" (the first value large) or
 //             "status" (the first value large with the "status" text
-//             under it). Any other name is shown as "rows", so a text
-//             made for a newer panel still shows something sensible.
-//   "status"  the text under the value of the "status" layout (32 bytes).
+//             under it) or "battery" (a UPS or a power station: the first
+//             value is the charge in percent, drawn as a battery, the
+//             others are rows under it). Any other name is shown as
+//             "rows", so a text made for a newer panel still shows
+//             something sensible.
+//   "status"  the text under the value of the "status" and "battery"
+//             layouts (32 bytes).
 //   "keep"    seconds the values stay on the screen after `ttl`, grey and
 //             marked as old (0 when left out: they go at once).
 //   "sec"     seconds this screen is shown in each turn of the rotation
@@ -72,7 +76,8 @@ constexpr uint32_t kWidgetYieldMs = 300000;  // five minutes
 enum class WidgetLayout : uint8_t {
   Rows,    // "rows": one row per value, up to four (also any unknown name)
   Single,  // "single": the first value large in the middle
-  Status   // "status": as Single, with the "status" text under the value
+  Status,  // "status": as Single, with the "status" text under the value
+  Battery  // "battery": the first value as a battery, the others as rows
 };
 
 /** The colour of one value: from "st", or Warn outside "lo".."hi". */
@@ -235,7 +240,36 @@ inline WidgetLayout readWidgetLayout(JsonVariantConst v) {
   if (!name) return WidgetLayout::Rows;
   if (USP_TEXT_IS(name, "single")) return WidgetLayout::Single;
   if (USP_TEXT_IS(name, "status")) return WidgetLayout::Status;
+  if (USP_TEXT_IS(name, "battery")) return WidgetLayout::Battery;
   return WidgetLayout::Rows;
+}
+
+// batteryCharge(): the charge is not known (null), or it is no charge at all.
+constexpr int kChargeUnknown = -1;
+constexpr int kNotACharge = -2;
+
+/**
+ * The charge that the "battery" layout draws: whole percent, 0 to 100,
+ * rounded down.
+ *
+ * @return kChargeUnknown for a value of null, kNotACharge for a text, for a
+ *         number outside 0 to 100 and for a unit other than "%".
+ */
+inline int batteryCharge(const WidgetItem& item) {
+  if (item.unit[0] && !USP_TEXT_IS(item.unit, "%")) return kNotACharge;
+  if (!item.value[0]) return kChargeUnknown;
+  int whole = 0;
+  const char* c = item.value;
+  if (*c < '0' || *c > '9') return kNotACharge;
+  for (; *c >= '0' && *c <= '9'; ++c) {
+    whole = whole * 10 + (*c - '0');
+    if (whole > 100) return kNotACharge;
+  }
+  if (*c == '.') {
+    if (whole == 100 && hasNonZeroDigit(c)) return kNotACharge;  // "100.5"
+    for (++c; *c >= '0' && *c <= '9'; ++c) {}
+  }
+  return *c ? kNotACharge : whole;
 }
 
 /** Read the fields of the whole screen: everything except "items". */
@@ -290,6 +324,9 @@ inline WidgetError readWidget(JsonObjectConst root, WidgetSnapshot& out) {
     if (error != WidgetError::None) return error;
     ++out.count;
   }
+  // A battery needs a charge: without one the values are shown as rows.
+  if (out.layout == WidgetLayout::Battery && batteryCharge(out.items[0]) == kNotACharge)
+    out.layout = WidgetLayout::Rows;
   return WidgetError::None;
 }
 

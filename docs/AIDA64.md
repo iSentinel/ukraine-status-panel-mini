@@ -3,9 +3,8 @@
 The screen is in a firmware only when it is built with
 `-D USP_MINI_AIDA64=1`. Every Ultra build of `platformio.ini` sets it
 (`usp_mini_release` and the builds that extend it), and so does every
-SDC2, C2 and Pro build. On these three boards the screen is checked by
-build and host tests only: no such panel has run it yet. The builds of the
-NM-TV-154 omit the client and its web controls. A new configuration
+SDC2, C2, NM-TV-154 and Pro build. On these four boards the screen is
+checked by build and host tests only: no such panel has run it yet. A new configuration
 leaves monitoring off until the owner enables it, and a panel updated
 from an older firmware keeps it off too.
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check which builds have today's power totals (USP_MINI_POWER_TOTALS).
 
-The totals on the "Plan vs actual" Power screen do not fit into NM-TV-154,
-so every build of this board sets -D USP_MINI_POWER_TOTALS=0 and no other
-build does (C2 and SDC2 got them back after their Shelly builds were removed). A build without them must not send "miniPowerTotals" in /api/status,
+Every build with the outage schedule has the totals of the "Plan vs actual"
+Power screen (NM-TV-154 since issue 385). A build without them
+(-D USP_MINI_POWER_TOTALS=0) must not send "miniPowerTotals" in /api/status,
 and the web page shows the totals hint only when the panel sends it.
 
 Run: python3 tests/test_power_totals_flag.py
@@ -18,14 +18,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import page_builds  # noqa: E402  (tools/page_builds.py)
 
 FLAG = "USP_MINI_POWER_TOTALS"
-# Boards without the totals: the start of their env names.
-BOARDS_OFF = ("usp_mini_nmtv",)
 
 
 class PowerTotalsFlagTests(unittest.TestCase):
-    """The flag is off on NM-TV only, and the page follows the panel."""
+    """No build turns the flag off, and the page follows the panel."""
 
-    def test_only_listed_boards_leave_totals_out(self):
+    def test_only_builds_without_power_leave_totals_out(self):
         # The flags the compiler really gets, "extends" and unflags included.
         off = page_builds.variants_off()
         self.assertIn("usp_mini_nmtv_noshelly", off)
@@ -34,8 +32,7 @@ class PowerTotalsFlagTests(unittest.TestCase):
                 # A build without the outage schedule has no totals either:
                 # its page leaves the hint out too (needs in
                 # tools/feature_list.py).
-                expected = name.startswith(BOARDS_OFF) or \
-                    "USP_MINI_POWER" in flags
+                expected = "USP_MINI_POWER" in flags
                 self.assertEqual(FLAG in flags, expected)
 
     def test_status_sends_field_only_with_totals(self):
