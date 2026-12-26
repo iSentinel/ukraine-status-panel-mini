@@ -10,6 +10,10 @@ jobs:
   compare:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        modes: ['0 1 0', '0 0 0']
     env:
       V: usp_mini_nmtv_noshelly
       PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
@@ -34,12 +38,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
-          for n in 1 2 3; do
-            mode=0; if [ "$n" = 2 ]; then mode=1; fi
+          n=0
+          for mode in ${{ matrix.modes }}; do
+            n=$((n+1))
             USP_WEBUI_MINIFY=$mode pio run -v -e "$V" > "build$n.log" 2>&1
             grep -E 'Flash: .*used' "build$n.log" | tail -1
             cp ".pio/build/$V/firmware.elf" "$RUNNER_TEMP/out/$n.elf"
             cp ".pio/build/$V/firmware.map" "$RUNNER_TEMP/out/$n.map" 2>/dev/null || true
+            stat -c '%s bytes' ".pio/build/$V/firmware.bin"
             (cd ".pio/build/$V" && find . -name '*.o' -o -name '*.a' -o -name 'webui*' -type f | sort | xargs sha256sum) > "$RUNNER_TEMP/out/$n.sha"
             grep -E 'src/(MiniMode|WebPortal|Net)\.cpp' "build$n.log" | grep -E -- '-o ' > "$RUNNER_TEMP/out/$n.cmd" || true
           done
@@ -48,6 +54,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/out"
           P=$(find ~/.platformio -name 'xtensa-esp32-elf-nm' -type f -print -quit)
+          S=$(find ~/.platformio -name 'xtensa-esp32-elf-size' -type f -print -quit)
+          for n in 1 2 3; do "$S" -A "$n.elf" > "$n.sec"; grep webui "$n.sha" || true; done
+          echo '--- sections'; diff 1.sec 3.sec || true
           for n in 1 3; do
             "$P" -S --size-sort "$n.elf" | awk '{print $2, $3, $4}' | sort > "$n.nm"
             strings -n 4 "$n.elf" | sort > "$n.str"
