@@ -97,6 +97,7 @@ struct ClockSettings {
   uint8_t miniTimeFormat,miniDateFormat;
   bool miniAlertDuration;
   bool miniAlertFrame;    // true: an alert colours only a frame round the screen edges
+  uint8_t miniTheme;      // colours of the screens: uspmini::Theme (0 = usual)
   // Screens without the status dots in their top right corner
   // (MiniStatusDots.h): bits of uspmini::Page, see uspmini::dotsBit(). 0, as
   // on a new panel: every screen has the dots.

@@ -295,6 +295,19 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">The preview is close to the panel; the values in it are examples. Home server values: the numbers sent to the panel as for the Home server screen. / Вигляд приблизний, значення в ньому для прикладу. Значення домашнього сервера: числа, надіслані на панель, як для екрана «Домашній сервер». / Вид приблизительный, значения в нём для примера. Значения домашнего сервера: числа, отправленные на панель, как для экрана «Домашний сервер».</small>
   </div>
   <!--@endif-->
+  <!--@if USP_MINI_THEMES-->
+  <div class="card"><h2>Screen colours / Кольори екранів / Цвета экранов</h2>
+    <label for="miniTheme">Theme / Тема / Тема</label>
+    <select id="miniTheme">
+     <option value="0">Usual, dark blue / Звичайна, темно-синя / Обычная, тёмно-синяя</option>
+     <option value="1">High contrast, black / Контрастна, чорна / Контрастная, чёрная</option>
+     <option value="2">Blue and yellow / Синьо-жовта / Сине-жёлтая</option>
+     <option value="3">Forest, green / Лісова, зелена / Лесная, зелёная</option>
+     <option value="4">Warm, for the evening / Тепла, для вечора / Тёплая, для вечера</option>
+    </select>
+    <small class="hint">Alerts, warnings and the outage plan keep their colours in every theme. / Тривоги, попередження і графік світла мають свої кольори в кожній темі. / Тревоги, предупреждения и график света сохраняют свои цвета в любой теме.</small>
+  </div>
+  <!--@endif-->
   <div class="card"><h2>Status dots / Точки стану / Точки состояния</h2>
     <small class="hint">Dots in the top right corner, from left to right: Wi-Fi, alerts, weather, outage schedule and, when it is set up, Shelly. Green: fine. Yellow: old data or not known yet. Red: no data, or an alert. Grey: off. / Точки у правому верхньому куті, зліва направо: Wi-Fi, тривоги, погода, графік світла і, якщо налаштовано, Shelly. Зелена: все гаразд. Жовта: дані застаріли або ще невідомі. Червона: немає даних або триває тривога. Сіра: вимкнено. / Точки в правом верхнем углу, слева направо: Wi-Fi, тревоги, погода, график света и, если настроена, Shelly. Зелёная: всё в порядке. Жёлтая: данные устарели или ещё неизвестны. Красная: нет данных или идёт тревога. Серая: выключено.</small>
     <label>Show the dots on these screens / Показувати точки на цих екранах / Показывать точки на этих экранах</label>
@@ -2187,6 +2200,9 @@ function loadConfig(){
  //@endif
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
+ //@if USP_MINI_THEMES
+ sv('miniTheme',ck.miniTheme||0);
+ //@endif
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
  sc('sunEnabled',!!ck.sunEnabled); sv('sunLow',ck.sunLow!=null?ck.sunLow:5); $('slVal')&&($('slVal').textContent=(ck.sunLow!=null?ck.sunLow:5));
  sv('sunRise',ck.sunRise!=null?ck.sunRise:60); sv('sunSet',ck.sunSet!=null?ck.sunSet:60); sv('sunOverlap',ck.sunOverlap||0);
@@ -2266,6 +2282,9 @@ function collect(){
  //@endif
  //@if USP_MINI_SMART_ROTATION
  o.clock.miniRotation=rotationPlan();
+ //@endif
+ //@if USP_MINI_THEMES
+ o.clock.miniTheme=Number(gv('miniTheme'))||0;
  //@endif
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();

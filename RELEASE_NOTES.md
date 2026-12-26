@@ -56,8 +56,13 @@
   by tests on a computer, not yet on a real panel.
 - **Build your own screens.** Two screens made of rows: the clock, the date,
   the temperature outside, a text, the days to a date or a value from a home
-  server. The page shows a preview while you build ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked
-  by tests on a computer, not yet on a real panel.
+  server. The page shows a preview while you build
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Colour themes.** The Screens tab has five themes for the panel: the
+  usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
+  and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Checked by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 

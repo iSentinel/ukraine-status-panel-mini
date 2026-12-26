@@ -55,6 +55,7 @@ FEATURES = (
     Feature("USP_MINI_SMART_ROTATION",
             "Own time of a screen, pinned screen, screens on an event"),
     Feature("USP_MINI_OWN_SCREENS", "Screens the owner builds"),
+    Feature("USP_MINI_THEMES", "Colour themes of the screens"),
 )
 
 # Flags in src/ that are not features a user would choose.
