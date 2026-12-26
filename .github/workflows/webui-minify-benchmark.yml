@@ -85,6 +85,11 @@ jobs:
         env:
           VARIANT: ${{ matrix.variant }}
           PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+          # One fixed compile time for all builds of this step. The Arduino
+          # core stores the time in the image as a text. The linker can join
+          # it with another text that ends the same way, so without this the
+          # size depends on the second in which that file was compiled.
+          SOURCE_DATE_EPOCH: '1700000000'
         shell: bash
         run: |
           set -euo pipefail
