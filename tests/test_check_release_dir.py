@@ -42,16 +42,19 @@ VERSION = json.loads((ROOT / "firmware" / "latest.json").read_text())["version"]
 
 
 def make_copy(work):
-    """Copy the release folder and the update lists into `work`.
+    """Copy the update lists and every folder they name into `work`.
 
     The lists are latest.json and, from 0.6.0 on, one per newer board
-    (latest-c2.json and so on). Returns the copied release folder.
+    (latest-c2.json and so on). The list of a held board names an older
+    release, so that folder is needed too. Returns the copied folder of
+    the release.
     """
-    folder = work / VERSION
-    shutil.copytree(ROOT / "firmware" / VERSION, folder)
     for update_list in (ROOT / "firmware").glob("latest*.json"):
         shutil.copy(update_list, work / update_list.name)
-    return folder
+        named = json.loads(update_list.read_text())["version"]
+        if not (work / named).exists():
+            shutil.copytree(ROOT / "firmware" / named, work / named)
+    return work / VERSION
 
 
 def make_new_release(work, version=NEW_VERSION, lists=None):

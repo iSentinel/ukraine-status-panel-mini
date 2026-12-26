@@ -55,6 +55,8 @@ switched off.
   ten fit; with a reminder ten minutes before or earlier, all of them.
 - An event that is added late, so that its reminder should have come before
   the last one shown, is not reminded of.
+- A reminder waits for the end of a message from Home Assistant that is on
+  the screen. The messages that wait for their turn are shown after it.
 - There is no sound: the panel has no speaker.
 - While the clock of the panel is not set, nothing is reminded of.
 

@@ -60,6 +60,25 @@ SAME_AS = {
     "aida64-priority-test-alert": "alert-test-uk",
     # A reminder waits until the alert is over.
     "events-reminder-alert": "alert-kyiv-ballistic-uk",
+    "own-alert": "alert-kyiv-ballistic-uk",
+    # Under an alert every colour theme gives way to the usual one.
+    "theme-alert": "alert-kyiv-ballistic-uk",
+    "theme-test-alert": "alert-test-uk",
+    # The timer gives way to every alert and leaves nothing behind.
+    "timer-alert": "alert-kyiv-ballistic-uk",
+    "timer-then-alert": "alert-kyiv-ballistic-uk",
+    "timer-test-alert": "alert-test-uk",
+    "timer-over": "clock-uk",
+    # A timer started again looks like one started for the first time.
+    "timer-restart": "timer-uk",
+    # Energy saving: the same clock at night, the usual one without a reason
+    # to save, and alerts that look as always.
+    "saving-night-clock": "saving-battery-clock-uk",
+    "saving-battery-charged": "clock-uk",
+    "saving-not-asked": "clock-uk",
+    "saving-alert": "alert-kyiv-ballistic-uk",
+    "saving-alert-footer": "alert-footer-on-clock",
+    "saving-test-alert": "alert-test-uk",
     # The New Year look leaves no trace with the test alert or an unknown time.
     "new-year-test-alert": "alert-test-uk",
     "new-year-no-time": "clock-no-wifi-no-time",

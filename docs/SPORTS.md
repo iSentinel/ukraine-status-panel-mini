@@ -25,8 +25,9 @@ before.
 | My events | your own events and those of a calendar ([EVENTS.md](EVENTS.md)) |
 
 Each time the screen comes, it shows the next chosen view. When it is the
-only screen, the view changes after every "Seconds per screen". While a
-view is not chosen, the panel does not download its file.
+only screen or is pinned, the view changes after every turn: the own time
+of this screen, or "Seconds per screen" when it has none. While a view is
+not chosen, the panel does not download its file.
 
 A reminder before a race or a match can be switched on in the same card
 ([EVENTS.md](EVENTS.md#reminders)).
@@ -118,9 +119,11 @@ needs the calendar), `miniSportsHttp`, and after a good answer
    uses today (ISRG Root X1), as the weather does: that leaves about
    1.8 KB more memory for the secure connection, which the Ultra needs
    after some hours of work. If the server ever sends a chain that root
-   cannot check, the next request (only that one) loads the full list. After a failed download it tries again in 10 minutes (in
-   an hour after "no access" or "too many requests", 403 or 429); the
-   calendar it has stays on the screen.
+   cannot check, the next request (only that one) loads the full list.
+   After a failed download it tries again in 10 minutes, then after longer
+   and longer pauses, up to an hour (at once in an hour after "no access"
+   or "too many requests", 403 or 429); the calendar it has stays on the
+   screen.
 
 The other files are asked in the same way, one at a time: the tables of
 Formula 1 every six hours, football every three. When several files

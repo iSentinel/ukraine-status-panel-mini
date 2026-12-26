@@ -54,7 +54,7 @@ class FirmwareMatrixTests(unittest.TestCase):
                          matrix.features_on(["USP_MINI_FUEL=0"]))
         # Without the outage schedule its parts are off too.
         self.assertEqual(matrix.features_on(["USP_MINI_POWER=0"]),
-                         all_on - {"USP_MINI_POWER"} - set(matrix.NEEDS))
+                         all_on - matrix.with_dependents({"USP_MINI_POWER"}))
 
     def test_mqtt_input_requires_both_features(self):
         for flag in ("USP_MINI_MQTT", "USP_MINI_WIDGETS", "USP_MINI_MQTT_WIDGETS"):
@@ -75,16 +75,9 @@ class FirmwareMatrixTests(unittest.TestCase):
                 self.assertEqual(len(row), len(columns))
                 cells = dict(zip(columns, row))
                 self.assertEqual(cells["monobank"], "Yes")
-                variant = row[0].strip("`")
-                # Every board but NM-TV-154 has the features of the Ultra.
-                listens = not variant.startswith("nmtv")
-                for name in ("AIDA64", "Alert map"):
-                    self.assertEqual(cells[name], "Yes" if listens else "—")
-                widgets = listens or variant == "nmtv-nopower"
-                publishes = listens or variant.endswith("-nopower")
-                self.assertEqual(cells["Widgets"], "Yes" if widgets else "—")
-                self.assertEqual(cells["MQTT in"], "Yes" if listens else "—")
-                self.assertEqual(cells["MQTT out"], "Yes" if publishes else "—")
+                # Every board has the features of the Ultra.
+                for name in ("AIDA64", "Alert map", "Widgets", "MQTT in", "MQTT out"):
+                    self.assertEqual(cells[name], "Yes")
 
     def test_monobank_needs_its_flag_on_esp8266(self):
         flag = [matrix.MONOBANK_FLAG]

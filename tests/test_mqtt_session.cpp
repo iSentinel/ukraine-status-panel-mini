@@ -94,7 +94,7 @@ class FakePort final : public MqttPort {
   size_t discoveryJson(size_t index, const char* base, const char* id, char* out,
                        size_t cap) override {
     if (!configFits) return 0;
-    const MqttDevice d{id, "usp-ultra-d85812", "esp8266", "0.6.1", "http://192.168.1.50/"};
+    const MqttDevice d{id, "usp-ultra-4d5e6f", "esp8266", "0.6.1", "http://192.168.1.50/"};
     if (mqttIsControl(index)) return mqttControlJson(index, d, base, "\"time\"", out, cap);
     return mqttDiscoveryJson(index, d, base, out, cap);
   }
@@ -132,8 +132,8 @@ MqttInputs healthy(uint32_t now) {
   in.revision = 1;
   in.user = "panel";
   in.pass = "secret";
-  in.base = "usp-mini/ultra-d85812";
-  in.id = "usp_ultra_ec64c9d85812";
+  in.base = "usp-mini/ultra-4d5e6f";
+  in.id = "usp_ultra_0200004d5e6f";
   return in;
 }
 
@@ -195,10 +195,10 @@ int testHappyPath() {
   failed += check("turned on: one connection opened", port.opens == 1 && s.link() == MqttLink::Connecting);
   failed += check("CONNECT is the first packet", port.sent.size() == 1 && uint8_t(port.sent[0][0]) == kMqttConnect);
   failed += check("CONNECT carries id, user, password and last will",
-                  port.sent[0].find("usp_ultra_ec64c9d85812") != std::string::npos &&
+                  port.sent[0].find("usp_ultra_0200004d5e6f") != std::string::npos &&
                   port.sent[0].find("panel") != std::string::npos &&
                   port.sent[0].find("secret") != std::string::npos &&
-                  port.sent[0].find("usp-mini/ultra-d85812/availability") != std::string::npos);
+                  port.sent[0].find("usp-mini/ultra-4d5e6f/availability") != std::string::npos);
   failed += check("open and CONNECT are the only steps of that call", worst == 2);
   port.say({0x20, 2, 0, 0});
   const int perCall = run(s, port, healthy(1000), 1030, 200);
@@ -208,7 +208,7 @@ int testHappyPath() {
                   port.published(1, "online") && port.retained(1));
   bool discovery = port.sent.size() == 2 + kMqttDiscoveryCount + 1;
   for (size_t i = 0; i < kMqttSensorCount && discovery; ++i)
-    discovery = port.published(2 + i, "homeassistant/sensor/usp_ultra_ec64c9d85812/") && port.retained(2 + i);
+    discovery = port.published(2 + i, "homeassistant/sensor/usp_ultra_0200004d5e6f/") && port.retained(2 + i);
   failed += check("then one retained discovery message per sensor", discovery);
   bool noControls = true;   // commands are off: the controls are removed
   for (size_t i = kMqttSensorCount; i < kMqttDiscoveryCount; ++i)
@@ -428,7 +428,7 @@ int testSettingsChange() {
     in.now = 4310;
     port.steps = 0;
     s.service(in, port);
-    failed += check("goodbye: offline on the OLD topic, retained", port.published(before, "usp-mini/ultra-d85812/availability") &&
+    failed += check("goodbye: offline on the OLD topic, retained", port.published(before, "usp-mini/ultra-4d5e6f/availability") &&
                     port.published(before, "offline") && port.retained(before));
     failed += check("goodbye: then DISCONNECT and close", port.sent.size() == before + 2 &&
                     uint8_t(port.sent.back()[0]) == kMqttDisconnect && !port.up);
@@ -826,7 +826,7 @@ int testListenAfterYield() {
   return failed;
 }
 
-constexpr const char* kCommands = "usp-mini/ultra-d85812/set";
+constexpr const char* kCommands = "usp-mini/ultra-4d5e6f/set";
 
 // Inputs of a healthy panel that listens to kListen and takes commands.
 MqttInputs commanded(uint32_t now) {

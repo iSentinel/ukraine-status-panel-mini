@@ -4,6 +4,7 @@
 // (tests/test_power_layout.cpp).
 #include <stdint.h>
 #include "MiniPowerPlan.h"
+#include "MiniPowerStats.h"   // USP_MINI_POWER_STATS
 
 namespace uspmini {
 
@@ -14,10 +15,14 @@ enum class PowerLayout : uint8_t {
   Grid = 2,   // 24 hour cells in 3 rows of 8, and tomorrow's band
   Compare = 3,  // today's schedule and selected Shelly phase
   CompareHost = 4,  // today's schedule and estimated mains via SvitloBot IP
+  Stats = 5,  // hours without power on the last days (MiniPowerStats.h)
 };
 
 inline bool validPowerLayout(int value) {
   if(value>=0&&value<=2)return true;
+#if USP_MINI_POWER_STATS
+  if(value==int(PowerLayout::Stats))return true;
+#endif
 #if defined(USP_MINI_POWER) && !USP_MINI_POWER
   return false;
 #else

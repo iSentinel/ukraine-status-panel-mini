@@ -57,25 +57,35 @@ HOST_INCLUDE_TESTS = (
     "test_status_lows",
     "test_alert_success",
     "test_alert_skip",
+    "test_source_fails",
     "test_place_sun",
     "test_brightness",
     "test_power_day_stats",
     "test_digest_auth",
     "test_fuel_status",
     "test_flash_text",
+    "test_answer_limit",
 )
 
-# Tests that build the real settings code (Settings.cpp) need fuller
-# stand-ins: the chip and a file system kept in memory
+# Tests that build the real settings code (Settings.cpp) or use String
+# need fuller stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
+    "test_own_screen",
     "test_settings",
     "test_settings_reduced",
     "test_settings_average_off",
     "test_settings_diag_off",
     "test_settings_no_mqtt",
     "test_settings_aida64",
+    "test_event_log",
+    "test_history_service",
+    "test_power_stats",
 )
+
+# Tests of code that depends on how the compiler places calls: built with
+# optimisation, like the firmware.
+OPTIMISED_TESTS = ("test_keep_alive_guard",)
 
 # One settings file handed between builds: written by the full settings
 # test, saved again by the one without optional screens, checked by the
@@ -103,6 +113,8 @@ def run_cpp(source, out_dir, arduinojson, images):
         command += ["-I", str(TESTS / "host_include")]
     if source.stem in HOST_SETTINGS_TESTS:
         command += ["-I", str(TESTS / "host_settings")]
+    if source.stem in OPTIMISED_TESTS:
+        command.append("-O2")
     if arduinojson:
         command += ["-I", str(arduinojson)]
     built = subprocess.run(
