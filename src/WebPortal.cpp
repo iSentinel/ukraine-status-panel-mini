@@ -65,6 +65,7 @@
 #include "RequestIntake.h"
 #endif
 #include "Net.h"
+#include "WifiLog.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
 #include "BuildInfo.h"
@@ -652,6 +653,25 @@ static void statusDevice(smalltv::StatusData& d, const String& ssid, const Strin
   d.bl = appBacklightSteps();            // backlight level now, 0..255
 }
 
+#if USP_WIFI_LOG
+// `,"wifiLog":[...]`: the Wi-Fi event journal (WifiLog.h, issue 42), oldest
+// event first, one short line each, for example "b3 +12s disc 4". It survives
+// restarts, so it still shows a lost connection once the panel is back.
+// Sending can wait for the network, and a Wi-Fi event written meanwhile can
+// shift the lines: the list is a best-effort snapshot.
+__attribute__((noinline)) static void statusWifiLog(StatusOut& out) {
+  smalltv::jsonout::raw(out, PSTR(",\"wifiLog\":["));
+  char line[wifilog::kTextSize];
+  const unsigned n = netLogCount();
+  for (unsigned i = 0; i < n; i++) {
+    if (i) smalltv::jsonout::raw(out, PSTR(","));
+    netLogText(i, line, sizeof(line));
+    smalltv::jsonout::text(out, line);
+  }
+  smalltv::jsonout::raw(out, PSTR("]"));
+}
+#endif
+
 // Screen settings and the firmware update notice.
 __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   memberReason(out, PSTR(",\"miniRestart\":"), restartName(appRestartWhy()));
@@ -1142,6 +1162,9 @@ __attribute__((noinline)) static bool streamStatus() {
   // Stop collecting telemetry after a short write. endReply still closes
   // the failed connection exactly once.
   if (out.sent()) statusTls(out);
+#if USP_WIFI_LOG
+  if (out.sent()) statusWifiLog(out);
+#endif
   if (out.sent()) statusScreen(out);
   if (out.sent()) statusPower(out);
   if (out.sent()) statusAlert(out);
