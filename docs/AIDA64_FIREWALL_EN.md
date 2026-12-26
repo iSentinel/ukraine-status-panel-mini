@@ -12,7 +12,7 @@ in: go to [The panel mentions the layout](#the-panel-mentions-the-layout).
 A common cause: on the first start Windows asked whether AIDA64 may use
 the network, and someone pressed Cancel. Windows then creates blocking
 rules and does not ask again. A blocking rule is stronger than an allowing
-one, so first switch the block off, then add the permission.
+one, so first lift the block for the home network, then add the permission.
 
 ## 1. Check that the firewall is the cause
 
@@ -45,57 +45,73 @@ Choose one way: commands or the mouse.
 
 ### Way A: commands (faster)
 
-1. Press Start, type `PowerShell`, right-click it and choose **Run as
-   administrator**. Run all commands in this one window.
-2. See which rules forbid AIDA64 to accept connections in a private
-   network. This command changes nothing:
+1. Start AIDA64. Press Start, type `PowerShell`, right-click it and choose
+   **Run as administrator**. Run all commands in this one window.
+2. See where the program is and which blocks Windows itself made for it
+   after its question. This command changes nothing:
 
    ```powershell
-   $blocks = Get-NetFirewallApplicationFilter | Where-Object Program -like '*\aida64.exe' | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' -and $_.Profile -match 'Any|Private' }
-   $blocks | Format-Table Name, DisplayName, Profile
+   $exe = (Get-Process aida64 | Select-Object -First 1).Path
+   $blocks = Get-NetFirewallApplicationFilter | Where-Object Program -eq $exe | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' -and $_.Name -like '* Query User{*' -and $_.Profile -match 'Any|Private' }
+   $exe
+   $blocks | Format-List Name, Profile
    ```
 
-   Usually there are two lines, for TCP and for UDP. If the list is empty,
-   go to item 4. If it has a block that you made yourself, go on with the
-   mouse (way B).
-3. Switch off the rules of this list. They are not deleted, and their names
-   are saved to the file `usp-aida64-rules.txt` in your user folder, so
-   that everything can be put back:
+   The first line must be the path of `aida64.exe`. If it is missing, AIDA64
+   is not running: start it and repeat the command. Below there are usually
+   two entries, for TCP and for UDP. If there are none, go to item 4.
+3. Lift these blocks for private networks only. In public networks (cafe,
+   hotel) and in the network of an organisation the block stays. The former
+   state is saved to the file `usp-aida64-rules.txt` in your user folder:
 
    ```powershell
    foreach ($rule in $blocks) {
-       Add-Content "$env:USERPROFILE\usp-aida64-rules.txt" $rule.Name
-       Disable-NetFirewallRule -Name $rule.Name
+       Add-Content "$env:USERPROFILE\usp-aida64-rules.txt" "$($rule.Name)|$($rule.Profile)"
+       $keep = 'Domain', 'Public' | Where-Object { $rule.Profile -match "Any|$_" }
+       if ($keep) { Set-NetFirewallRule -Name $rule.Name -Profile ($keep -join ', ') }
+       else { Disable-NetFirewallRule -Name $rule.Name }
    }
    ```
 
-4. Allow port 8080 only for devices of your home network:
+4. Allow the program AIDA64 to accept connections on port 8080 only from
+   devices of your home network:
 
    ```powershell
-   New-NetFirewallRule -Name 'USP-Mini-AIDA64' -DisplayName 'USP Mini AIDA64' -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress LocalSubnet -Action Allow
+   Remove-NetFirewallRule -Name 'USP-Mini-AIDA64' -ErrorAction SilentlyContinue
+   New-NetFirewallRule -Name 'USP-Mini-AIDA64' -DisplayName 'USP Mini AIDA64' -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress LocalSubnet -Action Allow
    ```
 
-If AIDA64 uses another port, put it in place of `8080`. If Windows says that
-the rule already exists, it was added before and nothing more is needed.
+If AIDA64 uses another port, put it in place of `8080`. The commands of item
+4 can be repeated: the old rule `USP Mini AIDA64` is replaced by a new one.
+
+The commands leave alone the blocks made by you, another program or an
+administrator. If the phone still does not open the page after step 4, such a
+block may be the reason: ask the person who set up the PC.
 
 ### Way B: with the mouse
 
 1. Press `Win + R`, type `wf.msc` and press Enter.
 2. On the left choose **Inbound Rules**.
-3. Find the lines with AIDA64 in the list. Switch off those with a red "no
-   entry" icon: right-click → **Disable Rule**. Usually there are two, for
-   TCP and for UDP. Remember which ones you switched off. Leave blocks that
-   you made yourself.
+3. Find the lines with AIDA64 that have a red "no entry" icon. Usually there
+   are two, for TCP and for UDP. Double-click each of them:
+   - if the top says that the rule was set by an administrator, or you are
+     not sure where it comes from, change nothing and ask the person who set
+     up the PC;
+   - the tab **Programs and Services** must show the path of your
+     `aida64.exe`;
+   - on the tab **Advanced** write down which profiles are ticked and untick
+     **Private**. If it is the only one ticked, close the window instead and
+     choose **Disable Rule** with a right-click.
 4. On the right press **New Rule** and go through the windows:
-   - rule type: **Port**;
-   - **TCP**, specific local ports: `8080`;
+   - rule type: **Custom**;
+   - program path: press Browse and choose `aida64.exe`, usually
+     `C:\Program Files (x86)\FinalWire\AIDA64 Extreme\aida64.exe`;
+   - protocol **TCP**, local port: Specific Ports, `8080`;
+   - remote IP addresses: **These IP addresses** → **Add** → **Predefined
+     set of computers** → **Local subnet**;
    - **Allow the connection**;
    - profile: leave only **Private**;
    - name: `USP Mini AIDA64`.
-5. Limit the rule to the home network. Double-click it, open the tab
-   **Scope**, under "Remote IP address" choose **These IP addresses** →
-   **Add** → **Predefined set of computers** → **Local subnet** and press
-   OK. Without this step the rule allows more than needed.
 
 ## 4. Check the result
 
@@ -147,13 +163,21 @@ password.
 ## How to undo it
 
 If you used the commands, run this in PowerShell as administrator. It
-deletes the new rule and switches the disabled blocks on again:
+deletes the new rule and puts the blocks back as they were. If there is no
+file `usp-aida64-rules.txt`, the blocks were not changed and only the first
+line is needed:
 
 ```powershell
 Remove-NetFirewallRule -Name 'USP-Mini-AIDA64'
-$saved = "$env:USERPROFILE\usp-aida64-rules.txt"
-if (Test-Path $saved) { Get-Content $saved | ForEach-Object { Enable-NetFirewallRule -Name $_ }; Remove-Item $saved }
+Get-Content "$env:USERPROFILE\usp-aida64-rules.txt" | ForEach-Object {
+    $name, $networks = $_ -split '\|'
+    Set-NetFirewallRule -Name $name -Profile $networks -Enabled True
+}
 ```
 
+If there were no errors in red, you can delete the file
+`usp-aida64-rules.txt`. If there were, keep it: it holds the former state.
+
 If you used the mouse, delete the rule `USP Mini AIDA64` in the `wf.msc`
-window and switch the disabled rules on: right-click → **Enable Rule**.
+window, tick the profile **Private** again in the rules you changed, and
+switch the disabled ones on: right-click → **Enable Rule**.

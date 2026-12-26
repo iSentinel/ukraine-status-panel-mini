@@ -13,7 +13,7 @@ Windows має її пропустити.
 Часта причина: під час першого запуску Windows запитала, чи дозволити
 AIDA64 доступ до мережі, і людина натиснула «Скасувати». Windows тоді
 створює правила заборони й більше не питає. Заборона сильніша за дозвіл,
-тому спочатку її треба вимкнути, а потім додати дозвіл.
+тому спочатку її треба зняти для домашньої мережі, а потім додати дозвіл.
 
 ## 1. Перевірте, чи справа в брандмауері
 
@@ -46,39 +46,50 @@ AIDA64 має бути запущена, а в ній увімкнено RemoteS
 
 ### Спосіб А: команди (швидше)
 
-1. Натисніть «Пуск», наберіть `PowerShell`, клацніть по ньому правою
-   кнопкою і виберіть **Запуск від імені адміністратора**. Усі команди
-   виконуйте в цьому одному вікні.
-2. Подивіться, які правила забороняють AIDA64 приймати підключення в
-   приватній мережі. Ця команда нічого не змінює:
+1. Запустіть AIDA64. Натисніть «Пуск», наберіть `PowerShell`, клацніть по
+   ньому правою кнопкою і виберіть **Запуск від імені адміністратора**.
+   Усі команди виконуйте в цьому одному вікні.
+2. Подивіться, де лежить програма і які заборони Windows створила для неї
+   сама після свого запитання. Ця команда нічого не змінює:
 
    ```powershell
-   $blocks = Get-NetFirewallApplicationFilter | Where-Object Program -like '*\aida64.exe' | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' -and $_.Profile -match 'Any|Private' }
-   $blocks | Format-Table Name, DisplayName, Profile
+   $exe = (Get-Process aida64 | Select-Object -First 1).Path
+   $blocks = Get-NetFirewallApplicationFilter | Where-Object Program -eq $exe | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' -and $_.Enabled -eq 'True' -and $_.Name -like '* Query User{*' -and $_.Profile -match 'Any|Private' }
+   $exe
+   $blocks | Format-List Name, Profile
    ```
 
-   Зазвичай це два рядки, для TCP і для UDP. Якщо список порожній,
-   переходьте до пункту 4. Якщо в ньому є заборона, яку ви створили самі,
-   далі робіть мишею (спосіб Б).
-3. Вимкніть правила з цього списку. Вони не видаляються, а їхні імена
-   зберігаються у файл `usp-aida64-rules.txt` у вашій папці користувача,
-   щоб усе можна було повернути:
+   Першим рядком має бути шлях до `aida64.exe`. Якщо його немає, AIDA64 не
+   запущена: запустіть її і повторіть команду. Нижче зазвичай два записи,
+   для TCP і для UDP. Якщо їх немає, переходьте до пункту 4.
+3. Зніміть ці заборони лише для приватної мережі. У публічних мережах
+   (кафе, готель) і в мережі організації заборона залишиться. Попередній
+   стан зберігається у файл `usp-aida64-rules.txt` у вашій папці
+   користувача:
 
    ```powershell
    foreach ($rule in $blocks) {
-       Add-Content "$env:USERPROFILE\usp-aida64-rules.txt" $rule.Name
-       Disable-NetFirewallRule -Name $rule.Name
+       Add-Content "$env:USERPROFILE\usp-aida64-rules.txt" "$($rule.Name)|$($rule.Profile)"
+       $keep = 'Domain', 'Public' | Where-Object { $rule.Profile -match "Any|$_" }
+       if ($keep) { Set-NetFirewallRule -Name $rule.Name -Profile ($keep -join ', ') }
+       else { Disable-NetFirewallRule -Name $rule.Name }
    }
    ```
 
-4. Дозвольте порт 8080 лише для пристроїв вашої домашньої мережі:
+4. Дозвольте програмі AIDA64 приймати підключення на порт 8080 лише від
+   пристроїв вашої домашньої мережі:
 
    ```powershell
-   New-NetFirewallRule -Name 'USP-Mini-AIDA64' -DisplayName 'USP Mini AIDA64' -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress LocalSubnet -Action Allow
+   Remove-NetFirewallRule -Name 'USP-Mini-AIDA64' -ErrorAction SilentlyContinue
+   New-NetFirewallRule -Name 'USP-Mini-AIDA64' -DisplayName 'USP Mini AIDA64' -Direction Inbound -Program $exe -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress LocalSubnet -Action Allow
    ```
 
-Якщо в AIDA64 вказано інший порт, замініть `8080` на нього. Якщо Windows
-пише, що правило вже існує, його додано раніше, повторювати не треба.
+Якщо в AIDA64 вказано інший порт, замініть `8080` на нього. Команди пункту 4
+можна повторювати: старе правило `USP Mini AIDA64` замінюється новим.
+
+Команди не чіпають заборони, які створили ви, інша програма або
+адміністратор. Якщо після кроку 4 телефон усе ще не відкриває сторінку, така
+заборона може заважати: запитайте того, хто налаштовував комп'ютер.
 
 ### Спосіб Б: мишею
 
@@ -87,21 +98,28 @@ AIDA64 має бути запущена, а в ній увімкнено RemoteS
 
 1. Натисніть `Win + R`, введіть `wf.msc` і натисніть Enter.
 2. Ліворуч виберіть правила для вхідних підключень (Inbound Rules).
-3. Знайдіть у списку рядки з AIDA64. Ті, що позначені червоним значком
-   заборони, вимкніть: права кнопка → вимкнути правило (Disable Rule).
-   Зазвичай їх два, для TCP і для UDP. Запам'ятайте, які вимкнули.
-   Заборони, які ви створили самі, не чіпайте.
+3. Знайдіть рядки з AIDA64, позначені червоним значком заборони. Зазвичай
+   їх два, для TCP і для UDP. Відкрийте кожен подвійним клацанням:
+   - якщо вгорі написано, що правило задав адміністратор, або ви не
+     впевнені, звідки воно, нічого не змінюйте і запитайте того, хто
+     налаштовував комп'ютер;
+   - на вкладці програм (Programs and Services) має бути шлях до вашої
+     `aida64.exe`;
+   - на вкладці «Додатково» (Advanced) запишіть, які профілі позначено, і
+     зніміть позначку приватного (Private). Якщо позначено лише його,
+     натомість закрийте вікно і виберіть правою кнопкою вимкнення правила
+     (Disable Rule).
 4. Праворуч натисніть «Створити правило» (New Rule) і пройдіть вікна:
-   - тип правила: для порту (Port);
-   - протокол TCP, певні локальні порти: `8080`;
+   - тип правила: настроюване (Custom);
+   - шлях програми: кнопкою «Огляд» (Browse) виберіть `aida64.exe`,
+     зазвичай це
+     `C:\Program Files (x86)\FinalWire\AIDA64 Extreme\aida64.exe`;
+   - протокол TCP, локальний порт: певні порти (Specific Ports), `8080`;
+   - віддалені IP-адреси: These IP addresses → Add → Predefined set of
+     computers → **Local subnet** (локальна підмережа);
    - дозволити підключення (Allow the connection);
    - профіль: залиште лише приватний (Private);
    - ім'я: `USP Mini AIDA64`.
-5. Обмежте правило домашньою мережею. Двічі клацніть по ньому, відкрийте
-   вкладку «Область» (Scope), у частині віддаленої IP-адреси (Remote IP
-   address) виберіть These IP addresses → Add → Predefined set of
-   computers → **Local subnet** (локальна підмережа) і натисніть OK. Без
-   цього кроку правило ширше, ніж потрібно.
 
 ## 4. Перевірте результат
 
@@ -154,15 +172,21 @@ AIDA64 має бути запущена, а в ній увімкнено RemoteS
 ## Як усе повернути
 
 Якщо робили командами, виконайте в PowerShell від імені адміністратора.
-Команди видалять нове правило і знову ввімкнуть заборони, які було
-вимкнено:
+Команди видалять нове правило і повернуть заборони до попереднього стану.
+Якщо файлу `usp-aida64-rules.txt` немає, заборони не змінювалися, і потрібен
+лише перший рядок:
 
 ```powershell
 Remove-NetFirewallRule -Name 'USP-Mini-AIDA64'
-$saved = "$env:USERPROFILE\usp-aida64-rules.txt"
-if (Test-Path $saved) { Get-Content $saved | ForEach-Object { Enable-NetFirewallRule -Name $_ }; Remove-Item $saved }
+Get-Content "$env:USERPROFILE\usp-aida64-rules.txt" | ForEach-Object {
+    $name, $networks = $_ -split '\|'
+    Set-NetFirewallRule -Name $name -Profile $networks -Enabled True
+}
 ```
 
-Якщо робили мишею, у вікні `wf.msc` видаліть правило `USP Mini AIDA64` і
-ввімкніть вимкнені правила: права кнопка → увімкнути правило (Enable
-Rule).
+Якщо помилок червоним кольором не було, файл `usp-aida64-rules.txt` можна
+видалити. Якщо були, залиште його: у ньому записано попередній стан.
+
+Якщо робили мишею, у вікні `wf.msc` видаліть правило `USP Mini AIDA64`, у
+змінених правилах знову позначте приватний профіль (Private), а вимкнені
+ввімкніть: права кнопка → увімкнути правило (Enable Rule).
