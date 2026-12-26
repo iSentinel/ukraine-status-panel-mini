@@ -119,6 +119,41 @@ void testRealFile() {
         feed(late, text) && late.done() && !late.today().count && !late.tomorrow().count);
 }
 
+/** The change time that the scan finds in a file that begins with `begin`. */
+uint32_t changedAt(const std::string& begin) {
+  BackupPlanScan plan("10.1", kNow);
+  feed(plan, begin + "\"fact\":{\"data\":{" + day(kToday, "10.1", hours("no")) + "}}}");
+  return plan.today().count ? plan.changedAt() : 1;   // 1: the plan was lost
+}
+
+void testChangeTime() {
+  const uint32_t at = 1798206073;   // 2026-12-25 15:41:13 in Kyiv
+  check("change time, as the source writes it",
+        changedAt("{\n  \"lastUpdated\": \"2026-12-25T13:41:13.231Z\",\n  ") == at);
+  check("change time without spaces and with an offset",
+        changedAt("{\"lastUpdated\":\"2026-12-25T15:41:13+02:00\",") == at);
+  check("no change time: the plan is still read", changedAt("{") == 0);
+  for (const char* bad : {"null", "5", "\"\"", "\"yesterday\"", "\"2026-13-25T13:41:13Z\"",
+                          "\"2026-12-25T13:41:13.231Z and a long text after it\""})
+    check(bad, changedAt(std::string("{\"lastUpdated\":") + bad + ",") == 0);
+
+  PowerSnapshot s;
+  s.backup = true;
+  s.changedAt = at;
+  char text[6];
+  check("changed today: the time in Kyiv",
+        powerChangedText(s, at + 3600, text) && !strcmp(text, "15:41"));
+  check("the last minute of the day", powerChangedText(s, at + 8 * 3600, text) &&
+                                          !strcmp(text, "15:41"));
+  check("changed on another day: the date",
+        powerChangedText(s, at + 9 * 3600, text) && !strcmp(text, "25.12"));
+  s.backup = false;
+  check("a plan of the main source has no such text", !powerChangedText(s, at, text));
+  s.backup = true;
+  s.changedAt = 0;
+  check("nor has a plan with an unknown time", !powerChangedText(s, at, text));
+}
+
 // The third part of a file starts anywhere, also inside a text.
 void testPartOfFile() {
   const std::string text = readSample();
@@ -255,6 +290,8 @@ void testUse() {
   feed(plan, readSample());
   PowerSnapshot s;
   useBackupPlan(plan, false, kNow, s);
+  check("backup plan: knows when its file changed",
+        s.changedAt == kNow + 82);   // 20:01:22 UTC in the sample
   check("backup plan: in force, with a countdown",
         powerView(s, kNow, true) == PowerViewState::Reported && title(s, kNow) != PowerTitle::Stale &&
         s.backup);
@@ -266,7 +303,7 @@ void testUse() {
         powerView(s, kNow, true) == PowerViewState::Reported);
   readMain("emergency", false, s);
   check("a good answer does: emergency, the known plan stays drawn",
-        !s.backup && s.emergency && shown(s.today) == shown(plan.today()));
+        !s.backup && !s.changedAt && s.emergency && shown(s.today) == shown(plan.today()));
   readMain("applies", false, s);
   check("back to the plan of the main source", !s.backup && shown(s.today) == "off 60-120");
 
@@ -289,6 +326,7 @@ void testUse() {
 int main() {
   testOperators();
   testRealFile();
+  testChangeTime();
   testPartOfFile();
   testHours();
   testBadFiles();

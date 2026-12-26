@@ -19,5 +19,8 @@ struct PowerSnapshot {
   bool waiting=false;
   // The plan came from the backup source (MiniPowerBackup.h).
   bool backup=false;
+  // When the file of the backup source last changed (UTC seconds); 0 when
+  // that is not known or the plan is not a backup one.
+  uint32_t changedAt=0;
 };
 }
