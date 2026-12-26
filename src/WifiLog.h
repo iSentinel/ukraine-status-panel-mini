@@ -59,7 +59,7 @@ enum RestartCause : uint8_t {
   kByWebPage = 1,   // asked in the web page: settings, firmware update, restart
   kByRetry   = 2,   // setup-mode retry joined the network
   kByRescue  = 3,   // rescue mode, or the quiet time after a crash, ended
-  kByDeadLink = 4,  // connected, but the router confirmed nothing (KeepAliveGuard.h)
+  kByDeadLink = 4,  // a dead connection did not come back (KeepAliveGuard.h)
 };
 
 // One event as a 32-bit word (see the word map above).

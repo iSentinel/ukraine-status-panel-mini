@@ -59,7 +59,8 @@
   it, the library stopped on purpose, and the panel restarted. Now such a
   message is left out, and a short silence of the router passes without a
   restart. If the router stays silent for 30 to 40 seconds, the panel
-  restarts on purpose to connect again, without the CRASH screen.
+  joins the network again by itself, and only restarts when that has not
+  worked for 3 minutes.
   `/api/status` counts the messages (`wifiKeepAliveSkips`,
   [docs/LOCAL_API.md](docs/LOCAL_API.md)). Other stops inside that library
   are not changed by this.

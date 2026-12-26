@@ -20,6 +20,12 @@ static uint32_t    g_lastReconnect = 0;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
 static uint32_t    g_downSince = 0;      // 0 = connected; else millis() the drop began
+#if defined(ARDUINO_ARCH_ESP8266)
+// millis() when a dead connection was given up (KeepAliveGuard.h); 0 once the
+// panel is back on the network.
+static uint32_t    g_deadSince = 0;
+constexpr uint32_t kDeadRestartMs = 180000;   // not back by then: restart
+#endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
 // its event task; the boot loop and the setup-mode retry turn it into a short
@@ -87,6 +93,9 @@ static void onStaConnected(uint8_t channel) {
 }
 
 static void onStaGotIp() {
+#if defined(ARDUINO_ARCH_ESP8266)
+  g_deadSince = 0;
+#endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
   g_attempt.reset();   // a later drop is a new story
@@ -351,6 +360,18 @@ static void restartOnPurpose(RestartWhy why) {
   ESP.restart();
 }
 
+#if defined(ARDUINO_ARCH_ESP8266)
+// Wi-Fi still says "connected", but the router confirms nothing: drop the
+// connection and join the same network again. If that fails, netLoop() goes
+// on trying like after any other drop.
+static void rejoinDead() {
+  keepalive::connectionLost();
+  g_deadSince = g_lastReconnect = millis();
+  logEvent(wifilog::kJoin, uint8_t(g_curNet));
+  WiFi.reconnect();
+}
+#endif
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -396,13 +417,16 @@ void netLoop() {
   if (WiFi.status() == WL_CONNECTED) {
     g_downSince = 0;
 #if defined(ARDUINO_ARCH_ESP8266)
-    if (keepalive::connectionDead()) {
-      netLogRestart(wifilog::kByDeadLink);
-      restartOnPurpose(RestartWhy::WifiStuck);
-    }
+    if (keepalive::connectionDead()) rejoinDead();
 #endif
     return;
   }
+#if defined(ARDUINO_ARCH_ESP8266)
+  if (g_deadSince && millis() - g_deadSince > kDeadRestartMs) {
+    netLogRestart(wifilog::kByDeadLink);
+    restartOnPurpose(RestartWhy::WifiStuck);
+  }
+#endif
   if (!g_downSince) g_downSince = millis();
   if (millis() - g_lastReconnect > 10000) {
     g_lastReconnect = millis();

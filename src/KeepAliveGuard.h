@@ -12,8 +12,9 @@
 // router now passes without a restart.
 //
 // If nothing changes for three such messages in a row, the connection is
-// dead although it still looks connected. The panel then restarts on purpose
-// (Net.cpp): that connects it again, and alerts must not wait longer.
+// dead although it still looks connected. The panel then joins the network
+// again, and restarts on purpose when it is not back after 3 minutes
+// (Net.cpp): alerts must not wait longer.
 #pragma once
 #include <stdint.h>
 
@@ -46,7 +47,7 @@ class SkipRun {
 // How many keep-alive messages were left out since the panel started.
 uint32_t skipped();
 
-// True when only a restart helps the connection (see above).
+// True when the panel must join the network again (see above).
 bool connectionDead();
 
 // Call when the connection to the router ends. skipped() keeps its number.

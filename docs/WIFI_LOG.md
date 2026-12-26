@@ -30,10 +30,10 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | Event | Value | Meaning |
 |---|---|---|
 | `boot` | reset reason code of the chip | the panel started. ESP8266: 0 power on, 1 hardware watchdog, 2 crash, 3 software watchdog, 4 software restart (update, settings, setup-mode retry), 6 reset button or power dip |
-| `restart` | 1 web page, 2 setup-mode retry, 3 rescue mode or the quiet restart after a crash, 4 connected, but the router confirmed nothing for about 30 seconds | the panel restarts itself on purpose, written right before the restart |
+| `restart` | 1 web page, 2 setup-mode retry, 3 rescue mode or the quiet restart after a crash, 4 the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes | the panel restarts itself on purpose, written right before the restart |
 | `seen` | channel, 0 = not seen | boot scan result for each saved network, in the saved order |
 | `rssi` | signal without the minus sign, dBm | follows `seen` for a network that was seen |
-| `join` | network number; 128 and more = setup-mode retry | a join attempt starts |
+| `join` | network number; 128 and more = setup-mode retry | a join attempt starts; without a `disc` before it: the router confirmed nothing for about 30 seconds, so the panel joins again |
 | `assoc` | channel | the panel joined the router, still without an IP address |
 | `disc` | reason code | the connection failed or dropped. Within one attempt only a change of the reason is written |
 | `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network) |
