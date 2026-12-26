@@ -123,6 +123,12 @@
 - **Place search: a place abroad keeps its own name.** The Ukrainian name as
   typed is used only for places in Ukraine. The limit of 100 places is for
   each spelling and language.
+- **ESP8266: memory of vanished connections comes back sooner**
+  (issue 389). When a phone left the Wi-Fi or a server disappeared, the
+  connection the panel had already closed could hold up to about 1 KB of
+  memory for more than half an hour. Now it is usually freed after
+  10 seconds without progress. Open connections are not touched. Checked
+  by tests on a computer, not yet on a real panel.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
