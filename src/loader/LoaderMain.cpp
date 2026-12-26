@@ -33,6 +33,16 @@ namespace {
 ESP8266WebServer server(80);
 DNSServer dns;
 
+// Look for the Wi-Fi networks around, so that the page can offer a list. It
+// takes about two seconds and needs our own network closed: a search moves
+// the radio over all channels and would drop the phone. The Wi-Fi library
+// keeps the result until scanDelete().
+void findNetworks() {
+  WiFi.persistent(false);   // never change what the chip has saved
+  WiFi.mode(WIFI_STA);
+  WiFi.scanNetworks();
+}
+
 // Open our own network. Without it nobody can reach the loader, so a
 // failure shows a message and restarts the panel to try again.
 void startWifi() {
@@ -59,13 +69,21 @@ void sendPage() {
 }
 
 // Small facts for the page: version, the largest file that fits, the Wi-Fi
-// saved in the chip and why the last installation failed ("" if it did not).
+// saved in the chip, why the last installation failed ("" if it did not) and
+// the networks found around (hidden ones have no name and are left out).
 void sendInfo() {
   JsonDocument info;
   info["version"] = FW_VERSION;
   info["room"] = loader::kRoom;
   info["saved"] = loader::onlineSavedName();
   info["fault"] = loader::installFault() ? loader::installFault() : "";
+  JsonArray networks = info["networks"].to<JsonArray>();
+  for (int i = 0; i < WiFi.scanComplete() && networks.size() < loader::kMostNetworks; i++) {
+    if (!WiFi.SSID(i).length()) continue;
+    JsonObject network = networks.add<JsonObject>();
+    network["name"] = WiFi.SSID(i);
+    network["rssi"] = WiFi.RSSI(i);
+  }
   String json;
   serializeJson(info, json);
   server.send(200, "application/json", json);
@@ -84,8 +102,10 @@ void runOnline() {
   dns.stop();
   server.stop();
   WiFi.softAPdisconnect(true);
+  WiFi.scanDelete();   // the download needs this memory
   loader::onlineRun();
   WiFi.disconnect(true);
+  findNetworks();
   startWifi();
   server.begin();
 }
@@ -114,6 +134,8 @@ void setup() {
   Serial.println(F("\n[loader] USP-mini loader " FW_VERSION));
   loader::screenBegin();
   loader::onlineReadSaved();
+  loader::screenStep("LOOKING FOR", "WI-FI NETWORKS");
+  findNetworks();
   startWifi();
   startWeb();
   loader::screenHome();

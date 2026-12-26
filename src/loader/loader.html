@@ -22,6 +22,7 @@ h1{font-size:22px;margin:0 0 4px}
 .card{background:#1d1d1d;border-radius:12px;padding:16px;margin-top:12px}
 label{display:block;margin-top:12px;color:#aaa;font-size:14px}
 input{width:100%;box-sizing:border-box;margin-top:4px;font-size:15px}
+select{width:100%;margin-top:4px;padding:6px;font-size:16px;background:#111;color:#eee;border:1px solid #444;border-radius:6px}
 input[type=text],input[type=password]{background:#111;color:#eee;border:1px solid #444;border-radius:6px;padding:6px;font-family:monospace;font-size:12px}
 #go,#netGo{width:100%;margin-top:16px;padding:12px;font-size:18px;border:0;border-radius:8px;background:#2e7d32;color:#fff}
 #go:disabled,#netGo:disabled{background:#444}
@@ -40,6 +41,10 @@ small{color:#888;display:block;margin-top:12px}
 <div class="card">
  <b data-t="netHead"></b>
  <p data-t="netIntro"></p>
+ <div id="netPick" hidden>
+  <label for="netList" data-t="netFound"></label>
+  <select id="netList"><option value="" data-t="netChoose"></option></select>
+ </div>
  <label data-t="netName"></label>
  <input type="text" id="netName" maxlength="32" autocapitalize="none" autocomplete="off">
  <label data-t="netPass"></label>
@@ -77,7 +82,7 @@ var TX={
  en:{title:'USP Mini loader',
   memory:'Too little free memory for the download. Send the file from this device instead.',netWarn:'This network is open: someone nearby could read the password you type. If that worries you, install a file from this device below, or use the network the panel already knows with an empty password.',
   netHead:'From the Internet',netIntro:'The panel joins your home Wi-Fi (2.4 GHz), downloads the latest release from GitHub, checks it and installs it.',
-  netName:'Home Wi-Fi name',netPass:'Wi-Fi password',netSaved:'The panel knows this network: leave the password empty.',netGo:'Download and install',fileHead:'With a file from this device',
+  netFound:'Networks the panel sees',netChoose:'Choose, or type the name below',netName:'Home Wi-Fi name',netPass:'Wi-Fi password',netSaved:'The panel knows this network: leave the password empty.',netGo:'Download and install',fileHead:'With a file from this device',
   netStarted:'Started: watch the panel\'s screen. This network closes now. If something fails, it opens again and this page tells why. Do not unplug the panel.',
   wifi:'The panel could not join the home Wi-Fi: check the name and the password.',time:'The panel got no time from the Internet.',list:'The panel could not read the list of releases on GitHub.',download:'The download from GitHub stopped.','wifi-form':'Enter the Wi-Fi name (up to 32 bytes) and password (up to 64).',
   intro:'Choose a firmware file (.bin) and press Install. The file is checked before it is installed; a bad file changes nothing.',
@@ -101,7 +106,7 @@ var TX={
  uk:{title:'Завантажувач USP Mini',
   memory:'Замало вільної пам\'яті для завантаження. Надішліть файл із цього пристрою.',netWarn:'Ця мережа відкрита: хтось поруч може прочитати введений пароль. Якщо це для вас важливо, встановіть файл із цього пристрою (нижче) або візьміть мережу, яку панель уже знає, без пароля.',
   netHead:'З Інтернету',netIntro:'Панель підключиться до домашнього Wi-Fi (2,4 ГГц), завантажить останній реліз із GitHub, перевірить і встановить його.',
-  netName:'Назва домашнього Wi-Fi',netPass:'Пароль Wi-Fi',netSaved:'Панель знає цю мережу: пароль можна не вводити.',netGo:'Завантажити й встановити',fileHead:'Файлом із цього пристрою',
+  netFound:'Мережі, які бачить панель',netChoose:'Оберіть або введіть назву нижче',netName:'Назва домашнього Wi-Fi',netPass:'Пароль Wi-Fi',netSaved:'Панель знає цю мережу: пароль можна не вводити.',netGo:'Завантажити й встановити',fileHead:'Файлом із цього пристрою',
   netStarted:'Почалося: дивіться на екран панелі. Ця мережа зараз закриється. Якщо щось не вийде, вона відкриється знову, а сторінка покаже причину. Не вимикайте панель.',
   wifi:'Панель не змогла підключитися до домашнього Wi-Fi: перевірте назву й пароль.',time:'Панель не отримала час з Інтернету.',list:'Панель не змогла прочитати список релізів на GitHub.',download:'Завантаження з GitHub перервалося.','wifi-form':'Введіть назву Wi-Fi (до 32 байтів) і пароль (до 64).',
   intro:'Оберіть файл прошивки (.bin) і натисніть «Встановити». Файл перевіряється до встановлення; поганий файл нічого не змінить.',
@@ -125,7 +130,7 @@ var TX={
  ru:{title:'Загрузчик USP Mini',
   memory:'Слишком мало свободной памяти для загрузки. Отправьте файл с этого устройства.',netWarn:'Эта сеть открыта: кто-то рядом может прочитать введённый пароль. Если это для вас важно, установите файл с этого устройства (ниже) или возьмите сеть, которую панель уже знает, без пароля.',
   netHead:'Из Интернета',netIntro:'Панель подключится к домашнему Wi-Fi (2,4 ГГц), скачает последний релиз с GitHub, проверит и установит его.',
-  netName:'Название домашнего Wi-Fi',netPass:'Пароль Wi-Fi',netSaved:'Панель знает эту сеть: пароль можно не вводить.',netGo:'Скачать и установить',fileHead:'Файлом с этого устройства',
+  netFound:'Сети, которые видит панель',netChoose:'Выберите или введите название ниже',netName:'Название домашнего Wi-Fi',netPass:'Пароль Wi-Fi',netSaved:'Панель знает эту сеть: пароль можно не вводить.',netGo:'Скачать и установить',fileHead:'Файлом с этого устройства',
   netStarted:'Началось: смотрите на экран панели. Эта сеть сейчас закроется. Если что-то не выйдет, она откроется снова, а страница покажет причину. Не выключайте панель.',
   wifi:'Панель не смогла подключиться к домашнему Wi-Fi: проверьте название и пароль.',time:'Панель не получила время из Интернета.',list:'Панель не смогла прочитать список релизов на GitHub.',download:'Загрузка с GitHub прервалась.','wifi-form':'Введите название Wi-Fi (до 32 байт) и пароль (до 64).',
   intro:'Выберите файл прошивки (.bin) и нажмите «Установить». Файл проверяется до установки; плохой файл ничего не изменит.',
@@ -226,7 +231,26 @@ function online(){
 $('netGo').onclick=online;
 // The hint about the saved password is right only for the saved network.
 function savedHint(){$('netSaved').hidden=!saved||$('netName').value!==saved}
-$('netName').oninput=savedHint;
+// The list shows the network of the name field, or its first line when the
+// name is not in the list.
+function nameChanged(){
+ $('netList').value=$('netName').value;
+ if($('netList').selectedIndex<0)$('netList').selectedIndex=0;
+ savedHint();
+}
+$('netName').oninput=nameChanged;
+$('netList').onchange=function(){
+ $('netName').value=this.value;$('netPass').value='';savedHint();
+};
+// Fill the list, the strongest network first. A home with several access
+// points has the same name several times: it is shown once.
+function showNetworks(found){
+ found.sort(function(a,b){return b.rssi-a.rssi});
+ new Set(found.map(function(n){return n.name})).forEach(function(name){
+  $('netList').add(new Option(name,name));
+ });
+ $('netPick').hidden=!found.length;
+}
 
 // The address of this page, to open in a normal browser. Copying uses the
 // old selection way: the modern clipboard needs https, which the loader has not.
@@ -243,7 +267,7 @@ render();
 fetch('/info').then(function(r){return r.json()}).then(function(i){
  version=i.version;saved=i.saved||'';
  if(!$('netName').value)$('netName').value=saved;
- render();savedHint();
+ render();showNetworks(i.networks||[]);nameChanged();
  if(i.fault)sayFault(i.fault,'netMsg');
 }).catch(function(){});
 </script>

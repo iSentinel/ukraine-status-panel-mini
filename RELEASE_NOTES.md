@@ -1,7 +1,7 @@
 # Next version (not released yet)
 
 - **The Ultra's loader downloads the panel firmware itself.** Its page has a
-  new part, "From the Internet": enter the home Wi-Fi, and the loader takes
+  new part, "From the Internet": choose the home Wi-Fi in a list, and the loader takes
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).

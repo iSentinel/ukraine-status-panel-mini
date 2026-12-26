@@ -7,7 +7,9 @@
 //   2. name and password reach the panel unchanged, letters of other
 //      alphabets and signs included;
 //   3. the page warns that the password goes over an open network;
-//   4. a refusal and the reason of the last failure are shown in words.
+//   4. the networks the panel found can be chosen from a list, the strongest
+//      first and each name once; a name can still be typed;
+//   5. a refusal and the reason of the last failure are shown in words.
 //
 // Run:  node tests/loader_page.cjs
 const assert = require('node:assert/strict');
@@ -73,9 +75,34 @@ async function main() {
     assert.deepEqual(errors, []);
     await page.close();
 
-    // 4. A refusal, then the reason of the last failure, in each language.
+    // 4. The list of networks. A name is only text, never markup.
+    const odd = '<b>Кафе & Ко</b>';
+    ({page, asked, errors} = await openLoader(browser, {info: {saved: 'Home', networks: [
+      {name: odd, rssi: -80}, {name: 'Home', rssi: -70}, {name: 'Near', rssi: -40}, {name: 'Home', rssi: -50},
+    ]}}));
+    const names = await page.$$eval('#netList option', all => all.map(option => option.value));
+    assert.deepEqual(names, ['', 'Near', 'Home', odd]);
+    assert.equal(await page.inputValue('#netList'), 'Home');
+    await page.fill('#netPass', 'old');
+    await page.selectOption('#netList', odd);
+    assert.equal(await page.inputValue('#netName'), odd);
+    assert.equal(await page.inputValue('#netPass'), '', 'the password of another network stays');
+    assert(!await page.isVisible('#netSaved'), 'the hint stays for another network');
+    await page.fill('#netName', 'Hidden');
+    assert.equal(await page.inputValue('#netList'), '');
+    await page.selectOption('#netList', 'Home');
+    assert(await page.isVisible('#netSaved'), 'no hint for the saved network');
+    await page.selectOption('#netList', odd);
+    await page.click('#netGo');
+    await page.waitForSelector('#netMsg.good');
+    assert.deepEqual(asked, [{name: odd, password: ''}]);
+    assert.deepEqual(errors, []);
+    await page.close();
+
+    // 5. A refusal, then the reason of the last failure, in each language.
     ({page, errors} = await openLoader(browser, {answer: {status: 400, body: 'wifi-form'}}));
     assert(!await page.isVisible('#netSaved'), 'a hint without a saved network');
+    assert(!await page.isVisible('#netPick'), 'an empty list is shown');
     await page.click('#netGo');
     await page.waitForSelector('#netMsg.bad');
     assert.match(await page.innerText('#netMsg'), /Enter the Wi-Fi name/);

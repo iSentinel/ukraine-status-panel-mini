@@ -25,8 +25,10 @@ panel's "Check for updates" button.
    in the window's menu (⋮); on iPhone, press "Cancel" and then "Use
    Without Internet". The page says this under the button and has a
    **Copy** button for the address.
-3. **From the Internet**: enter the name and password of the home Wi‑Fi and
-   press **Download and install**. When the factory firmware saved its
+3. **From the Internet**: choose the home Wi‑Fi in the list (or type its
+   name, for a hidden network), enter its password and press **Download and
+   install**. The list holds up to 20 networks of 2.4 GHz found when the
+   loader started; it is made again after a failed try. When the factory firmware saved its
    Wi‑Fi in the chip, the name is filled in and the password may stay empty.
    The loader closes its own network, joins the home Wi‑Fi, reads
    `firmware/latest.json` from GitHub and installs the full ESP8266 build of
@@ -61,7 +63,9 @@ network to another channel and drop the phone.
 
 Limits of the download: 30 s to join the Wi‑Fi, 20 s to get the time (the
 certificate check needs it), 15 s without data, 5 minutes for the file, 30 s and
-2 KB for the list, 34 KB of free memory. The file must have exactly the
+2 KB for the list, 34 KB of free memory. Known limit: the headers of an
+answer are read by the library, which only stops after 15 s without data,
+so a server that sends them very slowly could hold the loader longer. The file must have exactly the
 name of the full build of that version. GitHub's certificate is checked with the list of the panel
 (`src/MiniTrust.h`).
 
@@ -116,7 +120,7 @@ After a change of the network name, remake the QR code in
 | Address | What it answers |
 |---|---|
 | `GET /`, `GET /update` | the upload page |
-| `GET /info` | `{"version": "...", "room": 1044480, "saved": "...", "fault": "..."}`: largest file in bytes, saved Wi‑Fi name, reason code of the last failure |
+| `GET /info` | `{"version": "...", "room": 1044480, "saved": "...", "fault": "...", "networks": [{"name": "...", "rssi": -60}]}`: largest file in bytes, saved Wi‑Fi name, reason code of the last failure, networks found around |
 | `POST /online` | form fields `name` and `password` of the home Wi‑Fi; reply `ok` or `wifi-form`, then the loader's network closes |
 | `POST /update?sha256=<hex>` | the file, as the form field `firmware`; reply `ok` or a reason code |
 | any other | a redirect to the page |
