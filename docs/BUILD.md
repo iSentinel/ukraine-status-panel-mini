@@ -456,6 +456,11 @@ to the serial port of the SDC2 (`CONFIG_LOG_DEFAULT_LEVEL_NONE`): their
 texts took about 60 KB of the program slot. The C2 builds do the same. To
 look into a fault inside these libraries, take the four `CONFIG_LOG_`
 lines out and build again; the build may then be too large for a release.
+The internal checks of the libraries (`assert`) are still there and still
+restart the panel, but without their texts (the two
+`CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_` lines): the serial port shows the
+address of a failed check, not its file and line. `firmware.elf` of the
+same build turns the address into a file and a line.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
 app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
 `usp_mini_sdc2_nopower`. The SDC2, C2 and Pro have the same features as
