@@ -162,9 +162,8 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
-Such a message is shown at once and replaces the one on the screen. In
-every build except those for NM-TV a message can instead wait for its turn:
-add at least one of these fields.
+Such a message is shown at once and replaces the one on the screen. A
+message can instead wait for its turn: add at least one of these fields.
 
 | Field | Meaning |
 |---|---|
@@ -181,8 +180,8 @@ Such a message also waits while an alert is on. The panel answers 409 when
 too many messages wait already or when it is a repeat: the same as the last
 waiting message that was shown, less than five minutes ago. It answers 503
 without free memory and 400 for a wrong field, each time with the reason in
-`error`. The NM-TV builds, which take no messages over MQTT, ignore the
-three fields and show the message at once.
+`error`. A build without messages over MQTT (`-D USP_MINI_MQTT_WIDGETS=0`)
+ignores the three fields and shows the message at once.
 
 The same message can also come over MQTT, on the topic for the Home server
 screen. All the rules of the waiting messages are in

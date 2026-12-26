@@ -1209,6 +1209,7 @@ bool checkRotationAfterFireworks() {
 class NoticeWalk {
  public:
   NoticeWalk() {
+    pc = {};   // no PC readings left from another check: no PC screen
     world = FakeWorld();
     miniClient = MiniClient();
     hostMillis = kStartMillis;
