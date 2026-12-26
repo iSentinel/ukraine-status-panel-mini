@@ -23,7 +23,7 @@ int check(const char* name, bool ok) {
   return ok ? 0 : 1;
 }
 
-const uint8_t kMac[6] = {0xec, 0x64, 0xc9, 0xd8, 0x58, 0x12};
+const uint8_t kMac[6] = {0x02, 0x00, 0x00, 0x4d, 0x5e, 0x6f};
 
 int testHosts() {
   int failed = 0;
@@ -63,17 +63,17 @@ int testNames() {
   int failed = 0;
   char id[kMqttIdSize];
   mqttPanelId(kMac, "ultra", id);
-  failed += check("panel id from the MAC", !std::strcmp(id, "usp_ultra_ec64c9d85812"));
+  failed += check("panel id from the MAC", !std::strcmp(id, "usp_ultra_0200004d5e6f"));
   char base[kMqttTopicSize];
   mqttDefaultBase(kMac, "ultra", base);
-  failed += check("automatic base topic", !std::strcmp(base, "usp-mini/ultra-d85812"));
+  failed += check("automatic base topic", !std::strcmp(base, "usp-mini/ultra-4d5e6f"));
   failed += check("automatic base topic is a valid topic", mqttValidTopic(base));
   char topic[kMqttTopicMax];
   failed += check("state topic", mqttTopic(base, "state", topic, sizeof(topic)) &&
-                  !std::strcmp(topic, "usp-mini/ultra-d85812/state"));
+                  !std::strcmp(topic, "usp-mini/ultra-4d5e6f/state"));
   failed += check("topic that does not fit", !mqttTopic(base, "state", topic, 10));
   failed += check("discovery topic", mqttDiscoveryTopic(id, 2, topic, sizeof(topic)) &&
-                  !std::strcmp(topic, "homeassistant/sensor/usp_ultra_ec64c9d85812/heap/config"));
+                  !std::strcmp(topic, "homeassistant/sensor/usp_ultra_0200004d5e6f/heap/config"));
   return failed;
 }
 
@@ -93,7 +93,7 @@ int testDiscovery() {
   std::memset(base, 'a', sizeof(base) - 1);   // the longest base topic
   base[sizeof(base) - 1] = 0;
   const std::string host(31, 'h');            // the longest network name
-  const MqttDevice d{"usp_ultra_ec64c9d85812", host.c_str(), "esp8266-noshelly-touch",
+  const MqttDevice d{"usp_ultra_0200004d5e6f", host.c_str(), "esp8266-noshelly-touch",
                      "0.6.10-dev10", "http://255.255.255.255/"};
   char json[kMqttPayloadMax];
   bool allFit = true;
@@ -103,15 +103,15 @@ int testDiscovery() {
   }
   failed += check("every discovery message fits 512 bytes", allFit);
   mqttDiscoveryJson(1, d, "usp-mini/x", json, sizeof(json));
-  failed += check("discovery: unique id", std::strstr(json, "\"uniq_id\":\"usp_ultra_ec64c9d85812_rssi\""));
+  failed += check("discovery: unique id", std::strstr(json, "\"uniq_id\":\"usp_ultra_0200004d5e6f_rssi\""));
   failed += check("discovery: unit and class", std::strstr(json, "\"unit_of_meas\":\"dBm\"") &&
                   std::strstr(json, "\"dev_cla\":\"signal_strength\""));
   failed += check("discovery: availability topic", std::strstr(json, "\"avty_t\":\"~/availability\""));
   failed += check("discovery: whole message", !std::strcmp(json, (std::string(
-      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_ec64c9d85812_rssi\",\"stat_t\":\"~/state\","
+      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_0200004d5e6f_rssi\",\"stat_t\":\"~/state\","
       "\"val_tpl\":\"{{value_json.rssi}}\",\"avty_t\":\"~/availability\",\"name\":\"Wi-Fi signal\","
       "\"unit_of_meas\":\"dBm\",\"dev_cla\":\"signal_strength\",\"stat_cla\":\"measurement\","
-      "\"ent_cat\":\"diagnostic\",\"dev\":{\"ids\":[\"usp_ultra_ec64c9d85812\"],\"name\":\"") +
+      "\"ent_cat\":\"diagnostic\",\"dev\":{\"ids\":[\"usp_ultra_0200004d5e6f\"],\"name\":\"") +
       host + "\",\"mf\":\"USP Mini\",\"mdl\":\"esp8266-noshelly-touch\",\"sw\":\"0.6.10-dev10\","
       "\"cu\":\"http://255.255.255.255/\"}}").c_str()));
   mqttDiscoveryJson(0, d, "usp-mini/x", json, sizeof(json));
@@ -161,26 +161,26 @@ int testState() {
 // The controls of issue 108, phase 4: topics and configs (MiniMqttHa.h).
 int testControls() {
   int failed = 0;
-  const char* id = "usp_ultra_ec64c9d85812";
+  const char* id = "usp_ultra_0200004d5e6f";
   char topic[kMqttTopicMax];
   failed += check("controls follow the sensors",
                   kMqttDiscoveryCount == kMqttSensorCount + 3 && !mqttIsControl(kMqttSensorCount - 1) &&
                   mqttIsControl(kMqttSensorCount) && !mqttIsControl(kMqttDiscoveryCount));
   failed += check("brightness topic",
                   mqttDiscoveryTopic(id, kMqttSensorCount, topic, sizeof(topic)) &&
-                  !std::strcmp(topic, "homeassistant/number/usp_ultra_ec64c9d85812/brightness/config"));
+                  !std::strcmp(topic, "homeassistant/number/usp_ultra_0200004d5e6f/brightness/config"));
   failed += check("screen topic",
                   mqttDiscoveryTopic(id, kMqttSensorCount + 1, topic, sizeof(topic)) &&
-                  !std::strcmp(topic, "homeassistant/select/usp_ultra_ec64c9d85812/screen/config"));
+                  !std::strcmp(topic, "homeassistant/select/usp_ultra_0200004d5e6f/screen/config"));
   failed += check("message topic",
                   mqttDiscoveryTopic(id, kMqttSensorCount + 2, topic, sizeof(topic)) &&
-                  !std::strcmp(topic, "homeassistant/notify/usp_ultra_ec64c9d85812/notice/config"));
+                  !std::strcmp(topic, "homeassistant/notify/usp_ultra_0200004d5e6f/notice/config"));
   failed += check("no topic past the last",
                   !mqttDiscoveryTopic(id, kMqttDiscoveryCount, topic, sizeof(topic)));
   // The longest settings: a base topic of 48 characters, a long name and
   // version, and every screen name.
   const std::string base(48, 'b');
-  const MqttDevice d{id, "usp-ultra-d85812-livingroom-xx", "esp8266-noshelly-nopower",
+  const MqttDevice d{id, "usp-ultra-4d5e6f-livingroom-xx", "esp8266-noshelly-nopower",
                      "0.6.10-dev10", "http://255.255.255.255/"};
   const char* options = "\"time\",\"weather\",\"power\",\"voltage\",\"currency\",\"crypto\","
                         "\"svitlobot\",\"fuel\",\"weather2\",\"world\",\"sports\",\"diag\",\"widgets\"";
@@ -192,11 +192,11 @@ int testControls() {
   mqttControlJson(kMqttSensorCount, d, "usp-mini/x", options, json, sizeof(json));
   failed += check("brightness config",
                   !std::strcmp(json,
-                      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_ec64c9d85812_ctl0\","
+                      "{\"~\":\"usp-mini/x\",\"uniq_id\":\"usp_ultra_0200004d5e6f_ctl0\","
                       "\"cmd_t\":\"~/set\",\"avty_t\":\"~/availability\",\"name\":\"Brightness\","
                       "\"cmd_tpl\":\"{\\\"brightness\\\":{{value|int}}}\",\"stat_t\":\"~/state\","
                       "\"val_tpl\":\"{{value_json.brightness}}\",\"min\":0,\"max\":100,"
-                      "\"unit_of_meas\":\"%\",\"dev\":{\"ids\":[\"usp_ultra_ec64c9d85812\"]}}"));
+                      "\"unit_of_meas\":\"%\",\"dev\":{\"ids\":[\"usp_ultra_0200004d5e6f\"]}}"));
   mqttControlJson(kMqttSensorCount + 1, d, "usp-mini/x", "\"time\",\"diag\"", json, sizeof(json));
   failed += check("screen config has the options and template",
                   std::strstr(json, "\"options\":[\"time\",\"diag\"]") &&

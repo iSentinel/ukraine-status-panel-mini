@@ -226,20 +226,20 @@ Discovery example (one sensor; stable IDs and MQTT topic must match panel config
 ```json
 {
   "name": "Free heap",
-  "unique_id": "usp_ultra_ec64c9d85812_heap",
+  "unique_id": "usp_ultra_0200004d5e6f_heap",
   "state_topic": "usp-mini/livingroom/state",
   "value_template": "{{ value_json.heap }}",
   "unit_of_measurement": "B",
   "availability_topic": "usp-mini/livingroom/availability",
   "device": {
-    "identifiers": ["usp_ultra_ec64c9d85812"],
+    "identifiers": ["usp_ultra_0200004d5e6f"],
     "name": "USP Mini",
     "model": "SmallTV Ultra"
   }
 }
 ```
 
-Publish discovery config retained only for supported entities (e.g. homeassistant/sensor/usp_ultra_ec64c9d85812/heap/config); rate-limit registration, republish after reconnect/HA birth if enabled, remove stale config by retained empty payload when deliberately disabling/removing discovery and broker reachable. Do not rely on a retained online message forever: use LWT and freshness/expiry for telemetry, validate HA restart behavior. Prefer HA's native MQTT sensor expiry configuration where appropriate. Discovery should not consume all ESP8266 packet/heap headroom; feature gate and stage registration.
+Publish discovery config retained only for supported entities (e.g. homeassistant/sensor/usp_ultra_0200004d5e6f/heap/config); rate-limit registration, republish after reconnect/HA birth if enabled, remove stale config by retained empty payload when deliberately disabling/removing discovery and broker reachable. Do not rely on a retained online message forever: use LWT and freshness/expiry for telemetry, validate HA restart behavior. Prefer HA's native MQTT sensor expiry configuration where appropriate. Discovery should not consume all ESP8266 packet/heap headroom; feature gate and stage registration.
 
 ## 8. Security and local broker ACL
 
@@ -252,8 +252,8 @@ topic read usp-mini/livingroom/screen/#
 topic write usp-mini/livingroom/availability
 topic write usp-mini/livingroom/state
 topic write usp-mini/livingroom/diagnostics
-topic write homeassistant/sensor/usp_ultra_ec64c9d85812/+/config
-topic write homeassistant/binary_sensor/usp_ultra_ec64c9d85812/+/config
+topic write homeassistant/sensor/usp_ultra_0200004d5e6f/+/config
+topic write homeassistant/binary_sensor/usp_ultra_0200004d5e6f/+/config
 ```
 
 HA publisher credential can write allowed screen topics and read panel state/discovery; panel cannot write another panel's data or subscribe to other devices. Tighten wildcard slots to exact topics when feasible. If HA birth handling enabled, grant only read of configured birth topic. No commands ACL by default. Later brightness/screen controls validate range/capability and require explicit opt-in; never retained commands or effect on native alert priority. Prevent stale command replay; do not expose OTA/reset/alert disable/settings through MQTT. Broker credentials and topics should not leak into exported diagnostics.

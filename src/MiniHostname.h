@@ -4,7 +4,7 @@
 #include <string.h>
 
 // Automatic network name of the panel: usp-<model>-<last 6 hex of Wi-Fi MAC>,
-// for example usp-ultra-d85812. The same name is used for DHCP and mDNS.
+// for example usp-ultra-4d5e6f. The same name is used for DHCP and mDNS.
 namespace uspmini {
 constexpr size_t kHostnameCapacity=32;
 // Short model words that may appear in an automatic name. Keep this list in
