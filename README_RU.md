@@ -44,9 +44,23 @@
   <img src="assets/screens/alert-nearest.png" width="200" alt="Тревога в области с ближайшей целью">
   <img src="assets/screens/fuel.png" width="200" alt="Цены на топливо">
   <img src="assets/screens/crypto.png" width="200" alt="Криптовалюты">
-  <img src="assets/screens/svitlobot.png" width="200" alt="Світлобот">
 </p>
-<p align="center"><sub>Картинки нарисованы на компьютере тем же кодом, что и в прошивке (0.5.4; погода и последние четыре: 0.6.0), с выдуманными данными.</sub></p>
+<p align="center">
+  <img src="tests/screens/map-uk.png" width="200" alt="Карта тревог Украины">
+  <img src="tests/screens/world-4-uk.png" width="200" alt="Мировое время">
+  <img src="tests/screens/weather-two-places.png" width="200" alt="Погода в двух местах">
+</p>
+<p align="center">
+  <img src="tests/screens/sports-uk.png" width="200" alt="Формула 1">
+  <img src="tests/screens/aida64-large-temperature.png" width="200" alt="Датчики ПК с крупной температурой">
+  <img src="tests/screens/aida64-gpu-fps-uk.png" width="200" alt="Датчики ПК с FPS">
+</p>
+<p align="center">
+  <img src="tests/screens/widgets-rows-colours-uk.png" width="200" alt="Значения с домашнего сервера">
+  <img src="tests/screens/svitlobot-uk.png" width="200" alt="Світлобот как таймер">
+  <img src="tests/screens/clock-no-dots.png" width="200" alt="Часы со скрытыми точками состояния">
+</p>
+<p align="center"><sub>Картинки нарисованы на компьютере тем же кодом, что и в прошивке (от 0.5.4 до 0.6.0; три последних ряда: 0.6.1), с выдуманными данными.</sub></p>
 
 | Экран | Что на нём |
 |---|---|
@@ -61,7 +75,7 @@
 | 🏎️ Формула 1 (по умолчанию выключено) | ближайший этап: сколько осталось до следующей сессии, день и время каждой сессии в вашем часовом поясе ([docs/SPORTS.md](docs/SPORTS.md)) |
 | 🪙 Криптовалюты (по умолчанию выключено) | до трёх монет из 24, цены в долларах с Kraken |
 | 🏠 Домашний сервер (по умолчанию выключено) | заголовок и до четырёх значений, которые присылает ваш умный дом ([локальный API](docs/LOCAL_API.md)), например заряд ИБП; показывается, только пока они свежие |
-| 🖥️ Датчики ПК (по умолчанию выключено) | процессор, видеокарта, память, диск, сеть и FPS компьютера с Windows и AIDA64, по готовому профилю для импорта ([docs/AIDA64.md](docs/AIDA64.md)) |
+| 🖥️ Датчики ПК (по умолчанию выключено) | процессор, видеокарта, память, диск, сеть и FPS компьютера с Windows и AIDA64, крупно показана загрузка или температура, по готовому профилю для импорта ([docs/AIDA64.md](docs/AIDA64.md)) |
 | 💡 Світлобот (по умолчанию выключено) | есть свет или нет, как долго, и последний отчёт |
 
 Нижняя строка каждого экрана показывает состояние тревоги в вашем городе

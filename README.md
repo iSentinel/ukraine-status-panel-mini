@@ -38,9 +38,23 @@
   <img src="assets/screens/alert-nearest.png" width="200" alt="Regional alert with the nearest target">
   <img src="assets/screens/fuel.png" width="200" alt="Fuel prices">
   <img src="assets/screens/crypto.png" width="200" alt="Crypto rates">
-  <img src="assets/screens/svitlobot.png" width="200" alt="SvitloBot">
 </p>
-<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4; the weather and the last four: 0.6.0), with made-up data.</sub></p>
+<p align="center">
+  <img src="tests/screens/map-uk.png" width="200" alt="Alert map of Ukraine">
+  <img src="tests/screens/world-4-uk.png" width="200" alt="World clock">
+  <img src="tests/screens/weather-two-places.png" width="200" alt="Weather in two places">
+</p>
+<p align="center">
+  <img src="tests/screens/sports-uk.png" width="200" alt="Formula 1">
+  <img src="tests/screens/aida64-large-temperature.png" width="200" alt="PC sensors with large temperature">
+  <img src="tests/screens/aida64-gpu-fps-uk.png" width="200" alt="PC sensors with FPS">
+</p>
+<p align="center">
+  <img src="tests/screens/widgets-rows-colours-uk.png" width="200" alt="Values from the home server">
+  <img src="tests/screens/svitlobot-uk.png" width="200" alt="SvitloBot as a timer">
+  <img src="tests/screens/clock-no-dots.png" width="200" alt="Clock with the status dots hidden">
+</p>
+<p align="center"><sub>Pictures are drawn on a PC from the firmware's own drawing code (0.5.4 to 0.6.0; the last three rows: 0.6.1), with made-up data.</sub></p>
 
 ## Supported devices
 
@@ -65,6 +79,8 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 <tr><td>⚡ <b>Power outage schedule</b> for your group (SvitloPulse)</td><td>🔌 <b>Mains voltage</b> from a Shelly meter (optional)</td></tr>
 <tr><td>🌐 <b>Web settings</b> in Ukrainian, Russian and English</td><td>🌙 Night mode and sunrise / sunset brightness</td></tr>
 <tr><td>💱 <b>Exchange rates</b>: PrivatBank, monobank or the National Bank</td><td>🔲 Alert frame round the other screens</td></tr>
+<tr><td>🗺️ <b>Alert map</b> of all Ukraine</td><td>🖥️ <b>PC sensors</b> and FPS from AIDA64</td></tr>
+<tr><td>🏠 <b>MQTT and Home Assistant</b>, values and messages from your home</td><td>🌍 World clock, a second weather place, Formula 1, fuel prices and crypto</td></tr>
 <tr><td>🔄 Firmware update over Wi‑Fi from the web page</td><td>🛟 Rescue mode if the panel keeps restarting</td></tr>
 </table>
 
@@ -80,7 +96,7 @@ The ESP8266 devices (first three) have an ESP-12F with 4 MB flash and a 1.54" 24
 | `usp-mini-loader-<version>.bin` | loader for the first install over the factory firmware | | | | |
 | `smalltv-mod-loader-v3.17.0.bin` | spare loader | | | | |
 
-ESP32 filenames include `-sdc2`, `-c2`, `-nmtv` or `-pro`. For example, `usp-mini-<version>-pro-shelly.bin` is for the 8 MiB Pro. The planned 0.6.1 set drops Shelly on NM-TV-154 to keep room for new functions. Such a panel needs a one-time manual move from the former Shelly build to the standard image for the same board when available (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
+ESP32 filenames include `-sdc2`, `-c2`, `-nmtv` or `-pro`. For example, `usp-mini-<version>-pro-shelly.bin` is for the 8 MiB Pro. From 0.6.1 NM-TV-154 has no Shelly build: its room is kept for new functions. Such a panel needs a one-time manual move from the former Shelly build to the standard image for the same board when available (see the release notes). The C2, NM-TV-154 and Pro boards also have a `-factory` file for the first install over a cable.
 
 What else differs between the builds and the models (monobank, fuel prices, today's power totals, light sensor, touch button): see the tables in [README_EN.md](README_EN.md#-which-firmware).
 
