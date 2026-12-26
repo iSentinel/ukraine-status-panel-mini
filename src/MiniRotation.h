@@ -98,7 +98,9 @@ constexpr uint16_t pageBit(Page page) {
 
 /**
  * The screens to keep in the settings file: every known screen, also one
- * this build leaves out (the Formula 1 screen of a build with
+ * this build leaves out (the currency screen of a build with
+ * USP_MINI_CURRENCY=0, the crypto screen of a build with
+ * USP_MINI_CRYPTO=0, the Formula 1 screen of a build with
  * USP_MINI_SPORTS=0, the diagnostics screen of a build with
  * USP_MINI_DIAG_SCREEN=0, the home server screen of a build with
  * USP_MINI_WIDGETS=0, the alert map of a build without
@@ -119,6 +121,12 @@ inline uint16_t visibleScreens(uint16_t mask) {
   mask&=kPageMask;
 #if defined(USP_MINI_POWER) && !USP_MINI_POWER
   mask&=~kSvitlobotPageMask;
+#endif
+#if defined(USP_MINI_CURRENCY) && !USP_MINI_CURRENCY
+  mask&=~kCurrencyPageMask;
+#endif
+#if defined(USP_MINI_CRYPTO) && !USP_MINI_CRYPTO
+  mask&=~kCryptoPageMask;
 #endif
 #if defined(USP_MINI_SPORTS) && !USP_MINI_SPORTS
   mask&=~kSportsPageMask;
@@ -197,7 +205,12 @@ inline const char* pageName(Page page) {
  */
 inline bool namedPage(uint8_t index,Page& out) {
   static constexpr Page kPages[]={Page::Time,Page::Weather,Page::Power,Page::Voltage,
-                                  Page::Currency,Page::Crypto,
+#if !defined(USP_MINI_CURRENCY) || USP_MINI_CURRENCY
+                                  Page::Currency,
+#endif
+#if !defined(USP_MINI_CRYPTO) || USP_MINI_CRYPTO
+                                  Page::Crypto,
+#endif
 #if !defined(USP_MINI_POWER) || USP_MINI_POWER
                                   Page::Svitlobot,
 #endif

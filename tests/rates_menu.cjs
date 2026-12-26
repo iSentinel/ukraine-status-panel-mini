@@ -1,7 +1,8 @@
 // Offline Chromium smoke test. Point WEBUI_HTML at the decompressed build asset.
-// Needs: USP_MINI_POWER
+// Needs: USP_MINI_POWER, USP_MINI_CURRENCY, USP_MINI_CRYPTO
 // (It also sets the power layout and SvitloBot: a page without the Power
-// and SvitloBot tabs is checked by tests/page_parts.cjs.)
+// and SvitloBot tabs is checked by tests/page_parts.cjs, a page without
+// one of the two rates cards by tests/rates_parts.cjs.)
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {chromium} = require('playwright-core');

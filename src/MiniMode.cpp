@@ -2123,6 +2123,7 @@ constexpr int kRateAgeTop=183;
 constexpr int kRateBuyRight=128,kRateSellRight=228;   // right edges of the columns
 constexpr int kRateCodeX=12,kRateValueLeft=64;        // currency letters; values start
 
+#if USP_MINI_CURRENCY
 // Title and the source name, drawn once per full repaint.
 void currencyTitle(Language lang,const ClockSettings& clock,uint16_t bg) {
   using namespace uspmini;
@@ -2139,10 +2140,12 @@ void currencyTitle(Language lang,const ClockSettings& clock,uint16_t bg) {
       MINI_LABEL_LITERAL("ПриватБанк · карта"),MINI_LABEL_LITERAL("PrivatBank · card")));
   smoothCentered(kSmoothSmall,line,kRateSourceTop,muted(),bg);
 }
+#endif  // USP_MINI_CURRENCY
 // Text drawn with its right edge at `right`.
 void textRightAt(const SmoothFont& font,const char* text,int right,int top,uint16_t color,uint16_t bg) {
   uspmini::smoothText(font,text,right-uspmini::smoothWidth(font,text),top,color,bg);
 }
+#if USP_MINI_CURRENCY
 // Column names: "купівля" and "продаж" for bank rates, "курс" for the
 // National Bank's rate.
 void currencyHeads(Language lang,bool official,uint16_t bg) {
@@ -2215,6 +2218,7 @@ void currencyNotGiven(Language lang,uint16_t bg) {
       MINI_LABEL_LITERAL("выбранных валют"),MINI_LABEL_LITERAL("chosen currency")));
   smoothCentered(kSmoothSmall,line,kRateRowTop+kRateRowStep*3/2,muted(),bg);
 }
+#endif  // USP_MINI_CURRENCY
 // The word of the bottom line before a known date (rateAgeLine()): "курс
 // на" for a rate, "ціни на" for fuel prices, "розклад від" for the sports
 // calendar.
@@ -2258,6 +2262,7 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
   gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
   smoothCentered(kSmoothSmall,line,kRateAgeTop,known&&age!=RatesAge::Fresh?C_YELLOW:muted(),bg);
 }
+#if USP_MINI_CURRENCY
 // Column names, rows and the bottom line; redrawn when new rates come or
 // they become old.
 void drawCurrency(Language lang,const ClockSettings& clock,int secondOfDay,uint16_t bg) {
@@ -2280,7 +2285,9 @@ void drawCurrency(Language lang,const ClockSettings& clock,int secondOfDay,uint1
   rateAgeLine(lang,rates,rates?rates->date:nullptr,miniClient.currencyAge(),
               miniClient.currencyAgeSec(),secondOfDay,bg);
 }
+#endif  // USP_MINI_CURRENCY
 
+#if USP_MINI_CRYPTO
 void cryptoTitle(Language lang,uint16_t bg) {
   using namespace uspmini;
   char title[40];
@@ -2314,6 +2321,7 @@ void drawCrypto(Language lang,uint32_t mask,int secondOfDay,uint16_t bg) {
   }
   rateAgeLine(lang,rates,nullptr,age,miniClient.cryptoAgeSec(),secondOfDay,bg);
 }
+#endif  // USP_MINI_CRYPTO
 #if USP_MINI_FUEL
 // ---------------------------------------------------------------------------
 // Fuel page, 240 x 240 (prices of filling station chains, MiniFuel.h):
@@ -3418,8 +3426,12 @@ static void configureFeeds(const Settings& settings) {
   miniClient.setAir(settings.clock.miniAirOn);
   miniClient.setBetaUpdates(settings.clock.miniBetaUpdates);
   miniClient.setAlertsEnabled(settings.clock.miniAlertsOn);
+#if USP_MINI_CURRENCY
   miniClient.setCurrency(screens&uspmini::kCurrencyPageMask,settings.clock.miniCurrencySource);
+#endif
+#if USP_MINI_CRYPTO
   miniClient.setCrypto(screens&uspmini::kCryptoPageMask,settings.clock.miniCoinList);
+#endif
 #if USP_MINI_FUEL
   miniClient.setFuel((screens&uspmini::kFuelPageMask)?
                      uspmini::shownFuelList(settings.clock.miniFuelList):0);
@@ -3652,7 +3664,10 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
   if(v.page==Page::Power)readPower(v);
   v.shelly=miniClient.shellyView();
   v.shellyRevision=miniClient.shellyRevision();
-  v.currencyRevision=v.page==Page::Crypto?miniClient.cryptoRevision():
+  v.currencyRevision=
+#if USP_MINI_CRYPTO
+      v.page==Page::Crypto?miniClient.cryptoRevision():
+#endif
       v.page==Page::Fuel?fuelDrawKey(settings.clock):
 #if USP_MINI_WIDGETS
       v.page==Page::Widgets?widgetsKey():
@@ -3660,7 +3675,12 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
 #if USP_MINI_ALERT_MAP
       v.page==Page::AlertMap?mapDrawKey():
 #endif
-      v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
+      v.page==Page::Sports?sportsDrawKey():
+#if USP_MINI_CURRENCY
+      miniClient.currencyRevision();
+#else
+      0;
+#endif
   if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
@@ -3765,8 +3785,12 @@ void MiniMode::drawFull(const View& v) {
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
   else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
+#if USP_MINI_CURRENCY
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
+#endif
+#if USP_MINI_CRYPTO
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
+#endif
   else if(v.page==Page::Fuel)fuelTitle(v.lang,v.bg);
   else if(v.page==Page::World)drawWorldFrame(v.lang,c,v.bg);
   else if(v.page==Page::Sports)sportsTitle(v.lang,v.bg);
@@ -4025,10 +4049,14 @@ void MiniMode::render(const Settings& settings,Language lang) {
   if(USP_MINI_HOME_DIAG&&v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||
      v.shellyRevision!=lastShellyRevision_||v.second/10!=lastSecond_/10))
     voltageAge(v.lang,v.bg);
+#if USP_MINI_CURRENCY
   if(v.page==Page::Currency&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawCurrency(v.lang,*v.clock,v.second,v.bg);
+#endif
+#if USP_MINI_CRYPTO
   if(v.page==Page::Crypto&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawCrypto(v.lang,v.clock->miniCoinList,v.second,v.bg);
+#endif
   if(v.page==Page::Fuel&&(repaint||v.currencyRevision!=lastCurrencyRevision_))
     drawFuel(v.lang,*v.clock,v.bg);
   if(v.page==Page::World&&(repaint||v.second/60!=lastSecond_/60))

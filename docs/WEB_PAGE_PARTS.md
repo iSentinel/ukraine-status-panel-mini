@@ -44,6 +44,8 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 | --- | --- |
 | `USP_MINI_FUEL` | Fuel prices card with the generator cost calculator (Rates tab), their styles and code, the fuel status text and the four-chain limit |
 | `USP_MINI_FUEL_AVERAGE` | The row "Average" of the fuel card and its source line (two small parts inside the fuel card: every build without the fuel card sets this flag to 0 too) |
+| `USP_MINI_CURRENCY` | Exchange rates card (Rates tab) and its code. "Save rates" then sends the stored source and currencies back |
+| `USP_MINI_CRYPTO` | Crypto card with its list of coins (Rates tab), its style and its code. "Save rates" then sends the stored coins back |
 | `USP_MINI_AIDA64` | The AIDA64 tab with its button and code, and the PC readings on Status. Left out unless the build sets the flag to 1. The row "PC sensors (AIDA64)" of the screen order stays, hidden, as the "Home server" row does |
 | `USP_MINI_ALERT_MAP` | The hint under the screen order that explains the alert map and names the source of its shapes. Left out unless the build sets the flag to 1. The row "Alert map" of the screen order stays, hidden |
 | `USP_MINI_MQTT` | MQTT tab with its button and code (saves 1 700 B) |
@@ -69,6 +71,10 @@ keys (`miniPower`, `miniPowerLayout`, `miniPowerLargeCells`,
 panel keeps what it stored. A NoPower firmware stores the operator, the
 group and the screen look as before, so they are back after an update to
 a build with the schedule.
+
+On a page without the currency card and the crypto card the "Save rates"
+button is hidden; without the fuel card too, the whole Rates tab is hidden
+(`tests/rates_parts.cjs`).
 
 The rows of the screen order stay on every page: the page hides them when
 the panel does not report the feature, and the saved order keeps them.

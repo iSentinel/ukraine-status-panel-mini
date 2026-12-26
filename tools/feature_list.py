@@ -41,6 +41,8 @@ FEATURES = (
     Feature("USP_MINI_WIDGETS", "Home server screen"),
     Feature("USP_MINI_MQTT_WIDGETS", "Home server screen fed over MQTT",
             ("USP_MINI_MQTT", "USP_MINI_WIDGETS")),
+    Feature("USP_MINI_CURRENCY", "Currency rates"),
+    Feature("USP_MINI_CRYPTO", "Crypto prices"),
     Feature("USP_MINI_FUEL", "Fuel prices and generator cost"),
     Feature("USP_MINI_FUEL_AVERAGE", "Average fuel price row",
             ("USP_MINI_FUEL",)),

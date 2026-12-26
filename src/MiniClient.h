@@ -312,6 +312,7 @@ class MiniClient {
   /** Grows each time updateVersion() changes, so the screen redraws it. */
   uint32_t updateRevision() const { return updateRevision_; }
   uint32_t weatherAgeSec() const { return weatherSeen_ ? (millis()-weatherGood_)/1000 : 0; }
+#if USP_MINI_CURRENCY
   /**
    * Download exchange rates (MiniCurrency.h) while `enabled`, from the
    * CurrencySource number `source`. Another source forgets the old rates.
@@ -328,6 +329,8 @@ class MiniClient {
   uint32_t currencyRevision() const { return currencyRevision_; }
   const char* currencyError() const { return currencyError_; }
   const FetchDiag& currencyDiag() const { return currencyDiag_; }
+#endif
+#if USP_MINI_CRYPTO
   void setCrypto(bool enabled,uint32_t mask);
   const CryptoRates* crypto() const { return cryptoAge_ == RatesAge::Expired ? nullptr : &crypto_; }
   RatesAge cryptoAge() const { return cryptoAge_; }
@@ -335,15 +338,24 @@ class MiniClient {
   uint32_t cryptoRevision() const { return cryptoRevision_; }
   const char* cryptoError() const { return cryptoError_; }
   const FetchDiag& cryptoDiag() const { return cryptoDiag_; }
+#endif
  private:
   bool lowPriorityReady() const;
   uint32_t alertSilentMs() const;
   enum : uint8_t { RunCity2=1,RunUpdate=2,RunCurrency=4,RunCrypto=8,
                    RunAir=16,RunFuel=32,RunSports=64 };
   uint8_t backgroundTurn(uint32_t now);
+#if USP_MINI_CURRENCY
   inline bool currencyDue(uint32_t now) const;
   void serviceCurrency();
+  void expireRates(uint32_t now);
+  bool monoTooLarge() const;
+#endif
+#if USP_MINI_CRYPTO
   inline bool cryptoDue(uint32_t now) const;
+  void serviceCrypto();
+  void expireCrypto(uint32_t now);
+#endif
   inline bool airDue(uint32_t now) const;
   void serviceAir();
   void expireAir(uint32_t now);
@@ -365,10 +377,6 @@ class MiniClient {
   void serviceAlertMap();
   void noteAlertMap(const AlertMap& seen,uint32_t version);
 #endif
-  void serviceCrypto();
-  void expireCrypto(uint32_t now);
-  void expireRates(uint32_t now);
-  bool monoTooLarge() const;
   void resetAlerts(const char* reason);   // forget all alert data and fetch again
 #if USP_MINI_SHELLY
   void serviceShelly();
@@ -464,6 +472,7 @@ class MiniClient {
   bool updateChecked_ = false;            // a check has worked since the start
   bool betaUpdates_ = false;              // read the test list of this board
   uint16_t updateRx_ = kUpdateRx;         // grows when GitHub's answer does not fit
+#if USP_MINI_CURRENCY
   // Exchange rates (MiniCurrency.h).
   bool currencyEnabled_ = false, currencyTried_ = false, ratesKnown_ = false;
   CurrencySource currencySource_ = CurrencySource::Privat;
@@ -474,6 +483,8 @@ class MiniClient {
   uint16_t currencyRx_ = 4096;            // grows when a TLS record does not fit
   FetchDiag currencyDiag_;
   const char* currencyError_ = "disabled";
+#endif
+#if USP_MINI_CRYPTO
   bool cryptoEnabled_ = false;
   CryptoRates crypto_;
   uint32_t cryptoMask_=kAllCoins;
@@ -482,6 +493,7 @@ class MiniClient {
   uint16_t cryptoRx_ = 4096;
   FetchDiag cryptoDiag_;
   const char* cryptoError_ = "disabled";
+#endif
   // Air quality of the weather place (MiniAir.h).
   Air air_;
   bool airEnabled_ = false, airTried_ = false, airKnown_ = false;

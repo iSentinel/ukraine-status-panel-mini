@@ -146,6 +146,14 @@ jobs:
       - name: Run the web page tests on the page of each build
         run: python3 tools/run_web_tests.py --each-build
 
+      # No variant leaves out the currency or the crypto card yet, so
+      # their pages are named here.
+      - name: Run the web page tests without the currency and crypto cards
+        run: |
+          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY
+          python3 tools/run_web_tests.py --off USP_MINI_CRYPTO
+          python3 tools/run_web_tests.py --off USP_MINI_CURRENCY --off USP_MINI_CRYPTO --off USP_MINI_FUEL
+
   # Reads the list of firmware variants from platformio.ini, so a new
   # variant is built here without editing this file.
   variants:

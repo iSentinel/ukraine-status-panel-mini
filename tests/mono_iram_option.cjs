@@ -3,6 +3,7 @@
 // the page greys the choice out. The release builds have that area
 // (docs/ULTRA_MONOBANK_IRAM.md) and send "monoIram": true in /api/config:
 // the choice is then offered like on the other boards.
+// Needs: USP_MINI_CURRENCY
 // Point WEBUI_HTML at the decompressed build asset.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

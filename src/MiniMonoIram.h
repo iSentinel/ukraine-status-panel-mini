@@ -8,6 +8,12 @@
 #ifndef USP_MINI_MONO_IRAM
 #define USP_MINI_MONO_IRAM 0
 #endif
+// monobank is a source of the currency screen only: a build without that
+// screen (-D USP_MINI_CURRENCY=0) needs none of this code.
+#if defined(USP_MINI_CURRENCY) && !USP_MINI_CURRENCY
+#undef USP_MINI_MONO_IRAM
+#define USP_MINI_MONO_IRAM 0
+#endif
 #if USP_MINI_MONO_IRAM && defined(ARDUINO_ARCH_ESP32)
 #error "USP_MINI_MONO_IRAM is for the ESP8266 only"
 #endif

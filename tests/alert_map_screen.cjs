@@ -1,5 +1,7 @@
 // Offline Chromium test of the alert map line in the screen list
 // (Screens -> Screen rotation, docs/ALERT_MAP.md).
+// Needs: USP_MINI_CRYPTO
+// (it moves a screen past the crypto row of the screen order)
 // Point WEBUI_HTML at src/webui.html:
 //   WEBUI_HTML=src/webui.html node tests/alert_map_screen.cjs
 //
