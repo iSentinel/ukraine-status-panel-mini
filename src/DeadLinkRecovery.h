@@ -22,7 +22,7 @@ class DeadLinkRecovery {
   // Call it often. `now`: milliseconds since the start. `connected`: Wi-Fi
   // says it is connected. `silent`: the router has stopped answering.
   DeadLinkStep step(uint32_t now, bool connected, bool silent) {
-    if (active_ && now - since_ > kRestartMs) return DeadLinkStep::Restart;
+    if (active_ && now - since_ >= kRestartMs) return DeadLinkStep::Restart;
     if (!connected) return DeadLinkStep::None;   // netLoop() keeps joining
     const bool again = refused_ && now - tried_ >= kRetryMs;
     if (!silent && !again) return DeadLinkStep::None;
