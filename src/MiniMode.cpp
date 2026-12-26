@@ -2864,37 +2864,56 @@ void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t
   if (changed.second) aidaGameCell(sample, gpu ? kAidaCpu : kAidaRam, 120, bg);
 }
 
+// The large value of the card at `x`: `text` with its unit, centred
+// together. `unitRoom` is the width kept for the unit.
+void aidaCardValue(const char* text, const char* unit, int unitRoom, int x, uint16_t color) {
+  using namespace uspmini;
+  const int width = smoothWidth(kSmoothBig, text);
+  const int left = x + (kAidaCardW - width - unitRoom) / 2;
+  smoothText(kSmoothBig, text, left, kAidaTop + 15, color, tile());
+  smoothText(kSmoothText, unit, left + width + 2, kAidaTop + 33, muted(), tile());
+}
+
 // One card of the top row at `x`: the name of the pair, its load in large
 // digits with a bar under it and its temperature in the top right corner.
-// A missing load is a dash and an empty bar.
-void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x) {
+// With `largeTemperature` the load and the temperature change places; the
+// bar still shows the load. A pair without a temperature keeps its load
+// large. A missing load is a dash and an empty bar.
+void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
+              bool largeTemperature) {
   using namespace uspmini;
   const uint16_t card = tile();
   const bool known = sample.valid & (1u << pair.load);
-  const int value = known ? aidaWhole(sample, pair.load) : 0;
+  const int load = known ? aidaWhole(sample, pair.load) : 0;
+  const int right = x + kAidaCardW - 7;
   gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, card);
   smoothText(kSmoothSmall, pair.name, x + 7, kAidaTop + 4, muted(), card);
-  aidaPairTemperature(sample, pair, x + kAidaCardW - 7, kAidaTop + 4, card);
   char text[8] = "-";
-  if (known) USP_SNPRINTF(text, sizeof(text), "%d", value);
-  const int width = smoothWidth(kSmoothBig, text);
-  const int left = x + (kAidaCardW - width - 14) / 2;
-  smoothText(kSmoothBig, text, left, kAidaTop + 15, known ? ink() : muted(), card);
-  smoothText(kSmoothText, "%", left + width + 2, kAidaTop + 33, muted(), card);
+  if (largeTemperature && pair.temperature >= 0 && (sample.valid & (1u << pair.temperature))) {
+    const int degrees = aidaWhole(sample, unsigned(pair.temperature));
+    USP_SNPRINTF(text, sizeof(text), "%d", degrees);
+    aidaCardValue(text, "\xc2\xb0" "C", 26, x, aidaInk(pair.limit, degrees, ink()));
+    aidaLoad(sample, pair.load, right, kAidaTop + 4, card);
+  } else {
+    if (known) USP_SNPRINTF(text, sizeof(text), "%d", load);
+    aidaCardValue(text, "%", 14, x, known ? ink() : muted());
+    aidaPairTemperature(sample, pair, right, kAidaTop + 4, card);
+  }
   const int room = kAidaCardW - 14;
   gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
-  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * value / 100, 4,
-                     aidaInk(kAidaLimitLoad, value, C_GREEN));
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * load / 100, 4,
+                     aidaInk(kAidaLimitLoad, load, C_GREEN));
 }
 
 // The two cards: CPU and, when the PC sends GPU readings, GPU; memory
 // otherwise. A card is drawn again only when its whole numbers changed.
 void drawAidaCards(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
-                   bool repaint) {
+                   bool largeTemperature, bool repaint) {
   const AidaPair& second = aidaHasGpu(now) ? kAidaGpu : kAidaRam;
-  if (repaint || aidaPairChanged(old, now, kAidaCpu)) aidaCard(now, kAidaCpu, 8);
+  if (repaint || aidaPairChanged(old, now, kAidaCpu))
+    aidaCard(now, kAidaCpu, 8, largeTemperature);
   if (repaint || aidaPairChanged(old, now, second))
-    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW);
+    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW, largeTemperature);
 }
 
 // Small arrow of the network lines: down for download, up for upload.
@@ -2981,8 +3000,9 @@ AidaGameChanges aidaGameChanges(const uspmini::Aida64Sample& old,
 
 // The PC page: the game layout while the PC sends a frame rate, the cards
 // and lines otherwise. Only the parts whose reading changed are drawn again.
-void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t bg,
-                    bool repaint) {
+// `largeTemperature` is the owner's choice for the cards (aidaCard()).
+void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
+                    bool largeTemperature, uint16_t bg, bool repaint) {
   using namespace uspmini;
   s_aidaLimits = &limits;
   static Aida64Sample previous;
@@ -2997,7 +3017,7 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t
   if (gaming) {
     drawAidaGaming(lang, sample, bg, aidaGameChanges(previous, sample, repaint));
   } else {
-    drawAidaCards(previous, sample, repaint);
+    drawAidaCards(previous, sample, largeTemperature, repaint);
     drawAidaLines(previous, sample, bg, repaint);
   }
   previous = sample;
@@ -3474,7 +3494,7 @@ struct MiniMode::View {
   const ClockSettings* clock=nullptr;
   const uspmini::PowerSnapshot* power=nullptr;
 #if USP_MINI_AIDA64
-  const uspmini::Aida64Limits* pcLimits=nullptr;   // colour limits of the PC screen
+  const Aida64Settings* pc=nullptr;   // colour limits and look of the PC screen
 #endif
   tm now{};
   int second=-1,date=-1;               // second of the day, day number
@@ -3603,7 +3623,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #if USP_MINI_AIDA64
   const bool pcFresh=uspmini::aida64Fresh();
   if(settings.aida64.inRotation && pcFresh)screens|=uspmini::kAida64LiveMask;
-  v.pcLimits=&settings.aida64.limits;
+  v.pc=&settings.aida64;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -4017,7 +4037,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   else if(!uspmini::weatherPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
 #if USP_MINI_AIDA64
-  if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
+  if(v.page==Page::Aida64)drawAidaValues(v.lang,v.pc->limits,v.pc->largeTemperature,v.bg,repaint);
 #endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);

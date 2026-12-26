@@ -687,6 +687,28 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The owner's large temperature changes places with the load. A shorter
+    // reading must erase the previous digits.
+    {"aida64-large-temperature", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 6540, 4100, 4400, 161000, 4200, 0, 10000, 9900}, 0x37f};
+     }, []() {
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Three digits fit the card; the memory has no temperature and keeps
+    // its load large.
+    {"aida64-large-temperature-hot-ram", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A CPU without a temperature sensor keeps its load large too.
+    {"aida64-large-temperature-no-sensor", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{2300, 0, 6540, 4100, 4400, 161000, 4200}, 125};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-gpu-fps-uk", [](Settings& s) {
        show(s, kTimePageMask);
        pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
