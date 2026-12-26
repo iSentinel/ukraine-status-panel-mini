@@ -33,10 +33,10 @@ name points to the Shelly file) counts once.
 | List | Version | Panel files |
 |---|---|---|
 | [beta-c2.json](../firmware/beta-c2.json) | `0.6.0` | 3 |
-| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev3` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev4` | 3 |
 | [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.0` | 3 |
 | [beta-pro.json](../firmware/beta-pro.json) | `0.6.0` | 3 |
-| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev3` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev4` | 3 |
 | [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
 | [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
 | [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
