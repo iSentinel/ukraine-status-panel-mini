@@ -5,6 +5,8 @@
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
+#include "DeadLinkRecovery.h"
+#include "KeepAliveGuard.h"
 #include "WifiLog.h"
 #include "config.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -20,6 +22,9 @@ static uint32_t    g_lastReconnect = 0;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
 static uint32_t    g_downSince = 0;      // 0 = connected; else millis() the drop began
+#if defined(ARDUINO_ARCH_ESP8266)
+static uspmini::DeadLinkRecovery g_deadLink;
+#endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
 // its event task; the boot loop and the setup-mode retry turn it into a short
@@ -72,6 +77,9 @@ static void logBoot() {
 
 static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  keepalive::connectionLost();
+#endif
   if (reason == 8 || reason == 36) return;   // our own disconnect, see above
   g_lastReason = reason;
   if (USP_WIFI_LOG && g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));
@@ -84,6 +92,9 @@ static void onStaConnected(uint8_t channel) {
 }
 
 static void onStaGotIp() {
+#if defined(ARDUINO_ARCH_ESP8266)
+  g_deadLink.online();
+#endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
   g_attempt.reset();   // a later drop is a new story
@@ -371,6 +382,37 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   startAP(s);
 }
 
+// Restarts the panel for `why`: planned, so it does not count as a crash.
+static void restartOnPurpose(RestartWhy why) {
+  platformQuickBootClear();
+  platformNoteRestart(why);
+  delay(100);
+  ESP.restart();
+}
+
+#if defined(ARDUINO_ARCH_ESP8266)
+// Wi-Fi still says "connected", but the router confirms nothing: drop the
+// connection and join the same network again (DeadLinkRecovery.h).
+static void recoverDeadLink(bool connected) {
+  switch (g_deadLink.step(millis(), connected, keepalive::connectionDead())) {
+    case uspmini::DeadLinkStep::Rejoin: {
+      keepalive::connectionLost();
+      g_lastReconnect = millis();
+      const bool accepted = WiFi.reconnect();
+      g_deadLink.rejoined(accepted);
+      if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
+      break;
+    }
+    case uspmini::DeadLinkStep::Restart:
+      netLogRestart(wifilog::kByDeadLink);
+      restartOnPurpose(RestartWhy::WifiStuck);
+      break;
+    case uspmini::DeadLinkStep::None:
+      break;
+  }
+}
+#endif
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -405,10 +447,7 @@ void netLoop() {
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(kept == uspmini::KeepJoin::LowMemory ? wifilog::kByRetry
                                                            : wifilog::kByLinkLost);
-        platformQuickBootClear();   // a planned restart, not a crash
-        platformNoteRestart(RestartWhy::Wifi);
-        delay(100);
-        ESP.restart();
+        restartOnPurpose(RestartWhy::Wifi);
         break;
       }
       case uspmini::SetupStep::None:
@@ -421,7 +460,11 @@ void netLoop() {
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
   platformMdnsUpdate();
-  if (WiFi.status() == WL_CONNECTED) {
+  const bool connected = WiFi.status() == WL_CONNECTED;
+#if defined(ARDUINO_ARCH_ESP8266)
+  recoverDeadLink(connected);
+#endif
+  if (connected) {
     g_downSince = 0;
     return;
   }
