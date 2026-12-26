@@ -2797,7 +2797,7 @@ void aidaFpsHead(Language lang, unsigned fps, uint16_t color, uint16_t bg) {
   using namespace uspmini;
   char text[16];
   USP_SNPRINTF(text, sizeof(text), "%u", fps);
-  gfxDev()->fillRect(0, 54, 240, 61, bg);
+  gfxDev()->fillRect(kScreenEdge, 54, 240 - 2 * kScreenEdge, 61, bg);
   smoothCentered(kSmoothBig, text, 54, color, bg);
   smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   const auto* history = aida64FpsHistory();
@@ -2840,7 +2840,8 @@ void aidaFpsGraph(uint16_t color, uint16_t bg) {
 void aidaGameCell(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
                   uint16_t bg) {
   using namespace uspmini;
-  gfxDev()->fillRect(x, 163, 120, 24, bg);
+  // The outer edge of the screen stays: the alert frame is drawn there.
+  gfxDev()->fillRect(x ? x : kScreenEdge, 163, 120 - kScreenEdge, 24, bg);
   smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
   aidaLoad(sample, pair.load, x + 76, 163, bg);
   aidaPairTemperature(sample, pair, x + 116, 163, bg);
@@ -2946,7 +2947,7 @@ void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int right, i
 // of these sensors gets a line without it.
 void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
   using namespace uspmini;
-  gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+  gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
   int x = 8;
   if (aidaHasGpu(now)) {
     smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
@@ -2975,7 +2976,7 @@ void drawAidaLines(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample
   for (unsigned i = 5; i <= 6; ++i) {
     if (!repaint && !aidaRowChanged(old, now, i)) continue;
     const int y = top + int(i - 4) * kAidaStep;
-    gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+    gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
     aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
     aidaLineValue(now, i, 232, y, ink(), bg);
   }
@@ -3018,7 +3019,7 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
   const bool gaming = aidaGaming(sample);
   // Another layout (game or usual, with or without a GPU): start clean.
   if (aidaGaming(previous) != gaming || aidaHasGpu(previous) != aidaHasGpu(sample)) {
-    gfxDev()->fillRect(0, kAidaTop, 240, 190 - kAidaTop, bg);
+    gfxDev()->fillRect(kScreenEdge, kAidaTop, 240 - 2 * kScreenEdge, 190 - kAidaTop, bg);
     repaint = true;
   }
   if (gaming) {
