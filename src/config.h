@@ -10,9 +10,9 @@
 // Firmware identity (shown in the web UI and in /api/status)
 // ---------------------------------------------------------------------------
 #define FW_NAME     "USP Mini"
-#define FW_VERSION  "0.6.1"
+#define FW_VERSION  "0.6.2"
 #ifndef FW_VERSION_SUFFIX
-#define FW_VERSION_SUFFIX "-dev2"
+#define FW_VERSION_SUFFIX "-dev1"
 #endif
 // 1: planned power outage schedule (Power screen). 0: a build with alerts
 // but without the schedule or SvitloBot: no schedule/report/ping requests,
@@ -23,10 +23,7 @@
 // 1: optional MQTT / Home Assistant report (MiniMqtt.h, off until the owner
 // turns it on). 0: a build without it: no MQTT code, no "mqtt" settings,
 // and the web page hides the MQTT tab.
-// The NM-TV, C2 and SDC2 boards have a 1.5 MB program slot: with the
-// outage schedule in the build there is no room for MQTT (about 10 KB), so
-// platformio.ini sets this flag to 0 in those builds; their NoPower builds
-// keep MQTT (owner decision of 2026-12-17, measured in PR 74).
+// Every published build has it.
 #ifndef USP_MINI_MQTT
 #define USP_MINI_MQTT 1
 #endif
@@ -83,6 +80,22 @@
 // Limits
 // ---------------------------------------------------------------------------
 #define MAX_WIFI_NETS 4   // saved Wi-Fi networks; the strongest visible one wins
+
+// Wi-Fi event journal (WifiLog.h, docs/WIFI_LOG.md). On by default on the
+// ESP8266 (SmallTV Ultra, where issue 42 happens). Off by default on the
+// ESP32 boards, and cannot be turned on there: the NM-TV image has no flash
+// left for it, and the ESP32 runs Wi-Fi events in their own task, at the
+// same time as the loop, while the journal has no lock.
+#ifndef USP_WIFI_LOG
+#if defined(ARDUINO_ARCH_ESP8266)
+#define USP_WIFI_LOG 1
+#else
+#define USP_WIFI_LOG 0
+#endif
+#endif
+#if USP_WIFI_LOG && !defined(ARDUINO_ARCH_ESP8266)
+#error "USP_WIFI_LOG works only on the ESP8266 (see the note above)"
+#endif
 
 // ---------------------------------------------------------------------------
 // Web UI password (off by default). Digest auth, so the password itself is

@@ -1,0 +1,37 @@
+{
+  "tested": [
+    {
+      "file": "usp-mini-0.6.1-shelly.bin",
+      "build": "esp8266",
+      "sha256": "3061df4648b6d2e703c95e0d3169c6bf12aff24e04b5dcf38d5ce9b2d5ffdbec",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-26",
+      "result": "PASS",
+      "note": "Update over the web page from 0.6.1-dev4, settings kept. 30 minutes of normal use: 170 of 170 alert checks, the latest 218 ms late, no restart, at least 1,520 bytes of stack and 10,080 bytes of memory left. 10 minutes with three programs loading the page without a pause: 63 of 64 alert checks, one skipped for lack of memory, the next one good after 4.65 s; 1,737 page requests, none failed. A real alert, the status dots and the large temperature were seen on the screen. The full settings copy: 403 without a page password. One planned restart took 2 minutes to join Wi-Fi (issue 42)."
+    },
+    {
+      "file": "usp-mini-0.6.1.bin",
+      "build": "esp8266-noshelly",
+      "sha256": "8d676acb35a079a659bfeb70907852028031c8422fb3445c857c99d3f76e85c0",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-26",
+      "result": "PASS",
+      "note": "About 4 minutes of normal use: 23 of 23 alert checks, the last one 123 ms late, no restart by itself, all sources loaded; at least 1,744 bytes of stack and 12,944 bytes of memory left."
+    },
+    {
+      "file": "usp-mini-0.6.1-nopower.bin",
+      "build": "esp8266-nopower",
+      "sha256": "30c598d326e212528ebd18021a9767246cc44242ea4ce8e9647309afa63f52fb",
+      "panel": "SmallTV Ultra (ESP8266)",
+      "date": "2026-12-26",
+      "result": "PASS",
+      "note": "About 4 minutes of normal use: 21 of 21 alert checks, the last one 107 ms late, no restart by itself, all sources of this build loaded; at least 1,760 bytes of stack and 13,976 bytes of memory left."
+    }
+  ],
+  "not_tested": [
+    {
+      "board": "sdc2",
+      "reason": "no SDC2 of our own yet. The test version 0.6.1-dev4 runs on a user's SDC2; 0.6.1 differs from it by the four small changes of pull request 406"
+    }
+  ]
+}

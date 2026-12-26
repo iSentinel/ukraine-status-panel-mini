@@ -9,7 +9,8 @@ Firmware for the GeekMagic SmallTV Ultra (ESP-12F / ESP8266, 4 MiB flash,
 - **Clock** with the date and the panel IP address.
 - **Weather** for a chosen city (Open-Meteo), with an optional line about
   the air quality (Open-Meteo Air Quality, off by default).
-- **Power** – today's planned outage schedule for your group (SvitloPulse).
+- **Power** – today's planned outage schedule for your group (SvitloPulse,
+  with a backup source: [POWER_BACKUP.md](POWER_BACKUP.md)).
 
 An air raid alert (Kyiv Digital, or a region from NEPTUN) is shown at the
 bottom of every screen and can take over the whole screen.
@@ -60,60 +61,37 @@ The fuel prices screen (`docs/FUEL_PRICES.md`) can be left out of any
 build with the flag `-D USP_MINI_FUEL=0`: the screen is then never shown,
 the prices file is not downloaded, and the web page hides the fuel
 settings. A fork that collects its own prices file names its address with
-`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). Every NM-TV-154 build has
-it: with the fuel screen and the generator cost of the web page its
-1.5 MB program slot keeps less than the required 8 KB free (owner's
-choice of 17.12.2026).
+`-D USP_FUEL_URL=...` (see `src/MiniFuel.h`). No published build leaves
+the screen out.
 
 The home server screen (values sent to `/api/widgets`,
 `docs/LOCAL_API.md`) can be left out of any build with the flag
 `-D USP_MINI_WIDGETS=0`: the screen is never shown, `/api/widgets` is not
-there, and the web page hides the screen. Every C2 build
-uses it (shared flags `[usp_mini_c2_flags]`):
-with the screen the main build keeps less than the required 8 KB of the
-program slot free, and the `_nopower` build does next to MQTT (owner's
-choices of 18.12.2026, PR 77). The SDC2 builds have the screen again
-(measured in PR 300). The main NM-TV-154 build uses it too (no
-room for it next to the outage schedule); its `_nopower` builds have the
-screen and leave out the diagnostics screen instead. All other builds
-have the screen. Panels without it keep its
+there, and the web page hides the screen. All published builds have the
+screen. Panels without it keep its
 bit in the saved order, so the order stays the same after moving between
 builds.
 
 The alert map (`docs/ALERT_MAP.md`) is built in only with the flag
-`-D USP_MINI_ALERT_MAP=1`. The Ultra builds set it; the other boards get
-the map after it has proved itself there (owner's decision of
-23.12.2026). The flag also decides whether the web page explains the map.
+`-D USP_MINI_ALERT_MAP=1`. Every build sets it. The flag also decides whether the web page explains the map.
 
 The Formula 1 screen (`docs/SPORTS.md`) can be left out of any build with
 the flag `-D USP_MINI_SPORTS=0`: the screen is then never shown, the
 calendar file is not downloaded, and the web page hides its row. A fork
 that collects its own calendar names its address with
-`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). The main SDC2 and C2
-builds (`usp_mini_sdc2_noshelly`, `usp_mini_c2_noshelly`) use that flag:
-their program slot has no room left for it (owner's choice of
-18.12.2026). Their `_nopower` builds keep the screen: they take the
-shared flags of the board (`[usp_mini_sdc2_flags]`,
-`[usp_mini_c2_flags]`), not those of the main build.
+`-D USP_SPORTS_URL=...` (see `src/MiniSports.h`). No published build uses the flag.
 
 The row "Average" of the fuel screen (the average price of Ukraine, a
 second file) can be left out on its own with `-D USP_MINI_FUEL_AVERAGE=0`:
 the fuel screen stays, the second file is never asked, the screen and the
 web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
-default chains are shown. Every NM-TV-154 build sets it together with
-`-D USP_MINI_FUEL=0` (no fuel screen, so no row either); every build with
-the fuel screen has the row. The full SDC2 and C2 builds with Shelly were
-built without it (owner's choice of 17.12.2026, no room); those builds
-are no longer made (PR 97).
+default chains are shown. Every build with the fuel screen has the row.
 
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
-web page hides its settings. The experimental touch build
-`usp_mini_nmtv_nopower_touch` uses it, together with
-`-D USP_MINI_POWER=0` (and the fuel flag of every NM-TV build): its 1.5 MB program slot
-has no room left for the world clock, fuel or outage schedule screens.
+web page hides its settings. No build uses the flag.
 
 Energy saving ([ENERGY_SAVING.md](ENERGY_SAVING.md)) can be left out of
 any build with the flag `-D USP_MINI_SAVING=0`: its settings are not kept,
@@ -123,8 +101,7 @@ Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the
 reading now, the panel does not send `miniPowerTotals` in `/api/status`,
-and the web page hides the hint about the totals. The NM-TV-154
-builds use it, because their program slot has no room for it
+and the web page hides the hint about the totals. No build uses the flag
 (`tests/test_power_totals_flag.py` checks this).
 
 The small weather picture and the temperature in the date line of the
@@ -190,9 +167,9 @@ last checked for SvitloBot, only after a check), `miniSvitlobotAcceptedAgeSec`
 sees (the check of the source) and what it delivered (the reports) are kept
 apart, so a lost report is never taken for a power outage. The ages are
 counted from the panel's own millisecond counter, so they are right only
-below about 49.7 days. NM-TV-154 builds leave these diagnostics out
-(`USP_MINI_HOME_DIAG=0` in `platformio.ini`, no room in the flash slot):
-their screens look as in 0.6.1 and the status has none of these fields. `tests/test_home_diag_boards.py` checks the list.
+below about 49.7 days. A build with `USP_MINI_HOME_DIAG=0` leaves these
+diagnostics out: its screens look as in 0.6.1 and the status has none of
+these fields. No build does so today. `tests/test_home_diag_boards.py` checks the list.
 
 The diagnostics screen (screen 13, bit 8192 of `miniScreens`, off by
 default) shows the panel's own state on one screen of the rotation: the
@@ -209,8 +186,7 @@ only what the panel already knows: no requests of its own, no passwords,
 keys or addresses. The text rules are in `src/MiniDiagScreen.h`
 (`tests/test_diag_screen.cpp`). `miniDiagScreen: true` in the status tells
 the web page that the build has the screen; `USP_MINI_DIAG_SCREEN=0` builds
-it out (the NM-TV-154 `_nopower` builds do: no room next to the home
-server screen, owner's choice of 18.12.2026, PR 77): it cannot be asked for by name, a rotation of only that screen
+it out (no build does so today): it cannot be asked for by name, a rotation of only that screen
 shows the clock, and the settings file and the web page keep the saved
 choice for a later build with the screen.
 A saved screen order that lacks some of the screens added after the first
@@ -445,6 +421,9 @@ new screen or setting that changes a screen gets its case and its picture
 in the same pull request. What the pictures show and what they do not:
 [tests/screens/README.md](../tests/screens/README.md).
 
+To try the same screens by hand, with running time, alerts and the settings
+page: [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).
+
 How to install on a panel with the factory firmware (loader, then the
 panel firmware): see [INSTALL_EN.md](../INSTALL_EN.md)
 ([UA](../INSTALL_UA.md), [RU](../INSTALL_RU.md)).
@@ -465,21 +444,30 @@ old libraries. Check that
 has `CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN 4096`.
 The options also turn off the messages that the Espressif libraries write
 to the serial port of the SDC2 (`CONFIG_LOG_DEFAULT_LEVEL_NONE`): their
-texts took about 60 KB of the program slot. To look into a fault inside
-these libraries, take the four `CONFIG_LOG_` lines out and build again;
-the main build may then be too large for a release.
+texts took about 60 KB of the program slot. The C2 builds do the same. To
+look into a fault inside these libraries, take the four `CONFIG_LOG_`
+lines out and build again; the build may then be too large for a release.
 Use `firmware.bin`, not `firmware.factory.bin`: the panel installs only the
-app image. The other SDC2 build is `usp_mini_sdc2_nopower`. Since 0.6.1
-the SDC2, C2 and NM-TV-154 have no build with Shelly (no room left in
-the program slot; owner's choice of 17.12.2026 for SDC2 and C2, the
-project rule that Shelly goes first for NM-TV-154). `python tools/build_release_set.py`
-puts `usp-mini-<version>-sdc2.bin` and `-sdc2-nopower.bin` into `dist/`;
-there is no `-sdc2-shelly.bin`, `-c2-shelly.bin` or `-nmtv-shelly.bin` and
-no list entry for
-them (`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
+app image. The other SDC2 builds are `usp_mini_sdc2` (with Shelly) and
+`usp_mini_sdc2_nopower`. The SDC2, C2 and Pro have the same features as
+the Ultra in each of the three builds (owner's decision of 24.12.2026),
+the NM-TV-154 in its two builds (owner's decision of 26.12.2026, not tested
+on a real NM-TV-154);
+`tests/test_build_flags.py` compares the flags. `python tools/build_release_set.py`
+puts `usp-mini-<version>-sdc2.bin`, `-sdc2-shelly.bin` and
+`-sdc2-nopower.bin` into `dist/`.
+Since 0.6.1 only the NM-TV-154 has no build with Shelly (the room is kept
+for new functions; the project rule that Shelly goes first): there is no
+`-nmtv-shelly.bin` and no list entry for it
+(`RETIRED_BUILDS` in `tools/check_release_dir.py`). Released panels
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
 (`RELEASE_NOTES.md`). A panel offers updates only for its own board.
+The NM-TV-154 builds leave out the texts of the internal checks (`assert`)
+of the Espressif libraries (`CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT`)
+to save room in the program slot. A failed check still restarts the panel,
+but the serial port shows its address, not its file and line;
+`firmware.elf` of the same build turns the address into both.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
@@ -728,6 +716,7 @@ they have no data lines on the USB socket.
 | `src/MiniSvitlobot.h` | SvitloBot rules: key check, request address, when to ping or send "no power" (tried by `tests/test_svitlobot.cpp`) |
 | `tools/gzip_webui.py` | Rebuilds `src/webui.h` after editing `src/webui.html` |
 | `tools/page_builds.py` | Which settings page each variant gets; checks the page inside a built image |
+| `tools/build_names.py` | The one list of builds: build names, file names, slot sizes. Writes it for the panel (`src/UpdateBuilds.h`) and the page (`src/web/update_builds.js`) |
 | `tools/check_ram_budget.py`, `tools/ram_budget.json` | CI check of the static RAM of the ESP8266 builds against their budget |
 | `src/MiniSmoothText.cpp` | Draws smooth (anti-aliased) text |
 | `src/MiniSmoothFont.h` | The smooth fonts (made by `tools/make_fonts.py`, do not edit) |
@@ -757,6 +746,9 @@ parts ([WEB_PAGE_PARTS.md](WEB_PAGE_PARTS.md)).
 Install Zopfli first (`pip install zopfli`): it packs the page about 3 KB
 smaller than zlib, and CI uses it too. Without it the script and the build
 use zlib, say so in their output, and the page takes that much more flash.
+After changing the list in `tools/build_names.py` run
+`python tools/build_names.py` and then `python tools/gzip_webui.py` (a host
+test fails until you do).
 After changing a certificate in `src/MiniTrust.h` run
 `python tools/make_trust_der.py` (a host test fails until you do).
 

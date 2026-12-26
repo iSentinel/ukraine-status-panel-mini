@@ -55,8 +55,8 @@ consumption is never more exact than that.
   not on the panel and not in its backup.
 - The panel itself does nothing new: no extra requests, no screen, no
   setting. It only adds the prices it already has to its status reply.
-- NM-TV-154 builds have neither the fuel screen nor this calculator: its
-  program slot has no room left for them (docs/BUILD.md).
+- Every build has it. On NM-TV-154 (since 0.7.0) it was checked by build
+  and host tests only.
 
 ## The chains
 
@@ -170,11 +170,15 @@ and the source of the numbers in `src`:
 ```
 
 The publisher (`tools/publish_fuel_prices.py`) runs both collectors and
-publishes both files in one commit. The average follows the rules of a
-chain: when it cannot be read it keeps its last value while its time
-`t` is less than a day old (since `t` is the start of the day of the
-data, that is to the end of that day), then the file is left out and the
-panel keeps what it has, ageing by the same `t`.
+publishes both files in one commit. When the average cannot be read it
+keeps its last value while its time `t` is less than 72 hours old. `t` is
+the start of the day of the data, so that is to the end of the second day
+after it: exactly as long as the same day would still be taken from the
+site (see "Data more than two days old" above). Then the file is left out
+and the panel keeps what it has. The kept average keeps its `t`, so the
+panel shows it as old after 36 hours, and every firmware with the row
+"Average" accepts it (their own limit is a week). A chain is kept for a
+day, because its time is the moment of reading, not the start of a day.
 
 When no chain at all can be read but the average was read now, only the
 average is renewed: the commit holds the new `fuel-average.json` and the
@@ -187,8 +191,7 @@ average only kept from the published file never causes a publication on
 its own. When neither the chains nor the average can be read, nothing is
 published.
 
-Every build with the fuel screen offers the row; NM-TV-154 has no fuel
-screen at all (docs/BUILD.md).
+Every build with the fuel screen offers the row.
 
 The collector accepts the AZS24 CSV with or without a UTF-8 byte order mark.
 If the published files contain no usable average after the fallback check,
@@ -361,3 +364,36 @@ row date and maximum station-price count on that day are also recorded.
 No CSV text or credentials are written. This makes repeated downloads
 and rejected data windows distinguishable without weakening the existing
 100-price and two-day rules, changing the published schema or the fallback.
+
+### When the average is not read
+
+The log of the run says what came instead of the expected file:
+
+```
+average prices not read: the file has no column date, fuel, avg_uah, prices_count (HTTP status 200, type 'text/plain', 17 bytes received, length announced: '17'; 17 characters, title '', starts with 'Too many requests')
+```
+
+- The first part is the reason, the brackets describe the answer: the HTTP
+  status, the type, how many bytes came and how many the site announced,
+  the title of a web page and at most 200 first visible characters.
+- An error status such as 403 or 429 is named by itself: `average prices
+  not read: HTTP Error 429: Too Many Requests`.
+- `the answer was cut short` means that fewer bytes came than the site
+  announced. Such an answer is not used even when its rows look good: the
+  newest day may be in the lost part. The same holds for the page of a
+  chain, `robots.txt` and the answers of the sports collector.
+- `broken answer` means that an answer sent in chunks ended too early or
+  that the answer was not valid HTTP.
+- `unknown text encoding` means that the site named an encoding the
+  program does not know.
+
+When the published prices cannot be kept either, the next line gives the
+reason:
+
+```
+ua: the previous prices are not kept: they are 72.5 hours old, the limit is 72 hours
+```
+
+The age of the average is counted from the start of its day (00:00 UTC),
+not from the time it was read. `ua` is the name of the average; the same
+line is written for a chain, with its limit of 24 hours.
