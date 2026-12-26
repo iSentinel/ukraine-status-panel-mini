@@ -9,7 +9,9 @@ builds it with the real settings code and a stand-in for the server
 1. without a page password "/api/export?secrets=1" is refused with 403;
 2. the usual copy is always given and never has a password in it;
 3. with a page password the full copy is the settings file as it is;
-4. full copies saved earlier are still restored.
+4. full copies saved earlier are still restored;
+5. without a login neither copy is given;
+6. the browser is told not to keep either copy.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_settings_export.py
 """
