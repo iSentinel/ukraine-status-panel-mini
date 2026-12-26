@@ -3053,6 +3053,11 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
 //   y  56..98   a battery filled up to the charge, the charge beside it
 //   y 104..120  the status text, or for old values "Застаріло: 7 хв"
 //   y 125..188  the other values, one row each (up to three)
+//   "cards" (two to four values):
+//   y  52..118 and 123..189  two cards side by side, a third value on a card
+//               of the full width; two values only: one line of cards in the
+//               middle. On a card: the name, the value, large, and a bar
+//               under a percentage. Old values are shown as "rows"
 // A yellow or red value also gets a "!" before it, so its meaning does not
 // rest on the colour alone. Old values are all grey.
 // ---------------------------------------------------------------------------
@@ -3064,6 +3069,8 @@ constexpr int kWidgetBigName=80,kWidgetBigValue=104,kWidgetBigUnit=146,kWidgetBi
 constexpr int kBatteryX=12,kBatteryTop=56,kBatteryW=76,kBatteryH=42;   // without the tip
 constexpr int kBatteryValueX=104,kBatteryLine=104;
 constexpr int kBatteryRowTop=125,kBatteryRowStep=21;
+constexpr int kCardLeft=8,kCardW=108,kCardH=67,kCardStepX=116,kCardStepY=71;
+constexpr int kCardEdge=7,kCardBarTop=58,kCardBarH=4;   // inside a card
 
 // Colour of a value. On an alert background, and for old values, only the
 // usual colours: another colour would be hard to read there.
@@ -3226,6 +3233,49 @@ void widgetBattery(Language lang,const uspmini::WidgetSnapshot& w,bool old,uint3
   for(int i=1;i<w.count;i++)
     widgetRow(w.items[i],kBatteryRowTop+(i-1)*kBatteryRowStep,old,bg);
 }
+// The bar of a percentage at the bottom of a card, green unless the sender
+// asked for yellow or red ("lo", "hi", "st").
+void widgetCardBar(const uspmini::WidgetItem& item,int x,int y,int width) {
+  using namespace uspmini;
+  const int percent=batteryCharge(item);
+  const WidgetTone tone=item.tone==WidgetTone::Plain?WidgetTone::Ok:item.tone;
+  gfxDev()->fillRect(x,y,width,kCardBarH,base());
+  if(percent>0)gfxDev()->fillRect(x,y,width*percent/100,kCardBarH,widgetInk(tone,true,false));
+}
+// One card: the name in the corner, the value large in the middle. A unit
+// that does not fit beside the value goes to the right corner.
+void widgetCard(const uspmini::WidgetItem& item,int x,int y,int width) {
+  using namespace uspmini;
+  const uint16_t card=tile();
+  const int room=width-2*kCardEdge;
+  const bool known=item.value[0]!=0;
+  const char* value=known?item.value:"-";
+  const bool mark=known&&widgetAlarming(item.tone);
+  const WidgetBigLook look=widgetBigLook(item,value,mark,room);
+  gfxDev()->fillRoundRect(x,y,width,kCardH,6,card);
+  int nameRoom=room;
+  if(item.unit[0]&&!look.unitBeside) {
+    const int unitW=smoothWidth(kSmoothSmall,item.unit);
+    smoothText(kSmoothSmall,item.unit,x+width-kCardEdge-unitW,y+3,muted(),card);
+    nameRoom-=unitW+4;
+  }
+  char name[sizeof(item.name)];
+  fitText(kSmoothSmall,item.name,name,nameRoom);
+  smoothText(kSmoothSmall,name,x+kCardEdge,y+3,muted(),card);
+  widgetBigLine(item,value,mark,look,widgetInk(item.tone,known,false),
+                x+(width-widgetBigWidth(item,value,*look.font,mark,look.unitBeside))/2,
+                y+15+kSmoothBig.inkBottom,card);
+  if(widgetHasBar(item))widgetCardBar(item,x+kCardEdge,y+kCardBarTop,room);
+}
+// The "cards" layout: two cards in a line, an odd last one across the screen.
+void widgetCards(const uspmini::WidgetSnapshot& w) {
+  const int top=w.count>2?kWidgetTop:kWidgetTop+kCardStepY/2;
+  for(int i=0;i<w.count;i++) {
+    const bool wide=i%2==0&&i==w.count-1;
+    widgetCard(w.items[i],kCardLeft+i%2*kCardStepX,top+i/2*kCardStepY,
+               wide?kCardStepX+kCardW:kCardW);
+  }
+}
 // Changes whenever the screen must be drawn again: new values, and old
 // values every minute (WidgetStore::drawKey).
 uint32_t widgetsKey() { return g_miniMode.widgets().drawKey(millis()); }
@@ -3249,8 +3299,9 @@ void drawWidgets(Language lang,uint16_t bg) {
   const bool old=store.stale(now);
   screenTitle(w->title,old?muted():ink(),bg);
   if(w->layout==WidgetLayout::Battery){widgetBattery(lang,*w,old,store.ageSec(now),bg);return;}
+  if(w->layout==WidgetLayout::Cards&&!old){widgetCards(*w);return;}
   if(old)widgetOldLine(lang,store.ageSec(now),kWidgetOldTop,bg);
-  if(w->layout!=WidgetLayout::Rows){widgetSingle(*w,old,bg);return;}
+  if(w->layout!=WidgetLayout::Rows&&w->layout!=WidgetLayout::Cards){widgetSingle(*w,old,bg);return;}
   for(int i=0;i<w->count;i++)widgetRow(w->items[i],kWidgetRowTop+i*kWidgetRowStep,old,bg);
 }
 #endif  // USP_MINI_WIDGETS

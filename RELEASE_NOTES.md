@@ -68,6 +68,11 @@
   script `tools/ups_to_panel.py`
   ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
   by tests on a computer, not yet on a real panel.
+- **Cards with large values on the Home server screen.** Two to four values
+  from Home Assistant or a script, each on its own card with large digits,
+  and a bar under a percentage: add `"layout":"cards"` to the text
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 

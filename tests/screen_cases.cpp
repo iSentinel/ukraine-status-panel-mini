@@ -803,6 +803,51 @@ const Case kCases[] = {
                      "{\"name\":\"Заряд\",\"v\":64,\"u\":\"%\"},"
                      "{\"name\":\"Навантаження\",\"v\":28,\"u\":\"%\"}]}");
      }},
+    // Layout "cards": a server, all four values in order.
+    {"widgets-cards-ru", [](Settings& s) { show(s, kWidgetsPageMask, "ru"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Proxmox\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"CPU\",\"v\":42.3,\"u\":\"%\",\"d\":0,\"hi\":90},"
+                     "{\"name\":\"Память\",\"v\":64,\"u\":\"%\",\"hi\":90},"
+                     "{\"name\":\"Темп. CPU\",\"v\":53,\"u\":\"°C\",\"hi\":80},"
+                     "{\"name\":\"NVMe\",\"v\":61,\"u\":\"°C\",\"hi\":75}]}");
+     }},
+    // Yellow, red, not known and a long value; the frame of an alert.
+    {"widgets-cards-colours-uk", [](Settings& s) {
+       show(s, kWidgetsPageMask);
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Drone);
+     },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Сервер\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Процесор\",\"v\":100,\"u\":\"%\",\"st\":\"bad\"},"
+                     "{\"name\":\"Диск\",\"v\":null,\"u\":\"%\"},"
+                     "{\"name\":\"Температура\",\"v\":88.5,\"u\":\"°C\",\"hi\":80},"
+                     "{\"name\":\"Мережа\",\"v\":123456.78,\"u\":\"Мбіт/с\"}]}");
+     }},
+    // Three values: the last card is as wide as the screen.
+    {"widgets-cards-three-en", [](Settings& s) { show(s, kWidgetsPageMask, "en"); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Home\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Inside\",\"v\":21.4,\"u\":\"°C\"},"
+                     "{\"name\":\"Humidity\",\"v\":45,\"u\":\"%\",\"st\":\"ok\"},"
+                     "{\"name\":\"Front door\",\"v\":\"closed\",\"st\":\"ok\"}]}");
+     }},
+    // Two values: one line of cards in the middle.
+    {"widgets-cards-two-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Роутер\",\"ttl\":180,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"Пінг\",\"v\":15,\"u\":\"мс\"},"
+                     "{\"name\":\"Wi-Fi\",\"v\":28}]}");
+     }},
+    // Old values of this layout are the grey rows.
+    {"widgets-cards-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
+     nullptr, [](MiniMode&, const Settings&) {
+       widgetsScreen("{\"title\":\"Proxmox\",\"ttl\":30,\"keep\":600,\"layout\":\"cards\",\"items\":["
+                     "{\"name\":\"CPU\",\"v\":42,\"u\":\"%\"},"
+                     "{\"name\":\"Пам'ять\",\"v\":64,\"u\":\"%\"}]}");
+     }},
     // Sent with "ttl":30 and "keep":600: a minute later they are old.
     {"widgets-old-uk", [](Settings& s) { show(s, kWidgetsPageMask); },
      nullptr, [](MiniMode&, const Settings&) {

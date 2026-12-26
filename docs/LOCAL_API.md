@@ -208,7 +208,7 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it) or `battery` (a UPS or a power station, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it), `battery` (a UPS or a power station, see below) or `cards` (two to four large values, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
 | `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
@@ -223,6 +223,28 @@ On a screen coloured by an alert the values keep the usual colour (the
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
 ```
+
+### Cards with large values
+
+The layout `cards` gives every value a card of its own, with large digits,
+like the PC sensors screen:
+
+```
+{"title":"Proxmox","ttl":180,"layout":"cards",
+ "items":[{"name":"CPU","v":42,"u":"%","hi":90},
+          {"name":"Memory","v":64,"u":"%","hi":90},
+          {"name":"CPU temp","v":53,"u":"°C","hi":80},
+          {"name":"NVMe","v":61,"u":"°C","hi":75}]}
+```
+
+- The cards go from left to right, two in a line. A third value gets a card
+  as wide as the screen; a single value is shown as `single`.
+- A value from 0 to 100 with the unit `%` has a bar under it: green, or in
+  the colour of `lo`, `hi` or `st`. The bar is empty for `null`.
+- A long value is drawn in smaller letters, never cut; its unit then goes
+  to the corner of the card. A name longer than about 10 letters is cut.
+- Old values (`keep`) are shown as the grey `rows`. A panel without this
+  layout shows the same text as `rows`.
 
 ### A UPS or a power station
 

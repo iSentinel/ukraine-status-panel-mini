@@ -194,6 +194,9 @@ Home Assistant examples (`automations.yaml`), sent every minute:
            {"name":"Power","v":{{ states('sensor.shelly_power') | float(none) | tojson }},"u":"W"}]}
 ```
 
+For large digits on cards add `"layout":"cards"` to the text
+([LOCAL_API.md](LOCAL_API.md#cards-with-large-values)).
+
 A UPS or a power station looks best with the layout `battery`: the ready
 `payload` for Home Assistant is in
 [LOCAL_API.md](LOCAL_API.md#a-ups-or-a-power-station).
