@@ -74,6 +74,7 @@ DEFAULT_CONFIG = {
         "miniDateFormat": 2,
         "miniAlertDuration": True,
         "miniAlertFrame": False,
+        "miniDotsHidden": 0,
         "miniBackground": "",
         "miniCurrency": {"source": 0, "list": 3, "crypto": 0},
         "miniFuel": 15,
@@ -128,6 +129,11 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "synced": True,
         "time": time.strftime("%H:%M:%S"),
         "uptime": int(time.time() - started),
+        "reset": "Software/System restart",
+        "miniRestart": "update",
+        # The fuel prices do not answer, so they are asked less often.
+        "miniFails": {"weather": 1, "fuel": 4},
+        "miniPauses": {"fuel": 60},
         "heap": 31000,
         "maxblk": 28000,
         "lowHeap": 6584,
@@ -150,6 +156,8 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        "miniPowerBackup": False,
+        "miniPowerBackupError": "",
         **svitlobot_status(svitlobot_mode),
         **fuel_status(fuel_on),
     }
