@@ -19,10 +19,17 @@ Returns JSON. Useful fields:
 |---|---|
 | `miniAlert` | alert state of the chosen region |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
+| `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
+| `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
+| `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
+| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, or `restart` when it is not known. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
+| `miniPowerBackup` | `true` while the schedule comes from the backup source ([POWER_BACKUP.md](POWER_BACKUP.md)) |
+| `miniPowerBackupError` | why the last request to the backup source failed; empty after a good one and before the first |
+| `miniPowerBackupHttp`, `miniPowerBackupTls`, `miniPowerBackupBodyBytes`, `miniPowerBackupRx`, `miniPowerBackupElapsedMs`, `miniPowerBackupHandshakeMs` | the last request to the backup source: HTTP code (206 is good), TLS error code, bytes read, size of the TLS buffer, time taken and time of the secure connection setup, in milliseconds |
 | `miniSvitlobot` | `off`, `waiting`, `power on` or `power off` |
 | `miniMainsMinutes`, `miniMainsExact` | how long the power has been on or off, in minutes; `miniMainsExact` is `false` when the panel started later than the change, so the real time is longer |
 | `miniAirIndex`, `miniAirPm25` | air quality of the weather place, when "Show the air quality" is on: the European air quality index (0 is clean air; 20, 40, 60, 80 and 100 start the next worse step) and the fine dust PM2.5 in µg/m³. Both are left out while the panel has no fresh values |
@@ -43,6 +50,7 @@ Returns JSON. Useful fields:
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
+| `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
 
 
 ### Ultra receive diagnostics (#141)
@@ -351,6 +359,23 @@ client has already sent, then closes the connection. That is the time of
 the drop alone: sending the request and the headers before it takes as
 long as the client and the network need.
 
+Sending has a limit too. The page, the settings, the status and the Wi-Fi
+scan are each given up when the client takes nothing for a few seconds, or
+when the whole answer, headers included, takes longer than 20 s on the
+Ultra and the other ESP8266 boards, and 12 s on the ESP32 boards
+(`src/AnswerLimit.h`). The connection is then closed part way. Before, only
+the pause between two pieces was limited, so a client that took a little
+now and then held the panel, alert checks included, for minutes.
+
+These are the limits after which no new piece is started. A write that has
+already begun can add its own wait when the panel has no memory for the
+network: up to 5 s on the ESP8266 and up to 10 s on the ESP32. So one answer
+holds the panel for at most about 25 s (ESP8266) or 22 s (ESP32), and
+normally much less. This is no guarantee for the time of an alert check:
+several answers, or a download of the panel itself, can follow each other.
+Not limited as a whole are the full copy of the settings with passwords and
+short replies such as "saved" or an error.
+
 **Request line and headers (Ultra and the other ESP8266 boards).** The
 web server of the ESP8266 core reads the request line, the headers and
 the text lines of a form without any length limit. The panel reads them
@@ -420,3 +445,5 @@ python3 tools/mock_panel.py --port 8080
 Opens the settings page of the panel on the computer with made-up data.
 Requests to `/api/screen` and `/api/notify` are only written to the log.
 Add `--alert` to see the page during an alert, `--help` for all options.
+With `--screen` the panel's screen is drawn too, and these requests change
+it: see [SCREEN_SIMULATOR.md](SCREEN_SIMULATOR.md).

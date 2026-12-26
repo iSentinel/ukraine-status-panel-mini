@@ -16,7 +16,13 @@
 // The start-up, setup and fault screens (src/Gfx.cpp) are drawn once each:
 // the firmware draws them whole.
 //
+// Nothing may be drawn outside the screen: the panel would cut it off.
+//
+// When all cases are drawn, an air alert also begins and ends over each of
+// them (checkAlertOverCases).
+//
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
+//        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -28,6 +34,8 @@
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
+#include "live_panel.h"
+#include "picture.h"
 #include "MiniAida64Display.h"
 
 namespace uspmini {
@@ -101,6 +109,12 @@ void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
 void emergencyOutages() {
   world.power.reportedPlan = false;
   world.power.emergency = true;
+}
+
+/** The plan comes from the backup source; its file changed `hours` ago. */
+void backupPlan(int hours) {
+  world.power.backup = true;
+  world.power.changedAt = uint32_t(world.now) - uint32_t(hours) * 3600;
 }
 
 /** The operator has not published the plan of today yet. */
@@ -323,6 +337,21 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Grid, "en");
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
+     }},
+    {"power-backup-bands-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       backupPlan(1);   // SvitloPulse does not answer
+     }},
+    {"power-backup-large-cells-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       s.clock.miniPowerLargeCells = true;
+       backupPlan(24);   // the backup file did not change since yesterday
+       world.power.tomorrow = PowerDay{};
+     }},
+    {"power-backup-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       backupPlan(3);
+       emergencyOutages();
      }},
     {"power-bands-emergency-uk", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
@@ -904,15 +933,8 @@ bool save(const std::vector<uint16_t>& pixels, const char* folder, const char* n
     std::printf("FAIL %s: cannot write %s\n", name, path.c_str());
     return false;
   }
-  std::fprintf(f, "P6\n%d %d\n255\n", Arduino_GFX::kWidth, Arduino_GFX::kHeight);
-  for (const uint16_t c : pixels) {
-    // RGB565: 5 bits of red, 6 of green, 5 of blue, spread to 0..255.
-    const unsigned char rgb[3] = {uint8_t((c >> 11) * 255 / 31),
-                                  uint8_t(((c >> 5) & 63) * 255 / 63),
-                                  uint8_t((c & 31) * 255 / 31)};
-    std::fwrite(rgb, 1, 3, f);
-  }
-  return std::fclose(f) == 0;
+  const bool written = writePpm(pixels.data(), f);
+  return std::fclose(f) == 0 && written;
 }
 
 /** Points where `a` and `b` differ; `first` gets the first of them. */
@@ -927,23 +949,37 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
   return count;
 }
 
-/** Draw one case, save its picture and check the full repaint. */
-bool drawCase(const Case& c, const char* folder) {
+/** Start the panel `m` with the settings and data of a case, and draw the
+ *  screen twice, as the panel does (see the top). */
+void startCase(const Case& c, Settings& s, MiniMode& m) {
   pc = {};
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
-  Settings s;
   s.setDefaults();
   c.setup(s);
   world.zone = s.clock.tzPosix;
   gfxApplyColors(s);
-  MiniMode m;
   if (c.before) c.before(m, s);
   m.service(s);
   wait(c.step);
   if (c.later) c.later();
   m.service(s);
+}
+
+/** True when the last case drew no point outside the screen. */
+bool stayedInside(const char* name) {
+  const unsigned outside = gfxDev()->outside;
+  gfxDev()->outside = 0;
+  if (outside) std::printf("FAIL %s: %u points outside the screen\n", name, outside);
+  return !outside;
+}
+
+/** Draw one case, save its picture and check the full repaint. */
+bool drawCase(const Case& c, const char* folder) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
   const std::vector<uint16_t> drawn = picture();
   m.invalidate(s);   // the same moment, the whole screen drawn again
   m.service(s);
@@ -1131,6 +1167,62 @@ bool checkRotationAfterFireworks() {
   return weather && time;
 }
 
+/** True when a full repaint changes nothing on the screen of `m`. */
+bool repaintsTheSame(MiniMode& m, const Settings& s) {
+  const std::vector<uint16_t> drawn = picture();
+  m.invalidate(s);
+  m.service(s);
+  return picture() == drawn;
+}
+
+/** An air alert begins and ends over case `c`, with the alert screen first:
+ *  the alert takes the whole screen at once and leaves no trace. */
+bool alertOverCase(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertPriority = true;
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.invalidate(s);
+  m.service(s);
+  wait(1);
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Missile;
+  m.service(s);
+  const bool shown = m.page() == Page::Alert && repaintsTheSame(m, s);
+  wait(1);
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.service(s);
+  const bool gone = m.page() != Page::Alert && repaintsTheSame(m, s);
+  if (!shown) std::fprintf(stderr, "FAIL %s: the alert does not take the screen\n", c.name);
+  if (!gone) std::fprintf(stderr, "FAIL %s: the alert does not leave the screen\n", c.name);
+  return shown && gone;
+}
+
+/** The check of alertOverCase() for every case. */
+bool checkAlertOverCases() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertOverCase(c) && passed;
+  return passed;
+}
+
+/** The scenes of the live panel: the cases of the panel screens. */
+const char* sceneName(size_t index) {
+  return index < sizeof(kCases) / sizeof(kCases[0]) ? kCases[index].name : nullptr;
+}
+bool startScene(const char* name, Settings& s, MiniMode& m) {
+  for (const Case& c : kCases) {
+    if (std::strcmp(name, c.name)) continue;
+    m = MiniMode();   // only now: an unknown name must change nothing
+    startCase(c, s, m);
+    return true;
+  }
+  return false;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -1153,8 +1245,14 @@ const char* unknownName(int count, char** names) {
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <folder> [case ...]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s <folder> [case ...] | --live\n", argv[0]);
     return 2;
+  }
+  if (!std::strcmp(argv[1], "--live")) {
+    Settings start;
+    start.setDefaults();
+    gfxBegin(start);
+    return livePanel({sceneName, startScene});
   }
   const char* folder = argv[1];
   const int count = argc - 2;   // the case names asked for
@@ -1174,12 +1272,12 @@ int main(int argc, char** argv) {
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawCase(c, folder);
+    failed += !(drawCase(c, folder) && stayedInside(c.name));
   }
   for (const StatusCase& c : kStatusCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawStatusCase(c, folder);
+    failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
@@ -1190,6 +1288,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
+  if (!count && !checkAlertOverCases()) return 1;   // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }

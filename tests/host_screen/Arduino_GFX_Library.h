@@ -52,6 +52,7 @@ class Arduino_GFX {
   /** The picture: RGB565 colours, row by row from the top left corner. */
   uint16_t pixels[kWidth * kHeight] = {};
   unsigned smoothWindows = 0;  // one window per smooth glyph
+  unsigned outside = 0;        // points drawn outside the screen
 
   virtual ~Arduino_GFX() = default;
   virtual void setRotation(uint8_t r) { _rotation = r & 3; }
@@ -61,6 +62,7 @@ class Arduino_GFX {
   /** One point; points outside the screen are left out, as on the panel. */
   void writePixel(int x, int y, uint16_t c) {
     if (x >= 0 && y >= 0 && x < kWidth && y < kHeight) pixels[y * kWidth + x] = c;
+    else ++outside;
   }
   void drawPixel(int x, int y, uint16_t c) { writePixel(x, y, c); }
   /** A filled w x h rectangle; nothing when w or h is 0 or less. */

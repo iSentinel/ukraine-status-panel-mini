@@ -24,5 +24,8 @@ constexpr char kApUrl[] = "http://192.168.4.1";
 // Every panel file fits: the largest program the flash layout allows is
 // 1044464 bytes (tools/verify_usp_mini_image.py).
 constexpr uint32_t kRoom = 0xFF000;
+// Most Wi-Fi networks the page offers in its list: enough for a block of
+// flats, and the reply stays small.
+constexpr uint8_t kMostNetworks = 20;
 
 }  // namespace loader

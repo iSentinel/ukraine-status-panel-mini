@@ -5,6 +5,8 @@
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
+#include "WifiLog.h"
+#include "config.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include <DNSServer.h>
 
@@ -39,10 +41,54 @@ static bool        g_retryAllowed = true;   // off in safe mode, see netAllowRet
 static uint8_t     g_longJoin = 0;
 static_assert(MAX_WIFI_NETS <= 8, "one bit per saved network");
 
+// Wi-Fi event journal (WifiLog.h, issue 42). It lives in memory that
+// survives a restart, so after a long loss of the network /api/status still
+// shows what happened before the panel came back. Only writing, no decision
+// below depends on it.
+struct RtcStore {
+  uint32_t read(unsigned i) { return platformWifiLogRead(i); }
+  void write(unsigned i, uint32_t v) { platformWifiLogWrite(i, v); }
+};
+static RtcStore               g_logStore;
+static wifilog::AttemptFilter g_attempt;   // keeps one join attempt to a few events
+
+// With USP_WIFI_LOG 0 (config.h) every journal call below is empty, and the
+// compiler leaves it out of the image.
+static void logEvent(uint8_t type, uint8_t value) {
+  if (USP_WIFI_LOG) wifilog::add(g_logStore, millis() / 1000, type, value);
+}
+
+// The radio channel now, for the journal only (0 when the journal is off).
+static uint8_t logChannel() { return USP_WIFI_LOG ? uint8_t(WiFi.channel()) : 0; }
+
+// At boot: keep the journal of the earlier runs and note this start.
+static void logBoot() {
+  if (!USP_WIFI_LOG) return;
+  wifilog::begin(g_logStore);
+  logEvent(wifilog::kBoot, platformResetCode());
+}
+
 static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
-  if (reason != 8 && reason != 36) g_lastReason = reason;
+  if (reason == 8 || reason == 36) return;   // our own disconnect, see above
+  g_lastReason = reason;
+  if (USP_WIFI_LOG && g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));
 }
+
+#if !defined(ARDUINO_ARCH_ESP32)   // the ESP32 hook below needs none of these
+static void onStaConnected(uint8_t channel) {
+  g_assoc = true;
+  if (USP_WIFI_LOG && g_attempt.associated(channel)) logEvent(wifilog::kAssoc, channel);
+}
+
+static void onStaGotIp() {
+  if (!USP_WIFI_LOG) return;
+  logEvent(wifilog::kGotIp, logChannel());
+  g_attempt.reset();   // a later drop is a new story
+}
+
+static void onApClient(bool joined) { logEvent(wifilog::kApClient, joined ? 1 : 0); }
+#endif
 
 #if defined(ARDUINO_ARCH_ESP32)
 // ESP32: one event handler for all Wi-Fi events.
@@ -51,19 +97,27 @@ static void netHookEvents() {
   if (hooked) return;
   hooked = true;
   WiFi.onEvent([](WiFiEvent_t e, WiFiEventInfo_t info) {
+    // No journal on the ESP32 (config.h), so only the two events the join
+    // code itself needs.
     if (e == ARDUINO_EVENT_WIFI_STA_CONNECTED) g_assoc = true;
     else if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED)
       onStaDisconnected((uint16_t)info.wifi_sta_disconnected.reason);
   });
 }
 #else
-static WiFiEventHandler g_evConnected, g_evDisconnected;   // must stay alive
+// The handlers must stay alive for the events to keep coming.
+static WiFiEventHandler g_evConnected, g_evDisconnected, g_evGotIp, g_evApJoin, g_evApLeave;
 static void netHookEvents() {
   if (g_evDisconnected) return;
   g_evConnected = WiFi.onStationModeConnected(
-      [](const WiFiEventStationModeConnected&) { g_assoc = true; });
+      [](const WiFiEventStationModeConnected& e) { onStaConnected(e.channel); });
   g_evDisconnected = WiFi.onStationModeDisconnected(
       [](const WiFiEventStationModeDisconnected& e) { onStaDisconnected((uint16_t)e.reason); });
+  g_evGotIp = WiFi.onStationModeGotIP([](const WiFiEventStationModeGotIP&) { onStaGotIp(); });
+  g_evApJoin = WiFi.onSoftAPModeStationConnected(
+      [](const WiFiEventSoftAPModeStationConnected&) { onApClient(true); });
+  g_evApLeave = WiFi.onSoftAPModeStationDisconnected(
+      [](const WiFiEventSoftAPModeStationDisconnected&) { onApClient(false); });
 }
 #endif
 
@@ -94,6 +148,7 @@ static void recordFailure(const String& ssid) {
     snprintf_P(buf, sizeof(buf), PSTR("%s: %s"), ssid.c_str(), why);
   g_failText = buf;
   g_failSeq++;
+  logEvent(wifilog::kFail, g_attempt.disconnects);
   Serial.print(F("[net] join failed, "));
   Serial.println(buf);
 }
@@ -101,6 +156,7 @@ static void recordFailure(const String& ssid) {
 static void beginJoin(const WifiCred& n) {
   g_lastReason = 0;
   g_assoc = false;
+  if (USP_WIFI_LOG) g_attempt.reset();
   // Put the PHY mode and TX power back to the SDK defaults before every join.
   // The SDK keeps its RF settings in flash, so after an install over the stock
   // OTA (no erase_flash) whatever the stock firmware left there stays in force.
@@ -146,6 +202,7 @@ static void startAP(const Settings& s) {
     return;
   }
   g_apSsid = s.apSsid;
+  logEvent(wifilog::kApStart, logChannel());
   // Captive portal: answer every DNS query with our own IP.
   g_dns.setErrorReplyCode(DNSReplyCode::NoError);
   g_dns.start(53, "*", apIP);
@@ -154,17 +211,33 @@ static void startAP(const Settings& s) {
 // Put the saved networks in the order to try: the ones the scan sees first,
 // strongest first; unseen ones (hidden SSIDs or out of range) last, in the
 // saved order. `seen[i]` tells whether network i was seen.
+// Journal: for each saved network the channel the scan found it on (0 = not
+// seen) and its signal, to compare with the setup hotspot's channel later.
+static void logScan(const Settings& s, const bool* seen, const int32_t* rssi,
+                    const uint8_t* channel) {
+  if (!USP_WIFI_LOG) return;
+  for (uint8_t i = 0; i < s.wifiCount; i++) {
+    logEvent(wifilog::kSeen, seen[i] ? channel[i] : 0);
+    if (seen[i]) logEvent(wifilog::kRssi, uint8_t(rssi[i] < -255 ? 255 : -rssi[i]));
+  }
+}
+
 static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
   int32_t rssi[MAX_WIFI_NETS];
+  uint8_t channel[MAX_WIFI_NETS] = {0};
   for (uint8_t i = 0; i < s.wifiCount; i++) { rssi[i] = -32768; seen[i] = false; }
   int found = WiFi.scanNetworks();
+  // All networks heard: tells a deaf radio (0) from a missing router.
+  logEvent(wifilog::kFound, uint8_t(found < 0 ? 255 : found > 254 ? 254 : found));
   for (int a = 0; a < found; a++)
     for (uint8_t i = 0; i < s.wifiCount; i++)
       if (WiFi.SSID(a) == s.wifi[i].ssid && WiFi.RSSI(a) > rssi[i]) {
         rssi[i] = WiFi.RSSI(a);
+        if (USP_WIFI_LOG) channel[i] = uint8_t(WiFi.channel(a));
         seen[i] = true;
       }
   WiFi.scanDelete();
+  logScan(s, seen, rssi, channel);
   bool used[MAX_WIFI_NETS] = {false};
   for (uint8_t k = 0; k < s.wifiCount; k++) {
     int best = -1;
@@ -189,6 +262,7 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
     USP_SNPRINTF(msg, sizeof(msg), "WiFi: %s", n.ssid.c_str());
     onProgress(msg);
   }
+  logEvent(wifilog::kJoin, index);
   beginJoin(n);
   uspmini::WifiRetryPolicy attempt;
   attempt.start(millis(), budgetMs);
@@ -225,6 +299,7 @@ static void netDisable() {
 
 void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   g_cfg = &s;
+  logBoot();
   uint8_t mac[6]={};
   const bool haveMac=platformReadStationMac(mac);
   if(!uspmini::resolveHostname(s.hostname.c_str(),FW_HOST_MODEL,
@@ -276,6 +351,8 @@ void netLoop() {
     switch (g_setup.step(millis(), busy, WiFi.status() == WL_CONNECTED, g_assoc)) {
       case uspmini::SetupStep::Join:
         g_curNet = (int8_t)g_setup.network();
+        logEvent(wifilog::kChannel, logChannel());              // the hotspot's channel now
+        logEvent(wifilog::kJoin, uint8_t(0x80 | g_curNet));      // +128: setup-mode retry
         beginJoin(g_cfg->wifi[g_curNet]);
         break;
       case uspmini::SetupStep::Fail:
@@ -287,7 +364,9 @@ void netLoop() {
         break;
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
+        netLogRestart(wifilog::kByRetry);
         platformQuickBootClear();   // a planned restart, not a crash
+        platformNoteRestart(RestartWhy::Wifi);
         delay(100);
         ESP.restart();
         break;
@@ -346,3 +425,11 @@ int netApClients() { return WiFi.softAPgetStationNum(); }
 bool netApAvailable() { return g_mode == NET_AP && g_apSsid.length() != 0; }
 const char* netFailReason() { return g_failText.c_str(); }
 uint16_t    netFailSeq()    { return g_failSeq; }
+
+#if USP_WIFI_LOG
+void netLogRestart(uint8_t cause) { logEvent(wifilog::kRestart, cause); }
+unsigned netLogCount() { return wifilog::count(g_logStore); }
+void netLogText(unsigned i, char* buf, unsigned size) {
+  wifilog::text(wifilog::at(g_logStore, i), buf, size);
+}
+#endif

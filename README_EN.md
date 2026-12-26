@@ -181,7 +181,7 @@ Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
-> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
+> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. The panel gives the full copy only when a page password is set (same tab). Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
 
 ## 🧰 Install
 
@@ -230,13 +230,17 @@ If the panel restarts by itself 3 times in a row, it starts the
 `http://192.168.4.1/` for a firmware update. Settings are not changed. After
 10 minutes with nobody connected it restarts normally.
 
+What else the panel does by itself when a server does not answer, and what
+the reasons of a restart mean: [How the panel recovers by itself](docs/SELF_RECOVERY.md).
+
 ## 🌐 Data sources
 
 Kyiv Digital and [NEPTUN](https://neptun.in.ua/) (alerts), Open-Meteo
 (weather and, when switched on, the air quality: forecast data of the
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (power
-schedule). Fuel prices come from the public price pages of the chains,
+schedule; when it does not answer,
+[outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua), [how](docs/POWER_BACKUP.md)). Fuel prices come from the public price pages of the chains,
 collected into one small file ([how](docs/FUEL_PRICES.md)); the
 average of Ukraine is the open data of [AZS24](https://azs24.com.ua/vidkryti-dani/)
 (CC BY 4.0). The place search in the web page uses Open-Meteo and GeoNames in
