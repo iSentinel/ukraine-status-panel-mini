@@ -5,6 +5,7 @@
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
+#include "DeadLinkRecovery.h"
 #include "KeepAliveGuard.h"
 #include "WifiLog.h"
 #include "config.h"
@@ -21,10 +22,7 @@ static const Settings* g_cfg = nullptr;  // for runtime failover between saved n
 static int8_t      g_curNet = -1;        // settings index of the joined network
 static uint32_t    g_downSince = 0;      // 0 = connected; else millis() the drop began
 #if defined(ARDUINO_ARCH_ESP8266)
-// millis() when a dead connection was given up (KeepAliveGuard.h); 0 once the
-// panel is back on the network.
-static uint32_t    g_deadSince = 0;
-constexpr uint32_t kDeadRestartMs = 180000;   // not back by then: restart
+static uspmini::DeadLinkRecovery g_deadLink;
 #endif
 
 // Why the last join failed. The driver reports a disconnect reason code from
@@ -94,7 +92,7 @@ static void onStaConnected(uint8_t channel) {
 
 static void onStaGotIp() {
 #if defined(ARDUINO_ARCH_ESP8266)
-  g_deadSince = 0;
+  g_deadLink.online();
 #endif
   if (!USP_WIFI_LOG) return;
   logEvent(wifilog::kGotIp, logChannel());
@@ -362,13 +360,24 @@ static void restartOnPurpose(RestartWhy why) {
 
 #if defined(ARDUINO_ARCH_ESP8266)
 // Wi-Fi still says "connected", but the router confirms nothing: drop the
-// connection and join the same network again. If that fails, netLoop() goes
-// on trying like after any other drop.
-static void rejoinDead() {
-  keepalive::connectionLost();
-  g_deadSince = g_lastReconnect = millis();
-  logEvent(wifilog::kJoin, uint8_t(g_curNet));
-  WiFi.reconnect();
+// connection and join the same network again (DeadLinkRecovery.h).
+static void recoverDeadLink(bool connected) {
+  switch (g_deadLink.step(millis(), connected, keepalive::connectionDead())) {
+    case uspmini::DeadLinkStep::Rejoin: {
+      keepalive::connectionLost();
+      g_lastReconnect = millis();
+      const bool accepted = WiFi.reconnect();
+      g_deadLink.rejoined(accepted);
+      if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
+      break;
+    }
+    case uspmini::DeadLinkStep::Restart:
+      netLogRestart(wifilog::kByDeadLink);
+      restartOnPurpose(RestartWhy::WifiStuck);
+      break;
+    case uspmini::DeadLinkStep::None:
+      break;
+  }
 }
 #endif
 
@@ -414,19 +423,14 @@ void netLoop() {
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
   platformMdnsUpdate();
-  if (WiFi.status() == WL_CONNECTED) {
-    g_downSince = 0;
+  const bool connected = WiFi.status() == WL_CONNECTED;
 #if defined(ARDUINO_ARCH_ESP8266)
-    if (keepalive::connectionDead()) rejoinDead();
+  recoverDeadLink(connected);
 #endif
+  if (connected) {
+    g_downSince = 0;
     return;
   }
-#if defined(ARDUINO_ARCH_ESP8266)
-  if (g_deadSince && millis() - g_deadSince > kDeadRestartMs) {
-    netLogRestart(wifilog::kByDeadLink);
-    restartOnPurpose(RestartWhy::WifiStuck);
-  }
-#endif
   if (!g_downSince) g_downSince = millis();
   if (millis() - g_lastReconnect > 10000) {
     g_lastReconnect = millis();

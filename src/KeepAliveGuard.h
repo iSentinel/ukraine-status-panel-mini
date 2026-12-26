@@ -14,7 +14,7 @@
 // If nothing changes for three such messages in a row, the connection is
 // dead although it still looks connected. The panel then joins the network
 // again, and restarts on purpose when it is not back after 3 minutes
-// (Net.cpp): alerts must not wait longer.
+// (DeadLinkRecovery.h): alerts must not wait longer.
 #pragma once
 #include <stdint.h>
 
