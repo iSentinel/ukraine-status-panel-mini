@@ -148,8 +148,8 @@ class RealPage(unittest.TestCase):
     def test_power_takes_its_parts_along(self):
         """USP_MINI_POWER 0 alone also turns off the parts that need it,
         so no piece of the Power tab is left without its section."""
-        self.assertEqual(generator.with_needed({"USP_MINI_POWER"}), self.POWER_PARTS)
-        self.assertEqual(generator.with_needed({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
+        self.assertEqual(generator.with_dependents({"USP_MINI_POWER"}), self.POWER_PARTS)
+        self.assertEqual(generator.with_dependents({"USP_MINI_SHELLY"}), {"USP_MINI_SHELLY"})
         self.assertEqual(generator.flags_off(
             ["USP_MINI_POWER=0", "USP_MINI_AIDA64=1", "USP_MINI_ALERT_MAP=1"], self.FLAGS),
                          self.POWER_PARTS)
@@ -209,7 +209,7 @@ class BuildPage(unittest.TestCase):
         build; a build with nothing off removes the old file."""
         folder = self.out.parent
         off = generator.build_page([("USP_MINI_FUEL", "0")], folder)
-        self.assertEqual(off, {"USP_MINI_FUEL"} | RealPage.ONLY_WHEN_SET)
+        self.assertEqual(off, {"USP_MINI_FUEL", "USP_MINI_FUEL_AVERAGE"} | RealPage.ONLY_WHEN_SET)
         self.assertNotIn(b"aidaCard", self.page())
         self.assertNotIn(b"cod-ab-ukr", self.page())
         self.assertEqual(self.page(), generator.source("webui.html", off))
