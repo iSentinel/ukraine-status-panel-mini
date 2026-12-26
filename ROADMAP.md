@@ -1,20 +1,20 @@
 # USP Mini roadmap
 
 Goal of 0.6.0: one firmware with the Ukraine Status Panel features for every
-device that smalltv-mod supports. 0.6.0 is the stable public version since
-2026-12-15. The full 0.6.0 development log (RC1 to dev14)
+device that smalltv-mod supports. 0.6.0 was released on 2026-12-15, 0.6.1
+on 2026-12-26. The full 0.6.0 development log (RC1 to dev14)
 is kept in [docs/history/ROADMAP-0.6.0-log.md](docs/history/ROADMAP-0.6.0-log.md).
-The next version is 0.6.1.
+The next version is 0.6.2.
 
 ## Devices
 
 | Device | Chip | Build | First install | Status |
 |---|---|---|---|---|
 | SmallTV (first version) | ESP8266 | `usp_mini_release*` | stock web update | same image as Ultra; not tested on hardware |
-| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (lab cube); 0.6.0 tested on hardware |
+| SmallTV-Ultra | ESP8266 | `usp_mini_release*` | loader, then web update | in daily use (lab cube); 0.6.1 tested on hardware |
 | SDPro Smart Weather Clock | ESP8266 | `usp_mini_release*` | loader renamed `SDP_…`, then web update | same image as Ultra; not tested on hardware |
 | SmallTV ESP32-C2 | ESP32-C2 | `usp_mini_c2*` | USB cable (esptool), factory image | builds; not tested on hardware |
-| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester |
+| SmallTV SDC2 board | ESP32-C2 | `usp_mini_sdc2*` | CAW Clock installer or serial | released in 0.5.x; 0.6.0 works for a tester, 0.6.1-dev4 for a user |
 | NM-TV-154 | ESP32 | `usp_mini_nmtv*` | USB cable (esptool), factory image | builds; not tested on hardware |
 | SmallTV Pro | ESP32 | `usp_mini_pro*` | serial header, factory image | builds; not tested on hardware |
 
@@ -46,10 +46,11 @@ its board, memory layout and integrity before it is installed.
   signed release files (PR #30), request times and late alert checks
   measured under load (PR #29, #31).
 
-## 0.6.1: in progress
+## 0.6.1: done
 
-The code of 0.6.1 is ready since 2026-12-25 in the branch `release/0.6.1`.
-`main` already goes on to 0.6.2. Done for 0.6.1:
+Released as v0.6.1 on 2026-12-26 from the branch `release/0.6.1`, built from
+36bde52. The owner decided not to wait for the end of the long watch on the
+Ultra. Done for 0.6.1:
 
 - the agreed 0.6.1 part of the audit of 15.12.2026: update reminder on
   the screen (A12, PR #33); flash room checks (A15, PR #22, #37); no
@@ -144,14 +145,15 @@ The 24-hour run on the Ultra, passed from 2026-12-25 00:07 to 2026-12-26
 
 This is an observation of one image, not the approval of the release.
 
-The release code is newer than this run. In the ESP8266 firmware only the
-settings page has changed since; a test build of it (0.6.1-dev3) ran for
-30 minutes on the Ultra with 152 of 152 alert checks good.
+The release is newer than this run: it has the fix of the Wi-Fi library stop
+(PR #400) and four small changes (PR #406). Its own files had a shorter check
+on the Ultra, written down in
+[firmware/0.6.1/TESTED.json](firmware/0.6.1/TESTED.json). It keeps running
+there until 2026-12-28.
 
-Still required. The run does not replace these points, and the issues stay
-open until they are met:
+Still open after the release. The run does not replace these points:
 
-- #83, on the exact final 0.6.1 file, with its commit and SHA-256 written
+- #83, a long run of the exact final 0.6.1 file, with its commit and SHA-256 written
   down: at least 900 B of free stack, no unexpected restart. The 1,520 B
   above belong to the image of the run. The slow server and the restart
   after an import were checked on 2026-12-24 on an earlier build (d36bd2a),
@@ -168,26 +170,15 @@ open until they are met:
 
 Open faults with an unknown cause:
 
-- #333: the Wi-Fi library stopped itself once, on 2026-12-24, and the
-  watchdog restarted the panel. It did not come back in 31 hours of
-  watching, which does not show that it is gone. After the release: a
-  comparison with a newer version of that library on the Ultra.
+- #333: the Wi-Fi library stopped itself twice. The stop of 2026-12-26 is
+  understood and fixed (PR #400). The one of 2026-12-24 ("mac 684") is not
+  explained. Next: a comparison with a newer version of that library on the
+  Ultra.
 - #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
-Left before the release (checked on 2026-12-26):
-
-1. Final release set: `tools/build_release_set.py` builds the whole set
-   of the approved builds: `_noshelly` and `_nopower` for each of the
-   five boards (ESP8266, SDC2, C2, NM-TV-154, Pro), the Shelly build for
-   all of them except NM-TV-154, our loader and the three factory files.
-   `tools/check_release_dir.py` checks the set. Ultra and SDC2 are offered
-   0.6.1 in `latest.json`; C2, NM-TV-154 and Pro keep 0.6.0 in their
-   release lists and get 0.6.1 only through their test lists
-   (docs/BUILD.md, "Boards not tested on hardware").
-2. Test the exact release files on Ultra and SDC2 and record them with
-   `tools/record_tested.py`. The release is published only after the
-   owner says so.
+C2, NM-TV-154 and Pro keep 0.6.0 in their release lists and get 0.6.1 only
+through their test lists (docs/BUILD.md, "Boards not tested on hardware").
 
 ## 0.6.2: fixes
 
@@ -202,11 +193,16 @@ come in 0.7.0. Already in `main`:
 - one list of the optional features (PR #310) and one table of the builds
   (A16, PR #365);
 - fixes of the SDC2 installer (PR #366). Before users get it, issue #370.
+- the backup source for the outage schedule (PR #346, PR #375), checked on
+  the Ultra;
+- the Wi-Fi journal, which helps with issues #42 and #333 (PR #66);
+- the outage schedule read in blocks (PR #402); check: issue #404;
+- the loader for the Ultra that downloads the release itself (PR #368);
+  checks: issue #387.
 
-Still to merge, each after a check on the Ultra:
-
-- the backup source for the outage schedule (PR #346, PR #375);
-- the Wi-Fi journal, which helps with issues #42 and #333 (PR #66).
+Still to merge, after a check on the Ultra: closed connections give their
+memory back sooner (PR #391). To decide: a panel without a page password
+(issue #407).
 
 Then a joined build, a check on the Ultra and a new 24-hour run.
 
@@ -244,7 +240,7 @@ After 0.6.2. The code is in open pull requests; none of it is in `main`:
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
-source (PR #376) and a loader that downloads the release itself (PR #368).
+source (PR #376).
 
 Conditions:
 

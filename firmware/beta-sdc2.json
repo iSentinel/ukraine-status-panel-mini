@@ -1,20 +1,20 @@
 {
-  "version": "0.6.1-dev4",
+  "version": "0.6.1",
   "files": {
     "sdc2-noshelly": {
-      "name": "usp-mini-0.6.1-dev4-sdc2.bin",
-      "size": 1517808,
-      "sha256": "354e106b398b3a9cbd8d16677b2fe15875610023bd2ad5461b0d43c08e906c0c"
+      "name": "usp-mini-0.6.1-sdc2.bin",
+      "size": 1519888,
+      "sha256": "8d9618252a266a7c7c60ad81d5a5fc03b43a06a3037c5ff06039bcf265fead33"
     },
     "sdc2": {
-      "name": "usp-mini-0.6.1-dev4-sdc2-shelly.bin",
-      "size": 1528272,
-      "sha256": "26a746824b053da9c917b0b660ebf224590f4b3f2f6e7df2e4182c4891742067"
+      "name": "usp-mini-0.6.1-sdc2-shelly.bin",
+      "size": 1530352,
+      "sha256": "10a047c449426ebf2d3864fb10b71f138b191a8d12bc4c3d55b03344034deeb7"
     },
     "sdc2-nopower": {
-      "name": "usp-mini-0.6.1-dev4-sdc2-nopower.bin",
-      "size": 1495616,
-      "sha256": "249dd997053f9ef815cb5838498a3f6ee2d38e806457c838ab694153b358634a"
+      "name": "usp-mini-0.6.1-sdc2-nopower.bin",
+      "size": 1510016,
+      "sha256": "6fad20cc8e8f918bf44e365549e1ec100bac3c42651a122f5ad20327e33a6240"
     }
   }
 }
