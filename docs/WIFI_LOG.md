@@ -30,7 +30,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | Event | Value | Meaning |
 |---|---|---|
 | `boot` | reset reason code of the chip | the panel started. ESP8266: 0 power on, 1 hardware watchdog, 2 crash, 3 software watchdog, 4 software restart (update, settings, setup-mode retry), 6 reset button or power dip |
-| `restart` | 1 web page, 2 setup-mode retry joined but too little memory to go on without a restart, 3 rescue mode or the quiet restart after a crash, 4 setup-mode retry joined but the link was gone once the hotspot was off | the panel restarts itself on purpose, written right before the restart |
+| `restart` | 1 web page, 2 setup-mode retry joined but too little memory to go on without a restart, 3 rescue mode or the quiet restart after a crash, 4 kept for the dead-link restart (issue 333), 5 setup-mode retry joined but the link was gone once the hotspot was off | the panel restarts itself on purpose, written right before the restart |
 | `seen` | channel, 0 = not seen | boot scan result for each saved network, in the saved order |
 | `rssi` | signal without the minus sign, dBm | follows `seen` for a network that was seen |
 | `join` | network number; 128 and more = setup-mode retry | a join attempt starts |
@@ -41,7 +41,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot. Retries wait while a person uses the settings page there, and at most 5 minutes after the last use; a device that only sits on the hotspot does not stop them |
-| `keep` | free memory in KB | a setup-mode try joined and the hotspot was turned off. Without a `restart` line right after it, the panel went on in normal mode without a restart. `restart 2` right after it: too little memory was free, so it restarted as before. `restart 4`: the link was gone once the hotspot was off. The value is read before mDNS starts, so the memory at the first alert check is a little lower |
+| `keep` | free memory in KB | a setup-mode try joined and the hotspot was turned off. Without a `restart` line right after it, the panel went on in normal mode without a restart. `restart 2` right after it: too little memory was free, so it restarted as before. `restart 5`: the link was gone once the hotspot was off. The value is read before mDNS starts, so the memory at the first alert check is a little lower |
 | `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
 
 Common reason codes: 2 authentication timed out, 4 association timed out

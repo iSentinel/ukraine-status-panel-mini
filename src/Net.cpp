@@ -270,7 +270,7 @@ static void enterStation(uint8_t index) {
 // too little is free after the hotspot is gone, or the link went away with
 // it, the caller restarts the panel as before, which gives it clean memory.
 // The journal notes the free memory ("keep" in KB); a following "restart"
-// line says why the join was not kept (2 memory, 4 link lost).
+// line says why the join was not kept (2 memory, 5 link lost).
 static uspmini::KeepJoin keepSetupJoin() {
   g_dns.stop();
   WiFi.softAPdisconnect(true);

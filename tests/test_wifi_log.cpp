@@ -190,6 +190,14 @@ static void journalKeepsToItsWords() {
       assert(i == kFlagWord || rtc[i] == 0x5A5A5A5A);
 }
 
+// Restart causes are kept in the journal across restarts and read by
+// tools/wifi_log_check.py, so each number must stay what it was.
+// 4 belongs to the dead-link restart (PR 396).
+static_assert(wl::kByWebPage == 1, "restart cause 1 changed");
+static_assert(wl::kByRetry == 2, "restart cause 2 changed");
+static_assert(wl::kByRescue == 3, "restart cause 3 changed");
+static_assert(wl::kByLinkLost == 5, "restart cause 5 changed");
+
 int main() {
   packRoundTrip();
   randomContentsStartEmpty();
