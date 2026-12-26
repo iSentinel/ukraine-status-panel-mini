@@ -32,15 +32,15 @@ name points to the Shelly file) counts once.
 <!-- BEGIN lists: made by tools/firmware_matrix.py, do not edit -->
 | List | Version | Panel files |
 |---|---|---|
-| [beta-c2.json](../firmware/beta-c2.json) | `0.6.0` | 3 |
-| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev2` | 3 |
-| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.0` | 3 |
-| [beta-pro.json](../firmware/beta-pro.json) | `0.6.0` | 3 |
-| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev2` | 3 |
+| [beta-c2.json](../firmware/beta-c2.json) | `0.6.1` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1` | 3 |
+| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.1` | 2 |
+| [beta-pro.json](../firmware/beta-pro.json) | `0.6.1` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1` | 3 |
 | [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
 | [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
 | [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
-| [latest.json](../firmware/latest.json) | `0.6.0` | 6 |
+| [latest.json](../firmware/latest.json) | `0.6.1` | 6 |
 <!-- END lists: tools/firmware_matrix.py -->
 
 `latest.json` is the stable list of ESP8266 and SDC2. C2, NM-TV and Pro
