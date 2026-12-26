@@ -10,7 +10,7 @@
 #include "ClosedConnections.h"
 
 #include <coredecls.h>
-#include <lwip/priv/tcp_priv.h>   // the library's list of connections and its clock
+#include <lwip/priv/tcp_priv.h>   // the library's list of connections
 
 static void (*s_syncCb)() = nullptr;
 // settimeofday_cb fires whenever the clock is set; from_sntp distinguishes an
@@ -38,8 +38,8 @@ static bool waitsForOtherSide(const tcp_pcb& c) {
 // Runs in the main loop. lwIP works only while the loop waits or yields, so
 // its list does not change here except by tcp_abort().
 void platformDropClosedConnections() {
-  closedconn::dropSilent(tcp_active_pcbs, tcp_ticks, closedconn::kSilentMs / TCP_SLOW_INTERVAL,
-                         waitsForOtherSide, tcp_abort);
+  static closedconn::Watch<tcp_pcb> watch;
+  watch.run(tcp_active_pcbs, millis(), waitsForOtherSide, tcp_abort);
 }
 
 // ---- quick restart counter --------------------------------------------------
