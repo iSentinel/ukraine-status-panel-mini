@@ -5,7 +5,7 @@ computer at home. It asks several alert services every few seconds and
 tells the panel about a change at once, over one connection that stays open.
 Off by default. Installation: [tools/alert_relay/README.md](../tools/alert_relay/README.md).
 
-Every build has it except those of NM-TV-154 (no room).
+Every panel build has it.
 
 ## What the panel does with it
 

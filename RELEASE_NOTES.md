@@ -1,5 +1,17 @@
 # Next version (not released yet)
 
+- **NM-TV-154: the functions of the other panels, not tested on a real
+  board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
+  the fuel prices with the generator cost, the "Home server" screen, the
+  MQTT report with its topic, messages and commands, the PC sensors screen
+  from AIDA64, the alert map and the diagnostics screen; the main file also
+  has today's power totals and the Shelly and SvitloBot diagnostics. **Nobody
+  has run this firmware on a real NM-TV-154**: it was checked by trial builds
+  and tests on a computer only. Make a backup before the update and tell us
+  how it went. There is still no build with Shelly: its room is kept for new
+  functions. Enter the MQTT settings on the MQTT tab after the update: the
+  older main file did not store them. The notes "Not on NM-TV-154" further
+  down describe version 0.6.1.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -38,7 +50,7 @@
   seconds and tells the panel about an alert at once. The panel keeps
   asking its usual sources: an alert of either one is shown, the all-clear
   needs both, and without the server everything works as before
-  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)). Not on NM-TV-154 (no room).
+  ([docs/ALERT_RELAY.md](docs/ALERT_RELAY.md)).
 - **Bank rates and the outage schedule load faster on the ESP8266.**
   The panel took these answers from the secure connection one byte at a
   time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
