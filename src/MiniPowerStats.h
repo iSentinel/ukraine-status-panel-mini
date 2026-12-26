@@ -13,16 +13,6 @@
 #include <time.h>
 #include "MiniEventLog.h"
 
-// A build with -D USP_MINI_POWER_STATS=0 has no such layout and no card for
-// it on the settings page. The totals need the history and the Power screen.
-#ifndef USP_MINI_POWER_STATS
-#define USP_MINI_POWER_STATS 1
-#endif
-#if !USP_MINI_HISTORY || (defined(USP_MINI_POWER) && !USP_MINI_POWER)
-#undef USP_MINI_POWER_STATS
-#define USP_MINI_POWER_STATS 0
-#endif
-
 namespace uspmini {
 
 constexpr int kStatsDays = 7;     // days with a bar of their own

@@ -188,7 +188,7 @@ def pages_to_test(args):
     if args.off_all:
         off |= gzip_webui.page_flags("webui.html")
     # A part that needs a flag that is off goes too, as in a real build.
-    return [frozenset(gzip_webui.with_needed(off))]
+    return [frozenset(gzip_webui.with_dependents(off))]
 
 
 def main():

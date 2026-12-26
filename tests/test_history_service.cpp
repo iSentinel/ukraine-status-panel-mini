@@ -34,6 +34,7 @@ void expect(const char* what, bool ok) {
 
 // The parts of the panel that the history asks.
 bool clockTrusted() { return true; }
+RestartWhy appRestartWhy() { return RestartWhy::AfterCrash; }
 extern "C" time_t time(time_t* out) noexcept {
   const time_t now = time_t(kEpoch + hostMillis / 1000);
   if (out) *out = now;
@@ -88,6 +89,11 @@ void slowFiles(Settings& settings) {
   expect("a slow file system: the totals of a full history are ready in a minute",
          miniHistory.stats().period.off > 1700);
   expect("and no alert check waited", alertLate <= 5);
+  // The full file was put away, so the start is the first record of the new one.
+  EventRecord first = {};
+  readEvents(LittleFS, false, 0, reinterpret_cast<uint8_t*>(&first), sizeof first);
+  expect("the history has the start and what it came after",
+         first.kind == uint8_t(EventKind::Start) && first.detail == uint8_t(EventStart::Fault));
 }
 
 void layoutNotUsed(Settings& settings) {
