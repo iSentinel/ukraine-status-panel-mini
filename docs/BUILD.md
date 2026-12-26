@@ -470,6 +470,11 @@ the program slot; the project rule that Shelly goes first): there is no
 of the former Shelly build accept only a file with that name, so they
 find no update by themselves: they move to the main build once by hand
 (`RELEASE_NOTES.md`). A panel offers updates only for its own board.
+The NM-TV-154 builds leave out the texts of the internal checks (`assert`)
+of the Espressif libraries (`CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT`)
+to save room in the program slot. A failed check still restarts the panel,
+but the serial port shows its address, not its file and line;
+`firmware.elf` of the same build turns the address into both.
 How to install: [INSTALL_SDC2_EN.md](../INSTALL_SDC2_EN.md).
 
 ### Publishing a release
