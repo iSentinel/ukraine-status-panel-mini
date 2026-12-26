@@ -60,7 +60,7 @@ A release of this source uses the version shown here; a stable release is
 published only by the owner's decision.
 
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
-Version in the source: `0.6.1-dev3`.
+Version in the source: `0.6.1-dev4`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 | Alert map |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
