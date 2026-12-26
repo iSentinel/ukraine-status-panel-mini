@@ -7,8 +7,10 @@
 #include "config.h"
 #include "CrashRecord.h"
 #include "WifiLog.h"
+#include "ClosedConnections.h"
 
 #include <coredecls.h>
+#include <lwip/priv/tcp_priv.h>   // the library's list of connections and its clock
 
 static void (*s_syncCb)() = nullptr;
 // settimeofday_cb fires whenever the clock is set; from_sntp distinguishes an
@@ -20,6 +22,24 @@ static void sntpSyncNotify(bool from_sntp) {
 void platformOnTimeSync(void (*cb)()) {
   s_syncCb = cb;
   settimeofday_cb(sntpSyncNotify);
+}
+
+// ---- closed connections -----------------------------------------------------
+// True when the panel has closed the connection and lwIP waits for the other
+// side. The core clears callback_arg when it lets go of a connection
+// (ClientContext::close(), core 3.1.2), so one still in use is never taken.
+// lwIP itself ends the later states: FIN_WAIT_2 after 20 s, TIME_WAIT when
+// more than five wait.
+static bool waitsForOtherSide(const tcp_pcb& c) {
+  return !c.callback_arg &&
+         (c.state == FIN_WAIT_1 || c.state == CLOSING || c.state == LAST_ACK);
+}
+
+// Runs in the main loop. lwIP works only while the loop waits or yields, so
+// its list does not change here except by tcp_abort().
+void platformDropClosedConnections() {
+  closedconn::dropSilent(tcp_active_pcbs, tcp_ticks, closedconn::kSilentMs / TCP_SLOW_INTERVAL,
+                         waitsForOtherSide, tcp_abort);
 }
 
 // ---- quick restart counter --------------------------------------------------
