@@ -1,8 +1,9 @@
 # ESP8266mDNS, copy with two changes
 
 This folder is a copy of the `ESP8266mDNS` library (LEAmDNS) from the
-ESP8266 Arduino core **3.1.2** (`libraries/ESP8266mDNS`). It is MIT licensed;
-every source file keeps its original license header.
+ESP8266 Arduino core **3.1.2** (`libraries/ESP8266mDNS`). It is MIT licensed,
+except `src/ESP8266mDNS.h`, which is LGPL 2.1 or later; every source file keeps
+its original license header.
 
 PlatformIO looks in the project's `lib/` before it looks at the framework's
 libraries, so this copy replaces the core's one for the ESP8266 builds.
