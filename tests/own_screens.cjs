@@ -60,6 +60,10 @@ async function unchanged(browser) {
   await page.locator('#screenOrder [data-page="16"] .moveUp').click();
   await save(page);
   assert.equal(writes[1].miniOwn[0].at, 0);
+  // Without the status dots on it.
+  await page.setChecked('#dots16', false);
+  await save(page);
+  assert.equal(writes[2].miniDotsHidden, 1 << 16);
   await page.close();
 }
 

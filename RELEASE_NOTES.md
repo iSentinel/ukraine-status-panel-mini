@@ -1,6 +1,91 @@
 # Next version (not released yet)
 
-- **Alert map of Ukraine on the Ultra and the other ESP8266 models**
+- **A backup source for the outage schedule.** When SvitloPulse does
+  not answer or its data is old, the panel takes the schedule from
+  outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
+  screen then says "Backup plan", and the settings page names the source.
+  A small line under the clock says when the backup schedule last
+  changed.
+  SvitloPulse comes back by itself with its next good answer
+  ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)).
+- **A slow browser holds the panel for a limited time only.** While the panel
+  sends an answer of its web page, no alert check can start, and a client
+  that took a little every few seconds could hold it for minutes. Now one
+  whole answer has a limit: 20 seconds on the ESP8266, 12 seconds on the
+  ESP32 boards. Checked by tests on a computer, not yet on a real panel.
+- **The status names sources that fail now and then.** The Status tab has a
+  new line, "Failed requests since the start", with a number for each
+  source. The uptime no longer starts again from 0 after 49.7 days.
+- **Place search: a place abroad keeps its own name.** The Ukrainian name as
+  typed is used only for places in Ukraine. The limit of 100 places is for
+  each spelling and language.
+- **The panel asks a silent source less and less often, and says why
+  it restarted.** A server that does not answer could stop the screen for up
+  to 10 seconds, every few minutes. Now each pause is twice the one before, up
+  to 10 to 60 minutes; alert checks are not affected. The Status tab names the
+  sources that do not answer and says in words why the panel started the last
+  time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
+  keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
+  power cut. They cover the boot scan, each join try, the disconnect reasons,
+  setup mode and its channel, and why the panel restarted itself. The status
+  answer (`/api/status`) shows them as `wifiLog`, one short line each, for
+  example `b3 +12s disc 4`. No network names or passwords are kept. Only the
+  ESP8266 builds have it ([docs/WIFI_LOG.md](docs/WIFI_LOG.md)).
+- **Bank rates and the outage schedule load faster on the ESP8266.**
+  The panel took these answers from the secure connection one byte at a
+  time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
+  Now they come in blocks: the rates took 0.4 seconds on the Ultra
+  (checked with 0.6.1-dev4; the schedule part only by tests on a computer).
+- **The Ultra's loader downloads the panel firmware itself.** Its page has a
+  new part, "From the Internet": choose the home Wi-Fi in a list, and the loader takes
+  the latest release from GitHub, checks it and installs it. Sending a file
+  from the phone works as before
+  ([src/loader/README.md](src/loader/README.md)).
+- **"Save & connect" always tries the network again in setup mode**
+  (issue 398). When the network and its password were already saved, the
+  button did nothing, and only a power cut helped. Now the panel restarts and
+  tries the saved networks at once. A connected panel still restarts only
+  when something about the network changed. Checked by tests on a computer,
+  not yet on a real panel.
+- **Rotation as you like it.** Each screen can have its own time, one screen
+  can be pinned so that it stays, and a screen can appear by itself 30 and 10
+  minutes before an outage or when the power goes or comes back. An alert
+  always comes first ([docs/SCREEN_ORDER.md](docs/SCREEN_ORDER.md)). Checked
+  by tests on a computer, not yet on a real panel.
+- **Build your own screens.** Two screens made of rows: the clock, the date,
+  the temperature outside, a text, the days to a date or a value from a home
+  server. The page shows a preview while you build ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked
+  by tests on a computer, not yet on a real panel.
+
+# 0.6.1
+
+**Known problems**
+
+- **After an update the panel may take long to come back to Wi-Fi** (issue 42).
+  It then shows the QR code of its setup hotspot and keeps trying by itself,
+  usually for a few minutes. On the test Ultra this happened after 6 of 50
+  updates. If it does not come back within 10 minutes, unplug it from power
+  for 10 seconds. The settings are kept.
+- **A rare restart by itself on the Ultra is not explained** (issue 333,
+  "mac 684"): seen once, on 24 December. The panel starts again by itself.
+- **SDC2 with the PC sensors screen has little free memory.** All alert
+  checks were good on the panel seen so far. MQTT together with the PC
+  sensors has not been tried there.
+- **Under heavy use of the settings page an alert check can be skipped** on
+  the Ultra for lack of memory (issue 307). With three programs loading the
+  page without a pause for 10 minutes this happened once in 64 checks; the
+  next check came 5 seconds later. 0.6.1-dev4 had as many refusals.
+- **The alert frame has gaps on the PC sensors screen**: its left and right
+  edge are wiped at the height of the lower lines. The rest of the frame
+  and the bottom line still show the alert.
+- **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.1
+  only as a test version ("Get test versions" on the System tab).
+
+**What is new**
+
+- **Alert map of Ukraine**
   (issue 313). A new screen, off until switched on in the settings
   (Screens tab): every region in the colour of its alert, red or yellow,
   with stripes when only some districts have one, and a white line around
@@ -10,7 +95,15 @@
   watches a region takes the map from the list it reads anyway; a panel
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
-  Files for the other boards do not have the map yet.
+  Not on NM-TV-154 (no room).
+- **The status dots can be hidden.** The Screens tab has a new card "Status
+  dots": it says what each dot in the top right corner means and has a check
+  box for every screen. All dots are shown until you change that. Without
+  them an alert is still shown by the bottom line and the colour of the
+  screen.
+- **Large temperature on the PC sensors screen.** With the new box "Large
+  temperature" on the AIDA64 tab, the CPU and GPU cards show the
+  temperature in large digits and the load in small ones. Off by default.
 - **The outage schedule stays on the screen.** The Power screen used to
   say "no data" when the source marked its own data as old, and it hid the
   schedule during emergency outages. Now the last known schedule of the
@@ -27,13 +120,43 @@
   times in a row, and a new schedule then came minutes late. Now the second
   half of an update that has begun is asked for first, and the list follows
   after the next alert check. Alert checks still come before both.
+- **The place search finds small villages.** Many Ukrainian villages have
+  only a Latin name in the place catalogue, so "Новопетрівка" near
+  Zaporizhzhia was not found. A name typed in Cyrillic is now searched in
+  Latin letters too. The list shows up to 100 places of one search instead
+  of 5, each with its district.
+- **Settings page: four small fixes.** Settings changed meanwhile in
+  another window or on the phone are no longer put back by a save here;
+  when both changed the same one, the last save wins, and two saves at the
+  very same moment can still undo each other (issue 355). A tap on a saved
+  network in the Wi-Fi list no longer adds it a second time (issue 331).
+  "First steps" advises to set a password. The list of power operators
+  gives up after 5 seconds when its server is silent.
+- **SDC2, SmallTV (ESP32-C2), Pro and NM-TV-154: a slow network no longer
+  delays the next alert check** (issue 341). Finding the server's address
+  had no time limit, and the connection and the encryption setup each got
+  the full time. Now they share one limit, and an answer that stops
+  half-way ends in time as well. Checked by tests on a computer, not yet
+  on a real ESP32 panel.
+- **The settings copy with passwords needs a page password** (issue 383).
+  Without a page password anyone on the home network could download "Full
+  copy with passwords" and read the Wi-Fi passwords. The panel now refuses
+  that copy until a page password is set (System tab, card "Password"). A
+  program that downloads `/api/export?secrets=1` from a panel without a page
+  password now gets the answer 403. "Export settings", the copy without
+  passwords, works as before, and every copy saved earlier can still be
+  restored. This stops the plain download only. A panel without a page
+  password still lets anyone on the network change its settings, set a
+  password of their own or install other firmware. Set a page password to
+  protect it.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
   stays on the clock screen all day on 1 January. It all comes and goes by
   itself; on 2 January the usual screens are back. Any alert always
   shows the usual alert screen.
-- **SD PRO (SDC2): about 60 KB more room in the program slot.** The
+- **SD PRO (SDC2) and SmallTV (ESP32-C2): about 60 KB more room in the
+  program slot.** The
   system libraries no longer write their own service messages to the USB
   port. All screens and functions stay, and so do the panel's own messages
   there.
@@ -42,6 +165,18 @@
   restarted it. Now it restarts normally after 3 minutes. Using the
   settings page gives 3 more minutes each time, for example for a firmware
   update, up to 15 minutes in all. The crash stays on the status page as before.
+- **One cause of restarts by itself is gone on the Ultra** (issue 333). The
+  panel sends the router a short message when it has heard nothing back for
+  10 seconds. When the Wi-Fi library of the ESP8266 had no free buffer for
+  it, the library stopped on purpose, and the panel restarted. Now such a
+  message is left out, and a short silence of the router passes without a
+  restart. If the router stays silent for 30 to 40 seconds, the panel
+  joins the network again by itself, and only restarts when that has not
+  worked for 3 minutes.
+  `/api/status` counts the messages (`wifiKeepAliveSkips`,
+  [docs/LOCAL_API.md](docs/LOCAL_API.md)). Another stop inside that
+  library, seen once on 24 December ("mac 684"), is not explained by this
+  and may still happen.
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to
@@ -86,18 +221,20 @@
   age of the last report taken stays on the status page. This also fixes
   the length drawn in the smallest letters after ten hours in Ukrainian
   ("БІЛЬШЕ 10 ГОД 12 ХВ" did not fit the line).
-- **SDC2: MQTT, the Home server screen and PC sensors in every build.**
-  The main SD PRO (SDC2) file now has the MQTT report to a broker and Home
-  Assistant, the "Home server" screen (`/api/widgets`) and its MQTT
-  topic with short messages and commands, as the Ultra and Pro files do.
-  The `-nopower` file gets the screen and its topic too. Both files also
-  get the PC sensors screen from AIDA64, off until switched on in the
-  settings ([docs/AIDA64.md](docs/AIDA64.md)). The notes below
-  that name only Ultra and Pro for these features now hold for SDC2 as
-  well. The Formula 1 screen stays only in the `-nopower` file, and there
-  is still no SDC2 file with Shelly. Checked by build and host tests
-  only: no SDC2 panel was at hand. After the update enter the MQTT
-  settings on the MQTT tab: the older main file did not store them.
+- **SD PRO (SDC2), SmallTV (ESP32-C2) and SmallTV Pro: the same functions
+  as on the Ultra.** Each of the three files (main, `-shelly`, `-nopower`)
+  now has the same screens and settings as the Ultra file of the same
+  name. New on SDC2 and C2: the MQTT report to a broker and Home
+  Assistant, the "Home server" screen with its MQTT topic, short messages
+  and commands, and Formula 1 in every file. New on all three: the alert
+  map and the PC sensors screen from AIDA64
+  ([docs/AIDA64.md](docs/AIDA64.md)), both off until switched on in the
+  settings. The files with Shelly stay for SDC2 and C2, so a panel with
+  the Shelly build of 0.6.0 moves to the new one as before. NM-TV-154 keeps
+  its own smaller set. A user's SDC2 has run test versions of 0.6.1 with the
+  PC sensors; MQTT was off there. C2 and Pro: checked by build and host
+  tests only, no such panel was at hand. After the update enter the MQTT settings on
+  the MQTT tab: the older main files of SDC2 and C2 did not store them.
 - **An impatient program on the network no longer costs alert checks**
   (issue 307, Ultra and the other ESP8266 files). A program that asks the
   panel for its status with a short timeout (1.5 s in the case found),
@@ -112,8 +249,11 @@
   at the start, for example because the router is not ready after a power
   cut, it opens the setup hotspot (the QR code on the screen) and tries the
   saved networks again. The first of these tries now comes after 15
-  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
-  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). The
+  tries wait only while a person uses the settings page on the hotspot, and
+  at most 5 minutes after the last thing done there. A phone that joined the
+  hotspot by itself no longer keeps the panel off the home Wi-Fi (checked by
+  tests on a computer, not yet with a real phone). If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue
@@ -122,7 +262,7 @@
   9 KB receive buffer, so the panel builds now keep a second memory area
   for it, taken from the instruction cache. Alerts still come first: the
   rates are asked in the same low-priority turn as before. Before going
-  back to 0.6.1 or older, choose PrivatBank or the National Bank. See
+  back to 0.6.0 or older, choose PrivatBank or the National Bank. See
   [docs/ULTRA_MONOBANK_IRAM.md](docs/ULTRA_MONOBANK_IRAM.md).
 - **Commands from Home Assistant** (issue 108, phase 4). Off by default:
   with "Take commands from Home Assistant" on the MQTT tab, the panel
@@ -131,7 +271,7 @@
   show now, and a short message. Home Assistant gets them as the controls
   "Brightness", "Show screen" and "Message" by discovery. Retained commands
   are never carried out, anything not on the list is refused, and alerts
-  come first. The state message now has `brightness`. Ultra and Pro builds.
+  come first. The state message now has `brightness`. Not on NM-TV-154.
   See [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant).
 - **Short messages over MQTT** (issue 108, phase 3). A JSON text with
   the key `notice` (and no `items`) on the topic for the Home server screen is shown on the
@@ -139,7 +279,7 @@
   of the last message is not shown within five minutes, at most one message is
   shown every 10 seconds, retained messages are never shown, and alerts
   come first. The test alert now also removes a message on the screen,
-  from MQTT or from `/api/notify`. Ultra and Pro builds. See
+  from MQTT or from `/api/notify`. Not on NM-TV-154. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 - **Layouts and colours on the "Home server" screen** (issue 108, phase 2).
   The JSON text of `/api/widgets` and of the MQTT topic may now choose
@@ -203,8 +343,8 @@
   itself. Off by default; set it up on the new **MQTT** tab. The panel
   only sends: it takes no commands and shows no Home Assistant data yet.
   The connection is not encrypted, so use a broker in your home network.
-  Alert checks keep their priority. On the NM-TV, C2 and SDC2 boards only
-  the NoPower builds have it: the other builds have no room. See
+  Alert checks keep their priority. On the NM-TV board only
+  the NoPower build has it: the main build has no room. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
   When an alert check is short of memory, the MQTT connection steps
   aside: it closes and tries again after 5 minutes, then up to an hour.
@@ -214,8 +354,8 @@
   there. Off until a topic is set. Only fresh messages are shown: an old
   retained one is skipped, so send the values again before their `ttl`
   runs out. The Status tab says whether the broker accepted the
-  subscription and why the last message was not shown. SmallTV Ultra and
-  Pro only for now; the NM-TV, C2 and SDC2 builds leave it out. See
+  subscription and why the last message was not shown. The NM-TV builds
+  leave it out. See
   [docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md).
 - **Today's totals on the "Plan vs actual" Power screen.** With the
   layouts "Plan vs actual (Shelly)" and "Plan and IP estimate
@@ -240,17 +380,17 @@
   and the temperature there: `Чт 17.12.2026 ☁ -3°C` (the week day is short
   then, so the line fits). The full weather stays on the weather screen.
   Without a fresh forecast the line is as before: `Четвер, 17.12.2026`.
-- **SDC2, C2 and NM-TV-154: no Shelly build any more.** Their program slots had no
+- **NM-TV-154: no Shelly build any more.** Its program slot had no
   room left for the new features together with Shelly, so Shelly is
-  dropped there: the release has no `-sdc2-shelly`, `-c2-shelly` and
-  `-nmtv-shelly` files, and the update lists no entry for them. **A panel with the former
+  dropped there: the release has no `-nmtv-shelly` file, and the update
+  list no entry for it. **A panel with the former
   Shelly build no longer finds updates by itself.** Move it to the main
   build once by hand: on its web page check for updates online and pick
-  the main build in the "Build" list, or install `usp-mini-<version>-sdc2.bin`
-  (`-c2.bin`, `-nmtv.bin`) from a file. After that it updates as usual. The main build
+  the main build in the "Build" list, or install
+  `usp-mini-<version>-nmtv.bin` from a file. After that it updates as usual. The main build
   has no voltage screen, no Shelly requests and no SvitloBot report by
   Shelly (choose another SvitloBot way on the web page). The Shelly
-  settings stay in the config file. The SmallTV-Ultra and Pro keep their
+  settings stay in the config file. The other boards keep their
   Shelly build.
 - **Cost of running a generator.** The web page (Rates, card "Fuel
   prices") counts what a generator costs from its consumption in litres
@@ -293,9 +433,7 @@
   Alerts come first: when an alert check is short of memory, the panel
   drops these values and takes none for five minutes.
   See [docs/LOCAL_API.md](docs/LOCAL_API.md). Saved screen orders are
-  kept, and the new screen goes to the end. Not in the files of
-  SD PRO (SDC2) and SmallTV (ESP32-C2): their flash slot has no room for
-  it next to MQTT (owner's choice of 18.12.2026). On NM-TV-154
+  kept, and the new screen goes to the end. On NM-TV-154
   only the `-nopower` file has it (the main file has no room), and that
   file has no diagnostics screen to make room for it.
 - **World clock screen.** A new screen, off by default, shows the time of
@@ -324,8 +462,6 @@
   to start, never that it is running or over. A calendar older than two
   days is marked as old, after two weeks it is hidden. The screen goes to
   the end of the rotation; old settings and saved screen orders are kept.
-  Not in the main SD PRO and SmallTV (ESP32-C2) files (no room); their
-  -nopower files have it.
   See [docs/SPORTS.md](docs/SPORTS.md).
 - **No empty PLN row with PrivatBank.** PrivatBank's card rates have no
   PLN, so with that source the currency screen showed `PLN` with no rate.

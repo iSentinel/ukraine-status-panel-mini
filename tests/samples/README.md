@@ -10,6 +10,7 @@ code that the panel uses for the answers of the weather and alert services.
 | `open_meteo_now.json` | Weather now only (no forecast days), New York | Written by hand in the same shape |
 | `kyiv_alert_quiet.json` | Kyiv Digital: no alert | The fields and values of the real answer of 2026-12-17. It was seen as XML in a browser and written here as JSON; how an empty `last_cause` looks in JSON was not seen (the panel does not read it) |
 | `kyiv_alert_active.json` | Kyiv Digital: alert with two causes | Written by hand in the same shape |
+| `outage_backup_kyiv.json` | Outage schedule of Kyiv for two days with a message about emergency outages, for `tests/test_power_backup.cpp` | The real file `data/kyiv.json` of [outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua) (format under MIT, the hours are from the public page of the operator), version `ea75889` of 2026-12-23. Cut down to the groups 1.1, 9.1 and 10.1, with only a few lines left of `preset` |
 
 The hand-written files can be replaced by answers saved from the real
 services: the test compares the numbers in its table `kForecast` /

@@ -195,6 +195,7 @@ uint16_t dotColor(uspmini::Dot dot) {
 // a Shelly is set.
 void drawStatusDots(uint16_t dots) {
   using namespace uspmini;
+  if(dots==kStatusDotsHidden)return;
   for(unsigned i=0;i<kStatusDotCount;++i) {
     const Dot dot=statusDot(dots,i);
     if(i==kStatusDotCount-1&&dot==Dot::Off)break;
@@ -1253,12 +1254,15 @@ void screenTitle(const char* line,uint16_t color,uint16_t bg){
 // Static parts, drawn once per full repaint: the title "Електрика · 1.1"
 // (with the selected group) and the empty card. Without the note "plan,
 // not live" (large cells) the title says "План · 1.1" instead, so it is
-// still clear that the screen shows a plan.
+// still clear that the screen shows a plan. A plan of the backup source has
+// its own title, so nobody takes it for the usual one.
 void powerFrame(Language lang,const ClockSettings& settings,
-    const uspmini::PowerGeometry& g,uint16_t bg){
+    const uspmini::PowerGeometry& g,uint16_t bg,bool backup){
   using namespace uspmini;
-  char title[24],line[48];
-  if(g.note)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
+  char title[32],line[48];
+  if(backup)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Запасний план"),
+      MINI_LABEL_LITERAL("Запасной план"),MINI_LABEL_LITERAL("Backup plan")));
+  else if(g.note)copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("Електрика"),
       MINI_LABEL_LITERAL("Электрика"),MINI_LABEL_LITERAL("Power")));
   else copyFlashLabel(title,pick(lang,MINI_LABEL_LITERAL("План"),
       MINI_LABEL_LITERAL("План"),MINI_LABEL_LITERAL("Plan")));
@@ -1349,6 +1353,21 @@ void powerCardTitle(Language lang,uspmini::PowerTitle title,const uspmini::Power
 }
 // Top of the big countdown "HH:MM": a little higher in the low card.
 int powerDigitsY(const uspmini::PowerGeometry& g){return kPowerCardY+(g.progress?20:16);}
+#if USP_MINI_POWER
+// Under the Kyiv clock, only while the plan is a backup one: when its file
+// last changed, "ЗМІНЕНО 13:41" (or "ЗМІНЕНО 24.12" on another day).
+void powerChanged(Language lang,const uspmini::PowerSnapshot& s,int64_t epoch,
+    const uspmini::PowerGeometry& g){
+  using namespace uspmini;
+  char when[6],word[20],line[32];
+  if(!powerChangedText(s,epoch,when))return;
+  // Without "Ё" in Russian: the small font has no capital one.
+  copyFlashLabel(word,pick(lang,MINI_LABEL_LITERAL("ЗМІНЕНО"),
+      MINI_LABEL_LITERAL("ИЗМЕНЕН"),MINI_LABEL_LITERAL("CHANGED")));
+  USP_SNPRINTF(line,sizeof(line),"%s %s",word,when);
+  powerText(line,150,powerDigitsY(g)+31,78,1,muted(),tile());
+}
+#endif
 // Card body, redrawn once a minute: title, countdown "HH:MM" and, in the
 // tall card, the progress bar.
 void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
@@ -1368,6 +1387,9 @@ void powerCountdown(Language lang,const uspmini::PowerSnapshot* s,
   const int top=powerDigitsY(g);
   d->fillRect(16,top+7,140,30,tile());
   smoothText(kSmoothBig,cd,16,top,digits?ink():muted(),tile());
+#if USP_MINI_POWER
+  if(s)powerChanged(lang,*s,epoch,g);
+#endif
   if(!g.progress)return;
   // Progress of the outage that is going on now; empty otherwise.
   const int y=kPowerCardY+g.cardH-12;
@@ -2775,7 +2797,7 @@ void aidaFpsHead(Language lang, unsigned fps, uint16_t color, uint16_t bg) {
   using namespace uspmini;
   char text[16];
   USP_SNPRINTF(text, sizeof(text), "%u", fps);
-  gfxDev()->fillRect(0, 54, 240, 61, bg);
+  gfxDev()->fillRect(kScreenEdge, 54, 240 - 2 * kScreenEdge, 61, bg);
   smoothCentered(kSmoothBig, text, 54, color, bg);
   smoothCentered(kSmoothSmall, "FPS", 98, muted(), bg);
   const auto* history = aida64FpsHistory();
@@ -2818,7 +2840,8 @@ void aidaFpsGraph(uint16_t color, uint16_t bg) {
 void aidaGameCell(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
                   uint16_t bg) {
   using namespace uspmini;
-  gfxDev()->fillRect(x, 163, 120, 24, bg);
+  // The outer edge of the screen stays: the alert frame is drawn there.
+  gfxDev()->fillRect(x ? x : kScreenEdge, 163, 120 - kScreenEdge, 24, bg);
   smoothText(kSmoothSmall, pair.name, x + 6, 163, muted(), bg);
   aidaLoad(sample, pair.load, x + 76, 163, bg);
   aidaPairTemperature(sample, pair, x + 116, 163, bg);
@@ -2843,37 +2866,62 @@ void drawAidaGaming(Language lang, const uspmini::Aida64Sample& sample, uint16_t
   if (changed.second) aidaGameCell(sample, gpu ? kAidaCpu : kAidaRam, 120, bg);
 }
 
+// The large value of the card at `x`: `text` with its unit, centred
+// together. `unitRoom` is the width kept for the unit. A value too wide for
+// the card (no real sensor: below -99 or above 999) is a muted dash.
+void aidaCardValue(const char* text, const char* unit, int unitRoom, int x, uint16_t color) {
+  using namespace uspmini;
+  int width = smoothWidth(kSmoothBig, text);
+  if (width + unitRoom > kAidaCardW - 2) {   // one free point at each side
+    text = "-";
+    color = muted();
+    width = smoothWidth(kSmoothBig, text);
+  }
+  const int left = x + (kAidaCardW - width - unitRoom) / 2;
+  smoothText(kSmoothBig, text, left, kAidaTop + 15, color, tile());
+  smoothText(kSmoothText, unit, left + width + 2, kAidaTop + 33, muted(), tile());
+}
+
 // One card of the top row at `x`: the name of the pair, its load in large
 // digits with a bar under it and its temperature in the top right corner.
-// A missing load is a dash and an empty bar.
-void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x) {
+// With `largeTemperature` the load and the temperature change places; the
+// bar still shows the load. A pair without a temperature keeps its load
+// large. A missing load is a dash and an empty bar.
+void aidaCard(const uspmini::Aida64Sample& sample, const AidaPair& pair, int x,
+              bool largeTemperature) {
   using namespace uspmini;
   const uint16_t card = tile();
   const bool known = sample.valid & (1u << pair.load);
-  const int value = known ? aidaWhole(sample, pair.load) : 0;
+  const int load = known ? aidaWhole(sample, pair.load) : 0;
+  const int right = x + kAidaCardW - 7;
   gfxDev()->fillRoundRect(x, kAidaTop, kAidaCardW, kAidaCardH, 6, card);
   smoothText(kSmoothSmall, pair.name, x + 7, kAidaTop + 4, muted(), card);
-  aidaPairTemperature(sample, pair, x + kAidaCardW - 7, kAidaTop + 4, card);
   char text[8] = "-";
-  if (known) USP_SNPRINTF(text, sizeof(text), "%d", value);
-  const int width = smoothWidth(kSmoothBig, text);
-  const int left = x + (kAidaCardW - width - 14) / 2;
-  smoothText(kSmoothBig, text, left, kAidaTop + 15, known ? ink() : muted(), card);
-  smoothText(kSmoothText, "%", left + width + 2, kAidaTop + 33, muted(), card);
+  if (largeTemperature && pair.temperature >= 0 && (sample.valid & (1u << pair.temperature))) {
+    const int degrees = aidaWhole(sample, unsigned(pair.temperature));
+    USP_SNPRINTF(text, sizeof(text), "%d", degrees);
+    aidaCardValue(text, "\xc2\xb0" "C", 26, x, aidaInk(pair.limit, degrees, ink()));
+    aidaLoad(sample, pair.load, right, kAidaTop + 4, card);
+  } else {
+    if (known) USP_SNPRINTF(text, sizeof(text), "%d", load);
+    aidaCardValue(text, "%", 14, x, known ? ink() : muted());
+    aidaPairTemperature(sample, pair, right, kAidaTop + 4, card);
+  }
   const int room = kAidaCardW - 14;
   gfxDev()->fillRect(x + 7, kAidaTop + 59, room, 4, base());
-  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * value / 100, 4,
-                     aidaInk(kAidaLimitLoad, value, C_GREEN));
+  gfxDev()->fillRect(x + 7, kAidaTop + 59, room * load / 100, 4,
+                     aidaInk(kAidaLimitLoad, load, C_GREEN));
 }
 
 // The two cards: CPU and, when the PC sends GPU readings, GPU; memory
 // otherwise. A card is drawn again only when its whole numbers changed.
 void drawAidaCards(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample& now,
-                   bool repaint) {
+                   bool largeTemperature, bool repaint) {
   const AidaPair& second = aidaHasGpu(now) ? kAidaGpu : kAidaRam;
-  if (repaint || aidaPairChanged(old, now, kAidaCpu)) aidaCard(now, kAidaCpu, 8);
+  if (repaint || aidaPairChanged(old, now, kAidaCpu))
+    aidaCard(now, kAidaCpu, 8, largeTemperature);
   if (repaint || aidaPairChanged(old, now, second))
-    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW);
+    aidaCard(now, second, 240 - 8 - uspmini::kAidaCardW, largeTemperature);
 }
 
 // Small arrow of the network lines: down for download, up for upload.
@@ -2899,7 +2947,7 @@ void aidaLineValue(const uspmini::Aida64Sample& sample, unsigned i, int right, i
 // of these sensors gets a line without it.
 void aidaSummaryLine(const uspmini::Aida64Sample& now, int y, uint16_t bg) {
   using namespace uspmini;
-  gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+  gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
   int x = 8;
   if (aidaHasGpu(now)) {
     smoothText(kSmoothSmall, "RAM", x, y + 3, muted(), bg);
@@ -2928,7 +2976,7 @@ void drawAidaLines(const uspmini::Aida64Sample& old, const uspmini::Aida64Sample
   for (unsigned i = 5; i <= 6; ++i) {
     if (!repaint && !aidaRowChanged(old, now, i)) continue;
     const int y = top + int(i - 4) * kAidaStep;
-    gfxDev()->fillRect(0, y, 240, kAidaStep, bg);
+    gfxDev()->fillRect(kScreenEdge, y, 240 - 2 * kScreenEdge, kAidaStep, bg);
     aidaArrow(10, y + 3, i == 5, i == 5 ? C_GREEN : accent());
     aidaLineValue(now, i, 232, y, ink(), bg);
   }
@@ -2960,8 +3008,9 @@ AidaGameChanges aidaGameChanges(const uspmini::Aida64Sample& old,
 
 // The PC page: the game layout while the PC sends a frame rate, the cards
 // and lines otherwise. Only the parts whose reading changed are drawn again.
-void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t bg,
-                    bool repaint) {
+// `largeTemperature` is the owner's choice for the cards (aidaCard()).
+void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits,
+                    bool largeTemperature, uint16_t bg, bool repaint) {
   using namespace uspmini;
   s_aidaLimits = &limits;
   static Aida64Sample previous;
@@ -2970,13 +3019,13 @@ void drawAidaValues(Language lang, const uspmini::Aida64Limits& limits, uint16_t
   const bool gaming = aidaGaming(sample);
   // Another layout (game or usual, with or without a GPU): start clean.
   if (aidaGaming(previous) != gaming || aidaHasGpu(previous) != aidaHasGpu(sample)) {
-    gfxDev()->fillRect(0, kAidaTop, 240, 190 - kAidaTop, bg);
+    gfxDev()->fillRect(kScreenEdge, kAidaTop, 240 - 2 * kScreenEdge, 190 - kAidaTop, bg);
     repaint = true;
   }
   if (gaming) {
     drawAidaGaming(lang, sample, bg, aidaGameChanges(previous, sample, repaint));
   } else {
-    drawAidaCards(previous, sample, repaint);
+    drawAidaCards(previous, sample, largeTemperature, repaint);
     drawAidaLines(previous, sample, bg, repaint);
   }
   previous = sample;
@@ -3320,13 +3369,6 @@ void drawOwnScreen(Language lang,const ClockSettings& c,Page page,const tm& now,
 // ---------------------------------------------------------------------------
 constexpr int kDiagTop=54,kDiagStep=20;
 constexpr int kDiagValueLeft=100,kDiagRight=232;   // the value column
-uspmini::Uptime s_uptime;   // keeps counting after millis() starts again from 0
-
-// Seconds since the start (MiniDiagScreen.h).
-uint32_t uptimeSec() { return s_uptime.seconds(millis()); }
-// Called on every screen update, so the counter never misses a turn of
-// millis(). Only a comparison: the division is done when shown.
-void uptimeTick() { s_uptime.tick(millis()); }
 
 // Top of one row.
 int diagRowTop(uspmini::DiagRow row) { return kDiagTop+int(row)*kDiagStep; }
@@ -3405,7 +3447,7 @@ uspmini::DiagTone diagValue(Language lang,uspmini::DiagRow row,const ClockSettin
       return DiagTone::Good;
     case DiagRow::Uptime:
       copyFlashLabel(day,pick(lang,MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("д"),MINI_LABEL_LITERAL("d")));
-      formatUptime(out,N,uptimeSec(),day);
+      formatUptime(out,N,platformUptimeSec(),day);
       return DiagTone::Good;
     case DiagRow::Wifi:
       return formatWifi(out,N,netConnected(),netRSSI());
@@ -3442,7 +3484,6 @@ void drawDiagValues(Language lang,const ClockSettings& c,uint16_t bg) {
 }
 #else
 // Built without the diagnostics screen: it is never in the rotation.
-void uptimeTick() {}
 void drawDiagFrame(Language,uint16_t) {}
 void drawDiagValues(Language,const ClockSettings&,uint16_t) {}
 #endif  // USP_MINI_DIAG_SCREEN
@@ -3623,7 +3664,7 @@ struct MiniMode::View {
   const ClockSettings* clock=nullptr;
   const uspmini::PowerSnapshot* power=nullptr;
 #if USP_MINI_AIDA64
-  const uspmini::Aida64Limits* pcLimits=nullptr;   // colour limits of the PC screen
+  const Aida64Settings* pc=nullptr;   // colour limits and look of the PC screen
 #endif
   tm now{};
   int second=-1,date=-1;               // second of the day, day number
@@ -3687,8 +3728,9 @@ void readPower(MiniMode::View& v) {
       {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
       tomorrow);
 }
-uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
+uint16_t readDots(const ClockSettings& clock,Page page,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;
+  in.shown=!(clock.miniDotsHidden&uspmini::dotsBit(page));
   in.wifi=netConnected();
   in.alertsOn=clock.miniAlertsOn;
   in.alert=alert;
@@ -3804,7 +3846,7 @@ void MiniMode::readPage(View& v, const Settings& settings) {
 #if USP_MINI_AIDA64
   const bool pcFresh=uspmini::aida64Fresh();
   if(settings.aida64.inRotation && pcFresh)screens|=uspmini::kAida64LiveMask;
-  v.pcLimits=&settings.aida64.limits;
+  v.pc=&settings.aida64;
 #endif
   v.page=rotation_.update(millis(),screens,c.miniRotateSec,
       uspmini::interruptRotation(v.alert,c.miniAlertPriority),screenAction_,c.miniScreenOrder,
@@ -3873,7 +3915,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       uspmini::ownPage(v.page)?ownDrawKey(v.second):
 #endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
-  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
+  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.page,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
@@ -3951,6 +3993,8 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
   if(v.newYear!=lastNewYear_)return true;
+  // The dots were switched off or on: only a full repaint wipes them.
+  if((v.dots==uspmini::kStatusDotsHidden)!=(lastDots_==uspmini::kStatusDotsHidden))return true;
   if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||
@@ -3975,7 +4019,7 @@ void MiniMode::drawFull(const View& v) {
   gfxDev()->fillScreen(v.bg);
   if(v.page==Page::Alert){drawAlertParts(v);return;}
   if(v.page==Page::Time)drawTime(v.lang,c,v.now,v.valid,v.bg,v.newYear);
-  else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg);
+  else if(v.page==Page::Power)powerFrame(v.lang,c,v.powerLook,v.bg,v.power&&v.power->backup);
   else if(v.page==Page::Voltage)voltageTitle(v.lang,c,v.bg);
   else if(v.page==Page::Currency)currencyTitle(v.lang,c,v.bg);
   else if(v.page==Page::Crypto)cryptoTitle(v.lang,v.bg);
@@ -4233,7 +4277,7 @@ void MiniMode::render(const Settings& settings,Language lang) {
   else if(!uspmini::weatherPage(v.page)&&!uspmini::ownPage(v.page)&&(repaint||v.second!=lastSecond_))
     clockFace(v.page,v.now,v.valid,v.bg,repaint,lastSecond_,v.clock->miniTimeFormat);
 #if USP_MINI_AIDA64
-  if(v.page==Page::Aida64)drawAidaValues(v.lang,*v.pcLimits,v.bg,repaint);
+  if(v.page==Page::Aida64)drawAidaValues(v.lang,v.pc->limits,v.pc->largeTemperature,v.bg,repaint);
 #endif
   if(v.page==Page::Voltage&&(repaint||v.shelly!=lastShelly_||v.shellyRevision!=lastShellyRevision_))
     drawVoltage(v.lang,*v.clock,v.shelly,v.bg);
@@ -4255,7 +4299,6 @@ void MiniMode::render(const Settings& settings,Language lang) {
     drawSports(v.lang,v.valid,v.bg);
   // The values change all the time: every 10 seconds by the panel's own
   // counter, so they move on also while the clock is not set.
-  uptimeTick();   // keep the uptime counter going on every screen
   const uint32_t tick=millis()/10000;
   if(v.page==Page::Diag&&(repaint||tick!=lastDiagTick_))drawDiagValues(v.lang,*v.clock,v.bg);
   lastDiagTick_=tick;

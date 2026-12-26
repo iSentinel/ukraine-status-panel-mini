@@ -112,6 +112,16 @@ constexpr uint16_t pageBit(Page page) {
 }
 
 /**
+ * Bit of one screen in "miniDotsHidden", the screens without status dots.
+ * Unlike pageBit() it has one for the owner's screens too; the alert screen
+ * has none, because it never shows the dots.
+ */
+constexpr uint32_t dotsBit(Page page) {
+  return page<=Page::Own2?uint32_t(1)<<uint8_t(page):0;
+}
+constexpr uint32_t kDotsScreens=dotsBit(Page::Own2)*2-1;  // every bit of dotsBit()
+
+/**
  * The screens to keep in the settings file: every known screen, also one
  * this build leaves out (the Formula 1 screen of a build with
  * USP_MINI_SPORTS=0, the diagnostics screen of a build with
