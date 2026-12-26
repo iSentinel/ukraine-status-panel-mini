@@ -6,6 +6,9 @@ Use this guide when the AIDA64 tab of the panel's page says "The PC does
 not answer". The panel connects to the PC by itself, and the Windows
 firewall has to let it in.
 
+If it says "AIDA64 changed its layout", the firewall already lets the panel
+in: go to [The panel mentions the layout](#the-panel-mentions-the-layout).
+
 A common cause: on the first start Windows asked whether AIDA64 may use
 the network, and someone pressed Cancel. Windows then creates blocking
 rules and does not ask again. A blocking rule is stronger than an allowing
@@ -78,6 +81,26 @@ If AIDA64 uses another port, put it in place of `8080`.
 Open the address on the phone again. If the page opens, look at the AIDA64
 tab of the panel: "Read PC sensors" must be on, with the same address. The
 panel tries again by itself, the readings appear within a minute.
+
+## The panel mentions the layout
+
+The message "AIDA64 changed its layout" means that the PC answered, but
+instead of readings AIDA64 asks to load the layout again. Once after a
+change in AIDA64 this is normal. If the message stays, check the layout. A
+possible cause: it has no items, because the ready profile was not imported
+or the changes were not saved.
+
+1. In AIDA64 open File → Preferences → Hardware Monitoring → LCD → LCD
+   Items. The list must have the lines `CPU_LOAD`, `RAM_LOAD` and others.
+2. If the list is empty, download `usp-mini.rslcd` on the AIDA64 tab of the
+   panel, press Import, choose this file and save with OK.
+3. Close AIDA64 completely and start it again.
+4. On the PC open `http://localhost:8080`. The page must show names and
+   numbers, for example `CPU_LOAD 12%`. The panel shows them within a
+   minute.
+
+If the page has numbers and the panel still says the same, open
+`http://localhost:8080/sse` and send us the text of that page.
 
 ## If it did not help
 
