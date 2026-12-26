@@ -101,6 +101,13 @@ layout, and the look of the screen on a photo.
   cards: the memory load (only when the GPU took its card), the drive
   temperature and CPU power in whole watts, then the download and the
   upload rate.
+- Large temperature: the box "Large temperature" of the AIDA64 tab
+  (`aida64.largeTemperature`, off by default) puts the temperature of the
+  CPU and GPU cards in large digits, in the colour of its level, and the
+  load in the corner. The bar still shows the load. A card without a
+  temperature (the memory, or a sensor the PC does not send) keeps its
+  load large. A temperature too wide for the card (below -99 or above
+  999, a broken sensor) is a dash. The game layout does not change.
 - Colours: a load turns yellow from 70 % and red from 90 %, the CPU
   temperature from 70 and 85 °C, the GPU temperature from 75 and 88 °C,
   the drive temperature from 55 and 70 °C. The owner changes these

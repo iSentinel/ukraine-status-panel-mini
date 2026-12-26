@@ -826,6 +826,17 @@ static void remoteSensor() {
     expect("priority must be true or false", !deserializeJson(doc, R"({"priority":1})") &&
            !copy.aida64.apply(doc.as<JsonVariantConst>()) && copy.aida64.priority);
   }
+  expect("large temperature off by default", !copy.aida64.largeTemperature);
+  apply(copy, R"({"aida64":{"largeTemperature":true}})");
+  expect("large temperature on, the rest kept", copy.aida64.largeTemperature &&
+         copy.aida64.priority && copy.aida64.enabled);
+  expect("large temperature saved", has(text(copy, false), "\"largeTemperature\":true"));
+  {
+    JsonDocument doc;
+    expect("large temperature must be true or false",
+           !deserializeJson(doc, R"({"largeTemperature":1})") &&
+           !copy.aida64.apply(doc.as<JsonVariantConst>()) && copy.aida64.largeTemperature);
+  }
   expect("endpoint survives save and partial update", copy.aida64.enabled &&
          !strcmp(copy.aida64.host, "192.168.1.10") && copy.aida64.port == 65535);
   apply(copy, R"({"aida64":{"host":"","enabled":false}})");
