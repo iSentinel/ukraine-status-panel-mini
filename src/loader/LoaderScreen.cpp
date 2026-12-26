@@ -33,6 +33,15 @@ void screenHome() {
               "Scan to join, then open:", kApUrl);
 }
 
+void screenStep(const char* line1, const char* line2) {
+  Arduino_GFX* gfx = gfxDev();
+  if (!gfx) return;
+  gfx->fillScreen(C_BLACK);
+  gfxDrawCentered(line1, 90, gfxFitSize(line1, 232, 2), C_WHITE);
+  gfxDrawCentered(line2, 120, gfxFitSize(line2, 232, 2), C_GRAY);
+  gfxDrawCentered("Do not unplug", 190, 2, C_YELLOW);
+}
+
 void screenBusy() {
   Arduino_GFX* gfx = gfxDev();
   if (!gfx) return;
@@ -61,8 +70,10 @@ void screenFailed(const char* code) {
   gfxDrawCentered("NOT INSTALLED", 30, 2, C_RED);
   gfxDrawCentered(code, 64, gfxFitSize(code, 232, 2), C_WHITE);
   gfxDrawCentered("Nothing was changed.", 100, 1, C_GRAY);
-  gfxDrawCentered("Try again:", 140, 2, C_GRAY);
-  gfxDrawCentered(kApUrl, 166, 2, C_GREEN);
+  // After a try over the home Wi-Fi the phone has to join again.
+  gfxDrawCentered("Join and try again:", 132, 2, C_GRAY);
+  gfxDrawCentered(kNetwork, 158, 2, C_WHITE);
+  gfxDrawCentered(kApUrl, 184, 2, C_GREEN);
 }
 
 void screenDone() {
