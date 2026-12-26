@@ -88,10 +88,41 @@ web page do not show the row. A saved choice of the row is kept (a backup
 from another build loses nothing); when it was the only choice, the
 default chains are shown. Every build with the fuel screen has the row.
 
+The history of events (`docs/EVENT_HISTORY.md`) can be left out of any
+build with the flag `-D USP_MINI_HISTORY=0`: nothing is written,
+`/api/history` is not there, and the settings page has no card for it.
+Every build has it now; the owner of the panel switches it on. The power
+statistics on the Power tab are counted from it by the browser;
+`-D USP_MINI_POWER_STATS=0` leaves out that card and the layout
+"Statistics" of the Power screen.
+
 The world clock screen can be left out of any build with the flag
 `-D USP_MINI_WORLD_CLOCK=0`: the screen is never shown, the
 `worldClocks` setting is not kept (an imported list is ignored), and the
 web page hides its settings. No build uses the flag.
+
+The own time of each screen, the pinned screen and the screens shown on
+an event ([SCREEN_ORDER.md](SCREEN_ORDER.md)) can be left out of any
+build with the flag `-D USP_MINI_SMART_ROTATION=0`: every screen then has
+the common time, the `miniRotation` setting is not kept, and the web page
+hides these fields. Every published build has them.
+
+The screens the owner builds ([OWN_SCREENS.md](OWN_SCREENS.md)) can be left
+out of any build with the flag `-D USP_MINI_OWN_SCREENS=0`: the web page
+then hides their editor, and a save on such a build drops the stored ones.
+Every published build has them.
+
+The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
+with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
+colours, and the web page hides the list. Every published build has them.
+
+The timer ([TIMER.md](TIMER.md)) can be left out of any build with the
+flag `-D USP_MINI_TIMER=0`: the web page then hides its card. Every
+published build has it.
+
+Energy saving ([ENERGY_SAVING.md](ENERGY_SAVING.md)) can be left out of
+any build with the flag `-D USP_MINI_SAVING=0`: its settings are not kept,
+and the web page hides its card. Every published build has it.
 
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag

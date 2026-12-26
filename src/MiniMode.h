@@ -4,12 +4,14 @@
 #include "MiniCities.h"
 #include "MiniNewYear.h"
 #include "MiniRotation.h"
+#include "MiniScreenEvents.h"
 #include "MiniClockDisplay.h"
 #include "MiniClockWeather.h"
 #include "MiniAlertRecap.h"
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
 #include "MiniWidget.h"
+#include "MiniTimer.h"
 #include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniNoticeQueue.h"
@@ -37,6 +39,15 @@ class MiniMode {
   void showTestAlert(uint8_t seconds);
   /** True while the test alert of the web page is on the screen. */
   bool testAlertOn() const { return testAlert_&&uint32_t(millis()-testAlertAt_)<testAlertMs_; }
+#if USP_MINI_TIMER
+  /** Start the timer of the web page, or stop it (MiniTimer.h). */
+  void startTimer(const uspmini::TimerPlan& plan) {
+    timer_.start(millis(),plan);
+    lastTimerKey_=0;   // no timer has this key: its screen is drawn from the start
+  }
+  /** The timer now (status page). */
+  uspmini::TimerView timer() { return timer_.view(millis()); }
+#endif
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
@@ -56,6 +67,10 @@ class MiniMode {
   /** Settings changed: reconfigure feeds and redraw on the next service(). */
   void invalidate(const Settings&) { drawn_=false; feedsPending_=true; }
   bool alertAttention() const;
+#if USP_MINI_SAVING
+  /** Whether the panel saves energy now, and why (MiniSaving.h). */
+  const uspmini::PowerSaving& saving() const { return saving_; }
+#endif
   uspmini::Page page() const { return lastPage_; }
   uint32_t durationSeconds() const { return duration_.seconds(); }
   /** Alerts seen today and their total length in seconds (status page). */
@@ -68,8 +83,13 @@ class MiniMode {
   void render(const Settings&,uspmini::Language);
   View read(const Settings&,uspmini::Language);
   void readPage(View&, const Settings&);
+  void readTimer(View&);
   void noteAlertEnd(View&);
   void applyWebRequests(View&,uint16_t screens);
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  void noteEvents(const ClockSettings&,uint16_t screens);
+  void applyEvents(View&,uint16_t screens,bool busy);
+#endif
   bool needsRepaint(const View&) const;
   void drawFull(const View&);
   void drawAlertParts(const View&);
@@ -80,12 +100,19 @@ class MiniMode {
   bool drawNotice(const View&);
   bool startNotice(const char* text,uint8_t seconds);
   void remindUpdate(const View&);
+#if USP_MINI_SAVING
+  void updateSaving(const ClockSettings&);
+  uspmini::PowerSaving saving_;
+#endif
   bool noticesWait() const;
 #if USP_MINI_MQTT_WIDGETS
   void nextNotice(const View&);
 #endif
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
+#if USP_MINI_SMART_ROTATION && USP_MINI_POWER
+  uspmini::ScreenEvents events_;   // screens shown because something happened
+#endif
   uspmini::AlertDuration duration_;
   uint32_t lastDuration_=UINT32_MAX;
   uint32_t lastPanelIP_=0;
@@ -124,6 +151,7 @@ class MiniMode {
                                 // "large cells" and tomorrow's band
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
+  uint8_t lastStatsRevision_=0; // totals of the mains last drawn (MiniPowerStats.h)
   int8_t lastComparePhase_=-1;  // bottom line of "Plan vs actual" (CompareLine)
   uint32_t lastShellyRevision_=0, lastStatusRevision_=0;
   uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
@@ -151,6 +179,11 @@ class MiniMode {
   bool lastAllClear_=false;     // the "all clear" note was in the last footer
   uspmini::NewYear lastNewYear_=uspmini::NewYear::Off;   // New Year look last drawn
   int16_t lastCurfew_=-1;       // curfew end named in the last footer, -1: none
+#if USP_MINI_TIMER
+  uspmini::PanelTimer timer_;
+  uint16_t lastTimerLeft_=0;    // seconds and look of the timer last drawn
+  uint8_t lastTimerKey_=0;
+#endif
 #if USP_MINI_WIDGETS
   uspmini::WidgetStore widgets_;   // values for the home server screen
 #endif

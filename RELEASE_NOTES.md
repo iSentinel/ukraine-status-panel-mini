@@ -1,17 +1,64 @@
 # Next version (not released yet)
 
-- **NM-TV-154: the functions of the other panels, not tested on a real
-  board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
-  the fuel prices with the generator cost, the "Home server" screen, the
-  MQTT report with its topic, messages and commands, the PC sensors screen
-  from AIDA64, the alert map and the diagnostics screen; the main file also
-  has today's power totals and the Shelly and SvitloBot diagnostics. **Nobody
-  has run this firmware on a real NM-TV-154**: it was checked by trial builds
-  and tests on a computer only. Make a backup before the update and tell us
-  how it went. There is still no build with Shelly: its room is kept for new
-  functions. Enter the MQTT settings on the MQTT tab after the update: the
-  older main file did not store them. The notes "Not on NM-TV-154" further
-  down describe version 0.6.1.
+**What is new**
+
+- **Rotation as you like it.** Each screen can have its own time, one screen
+  can be pinned so that it stays, and a screen can appear by itself 30 and 10
+  minutes before an outage or when the power goes or comes back. An alert
+  always comes first ([docs/SCREEN_ORDER.md](docs/SCREEN_ORDER.md)). Checked
+  by tests on a computer, not yet on a real panel.
+- **Build your own screens.** Two screens made of rows: the clock, the date,
+  the temperature outside, a text, the days to a date or a value from a home
+  server. The page shows a preview while you build
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Colour themes.** The Screens tab has five themes for the panel: the
+  usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
+  and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Checked by tests on a computer, not yet on a real panel.
+- **A timer on the panel.** Start it in the Screens tab: 1 to 180
+  minutes, up to 8 rounds with breaks. An alert always comes first, and a
+  restart of the panel ends the timer ([docs/TIMER.md](docs/TIMER.md)).
+  Checked by tests on a computer, not yet on a real panel.
+- **Event history.** The panel can keep a history of power cuts, alerts and
+  its own restarts, 40 days or more. The Status tab shows the newest events
+  and saves all of them as a CSV file. It is off until you switch it on
+  there, because it writes to the panel's memory
+  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Power statistics.** The Power tab shows for each day, week or month how
+  long there was no power and how many outages there were, counted from the
+  event history. Time in which the panel saw nothing is shown as unknown,
+  never as an outage. The Power screen has a new layout with the same for
+  the last 7 and 30 days. Both need the event history and a Shelly meter or
+  the SvitloBot monitoring.
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
+  by tests on a computer, not yet on a real panel.
+- **Cards with large values on the Home server screen.** Two to four values
+  from Home Assistant or a script, each on its own card with large digits,
+  and a bar under a percentage: add `"layout":"cards"` to the text
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  by tests on a computer, not yet on a real panel.
+- **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
+  scripts for a computer at home, the firmware itself does not change.
+  `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
+  on the PC sensors screen. `tools/server_to_panel.py` shows the load of a
+  Proxmox server or the state of a GitHub repository on the Home server
+  screen; their keys stay on that computer
+  ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
+  compared with a real server; nothing was tried on a real panel yet.
+- **Energy saving at night or on a low UPS battery.** Off until switched on
+  (Brightness tab). The clock then has no seconds, and the weather and
+  crypto prices are updated half as often; a low battery also limits the
+  brightness. The charge comes from the Home server screen. Alerts are
+  checked and shown as always
+  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked by tests on a
+  computer, not yet on a real panel; how much power it saves is not measured.
 - **Messages of the smart home wait for their turn.** A message over MQTT
   that came during an alert, or less than 10 seconds after another one, was
   lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
@@ -22,6 +69,21 @@
   shows the message at once, as before
   ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
   Checked by tests on a computer, not yet on a real panel.
+- **NM-TV-154: the functions of the other panels, not tested on a real
+  board** (issue 385). Both files (main and `-nopower`) now have
+  the fuel prices with the generator cost, the "Home server" screen, the
+  MQTT report with its topic, messages and commands, the PC sensors screen
+  from AIDA64, the alert map and the diagnostics screen; the main file also
+  has today's power totals and the Shelly and SvitloBot diagnostics. **Nobody
+  has run this firmware on a real NM-TV-154**: it was checked by trial builds
+  and tests on a computer only. Make a backup before the update and tell us
+  how it went. There is still no build with Shelly: its room is kept for new
+  functions. Enter the MQTT settings on the MQTT tab after the update: the
+  older main file did not store them. The notes "Not on NM-TV-154" further
+  down describe version 0.6.1.
+
+**Fixes and smaller changes**
+
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -30,17 +92,6 @@
   changed.
   SvitloPulse comes back by itself with its next good answer
   ([docs/POWER_BACKUP.md](docs/POWER_BACKUP.md)).
-- **A slow browser holds the panel for a limited time only.** While the panel
-  sends an answer of its web page, no alert check can start, and a client
-  that took a little every few seconds could hold it for minutes. Now one
-  whole answer has a limit: 20 seconds on the ESP8266, 12 seconds on the
-  ESP32 boards. Checked by tests on a computer, not yet on a real panel.
-- **The status names sources that fail now and then.** The Status tab has a
-  new line, "Failed requests since the start", with a number for each
-  source. The uptime no longer starts again from 0 after 49.7 days.
-- **Place search: a place abroad keeps its own name.** The Ukrainian name as
-  typed is used only for places in Ukraine. The limit of 100 places is for
-  each spelling and language.
 - **The panel asks a silent source less and less often, and says why
   it restarted.** A server that does not answer could stop the screen for up
   to 10 seconds, every few minutes. Now each pause is twice the one before, up
@@ -48,6 +99,30 @@
   sources that do not answer and says in words why the panel started the last
   time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked by tests on a
   computer, not yet on a real panel.
+- **A slow browser holds the panel for a limited time only.** While the panel
+  sends an answer of its web page, no alert check can start, and a client
+  that took a little every few seconds could hold it for minutes. Now one
+  whole answer has a limit: 20 seconds on the ESP8266, 12 seconds on the
+  ESP32 boards. Checked by tests on a computer, not yet on a real panel.
+- **Bank rates and the outage schedule load faster on the ESP8266.**
+  The panel took these answers from the secure connection one byte at a
+  time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
+  Now they come in blocks: the rates took 0.4 seconds on the Ultra
+  (checked with 0.6.1-dev4; the schedule part only by tests on a computer).
+- **"Save & connect" always tries the network again in setup mode**
+  (issue 398). When the network and its password were already saved, the
+  button did nothing, and only a power cut helped. Now the panel restarts and
+  tries the saved networks at once. A connected panel still restarts only
+  when something about the network changed. Checked by tests on a computer,
+  not yet on a real panel.
+- **The alert frame is whole on the PC sensors screen.** Its left and right
+  edge were wiped at the height of the lower lines.
+- **The status names sources that fail now and then.** The Status tab has a
+  new line, "Failed requests since the start", with a number for each
+  source. The uptime no longer starts again from 0 after 49.7 days.
+- **Place search: a place abroad keeps its own name.** The Ukrainian name as
+  typed is used only for places in Ukraine. The limit of 100 places is for
+  each spelling and language.
 - **ESP8266: memory of vanished connections comes back sooner**
   (issue 389). When a phone left the Wi-Fi or a server disappeared, the
   connection the panel had already closed could hold up to about 1 KB of
@@ -61,29 +136,15 @@
   answer (`/api/status`) shows them as `wifiLog`, one short line each, for
   example `b3 +12s disc 4`. No network names or passwords are kept. Only the
   ESP8266 builds have it ([docs/WIFI_LOG.md](docs/WIFI_LOG.md)).
-- **Bank rates and the outage schedule load faster on the ESP8266.**
-  The panel took these answers from the secure connection one byte at a
-  time. The 8.5 KB of monobank needed 1 to 2 seconds, close to the limit.
-  Now they come in blocks: the rates took 0.4 seconds on the Ultra
-  (checked with 0.6.1-dev4; the schedule part only by tests on a computer).
 - **The Ultra's loader downloads the panel firmware itself.** Its page has a
   new part, "From the Internet": choose the home Wi-Fi in a list, and the loader takes
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
-- **"Save & connect" always tries the network again in setup mode**
-  (issue 398). When the network and its password were already saved, the
-  button did nothing, and only a power cut helped. Now the panel restarts and
-  tries the saved networks at once. A connected panel still restarts only
-  when something about the network changed. Checked by tests on a computer,
-  not yet on a real panel.
-- **A battery layout for a UPS or a power station.** The Home server screen
-  can show the charge in large digits with a battery, whether it runs on the
-  mains or on the battery, the time left and the load. The data comes from
-  Home Assistant or, for a UPS connected to a computer with NUT, from the
-  script `tools/ups_to_panel.py`
-  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
-  by tests on a computer, not yet on a real panel.
+- **SDC2 and SmallTV ESP32-C2: about 66 KB more room for functions.** After a
+  fault inside an Espressif library the serial port now shows an address
+  instead of a file and a line. Not yet tried on a real board, so 0.6.2 comes
+  to the SDC2 first as a test version only.
 
 # 0.6.1
 

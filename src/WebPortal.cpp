@@ -51,9 +51,12 @@
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerKeep.h"            // backupPlanHolds()
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
+#include "MiniTheme.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
+#include "MiniHistory.h"
 #if USP_MINI_MQTT_WIDGETS
 #include "MiniMqttCommand.h"   // reasons of refused commands in the status
 #endif
@@ -683,6 +686,20 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+#if USP_MINI_TIMER
+  const uspmini::TimerView timer = g_miniMode.timer();
+  member(out, PSTR(",\"miniTimer\":"), uspmini::timerPhaseName(timer.phase));
+  member(out, PSTR(",\"miniTimerLeft\":"), unsigned(timer.left));
+#endif
+#if USP_MINI_SAVING
+  // Energy saving: why it is on now ("off", "night" or "battery") and the
+  // charge it goes by, -1 when not known (MiniSaving.h).
+  const auto& saving = g_miniMode.saving();
+  memberReason(out, PSTR(",\"miniSaving\":"),
+               saving.state() == uspmini::Saving::Battery ? PSTR("battery") :
+               saving.on() ? PSTR("night") : PSTR("off"));
+  member(out, PSTR(",\"miniSavingCharge\":"), saving.charge());
+#endif
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
@@ -693,6 +710,11 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniForecastDays\":"), S->clock.miniForecastDays);
   member(out, PSTR(",\"miniPowerLayout\":"), S->clock.miniPowerLayout);
   member(out, PSTR(",\"miniStackNow\":"), uspmini::currentStack());
+#if USP_MINI_HISTORY
+  // Records of the history that the flash did not take, only when there are any.
+  if (uspmini::miniHistory.failures())
+    member(out, PSTR(",\"miniHistoryFails\":"), unsigned(uspmini::miniHistory.failures()));
+#endif
   // Newer firmware of this build on GitHub ("" when none) and the last error.
   member(out, PSTR(",\"miniUpdate\":"), uspmini::miniClient.updateVersion());
   member(out, PSTR(",\"imageTarget\":"), targetid::record);
@@ -708,6 +730,7 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   // Today's totals on the "Plan vs actual" screen: only a build that has
   // them sends this field, so the web page shows their hint only there.
   if (USP_MINI_POWER_TOTALS) member(out, PSTR(",\"miniPowerTotals\":"), true);
+  if (USP_MINI_POWER_STATS) member(out, PSTR(",\"miniPowerStats\":"), true);
   member(out, PSTR(",\"miniPowerAllocated\":"), c.powerAllocated());
   member(out, PSTR(",\"miniPowerState\":"), unsigned(c.powerState()));
   memberReason(out, PSTR(",\"miniPowerError\":"), c.powerError());
@@ -1296,14 +1319,33 @@ static bool validMiniLooks(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+#if USP_MINI_SMART_ROTATION
+  uspmini::ScreenPlan plan;
+  if(!clock[USP_KEY("miniRotation")].isUnbound()&&
+     !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(!clock[USP_KEY("miniOwn")].isUnbound()&&!uspmini::validOwnScreens(clock[USP_KEY("miniOwn")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid own screens"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
   if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+#if USP_MINI_THEMES
+  if(!validNumber(clock[USP_KEY("miniTheme")],uspmini::validTheme))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid theme"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+#if USP_MINI_SAVING
+  if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
+     !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid energy saving"})"));
+#endif
   return true;
 }
 
@@ -1550,14 +1592,37 @@ static uint8_t requestSeconds() {
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
+#if USP_MINI_TIMER
+// Start or stop the timer as the request in hand says (handleScreen()).
+static void startTimer() {
+  uspmini::TimerPlan plan;
+  if (!uspmini::readTimerPlan(server.arg(F("timer")).c_str(), server.arg(F("rest")).c_str(),
+                              server.arg(F("rounds")).c_str(), plan)) {
+    server.send_P(400, "application/json",
+                  PSTR("{\"error\":\"timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8\"}"));
+    return;
+  }
+  g_miniMode.startTimer(plan);
+  sendOk();
+}
+#endif
+
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets|map
+//        fuel|sports|diag|widgets|map|own1|own2
 //        that screen, when it is switched on, for one full turn;
-//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
-// A real alert always wins over both.
+//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60);
+//   timer=<minutes>   the timer (docs/TIMER.md), 0 stops it. With
+//        rounds=<1..8> and rest=<minutes> it counts rounds of work.
+// A real alert always wins over all of them.
 static void handleScreen() {
   if (!requireAuth()) return;
+#if USP_MINI_TIMER
+  if (server.hasArg(F("timer"))) {
+    startTimer();
+    return;
+  }
+#endif
   if (server.arg(F("test")) == F("alert")) {
     g_miniMode.showTestAlert(requestSeconds());
   } else {
@@ -1676,7 +1741,7 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+  if (!S->clock.wantsHomeValues()) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
@@ -1737,7 +1802,7 @@ static void handleWidgetsGet() {
   const uint32_t now = millis();
   uspmini::WidgetStore& store = g_miniMode.widgets();
   // A switched off screen keeps no values, also before the display notices.
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
+  if (!S->clock.wantsHomeValues()) store.clear();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.shown(now);
   const bool old = store.stale(now);
@@ -1753,6 +1818,40 @@ static void handleWidgetsGet() {
 }
 #endif  // USP_MINI_WIDGETS
 
+#if USP_MINI_HISTORY
+// The largest answer of /api/history. The page asks again for the next
+// part, so an alert check can run between two of them.
+constexpr size_t kHistoryPart = 2048;
+
+// GET /api/history?file=old|new&from=N: records of the history of events
+// from number N on, as they are in the file (EventRecord, MiniEventLog.h).
+// An empty answer: there are no more.
+static void handleHistoryGet() {
+  if (!requireAuth()) return;
+  std::unique_ptr<char[]> part(new (std::nothrow) char[kHistoryPart]);
+  if (!part) {
+    sendJsonMemoryError();
+    return;
+  }
+  const bool old = server.arg(F("file")) == F("old");
+  const long from = server.arg(F("from")).toInt();
+  const size_t size = from < 0 ? 0 : uspmini::miniHistory.read(
+      old, uint32_t(from), reinterpret_cast<uint8_t*>(part.get()), kHistoryPart);
+  server.sendHeader("Cache-Control", "no-store");
+  const String type(F("application/octet-stream"));   // from flash: no RAM all the time
+  if (size) sendBytes(200, type.c_str(), part.get(), size);
+  else server.send(200, type.c_str(), "");
+}
+
+// POST /api/history/clear: delete the history. It goes on from now when it
+// is switched on.
+static void handleHistoryClear() {
+  if (!requireAuth()) return;
+  if (uspmini::miniHistory.clear()) sendOk();
+  else server.send_P(500, "application/json", PSTR("{\"ok\":false,\"error\":\"History not deleted\"}"));
+}
+#endif  // USP_MINI_HISTORY
+
 static void handleCrashClear() {
   if (!requireAuth()) return;
   platformCrashRecordClear();
@@ -1762,6 +1861,13 @@ static void handleCrashClear() {
 
 static void handleFactory() {
   if (!requireAuth()) return;
+#if USP_MINI_HISTORY
+  // First, and only with success: a new owner must not see the old history.
+  if (!uspmini::miniHistory.clear()) {
+    server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"History not deleted; settings unchanged\"}"));
+    return;
+  }
+#endif
   const bool saved=factoryReset(*S);
   if(!saved){
     server.send_P(503,"application/json",PSTR("{\"ok\":false,\"error\":\"Reset not saved; settings unchanged\"}"));
@@ -2073,6 +2179,10 @@ static const PortalRoute kRoutes[] PROGMEM = {
 #if USP_MINI_WIDGETS
     {"/api/widgets", HTTP_POST, handleWidgetsPost, uspmini::kWidgetMaxBytes},
     {"/api/widgets", HTTP_GET, handleWidgetsGet, 0},
+#endif
+#if USP_MINI_HISTORY
+    {"/api/history", HTTP_GET, handleHistoryGet, 0},
+    {"/api/history/clear", HTTP_POST, handleHistoryClear, kMaxButtonBytes},
 #endif
     {"/api/export", HTTP_GET, handleExport, 0},
     {"/api/import", HTTP_POST, handleImport, kMaxSettingsBytes},

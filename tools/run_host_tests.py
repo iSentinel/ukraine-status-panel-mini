@@ -67,16 +67,20 @@ HOST_INCLUDE_TESTS = (
     "test_answer_limit",
 )
 
-# Tests that build the real settings code (Settings.cpp) need fuller
-# stand-ins: the chip and a file system kept in memory
+# Tests that build the real settings code (Settings.cpp) or use String
+# need fuller stand-ins: the chip and a file system kept in memory
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
+    "test_own_screen",
     "test_settings",
     "test_settings_reduced",
     "test_settings_average_off",
     "test_settings_diag_off",
     "test_settings_no_mqtt",
     "test_settings_aida64",
+    "test_event_log",
+    "test_history_service",
+    "test_power_stats",
 )
 
 # Tests of code that depends on how the compiler places calls: built with

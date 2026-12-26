@@ -19,9 +19,10 @@
 //             "status" (the first value large with the "status" text
 //             under it) or "battery" (a UPS or a power station: the first
 //             value is the charge in percent, drawn as a battery, the
-//             others are rows under it). Any other name is shown as
-//             "rows", so a text made for a newer panel still shows
-//             something sensible.
+//             others are rows under it) or "cards" (two to four values,
+//             each large on a card of its own; a percentage gets a bar).
+//             Any other name is shown as "rows", so a text made for a
+//             newer panel still shows something sensible.
 //   "status"  the text under the value of the "status" and "battery"
 //             layouts (32 bytes).
 //   "keep"    seconds the values stay on the screen after `ttl`, grey and
@@ -77,7 +78,8 @@ enum class WidgetLayout : uint8_t {
   Rows,    // "rows": one row per value, up to four (also any unknown name)
   Single,  // "single": the first value large in the middle
   Status,  // "status": as Single, with the "status" text under the value
-  Battery  // "battery": the first value as a battery, the others as rows
+  Battery, // "battery": the first value as a battery, the others as rows
+  Cards    // "cards": two to four values, each large on its own card
 };
 
 /** The colour of one value: from "st", or Warn outside "lo".."hi". */
@@ -241,6 +243,7 @@ inline WidgetLayout readWidgetLayout(JsonVariantConst v) {
   if (USP_TEXT_IS(name, "single")) return WidgetLayout::Single;
   if (USP_TEXT_IS(name, "status")) return WidgetLayout::Status;
   if (USP_TEXT_IS(name, "battery")) return WidgetLayout::Battery;
+  if (USP_TEXT_IS(name, "cards")) return WidgetLayout::Cards;
   return WidgetLayout::Rows;
 }
 
@@ -270,6 +273,15 @@ inline int batteryCharge(const WidgetItem& item) {
     for (++c; *c >= '0' && *c <= '9'; ++c) {}
   }
   return *c ? kNotACharge : whole;
+}
+
+/**
+ * True for a value of the "cards" layout that gets a bar: a percentage
+ * from 0 to 100, or one that is not known now (its bar is empty). Unlike a
+ * charge it must have the unit "%": a plain 9 can be a count.
+ */
+inline bool widgetHasBar(const WidgetItem& item) {
+  return item.unit[0] && batteryCharge(item) != kNotACharge;
 }
 
 /** Read the fields of the whole screen: everything except "items". */
@@ -327,6 +339,8 @@ inline WidgetError readWidget(JsonObjectConst root, WidgetSnapshot& out) {
   // A battery needs a charge: without one the values are shown as rows.
   if (out.layout == WidgetLayout::Battery && batteryCharge(out.items[0]) == kNotACharge)
     out.layout = WidgetLayout::Rows;
+  // One value needs no cards: it is shown large in the middle.
+  if (out.layout == WidgetLayout::Cards && out.count == 1) out.layout = WidgetLayout::Single;
   return WidgetError::None;
 }
 

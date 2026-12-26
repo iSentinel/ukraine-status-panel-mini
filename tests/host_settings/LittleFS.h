@@ -26,12 +26,7 @@ class File {
   // Reading: one byte (-1 at the end) or up to `n` bytes.
   int read() { return at_ < text_.size() ? uint8_t(text_[at_++]) : -1; }
   int read(uint8_t* out, size_t n) { return int(readBytes(reinterpret_cast<char*>(out), n)); }
-  size_t readBytes(char* out, size_t n) {
-    const size_t count = n < text_.size() - at_ ? n : text_.size() - at_;
-    memcpy(out, text_.data() + at_, count);
-    at_ += count;
-    return count;
-  }
+  size_t readBytes(char* out, size_t n);
   // Writing: stops at the test's limit, as a full disk would.
   size_t write(uint8_t b) { return write(&b, 1); }
   size_t write(const uint8_t* data, size_t n);
@@ -39,6 +34,11 @@ class File {
   void flush() {}
   bool getWriteError() const { return writeError_; }
   size_t size() const { return text_.size(); }
+  bool seek(size_t at) {
+    if (at > text_.size()) return false;
+    at_ = at;
+    return true;
+  }
   void close();
 
  private:
@@ -67,7 +67,13 @@ class HostFs {
   bool mounts = true;          // false: begin() fails (damaged volume)
   size_t writeLimit = SIZE_MAX;   // bytes a file takes before writes fail
   bool renameWorks = true;     // false: rename() fails
+  size_t removesLeft = SIZE_MAX;   // remove() fails after so many files
+  bool commits = true;         // false: a closed file has nothing of the last write
+  size_t opensLeft = SIZE_MAX;   // open() fails after so many files
   int formats = 0;             // how often format() was called
+  size_t opens = 0;            // files opened
+  uint32_t openMs = 0;         // how long opening a file takes (millis())
+  size_t bytesRead = 0;        // bytes read from files
 
   bool setConfig(const LittleFSConfig&) { return true; }
   bool begin() { return mounts; }
@@ -75,10 +81,19 @@ class HostFs {
   bool format() { ++formats; files.clear(); mounts = true; return true; }
   bool exists(const char* path) const { return files.count(path) > 0; }
   File open(const char* path, const char* mode) {
+    ++opens;
+    hostMillis += openMs;
+    if (!opensLeft) return File();
+    --opensLeft;
     if (mode[0] == 'w') return File(this, path, true, "");
+    if (mode[0] == 'a') return File(this, path, true, files[path]);
     return exists(path) ? File(this, path, false, files[path]) : File();
   }
-  bool remove(const char* path) { return files.erase(path) > 0; }
+  bool remove(const char* path) {
+    if (!removesLeft || !files.erase(path)) return false;
+    --removesLeft;
+    return true;
+  }
   bool rename(const char* from, const char* to) {
     if (!renameWorks || !exists(from)) return false;
     files[to] = files[from];
@@ -93,17 +108,24 @@ class HostFs {
   Dir openDir(const char*) const { return Dir(!files.empty()); }
 };
 
+inline size_t File::readBytes(char* out, size_t n) {
+  const size_t count = n < text_.size() - at_ ? n : text_.size() - at_;
+  memcpy(out, text_.data() + at_, count);
+  at_ += count;
+  if (fs_) fs_->bytesRead += count;
+  return count;
+}
 inline size_t File::write(const uint8_t* data, size_t n) {
   if (!fs_ || !writing_) return 0;
   const size_t room = fs_->writeLimit > text_.size() ? fs_->writeLimit - text_.size() : 0;
   const size_t count = n < room ? n : room;
   text_.append(reinterpret_cast<const char*>(data), count);
   if (count < n) writeError_ = true;
-  fs_->files[path_] = text_;   // what reached the disk so far
+  if (fs_->commits) fs_->files[path_] = text_;   // what reached the disk so far
   return count;
 }
 inline void File::close() {
-  if (fs_ && writing_) fs_->files[path_] = text_;
+  if (fs_ && writing_ && fs_->commits) fs_->files[path_] = text_;
   fs_ = nullptr;
 }
 

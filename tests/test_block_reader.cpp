@@ -1,7 +1,8 @@
 // Tries the reader that takes an answer from the connection in blocks
 // (src/MiniBlockReader.h) with the lists that go through it: the alert list
-// (the panel's own region and the alert map) and the target list. The crypto
-// prices have their own test, tests/test_ticker_stream.cpp.
+// (the panel's own region and the alert map), the target list and the outage
+// schedule summary. The crypto prices have their own test,
+// tests/test_ticker_stream.cpp.
 //
 // Build and run from the repository folder:
 //   g++ -std=c++17 -Wall -Wextra -I src tests/test_block_reader.cpp -o /tmp/test_blocks
@@ -17,6 +18,7 @@
 #include "MiniRegionalEvidence.h"
 #include "MiniRegionalFraming.h"
 #include "MiniRegionalTargets.h"
+#include "StreamingSummary.h"
 
 using namespace uspmini;
 
@@ -239,12 +241,78 @@ static void testFullList() {
         connection.calls < connection.data.size() / 50);
 }
 
+// Reads a schedule summary the way SummarySink in MiniClient.cpp does. An
+// answer whose time is up at the end is not used, as in readBody().
+static bool receiveSummary(Connection& connection, int length, int64_t now, PowerSummary& out) {
+  Connection::waits = 0;
+  Blocks blocks(connection, []() { ++Connection::waits; });
+  Body body(blocks, length, length < 0, StreamingSummary::kCap);
+  StreamingSummary parser;
+  for (int c = body.next(); c >= 0; c = body.next()) {
+    const char byte = char(c);
+    if (!parser.feed(&byte, 1)) return false;
+  }
+  return body.complete() && parser.finish(now, out) && out.real && !connection.expired();
+}
+
+// A good summary of exactly `size` bytes: a long list of outage groups, and
+// a note that fills the rest.
+static std::string longSummary(size_t size) {
+  const std::string head = R"({"rev":42,"demo":false,"at":"2026-12-21T12:00:00Z","groups":[)";
+  const std::string middle = R"(],"note":")", tail = "\"}";
+  std::string groups;
+  for (int i = 0; groups.size() + 200 < size; ++i)
+    groups += (i ? "," : "") + std::string(R"({"id":"група )") + std::to_string(i) +
+              R"(","off":[[480,720],[1080,1260]]})";
+  std::string out = head + groups + middle;
+  return out + std::string(size - out.size() - tail.size(), 'x') + tail;
+}
+
+// A schedule summary close to the limit of 8,192 bytes (issue 404).
+static void testLongSummary() {
+  Stamp at;
+  check("the time of the summary is good", parseStamp("2026-12-21T12:00:00Z", at));
+  const std::string text = longSummary(StreamingSummary::kCap);
+  const std::string over = longSummary(StreamingSummary::kCap + 1);
+  bool good = true, tooLong = true, cut = true, late = true, blocks = true;
+  for (bool inChunks : {false, true}) {
+    const std::string data = inChunks ? chunks(text, 1000) : text;
+    const int length = inChunks ? -1 : int(text.size());
+    for (size_t portion : {1, 7, 128, 4096}) {
+      Connection connection{data, portion};
+      PowerSummary out{};
+      good = good && receiveSummary(connection, length, at.epoch, out) && out.rev == 42 &&
+             out.at == at.epoch;
+      if (portion == 4096) blocks = blocks && connection.calls < data.size() / 50;
+    }
+    Connection longer{inChunks ? chunks(over, 1000) : over};
+    PowerSummary out{7, at.epoch - 30, true, 0};
+    tooLong = tooLong && !receiveSummary(longer, inChunks ? -1 : int(over.size()), at.epoch, out);
+    for (size_t end = 0; end < data.size(); ++end) {
+      Connection closed{data.substr(0, end)};
+      cut = cut && !receiveSummary(closed, length, at.epoch, out);
+      Connection slow{data};
+      slow.lateAt = end;
+      late = late && !receiveSummary(slow, length, at.epoch, out);
+    }
+    Connection last{data};   // the limit passes with the last block
+    last.lateAt = data.size();
+    late = late && !receiveSummary(last, length, at.epoch, out);
+  }
+  check("a schedule summary of 8,192 bytes is read, with a length and in chunks", good);
+  check("it is asked for in blocks, not for each byte", blocks);
+  check("one byte more is refused", tooLong);
+  check("a summary cut at any place is refused", cut);
+  check("a summary whose time is up is refused, wherever that happens", late);
+}
+
 int main() {
   testOwnRegion();
   testTargets();
   testFaults();
   testLateBlock();
   testFullList();
+  testLongSummary();
   std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
   return failed ? 1 : 0;
 }

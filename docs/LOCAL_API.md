@@ -18,6 +18,7 @@ Returns JSON. Useful fields:
 | Field | Meaning |
 |---|---|
 | `miniAlert` | alert state of the chosen region |
+| `miniSaving`, `miniSavingCharge` | energy saving (`docs/ENERGY_SAVING.md`): why it is on now (`off`, `night` or `battery`) and the charge of the UPS in percent, `-1` while it is not known. A build without it sends neither |
 | `miniAlertsToday`, `miniAlertsTodaySec` | how many alerts started today and how long they lasted in total, in seconds |
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
 | `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
@@ -49,6 +50,7 @@ Returns JSON. Useful fields:
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
 | `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `miniTimer`, `miniTimerLeft` | the timer (`docs/TIMER.md`): `off`, `work`, `rest` (a break) or `done` (the time is up), and the seconds left of this round or break. A build without the timer sends neither |
 | `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
@@ -139,8 +141,22 @@ curl -X POST http://PANEL/api/screen -d page=weather
 
 `page` is one of `time`, `world`, `weather`, `weather2`, `power`, `voltage`,
 `currency`, `crypto`, `svitlobot`, `fuel`, `sports`, `diag`, `widgets`,
-`map` (only the screens the build has). The screen is shown for one full turn, then the usual
+`map`, `own1`, `own2` (only the screens the build has). The screen is shown for one full turn, then the usual
 rotation goes on. A screen that is switched off in the settings is not shown.
+
+## Start a timer
+
+```
+curl -X POST http://PANEL/api/screen -d timer=10
+curl -X POST http://PANEL/api/screen -d timer=25 -d rounds=4 -d rest=5
+curl -X POST http://PANEL/api/screen -d timer=0
+```
+
+The first line starts a timer for 10 minutes, the second four rounds of 25
+minutes with breaks of 5 minutes, the third stops the timer. `timer` is 0
+to 180 minutes, `rounds` 1 to 8 (1 when left out), `rest` 1 to 60 minutes
+(5 when left out). Anything else gets the answer `400` and changes nothing.
+What the screen shows: [TIMER.md](TIMER.md).
 
 ## Test the alert screen
 
@@ -230,7 +246,7 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it) or `battery` (a UPS or a power station, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it), `battery` (a UPS or a power station, see below) or `cards` (two to four large values, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
 | `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
@@ -244,6 +260,43 @@ On a screen coloured by an alert the values keep the usual colour (the
 ```
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
+```
+
+### Cards with large values
+
+The layout `cards` gives every value a card of its own, with large digits,
+like the PC sensors screen:
+
+```
+{"title":"Proxmox","ttl":180,"layout":"cards",
+ "items":[{"name":"CPU","v":42,"u":"%","hi":90},
+          {"name":"Memory","v":64,"u":"%","hi":90},
+          {"name":"CPU temp","v":53,"u":"°C","hi":80},
+          {"name":"NVMe","v":61,"u":"°C","hi":75}]}
+```
+
+- The cards go from left to right, two in a line. A third value gets a card
+  as wide as the screen; a single value is shown as `single`.
+- A value from 0 to 100 with the unit `%` has a bar under it: green, or in
+  the colour of `lo`, `hi` or `st`. The bar is empty for `null`.
+- A long value is drawn in smaller letters, never cut; its unit then goes
+  to the corner of the card. A name longer than about 10 letters is cut.
+- Old values (`keep`) are shown as the grey `rows`. A panel without this
+  layout shows the same text as `rows`.
+
+A solar inverter (Deye and others that Home Assistant already reads): the
+battery, the sun, the house and the grid. Put your own sensor names in the
+`payload` ([where it goes](MQTT_HOME_ASSISTANT.md#values-on-the-home-server-screen)).
+The names here are made up: every integration has its own. The grid needs a
+sensor that says `on` or `off`. A sensor without an answer is a dash.
+
+```yaml
+{"title":"Inverter","ttl":180,"layout":"cards","items":[
+ {"name":"Battery","v":{{ states('sensor.inverter_battery') | float(none) | tojson }},"u":"%","d":0,"lo":30},
+ {"name":"Sun","v":{{ states('sensor.inverter_pv_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"House","v":{{ states('sensor.inverter_load_power') | float(none) | tojson }},"u":"W","d":0},
+ {"name":"Grid","v":{{ {'on':'on','off':'off'}.get(states('binary_sensor.inverter_grid')) | tojson }},
+  "st":{{ {'on':'ok','off':'bad'}.get(states('binary_sensor.inverter_grid')) | tojson }}}]}
 ```
 
 ### A UPS or a power station
@@ -304,6 +357,10 @@ values. Run it every minute (cron); `--help` explains the options.
 ```
 python3 tools/ups_to_panel.py --ups ups@localhost --panel http://PANEL
 ```
+
+The load of a Proxmox server and the state of a GitHub repository come to
+this screen in the same way, with `tools/server_to_panel.py`: see
+[SERVER_SCREENS.md](SERVER_SCREENS.md).
 
 ### Rules and answers
 
@@ -517,6 +574,34 @@ same time before the memory readings before and after the checks, and
 `--repeat N` sends the cases near the limits N times and
 `--track-alerts` reads the alert delay after every case
 (`python3 tools/probe_body_limits.py --help`).
+
+## Event history
+
+```
+curl "http://PANEL/api/history?file=new&from=0" -o part.bin
+curl -X POST http://PANEL/api/history/clear -d ""
+```
+
+The first request reads the history of events ([EVENT_HISTORY.md](EVENT_HISTORY.md)):
+`file` is `old` or `new`, `from` the number of the first record, counted
+from 0. The answer has at most 2048 bytes (256 records of 8 bytes). A
+shorter answer is the last part of the file. The second request deletes
+the history, or answers with code 500 when the memory did not let it go.
+The status has `miniHistoryFails`, the number of failed writes since the
+start, only when there were any.
+
+| Byte of a record | Meaning |
+| --- | --- |
+| 0 to 3 | Unix time in seconds, low byte first |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
+| 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
+| 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
+| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
+
+A state holds until the next record, but at most 3900 seconds. Between a
+record and a start after it nothing is known.
 
 ## Try the web page without a panel
 
