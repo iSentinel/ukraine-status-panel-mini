@@ -24,6 +24,16 @@
   functions. Enter the MQTT settings on the MQTT tab after the update: the
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
+- **Messages of the smart home wait for their turn.** A message over MQTT
+  that came during an alert, or less than 10 seconds after another one, was
+  lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
+  New fields: `priority` (`low`, `normal`, `high`), the most important one is
+  shown first, and `ttl`, how many seconds the message may wait. An alert
+  removes a message at once, and the others wait until it is over. The same
+  works for `/api/notify` with `priority`, `ttl` or `id`; without them it
+  shows the message at once, as before
+  ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+  Checked by tests on a computer, not yet on a real panel.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -73,6 +83,13 @@
   tries the saved networks at once. A connected panel still restarts only
   when something about the network changed. Checked by tests on a computer,
   not yet on a real panel.
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 

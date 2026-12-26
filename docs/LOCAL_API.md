@@ -47,8 +47,9 @@ Returns JSON. Useful fields:
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
-| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
 | `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
@@ -161,9 +162,30 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
+Such a message is shown at once and replaces the one on the screen. A
+message can instead wait for its turn: add at least one of these fields.
+
+| Field | Meaning |
+|---|---|
+| `priority` | `low`, `normal` or `high`: the most important one is shown first |
+| `ttl` | how many seconds the message may wait, 10 to 3600; 300 when left out |
+| `id` | a name of up to 16 bytes: a new message replaces a waiting one with the same name |
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Протікання у ванній" \
+  -d priority=high -d ttl=3600 -d id=leak
+```
+
+Such a message also waits while an alert is on. The panel answers 409 when
+too many messages wait already or when it is a repeat: the same as the last
+waiting message that was shown, less than five minutes ago. It answers 503
+without free memory and 400 for a wrong field, each time with the reason in
+`error`. A build without messages over MQTT (`-D USP_MINI_MQTT_WIDGETS=0`)
+ignores the three fields and shows the message at once.
+
 The same message can also come over MQTT, on the topic for the Home server
-screen, with a limit on repeats and on how often
-([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+screen. All the rules of the waiting messages are in
+[MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 
 Home Assistant example (`configuration.yaml`):
 
@@ -208,8 +230,8 @@ without them is shown as before):
 
 | Field | Meaning |
 |---|---|
-| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle) or `status` (the first value large with the `status` text under it). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
-| `status` | the text under the value of the `status` layout, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
+| `layout` | `rows` (the usual list of 1 to 4 values), `single` (the first value large in the middle), `status` (the first value large with the `status` text under it) or `battery` (a UPS or a power station, see below). Another name is shown as `rows`, so a text made for a newer panel still shows. A large value is never cut: a wide one is drawn in smaller letters, and its unit may move to its own line under it |
+| `status` | the text under the value of the `status` and `battery` layouts, up to 32 bytes (`"On battery"`); its colour is the colour of the value |
 | `keep` | seconds the values stay on the screen after `ttl` ran out, 0 to 3600; 0 when left out. Such old values are grey, with the line "Old: 7 min" (in the screen language) over them |
 | `sec` | seconds this screen is shown in each turn of the rotation, 5 to 300; left out, as long as the other screens |
 | `d` (item) | digits after the point, 0 to 2: `21.456` with `"d":1` is `21.5`, `92` with `"d":1` is `92.0`. Left out: at most two, without trailing zeros |
@@ -223,6 +245,67 @@ On a screen coloured by an alert the values keep the usual colour (the
 {"title":"UPS","ttl":120,"keep":600,"layout":"status","status":"On battery",
  "items":[{"name":"Charge","v":38,"u":"%","lo":50}]}
 ```
+
+### A UPS or a power station
+
+The layout `battery` draws the first value as a battery filled up to the
+charge, with the percent beside it. Under it come the `status` text and up
+to three more values, one row each: what goes in, what goes out, the time
+left.
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"On mains",
+ "items":[{"name":"Charge","v":92,"u":"%","lo":30},
+          {"name":"Input","v":410,"u":"W"},
+          {"name":"Output","v":145,"u":"W"},
+          {"name":"Time left","v":"6:20","u":"h"}]}
+```
+
+- The first value must be the charge: 0 to 100 with the unit `%` (or no
+  unit). With anything else the values are shown as `rows`. `null` means
+  the charge is not known: an empty battery and a dash.
+- The battery is green; below `lo` it is yellow, and `st` sets the colour
+  as for any value.
+- The panel does not ask the UPS itself and does not work out the time
+  left: it shows what was sent. An older panel shows the same text as
+  `rows`.
+
+Home Assistant, for any battery that it already knows (EcoFlow, Bluetti,
+Deye, Victron, a UPS over NUT): put your own sensor names into this
+`payload` of the `rest_command` below, or of `mqtt.publish`. The sensor
+`binary_sensor.station_mains` must say itself whether the mains is there
+(`on` or `off`). Do not work it out from the input power: a full battery
+can take 0 W with the mains on.
+
+```yaml
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery",
+ "status":{{ {'on':'On mains','off':'On battery'}.get(states('binary_sensor.station_mains'), 'State unknown') | tojson }},
+ "items":[
+ {"name":"Charge","v":{{ states('sensor.station_battery') | float(none) | tojson }},"u":"%","lo":30},
+ {"name":"Input","v":{{ states('sensor.station_input') | float(none) | tojson }},"u":"W"},
+ {"name":"Output","v":{{ states('sensor.station_output') | float(none) | tojson }},"u":"W"},
+ {"name":"Time left","v":{{ states('sensor.station_time_left') | float(none) | tojson }},"u":"min"}]}
+```
+
+While Home Assistant has no answer from the station, its sensors are
+`unavailable` or `unknown`. The panel then gets this text and shows an
+empty battery, dashes and "State unknown", never zeros or "On battery":
+
+```
+{"title":"EcoFlow","ttl":180,"keep":600,"layout":"battery","status":"State unknown",
+ "items":[{"name":"Charge","v":null,"u":"%","lo":30},{"name":"Input","v":null,"u":"W"},
+          {"name":"Output","v":null,"u":"W"},{"name":"Time left","v":null,"u":"min"}]}
+```
+
+A UPS connected to a computer with [NUT](https://networkupstools.org/),
+without Home Assistant: `tools/ups_to_panel.py` reads it and sends the
+values. Run it every minute (cron); `--help` explains the options.
+
+```
+python3 tools/ups_to_panel.py --ups ups@localhost --panel http://PANEL
+```
+
+### Rules and answers
 
 Other fields are left alone. The same text can also come over MQTT, on
 the topic set on the MQTT tab (`docs/MQTT_HOME_ASSISTANT.md`, Ultra and
