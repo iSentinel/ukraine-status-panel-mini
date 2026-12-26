@@ -46,7 +46,7 @@ jobs:
             cp ".pio/build/$V/firmware.elf" "$RUNNER_TEMP/out/$n.elf"
             cp ".pio/build/$V/firmware.map" "$RUNNER_TEMP/out/$n.map" 2>/dev/null || true
             stat -c '%s bytes' ".pio/build/$V/firmware.bin"
-            (cd ".pio/build/$V" && find . -name '*.o' -o -name '*.a' -o -name 'webui*' -type f | sort | xargs sha256sum) > "$RUNNER_TEMP/out/$n.sha"
+            (cd ".pio/build/$V" && find . -type f \( -name '*.o' -o -name '*.a' -o -name 'webui*' \) -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/out/$n.sha"
             grep -E 'src/(MiniMode|WebPortal|Net)\.cpp' "build$n.log" | grep -E -- '-o ' > "$RUNNER_TEMP/out/$n.cmd" || true
           done
       - name: What differs between build 1 and build 3
