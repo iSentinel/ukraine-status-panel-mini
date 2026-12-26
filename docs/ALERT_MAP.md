@@ -29,7 +29,8 @@ off in a new panel. Pictures of the screen: `tests/screens/map-*.png`.
 | Whole map grey | there is no list yet, it is older than 3 minutes, or two lists contradicted each other |
 
 The line under the map says when the list came. It turns yellow when the
-list is too old.
+list is too old. With the threat signs on, the line has two times, because the
+levels and the targets come in two lists: "levels 14:25  targets 14:23".
 
 ### Two views
 
@@ -76,7 +77,7 @@ says nothing about where the target is.
 **In the enlarged region the signs stand where NEPTUN has the targets.** The
 place is not exact: NEPTUN itself is unsure by 4 to 30 kilometres, one point
 of the screen is 1 to 3 kilometres (less for the city of Kyiv), the outline
-is simplified, and the list is up to 2 minutes old. Two targets of
+is simplified, and the list may be up to 5 minutes old. Two targets of
 one kind close together share a sign. There is room for 12 signs, the most
 dangerous kinds first. A target of which NEPTUN knows only the region is
 named on the right, without a sign on the region.
@@ -84,8 +85,11 @@ named on the right, without a sign on the region.
 Targets over the sea and missiles that NEPTUN has not placed in any region
 yet have no sign. A region without a sign is not promised to be safe.
 
-The signs have an age of their own. Kinds older than 5 minutes disappear,
-and the levels of the map stay.
+The signs have an age of their own, shown under the map. The panel asks for
+the targets every 2 minutes. When a request fails, the last targets stay until
+they are 5 minutes old. Then the signs disappear, the line says "targets
+unknown" in yellow, and the levels of the map stay. A map without signs and
+with a time beside "targets" means that the last list named no targets.
 
 ![Pictures of both views](../tests/screens/map-signs-uk.png)
 ![One region](../tests/screens/oblast-targets-uk.png)

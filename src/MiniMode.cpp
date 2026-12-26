@@ -2222,6 +2222,21 @@ void currencyNotGiven(Language lang,uint16_t bg) {
 // на" for a rate, "ціни на" for fuel prices, "розклад від" for the sports
 // calendar.
 enum class AgeWord : uint8_t { Rate, Prices, Schedule };
+// When data of the age `ageSec` came: "16:15", or "2 д" when it is older than
+// a day (a time of day alone would look like today's). Empty while the panel
+// does not know the time (`secondOfDay` below 0).
+void ageTime(Language lang,uint32_t ageSec,int secondOfDay,char (&when)[16]) {
+  when[0]=0;
+  if(ageSec>=86400) {
+    const unsigned long days=ageSec/86400;
+    if(lang==Language::En)USP_SNPRINTF(when,sizeof(when),"%lu d",days);
+    else USP_SNPRINTF(when,sizeof(when),"%lu д",days);
+  }
+  else if(secondOfDay>=0) {
+    const int came=int((secondOfDay-int32_t(ageSec)+86400)%86400);
+    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
+  }
+}
 // Bottom line: when the rates came ("оновлено 16:15"; the National Bank:
 // the day of the rate; fuel: "ціни на" and the day of the prices; sports:
 // "розклад від" and the day of the calendar), that they are old (yellow),
@@ -2232,16 +2247,7 @@ void rateAgeLine(Language lang,bool known,const char* date,uspmini::RatesAge age
   char when[16]="",line[56];
   const bool official=known&&date&&date[0];
   if(official)strlcpy(when,date,sizeof(when));
-  // Older than a day: a time of day alone would look like today's.
-  else if(known&&ageSec>=86400) {
-    const unsigned long days=ageSec/86400;
-    if(lang==Language::En)USP_SNPRINTF(when,sizeof(when),"%lu d",days);
-    else USP_SNPRINTF(when,sizeof(when),"%lu д",days);
-  }
-  else if(known&&secondOfDay>=0) {
-    const int came=int((secondOfDay-int32_t(ageSec%86400)+86400)%86400);
-    USP_SNPRINTF(when,sizeof(when),"%02d:%02d",came/3600,came/60%60);
-  }
+  else if(known)ageTime(lang,ageSec,secondOfDay,when);
   if(!known)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("немає даних"),
       MINI_LABEL_LITERAL("нет данных"),MINI_LABEL_LITERAL("no data")));
   else if(age!=RatesAge::Fresh)copyFlashLabel(line,pick(lang,MINI_LABEL_LITERAL("застаріло: "),
@@ -2601,12 +2607,14 @@ void drawSports(Language,bool,uint16_t) {}
 //               corner below on the left: "8/26" (areas with an alert) and
 //               the name of the source.
 //               With "threat signs" on, small signs in the regions
-//   y 183..198  when the levels came: "оновлено 14:25"
+//   y 183..198  when the levels came: "оновлено 14:25"; with the signs also
+//               when the targets came: "рівні 14:25  цілі 14:23"
 // The same page with one region (MiniMapViews.h tells which view is shown):
 //   y  25..44   name of the region
 //   y  48..179  left: the region; right: its level and the kinds of threats
 // Without levels, or with old ones, the whole map is grey: a level that may
-// have changed is not shown. Old kinds only take the signs away.
+// have changed is not shown. Old kinds only take the signs away, and the
+// bottom line then says "цілі невідомі".
 // ---------------------------------------------------------------------------
 constexpr int kMapTop=26,kMapLeft=kScreenEdge;
 constexpr int kMapClockX=112,kMapClockY=5;
@@ -2722,6 +2730,44 @@ void drawOblastView(Language lang,uint16_t region,bool withKinds,uint16_t bg) {
   oblastKinds(lang,kinds,area,bg);
   if(kinds&&kinds->enlarged()==area)drawOblastMarks(kinds->marks,kOblastLeft,kOblastTop);
 }
+// Half of the bottom line with the signs on: when the levels, or the
+// targets, came ("рівні 14:25"), or that they are not known.
+void mapAgeText(Language lang,bool targets,bool known,uint32_t ageSec,int second,char (&out)[48]) {
+  char when[32]="";
+  uspmini::copyFlashLabel(out,targets?pick(lang,MINI_LABEL_LITERAL("цілі "),
+      MINI_LABEL_LITERAL("цели "),MINI_LABEL_LITERAL("targets ")):pick(lang,
+      MINI_LABEL_LITERAL("рівні "),MINI_LABEL_LITERAL("уровни "),MINI_LABEL_LITERAL("levels ")));
+  if(known) {
+    char time[16];
+    ageTime(lang,ageSec,second,time);
+    strlcat(out,time,sizeof(out));
+    return;
+  }
+  // A short word: "неизвестны" would not leave room for the other half.
+  uspmini::copyFlashLabel(when,pick(lang,MINI_LABEL_LITERAL("невідомі"),
+      MINI_LABEL_LITERAL("неясны"),MINI_LABEL_LITERAL("unknown")));
+  strlcat(out,when,sizeof(out));
+}
+// The bottom line. The levels and the targets come from two lists, so with
+// the signs on each has its own time. Old or missing data is yellow.
+void mapAgeLine(Language lang,bool withKinds,int second,uint16_t bg) {
+  using namespace uspmini;
+  const bool levels=miniClient.alertMap(),fresh=miniClient.alertMapFresh();
+  const bool targets=withKinds&&miniClient.mapKinds();
+  const uint32_t levelsAge=miniClient.alertMapAgeMs()/1000;
+  if(!withKinds||(!levels&&!targets)) {
+    rateAgeLine(lang,levels,nullptr,fresh?RatesAge::Fresh:RatesAge::Stale,levelsAge,second,bg);
+    return;
+  }
+  char left[48],right[48];
+  mapAgeText(lang,false,levels,levelsAge,second,left);
+  mapAgeText(lang,true,targets,miniClient.mapKindsAgeMs()/1000,second,right);
+  const int gap=10,width=smoothWidth(kSmoothSmall,left);
+  const int x=(240-width-gap-smoothWidth(kSmoothSmall,right))/2;
+  gfxDev()->fillRect(kScreenEdge,kRateAgeTop,240-2*kScreenEdge,kSmoothSmall.inkBottom,bg);
+  smoothText(kSmoothSmall,left,x,kRateAgeTop,fresh?muted():C_YELLOW,bg);
+  smoothText(kSmoothSmall,right,x+width+gap,kRateAgeTop,targets?muted():C_YELLOW,bg);
+}
 // The parts below the title. `minute` is true when the minute changed,
 // `data` when mapDrawKey() did. `oblast` is the region to show enlarged, or
 // 0 for the map of Ukraine.
@@ -2736,9 +2782,7 @@ void drawMapParts(Language lang,const ClockSettings& c,uint16_t oblast,const tm&
   if(data&&oblast)drawOblastView(lang,oblast,c.miniMapKinds,bg);
   else if(data)drawMap(bg);
   if(minute||data)
-    rateAgeLine(lang,miniClient.alertMap(),nullptr,
-                miniClient.alertMapFresh()?RatesAge::Fresh:RatesAge::Stale,
-                miniClient.alertMapAgeMs()/1000,second,bg);
+    mapAgeLine(lang,c.miniMapKinds,second,bg);
 }
 #endif  // USP_MINI_ALERT_MAP
 #if USP_MINI_WORLD_CLOCK

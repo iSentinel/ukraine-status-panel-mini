@@ -72,6 +72,7 @@ struct FakeWorld {
   uspmini::AlertMap map;                 // no alerts; the cases note them
   unsigned long mapAt = kStartMillis - 5 * 1000;   // millis() when it came
   bool kindsKnown = true;
+  unsigned long kindsAt = kStartMillis - 65 * 1000;   // millis() when they came
   uspmini::AreaKinds kinds;              // threats of the regions, for the signs
 
   // ---- power: outage plan, Shelly voltage and SvitloBot ----

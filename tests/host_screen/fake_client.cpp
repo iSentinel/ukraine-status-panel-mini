@@ -134,7 +134,7 @@ void MiniClient::setAlertMap(bool enabled) {
 void MiniClient::setMapKinds(bool enabled, uint8_t) {
   if (enabled != kindsEnabled_) kindsStore_.clear();
   kindsEnabled_ = enabled;
-  if (enabled && world.kindsKnown) kindsStore_.accept(world.kinds, millis());
+  if (enabled && world.kindsKnown) kindsStore_.accept(world.kinds, uint32_t(world.kindsAt));
 }
 void MiniClient::noteAlertMap(const AlertMap& seen, uint32_t) {
   static uint32_t lists = 0;   // every list is a new one: they never conflict
@@ -225,8 +225,10 @@ void MiniClient::service() {
   }
   // New levels of the regions come with the network work.
   if (mapEnabled_ && world.mapKnown) noteAlertMap(world.map, 0);
+  // The same for the targets; a list that is too old goes as in the firmware.
   if (!world.kindsKnown) kindsStore_.clear();
-  else if (kindsEnabled_) kindsStore_.accept(world.kinds, millis());
+  else if (kindsEnabled_) kindsStore_.accept(world.kinds, uint32_t(world.kindsAt));
+  kindsStore_.tick(millis());
 }
 
 }  // namespace uspmini

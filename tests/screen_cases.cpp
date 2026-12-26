@@ -114,6 +114,12 @@ void usualThreats(Settings& s) {
 
 struct TargetAt { uint8_t kind; float lat, lon; };
 
+/** Time goes by and the levels come again, but no target list does. */
+void onlyLevelsCome(int seconds) {
+  wait(seconds);
+  world.mapAt = millis() - 5 * 1000;
+}
+
 /** The map screen with `region` enlarged; 0: the watched one. */
 void oblast(Settings& s, uint16_t region, const char* lang) {
   show(s, kAlertMapPageMask, lang);
@@ -647,12 +653,42 @@ const Case kCases[] = {
        world.kinds.note(31, 63);
        world.kinds.note(9999, 63);
      }},
-    // The target list got old: only the signs go away.
+    // The levels are new, the targets some minutes older: two times.
+    {"map-signs-older-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualAlerts();
+       usualThreats(s);
+     }, []() { onlyLevelsCome(120); }},
+    // The target list got older than five minutes: the signs go away, the
+    // levels stay, and the bottom line says that the targets are unknown.
     {"map-signs-gone-uk", [](Settings& s) {
        show(s, kAlertMapPageMask);
        usualAlerts();
        usualThreats(s);
-     }, []() { world.kindsKnown = false; }},
+     }, []() { onlyLevelsCome(240); }},
+    // Not the same: a new list without targets has a time.
+    {"map-signs-none-uk", [](Settings& s) {
+       show(s, kAlertMapPageMask);
+       usualAlerts();
+       s.clock.miniMapKinds = true;
+     }, []() {
+       onlyLevelsCome(240);
+       world.kindsAt = millis();
+     }},
+    // The levels are too old and the targets are not, and the other way.
+    {"map-signs-old-levels-en", [](Settings& s) {
+       show(s, kAlertMapPageMask, "en");
+       usualAlerts();
+       usualThreats(s);
+       world.mapAt -= 22 * 60 * 1000;
+     }},
+    {"map-signs-no-levels-ru", [](Settings& s) {
+       show(s, kAlertMapPageMask, "ru");
+       usualThreats(s);
+       world.mapKnown = false;
+     }},
+    {"oblast-targets-gone-ru", [](Settings& s) { oblast(s, 22, "ru"); },
+     []() { onlyLevelsCome(240); }},
     {"oblast-districts-uk", [](Settings& s) { oblast(s, 20, "uk"); }},
     {"oblast-all-kinds-ru", [](Settings& s) {
        oblast(s, 22, "ru");
@@ -1146,6 +1182,35 @@ bool drawCase(const Case& c, const char* folder) {
   return false;
 }
 
+/** The signs go away when the targets are too old, while the levels stay.
+ *  The very same targets, sent again, bring the same map back. */
+bool checkSignsComeBack() {
+  world = FakeWorld();
+  miniClient = MiniClient();
+  hostMillis = kStartMillis;
+  Settings s;
+  s.setDefaults();
+  show(s, kAlertMapPageMask);
+  usualAlerts();
+  usualThreats(s);
+  MiniMode mode;
+  // The map without the title and the bottom line, whose times go on.
+  auto map = [&]() {
+    mode.service(s);
+    const std::vector<uint16_t> all = picture();
+    return std::vector<uint16_t>(all.begin() + 26 * Arduino_GFX::kWidth,
+                                 all.begin() + 180 * Arduino_GFX::kWidth);
+  };
+  mode.invalidate(s);
+  const std::vector<uint16_t> before = map();
+  onlyLevelsCome(180);
+  if (map() != before) return false;   // four minutes old: still shown
+  onlyLevelsCome(60);
+  if (map() == before || !miniClient.alertMapFresh()) return false;
+  world.kindsAt = millis();
+  return map() == before;
+}
+
 /** A settings save reconfigures feeds. Idle turns still poll the network. */
 bool checkFeedSettings() {
   world = FakeWorld();
@@ -1546,6 +1611,10 @@ int main(int argc, char** argv) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
     failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
+  }
+  if (!checkSignsComeBack()) {
+    std::fprintf(stderr, "FAIL threat signs that got old and came again\n");
+    return 1;
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
