@@ -7,6 +7,7 @@ import re
 
 from loguru import logger
 
+from build_names import board_builds
 from universal_inventory import BOARDS, matrix
 
 LIMIT = 1536
@@ -15,10 +16,8 @@ VERSION = re.compile(r"(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){2}")
 
 def filename(version, board, mode):
     """Keep existing release names; extend the same pattern to new boards."""
-    suffix = "" if board == "esp8266" else "-" + board
-    suffix += {"noshelly": "", "shelly": "-shelly", "nopower": "-nopower"}[
-        mode
-    ]
+    build = board if mode == "shelly" else f"{board}-{mode}"
+    suffix = board_builds(board)[build]
     return f"usp-mini-{version}{suffix}.bin"
 
 

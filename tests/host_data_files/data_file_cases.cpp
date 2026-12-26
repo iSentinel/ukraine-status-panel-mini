@@ -49,6 +49,7 @@ struct Answer {
   int status;
   int tls;
   const char* error;
+  const char* body = "{}";   // the file, after a good answer
 };
 const Answer kUntrusted{-1, kWeatherUntrustedChain, "TLS chain"};
 const Answer kNoMemory{0, 0, "TLS heap after trust"};
@@ -57,11 +58,12 @@ const Answer kNoFile{404, 0, "HTTP status"};
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
 
-bool fetch(const FetchRequest& rq, JsonDocument&, const FetchReport& out) {
+bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
   usedTrust = rq.trust ? rq.trust : "none";
   out.diag.status = answer.status;
   out.diag.tls = answer.tls;
   out.error = answer.error;
+  if (!*answer.error) deserializeJson(doc, answer.body);
   return !*answer.error;
 }
 
@@ -70,7 +72,7 @@ bool fetch(const FetchRequest& rq, JsonDocument&, const FetchReport& out) {
 const std::string kX1 = kWeatherX1;
 const std::string kFull = kWeatherRoots;
 
-enum Source { kChains, kAverage, kSports, kSources };
+enum Asked { kChains, kAverage, kSports, kSources };
 
 // One request of `source` with the given answer. Returns the certificate
 // list that the request used.
@@ -107,6 +109,35 @@ void testSourcesAreIndependent() {
     assert(ask(client, source, kNoFile) == kX1);
 }
 
+// One fuel file is good, the other one fails. The two share one pause: the
+// good file keeps its usual pace and does not hide or shorten the pause of
+// the other one, and the pause ends when both are good.
+void testMixedFuelFiles() {
+  const Answer kGoodChains{200, 0, "",
+      R"({"v":1,"t":1797262400,"n":{"okko":{"a95":8190,"t":1797262400}}})"};
+  const Answer kGoodAverage{200, 0, "",
+      R"({"v":1,"t":1797262400,"n":{"ua":{"a95":8000,"t":1797262400}}})"};
+  constexpr uint32_t kMinute = 60000;
+  MiniClient client;
+  client.fuelList_ = kFuelAll;
+  const auto pause = [&client] { return client.sourceFails_.pauseMinutes(uspmini::Source::Fuel); };
+  const auto& average = client.fuelFeeds_[kAverage];
+  for (uint32_t minutes : {10, 20, 40, 60, 60}) {
+    ask(client, kAverage, kNoFile);
+    assert(average.delay == minutes * kMinute && pause() == minutes);
+    ask(client, kChains, kGoodChains);
+    assert(!*client.fuelFeeds_[kChains].error && client.fuelFeeds_[kChains].delay == kFuelPollMs);
+    assert(average.delay == minutes * kMinute && pause() == minutes);
+  }
+  // A request refused for lack of memory keeps the pause.
+  ask(client, kAverage, kNoMemory);
+  assert(average.delay == 60 * kMinute && pause() == 60);
+  ask(client, kAverage, kGoodAverage);
+  assert(!*average.error && average.delay == kFuelPollMs && pause() == 0);
+  ask(client, kAverage, kNoFile);
+  assert(average.delay == 10 * kMinute);
+}
+
 }  // namespace
 }  // namespace uspmini
 
@@ -117,5 +148,6 @@ int main() {
     for (const Answer& second : {kNoMemory, kUntrusted, kNoFile})
       testOneFullListRequest(source, second);
   testSourcesAreIndependent();
+  testMixedFuelFiles();
   std::puts("PASS: fuel and calendar requests: X1, one full list request, X1");
 }

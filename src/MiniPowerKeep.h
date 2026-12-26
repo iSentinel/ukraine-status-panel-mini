@@ -30,6 +30,14 @@ inline void keepPowerPlan(PowerSnapshot& next,const PowerSnapshot& before){
 }
 
 /**
+ * True while a plan of the backup source is current (45 minutes, as for any
+ * plan). An old answer of the main source does not replace it.
+ */
+inline bool backupPlanHolds(const PowerSnapshot& s,int64_t now){
+  return s.backup&&recent(s.snapshotAt,now,2700);
+}
+
+/**
  * After midnight in Kyiv the plan received for "tomorrow" becomes the plan
  * of today, so the screen does not stay empty until the next answer.
  *

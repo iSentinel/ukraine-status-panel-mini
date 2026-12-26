@@ -110,7 +110,7 @@ class PanelPort final : public MqttPort {
     st.alert = miniClient.alertsEnabled() ? alertName(miniClient.alert()) : "off";
     st.rssi = netRSSI();
     st.heap = ESP.getFreeHeap();
-    st.uptime = millis() / 1000;
+    st.uptime = platformUptimeSec();
     st.alertLateMs = miniClient.alertLateMaxMs();
     st.brightness = appBrightnessPct();
     st.version = FW_VERSION_FULL;
