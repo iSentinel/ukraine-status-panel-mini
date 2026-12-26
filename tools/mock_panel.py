@@ -155,6 +155,8 @@ def make_status(started, alert, svitlobot_mode=0, fuel_on=False):
         "miniPowerState": 1,
         "miniPowerEmergency": False,
         "miniPowerError": "",
+        "miniPowerBackup": False,
+        "miniPowerBackupError": "",
         **svitlobot_status(svitlobot_mode),
         **fuel_status(fuel_on),
     }

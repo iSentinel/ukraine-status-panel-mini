@@ -55,13 +55,13 @@ async function main() {
   const browser = await chromium.launch();
   try {
     // 1. Failed sources and 4 failed alert checks.
-    const failed = {miniAlertChecks: 100, miniAlertGoodChecks: 96, miniFails: {weather: 3, power: 1}};
+    const failed = {miniAlertChecks: 100, miniAlertGoodChecks: 96, miniFails: {weather: 3, power: 1, backup: 2}};
     assert.equal(await rowText(browser, 'en', failed),
-      TITLES.en + ' Alerts: 4; Weather: 3; Power schedule: 1');
+      TITLES.en + ' Alerts: 4; Weather: 3; Power schedule: 1; Backup schedule: 2');
     assert.equal(await rowText(browser, 'uk', failed),
-      TITLES.uk + ' Тривоги: 4; Погода: 3; Графік світла: 1');
+      TITLES.uk + ' Тривоги: 4; Погода: 3; Графік світла: 1; Запасний графік: 2');
     assert.equal(await rowText(browser, 'ru', failed),
-      TITLES.ru + ' Тревоги: 4; Погода: 3; График света: 1');
+      TITLES.ru + ' Тревоги: 4; Погода: 3; График света: 1; Запасной график: 2');
 
     // 2 and 3. Nothing failed; an older panel.
     assert.equal(await rowText(browser, 'en',

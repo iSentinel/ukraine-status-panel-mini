@@ -26,13 +26,14 @@ namespace uspmini {
 // its request ends.
 enum class Source : uint8_t {
   Weather, Weather2, Air, Power, Targets, Map, Currency, Crypto, Fuel, Sports, Update, Shelly,
-  SvitloBot
+  SvitloBot, Backup
 };
-constexpr uint8_t kSourceCount = uint8_t(Source::SvitloBot) + 1;
+constexpr uint8_t kSourceCount = uint8_t(Source::Backup) + 1;
 // Their names in /api/status and on the web page, kept in flash.
 constexpr char kSourceNames[kSourceCount][10] USP_FLASH = {
     "weather", "weather2", "air", "power", "targets", "map", "currency",
-    "crypto", "fuel", "sports", "update", "shelly", "svitlobot"};
+    "crypto", "fuel", "sports", "update", "shelly", "svitlobot",
+    "backup"};   // the backup source of the outage schedule
 
 constexpr uint32_t kPauseMinuteMs = 60000UL;
 // The longest pauses. The weather and the power schedule matter more than

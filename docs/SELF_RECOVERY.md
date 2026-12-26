@@ -26,7 +26,8 @@ is twice as long as the one before, up to the longest one.
 - Some data comes in parts: the power schedule in two, fuel prices in one or
   two files. The usual pace is back only when no part is missing.
 - The Shelly, SvitloBot, MQTT and the check for new firmware have pauses of
-  their own, as before.
+  their own, as before. So has the backup source of the power schedule
+  ([POWER_BACKUP.md](POWER_BACKUP.md)).
 
 The row **No answer now, asked less often** names the sources that do not
 answer and their pause now. It is not there when all of them answer. The row

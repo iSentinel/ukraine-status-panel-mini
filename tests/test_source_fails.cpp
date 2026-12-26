@@ -177,7 +177,7 @@ int main() {
   for (uint8_t i = 0; i < uspmini::kSourceCount; ++i) all.note(Source(i), false);
   assert(statusOf(all) ==
          "{\"x\":0,\"miniFails\":{\"weather\":1,\"weather2\":1,\"air\":1,\"power\":1,\"targets\":1,"
-         "\"map\":1,\"currency\":1,\"crypto\":1,\"fuel\":1,\"sports\":1,\"update\":1,\"shelly\":1,\"svitlobot\":1},"
-         "\"miniPauses\":{}}");
+         "\"map\":1,\"currency\":1,\"crypto\":1,\"fuel\":1,\"sports\":1,\"update\":1,\"shelly\":1,\"svitlobot\":1,"
+         "\"backup\":1},\"miniPauses\":{}}");
   std::puts("source fails: ok");
 }

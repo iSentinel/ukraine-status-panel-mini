@@ -243,7 +243,9 @@
 (погода і, якщо увімкнено, якість повітря: дані прогнозу служби
 Copernicus Atmosphere Monitoring Service, CAMS),
 [SvitloPulse](https://svitlopulse.andrewboyko.name/api/) (графік
-відключень). Ціни на пальне беруться з відкритих сторінок мереж АЗС і
+відключень; якщо не відповідає, то
+[outage-data-ua](https://github.com/uapowerguardkit/outage-data-ua),
+[докладніше](docs/POWER_BACKUP.md) англійською). Ціни на пальне беруться з відкритих сторінок мереж АЗС і
 збираються в один невеликий файл ([як саме](docs/FUEL_PRICES.md),
 англійською); середня ціна по Україні — відкриті дані
 [АЗС24](https://azs24.com.ua/vidkryti-dani/) (CC BY 4.0). Пошук місця на сторінці налаштувань працює через Open-Meteo і
