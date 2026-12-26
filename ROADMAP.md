@@ -238,14 +238,14 @@ After 0.6.2. The code is in open pull requests; none of it is in `main`:
 - colour themes (F20, PR #348), a timer (F19, PR #350), smart home messages
   that wait in line (F15, PR #356);
 - sport (PR #360), events and reminders (PR #362);
+- two views of the alert map (issue #409, PR #415): threat signs in the
+  regions of Ukraine, and one enlarged region. Neither changes the region of
+  the owner's own alert. First the Ultra, with memory, room for updates and
+  the timing of alert checks measured for each board;
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
-source (PR #376),
-and two alert map views ([#409](https://github.com/iSentinel/ukraine-status-panel-mini/issues/409)).
-The Ukraine map would show threat categories by region. A separate screen
-would enlarge the selected oblast without changing the personal alert region.
-Start with the Ultra and check memory, OTA space and alert timing per board.
+source (PR #376).
 
 Conditions:
 
