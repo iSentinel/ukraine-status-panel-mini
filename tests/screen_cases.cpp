@@ -112,6 +112,7 @@ void emergencyOutages() {
   world.power.emergency = true;
 }
 
+#if USP_MINI_POWER_STATS
 /** The statistics of the mains, with a made-up week. */
 void statsScreen(Settings& s, const char* lang) {
   powerScreen(s, PowerLayout::Stats, lang);
@@ -126,6 +127,7 @@ void statsScreen(Settings& s, const char* lang) {
   stats.days[6] = {0, 24 * hour};                          // and the day before that
   stats.period = {500 * hour, 118 * hour};
 }
+#endif
 
 /** The plan comes from the backup source; its file changed `hours` ago. */
 void backupPlan(int hours) {
@@ -403,6 +405,7 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::List, "ru");
        planAwaited();
      }},
+#if USP_MINI_POWER_STATS
     {"power-stats-uk", [](Settings& s) { statsScreen(s, "uk"); }},
     {"power-stats-alert-ru", [](Settings& s) {
        statsScreen(s, "ru");
@@ -419,6 +422,7 @@ const Case kCases[] = {
        world.powerStats = {};
      }},
     {"power-stats-history-off-uk", [](Settings& s) { powerScreen(s, PowerLayout::Stats, "uk"); }},
+#endif
     {"power-grid-waiting-en", [](Settings& s) {
        powerScreen(s, PowerLayout::Grid, "en");
        planAwaited();
