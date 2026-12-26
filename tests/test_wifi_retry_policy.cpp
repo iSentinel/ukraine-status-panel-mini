@@ -301,6 +301,18 @@ static void keepJoinNeedsRoom() {
   assert(!roomToKeepJoin(0, 0, need, block));
 }
 
+// After the hotspot is off: keep the join only with room and a live link.
+// Memory is checked first, so a short heap with a lost link counts as
+// LowMemory (restart 2).
+static void keepJoinDecisions() {
+  using uspmini::KeepJoin;
+  using uspmini::keepJoinDecision;
+  assert(keepJoinDecision(true, true) == KeepJoin::Keep);
+  assert(keepJoinDecision(true, false) == KeepJoin::LinkLost);
+  assert(keepJoinDecision(false, true) == KeepJoin::LowMemory);
+  assert(keepJoinDecision(false, false) == KeepJoin::LowMemory);
+}
+
 // No saved networks: nothing ever happens.
 static void noNetworks() {
   SetupRetry r;
@@ -325,5 +337,6 @@ int main() {
   personTypingIsNotDisturbed();
   hotspotUseRules();
   keepJoinNeedsRoom();
+  keepJoinDecisions();
   std::puts("Wi-Fi retry policy: PASS");
 }

@@ -267,10 +267,11 @@ static void enterStation(uint8_t index) {
 
 // A setup-mode try joined: turn the hotspot off and go on in station mode
 // without a restart (issue 393). The alert check gets its memory first: when
-// too little is free after the hotspot is gone, the caller restarts the
-// panel as before, which gives it clean memory. The journal notes the free
-// memory either way ("keep" in KB).
-static bool keepSetupJoin() {
+// too little is free after the hotspot is gone, or the link went away with
+// it, the caller restarts the panel as before, which gives it clean memory.
+// The journal notes the free memory ("keep" in KB); a following "restart"
+// line says why the join was not kept (2 memory, 4 link lost).
+static uspmini::KeepJoin keepSetupJoin() {
   g_dns.stop();
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_STA);
@@ -280,11 +281,13 @@ static bool keepSetupJoin() {
   // 4096: the receive buffer of the alert check (MiniClient.cpp).
   const bool room = uspmini::roomToKeepJoin(heap, platformMaxFreeBlock(),
                                             tlsFreeNeed(4096), tlsBlockNeed(4096));
-  if (!room || WiFi.status() != WL_CONNECTED) return false;
+  const uspmini::KeepJoin result =
+      uspmini::keepJoinDecision(room, WiFi.status() == WL_CONNECTED);
+  if (result != uspmini::KeepJoin::Keep) return result;
   enterStation(uint8_t(g_setup.network()));
   g_apSsid = "";
   Serial.println(F("[net] setup-mode retry joined, kept without restart"));
-  return true;
+  return result;
 }
 
 // On success the panel switches to station mode and announces itself.
@@ -376,8 +379,9 @@ void netLoop() {
     // the router's channel, which drops anyone on the setup AP, so wait while
     // a person uses it (hotspotInUse() in MiniWifiRetryPolicy.h). A device
     // that only sits on the hotspot does not stop the tries. A successful
-    // join reboots: the normal boot path then brings everything up in
-    // station mode.
+    // join is kept and the panel goes on in station mode; it restarts into
+    // the normal boot path only when memory is short or the link is lost
+    // (keepSetupJoin()).
     if (!g_retryAllowed || !g_cfg || !g_cfg->wifiCount) return;
     const bool busy = uspmini::hotspotInUse(millis(), WiFi.softAPgetStationNum(),
                                             webPortalUsedAt());
@@ -395,15 +399,18 @@ void netLoop() {
       case uspmini::SetupStep::Abort:
         WiFi.disconnect();
         break;
-      case uspmini::SetupStep::Restart:
-        if (keepSetupJoin()) break;
+      case uspmini::SetupStep::Restart: {
+        const uspmini::KeepJoin kept = keepSetupJoin();
+        if (kept == uspmini::KeepJoin::Keep) break;
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
-        netLogRestart(wifilog::kByRetry);
+        netLogRestart(kept == uspmini::KeepJoin::LowMemory ? wifilog::kByRetry
+                                                           : wifilog::kByLinkLost);
         platformQuickBootClear();   // a planned restart, not a crash
         platformNoteRestart(RestartWhy::Wifi);
         delay(100);
         ESP.restart();
         break;
+      }
       case uspmini::SetupStep::None:
         break;
     }

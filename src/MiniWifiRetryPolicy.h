@@ -40,6 +40,15 @@ inline bool roomToKeepJoin(uint32_t freeHeap, uint32_t maxBlock,
   return freeHeap >= needFree + kKeepJoinMarginBytes && maxBlock >= needBlock;
 }
 
+// What to do with a join that worked in setup mode, once the hotspot is
+// off: keep it, or restart because of too little memory or a lost link.
+enum class KeepJoin : uint8_t { Keep, LowMemory, LinkLost };
+
+inline KeepJoin keepJoinDecision(bool room, bool connected) {
+  if (!room) return KeepJoin::LowMemory;   // memory first: alerts need it
+  return connected ? KeepJoin::Keep : KeepJoin::LinkLost;
+}
+
 // Timing rules for joining Wi-Fi. Only arithmetic on millis() values: no
 // SDK calls, no allocation, no flash writes, so it is tested on a computer
 // (tests/test_wifi_retry_policy.cpp). Times are in milliseconds and stay
