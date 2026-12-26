@@ -1246,6 +1246,10 @@ bool checkAlertOverCases() {
   return passed;
 }
 
+/** The largest reading that the AIDA64 parser accepts (number() in
+ *  MiniAida64Stream.h): 10000009.99 degrees, in hundredths. */
+constexpr int32_t kLargestReading = 1000000999;
+
 /** True when `reading` (hundredths of a degree) as the large temperature of
  *  both cards stays inside them, is a dash unless `fits`, and leaves
  *  nothing behind when a usual reading comes next. */
@@ -1275,7 +1279,7 @@ bool largeTemperatureStays(int32_t reading, bool fits) {
     if (!card && odd[i] != usual[i]) inside = false;
   }
   // Every reading that does not fit gives the same picture: the dash.
-  const bool dash = odd == drawWith(INT32_MAX, INT32_MAX);
+  const bool dash = odd == drawWith(kLargestReading, kLargestReading);
   return inside && dash != fits && drawWith(6100, 7700) == usual;
 }
 
@@ -1284,7 +1288,7 @@ bool largeTemperatureStays(int32_t reading, bool fits) {
 bool checkLargeTemperature() {
   return largeTemperatureStays(10400, true) && largeTemperatureStays(99900, true) &&
          largeTemperatureStays(-9900, true) && largeTemperatureStays(100000, false) &&
-         largeTemperatureStays(-100000, false) && largeTemperatureStays(INT32_MIN, false);
+         largeTemperatureStays(-100000, false) && largeTemperatureStays(-kLargestReading, false);
 }
 
 /** The scenes of the live panel: the cases of the panel screens. */
