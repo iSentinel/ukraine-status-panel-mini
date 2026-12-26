@@ -684,10 +684,13 @@ class CurrencySink final : public BodySink {
       : BodySink(PSTR("rates incomplete or invalid")),source_(source),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,kCurrencyBodyMax);
+    // In blocks, like the alert list: byte by byte the 8.5 KB of monobank
+    // took up to the whole time limit. On the heap: the main stack is small.
+    using Blocks=BlockReader<DeadlineClient>;
+    std::unique_ptr<Blocks> blocks(new(std::nothrow) Blocks(client,[]() { delay(1); }));
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
-    if(!scan_){failure_=PSTR("allocation");return -1;}
+    if(!blocks||!scan_){failure_=PSTR("allocation");return -1;}
+    FramedReader<Blocks> framed(*blocks,expected,chunked,kCurrencyBodyMax);
     for(int c=framed.next();c>=0;c=framed.next()){
       if(!scan_->feed(char(c))){
         // Another read could wait for a new chunk after a fatal parse error.
