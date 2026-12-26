@@ -69,6 +69,16 @@
 - **On the PC sensors screen the alert frame** has gaps at the sides. The bottom line and the rest of the frame show the alert.
 - **SmallTV ESP32-C2, NM-TV-154 and SmallTV Pro** were not tried on real panels. There 0.6.1 is offered only as a test version.
 
+### 📺 Нові екрани · Новые экраны · New screens
+
+<table>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/map-uk.png" width="240" alt="Alert map of Ukraine"><br>Карта тривог України<br>Карта тревог Украины<br>Alert map of Ukraine</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/world-4-uk.png" width="240" alt="World clock"><br>Світовий час<br>Мировое время<br>World clock</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/weather-two-places.png" width="240" alt="Weather in two places"><br>Погода у двох місцях<br>Погода в двух местах<br>Weather in two places</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/sports-uk.png" width="240" alt="Formula 1"><br>Формула 1<br>Формула 1<br>Formula 1</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/aida64-large-temperature.png" width="240" alt="PC sensors with large temperature"><br>Датчики ПК з великою температурою<br>Датчики ПК с крупной температурой<br>PC sensors with large temperature</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/aida64-gpu-fps-uk.png" width="240" alt="PC sensors with FPS"><br>Датчики ПК з FPS<br>Датчики ПК с FPS<br>PC sensors with FPS</td></tr>
+<tr><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/widgets-rows-colours-uk.png" width="240" alt="Values from the home server"><br>Значення з домашнього сервера<br>Значения с домашнего сервера<br>Values from the home server</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/svitlobot-uk.png" width="240" alt="SvitloBot as a timer"><br>Світлобот як таймер<br>Світлобот как таймер<br>SvitloBot as a timer</td><td align="center"><img src="https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/v0.6.1/tests/screens/clock-no-dots.png" width="240" alt="Clock with the status dots hidden"><br>Годинник зі схованими крапками стану<br>Часы со скрытыми точками состояния<br>Clock with the status dots hidden</td></tr>
+</table>
+
+<sub>Зображення намальовано на комп’ютері кодом прошивки, дані вигадані. · Картинки нарисованы на компьютере кодом прошивки, данные выдуманы. · Pictures are drawn on a PC by the firmware's own code, with made-up data.</sub>
+
 ### 🇺🇦 Що нового в 0.6.1
 
 - 🚨 **Дані оновлюються й під час довгих тривог.** Перевірці тривоги потрібно менше пам’яті, а загублену відповідь панель запитує знову вже за 5 секунд.
