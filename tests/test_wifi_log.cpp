@@ -87,6 +87,8 @@ static void textLine() {
   assert(strcmp(buf, "b7 +65535s apclient 255") == 0);
   wl::text(wl::pack(2, wl::kFound, 1, 14), buf, sizeof(buf));
   assert(strcmp(buf, "b1 +2s found 14") == 0);
+  wl::text(wl::pack(190, wl::kKeep, 1, 31), buf, sizeof(buf));
+  assert(strcmp(buf, "b1 +190s keep 31") == 0);
   wl::text(wl::pack(1, 31, 0, 0), buf, sizeof(buf));
   assert(strcmp(buf, "b0 +1s ? 0") == 0);
 }

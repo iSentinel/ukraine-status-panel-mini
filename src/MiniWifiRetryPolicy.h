@@ -25,6 +25,21 @@ inline bool hotspotInUse(uint32_t now, uint8_t clients, uint32_t usedAt) {
   return clients > 0 && usedAt != 0 && now - usedAt < kHotspotUseHoldMs;
 }
 
+// Free memory a join from setup mode must leave, beyond what the alert
+// check asks for, to be kept without a restart (issue 393). A restart gives
+// the panel clean memory; going on without one is allowed only with this
+// much room to spare, because the services of normal mode start on top.
+constexpr uint32_t kKeepJoinMarginBytes = 4096;
+
+// True when a join that worked in setup mode may be kept: the free memory
+// (`freeHeap`) covers the alert check's need (`needFree`) plus the margin,
+// and the largest free block (`maxBlock`) holds its biggest piece
+// (`needBlock`). Otherwise the panel restarts, as before.
+inline bool roomToKeepJoin(uint32_t freeHeap, uint32_t maxBlock,
+                           uint32_t needFree, uint32_t needBlock) {
+  return freeHeap >= needFree + kKeepJoinMarginBytes && maxBlock >= needBlock;
+}
+
 // Timing rules for joining Wi-Fi. Only arithmetic on millis() values: no
 // SDK calls, no allocation, no flash writes, so it is tested on a computer
 // (tests/test_wifi_retry_policy.cpp). Times are in milliseconds and stay
@@ -81,7 +96,7 @@ enum class SetupStep : uint8_t {
   Join,     // start joining network()
   Fail,     // the attempt ran out of time: note the failure, disconnect
   Abort,    // a hotspot client arrived: disconnect, note nothing
-  Restart,  // joined: restart into normal operation
+  Restart,  // joined: go on in normal operation (with a restart if needed)
 };
 
 // Setup mode: the hotspot is up and the saved networks are tried again in

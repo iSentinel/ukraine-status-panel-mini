@@ -9,6 +9,7 @@
 #include "config.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
 #include "WebPortal.h"      // webPortalUsedAt(): when a person last used the page
+#include "TlsGate.h"        // tlsFreeNeed(): the memory the alert check asks for
 #include <DNSServer.h>
 
 static NetMode     g_mode = NET_AP;
@@ -255,6 +256,37 @@ static void scanOrder(const Settings& s, uint8_t* order, bool* seen) {
 
 // Join one network and wait up to `budgetMs` for the connection, plus one
 // extra wait when the router accepted the panel but gave no address yet.
+// Joined network `index`: from now on the panel is in station mode and
+// announces itself on the home network (mDNS).
+static void enterStation(uint8_t index) {
+  g_failText = "";
+  g_curNet = (int8_t)index;
+  g_mode = NET_STA;
+  if (MDNS.begin(g_hostname)) MDNS.addService("http", "tcp", 80);
+}
+
+// A setup-mode try joined: turn the hotspot off and go on in station mode
+// without a restart (issue 393). The alert check gets its memory first: when
+// too little is free after the hotspot is gone, the caller restarts the
+// panel as before, which gives it clean memory. The journal notes the free
+// memory either way ("keep" in KB).
+static bool keepSetupJoin() {
+  g_dns.stop();
+  WiFi.softAPdisconnect(true);
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);   // normal mode: the driver reconnects itself
+  const uint32_t heap = platformFreeHeap();
+  logEvent(wifilog::kKeep, uint8_t(heap / 1024 > 255 ? 255 : heap / 1024));
+  // 4096: the receive buffer of the alert check (MiniClient.cpp).
+  const bool room = uspmini::roomToKeepJoin(heap, platformMaxFreeBlock(),
+                                            tlsFreeNeed(4096), tlsBlockNeed(4096));
+  if (!room || WiFi.status() != WL_CONNECTED) return false;
+  enterStation(uint8_t(g_setup.network()));
+  g_apSsid = "";
+  Serial.println(F("[net] setup-mode retry joined, kept without restart"));
+  return true;
+}
+
 // On success the panel switches to station mode and announces itself.
 static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
                     void (*onProgress)(const char*)) {
@@ -279,10 +311,7 @@ static bool tryJoin(const WifiCred& n, uint8_t index, uint32_t budgetMs,
     delay(100);
     return false;
   }
-  g_failText = "";
-  g_curNet = (int8_t)index;
-  g_mode = NET_STA;
-  if (MDNS.begin(g_hostname)) MDNS.addService("http", "tcp", 80);
+  enterStation(index);
   if (onProgress) onProgress(WiFi.localIP().toString().c_str());
   return true;
 }
@@ -367,6 +396,7 @@ void netLoop() {
         WiFi.disconnect();
         break;
       case uspmini::SetupStep::Restart:
+        if (keepSetupJoin()) break;
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
         platformQuickBootClear();   // a planned restart, not a crash

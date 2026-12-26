@@ -300,6 +300,22 @@ void setup() {
   g_setupDoneMs = millis();   // the confirmation time counts from here
 }
 
+// A setup-mode try joined and the panel went on without a restart
+// (issue 393, Net.cpp keepSetupJoin()). What setup() does after a join at
+// boot is done here once: ask for the time at once instead of at the next
+// planned query, and repaint, so the setup screen gives way to the normal
+// screens. The alert check and the other downloads start by themselves in
+// normal mode: they only wait for the connection and the time.
+static void leftSetupMode() {
+  // Set on the first pass after setup(): did the panel start in setup mode?
+  static bool inSetup = netMode() == NET_AP;
+  if (!inSetup || netMode() == NET_AP) return;
+  inSetup = false;
+  Serial.println(F("[net] left setup mode without a restart"));
+  clockForceResync(g_settings);
+  g_miniMode.invalidate(g_settings);
+}
+
 void loop() {
   markStableStart();
   leaveIdleRescue();
@@ -307,6 +323,7 @@ void loop() {
   ++loopdiag::totals().passes;
 #endif
   { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  leftSetupMode();
   { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {

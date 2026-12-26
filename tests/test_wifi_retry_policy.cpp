@@ -289,6 +289,18 @@ static void hotspotUseRules() {
   assert(hotspotInUse(100, 2, 0xFFFFFF00u));          // used just before the wrap
 }
 
+// A setup-mode join is kept without a restart only with room for the alert
+// check plus the margin, and a block large enough (issue 393).
+static void keepJoinNeedsRoom() {
+  using uspmini::roomToKeepJoin;
+  using uspmini::kKeepJoinMarginBytes;
+  const uint32_t need = 29000, block = 6400;
+  assert(roomToKeepJoin(need + kKeepJoinMarginBytes, block, need, block));
+  assert(!roomToKeepJoin(need + kKeepJoinMarginBytes - 1, block, need, block));
+  assert(!roomToKeepJoin(need + 20000, block - 1, need, block));   // in pieces
+  assert(!roomToKeepJoin(0, 0, need, block));
+}
+
 // No saved networks: nothing ever happens.
 static void noNetworks() {
   SetupRetry r;
@@ -312,5 +324,6 @@ int main() {
   forgottenPageHoldsFiveMinutes();
   personTypingIsNotDisturbed();
   hotspotUseRules();
+  keepJoinNeedsRoom();
   std::puts("Wi-Fi retry policy: PASS");
 }

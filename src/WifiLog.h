@@ -53,6 +53,7 @@ enum Event : uint8_t {
   kChannel   = 11,  // radio channel at the start of a setup-mode retry
   kApClient  = 12,  // device on the setup hotspot; value 1 = joined, 0 = left
   kFound     = 13,  // networks the scan heard in all; 255 = the scan failed
+  kKeep      = 14,  // setup-mode join kept without restart; value = free KB
 };
 
 enum RestartCause : uint8_t {
@@ -144,6 +145,7 @@ inline void typeName(uint8_t t, char* name) {
     case kChannel:  WIFILOG_COPY(name, "chan"); break;
     case kApClient: WIFILOG_COPY(name, "apclient"); break;
     case kFound:    WIFILOG_COPY(name, "found"); break;
+    case kKeep:     WIFILOG_COPY(name, "keep"); break;
     default:        WIFILOG_COPY(name, "?"); break;
   }
 }

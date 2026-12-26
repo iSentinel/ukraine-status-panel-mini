@@ -41,6 +41,7 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
 | `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot. Retries wait while a person uses the settings page there, and at most 5 minutes after the last use; a device that only sits on the hotspot does not stop them |
+| `keep` | free memory in KB | a setup-mode try joined and the hotspot was turned off. Without a `restart 2` right after it, the panel went on in normal mode without a restart; with one, too little memory was free and it restarted as before |
 | `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
 
 Common reason codes: 2 authentication timed out, 4 association timed out
