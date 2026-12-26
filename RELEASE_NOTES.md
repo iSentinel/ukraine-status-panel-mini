@@ -12,6 +12,13 @@
 - **SDC2 with the PC sensors screen has little free memory.** All alert
   checks were good on the panel seen so far. MQTT together with the PC
   sensors has not been tried there.
+- **Under heavy use of the settings page an alert check can be skipped** on
+  the Ultra for lack of memory (issue 307). With three programs loading the
+  page without a pause for 10 minutes this happened once in 64 checks; the
+  next check came 5 seconds later. 0.6.1-dev4 had as many refusals.
+- **The alert frame has gaps on the PC sensors screen**: its left and right
+  edge are wiped at the height of the lower lines. The rest of the frame
+  and the bottom line still show the alert.
 - **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.1
   only as a test version ("Get test versions" on the System tab).
 

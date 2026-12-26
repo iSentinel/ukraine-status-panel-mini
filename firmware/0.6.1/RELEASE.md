@@ -49,18 +49,24 @@
 - **Після оновлення панель іноді довго повертається до Wi-Fi.** Тоді на екрані QR-код її точки доступу, а панель сама пробує далі, зазвичай кілька хвилин. На тестовій Ultra так було після 6 з 50 оновлень. Якщо за 10 хвилин вона не повернулася, вимкніть живлення на 10 секунд. Налаштування не зникнуть.
 - **Рідкісний самостійний перезапуск Ultra** (один раз за час перевірок) ще не пояснено. Панель сама запускається знову.
 - **SDC2 з екраном датчиків ПК** має мало вільної пам’яті. Разом з MQTT це поєднання не перевірено.
+- **Якщо кілька програм безперервно завантажують сторінку налаштувань Ultra,** перевірка тривоги може пропуститися через брак пам’яті. Наступна йде за кілька секунд.
+- **На екрані датчиків ПК рамка тривоги** має прогалини з боків. Нижній рядок і решта рамки тривогу показують.
 - **SmallTV ESP32-C2, NM-TV-154 і SmallTV Pro** на справжніх панелях не перевірено. Там 0.6.1 пропонується лише як тестова версія.
 
 🇷🇺
 - **После обновления панель иногда долго возвращается в Wi-Fi.** Тогда на экране QR-код её точки доступа, а панель сама пробует дальше, обычно несколько минут. На тестовой Ultra так было после 6 из 50 обновлений. Если за 10 минут она не вернулась, выключите питание на 10 секунд. Настройки не пропадут.
 - **Редкий самостоятельный перезапуск Ultra** (один раз за время проверок) пока не объяснён. Панель сама запускается снова.
 - **SDC2 с экраном датчиков ПК** имеет мало свободной памяти. Вместе с MQTT это сочетание не проверено.
+- **Если несколько программ непрерывно загружают страницу настроек Ultra,** проверка тревоги может пропуститься из-за нехватки памяти. Следующая идёт через несколько секунд.
+- **На экране датчиков ПК рамка тревоги** имеет пробелы по бокам. Нижняя строка и остальная рамка тревогу показывают.
 - **SmallTV ESP32-C2, NM-TV-154 и SmallTV Pro** на настоящих панелях не проверены. Там 0.6.1 предлагается только как тестовая версия.
 
 🇬🇧
 - **After an update the panel sometimes takes long to come back to Wi-Fi.** It then shows the QR code of its hotspot and keeps trying by itself, usually for a few minutes. On the test Ultra this happened after 6 of 50 updates. If it is not back within 10 minutes, switch the power off for 10 seconds. The settings are kept.
 - **A rare restart of the Ultra by itself** (once during the tests) is not explained yet. The panel starts again by itself.
 - **SDC2 with the PC sensors screen** has little free memory. Together with MQTT this has not been tried.
+- **When several programs load the settings page of the Ultra without a pause,** an alert check can be skipped for lack of memory. The next one comes a few seconds later.
+- **On the PC sensors screen the alert frame** has gaps at the sides. The bottom line and the rest of the frame show the alert.
 - **SmallTV ESP32-C2, NM-TV-154 and SmallTV Pro** were not tried on real panels. There 0.6.1 is offered only as a test version.
 
 ### 🇺🇦 Що нового в 0.6.1
