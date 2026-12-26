@@ -239,7 +239,11 @@ After 0.6.2. The code is in open pull requests; none of it is in `main`:
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
-source (PR #376).
+source (PR #376),
+and two alert map views ([#409](https://github.com/iSentinel/ukraine-status-panel-mini/issues/409)).
+The Ukraine map would show threat categories by region. A separate screen
+would enlarge the selected oblast without changing the personal alert region.
+Start with the Ultra and check memory, OTA space and alert timing per board.
 
 Conditions:
 
