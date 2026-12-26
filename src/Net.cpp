@@ -5,6 +5,7 @@
 #include "MiniSettingsIntegrity.h"
 #include "Platform.h"
 #include "BuildInfo.h"
+#include "KeepAliveGuard.h"
 #include "WifiLog.h"
 #include "config.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(): format texts stay in flash
@@ -339,6 +340,14 @@ void netBegin(const Settings& s, void (*onProgress)(const char*)) {
   startAP(s);
 }
 
+// Restarts the panel for `why`: planned, so it does not count as a crash.
+static void restartOnPurpose(RestartWhy why) {
+  platformQuickBootClear();
+  platformNoteRestart(why);
+  delay(100);
+  ESP.restart();
+}
+
 void netLoop() {
   if(g_cfg&&g_cfg->integrityFailed)return;
   if (g_mode == NET_AP) {
@@ -369,10 +378,7 @@ void netLoop() {
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
-        platformQuickBootClear();   // a planned restart, not a crash
-        platformNoteRestart(RestartWhy::Wifi);
-        delay(100);
-        ESP.restart();
+        restartOnPurpose(RestartWhy::Wifi);
         break;
       case uspmini::SetupStep::None:
         break;
@@ -386,6 +392,12 @@ void netLoop() {
   platformMdnsUpdate();
   if (WiFi.status() == WL_CONNECTED) {
     g_downSince = 0;
+#if defined(ARDUINO_ARCH_ESP8266)
+    if (keepalive::connectionDead()) {
+      netLogRestart(wifilog::kByDeadLink);
+      restartOnPurpose(RestartWhy::WifiStuck);
+    }
+#endif
     return;
   }
   if (!g_downSince) g_downSince = millis();

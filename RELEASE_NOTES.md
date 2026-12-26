@@ -54,12 +54,15 @@
   settings page gives 3 more minutes each time, for example for a firmware
   update, up to 15 minutes in all. The crash stays on the status page as before.
 - **One cause of restarts by itself is gone on the Ultra** (issue 333). The
-  panel sends the router a short message every 10 seconds to stay
-  connected. When the Wi-Fi library of the ESP8266 had no free buffer for
+  panel sends the router a short message when it has heard nothing back for
+  10 seconds. When the Wi-Fi library of the ESP8266 had no free buffer for
   it, the library stopped on purpose, and the panel restarted. Now such a
-  message is left out, and the panel goes on. `/api/status` counts them
-  (`wifiKeepAliveSkips`, [docs/LOCAL_API.md](docs/LOCAL_API.md)). Other
-  stops inside that library are not changed by this.
+  message is left out, and a short silence of the router passes without a
+  restart. If the router stays silent for 30 to 40 seconds, the panel
+  restarts on purpose to connect again, without the CRASH screen.
+  `/api/status` counts the messages (`wifiKeepAliveSkips`,
+  [docs/LOCAL_API.md](docs/LOCAL_API.md)). Other stops inside that library
+  are not changed by this.
 - **A lost alert answer is asked for again sooner.** After a failed alert
   check the next one now comes after 5 seconds, then 10, 20 and 30 (was
   always 30), so one lost answer usually no longer turns the screen to

@@ -12,6 +12,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 namespace {
 
@@ -22,7 +23,11 @@ int g_sent = 0;               // messages that reached the real send function
 bool g_stopped = false;       // the library would have stopped in its loop
 uint8_t g_body;               // stands for the body of a real message
 
+uint32_t g_now = 0;           // the clock of the panel
+
 }  // namespace
+
+extern "C" unsigned long millis() { return g_now; }
 
 extern "C" Frame* __real_ieee80211_getmgtframe(uint8_t** body, int, int) {
   if (g_used == kBuffers) return nullptr;
@@ -67,14 +72,37 @@ LIBRARY_CODE Frame* otherSender(int header, int payload) {
   return frame;
 }
 
+// When the silence of the router counts as a dead connection.
+static void testDeadConnection() {
+  for (uint32_t start : {0u, UINT32_MAX - 25000u}) {   // also when the clock starts again at 0
+    keepalive::SkipRun run;
+    assert(!run.dead(start));
+    run.note(start);
+    run.note(start + 10000);
+    assert(!run.dead(start + 10000));          // two in a row are not enough
+    run.note(start + 20000);
+    assert(run.dead(start + 20000) && run.dead(start + 30000));
+    assert(!run.dead(start + 40000));          // none followed: the router is back
+    run.note(start + 60000);                   // a new silence counts from one
+    run.note(start + 70000);
+    assert(!run.dead(start + 70000));
+  }
+}
+
 int main() {
+  testDeadConnection();
+
   // Buffers are free: the library's own message is sent.
   pm_send_nullfunc(0, 0);
   assert(g_used == 1 && g_sent == 1 && keepalive::skipped() == 0);
 
   // No buffer is free: the message is left out, however often.
   g_used = kBuffers;
-  for (int i = 0; i < 1000; i++) pm_send_nullfunc(0, 0);
+  for (int i = 0; i < 1000; i++) {
+    assert(keepalive::connectionDead() == (i >= 3));
+    pm_send_nullfunc(0, 0);
+    g_now += 10000;
+  }
   assert(!g_stopped && g_sent == 1 && keepalive::skipped() == 1000);
 
   // Every other function still learns that there is no buffer.

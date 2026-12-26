@@ -4,6 +4,8 @@
 #include "KeepAliveGuard.h"
 #include <stddef.h>
 
+extern "C" unsigned long millis();   // of the Arduino core
+
 // The library has no public description. The layout below was read from the
 // machine code of exactly this version, so another one must not build.
 #if !defined(NONOSDK22x_190703)
@@ -55,6 +57,7 @@ Descriptor g_descriptor = {0, g_header, nullptr};
 Frame g_spare = {nullptr, &g_descriptor, &g_descriptor, 1,       g_header, 0,
                  0,       0,             nullptr,       nullptr, g_flags};
 uint32_t g_skipped = 0;
+keepalive::SkipRun g_run;
 
 // True when the call came from pm_send_nullfunc. Every other function of the
 // library handles "no buffer" itself, and some keep the message for later:
@@ -67,6 +70,10 @@ bool fromKeepAlive(const void* caller) {
 
 uint32_t keepalive::skipped() {
   return g_skipped;
+}
+
+bool keepalive::connectionDead() {
+  return g_run.dead(millis());
 }
 
 // --wrap in platformio.ini sends every call of the two functions below here;
@@ -91,6 +98,7 @@ extern "C" int __real_ppTxPkt(Frame* frame);
 extern "C" int __wrap_ppTxPkt(Frame* frame) {
   if (frame != &g_spare) return __real_ppTxPkt(frame);
   g_skipped++;
+  g_run.note(millis());
   return 0;
 }
 
