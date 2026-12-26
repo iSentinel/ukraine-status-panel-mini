@@ -87,7 +87,7 @@ async function main() {
     assert.equal(await rowText(browser, 'en', {}, STARTS), STARTS.en + ' Power On');
     const header = fs.readFileSync('src/RestartWhy.h', 'utf8');
     const names = header.split('USP_FLASH = {')[1].split('}')[0].match(/[a-z-]+/g);
-    assert.equal(names.length, 13);
+    assert.equal(names.length, 14);
     for (const name of names) {
       const text = await rowText(browser, 'en', {miniRestart: name}, STARTS);
       assert.notEqual(text, STARTS.en + ' Power On', name + ' has no words');
