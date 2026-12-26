@@ -108,6 +108,7 @@ small.hint{display:block;color:var(--mut);margin-top:4px;font-size:12px}
 .peek{font-size:15px}
 #screenOrder button:focus-visible{outline:2px solid var(--acc2)}
 #resetScreenOrder{width:100%}
+#dotScreens{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
 </style>
 <script>
 // Page theme. "auto" follows the phone or computer; "light" and "dark" are
@@ -257,6 +258,12 @@ THEME_MEDIA.onchange=applyTheme;
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
     <input id="miniRotateSec" type="number" min="5" max="300" step="1" value="15">
+  </div>
+  <div class="card"><h2>Status dots / Точки стану / Точки состояния</h2>
+    <small class="hint">Dots in the top right corner, from left to right: Wi-Fi, alerts, weather, outage schedule and, when it is set up, Shelly. Green: fine. Yellow: old data or not known yet. Red: no data, or an alert. Grey: off. / Точки у правому верхньому куті, зліва направо: Wi-Fi, тривоги, погода, графік світла і, якщо налаштовано, Shelly. Зелена: все гаразд. Жовта: дані застаріли або ще невідомі. Червона: немає даних або триває тривога. Сіра: вимкнено. / Точки в правом верхнем углу, слева направо: Wi-Fi, тревоги, погода, график света и, если настроена, Shelly. Зелёная: всё в порядке. Жёлтая: данные устарели или ещё неизвестны. Красная: нет данных или идёт тревога. Серая: выключено.</small>
+    <label>Show the dots on these screens / Показувати точки на цих екранах / Показывать точки на этих экранах</label>
+    <div id="dotScreens"></div>
+    <small class="hint">Without the dots an alert is still shown by the bottom line and the colour of the screen. / Без точок тривогу й далі показують нижній рядок і колір екрана. / Без точек тревогу по-прежнему показывают нижняя строка и цвет экрана.</small>
   </div>
   <div class="card"><h2>Background / Фон / Фон</h2>
     <div class="chk"><input id="miniBackgroundOn" type="checkbox"><label for="miniBackgroundOn">Own background colour / Свій колір фону / Свой цвет фона</label>
@@ -1780,6 +1787,22 @@ function pickWeatherLayout(layout){
  sv('miniWeatherLayout',layout);
  refreshOrder();
 }
+// Screens without status dots: a bit for each number of the order list.
+var dotsHidden=0;
+// One check box for each screen of the order list, under the same name. The
+// full-screen alert (7) never has dots.
+function dotScreensShow(rows){
+ $('dotScreens').replaceChildren(...rows.filter(row=>row.dataset.page!=='7').map(function(row){
+  var bit=1<<Number(row.dataset.page),line=document.createElement('div'),
+      box=document.createElement('input'),label=document.createElement('label');
+  line.className='chk';box.type='checkbox';box.id=label.htmlFor='dots'+row.dataset.page;
+  box.checked=!(dotsHidden&bit);
+  box.onchange=function(){dotsHidden=box.checked?dotsHidden&~bit:dotsHidden|bit};
+  label.textContent=T(row.firstElementChild.textContent.trim());
+  line.append(box,label);
+  return line;
+ }));
+}
 function refreshOrder(){
  var list=$('screenOrder');
  if(!list)return;
@@ -1787,6 +1810,7 @@ function refreshOrder(){
  if(second)second.hidden=weatherLayoutShow();
  $('orderAlert').hidden=!gc('miniAlerts')||gc('miniAlertPriority')||!gc('miniAlertInRotation');
  var rows=Array.from(list.children).filter(row=>!row.hidden);
+ dotScreensShow(rows);
  rows.forEach(function(row,index){
   var name=T(row.firstElementChild.textContent.trim()),id=row.dataset.page;
   if(['5','6','9'].includes(id)){
@@ -1894,7 +1918,7 @@ function loadConfig(){
  //@if USP_MINI_POWER
  svitlobotLoad(ck.miniSvitlobot||{});
  //@endif
- setScreenOrder(ck.miniScreenOrder);
+ dotsHidden=Number(ck.miniDotsHidden)||0; setScreenOrder(ck.miniScreenOrder);
  var coins=cur.crypto||7;
  coinInputs().forEach(function(el){el.checked=!!(coins&Number(el.dataset.coinBit))}); coinChoicesChanged();
  sc('miniAlertPriority',ck.miniAlertPriority!==false); sc('miniAlertInRotation',ck.miniAlertInRotation===true); alertInRotationShown(); sc('miniAlertFrame',ck.miniAlertFrame===true); sc('miniBackgroundOn',!!ck.miniBackground); sv('miniBackground',ck.miniBackground||'#101840'); sc('miniAlerts',ck.miniAlerts!==false); offAbroad=Number(ck.miniOffAbroad)||0; sv('miniAlertRegion',ck.miniAlertRegion||31); fillDistricts((ck.miniDistrict||{}).key||''); sv('miniTimeFormat',ck.miniTimeFormat==null?2:ck.miniTimeFormat); sv('miniSecondsPosition',ck.miniSecondsPosition||0); clockColorsLoad(ck.miniClockColors); sv('miniDateFormat',ck.miniDateFormat==null?2:ck.miniDateFormat); sc('miniAlertDuration',ck.miniAlertDuration!==false); sv('miniForecastDays',ck.miniForecastDays==null?0:ck.miniForecastDays); sc('miniAirOn',ck.miniAirOn===true); weatherLinesLoad(ck.miniWeatherLines); sc('miniBetaUpdates',ck.miniBetaUpdates===true); sv('miniPowerLayout',ck.miniPowerLayout==null?0:ck.miniPowerLayout); planFactShown(); sc('miniPowerLargeCells',ck.miniPowerLargeCells===true); sc('miniPowerShowProgress',ck.miniPowerShowProgress===true); sc('miniPowerShowNote',ck.miniPowerShowNote===true);
@@ -1970,7 +1994,7 @@ function collect(){
   nightEnabled:gc('nightEnabled'),nightStart:gv('nightStart')||'22:00',
   nightEnd:gv('nightEnd')||'07:00',miniCurfewOn:gc('miniCurfewOn'),miniCurfewStart:gv('miniCurfewStart')||'00:00',miniCurfewEnd:gv('miniCurfewEnd')||'05:00',nightLevel:parseInt(gv('nightLevel'))||0,
   sunEnabled:gc('sunEnabled'),sunLow:numIn(gv('sunLow'),5,0,100),sunRise:numIn(gv('sunRise'),60,0,120),
-  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
+  sunSet:numIn(gv('sunSet'),60,0,120),sunOverlap:numIn(gv('sunOverlap'),0,0,2)}; {Object.assign(o.clock,miniWeather()); o.clock.weather2Location=weather2Location(); o.clock.miniWeatherLayout=Number(gv('miniWeatherLayout'))||0; o.clock.miniScreens=(gc('scrTime')?1:0)|(gc('scrWeather')?2:0)|(gc('scrPower')?8:0)|(gc('scrVoltage')?16:0)|(hasSvitlobot()&&gc('scrSvitlobot')?256:0)|screenBit('scrFuel',512)|(gc('scrWeather2')?1024:0)|(gc('scrWorld')?2048:0)|(gc('scrSports')?4096:0)|(gc('scrDiag')?8192:0)|(gc('scrMap')?16384:0)|screenBit('scrWidgets',32768); o.clock.miniFuel=fuelList(); o.clock.miniPower=powerLocation(); o.clock.miniShelly=shellySettings(); o.clock.clock2=zoneClockSettings('clock2'); o.clock.worldClocks=worldClocksSettings(); o.clock.miniScreenOrder=screenOrder(); o.clock.miniRotateSec=numIn(gv('miniRotateSec'),15,5,300); o.clock.miniAlertPriority=gc('miniAlertPriority'); o.clock.miniAlertInRotation=gc('miniAlertInRotation'); o.clock.miniAlertFrame=gc('miniAlertFrame'); o.clock.miniDotsHidden=dotsHidden; o.clock.miniBackground=gc('miniBackgroundOn')?gv('miniBackground'):''; o.clock.miniAlerts=gc('miniAlerts'); o.clock.miniOffAbroad=offAbroad&3; o.clock.miniAlertRegion=Number(gv('miniAlertRegion')); o.clock.miniDistrict=districtSetting(); o.clock.miniTimeFormat=Number(gv('miniTimeFormat')); o.clock.miniSecondsPosition=Number(gv('miniSecondsPosition')); o.clock.miniClockColors=clockColorsSettings(); o.clock.miniDateFormat=Number(gv('miniDateFormat')); o.clock.miniAlertDuration=gc('miniAlertDuration'); o.clock.miniForecastDays=Number(gv('miniForecastDays')); o.clock.miniAirOn=gc('miniAirOn'); o.clock.miniWeatherLines=weatherLines(); o.clock.miniBetaUpdates=gc('miniBetaUpdates'); Object.assign(o.clock,powerLayoutSettings());
  //@if USP_MINI_POWER
  if(hasSvitlobot())o.clock.miniSvitlobot=svitlobotSettings();
  //@endif

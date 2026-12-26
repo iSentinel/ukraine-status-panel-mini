@@ -28,6 +28,11 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Not on NM-TV-154 (no room).
+- **The status dots can be hidden.** The Screens tab has a new card "Status
+  dots": it says what each dot in the top right corner means and has a check
+  box for every screen. All dots are shown until you change that. Without
+  them an alert is still shown by the bottom line and the colour of the
+  screen.
 - **The outage schedule stays on the screen.** The Power screen used to
   say "no data" when the source marked its own data as old, and it hid the
   schedule during emergency outages. Now the last known schedule of the

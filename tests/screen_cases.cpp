@@ -205,6 +205,19 @@ constexpr int kAlertLength = 84 * 60;
 const Case kCases[] = {
     // ---- clock screen ----
     {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    // The dots are hidden on this screen only: see also checkHiddenDots().
+    {"clock-no-dots", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+     }},
+    // Without the dots the bottom line and the frame still tell the alert.
+    {"clock-no-dots-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
+     }},
     {"clock-ru-seconds-second-city", [](Settings& s) {
        show(s, kTimePageMask, "ru");
        s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
@@ -1181,6 +1194,29 @@ bool alertOverCase(const Case& c) {
   return shown && gone;
 }
 
+/** The screen after a save that changed only the hidden dots. */
+std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint16_t hidden) {
+  s.clock.miniDotsHidden = hidden;
+  m.service(s);
+  return picture();
+}
+
+/** Hiding the dots of the shown screen wipes them at once, and showing them
+ *  again brings the same picture back. The choice for other screens changes
+ *  nothing here. */
+bool checkHiddenDots() {
+  Settings s;
+  MiniMode m;
+  startCase(kCases[0], s, m);   // the clock screen
+  const std::vector<uint16_t> usual = withHiddenDots(m, s, 0);
+  const uint16_t others = uint16_t(~kTimePageMask);
+  int first = 0;
+  const bool wiped = differences(usual, withHiddenDots(m, s, kTimePageMask), first) > 0;
+  const bool clean = repaintsTheSame(m, s);
+  const bool back = withHiddenDots(m, s, 0) == usual;
+  return wiped && clean && back && withHiddenDots(m, s, others) == usual;
+}
+
 /** The check of alertOverCase() for every case. */
 bool checkAlertOverCases() {
   bool passed = true;
@@ -1260,6 +1296,10 @@ int main(int argc, char** argv) {
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
+    return 1;
+  }
+  if (!checkHiddenDots()) {
+    std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
     return 1;
   }
   if (!checkNewYear()) return 1;   // it has named the moment

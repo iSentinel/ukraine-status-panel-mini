@@ -49,6 +49,7 @@ NAMES = {
     "clock.miniAlertInRotation": "Alert as one of the screens",
     "clock.miniAlertDuration": "Show how long the alert lasts",
     "clock.miniAlertFrame": "Alert frame around the other screens",
+    "clock.miniDotsHidden": "Screens without status dots (sum of numbers)",
     "clock.miniTimeFormat": "Time format",
     "clock.miniDateFormat": "Date format",
     "clock.miniSecondsPosition": "Place of the seconds",
