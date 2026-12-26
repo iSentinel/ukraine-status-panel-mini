@@ -126,6 +126,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
+  c.miniDotsHidden = 0;    // the dots on every screen
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
@@ -211,6 +212,7 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
   o[USP_KEY("miniAlertFrame")] = c.miniAlertFrame;
+  o[USP_KEY("miniDotsHidden")] = c.miniDotsHidden;
 }
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
@@ -491,6 +493,7 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
   readRange(o[USP_KEY("miniRotateSec")], miniRotateSec, 5, 300);
+  readRange(o[USP_KEY("miniDotsHidden")], miniDotsHidden, 0, 0xFFFF);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
@@ -1001,6 +1004,7 @@ void settingsToJson(const Settings& s, JsonObject root, bool includeSecrets) {
   aida[USP_KEY("enabled")] = s.aida64.enabled;
   aida[USP_KEY("inRotation")] = s.aida64.inRotation;
   aida[USP_KEY("priority")] = s.aida64.priority;
+  aida[USP_KEY("largeTemperature")] = s.aida64.largeTemperature;
   aida[USP_KEY("host")] = s.aida64.host;
   aida[USP_KEY("port")] = s.aida64.port;
   auto limits = aida[USP_KEY("limits")].to<JsonObject>();
@@ -1046,6 +1050,11 @@ bool Aida64Settings::apply(JsonVariantConst value) {
   if (!stay.isUnbound()) {
     if (!stay.is<bool>()) return false;
     next.priority = stay.as<bool>();
+  }
+  const auto large = value[USP_KEY("largeTemperature")];
+  if (!large.isUnbound()) {
+    if (!large.is<bool>()) return false;
+    next.largeTemperature = large.as<bool>();
   }
   const auto on = value[USP_KEY("enabled")];
   const auto ip = value[USP_KEY("host")];

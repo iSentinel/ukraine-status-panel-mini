@@ -14,7 +14,7 @@ async function openPage(browser) {
  const page=await browser.newPage({viewport:{width:900,height:880}});
  const state={mode:'mini',brightness:60,chip:'esp8266',rotation:0,apPassSet:true,
   clock:{lang:'en',weatherCity:0,miniScreens:3},
-  aida64:{enabled:false,inRotation:true,priority:true,host:'',port:8080,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}}};
+  aida64:{enabled:false,inRotation:true,priority:true,largeTemperature:true,host:'',port:8080,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}}};
  page.on('pageerror',e=>{throw e});
  await page.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -36,6 +36,7 @@ function settings(page,fields) {
   document.getElementById('aidaOn').checked=f.on;
   document.getElementById('scrAida').checked=f.rotation;
   document.getElementById('aidaFirst').checked=!!f.first;
+  document.getElementById('aidaLargeTemp').checked=!!f.large;
   document.getElementById('aidaHost').value=f.host;
   document.getElementById('aidaPort').value=f.port;
   try{return {saved:aidaSettings()}}catch(e){return {error:e.message}}
@@ -51,15 +52,21 @@ function statusLine(page,enabled,data) {
  const page=await openPage(browser);
  // The box of the priority PC screen shows the saved choice.
  assert.equal(await page.evaluate(()=>document.getElementById('aidaFirst').checked),true);
+ // So does the box of the large temperature.
+ assert.equal(await page.evaluate(()=>document.getElementById('aidaLargeTemp').checked),true);
  const fields={on:true,rotation:true,host:'192.168.1.10',port:'8080'};
  assert.deepEqual((await settings(page,fields)).saved,
-  {enabled:true,host:'192.168.1.10',port:8080,inRotation:true,priority:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
+  {enabled:true,host:'192.168.1.10',port:8080,inRotation:true,priority:false,largeTemperature:false,limits:{load:[70,90],cpu:[70,85],gpu:[75,88],drive:[55,70]}});
  fields.rotation=false;
  assert.equal((await settings(page,fields)).saved.inRotation,false);
  // The priority PC screen: off unless ticked, and shown as saved.
  fields.first=true;
  assert.equal((await settings(page,fields)).saved.priority,true);
  fields.first=false;
+ // The large temperature: off unless ticked.
+ fields.large=true;
+ assert.equal((await settings(page,fields)).saved.largeTemperature,true);
+ fields.large=false;
  // Switched on, the address must be a usable IPv4 address of a computer.
  for(const host of ['','localhost','127.0.0.1','10.1.2.256','010.0.0.1','224.1.2.3']){
   fields.host=host;

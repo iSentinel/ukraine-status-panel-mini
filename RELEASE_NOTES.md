@@ -1,4 +1,21 @@
-# Next version (not released yet)
+# 0.6.1
+
+**Known problems**
+
+- **After an update the panel may take long to come back to Wi-Fi** (issue 42).
+  It then shows the QR code of its setup hotspot and keeps trying by itself,
+  usually for a few minutes. On the test Ultra this happened after 6 of 50
+  updates. If it does not come back within 10 minutes, unplug it from power
+  for 10 seconds. The settings are kept.
+- **A rare restart by itself on the Ultra is not explained** (issue 333,
+  "mac 684"): seen once, on 24 December. The panel starts again by itself.
+- **SDC2 with the PC sensors screen has little free memory.** All alert
+  checks were good on the panel seen so far. MQTT together with the PC
+  sensors has not been tried there.
+- **C2, NM-TV-154 and Pro** were not tried on a real panel. They get 0.6.1
+  only as a test version ("Get test versions" on the System tab).
+
+**What is new**
 
 - **Alert map of Ukraine**
   (issue 313). A new screen, off until switched on in the settings
@@ -11,6 +28,14 @@
   that watches Kyiv asks for the list once a minute, only when that fits
   before the next alert check ([docs/ALERT_MAP.md](docs/ALERT_MAP.md)).
   Not on NM-TV-154 (no room).
+- **The status dots can be hidden.** The Screens tab has a new card "Status
+  dots": it says what each dot in the top right corner means and has a check
+  box for every screen. All dots are shown until you change that. Without
+  them an alert is still shown by the bottom line and the colour of the
+  screen.
+- **Large temperature on the PC sensors screen.** With the new box "Large
+  temperature" on the AIDA64 tab, the CPU and GPU cards show the
+  temperature in large digits and the load in small ones. Off by default.
 - **The outage schedule stays on the screen.** The Power screen used to
   say "no data" when the source marked its own data as old, and it hid the
   schedule during emergency outages. Now the last known schedule of the
@@ -45,6 +70,17 @@
   the full time. Now they share one limit, and an answer that stops
   half-way ends in time as well. Checked by tests on a computer, not yet
   on a real ESP32 panel.
+- **The settings copy with passwords needs a page password** (issue 383).
+  Without a page password anyone on the home network could download "Full
+  copy with passwords" and read the Wi-Fi passwords. The panel now refuses
+  that copy until a page password is set (System tab, card "Password"). A
+  program that downloads `/api/export?secrets=1` from a panel without a page
+  password now gets the answer 403. "Export settings", the copy without
+  passwords, works as before, and every copy saved earlier can still be
+  restored. This stops the plain download only. A panel without a page
+  password still lets anyone on the network change its settings, set a
+  password of their own or install other firmware. Set a page password to
+  protect it.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
@@ -127,8 +163,9 @@
   ([docs/AIDA64.md](docs/AIDA64.md)), both off until switched on in the
   settings. The files with Shelly stay for SDC2 and C2, so a panel with
   the Shelly build of 0.6.0 moves to the new one as before. NM-TV-154 keeps
-  its own smaller set. Checked by build and host tests only: no SDC2, C2
-  or Pro panel was at hand. After the update enter the MQTT settings on
+  its own smaller set. A user's SDC2 has run test versions of 0.6.1 with the
+  PC sensors; MQTT was off there. C2 and Pro: checked by build and host
+  tests only, no such panel was at hand. After the update enter the MQTT settings on
   the MQTT tab: the older main files of SDC2 and C2 did not store them.
 - **An impatient program on the network no longer costs alert checks**
   (issue 307, Ultra and the other ESP8266 files). A program that asks the
@@ -144,8 +181,11 @@
   at the start, for example because the router is not ready after a power
   cut, it opens the setup hotspot (the QR code on the screen) and tries the
   saved networks again. The first of these tries now comes after 15
-  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
-  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). The
+  tries wait only while a person uses the settings page on the hotspot, and
+  at most 5 minutes after the last thing done there. A phone that joined the
+  hotspot by itself no longer keeps the panel off the home Wi-Fi (checked by
+  tests on a computer, not yet with a real phone). If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue
@@ -154,7 +194,7 @@
   9 KB receive buffer, so the panel builds now keep a second memory area
   for it, taken from the instruction cache. Alerts still come first: the
   rates are asked in the same low-priority turn as before. Before going
-  back to 0.6.1 or older, choose PrivatBank or the National Bank. See
+  back to 0.6.0 or older, choose PrivatBank or the National Bank. See
   [docs/ULTRA_MONOBANK_IRAM.md](docs/ULTRA_MONOBANK_IRAM.md).
 - **Commands from Home Assistant** (issue 108, phase 4). Off by default:
   with "Take commands from Home Assistant" on the MQTT tab, the panel

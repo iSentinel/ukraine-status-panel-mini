@@ -49,6 +49,7 @@ NAMES = {
     "clock.miniAlertInRotation": "Alert as one of the screens",
     "clock.miniAlertDuration": "Show how long the alert lasts",
     "clock.miniAlertFrame": "Alert frame around the other screens",
+    "clock.miniDotsHidden": "Screens without status dots (sum of numbers)",
     "clock.miniTimeFormat": "Time format",
     "clock.miniDateFormat": "Date format",
     "clock.miniSecondsPosition": "Place of the seconds",
@@ -83,6 +84,7 @@ NAMES = {
     "mqtt": "MQTT",
     "aida64": "AIDA64 (computer readings)",
     "aida64.limits": "AIDA64: yellow and red level",
+    "aida64.largeTemperature": "AIDA64: temperature in large digits",
 }
 
 # Settings that belong to one device: its name, its screen and its own
