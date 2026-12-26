@@ -65,6 +65,7 @@ HOST_INCLUDE_TESTS = (
     "test_fuel_status",
     "test_flash_text",
     "test_answer_limit",
+    "test_angle_reduce",
 )
 
 # Tests that build the real settings code (Settings.cpp) or use String
