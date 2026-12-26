@@ -6,6 +6,7 @@
 #include "Platform.h"
 #include "config.h"
 #include "CrashRecord.h"
+#include "WifiLog.h"
 
 #include <coredecls.h>
 
@@ -52,6 +53,36 @@ uint8_t platformQuickBootCount() {
 void platformQuickBootClear() {
   uint32_t w[2] = {QUICK_BOOT_MAGIC, 0};
   ESP.rtcUserMemoryWrite(QUICK_BOOT_WORD, w, sizeof(w));
+}
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// 33 RTC user words after the quick restart counter and spare word 42: 43..75, ending
+// just before the crash record (76). The checks below keep it that way.
+// The core refuses a read or write only outside the 128 user words, which
+// the check rules out; a failed read still gives 0 (an empty journal).
+// The Wi-Fi events of the ESP8266 run only where the loop gives way (yield,
+// delay, network waits). add() has no such point, so one journal change is
+// never cut by another. A reset between the two words of one change loses
+// that one event at most (WifiLog.h, add()).
+// Word 42 (QUICK_BOOT_WORD + 2) stays free, a spare word for a later
+// value that must survive a restart.
+static const uint32_t WIFI_LOG_WORD = QUICK_BOOT_WORD + 3;
+static_assert(WIFI_LOG_WORD >= 32 && WIFI_LOG_WORD + wifilog::kWords <= CRASH_RTC_WORD,
+              "the Wi-Fi journal must stay in the free RTC words");
+
+uint32_t platformWifiLogRead(unsigned i) {
+  uint32_t v = 0;
+  if (i >= wifilog::kWords || !ESP.rtcUserMemoryRead(WIFI_LOG_WORD + i, &v, sizeof(v))) return 0;
+  return v;
+}
+
+void platformWifiLogWrite(unsigned i, uint32_t v) {
+  if (i < wifilog::kWords) ESP.rtcUserMemoryWrite(WIFI_LOG_WORD + i, &v, sizeof(v));
+}
+
+uint8_t platformResetCode() {
+  const rst_info* info = ESP.getResetInfoPtr();
+  return info ? uint8_t(info->reason) : 0;
 }
 
 // ---- the reason of a restart -------------------------------------------------

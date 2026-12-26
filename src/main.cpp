@@ -14,6 +14,7 @@
 #include "Settings.h"
 #include "MiniSettingsIntegrity.h"   // assignApCredential() for the rescue hotspot
 #include "Net.h"
+#include "WifiLog.h"   // restart causes for the Wi-Fi journal
 #include "CrashRestart.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
@@ -220,6 +221,7 @@ static void leaveIdleRescue() {
     return;
   }
   Serial.println(F("[boot] idle, restarting normally"));
+  netLogRestart(wifilog::kByRescue);
   platformQuickBootClear();
   platformNoteRestart(g_rescue ? RestartWhy::RescueEnd : RestartWhy::AfterCrash);
   delay(100);
@@ -310,6 +312,7 @@ void loop() {
   if (webPortalRebootDue()) {
     // A restart asked for in the web page (settings, firmware update) is not
     // a crash, so it must not count toward rescue mode.
+    netLogRestart(wifilog::kByWebPage);
     platformQuickBootClear();
     platformNoteRestart(webPortalRebootWhy());
     delay(120);
