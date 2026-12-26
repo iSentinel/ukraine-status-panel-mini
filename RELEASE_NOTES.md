@@ -45,6 +45,15 @@
   the full time. Now they share one limit, and an answer that stops
   half-way ends in time as well. Checked by tests on a computer, not yet
   on a real ESP32 panel.
+- **The settings copy with passwords needs a page password** (issue 383).
+  Without a page password anyone on the home network could download "Full
+  copy with passwords" and read the Wi-Fi passwords. The panel now refuses
+  that copy until a page password is set (System tab, card "Password"). A
+  program that downloads `/api/export?secrets=1` from a panel without a page
+  password now gets the answer 403. "Export settings", the copy without
+  passwords, works as before, and every copy saved earlier can still be
+  restored. A panel without a page password still lets anyone on the network
+  change its settings.
 - **A small New Year surprise.** From 31 December to 1 January the clock
   screen gets a garland, fir trees and snow, counts down to midnight and
   greets you with fireworks for the first hour of the year. The greeting
@@ -144,8 +153,11 @@
   at the start, for example because the router is not ready after a power
   cut, it opens the setup hotspot (the QR code on the screen) and tries the
   saved networks again. The first of these tries now comes after 15
-  seconds and the later ones 30 seconds apart (90 in version 0.6.0). While a
-  phone is on the hotspot, the panel does not try. If the router has let the panel in but has not given it an
+  seconds and the later ones 30 seconds apart (90 in version 0.6.0). The
+  tries wait only while a person uses the settings page on the hotspot, and
+  at most 5 minutes after the last thing done there. A phone that joined the
+  hotspot by itself no longer keeps the panel off the home Wi-Fi (checked by
+  tests on a computer, not yet with a real phone). If the router has let the panel in but has not given it an
   address yet, the panel waits once more, up to 30 seconds, instead of
   giving up. Nothing changes while the panel is on Wi-Fi.
 - **monobank rates on the Ultra and the other ESP8266 models** (issue

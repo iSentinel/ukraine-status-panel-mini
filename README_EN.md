@@ -181,7 +181,7 @@ Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
-> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
+> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. The panel gives the full copy only when a page password is set (same tab). Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
 
 ## 🧰 Install
 

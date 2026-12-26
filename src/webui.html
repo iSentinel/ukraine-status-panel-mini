@@ -690,7 +690,7 @@ THEME_MEDIA.onchange=applyTheme;
    <button class="btn sec" style="margin-left:8px" onclick="exportCfg(true)">Full copy with passwords / Повна копія з паролями / Полная копия с паролями</button>
    <input id="cfgFile" type="file" accept=".json,application/json" style="margin-top:10px">
    <div style="margin-top:10px"><button class="btn" onclick="importCfg()">Import &amp; reboot</button></div>
-   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Импорт применяет настройки и перезапускает панель.</small>
+   <small class="hint">"Export settings" saves a file without secrets: the Wi-Fi, hotspot and page passwords, the SvitloBot key and the MQTT password are left out. Restored on this panel, such a file keeps the stored ones; on another panel type them again. The full copy holds all of them as plain text: keep it private. It is given only when a page password is set. Import applies the settings and restarts the panel. / «Експортувати налаштування» зберігає файл без секретів: паролів Wi-Fi, точки доступу й сторінки, ключа Світлобота та пароля MQTT в ньому немає. Якщо відновити його на цій панелі, збережені паролі лишаться; на іншій панелі їх треба ввести знову. Повна копія містить усе це відкритим текстом: нікому її не передавайте. Її можна завантажити, лише коли задано пароль сторінки. Імпорт застосовує налаштування й перезапускає панель. / «Экспортировать настройки» сохраняет файл без секретов: паролей Wi-Fi, точки доступа и страницы, ключа Світлобота и пароля MQTT в нём нет. Если восстановить его на этой панели, сохранённые пароли останутся; на другой панели их нужно ввести заново. Полная копия содержит всё это открытым текстом: никому её не передавайте. Её можно скачать, только когда задан пароль страницы. Импорт применяет настройки и перезапускает панель.</small>
   </div>
   <div class="card"><h2>Password</h2>
    <div id="authState" class="muted"></div>
@@ -1919,8 +1919,11 @@ function esc(s){return (''+(s==null?'':s)).replace(/[<>&"]/g,function(c){return 
 function authProblem(){
  if(gv('authPass')!==gv('authPass2'))return 'The two passwords are not the same. Nothing was saved.';
  return ''}
+// True while the panel has a page password; exportCfg() needs to know.
+var pagePassSet=false;
 // Shows what the device says: is a password set? Clears both fields.
 function authShow(set){
+ pagePassSet=set;
  var b=$('authRemoveBtn');if(b)b.style.display=set?'':'none';
  $('firstStepsPass').hidden=set;   // no advice when there is a password
  sv('authPass','');sv('authPass2','');
@@ -2830,8 +2833,12 @@ function fmtUp(s){var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.fl
 
 // settings backup
 // Downloads the settings as a file. The usual copy has no passwords; the
-// full one is sent only after the owner has read the warning.
+// full one is sent only after the owner has read the warning, and only by a
+// panel with a page password: without one it would be open to the network.
 function exportCfg(secrets){
+ if(secrets&&!pagePassSet){
+  toast('First set a page password below and save: without it anyone on your network could download this copy. / Спершу задайте нижче пароль сторінки й збережіть: без нього цю копію міг би завантажити будь-хто у вашій мережі. / Сначала задайте ниже пароль страницы и сохраните: без него эту копию мог бы скачать кто угодно в вашей сети.',true);
+  $('authPass').focus();return}
  if(secrets&&!confirm(T('The file will hold your Wi-Fi passwords, the page password, the SvitloBot key and the MQTT password as plain text. Download it? / У файлі будуть ваші паролі Wi-Fi, пароль сторінки, ключ Світлобота й пароль MQTT відкритим текстом. Завантажити? / В файле будут ваши пароли Wi-Fi, пароль страницы, ключ Світлобота и пароль MQTT открытым текстом. Скачать?')))return;
  location.href='/api/export'+(secrets?'?secrets=1':'');
 }
