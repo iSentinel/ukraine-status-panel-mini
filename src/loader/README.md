@@ -27,8 +27,8 @@ panel's "Check for updates" button.
    **Copy** button for the address.
 3. **From the Internet**: choose the home Wi‑Fi in the list (or type its
    name, for a hidden network), enter its password and press **Download and
-   install**. The list holds up to 20 networks of 2.4 GHz found when the
-   loader started; it is made again after a failed try. When the factory firmware saved its
+   install**. The list holds the 20 strongest networks of 2.4 GHz found when
+   the loader started; it is made again after a failed try. When the factory firmware saved its
    Wi‑Fi in the chip, the name is filled in and the password may stay empty.
    The loader closes its own network, joins the home Wi‑Fi, reads
    `firmware/latest.json` from GitHub and installs the full ESP8266 build of
@@ -93,6 +93,7 @@ whole ESP8266 firmware file, the factory one included.
 | `LoaderUpload.cpp/.h` | receives the file from the phone |
 | `LoaderOnline.cpp/.h` | downloads the latest release |
 | `LoaderBody.h` | reads an answer within its limits, tried on a computer: `tests/test_loader_body.cpp` |
+| `LoaderNetworks.h` | picks the networks for the list, tried on a computer: `tests/test_loader_networks.cpp` |
 | `LoaderRelease.h` | picks the file from the list of the release, tried on a computer: `tests/test_loader_release.cpp` |
 | `LoaderScreen.cpp/.h` | the screens: start (QR code), progress, refused, done |
 | `LoaderConfig.h` | network name, address, room for the new file |
@@ -120,7 +121,7 @@ After a change of the network name, remake the QR code in
 | Address | What it answers |
 |---|---|
 | `GET /`, `GET /update` | the upload page |
-| `GET /info` | `{"version": "...", "room": 1044480, "saved": "...", "fault": "...", "networks": [{"name": "...", "rssi": -60}]}`: largest file in bytes, saved Wi‑Fi name, reason code of the last failure, networks found around |
+| `GET /info` | `{"version": "...", "room": 1044480, "saved": "...", "fault": "...", "networks": ["..."]}`: largest file in bytes, saved Wi‑Fi name, reason code of the last failure, names of the networks around, the strongest first |
 | `POST /online` | form fields `name` and `password` of the home Wi‑Fi; reply `ok` or `wifi-form`, then the loader's network closes |
 | `POST /update?sha256=<hex>` | the file, as the form field `firmware`; reply `ok` or a reason code |
 | any other | a redirect to the page |

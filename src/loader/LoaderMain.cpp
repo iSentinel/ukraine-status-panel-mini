@@ -23,6 +23,7 @@
 #include "config.h"
 #include "LoaderConfig.h"
 #include "LoaderInstall.h"
+#include "LoaderNetworks.h"
 #include "LoaderOnline.h"
 #include "LoaderScreen.h"
 #include "LoaderUpload.h"
@@ -70,7 +71,7 @@ void sendPage() {
 
 // Small facts for the page: version, the largest file that fits, the Wi-Fi
 // saved in the chip, why the last installation failed ("" if it did not) and
-// the networks found around (hidden ones have no name and are left out).
+// the names of the networks found around, the strongest first.
 void sendInfo() {
   JsonDocument info;
   info["version"] = FW_VERSION;
@@ -78,12 +79,11 @@ void sendInfo() {
   info["saved"] = loader::onlineSavedName();
   info["fault"] = loader::installFault() ? loader::installFault() : "";
   JsonArray networks = info["networks"].to<JsonArray>();
-  for (int i = 0; i < WiFi.scanComplete() && networks.size() < loader::kMostNetworks; i++) {
-    if (!WiFi.SSID(i).length()) continue;
-    JsonObject network = networks.add<JsonObject>();
-    network["name"] = WiFi.SSID(i);
-    network["rssi"] = WiFi.RSSI(i);
-  }
+  uint8_t chosen[loader::kMostNetworks];
+  const uint8_t count = loader::chooseNetworks(
+      WiFi.scanComplete(), [](int i) { return WiFi.SSID(i); },
+      [](int i) { return WiFi.RSSI(i); }, chosen, loader::kMostNetworks);
+  for (uint8_t k = 0; k < count; k++) networks.add(WiFi.SSID(chosen[k]));
   String json;
   serializeJson(info, json);
   server.send(200, "application/json", json);

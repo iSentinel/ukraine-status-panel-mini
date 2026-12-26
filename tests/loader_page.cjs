@@ -7,8 +7,8 @@
 //   2. name and password reach the panel unchanged, letters of other
 //      alphabets and signs included;
 //   3. the page warns that the password goes over an open network;
-//   4. the networks the panel found can be chosen from a list, the strongest
-//      first and each name once; a name can still be typed;
+//   4. the networks the panel found can be chosen from a list; a name
+//      can still be typed;
 //   5. a refusal and the reason of the last failure are shown in words.
 //
 // Run:  node tests/loader_page.cjs
@@ -77,9 +77,7 @@ async function main() {
 
     // 4. The list of networks. A name is only text, never markup.
     const odd = '<b>Кафе & Ко</b>';
-    ({page, asked, errors} = await openLoader(browser, {info: {saved: 'Home', networks: [
-      {name: odd, rssi: -80}, {name: 'Home', rssi: -70}, {name: 'Near', rssi: -40}, {name: 'Home', rssi: -50},
-    ]}}));
+    ({page, asked, errors} = await openLoader(browser, {info: {saved: 'Home', networks: ['Near', 'Home', odd]}}));
     const names = await page.$$eval('#netList option', all => all.map(option => option.value));
     assert.deepEqual(names, ['', 'Near', 'Home', odd]);
     assert.equal(await page.inputValue('#netList'), 'Home');

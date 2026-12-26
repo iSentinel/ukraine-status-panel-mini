@@ -242,14 +242,10 @@ $('netName').oninput=nameChanged;
 $('netList').onchange=function(){
  $('netName').value=this.value;$('netPass').value='';savedHint();
 };
-// Fill the list, the strongest network first. A home with several access
-// points has the same name several times: it is shown once.
-function showNetworks(found){
- found.sort(function(a,b){return b.rssi-a.rssi});
- new Set(found.map(function(n){return n.name})).forEach(function(name){
-  $('netList').add(new Option(name,name));
- });
- $('netPick').hidden=!found.length;
+// Fill the list with the names the panel found, the strongest first.
+function showNetworks(names){
+ names.forEach(function(name){$('netList').add(new Option(name,name))});
+ $('netPick').hidden=!names.length;
 }
 
 // The address of this page, to open in a normal browser. Copying uses the
