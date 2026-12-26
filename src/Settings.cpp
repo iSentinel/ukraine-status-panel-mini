@@ -126,6 +126,7 @@ static void defaultLooks(ClockSettings& c) {
   c.miniDateFormat = 2;
   c.miniAlertDuration = true;
   c.miniAlertFrame = false;
+  c.miniDotsHidden = 0;    // the dots on every screen
   c.miniBackground = kDefaultBackground;
   c.miniSecondsPosition = 0;   // as before 0.5.3
   for (uint32_t& color : c.miniClockColors) color = uspmini::kNoOwnColor;
@@ -211,6 +212,7 @@ static void alertsToJson(const ClockSettings& c, JsonObject o) {
   o[USP_KEY("miniDateFormat")] = c.miniDateFormat;
   o[USP_KEY("miniAlertDuration")] = c.miniAlertDuration;
   o[USP_KEY("miniAlertFrame")] = c.miniAlertFrame;
+  o[USP_KEY("miniDotsHidden")] = c.miniDotsHidden;
 }
 // Colours, currency, forecast and the look of the Power screen.
 static void lookToJson(const ClockSettings& c, JsonObject o) {
@@ -491,6 +493,7 @@ void ClockSettings::screensFromJson(JsonObjectConst o) {
   if(!o[USP_KEY("miniScreenOrder")].isUnbound())
     uspmini::readScreenOrder(o[USP_KEY("miniScreenOrder")],miniScreenOrder);
   readRange(o[USP_KEY("miniRotateSec")], miniRotateSec, 5, 300);
+  readRange(o[USP_KEY("miniDotsHidden")], miniDotsHidden, 0, 0xFFFF);
   if(!o[USP_KEY("clock2")].isUnbound())clock2FromJson(o[USP_KEY("clock2")].as<JsonObjectConst>());
 #if USP_MINI_WORLD_CLOCK
   if(!o[USP_KEY("worldClocks")].isUnbound())worldClocksFromJson(o[USP_KEY("worldClocks")]);
