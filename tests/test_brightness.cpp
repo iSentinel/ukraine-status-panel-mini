@@ -155,6 +155,23 @@ void order() {
         resolveBrightness(in) == brightnessSteps(80));
 }
 
+// Energy saving on a low battery: an upper limit, except during an alert.
+void saving() {
+  BrightnessInputs in{};
+  in.sliderPct = 80; in.nightPct = 5; in.savingPct = 10;
+  check("the limit does nothing while saving is off", resolveBrightness(in) == brightnessSteps(80));
+  in.saving = true;
+  check("saving limits the slider", resolveBrightness(in) == brightnessSteps(10));
+  in.sunValid = true; in.sunSteps = 150;
+  check("saving limits the sun schedule", resolveBrightness(in) == brightnessSteps(10));
+  in.sunValid = false; in.nightActive = true;
+  check("saving never makes a darker night brighter", resolveBrightness(in) == brightnessSteps(5));
+  in.savingPct = 0;
+  check("a limit of 0 turns the backlight off", resolveBrightness(in) == 0);
+  in.wake = true;
+  check("an alert has its usual brightness", resolveBrightness(in) == brightnessSteps(80));
+}
+
 // Percent to steps, and the sun times kept for the day.
 void helpers() {
   check("0, 50 and 100 percent", brightnessSteps(0) == 0 && brightnessSteps(50) == 127 &&
@@ -214,8 +231,9 @@ int main() {
   shortDay();
   nightAndSun();
   order();
+  saving();
   helpers();
   backlight();
-  std::puts(failed ? "SOME CHECKS FAILED" : "PASS: sun fades, night mode overlap, order, backlight plan");
+  std::puts(failed ? "SOME CHECKS FAILED" : "PASS: sun fades, night mode overlap, order, energy saving, backlight plan");
   return failed ? 1 : 0;
 }

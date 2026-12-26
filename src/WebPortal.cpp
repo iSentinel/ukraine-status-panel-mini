@@ -51,6 +51,8 @@
 #include "MiniPowerDisplayBoundary.h"
 #include "MiniPowerKeep.h"            // backupPlanHolds()
 #include "MiniScreenOrder.h"
+#include "MiniScreenPlan.h"
+#include "MiniTheme.h"
 #include "MiniDiagScreen.h"   // USP_MINI_DIAG_SCREEN
 #include "MiniMode.h"
 #include "MiniMqtt.h"
@@ -684,6 +686,20 @@ __attribute__((noinline)) static void statusScreen(StatusOut& out) {
   member(out, PSTR(",\"miniSafeMode\":"), appMiniSafeMode());
   member(out, PSTR(",\"miniDisplayReady\":"), gfxDev() != nullptr);
   member(out, PSTR(",\"miniScreen\":"), uspmini::pageName(g_miniMode.page()));
+#if USP_MINI_TIMER
+  const uspmini::TimerView timer = g_miniMode.timer();
+  member(out, PSTR(",\"miniTimer\":"), uspmini::timerPhaseName(timer.phase));
+  member(out, PSTR(",\"miniTimerLeft\":"), unsigned(timer.left));
+#endif
+#if USP_MINI_SAVING
+  // Energy saving: why it is on now ("off", "night" or "battery") and the
+  // charge it goes by, -1 when not known (MiniSaving.h).
+  const auto& saving = g_miniMode.saving();
+  memberReason(out, PSTR(",\"miniSaving\":"),
+               saving.state() == uspmini::Saving::Battery ? PSTR("battery") :
+               saving.on() ? PSTR("night") : PSTR("off"));
+  member(out, PSTR(",\"miniSavingCharge\":"), saving.charge());
+#endif
   member(out, PSTR(",\"miniAlertPriority\":"), S->clock.miniAlertPriority);
   member(out, PSTR(",\"miniAlertInRotation\":"), S->clock.miniAlertInRotation);
   member(out, PSTR(",\"miniAlertObservedSec\":"), g_miniMode.durationSeconds());
@@ -1303,14 +1319,33 @@ static bool validMiniLooks(JsonObjectConst clock) {
   if(!clock[USP_KEY("miniScreenOrder")].isUnbound()&&
      !uspmini::readScreenOrder(clock[USP_KEY("miniScreenOrder")],order))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen order"})"));
+#if USP_MINI_SMART_ROTATION
+  uspmini::ScreenPlan plan;
+  if(!clock[USP_KEY("miniRotation")].isUnbound()&&
+     !uspmini::readScreenPlan(clock[USP_KEY("miniRotation")],plan))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid screen rotation"})"));
+#endif
+#if USP_MINI_OWN_SCREENS
+  if(!clock[USP_KEY("miniOwn")].isUnbound()&&!uspmini::validOwnScreens(clock[USP_KEY("miniOwn")]))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid own screens"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniForecastDays")],uspmini::validForecastDays))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid forecast days"})"));
   if(!validNumber(clock[USP_KEY("miniWeatherLines")],uspmini::validWeatherLines))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid weather lines"})"));
   if(!validNumber(clock[USP_KEY("miniPowerLayout")],uspmini::validPowerLayout))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid power layout"})"));
+#if USP_MINI_THEMES
+  if(!validNumber(clock[USP_KEY("miniTheme")],uspmini::validTheme))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid theme"})"));
+#endif
   if(!validNumber(clock[USP_KEY("miniSecondsPosition")],uspmini::validSecondsPosition))
     return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid seconds position"})"));
+#if USP_MINI_SAVING
+  if(!validNumber(clock[USP_KEY("miniSaveBattery")],uspmini::validSavingCharge)||
+     !validNumber(clock[USP_KEY("miniSaveLevel")],uspmini::validSavingLevel))
+    return rejectSettings(PSTR(R"({"ok":false,"error":"Invalid energy saving"})"));
+#endif
   return true;
 }
 
@@ -1557,14 +1592,37 @@ static uint8_t requestSeconds() {
   return uint8_t(sec < 3 ? 3 : sec > 60 ? 60 : sec);
 }
 
+#if USP_MINI_TIMER
+// Start or stop the timer as the request in hand says (handleScreen()).
+static void startTimer() {
+  uspmini::TimerPlan plan;
+  if (!uspmini::readTimerPlan(server.arg(F("timer")).c_str(), server.arg(F("rest")).c_str(),
+                              server.arg(F("rounds")).c_str(), plan)) {
+    server.send_P(400, "application/json",
+                  PSTR("{\"error\":\"timer: 0 to 180, rest: 1 to 60, rounds: 1 to 8\"}"));
+    return;
+  }
+  g_miniMode.startTimer(plan);
+  sendOk();
+}
+#endif
+
 // POST /api/screen: show something on the panel now.
 //   page=time|world|weather|weather2|power|voltage|currency|crypto|svitlobot|
-//        fuel|sports|diag|widgets|map
+//        fuel|sports|diag|widgets|map|own1|own2
 //        that screen, when it is switched on, for one full turn;
-//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60).
-// A real alert always wins over both.
+//   test=alert   the alert screen marked "TEST" for `sec` seconds (3..60);
+//   timer=<minutes>   the timer (docs/TIMER.md), 0 stops it. With
+//        rounds=<1..8> and rest=<minutes> it counts rounds of work.
+// A real alert always wins over all of them.
 static void handleScreen() {
   if (!requireAuth()) return;
+#if USP_MINI_TIMER
+  if (server.hasArg(F("timer"))) {
+    startTimer();
+    return;
+  }
+#endif
   if (server.arg(F("test")) == F("alert")) {
     g_miniMode.showTestAlert(requestSeconds());
   } else {
@@ -1683,7 +1741,7 @@ static PGM_P widgetErrorText(uspmini::WidgetError error) {
 static void handleWidgetsPost() {
   if (!requireAuth()) return;
   bodyrelease::ReleaseOnExit<PortalServer> release(server);
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) {
+  if (!S->clock.wantsHomeValues()) {
     server.send_P(409, "application/json", PSTR("{\"ok\":false,\"error\":\"the Home server screen is off\"}"));
     return;
   }
@@ -1744,7 +1802,7 @@ static void handleWidgetsGet() {
   const uint32_t now = millis();
   uspmini::WidgetStore& store = g_miniMode.widgets();
   // A switched off screen keeps no values, also before the display notices.
-  if (!(S->clock.miniScreens & uspmini::kWidgetsPageMask)) store.clear();
+  if (!S->clock.wantsHomeValues()) store.clear();
   JsonDocument doc;
   const uspmini::WidgetSnapshot* w = store.shown(now);
   const bool old = store.stale(now);

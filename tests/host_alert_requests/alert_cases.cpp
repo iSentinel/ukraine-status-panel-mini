@@ -201,6 +201,26 @@ void testFailedMapChangesNothing() {
   assert(client.alertMap()->whole(mapArea(kSecond)) == 2);
   redRegion = 0;
 }
+
+// Energy saving (MiniSaving.h) never changes when the alerts, the targets
+// and the map are asked again: two panels get the same answers, and only
+// one of them saves.
+void testSavingKeepsAlertPauses(uint16_t place) {
+  MiniClient usual, saving;
+  saving.setSaving(true);
+  for (MiniClient* client : {&usual, &saving}) client->setAlertRegion(place);
+  const Answer kRefused{429, 0, "HTTP status"};
+  for (const Answer& next : {kGood, kNoMemory, kLost, kLost, kGood, kRefused, kUntrusted, kGood}) {
+    for (MiniClient* client : {&usual, &saving}) {
+      check(*client, next);
+      targets(*client, next);
+      client->serviceAlertMap();
+    }
+    assert(saving.alertDelay_ == usual.alertDelay_);
+    assert(saving.targetsDelay_ == usual.targetsDelay_);
+    assert(saving.mapDelay_ == usual.mapDelay_);
+  }
+}
 }  // namespace
 }  // namespace uspmini
 
@@ -212,5 +232,8 @@ int main() {
   testServersAreIndependent();
   testTargetsRecoverAlone();
   testFailedMapChangesNothing();
-  std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing");
+  testSavingKeepsAlertPauses(kKyiv);
+  testSavingKeepsAlertPauses(kRegion);
+  std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
+            "energy saving keeps the pauses");
 }

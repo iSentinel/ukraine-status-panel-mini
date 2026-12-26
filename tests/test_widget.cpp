@@ -210,6 +210,31 @@ static void testBattery() {
             batteryCharge(w.items[0]) == kChargeUnknown);
 }
 
+static void testCards() {
+  WidgetSnapshot w;
+  const std::string two = "{\"title\":\"T\",\"layout\":\"cards\",\"items\":["
+                          "{\"name\":\"CPU\",\"v\":42,\"u\":\"%\"},"
+                          "{\"name\":\"VMs\",\"v\":9}]}";
+  check("\"cards\"", parse(two, w) == WidgetError::None && w.layout == WidgetLayout::Cards);
+  check("\"cards\" with one value is \"single\"",
+        parse(oneItem("", ",\"layout\":\"cards\""), w) == WidgetError::None &&
+        w.layout == WidgetLayout::Single);
+  // An inverter without an answer (docs/LOCAL_API.md): "st" may be null too.
+  check("\"st\":null is no colour",
+        parse("{\"title\":\"T\",\"layout\":\"cards\",\"items\":[{\"name\":\"Sun\",\"v\":null,"
+              "\"u\":\"W\"},{\"name\":\"Grid\",\"v\":null,\"st\":null}]}", w) == WidgetError::None &&
+        w.items[1].tone == WidgetTone::Plain && !w.items[1].value[0]);
+  const struct { const char* v; const char* unit; bool bar; } cases[] = {
+      {"42", "%", true}, {"0", "%", true},   {"null", "%", true}, {"101", "%", false},
+      {"9", "", false},  {"53", "C", false}, {"\"on\"", "%", false}};
+  for (const auto& c : cases) {
+    const std::string text = std::string("{\"title\":\"T\",\"items\":[{\"name\":\"N\",\"v\":") +
+                             c.v + ",\"u\":\"" + c.unit + "\"}]}";
+    check((std::string("bar of ") + c.v + " " + c.unit).c_str(),
+          parse(text, w) == WidgetError::None && widgetHasBar(w.items[0]) == c.bar);
+  }
+}
+
 static void testTones() {
   struct { const char* what; std::string item; WidgetTone tone; } cases[] = {
       {"no colour fields", "", WidgetTone::Plain},
@@ -438,6 +463,7 @@ int main() {
   testDigits();
   testLayouts();
   testBattery();
+  testCards();
   testTones();
   testRefusedTemplates();
   testKeepOldValues();

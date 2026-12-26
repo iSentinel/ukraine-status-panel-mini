@@ -101,6 +101,29 @@ The world clock screen can be left out of any build with the flag
 `worldClocks` setting is not kept (an imported list is ignored), and the
 web page hides its settings. No build uses the flag.
 
+The own time of each screen, the pinned screen and the screens shown on
+an event ([SCREEN_ORDER.md](SCREEN_ORDER.md)) can be left out of any
+build with the flag `-D USP_MINI_SMART_ROTATION=0`: every screen then has
+the common time, the `miniRotation` setting is not kept, and the web page
+hides these fields. Every published build has them.
+
+The screens the owner builds ([OWN_SCREENS.md](OWN_SCREENS.md)) can be left
+out of any build with the flag `-D USP_MINI_OWN_SCREENS=0`: the web page
+then hides their editor, and a save on such a build drops the stored ones.
+Every published build has them.
+
+The colour themes ([THEMES.md](THEMES.md)) can be left out of any build
+with the flag `-D USP_MINI_THEMES=0`: the screens then have the usual
+colours, and the web page hides the list. Every published build has them.
+
+The timer ([TIMER.md](TIMER.md)) can be left out of any build with the
+flag `-D USP_MINI_TIMER=0`: the web page then hides its card. Every
+published build has it.
+
+Energy saving ([ENERGY_SAVING.md](ENERGY_SAVING.md)) can be left out of
+any build with the flag `-D USP_MINI_SAVING=0`: its settings are not kept,
+and the web page hides its card. Every published build has it.
+
 Today's power totals on the "Plan vs actual" Power screen
 (`src/MiniPowerDayStats.h`) can be left out of any build with the flag
 `-D USP_MINI_POWER_TOTALS=0`: the bottom line then always shows the

@@ -1,6 +1,6 @@
-"""Tries the Home Assistant example of the layout "battery".
+"""Tries the Home Assistant examples of the layouts "battery" and "cards".
 
-The template is read from docs/LOCAL_API.md and filled in as Home Assistant
+The templates are read from docs/LOCAL_API.md and filled in as Home Assistant
 does it, so the text in the documentation is what is tested. The panel's own
 reader is tried on the same texts in tests/test_widget.cpp.
 
@@ -24,10 +24,24 @@ USUAL = {
 }
 
 
-def section():
-    """The part of the documentation about a UPS or a power station."""
+INVERTER = {
+    "sensor.inverter_battery": "78",
+    "sensor.inverter_pv_power": "2430.5",
+    "sensor.inverter_load_power": "920",
+    "binary_sensor.inverter_grid": "on",
+}
+
+
+def section(title="A UPS or a power station"):
+    """The part of the documentation under the heading `title`."""
     text = DOC.read_text(encoding="utf-8")
-    return text.split("### A UPS or a power station")[1].split("\n### ")[0]
+    return text.split("### " + title)[1].split("\n### ")[0]
+
+
+def filled(text, sensors):
+    """The template in the documentation part `text` with these states."""
+    template = re.search(r"```yaml\n(.*?)```", text, re.DOTALL).group(1)
+    return jinja2.Environment().from_string(template).render(states=sensors.__getitem__)
 
 
 def rendered(**changes):
@@ -37,8 +51,7 @@ def rendered(**changes):
     """
     sensors = {name: changes.get(name.split(".")[1], state)
                for name, state in USUAL.items()}
-    template = re.search(r"```yaml\n(.*?)```", section(), re.DOTALL).group(1)
-    return jinja2.Environment().from_string(template).render(states=sensors.__getitem__)
+    return filled(section(), sensors)
 
 
 def values(text):
@@ -81,6 +94,33 @@ class BatteryExample(unittest.TestCase):
         """The panel takes at most 512 bytes."""
         for text in (rendered(), rendered(station_mains="unknown")):
             self.assertLessEqual(len(text.encode()), 512)
+
+
+class InverterExample(unittest.TestCase):
+    """The solar inverter on the layout "cards"."""
+
+    def text(self, **changes):
+        """The text sent when the states in `changes` differ from INVERTER."""
+        sensors = {name: changes.get(name.split(".")[1], state)
+                   for name, state in INVERTER.items()}
+        return filled(section("Cards with large values"), sensors)
+
+    def test_grid_on_and_off(self):
+        """The grid is green when it is there and red when it is not."""
+        self.assertEqual(values(self.text()), [78, 2430.5, 920, "on"])
+        self.assertEqual(json.loads(self.text())["items"][3]["st"], "ok")
+        off = json.loads(self.text(inverter_grid="off"))["items"][3]
+        self.assertEqual((off["v"], off["st"]), ("off", "bad"))
+
+    def test_no_answer_is_not_zero(self):
+        """Without an answer every value is a dash and has no colour."""
+        text = self.text(**{name.split(".")[1]: "unavailable" for name in INVERTER})
+        self.assertEqual(values(text), [None] * 4)
+        self.assertIsNone(json.loads(text)["items"][3]["st"])
+
+    def test_fits_the_panel(self):
+        """The panel takes at most 512 bytes."""
+        self.assertLessEqual(len(self.text().encode()), 512)
 
 
 if __name__ == "__main__":

@@ -117,6 +117,16 @@ inline uint32_t weatherRetryDelay(int status, const char* error, uint8_t& errors
   const uint32_t grown = errors == 1 ? 60000UL : errors == 2 ? 120000UL : 300000UL;
   return grown > usual ? grown : usual;   // 403 and 429: at least 2 minutes
 }
+/**
+ * The pause before the next request of the weather or the crypto prices
+ * while the panel saves energy (MiniSaving.h): twice as long after a good
+ * answer. The data is still young enough then: weather is shown for 45
+ * minutes, prices for 15. The pause after an error stays as it is.
+ * Never used for alerts, their targets, the alert map or the schedule.
+ */
+constexpr uint32_t savingDelay(uint32_t usual, bool ok, bool saving) {
+  return ok && saving ? 2 * usual : usual;
+}
 // How much later than planned an alert check starts. `lastAt` is when the
 // last check ended and `delay` the pause planned after it. Other requests,
 // the web page and a lost Wi-Fi connection all make a check late; 0 when it

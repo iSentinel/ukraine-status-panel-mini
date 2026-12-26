@@ -83,6 +83,24 @@
   tries the saved networks at once. A connected panel still restarts only
   when something about the network changed. Checked by tests on a computer,
   not yet on a real panel.
+- **Rotation as you like it.** Each screen can have its own time, one screen
+  can be pinned so that it stays, and a screen can appear by itself 30 and 10
+  minutes before an outage or when the power goes or comes back. An alert
+  always comes first ([docs/SCREEN_ORDER.md](docs/SCREEN_ORDER.md)). Checked
+  by tests on a computer, not yet on a real panel.
+- **Build your own screens.** Two screens made of rows: the clock, the date,
+  the temperature outside, a text, the days to a date or a value from a home
+  server. The page shows a preview while you build
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Colour themes.** The Screens tab has five themes for the panel: the
+  usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
+  and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Checked by tests on a computer, not yet on a real panel.
+- **A timer on the panel.** Start it in the Screens tab: 1 to 180
+  minutes, up to 8 rounds with breaks. An alert always comes first, and a
+  restart of the panel ends the timer ([docs/TIMER.md](docs/TIMER.md)).
+  Checked by tests on a computer, not yet on a real panel.
 - **A battery layout for a UPS or a power station.** The Home server screen
   can show the charge in large digits with a battery, whether it runs on the
   mains or on the battery, the time left and the load. The data comes from
@@ -98,6 +116,18 @@
   screen; their keys stay on that computer
   ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
   compared with a real server; nothing was tried on a real panel yet.
+- **Energy saving at night or on a low UPS battery.** Off until switched on
+  (Brightness tab). The clock then has no seconds, and the weather and
+  crypto prices are updated half as often; a low battery also limits the
+  brightness. The charge comes from the Home server screen. Alerts are
+  checked and shown as always
+  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked by tests on a
+  computer, not yet on a real panel; how much power it saves is not measured.
+- **Cards with large values on the Home server screen.** Two to four values
+  from Home Assistant or a script, each on its own card with large digits,
+  and a bar under a percentage: add `"layout":"cards"` to the text
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 
