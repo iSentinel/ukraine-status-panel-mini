@@ -168,7 +168,6 @@ Still open after the release. The run does not replace these points:
   with little free memory. The run had none of these.
 - #290 and #341: long alerts, the alert map and the time limit of a request
   on a real ESP32-C2 board. An SDC2 of our own is expected in early January.
-- #321: the one request with the full certificate list, on a device.
 
 Open faults with an unknown cause:
 
@@ -200,7 +199,10 @@ come in 0.7.0. Already in `main`:
 - the Wi-Fi journal, which helps with issues #42 and #333 (PR #66);
 - the outage schedule read in blocks (PR #402); check: issue #404;
 - the loader for the Ultra that downloads the release itself (PR #368);
-  checks: issue #387.
+  checks: issue #387;
+- "Save & connect" that tries an unchanged network again in setup mode
+  (issue #398, PR #411);
+- the alert frame stays whole on the PC screen (PR #413).
 
 Still to merge, after a check on the Ultra: closed connections give their
 memory back sooner (PR #391).
@@ -238,6 +240,10 @@ After 0.6.2. The code is in open pull requests; none of it is in `main`:
 - colour themes (F20, PR #348), a timer (F19, PR #350), smart home messages
   that wait in line (F15, PR #356);
 - sport (PR #360), events and reminders (PR #362);
+- two views of the alert map (issue #409, PR #415): threat signs in the
+  regions of Ukraine, and one enlarged region. Neither changes the region of
+  the owner's own alert. First the Ultra, with memory, room for updates and
+  the timing of alert checks measured for each board;
 - currency rates and crypto prices as two separate build flags (PR #337).
 
 Proposed, no version yet: an own alert server as an optional additional
