@@ -173,7 +173,7 @@ Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
-> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
+> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. The panel gives the full copy only when a page password is set (same tab). Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
 
 ## 🧰 Install
 
@@ -212,7 +212,7 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
 | 💡 SvitloBot | power reports to a SvitloBot channel: panel itself, by Shelly or by ping of a device |
 | 🏠 MQTT | optional report of the panel state to an MQTT broker and Home Assistant ([details](docs/MQTT_HOME_ASSISTANT.md)) |
-| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md)) |
+| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md), [if the PC does not answer](docs/AIDA64_FIREWALL_EN.md)) |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
 
 ## 🛟 Rescue mode

@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from page_builds import effective_defines, read_ini  # noqa: E402  (the shared resolver)
+from page_builds import build_flags, effective_defines, read_ini  # noqa: E402  (the shared resolver)
 
 # Feature flags ("-D USP_MINI_...=0") of every build. Board and other
 # flags are not listed here.
@@ -54,6 +54,9 @@ MONO_IRAM = {"USP_MINI_MONO_IRAM=1",
 # The ESP8266 panel builds: all of them ask monobank.
 MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
                     "usp_mini_release_nopower", "usp_mini_ultra_soak"}
+# Without these two linker flags src/KeepAliveGuard.cpp does nothing, and the
+# Wi-Fi library can stop an Ultra panel again (issue 333).
+KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 # The boards with the same features as the Ultra (owner's decision of
@@ -108,6 +111,13 @@ class BuildFlagTests(unittest.TestCase):
             with self.subTest(env=env):
                 found = set(defines_of(self.ini, env)) & MONO_IRAM
                 self.assertEqual(found, wanted)
+
+    def test_keep_alive_guard_is_linked(self):
+        for env in MONO_IRAM_BUILDS:
+            flags = build_flags(self.ini, env).split()
+            for wrap in KEEP_ALIVE_WRAPS:
+                with self.subTest(env=env, wrap=wrap):
+                    self.assertEqual(flags.count(wrap), 1)
 
     def test_same_features_as_the_ultra(self):
         # Every feature flag, on or off, is the same as in the Ultra build

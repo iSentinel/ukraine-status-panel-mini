@@ -17,7 +17,11 @@ from an older firmware keeps it off too.
    RemoteSensor. Tick "Enable RemoteSensor LCD support" and keep port
    8080. Use a trusted LAN since the stream is plain HTTP.
 3. On the page LCD Items press Import and choose the downloaded file.
-4. Let AIDA64 through the Windows firewall for private networks only.
+4. Let AIDA64 through the Windows firewall for private networks only. If
+   the question of Windows was cancelled or the panel says that the PC does
+   not answer, follow the firewall guide:
+   [English](AIDA64_FIREWALL_EN.md), [Українська](AIDA64_FIREWALL_UA.md),
+   [Русский](AIDA64_FIREWALL_RU.md).
 5. On the AIDA64 tab switch on "Read PC sensors", enter the PC's IPv4
    address and TCP port (default 8080), then use Save settings.
    The panel takes only an IPv4 address, not the name of the PC: finding

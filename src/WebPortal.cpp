@@ -66,6 +66,7 @@
 #include "RequestIntake.h"
 #endif
 #include "Net.h"
+#include "KeepAliveGuard.h"
 #include "WifiLog.h"
 #include "LoopDiag.h"
 #include "Gfx.h"
@@ -549,6 +550,9 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
   uint32_t heap, blk;
   platformLows(heap, blk);
   smalltv::writeStatusLows(out, heap, blk);
+#if defined(ARDUINO_ARCH_ESP8266)
+  smalltv::statusout::member(out, PSTR(",\"wifiKeepAliveSkips\":"), keepalive::skipped());
+#endif
 }
 using StatusOut = smalltv::PieceWriter<128>;
 using smalltv::statusout::member;
@@ -1717,13 +1721,19 @@ static void handleFactory() {
 // Settings backup as a file. The usual copy has no secrets: no Wi-Fi, hotspot
 // or page password and no SvitloBot key (restored on the same panel, it keeps
 // the stored ones). "?secrets=1" sends the stored config.json as it is, with
-// all of them in plain text; the page asks the owner first. Neither copy may
-// be kept by the browser or a proxy.
+// all of them in plain text; the page asks the owner first. It is refused
+// while no page password is set: anyone in the network could take it then
+// (issue 383). Neither copy may be kept by the browser or a proxy.
 static void handleExport() {
   if (!requireAuth()) return;
+  const bool secrets = server.arg("secrets") == "1";
+  if (secrets && !S->auth.pass.length()) {
+    server.send_P(403, "text/plain", PSTR("Set a page password first (System tab)"));
+    return;
+  }
   server.sendHeader("Cache-Control", "no-store");
   server.sendHeader("Content-Disposition", "attachment; filename=smalltv-config.json");
-  if (server.arg("secrets") != "1") {
+  if (!secrets) {
     JsonDocument doc;
     settingsToJson(*S, doc.to<JsonObject>(), /*includeSecrets=*/false);
     sendJson(doc);

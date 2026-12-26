@@ -87,7 +87,7 @@ What else differs between the builds and the models (monobank, fuel prices, toda
 Nobody has run the firmware on a real NM-TV-154: its functions were checked only by trial builds and tests on a computer. The experimental touch build for this board is made without the outage schedule and is not published.
 
 Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) (with the list of changes) or from the [firmware/0.6.0](firmware/0.6.0/) folder, with `SHA256SUMS`.
-Keep a private full backup before switching builds. Saving on NoPower drops the SvitloBot key. Builds without MQTT omit its settings.
+Keep a private full backup before switching builds (it needs a page password: System tab, Password). Saving on NoPower drops the SvitloBot key. Builds without MQTT omit its settings.
 
 ## Install
 

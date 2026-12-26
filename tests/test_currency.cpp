@@ -8,8 +8,13 @@
 // that monobank's PLN is a cross rate, that broken or doubled items throw
 // the whole answer away, the text and age helpers, and which chosen
 // currencies each source can show.
+#include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <string>
+#include "MiniBlockReader.h"
 #include "MiniCurrency.h"
+#include "MiniRegionalFraming.h"
 
 using namespace uspmini;
 
@@ -171,8 +176,48 @@ static int saving() {
   return failed;
 }
 
+// A connection that counts how often it is asked, and gives at most 512
+// bytes at once.
+struct Connection {
+  std::string data;
+  size_t at = 0;
+  unsigned calls = 0;   // available() and read() together
+  bool expired() const { return false; }
+  bool connected() const { return at < data.size(); }
+  int available() { ++calls; return int(std::min<size_t>(512, data.size() - at)); }
+  int read(uint8_t* to, size_t size) {
+    ++calls;
+    std::memcpy(to, data.data() + at, size);
+    at += size;
+    return int(size);
+  }
+};
+
+// The whole list of monobank (8.5 KB) as CurrencySink in MiniClient.cpp
+// reads it. Asked for every byte, the TLS connection of the ESP8266 needed
+// up to 2 seconds, the whole time limit, and the rates were then missing.
+static int fullAnswer() {
+  std::string body(kMono, sizeof(kMono) - 2);   // without the "]"
+  while (body.size() < 8400)
+    body += R"(,{"currencyCodeA":826,"currencyCodeB":980,"date":1797092101,"rateCross":60.6136})";
+  body += "]";
+  Connection connection{body};
+  BlockReader<Connection> blocks(connection, []() {});
+  FramedReader<BlockReader<Connection>> framed(blocks, int(body.size()), false, kCurrencyBodyMax);
+  CurrencyScan rates(CurrencySource::Mono);
+  bool good = true;
+  for (int c = framed.next(); c >= 0; c = framed.next()) good = good && rates.feed(char(c));
+  CurrencyRates r;
+  int failed = check("8.5 KB of monobank read in blocks",
+                     good && framed.complete() && rates.finish(r) && r.rows[0].buy == 450600);
+  failed += check("the connection is asked in blocks, not for each byte",
+                  connection.calls < body.size() / 50);
+  return failed;
+}
+
 int main() {
-  const int failed = goodAnswers() + badAnswers() + helpers() + shownRows() + saving();
+  const int failed = goodAnswers() + badAnswers() + helpers() + shownRows() + saving() +
+                     fullAnswer();
   std::printf("%s\n", failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
   return failed ? 1 : 0;
 }
