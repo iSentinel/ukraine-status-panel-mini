@@ -33,20 +33,20 @@ void testBackInTime(uint32_t t) {
   assert(recovery.step(t + 200 * kSecond, true, false) == Step::None);
   assert(recovery.step(t + 300 * kSecond, true, true) == Step::Rejoin);
   recovery.rejoined(true);
-  assert(recovery.step(t + 300 * kSecond + kLimit, false, false) == Step::None);
-  assert(recovery.step(t + 301 * kSecond + kLimit, false, false) == Step::Restart);
+  assert(recovery.step(t + 300 * kSecond + kLimit - 1, false, false) == Step::None);
+  assert(recovery.step(t + 300 * kSecond + kLimit, false, false) == Step::Restart);
 }
 
 // The connection is found dead again every 30 seconds, never with an address
 // in between: the 3 minutes still count from the first time.
 void testRepeatedDeadLink(uint32_t t) {
   DeadLinkRecovery recovery;
-  for (uint32_t s = 0; s <= 180; s++) {
+  for (uint32_t s = 0; s < 180; s++) {
     const bool silent = s % 30 == 0;
     assert(recovery.step(t + s * kSecond, true, silent) == (silent ? Step::Rejoin : Step::None));
     if (silent) recovery.rejoined(true);
   }
-  assert(recovery.step(t + kLimit + 1, true, true) == Step::Restart);
+  assert(recovery.step(t + kLimit, true, true) == Step::Restart);
 }
 
 // The library accepts the new join, but goes on saying "connected" and
@@ -55,21 +55,21 @@ void testStaleConnected(uint32_t t) {
   DeadLinkRecovery recovery;
   assert(recovery.step(t, true, true) == Step::Rejoin);
   recovery.rejoined(true);
-  for (uint32_t s = 1; s <= 180; s++)
+  for (uint32_t s = 1; s < 180; s++)
     assert(recovery.step(t + s * kSecond, true, false) == Step::None);
-  assert(recovery.step(t + kLimit + 1, true, false) == Step::Restart);
+  assert(recovery.step(t + kLimit, true, false) == Step::Restart);
 }
 
 // The library refuses the new join: another try every 10 seconds, then the
 // restart. One accepted try and an address end it.
 void testRefusedJoin(uint32_t t) {
   DeadLinkRecovery refused;
-  for (uint32_t s = 0; s <= 180; s++) {
+  for (uint32_t s = 0; s < 180; s++) {
     const Step expected = s % 10 == 0 ? Step::Rejoin : Step::None;
     assert(refused.step(t + s * kSecond, true, s == 0) == expected);
     if (expected == Step::Rejoin) refused.rejoined(false);
   }
-  assert(refused.step(t + kLimit + 1, true, false) == Step::Restart);
+  assert(refused.step(t + kLimit, true, false) == Step::Restart);
 
   DeadLinkRecovery recovery;
   assert(recovery.step(t, true, true) == Step::Rejoin);
