@@ -99,6 +99,11 @@ or the changes were not saved.
    numbers, for example `CPU_LOAD 12%`. The panel shows them within a
    minute.
 
+If this did not help, install the version of AIDA64 the panel was checked
+with: **AIDA64 Extreme 8.50, build 8621**. On one PC the panel began to
+receive readings after this version was installed. Then import the profile
+again and save.
+
 If the page has numbers and the panel still says the same, open
 `http://localhost:8080/sse` and send us the text of that page.
 
