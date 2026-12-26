@@ -195,6 +195,7 @@ uint16_t dotColor(uspmini::Dot dot) {
 // a Shelly is set.
 void drawStatusDots(uint16_t dots) {
   using namespace uspmini;
+  if(dots==kStatusDotsHidden)return;
   for(unsigned i=0;i<kStatusDotCount;++i) {
     const Dot dot=statusDot(dots,i);
     if(i==kStatusDotCount-1&&dot==Dot::Off)break;
@@ -3538,8 +3539,9 @@ void readPower(MiniMode::View& v) {
       {v.clock->miniPowerLargeCells,v.clock->miniPowerShowProgress,v.clock->miniPowerShowNote},
       tomorrow);
 }
-uint16_t readDots(const ClockSettings& clock,Alert alert,bool weatherFresh) {
+uint16_t readDots(const ClockSettings& clock,Page page,Alert alert,bool weatherFresh) {
   uspmini::StatusInputs in;
+  in.shown=!(clock.miniDotsHidden&uspmini::pageBit(page));
   in.wifi=netConnected();
   in.alertsOn=clock.miniAlertsOn;
   in.alert=alert;
@@ -3661,7 +3663,7 @@ MiniMode::View MiniMode::read(const Settings& settings,Language lang) {
       v.page==Page::AlertMap?mapDrawKey():
 #endif
       v.page==Page::Sports?sportsDrawKey():miniClient.currencyRevision();
-  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.alert,miniClient.weatherFresh());
+  if(v.page!=Page::Alert)v.dots=readDots(settings.clock,v.page,v.alert,miniClient.weatherFresh());
   // An alert colours the whole background, or (owner's choice) only a
   // frame round the edges. The alert screen itself is always fully coloured.
   const bool frame=v.alarm&&settings.clock.miniAlertFrame&&v.page!=Page::Alert;
@@ -3739,6 +3741,8 @@ bool MiniMode::needsRepaint(const View& v) const {
      c.miniAlertFrame!=lastAlertFrame_||(c.clock2Posix[0]!=0)!=lastSecondClock_||
      uspmini::clockLookKey(c.miniSecondsPosition,c.miniClockColors)!=lastClockLook_)return true;
   if(v.newYear!=lastNewYear_)return true;
+  // The dots were switched off or on: only a full repaint wipes them.
+  if((v.dots==uspmini::kStatusDotsHidden)!=(lastDots_==uspmini::kStatusDotsHidden))return true;
   if(v.allClear!=lastAllClear_||v.curfew!=lastCurfew_)return true;   // the footer changes its text
   if(v.alert!=lastAlert_||v.region!=lastRegion_||(v.alarm&&v.threats!=lastThreats_)||
      v.bg!=lastBg_||v.frame!=lastFrame_||

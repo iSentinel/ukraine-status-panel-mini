@@ -105,7 +105,7 @@ const char* const kFull = R"({
     "miniOffAbroad": 3, "miniAlertRegion": 14,
     "miniDistrict": {"key": "district-1", "name": "Район"},
     "miniTimeFormat": 1, "miniDateFormat": 0, "miniAlertDuration": false,
-    "miniAlertFrame": true, "miniBackground": "#102030", "miniSecondsPosition": 1,
+    "miniAlertFrame": true, "miniDotsHidden": 32769, "miniBackground": "#102030", "miniSecondsPosition": 1,
     "miniClockColors": {"digits": "#ff8800", "date": "#00ff00"},
     "miniCurrency": {"source": 1, "list": 5}, "miniFuel": 3, "miniAirOn": true,
     "miniWeatherLines": 5, "miniPowerLayout": 2, "miniPowerLargeCells": true,
@@ -159,6 +159,24 @@ void roundTrip() {
   expect("the file text is taken", apply(b, file.c_str()));
   expect("file text read back is the same", text(b, true) == file);
   expect("it differs from a new panel", file != text(fresh(), true));
+}
+
+// Screens without status dots: none on a new panel or after an update from
+// a version without this setting; a wrong value changes nothing.
+void hiddenDots() {
+  Settings a = fresh();
+  expect("every screen has its dots by default", a.clock.miniDotsHidden == 0);
+  expect("the last screen can hide its dots",
+         apply(a, R"({"clock":{"miniDotsHidden":32768}})") && a.clock.miniDotsHidden == 32768);
+  apply(a, R"({"clock":{"miniDotsHidden":65536}})");
+  apply(a, R"({"clock":{"miniDotsHidden":-1}})");
+  apply(a, R"({"clock":{"miniDotsHidden":true}})");
+  expect("a wrong value keeps the choice", a.clock.miniDotsHidden == 32768);
+  const std::string file = text(a, true);
+  Settings b;
+  expect("the choice is kept after a restart",
+         boot(b, file.c_str()) && b.clock.miniDotsHidden == 32768);
+  expect("the page gets the choice back", has(text(b, false), "\"miniDotsHidden\":32768"));
 }
 
 // The row "Average" of the fuel screen (bit 64 of "miniFuel") is kept by
@@ -825,6 +843,7 @@ int main(int argc, char** argv) {
   optionalScreensKept();
   optionalScreensOnly();
   olderOrder();
+  hiddenDots();
   fuelAverageChoice();
   secrets();
   mqttSettings();
