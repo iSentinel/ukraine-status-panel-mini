@@ -552,7 +552,14 @@ class BodyReader {
 };
 
 constexpr size_t kSummaryMax=StreamingSummary::kCap;
-using Framed=FramedReader<BodyReader>;
+// The body taken from the connection in blocks, for the longer answers: a
+// TLS connection asked for every single byte is slow (MiniBlockReader.h).
+using Blocks=BlockReader<DeadlineClient>;
+using Framed=FramedReader<Blocks>;
+/** A new block reader on the heap (the main stack is small), or nullptr. */
+std::unique_ptr<Blocks> newBlocks(DeadlineClient& client) {
+  return std::unique_ptr<Blocks>(new(std::nothrow) Blocks(client,[]() { delay(1); }));
+}
 
 /**
  * One way of reading the body of an HTTPS answer (fetchBody()).
@@ -601,8 +608,9 @@ class SummarySink final : public BodySink {
       : BodySink(PSTR("summary incomplete or invalid")), out_(out) {}
   size_t limit() const override { return kSummaryMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,kSummaryMax);
+    const std::unique_ptr<Blocks> blocks=newBlocks(client);
+    if(!blocks)return -1;
+    Framed framed(*blocks,expected,chunked,kSummaryMax);
     const bool ok=parse(framed);
     seen_=framed.bytes();
     return ok?int(seen_):-1;
@@ -645,7 +653,6 @@ class ParserSink final : public BodySink {
   // The body is taken from the connection in blocks. One byte at a time a
   // list of 40 KB (an alert in the whole country) took more than 4 seconds.
   struct Reading {
-    using Blocks=BlockReader<DeadlineClient>;
     Reading(DeadlineClient& client,int expected,bool chunked,size_t limit)
         : blocks(client,[]() { delay(1); }),framed(blocks,expected,chunked,limit),
           parser(framed) {}
@@ -686,10 +693,11 @@ class CurrencySink final : public BodySink {
       : BodySink(PSTR("rates incomplete or invalid")),source_(source),scan_(scan) {}
   size_t limit() const override { return kCurrencyBodyMax; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    BodyReader reader(client);
-    Framed framed(reader,expected,chunked,kCurrencyBodyMax);
+    // Byte by byte the 8.5 KB of monobank took up to the whole time limit.
+    const std::unique_ptr<Blocks> blocks=newBlocks(client);
     scan_.reset(new(std::nothrow) CurrencyScan(source_));
-    if(!scan_){failure_=PSTR("allocation");return -1;}
+    if(!blocks||!scan_){failure_=PSTR("allocation");return -1;}
+    Framed framed(*blocks,expected,chunked,kCurrencyBodyMax);
     for(int c=framed.next();c>=0;c=framed.next()){
       if(!scan_->feed(char(c))){
         // Another read could wait for a new chunk after a fatal parse error.
@@ -717,7 +725,6 @@ template<class Scan> class BackupSink final : public BodySink {
       : BodySink(PSTR("backup incomplete or invalid")),scan_(scan) {}
   size_t limit() const override { return Scan::kBytes; }
   int consume(DeadlineClient& client,int expected,bool chunked) override {
-    using Blocks=BlockReader<DeadlineClient>;
     Blocks blocks(client,[]() { delay(1); });
     FramedReader<Blocks> framed(blocks,expected,chunked,Scan::kBytes);
     bool valid=true;

@@ -3,6 +3,7 @@
 one run and the exit code, with the panel replaced by a stand-in (no
 network is used)."""
 
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -91,6 +92,83 @@ class GoodRunTest(unittest.TestCase):
                 image=image,
             )
         self.assertEqual(record["problems"], [])
+
+
+class RecordTest(unittest.TestCase):
+    def test_start_reason_and_build_before(self):
+        before = status(600, OLD, "aaa1111")
+        after = dict(
+            status(50, OLD + ["b2 +0s boot 4"], "aaa1111"),
+            miniRestart="update",
+            reset="Software/System restart",
+        )
+        record = run_once(before, after)
+        self.assertEqual(record["from_build"], "aaa1111")
+        self.assertEqual(record["start_reason"], "update")
+        self.assertEqual(record["reset"], "Software/System restart")
+
+    def stopped_line(self, error):
+        """Run a series whose first run raises `error`; return the line."""
+        argv = ["x", "--host", "panel", "--restarts", "2"]
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "runs.jsonl"
+            with mock.patch.object(
+                sys, "argv", argv + ["--out", str(out)]
+            ), mock.patch.object(check, "one_run", side_effect=error):
+                self.assertEqual(check.main(), 1)
+            lines = out.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1)
+        return json.loads(lines[0])
+
+    def test_refused_restart_is_no_slow_join(self):
+        line = self.stopped_line(RuntimeError("restart refused: HTTP 401"))
+        self.assertIn("error", line)
+        self.assertNotIn("not_back", line)
+
+    def test_timeout_is_not_back(self):
+        line = self.stopped_line(check.NotBackError("not back"))
+        self.assertIn("not_back", line)
+        self.assertNotIn("error", line)
+
+    def test_refused_restart_raises_before_waiting(self):
+        answer = mock.Mock(status_code=401)
+        with mock.patch.object(check.requests, "post", return_value=answer):
+            with self.assertRaises(RuntimeError) as caught:
+                check.start_restart("panel", None, "restart", None)
+        self.assertNotIsInstance(caught.exception, check.NotBackError)
+
+    def test_setup_mode_in_an_earlier_boot_of_the_run(self):
+        # The setup-mode retry joined and restarted once more: setup mode
+        # is in the boot before the last one, but still in this run.
+        new = OLD + [
+            "b2 +0s boot 4",
+            "b2 +33s ap 1",
+            "b2 +200s restart 2",
+            "b3 +0s boot 4",
+            "b3 +5s ip 3",
+        ]
+        record = run_once(status(600, OLD), status(10, new))
+        self.assertTrue(record["setup_mode"])
+        self.assertEqual(record["problems"], [])
+
+    def test_full_journal_pushed_the_old_line_out(self):
+        new = ["b2 +%ds disc 4" % i for i in range(30)] + ["b3 +0s boot 4"]
+        record = run_once(status(600, OLD), status(10, new))
+        self.assertEqual(record["problems"], [])
+
+    def test_run_not_back_is_written_and_stops(self):
+        argv = ["x", "--host", "panel", "--restarts", "2"]
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "runs.jsonl"
+            with mock.patch.object(
+                sys, "argv", argv + ["--out", str(out)]
+            ), mock.patch.object(
+                check, "one_run", side_effect=RuntimeError("not back")
+            ):
+                self.assertEqual(check.main(), 1)
+            lines = out.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("not back", lines[0])
 
 
 class FailedRunTest(unittest.TestCase):

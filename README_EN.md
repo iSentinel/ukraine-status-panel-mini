@@ -175,13 +175,13 @@ What depends on the model:
 
 ⁸ Only in the `-nopower` file: the main file of NM-TV-154 has no room for it.
 
-The tables describe the code in development (after 0.6.0), not the files of an older release: the 0.6.0 files, for example, have no world clock yet. A new feature that some builds leave out gets its row here when it is added.
+The tables describe the code in development (after 0.6.1), not the files of an older release: the 0.6.1 files, for example, have no backup source of the outage schedule yet. A new feature that some builds leave out gets its row here when it is added.
 
-Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.0](firmware/0.6.0/) folder.
+Download from [Releases](https://github.com/iSentinel/ukraine-status-panel-mini/releases) or the [firmware/0.6.1](firmware/0.6.1/) folder.
 
 Every update file of the current source and the version of each update list: [docs/FIRMWARE_MATRIX.md](docs/FIRMWARE_MATRIX.md) (kept current by CI).
 
-> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
+> **Before you switch to another build**, save a full backup of the settings (System tab) and keep it to yourself: it holds your keys. The panel gives the full copy only when a page password is set (same tab). Saving on a `-nopower` file drops the SvitloBot key. Files without MQTT do not keep its settings.
 
 ## 🧰 Install
 
@@ -213,14 +213,14 @@ Open `http://usp-<model>-<6 characters>.local/`, for example `http://usp-ultra-a
 | 📊 Status | the panel state, alerts, weather and memory |
 | 📶 Wi-Fi | up to 4 networks (2.4 GHz only), device name, setup hotspot |
 | 📍 Place | find your city: it sets the weather, sunrise and sunset, and can also set the time zone, the alert region and the power operator; a second weather place with a weather screen of its own (for example Kyiv while you live in Warsaw) |
-| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock |
+| 🖥️ Screens | which screens to show and for how long, time and date format, second clock, the four cities of the world clock; the status dots in the corner can be hidden on any screen |
 | 🌦️ Weather | forecast for 2–3 days; which lines the weather screen shows (feels like, humidity, wind, ice warning); air quality |
 | 💡 Brightness | brightness, light sensor, night mode, sunrise and sunset fade |
 | 🚨 Alerts | alerts on or off, region, timer, priority screen, alert colour as a frame |
 | ⚡ Power | operator and group of the outage schedule; screen layout (two 12-hour bands, list of the next outages, or a grid of 24 hours); Shelly address and model |
 | 💡 SvitloBot | power reports to a SvitloBot channel: panel itself, by Shelly or by ping of a device |
 | 🏠 MQTT | optional report of the panel state to an MQTT broker and Home Assistant ([details](docs/MQTT_HOME_ASSISTANT.md)) |
-| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md)); not on NM-TV-154 |
+| 🖥️ AIDA64 | optional reading of PC sensors from AIDA64: address of the PC, ready profile, colour limits, readings now ([details](docs/AIDA64.md), [if the PC does not answer](docs/AIDA64_FIREWALL_EN.md)); not on NM-TV-154 |
 | 🛠️ System | language, firmware update, settings backup, page password, screen orientation and colours, reboot |
 
 ## 🛟 Rescue mode

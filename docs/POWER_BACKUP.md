@@ -11,6 +11,11 @@ operators and keeps them as files on GitHub. There is nothing to set up.
 
 - The title of the Power screen is "Запасний план · 10.1"
   ("Backup plan · 10.1") while the schedule comes from the backup source.
+- Under the clock of that screen is the time when this schedule last changed,
+  in Kyiv time: "ЗМІНЕНО 13:41" ("CHANGED 13:41"), or the date, "ЗМІНЕНО
+  24.12", when that was on another day. A schedule published the evening
+  before and not changed since is a usual thing, so an old time alone is not
+  an error.
 - The status list of the web page has a line "Power source".
 - As soon as SvitloPulse gives a good answer, its schedule comes back.
 
@@ -39,7 +44,7 @@ had announced. Without a backup:
 | Step | Request | What for |
 |---|---|---|
 | 1 | last 4 KB of the region's file | was the last update good; does the operator's message speak of emergency outages |
-| 2 | first 36 KB | today's schedule, and tomorrow's in every region but Kyiv |
+| 2 | first 36 KB | when the file last changed; today's schedule, and tomorrow's in every region but Kyiv |
 | 3 | 40 KB from byte 32,768 | tomorrow's schedule in Kyiv, only when step 2 did not reach it |
 
 - Step 1 comes two seconds after a failed request to SvitloPulse. The steps
@@ -55,7 +60,7 @@ had announced. Without a backup:
   ("Content-Range"). Any other answer is refused.
 - SvitloPulse is still asked, every 5 minutes at first and every 10 minutes
   when it stays silent ([SELF_RECOVERY.md](SELF_RECOVERY.md)). The backup
-  source is asked after such a request, every 15 to 20 minutes.
+  source is asked after such a request, every 15 to 25 minutes.
 - The answer is read byte by byte; nothing of it is kept but the schedule
   of one group.
 - A file without today's date is never used. A missing day, group or hour
@@ -68,10 +73,19 @@ with it ([LOCAL_API.md](LOCAL_API.md)).
 ## Known limits
 
 - The file does not say when it was last checked, only when it last
-  changed. If the collector stops during the day, the panel cannot see it
-  and shows the last schedule published for that day, until midnight.
+  changed. If the collector stops during the day, or cannot read the new
+  schedule of a region, the panel cannot see it and shows the last schedule
+  it has for that day, until midnight. The change time on the screen helps
+  to notice this. The state of the regions is on the collector's
+  [status page](https://github.com/uapowerguardkit/outage-data-ua/blob/main/STATUS.md).
 - Emergency outages are recognised by the word "екстрені" in the operator's
   message. A message about a part of the region counts for all its groups.
+- The two sources may differ about emergency outages. In Kyiv SvitloPulse
+  takes the schedule from Yasno, which reports them too, and at other times,
+  it seems, from a copy of the operator's data without its message. So SvitloPulse may say
+  "emergency" and a few minutes later show the plan again, while the backup
+  source says "emergency" as long as the operator's message is there (seen
+  on 26 December 2026).
 - On the two days a year when the clocks change the backup is not used.
 
 The code: `src/MiniPowerBackup.h`, `src/MiniFilePart.h`, `src/MiniPowerPoll.h`

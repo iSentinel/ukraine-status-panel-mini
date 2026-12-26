@@ -167,7 +167,9 @@ std::string day(int64_t midnight, const char* value) {
  */
 Version version(char mark, const char* value, bool emergency) {
   Version v;
-  v.text = "{\"fact\":{\"data\":{" + day(kToday, value) + "," + std::string(39000, ' ') +
+  // Each version has its own change time: "a" is :01 and "b" is :02.
+  v.text = std::string("{\"lastUpdated\":\"2026-12-24T06:00:0") + char(mark - 'a' + '1') +
+           "Z\",\"fact\":{\"data\":{" + day(kToday, value) + "," + std::string(39000, ' ') +
            day(kTomorrow, value) + "}},\"preset\":{}," + std::string(40000, ' ') +
            "\"attention\":\"" + (emergency ? "Екстрені відключення" : "") +
            "\",\"lastUpdateStatus\":{\"ok\":true}}";
@@ -214,6 +216,7 @@ bool shows(const Panel& panel, const Version& v) {
   const PowerSnapshot& s = panel.power.snapshot;
   const auto kind = &v == &kOld ? PowerSlot::Off : PowerSlot::NotPlanned;
   return s.backup && s.emergency == (&v == &kOld) && s.today.count == 1 &&
+         s.changedAt % 60 == (&v == &kOld ? 1 : 2) &&
          s.today.slots[0].kind == kind && s.tomorrow.count == 1 &&
          s.tomorrow.slots[0].kind == kind;
 }

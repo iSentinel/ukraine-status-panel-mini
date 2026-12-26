@@ -178,6 +178,51 @@ class BackupNoteScan {
 };
 
 /**
+ * Finds when the file last changed: "lastUpdated":"2026-12-25T13:41:13.231Z",
+ * near its beginning. When the source could not read a new schedule of the
+ * operator, the file and this time stay as they were.
+ */
+class BackupTimeScan {
+ public:
+  /** Take the next byte of the file. */
+  void feed(char c) {
+    switch (step_) {
+      case Step::Name:
+        if (finder_.feed(c, PSTR("\"lastUpdated\":"))) step_ = Step::Quote;
+        break;
+      case Step::Quote:
+        if (c != ' ') step_ = c == '"' ? Step::Text : Step::Done;
+        break;
+      case Step::Text:
+        if (c == '"') finish();
+        else if (length_ < sizeof(text_)) text_[length_++] = c;
+        else step_ = Step::Done;   // too long for a time
+        break;
+      case Step::Done:
+        break;
+    }
+  }
+
+  /** UTC time in seconds; 0 when the file has none that can be read. */
+  uint32_t time() const { return time_; }
+
+ private:
+  void finish() {
+    step_ = Step::Done;
+    Stamp stamp;
+    if (parseStamp(text_, text_ + length_, stamp) && calendarEpoch(stamp.epoch))
+      time_ = uint32_t(stamp.epoch);
+  }
+
+  enum class Step : uint8_t { Name, Quote, Text, Done };
+  Step step_ = Step::Name;
+  TextFinder finder_;
+  uint8_t length_ = 0;
+  char text_[32];
+  uint32_t time_ = 0;
+};
+
+/**
  * Turn the 48 half-hours of a day into the intervals the panel draws.
  *
  * @param half     what is planned in each half-hour.
@@ -212,7 +257,7 @@ inline int64_t kyivMidnight(Civil date) {
 /**
  * Reads the schedule of one group for today and, when it is published, for
  * tomorrow. The file looks like this ("1" is 00:00 to 01:00):
- *   {"regionId":"kyiv", ..., "fact":{"data":{"1798063200":{
+ *   {"regionId":"kyiv","lastUpdated": ... , "fact":{"data":{"1798063200":{
  *     "GPV10.1":{"1":"yes","2":"no","3":"first", ...}, ...}, ...}, ...},
  *    "preset":{ ...
  * A day has the time of its midnight in Kyiv as its name. The scan looks for
@@ -258,6 +303,8 @@ class BackupPlanScan {
   const PowerDay& today() const { return days_[0]; }
   /** The schedule of tomorrow; `count` is 0 when it was not found. */
   const PowerDay& tomorrow() const { return days_[1]; }
+  /** When the file last changed (UTC seconds); 0 when it was not found. */
+  uint32_t changedAt() const { return time_.time(); }
 
  private:
   /** Prepare the name of a day (0 today, 1 tomorrow) as it is in the file. */
@@ -273,6 +320,7 @@ class BackupPlanScan {
 
   /** Between the days: wait for the name of one, or for the end of them. */
   bool findDay(char c) {
+    time_.feed(c);
     for (unsigned i = 0; i < 2; ++i) {
       if (!day_finder_[i].feed(c, name_[i])) continue;
       index_ = uint8_t(i);
@@ -371,6 +419,7 @@ class BackupPlanScan {
   char name_[2][16];                // "\"1798063200\":" for each day
   char text_[4 + kGroupIdMax]{};    // the last name or value: "GPV" and a group
   TextFinder day_finder_[2], end_finder_;
+  BackupTimeScan time_;
   uint8_t length_ = 0, depth_ = 0, hour_ = 0, index_ = 0;
   bool in_day_ = false, in_group_ = false;
   bool quoted_ = false, value_ = false, wanted_ = false, done_ = false;
@@ -399,6 +448,7 @@ inline void useBackupPlan(const BackupPlanScan& scan, bool emergency, int64_t no
     if (known) next.tomorrow = *known;
   }
   next.snapshotAt = next.operatorAt = now;
+  next.changedAt = scan.changedAt();
   next.fresh = next.matchingSummary = next.backup = true;
   next.reportedPlan = !emergency;
   next.emergency = emergency;

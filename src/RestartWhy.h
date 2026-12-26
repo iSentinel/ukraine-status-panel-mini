@@ -28,13 +28,15 @@ enum class RestartWhy : uint8_t {
   Factory,      // factory reset
   Wifi,         // setup mode ended: the saved network is back
   RescueEnd,    // rescue mode ended (main.cpp)
-  AfterCrash    // the pause after a crash ended (CrashRestart.h)
+  AfterCrash,   // the pause after a crash ended (CrashRestart.h)
+  WifiStuck     // a dead connection did not come back (KeepAliveGuard.h)
 };
-constexpr uint8_t kRestartWhyCount = uint8_t(RestartWhy::AfterCrash) + 1;
+constexpr uint8_t kRestartWhyCount = uint8_t(RestartWhy::WifiStuck) + 1;
 // Their names in /api/status, kept in flash.
 constexpr char kRestartNames[kRestartWhyCount][12] USP_FLASH = {
     "restart", "power", "low-power", "crash", "frozen", "button", "settings",
-    "backup", "update", "factory", "wifi", "rescue-end", "after-crash"};
+    "backup", "update", "factory", "wifi", "rescue-end", "after-crash",
+    "wifi-stuck"};
 
 inline const char* restartName(RestartWhy why) { return kRestartNames[uint8_t(why)]; }
 

@@ -7,10 +7,10 @@ A similar product name, the USB bridge or the screen size alone can lead to the 
 
 | Cube | Chip / flash | Board ID | Light sensor | First install | Hardware evidence |
 |---|---|---|---|---|---|
-| GeekMagic SmallTV-Ultra | ESP8266 / 4 MiB | `esp8266` | Yes | [Loader and web update](../INSTALL_EN.md) | 0.6.0 tested on Ultra |
+| GeekMagic SmallTV-Ultra | ESP8266 / 4 MiB | `esp8266` | Yes | [Loader and web update](../INSTALL_EN.md) | 0.6.1 tested on Ultra |
 | GeekMagic SmallTV, first version | ESP8266 / 4 MiB | `esp8266` | Unverified | [Loader via stock web update](../INSTALL_EN.md) | Untested |
 | SDPro Smart Weather Clock | ESP8266 / 4 MiB | `esp8266` | Unverified | [SDP loader and web update](../INSTALL_EN.md) | Untested |
-| JUZIPi SD PRO, SDC2 board | ESP8684H / ESP32-C2 / 4 MiB | `sdc2` | — | [CAW Clock installer or serial](../INSTALL_SDC2_EN.md) | 0.6.0 reported working |
+| JUZIPi SD PRO, SDC2 board | ESP8684H / ESP32-C2 / 4 MiB | `sdc2` | — | [CAW Clock installer or serial](../INSTALL_SDC2_EN.md) | 0.6.0 reported working; a user runs 0.6.1-dev4 |
 | GeekMagic SmallTV ESP32-C2, CH340C | ESP32-C2 / 4 MiB | `c2` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | NM-TV-154 | ESP32 / 4 MiB | `nmtv` | — | [USB factory image](../INSTALL_ESP32_EN.md) | Untested |
 | GeekMagic SmallTV Pro, 8 MiB | ESP32 / 8 MiB | `pro` | — | [Serial header and factory image](../INSTALL_ESP32_EN.md) | Untested |
@@ -32,15 +32,15 @@ name points to the Shelly file) counts once.
 <!-- BEGIN lists: made by tools/firmware_matrix.py, do not edit -->
 | List | Version | Panel files |
 |---|---|---|
-| [beta-c2.json](../firmware/beta-c2.json) | `0.6.0` | 3 |
-| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1-dev3` | 3 |
-| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.0` | 3 |
-| [beta-pro.json](../firmware/beta-pro.json) | `0.6.0` | 3 |
-| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1-dev3` | 3 |
+| [beta-c2.json](../firmware/beta-c2.json) | `0.6.1` | 3 |
+| [beta-esp8266.json](../firmware/beta-esp8266.json) | `0.6.1` | 3 |
+| [beta-nmtv.json](../firmware/beta-nmtv.json) | `0.6.1` | 2 |
+| [beta-pro.json](../firmware/beta-pro.json) | `0.6.1` | 3 |
+| [beta-sdc2.json](../firmware/beta-sdc2.json) | `0.6.1` | 3 |
 | [latest-c2.json](../firmware/latest-c2.json) | `0.6.0` | 3 |
 | [latest-nmtv.json](../firmware/latest-nmtv.json) | `0.6.0` | 3 |
 | [latest-pro.json](../firmware/latest-pro.json) | `0.6.0` | 3 |
-| [latest.json](../firmware/latest.json) | `0.6.0` | 6 |
+| [latest.json](../firmware/latest.json) | `0.6.1` | 6 |
 <!-- END lists: tools/firmware_matrix.py -->
 
 `latest.json` is the stable list of ESP8266 and SDC2. C2, NM-TV and Pro
@@ -60,7 +60,7 @@ A release of this source uses the version shown here; a stable release is
 published only by the owner's decision.
 
 <!-- BEGIN builds: made by tools/firmware_matrix.py, do not edit -->
-Version in the source: `0.6.1-dev2`.
+Version in the source: `0.6.2-dev1`.
 
 | Status variant | Update file | Power + bot | Shelly | Totals | Home diagnostics | Fuel | monobank | MQTT out | Widgets | MQTT in | F1 | AIDA64 | Alert map |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

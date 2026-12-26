@@ -111,8 +111,9 @@ async function check(browser, {what, saved, taps, names, row}) {
     .evaluateAll((fields) => fields.map((f) => f.value));
   assert.deepEqual(shown, names, what);
   assert.equal(await rowWithCursor(page), row, 'cursor: ' + what);
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST');
   await page.evaluate(() => saveWifi());
-  await page.waitForFunction(() => !window.settingsSaving);
+  await answered;
   assert.deepEqual(writes,
     [{wifi: names.filter(Boolean).map((ssid) => ({ssid}))}],
     'saved: ' + what);

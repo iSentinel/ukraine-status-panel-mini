@@ -8,6 +8,23 @@ namespace uspmini {
 constexpr uint32_t kWifiJoinBudgetMs = 30000;
 constexpr uint32_t kWifiUnseenBudgetMs = 8000;
 
+// How long the use of the settings page keeps the setup-mode tries back
+// while a device is on the panel's hotspot: 5 minutes after the last thing
+// a person did there (opened the page, saved, looked for networks).
+constexpr uint32_t kHotspotUseHoldMs = 300000;
+
+// True when a setup-mode try must wait because a person is using the
+// hotspot (issue 42). A try takes the radio off the hotspot channel for a
+// few seconds and would drop that person. `clients`: devices on the
+// hotspot. `usedAt`: millis() of the last use of the settings page, 0 when
+// never (webPortalUsedAt()). A device that only sits on the hotspot, such
+// as a phone that joined by itself or a forgotten page that only asks for
+// the status, does not count: its requests do not move `usedAt`. So the
+// tries wait at most 5 minutes after the last real use.
+inline bool hotspotInUse(uint32_t now, uint8_t clients, uint32_t usedAt) {
+  return clients > 0 && usedAt != 0 && now - usedAt < kHotspotUseHoldMs;
+}
+
 // Timing rules for joining Wi-Fi. Only arithmetic on millis() values: no
 // SDK calls, no allocation, no flash writes, so it is tested on a computer
 // (tests/test_wifi_retry_policy.cpp). Times are in milliseconds and stay
@@ -73,7 +90,8 @@ enum class SetupStep : uint8_t {
 //
 // Every attempt takes the radio off the hotspot channel for a few seconds,
 // and the owner needs the hotspot to fix the settings. So there is a pause
-// between attempts, and none starts while a phone is on the hotspot.
+// between attempts, and none starts while a person uses the hotspot
+// (hotspotInUse() above gives the caller's `busy`).
 class SetupRetry {
  public:
   // Setup mode starts. `count` saved networks (at most 8). Bit i of
@@ -90,8 +108,8 @@ class SetupRetry {
   // The network of the last Join or Fail.
   uint8_t network() const { return current_; }
 
-  // Call on every pass of the main loop. `busy`: a client is on the
-  // hotspot. `connected`: the join succeeded. `associated`: the router
+  // Call on every pass of the main loop. `busy`: a person uses the
+  // hotspot (hotspotInUse()). `connected`: the join succeeded. `associated`: the router
   // accepted the panel (the address may still be missing).
   SetupStep step(uint32_t now, bool busy, bool connected, bool associated) {
     if (!count_) return SetupStep::None;
