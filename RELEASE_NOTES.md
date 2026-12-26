@@ -1,5 +1,17 @@
 # Next version (not released yet)
 
+- **Event history.** The panel can keep a history of power cuts, alerts and
+  its own restarts, 40 days or more. The Status tab shows the newest events
+  and saves all of them as a CSV file. It is off until you switch it on
+  there, because it writes to the panel's memory
+  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked by tests on a
+  computer, not yet on a real panel.
+- **Power statistics.** The Power tab shows for each day, week or month how
+  long there was no power and how many outages there were, counted from the
+  event history. Time in which the panel saw nothing is shown as unknown,
+  never as an outage. The Power screen has a new layout with the same for
+  the last 7 and 30 days. Both need the event history and a Shelly meter or
+  the SvitloBot monitoring.
 - **NM-TV-154: the functions of the other panels, not tested on a real
   board** (issue 385, for 0.7.0). Both files (main and `-nopower`) now have
   the fuel prices with the generator cost, the "Home server" screen, the
@@ -12,6 +24,16 @@
   functions. Enter the MQTT settings on the MQTT tab after the update: the
   older main file did not store them. The notes "Not on NM-TV-154" further
   down describe version 0.6.1.
+- **Messages of the smart home wait for their turn.** A message over MQTT
+  that came during an alert, or less than 10 seconds after another one, was
+  lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
+  New fields: `priority` (`low`, `normal`, `high`), the most important one is
+  shown first, and `ttl`, how many seconds the message may wait. An alert
+  removes a message at once, and the others wait until it is over. The same
+  works for `/api/notify` with `priority`, `ttl` or `id`; without them it
+  shows the message at once, as before
+  ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+  Checked by tests on a computer, not yet on a real panel.
 - **A backup source for the outage schedule.** When SvitloPulse does
   not answer or its data is old, the panel takes the schedule from
   outage-data-ua, for 20 operators, Kyiv among them. The title of the Power
@@ -74,10 +96,38 @@
 - **Colour themes.** The Screens tab has five themes for the panel: the
   usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
   and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Checked by tests on a computer, not yet on a real panel.
 - **A timer on the panel.** Start it in the Screens tab: 1 to 180
   minutes, up to 8 rounds with breaks. An alert always comes first, and a
   restart of the panel ends the timer ([docs/TIMER.md](docs/TIMER.md)).
   Checked by tests on a computer, not yet on a real panel.
+- **A battery layout for a UPS or a power station.** The Home server screen
+  can show the charge in large digits with a battery, whether it runs on the
+  mains or on the battery, the time left and the load. The data comes from
+  Home Assistant or, for a UPS connected to a computer with NUT, from the
+  script `tools/ups_to_panel.py`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#a-ups-or-a-power-station)). Checked
+  by tests on a computer, not yet on a real panel.
+- **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
+  scripts for a computer at home, the firmware itself does not change.
+  `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
+  on the PC sensors screen. `tools/server_to_panel.py` shows the load of a
+  Proxmox server or the state of a GitHub repository on the Home server
+  screen; their keys stay on that computer
+  ([docs/SERVER_SCREENS.md](docs/SERVER_SCREENS.md)). The Proxmox values were
+  compared with a real server; nothing was tried on a real panel yet.
+- **Energy saving at night or on a low UPS battery.** Off until switched on
+  (Brightness tab). The clock then has no seconds, and the weather and
+  crypto prices are updated half as often; a low battery also limits the
+  brightness. The charge comes from the Home server screen. Alerts are
+  checked and shown as always
+  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked by tests on a
+  computer, not yet on a real panel; how much power it saves is not measured.
+- **Cards with large values on the Home server screen.** Two to four values
+  from Home Assistant or a script, each on its own card with large digits,
+  and a bar under a percentage: add `"layout":"cards"` to the text
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  by tests on a computer, not yet on a real panel.
 
 # 0.6.1
 

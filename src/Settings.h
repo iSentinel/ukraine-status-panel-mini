@@ -19,6 +19,7 @@
 #include "MiniRotation.h"           // the type of the screen order
 #include "MiniWorldClock.h"         // clocks of other cities
 #include "MiniMqttSettings.h"       // MQTT / Home Assistant settings
+#include "MiniSaving.h"             // energy saving choices
 #include "MiniAida64Limits.h"       // colour limits of the PC screen
 
 // One saved WiFi station network. The device keeps up to MAX_WIFI_NETS and
@@ -42,6 +43,11 @@ struct ClockSettings {
   uint16_t nightStartMin; // minutes since local midnight (0..1439)
   uint16_t nightEndMin;
   uint8_t  nightLevel;    // 0..100, 0 = backlight off
+  // Energy saving (MiniSaving.h): in the hours of the night mode, and while
+  // the charge of the UPS is below miniSaveBattery percent (0: never), then
+  // with a backlight of at most miniSaveLevel percent.
+  bool     miniSaveNight;
+  uint8_t  miniSaveBattery,miniSaveLevel;
   // Curfew note in the quiet footer (MiniCurfew.h). JSON: "miniCurfewOn",
   // "miniCurfewStart" and "miniCurfewEnd" ("HH:MM", local time).
   bool     miniCurfewOn;
@@ -131,8 +137,9 @@ struct ClockSettings {
   // "miniWeatherLines", 0..15; all on by default.
   uint8_t miniWeatherLines;
   bool miniBetaUpdates;   // look for test versions too (MiniUpdateCheck.h)
+  bool miniHistory;       // keep the history of events in flash (MiniEventLog.h)
   char miniPowerOperator[41],miniPowerGroup[13];
-  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..4)
+  uint8_t miniPowerLayout;   // look of the Power screen: uspmini::PowerLayout (0..5)
   bool miniPowerLargeCells;  // Grid layout: larger hour cells, no progress bar
   bool miniPowerShowProgress; // large cells: keep the progress bar in the card
   bool miniPowerShowNote;     // large cells: keep the note "plan, not live"

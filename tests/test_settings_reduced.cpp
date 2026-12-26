@@ -22,4 +22,5 @@
 #define USP_MINI_SMART_ROTATION 0
 #define USP_MINI_OWN_SCREENS 0
 #define USP_MINI_THEMES 0
+#define USP_MINI_SAVING 0
 #include "test_settings.cpp"
