@@ -240,6 +240,21 @@ jobs:
           python3 tools/check_flash_bindings.py --compile-db compile_commands.json \
             --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
 
+      # SDC2 and C2 only: the finished program must have no C++
+      # exceptions, and a request for memory that fails must give nullptr,
+      # not a restart; the checks inside the libraries must still be there
+      # (tools/check_no_exceptions.py).
+      - name: Check that the program has no C++ exceptions
+        if: >-
+          startsWith(matrix.variant, 'usp_mini_sdc2') ||
+          startsWith(matrix.variant, 'usp_mini_c2')
+        run: |
+          objdump=$(find ~/.platformio -name riscv32-esp-elf-objdump -type f -print -quit)
+          libs=~/.platformio/packages/framework-arduinoespressif32-libs
+          python3 tools/check_no_exceptions.py --objdump "$objdump" \
+            --sdkconfig "$libs/esp32c2/qio_qspi/include/sdkconfig.h" \
+            --elf ".pio/build/${{ matrix.variant }}/firmware.elf"
+
       # SDC2 and C2 only: the Espressif libraries must really have been built
       # without their own messages (custom_sdkconfig in platformio.ini), and
       # the report of a crash must still be in the program.
