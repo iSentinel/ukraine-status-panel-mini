@@ -19,7 +19,8 @@
 // Nothing may be drawn outside the screen: the panel would cut it off.
 //
 // When all cases are drawn, an air alert also begins and ends over each of
-// them (checkAlertOverCases).
+// them (checkAlertOverCases), and the values change while the alert frame is
+// on (checkAlertFrames).
 //
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
 //        screen_cases --live   one running panel (host_screen/live_panel.h)
@@ -1237,6 +1238,48 @@ bool alertOverCase(const Case& c) {
   return shown && gone;
 }
 
+/** True when the outer band of the screen, 4 points wide, has one colour. */
+bool edgeIsWhole() {
+  constexpr int kEdge = 4, kLast = Arduino_GFX::kWidth - kEdge;
+  const std::vector<uint16_t> drawn = picture();
+  for (int i = 0; i < int(drawn.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool edge = x < kEdge || y < kEdge || x >= kLast || y >= kLast;
+    if (edge && drawn[i] != drawn[0]) return false;
+  }
+  return true;
+}
+
+/** An alert is on over case `c`, shown by the frame only: the frame must be
+ *  whole, also when the values of the screen change and are drawn again. */
+bool alertFrameStays(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertFrame = true;
+  s.clock.miniAlertPriority = false;
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Drone;
+  m.invalidate(s);
+  m.service(s);
+  if (m.page() == Page::Alert) return true;   // the test alert: no frame
+  const bool first = edgeIsWhole();
+  wait(c.step);
+  for (int32_t& value : pc.values) value += 500;   // other whole numbers
+  m.service(s);
+  const bool whole = first && edgeIsWhole() && repaintsTheSame(m, s);
+  if (!whole) std::fprintf(stderr, "FAIL %s: the alert frame is not whole\n", c.name);
+  return whole;
+}
+
+/** The check of alertFrameStays() for every case. */
+bool checkAlertFrames() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertFrameStays(c) && passed;
+  return passed;
+}
+
 /** The screen after a save that changed only the hidden dots. */
 std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint16_t hidden) {
   s.clock.miniDotsHidden = hidden;
@@ -1405,6 +1448,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   if (!count && !checkAlertOverCases()) return 1;   // it has named the case
+  if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }

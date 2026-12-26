@@ -28,7 +28,9 @@ old on the screen or missed a change.
 
 A case also fails when it draws outside the screen. A run of all cases
 lets an air alert begin and end over each panel screen: the alert must take
-the whole screen at once and leave nothing behind.
+the whole screen at once and leave nothing behind. It also shows the alert
+as a frame only, over each of them, and changes the values: the frame at the
+edge of the screen must stay whole.
 
 The start-up, Wi-Fi setup and fault screens (`src/Gfx.cpp`) are drawn
 once each. They show a fixed version (0.9.0), so a new release does not
