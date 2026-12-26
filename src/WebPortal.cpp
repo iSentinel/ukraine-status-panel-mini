@@ -1469,7 +1469,7 @@ static void handlePostConfig() {
 
   bool wifiChanged=false;
   // Read now: the request is freed before the settings are saved.
-  const bool connectAsked=doc[USP_KEY("connect")]|false;
+  const bool connectAsked=doc.as<JsonObjectConst>()[USP_KEY("connect")]|false;
 
   // The request is freed once applied, before saveSettings() builds its own
   // document: the two together do not fit on the ESP8266.
