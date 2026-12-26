@@ -34,6 +34,8 @@ static inline bool platformReadStationMac(uint8_t* mac) { return esp_read_mac(ma
 void platformTimeBegin(const char* tz, const char* s1, const char* s2);
 // mDNS answers from its own task on the ESP32: nothing to do in the loop.
 static inline void platformMdnsUpdate() {}
+// Only the ESP8266 needs this for now (see below): nothing to do here.
+static inline void platformDropClosedConnections() {}
 static inline bool platformScanIsOpen(int i) { return WiFi.encryptionType(i) == WIFI_AUTH_OPEN; }
 static inline String platformUpdateError() { return String(Update.errorString()); }
 static inline uint32_t platformChipId() { return uint32_t(ESP.getEfuseMac()); }
@@ -93,6 +95,9 @@ static inline void platformTimeBegin(const char* tz, const char* s1, const char*
   configTime(tz, s1, s2);     // ESP8266 core: TZ-string overload, sets TZ + starts SNTP
 }
 static inline void platformMdnsUpdate() { MDNS.update(); }
+// Free the connections that the panel has closed and whose other side no
+// longer answers (ClosedConnections.h). Call in every pass of the main loop.
+void platformDropClosedConnections();
 static inline bool platformScanIsOpen(int i) { return WiFi.encryptionType(i) == ENC_TYPE_NONE; }
 static inline String platformUpdateError() { return Update.getErrorString(); }
 static inline uint32_t platformChipId() { return ESP.getChipId(); }

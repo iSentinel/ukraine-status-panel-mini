@@ -307,6 +307,7 @@ void loop() {
   ++loopdiag::totals().passes;
 #endif
   { loopdiag::Scope timed(loopdiag::Net); netLoop(); }
+  platformDropClosedConnections();   // before the alert check, which needs the memory
   { loopdiag::Scope timed(loopdiag::Web); webPortalLoop(); }
 
   if (webPortalRebootDue()) {
