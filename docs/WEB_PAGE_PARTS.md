@@ -17,9 +17,7 @@ Only an explicit 0 in the build flags turns a part off. A flag the build
 does not set keeps its part, even when its default in the code is 0.
 The two exceptions are `USP_MINI_AIDA64` and `USP_MINI_ALERT_MAP`: their
 parts are left out unless the build sets the flag to 1 (`flags_off()` in
-`tools/gzip_webui.py`). The Ultra builds set both, the SDC2 builds only
-`USP_MINI_AIDA64`, the builds of the other boards neither. So each build
-that is not for the Ultra gets a page made while the firmware is built.
+`tools/gzip_webui.py`). Every build sets both except those of NM-TV-154.
 
 Do not take a flag away with `build_unflags`: real builds left the
 define in place both for `-D USP_MINI_FUEL=0` and for `-D USP_MINI_FUEL`,
@@ -60,7 +58,7 @@ Which page each variant gets: `python3 tools/page_builds.py --list`.
 Some parts work only together with the outage schedule: the Shelly card,
 the hint about today's totals and the home diagnostics. A page without
 `USP_MINI_POWER` leaves them out too, also when the build does not set
-their flags to 0 (`NEEDS` in `tools/gzip_webui.py`; a firmware without
+their flags to 0 (`needs` in `tools/feature_list.py`; a firmware without
 the schedule has none of them). This is how the Shelly and totals parts
 can sit inside the Power tab: the Power part is marked around them, and
 they are never left on the page without it.
@@ -145,7 +143,8 @@ python3 tools/gzip_webui.py --off USP_MINI_FUEL --off USP_MINI_SHELLY
    Have `zopfli` installed (`pip install zopfli`), as CI does: without it
    the page is packed with zlib and is about 3 KB larger.
 
-4. Add the flag to the table above and to `FLAGS` in
+4. Add the feature to `tools/feature_list.py`, with the features it needs.
+   Add the flag to the table above and to `FLAGS` in
    `tests/test_page_parts.py`. If the part has settings, add it to
    `PARTS` in `tests/page_parts.cjs`: the test checks that the stored value
    is sent back on the full page and not sent at all on the cut page.

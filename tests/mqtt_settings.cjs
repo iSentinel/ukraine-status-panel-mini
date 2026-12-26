@@ -57,7 +57,7 @@ async function openPanel(browser, lang, mqtt, status = {}) {
   const errors = [];
   const writes = [];
   const state = {mode: 'mini', brightness: 60, chip: 'esp8266', rotation: 0,
-    apPassSet: true, hostname: '', effectiveHostname: 'usp-ultra-d85812',
+    apPassSet: true, hostname: '', effectiveHostname: 'usp-ultra-4d5e6f',
     clock: {lang, miniScreens: 123, miniRotateSec: 5}};
   if (mqtt) state.mqtt = mqtt;
   page.on('pageerror', (e) => errors.push(e.message));

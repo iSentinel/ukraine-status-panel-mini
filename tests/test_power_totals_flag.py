@@ -32,8 +32,8 @@ class PowerTotalsFlagTests(unittest.TestCase):
         for name, flags in off.items():
             with self.subTest(env=name):
                 # A build without the outage schedule has no totals either:
-                # its page leaves the hint out too (NEEDS in
-                # tools/gzip_webui.py).
+                # its page leaves the hint out too (needs in
+                # tools/feature_list.py).
                 expected = name.startswith(BOARDS_OFF) or \
                     "USP_MINI_POWER" in flags
                 self.assertEqual(FLAG in flags, expected)

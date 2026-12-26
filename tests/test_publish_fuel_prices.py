@@ -262,10 +262,23 @@ class TwoPublishersTests(unittest.TestCase):
         self.assertEqual(self.published("fuel-average.json"),
                          {"ua": self.record(600, a95=8165)})
 
+    def test_failed_read_at_night_keeps_the_average(self):
+        # The run of 2026-12-24, 00:28 UTC: the average of the day before
+        # was 24.5 hours old by its own time, the start of its day (#130).
+        # A chain of that age is dropped. The average stays, with its old
+        # time, until its day is no longer current.
+        for hours in (71.9, 24.5):
+            with self.subTest(hours=hours):
+                old = self.record(int(hours * 3600), a95=7652)
+                self.publish({"wog": self.record(0), "okko": old}, {"ua": old})
+                self.publish({"wog": self.record(0)})
+                self.assertEqual(self.published("fuel-average.json"), {"ua": old})
+                self.assertEqual(self.published(), {"wog": self.record(0)})
+
     def test_old_average_is_dropped(self):
-        # The published average is older than a day; this round cannot
+        # The published average is no longer current; this round cannot
         # read a new one, so the file of the average goes away.
-        self.publish({"wog": self.record(0)}, {"ua": self.record(25 * 3600)})
+        self.publish({"wog": self.record(0)}, {"ua": self.record(72 * 3600)})
         self.publish({"wog": self.record(0)})
         self.assertEqual(self.published_files(), ["fuel.json"])
 

@@ -36,7 +36,7 @@ or `pro`.
 | File | What it is |
 |---|---|
 | `usp-mini-<version>-<model>.bin` | alerts, weather, power outage schedule (no Shelly) |
-| `usp-mini-<version>-<model>-shelly.bin` | the same plus the mains voltage screen from a Shelly meter (Pro only from 0.6.1) |
+| `usp-mini-<version>-<model>-shelly.bin` | the same plus the mains voltage screen from a Shelly meter (not for NM-TV-154 from 0.6.1) |
 | `usp-mini-<version>-<model>-nopower.bin` | alerts and weather only |
 | `usp-mini-<version>-<model>-factory.bin` | the main build as a whole (boot loader, memory layout, firmware) for the first install over a cable |
 
@@ -152,12 +152,12 @@ After that the firmware updates from the panel's own page (System →
 firmware update) with a plain file without `factory`. The panel takes
 only files of its own model.
 
-**Panels with the Shelly build (`-c2-shelly` or `-nmtv-shelly`).** From 0.6.1 on there is no C2
-or NM-TV-154 build with Shelly: the program slot has no room left. Such a panel no
+**Panels with the Shelly build (`-nmtv-shelly`).** From 0.6.1 on there is no
+NM-TV-154 build with Shelly: the program slot has no room left. Such a panel no
 longer finds updates by itself and does not say why. Move it once by hand:
 on its page press **Check for updates** (with **Get test versions** ticked while the board is untested, see below), pick the main build in the
 build list and press **Install this build**, or upload
-`usp-mini-<version>-c2.bin` (`-nmtv.bin`) as a file. The settings stay. The main build
+`usp-mini-<version>-nmtv.bin` as a file. The settings stay. The main build
 has no voltage screen and no SvitloBot report by Shelly (choose another
 SvitloBot way afterwards). Later updates come as usual.
 

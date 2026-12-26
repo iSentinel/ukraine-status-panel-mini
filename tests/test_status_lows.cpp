@@ -27,7 +27,7 @@ static void check(uint32_t heap,uint32_t block) {
   Capture sink;
   smalltv::PieceWriter<17> out(sink);
   smalltv::StatusData status;
-  status.hostname="usp-mini-ec64c9d85812";
+  status.hostname="usp-mini-0200004d5e6f";
   status.version="0.6.0";
   status.build="fbf153a1c2d3";
   smalltv::writeStatusHead(out,status);
@@ -57,7 +57,7 @@ static void check(uint32_t heap,uint32_t block) {
   assert(gate["postNeed"].as<uint32_t>()==26964);
   assert(gate["roots"].as<uint16_t>()==2);
   assert(strcmp(gate["profile"].as<const char*>(),"ye1-x2")==0);
-  assert(strcmp(doc["hostname"].as<const char*>(),"usp-mini-ec64c9d85812")==0);
+  assert(strcmp(doc["hostname"].as<const char*>(),"usp-mini-0200004d5e6f")==0);
   // The exact build next to the release number (issue #42).
   assert(strcmp(doc["version"].as<const char*>(),"0.6.0")==0);
   assert(strcmp(doc["build"].as<const char*>(),"fbf153a1c2d3")==0);

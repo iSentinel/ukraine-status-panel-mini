@@ -16,7 +16,14 @@
 // The start-up, setup and fault screens (src/Gfx.cpp) are drawn once each:
 // the firmware draws them whole.
 //
+// Nothing may be drawn outside the screen: the panel would cut it off.
+//
+// When all cases are drawn, an air alert also begins and ends over each of
+// them (checkAlertOverCases), and the values change while the alert frame is
+// on (checkAlertFrames).
+//
 // Usage: screen_cases <folder> [case ...]   (all cases when none is named)
+//        screen_cases --live   one running panel (host_screen/live_panel.h)
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -28,6 +35,8 @@
 #include "MiniMode.h"
 #include "MiniPowerLayout.h"
 #include "fake_world.h"
+#include "live_panel.h"
+#include "picture.h"
 #include "MiniAida64Display.h"
 
 namespace uspmini {
@@ -101,6 +110,12 @@ void powerScreen(Settings& s, PowerLayout layout, const char* lang) {
 void emergencyOutages() {
   world.power.reportedPlan = false;
   world.power.emergency = true;
+}
+
+/** The plan comes from the backup source; its file changed `hours` ago. */
+void backupPlan(int hours) {
+  world.power.backup = true;
+  world.power.changedAt = uint32_t(world.now) - uint32_t(hours) * 3600;
 }
 
 /** The operator has not published the plan of today yet. */
@@ -197,6 +212,19 @@ constexpr int kAlertLength = 84 * 60;
 const Case kCases[] = {
     // ---- clock screen ----
     {"clock-uk", [](Settings& s) { show(s, kTimePageMask); }},
+    // The dots are hidden on this screen only: see also checkHiddenDots().
+    {"clock-no-dots", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+     }},
+    // Without the dots the bottom line and the frame still tell the alert.
+    {"clock-no-dots-alert-frame", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.clock.miniDotsHidden = kTimePageMask;
+       s.clock.miniAlertPriority = false;
+       s.clock.miniAlertFrame = true;
+       kyivAlert(Missile);
+     }},
     {"clock-ru-seconds-second-city", [](Settings& s) {
        show(s, kTimePageMask, "ru");
        s.clock.miniTimeFormat = 1;   // 14:25:00 in one size
@@ -323,6 +351,21 @@ const Case kCases[] = {
        powerScreen(s, PowerLayout::Grid, "en");
        world.power.fresh = false;
        wait(86400);   // the kept plan is of other days now: it is not drawn
+     }},
+    {"power-backup-bands-uk", [](Settings& s) {
+       powerScreen(s, PowerLayout::Bands, "uk");
+       backupPlan(1);   // SvitloPulse does not answer
+     }},
+    {"power-backup-large-cells-ru", [](Settings& s) {
+       powerScreen(s, PowerLayout::Grid, "ru");
+       s.clock.miniPowerLargeCells = true;
+       backupPlan(24);   // the backup file did not change since yesterday
+       world.power.tomorrow = PowerDay{};
+     }},
+    {"power-backup-emergency-en", [](Settings& s) {
+       powerScreen(s, PowerLayout::List, "en");
+       backupPlan(3);
+       emergencyOutages();
      }},
     {"power-bands-emergency-uk", [](Settings& s) {
        powerScreen(s, PowerLayout::Bands, "uk");
@@ -658,6 +701,28 @@ const Case kCases[] = {
        show(s, kTimePageMask, "en");
        pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
      }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // The owner's large temperature changes places with the load. A shorter
+    // reading must erase the previous digits.
+    {"aida64-large-temperature", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 6540, 4100, 4400, 161000, 4200, 0, 10000, 9900}, 0x37f};
+     }, []() {
+       pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+     }, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // Three digits fit the card; the memory has no temperature and keeps
+    // its load large.
+    {"aida64-large-temperature-hot-ram", [](Settings& s) {
+       show(s, kTimePageMask);
+       s.aida64.largeTemperature = true;
+       pc = {{10000, 10400, 14250, 7400, 7100, 123456700, 250000}, 127};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
+    // A CPU without a temperature sensor keeps its load large too.
+    {"aida64-large-temperature-no-sensor", [](Settings& s) {
+       show(s, kTimePageMask, "en");
+       s.aida64.largeTemperature = true;
+       pc = {{2300, 0, 6540, 4100, 4400, 161000, 4200}, 125};
+     }, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1},
     {"aida64-gpu-fps-uk", [](Settings& s) {
        show(s, kTimePageMask);
        pc = {{4200, 7100, 9050, 5200, 4900, 0, 0, 14400, 9900, 8900}, 0x3ff};
@@ -942,15 +1007,8 @@ bool save(const std::vector<uint16_t>& pixels, const char* folder, const char* n
     std::printf("FAIL %s: cannot write %s\n", name, path.c_str());
     return false;
   }
-  std::fprintf(f, "P6\n%d %d\n255\n", Arduino_GFX::kWidth, Arduino_GFX::kHeight);
-  for (const uint16_t c : pixels) {
-    // RGB565: 5 bits of red, 6 of green, 5 of blue, spread to 0..255.
-    const unsigned char rgb[3] = {uint8_t((c >> 11) * 255 / 31),
-                                  uint8_t(((c >> 5) & 63) * 255 / 63),
-                                  uint8_t((c & 31) * 255 / 31)};
-    std::fwrite(rgb, 1, 3, f);
-  }
-  return std::fclose(f) == 0;
+  const bool written = writePpm(pixels.data(), f);
+  return std::fclose(f) == 0 && written;
 }
 
 /** Points where `a` and `b` differ; `first` gets the first of them. */
@@ -965,23 +1023,37 @@ int differences(const std::vector<uint16_t>& a, const std::vector<uint16_t>& b, 
   return count;
 }
 
-/** Draw one case, save its picture and check the full repaint. */
-bool drawCase(const Case& c, const char* folder) {
+/** Start the panel `m` with the settings and data of a case, and draw the
+ *  screen twice, as the panel does (see the top). */
+void startCase(const Case& c, Settings& s, MiniMode& m) {
   pc = {};
   world = FakeWorld();
   uspmini::miniClient = uspmini::MiniClient();   // no data left from the last case
   hostMillis = kStartMillis;
-  Settings s;
   s.setDefaults();
   c.setup(s);
   world.zone = s.clock.tzPosix;
   gfxApplyColors(s);
-  MiniMode m;
   if (c.before) c.before(m, s);
   m.service(s);
   wait(c.step);
   if (c.later) c.later();
   m.service(s);
+}
+
+/** True when the last case drew no point outside the screen. */
+bool stayedInside(const char* name) {
+  const unsigned outside = gfxDev()->outside;
+  gfxDev()->outside = 0;
+  if (outside) std::printf("FAIL %s: %u points outside the screen\n", name, outside);
+  return !outside;
+}
+
+/** Draw one case, save its picture and check the full repaint. */
+bool drawCase(const Case& c, const char* folder) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
   const std::vector<uint16_t> drawn = picture();
   m.invalidate(s);   // the same moment, the whole screen drawn again
   m.service(s);
@@ -1169,6 +1241,177 @@ bool checkRotationAfterFireworks() {
   return weather && time;
 }
 
+/** True when a full repaint changes nothing on the screen of `m`. */
+bool repaintsTheSame(MiniMode& m, const Settings& s) {
+  const std::vector<uint16_t> drawn = picture();
+  m.invalidate(s);
+  m.service(s);
+  return picture() == drawn;
+}
+
+/** An air alert begins and ends over case `c`, with the alert screen first:
+ *  the alert takes the whole screen at once and leaves no trace. */
+bool alertOverCase(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertPriority = true;
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.invalidate(s);
+  m.service(s);
+  wait(1);
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Missile;
+  m.service(s);
+  const bool shown = m.page() == Page::Alert && repaintsTheSame(m, s);
+  wait(1);
+  world.alert = Alert::Clear;
+  world.regional = RegionalDisplay::Clear;
+  m.service(s);
+  const bool gone = m.page() != Page::Alert && repaintsTheSame(m, s);
+  if (!shown) std::fprintf(stderr, "FAIL %s: the alert does not take the screen\n", c.name);
+  if (!gone) std::fprintf(stderr, "FAIL %s: the alert does not leave the screen\n", c.name);
+  return shown && gone;
+}
+
+/** True when the outer band of the screen, 4 points wide, has one colour. */
+bool edgeIsWhole() {
+  constexpr int kEdge = 4, kLast = Arduino_GFX::kWidth - kEdge;
+  const std::vector<uint16_t> drawn = picture();
+  for (int i = 0; i < int(drawn.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool edge = x < kEdge || y < kEdge || x >= kLast || y >= kLast;
+    if (edge && drawn[i] != drawn[0]) return false;
+  }
+  return true;
+}
+
+/** An alert is on over case `c`, shown by the frame only: the frame must be
+ *  whole, also when the values of the screen change and are drawn again. */
+bool alertFrameStays(const Case& c) {
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  s.clock.miniAlertsOn = s.clock.miniAlertFrame = true;
+  s.clock.miniAlertPriority = false;
+  world.alert = Alert::Active;
+  world.regional = RegionalDisplay::ReportedActive;
+  world.threats = Drone;
+  m.invalidate(s);
+  m.service(s);
+  if (m.page() == Page::Alert) return true;   // the test alert: no frame
+  const bool first = edgeIsWhole();
+  wait(c.step);
+  for (int32_t& value : pc.values) value += 500;   // other whole numbers
+  m.service(s);
+  const bool whole = first && edgeIsWhole() && repaintsTheSame(m, s);
+  if (!whole) std::fprintf(stderr, "FAIL %s: the alert frame is not whole\n", c.name);
+  return whole;
+}
+
+/** The check of alertFrameStays() for every case. */
+bool checkAlertFrames() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertFrameStays(c) && passed;
+  return passed;
+}
+
+/** The screen after a save that changed only the hidden dots. */
+std::vector<uint16_t> withHiddenDots(MiniMode& m, Settings& s, uint16_t hidden) {
+  s.clock.miniDotsHidden = hidden;
+  m.service(s);
+  return picture();
+}
+
+/** Hiding the dots of the shown screen wipes them at once, and showing them
+ *  again brings the same picture back. The choice for other screens changes
+ *  nothing here. */
+bool checkHiddenDots() {
+  Settings s;
+  MiniMode m;
+  startCase(kCases[0], s, m);   // the clock screen
+  const std::vector<uint16_t> usual = withHiddenDots(m, s, 0);
+  const uint16_t others = uint16_t(~kTimePageMask);
+  int first = 0;
+  const bool wiped = differences(usual, withHiddenDots(m, s, kTimePageMask), first) > 0;
+  const bool clean = repaintsTheSame(m, s);
+  const bool back = withHiddenDots(m, s, 0) == usual;
+  return wiped && clean && back && withHiddenDots(m, s, others) == usual;
+}
+
+/** The check of alertOverCase() for every case. */
+bool checkAlertOverCases() {
+  bool passed = true;
+  for (const Case& c : kCases) passed = alertOverCase(c) && passed;
+  return passed;
+}
+
+/** The largest reading that the AIDA64 parser accepts (number() in
+ *  MiniAida64Stream.h): 10000009.99 degrees, in hundredths. */
+constexpr int32_t kLargestReading = 1000000999;
+
+/** True when `reading` (hundredths of a degree) as the large temperature of
+ *  one card changes nothing outside that card, is a dash unless `fits`, and
+ *  leaves nothing behind when a usual reading comes next. The card is that
+ *  of the CPU, or of the GPU with `gpu`. */
+bool largeTemperatureStays(bool gpu, int32_t reading, bool fits) {
+  const auto start = [](Settings& s) {
+    show(s, kTimePageMask, "en");
+    s.aida64.largeTemperature = true;
+    pc = {{2300, 6100, 6540, 4100, 4400, 161000, 4200, 0, 6400, 7700}, 0x37f};
+  };
+  const Case c = {"", start, nullptr, [](MiniMode& m, const Settings&) { m.showPage(Page::Aida64); }, 1};
+  Settings s;
+  MiniMode m;
+  startCase(c, s, m);
+  const std::vector<uint16_t> usual = picture();
+  const auto drawWith = [&](int32_t value) {
+    pc.values[gpu ? kAidaGpuTemp : 1] = value;
+    m.service(s);
+    return picture();
+  };
+  const std::vector<uint16_t> odd = drawWith(reading);
+  const int left = gpu ? 232 - kAidaCardW : 8;
+  bool inside = true;
+  for (int i = 0; i < int(odd.size()); ++i) {
+    const int x = i % Arduino_GFX::kWidth, y = i / Arduino_GFX::kWidth;
+    const bool card = y >= kAidaTop && y < kAidaTop + kAidaCardH &&
+                      x >= left && x < left + kAidaCardW;
+    if (!card && odd[i] != usual[i]) inside = false;
+  }
+  // Every reading that does not fit gives the same picture: the dash.
+  const bool dash = odd == drawWith(kLargestReading);
+  return inside && dash != fits && drawWith(gpu ? 7700 : 6100) == usual;
+}
+
+/** The check of largeTemperatureStays() for usual, longest and impossible
+ *  readings of both signs. */
+bool checkLargeTemperature() {
+  for (const bool gpu : {false, true}) {
+    for (const int32_t reading : {10400, 99900, -9900})
+      if (!largeTemperatureStays(gpu, reading, true)) return false;
+    for (const int32_t reading : {100000, -100000, -kLargestReading})
+      if (!largeTemperatureStays(gpu, reading, false)) return false;
+  }
+  return true;
+}
+
+/** The scenes of the live panel: the cases of the panel screens. */
+const char* sceneName(size_t index) {
+  return index < sizeof(kCases) / sizeof(kCases[0]) ? kCases[index].name : nullptr;
+}
+bool startScene(const char* name, Settings& s, MiniMode& m) {
+  for (const Case& c : kCases) {
+    if (std::strcmp(name, c.name)) continue;
+    m = MiniMode();   // only now: an unknown name must change nothing
+    startCase(c, s, m);
+    return true;
+  }
+  return false;
+}
+
 /** True when `name` is one of the names asked for (all when none is asked). */
 bool wanted(const char* name, int count, char** names) {
   for (int i = 0; i < count; ++i)
@@ -1191,8 +1434,14 @@ const char* unknownName(int count, char** names) {
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <folder> [case ...]\n", argv[0]);
+    std::fprintf(stderr, "usage: %s <folder> [case ...] | --live\n", argv[0]);
     return 2;
+  }
+  if (!std::strcmp(argv[1], "--live")) {
+    Settings start;
+    start.setDefaults();
+    gfxBegin(start);
+    return livePanel({sceneName, startScene});
   }
   const char* folder = argv[1];
   const int count = argc - 2;   // the case names asked for
@@ -1212,22 +1461,32 @@ int main(int argc, char** argv) {
   for (const Case& c : kCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawCase(c, folder);
+    failed += !(drawCase(c, folder) && stayedInside(c.name));
   }
   for (const StatusCase& c : kStatusCases) {
     if (!wanted(c.name, count, names)) continue;
     ++drawn;
-    failed += !drawStatusCase(c, folder);
+    failed += !(drawStatusCase(c, folder) && stayedInside(c.name));
   }
   if (!checkClockWrites()) {
     std::fprintf(stderr, "FAIL clock writes or incremental clock pixels\n");
     return 1;
   }
+  if (!checkHiddenDots()) {
+    std::fprintf(stderr, "FAIL hiding the status dots of one screen\n");
+    return 1;
+  }
   if (!checkNewYear()) return 1;   // it has named the moment
+  if (!checkLargeTemperature()) {
+    std::fprintf(stderr, "FAIL a large temperature leaves its card\n");
+    return 1;
+  }
   if (!checkRotationAfterFireworks()) {
     std::fprintf(stderr, "FAIL rotation after the New Year fireworks\n");
     return 1;
   }
+  if (!count && !checkAlertOverCases()) return 1;   // it has named the case
+  if (!count && !checkAlertFrames()) return 1;      // it has named the case
   std::printf("%d cases drawn, %d failed\n", drawn, failed);
   return drawn && !failed ? 0 : 1;
 }
