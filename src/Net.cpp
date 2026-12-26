@@ -72,6 +72,9 @@ static void logBoot() {
 
 static void onStaDisconnected(uint16_t reason) {
   g_assoc = false;
+#if defined(ARDUINO_ARCH_ESP8266)
+  keepalive::connectionLost();
+#endif
   if (reason == 8 || reason == 36) return;   // our own disconnect, see above
   g_lastReason = reason;
   if (USP_WIFI_LOG && g_attempt.disconnect(uint8_t(reason))) logEvent(wifilog::kDisc, uint8_t(reason));

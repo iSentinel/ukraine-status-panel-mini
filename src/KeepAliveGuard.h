@@ -27,6 +27,8 @@ class SkipRun {
     count_ = ongoing(now) ? count_ + 1 : 1;
     last_ = now;
   }
+  // The connection ended: the next one starts without old silences.
+  void reset() { count_ = 0; }
   // True when the router has been silent for about 30 seconds or longer.
   bool dead(uint32_t now) const { return count_ >= kDeadCount && ongoing(now); }
 
@@ -46,5 +48,8 @@ uint32_t skipped();
 
 // True when only a restart helps the connection (see above).
 bool connectionDead();
+
+// Call when the connection to the router ends. skipped() keeps its number.
+void connectionLost();
 
 }  // namespace keepalive

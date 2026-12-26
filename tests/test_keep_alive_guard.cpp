@@ -105,6 +105,19 @@ int main() {
   }
   assert(!g_stopped && g_sent == 1 && keepalive::skipped() == 1000);
 
+  // The connection ends and is back 2 seconds later: the old silence must not
+  // restart the panel. Three new ones in a row still do. The total stays.
+  assert(keepalive::connectionDead());
+  keepalive::connectionLost();
+  g_now += 2000;
+  assert(!keepalive::connectionDead());
+  for (int i = 0; i < 3; i++) {
+    assert(!keepalive::connectionDead());
+    pm_send_nullfunc(0, 0);
+    g_now += 10000;
+  }
+  assert(keepalive::connectionDead() && keepalive::skipped() == 1003);
+
   // Every other function still learns that there is no buffer.
   assert(otherSender(24, 0) == nullptr);
   assert(otherSender(24, 40) == nullptr);
@@ -113,7 +126,7 @@ int main() {
   // the send function.
   g_used = 0;
   pm_send_nullfunc(0, 0);
-  assert(g_sent == 2 && keepalive::skipped() == 1000);
+  assert(g_sent == 2 && keepalive::skipped() == 1003);
   assert(__wrap_ppTxPkt(otherSender(24, 0)) == 7 && g_sent == 3);
 
   std::puts("PASS keep-alive guard");

@@ -76,6 +76,10 @@ bool keepalive::connectionDead() {
   return g_run.dead(millis());
 }
 
+void keepalive::connectionLost() {
+  g_run.reset();
+}
+
 // --wrap in platformio.ini sends every call of the two functions below here;
 // __real_<name> is the original.
 
