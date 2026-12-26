@@ -7,7 +7,10 @@
 #include "Clock.h"
 #include "MiniClient.h"
 #include "Platform.h"
+#include "RestartWhy.h"
 #include "Settings.h"
+
+extern RestartWhy appRestartWhy();   // why the panel started (main.cpp)
 
 namespace uspmini {
 MiniHistory miniHistory;
@@ -24,8 +27,14 @@ constexpr uint32_t kMinBlock = 4096;
 
 // What this start came after.
 EventStart startReason() {
-  if (platformRestartedAfterFault()) return EventStart::Fault;
-  return platformPoweredOn() ? EventStart::PowerOn : EventStart::Restart;
+  switch (appRestartWhy()) {
+    case RestartWhy::Power:
+    case RestartWhy::LowPower:   return EventStart::PowerOn;
+    case RestartWhy::Crash:
+    case RestartWhy::Frozen:
+    case RestartWhy::AfterCrash: return EventStart::Fault;
+    default:                     return EventStart::Restart;
+  }
 }
 
 // The mains as the panel knows them. The Shelly or the pinged device of the

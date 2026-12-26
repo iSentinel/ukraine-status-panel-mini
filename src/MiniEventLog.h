@@ -258,7 +258,9 @@ int storedEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {
  * there are not written again.
  *
  * @return how many of the records, the oldest first, were seen in the file.
- *         The others may be tried again at any time.
+ *         The others may be tried again at any time. Two real records with
+ *         exactly the same bytes (same second, kind and state) look like
+ *         such a try, so the second one is left out; it tells nothing new.
  */
 template <class FileSystem>
 uint8_t saveEvents(FileSystem& fs, const EventRecord* records, uint8_t count) {

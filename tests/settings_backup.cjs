@@ -9,6 +9,9 @@
 //      file has no passwords;
 //   2. "Full copy with passwords" first warns in the page language; only
 //      after "OK" it downloads /api/export?secrets=1, after "Cancel" nothing;
+//      while the panel has no page password, it only says in the page
+//      language that one is needed, asks nothing and downloads nothing,
+//      and so it does again after the password is removed;
 //   3. "Import & reboot" without a file, or with a file that is not JSON,
 //      only shows a note in the page language and sends nothing;
 //   4. a JSON file is sent to /api/import exactly as it is, as JSON, only
@@ -31,14 +34,14 @@ const FULL_BACKUP = '{"mode":"mini","wifi":[{"ssid":"Home","pass":"x"}]}\n';
 const TEXT = {
   en: {warn: 'The file will hold your Wi-Fi passwords', pick: 'Pick a config',
     notJson: 'Not valid JSON', done: 'Imported, rebooting',
-    failed: 'Import failed', reboot: 'Apply this configuration and reboot?'},
+    failed: 'Import failed', needPass: 'First set a page password', reboot: 'Apply this configuration and reboot?'},
   uk: {warn: 'У файлі будуть ваші паролі Wi-Fi', pick: 'Спершу виберіть файл',
     notJson: 'Файл не є правильним JSON', done: 'Імпортовано',
-    failed: 'Не вдалося імпорт',
+    failed: 'Не вдалося імпорт', needPass: 'Спершу задайте нижче пароль',
     reboot: 'Застосувати ці налаштування й перезавантажити?'},
   ru: {warn: 'В файле будут ваши пароли Wi-Fi', pick: 'Сначала выберите файл',
     notJson: 'Файл не является правильным JSON', done: 'Импортировано',
-    failed: 'Не удалось импорт',
+    failed: 'Не удалось импорт', needPass: 'Сначала задайте ниже пароль',
     reboot: 'Применить эти настройки и перезагрузить?'},
 };
 
@@ -69,9 +72,15 @@ function answer(route, lang, panel) {
     panel.loads++;
     return route.fulfill({contentType: 'text/html; charset=utf-8', body: html});
   }
+  if (url.pathname === '/api/config' && req.method() === 'POST') {
+    // The only change this test makes: the page password is removed.
+    panel.passSet = false;
+    return route.fulfill({json: {ok: true}});
+  }
   if (url.pathname === '/api/config') {
     return route.fulfill({json: {mode: 'mini', brightness: 60,
-      chip: 'esp8266', rotation: 0, apPassSet: true, clock: {lang}}});
+      chip: 'esp8266', rotation: 0, apPassSet: true, clock: {lang},
+      auth: {user: 'admin', passSet: panel.passSet}}});
   }
   if (url.pathname === '/api/status') {
     return route.fulfill({json: {fw: 'USP Mini', mode: 'sta',
@@ -102,7 +111,7 @@ function answerImport(route, panel) {
 
 // A fresh record of what the made-up panel saw.
 function newPanel() {
-  return {agree: true, importAnswer: 'ok', errors: [], questions: [],
+  return {agree: true, passSet: true, importAnswer: 'ok', errors: [], questions: [],
     exports: [], imports: [], loads: 0};
 }
 
@@ -162,6 +171,38 @@ async function checkExport(browser, lang) {
   assert.deepEqual(panel.exports, ['', '?secrets=1'], lang + ': downloads');
   assert.deepEqual(panel.errors, []);
   await page.close();
+}
+
+// Presses "Full copy with passwords" on a panel without a page password and
+// checks that the page only explains what to do.
+async function checkRefused(page, lang, panel) {
+  const asked = panel.questions.length;
+  await page.locator('button[onclick="exportCfg(true)"]').click();
+  assert.ok((await note(page)).startsWith(TEXT[lang].needPass),
+    lang + ': page password needed');
+  assert.equal(panel.questions.length, asked, lang + ': nothing asked');
+  assert.deepEqual(panel.exports, [], lang + ': nothing downloaded');
+  assert.equal(await page.evaluate(() => document.activeElement.id),
+    'authPass', lang + ': the password field is ready');
+}
+
+// Check 2 without a page password: none was ever set, or it was removed
+// while the page was open. The plain export works in both cases.
+async function checkExportNoPassword(browser, lang) {
+  for (const passSet of [false, true]) {
+    const panel = newPanel();
+    panel.passSet = passSet;
+    const page = await openPage(browser, lang, panel);
+    if (passSet) {
+      await page.locator('#authRemoveBtn').click();
+      await note(page);
+    }
+    await checkRefused(page, lang, panel);
+    const plain = page.locator('button[onclick="exportCfg(false)"]');
+    assert.equal(await download(page, plain), BACKUP, lang + ': plain file');
+    assert.deepEqual(panel.errors, []);
+    await page.close();
+  }
 }
 
 // Waits up to 2 seconds until `ready()` is true: some answers of the page
@@ -241,6 +282,7 @@ async function checkFailedImport(browser, lang) {
   try {
     for (const lang of ['en', 'uk', 'ru']) {
       await checkExport(browser, lang);
+      await checkExportNoPassword(browser, lang);
       await checkBadFile(browser, lang);
       await checkGoodImport(browser, lang);
       await checkFailedImport(browser, lang);

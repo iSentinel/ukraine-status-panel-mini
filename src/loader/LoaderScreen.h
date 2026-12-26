@@ -10,7 +10,8 @@ namespace loader {
 
 void screenBegin();
 void screenHome();                     // network, QR code, address
-void screenBusy();                     // an upload has started
+void screenStep(const char* line1, const char* line2);  // work before a download
+void screenBusy();                     // a file has started to arrive
 void screenProgress(uint8_t percent);  // 0..100
 void screenFailed(const char* code);   // the file was refused: why
 void screenDone();                     // installed, restarting

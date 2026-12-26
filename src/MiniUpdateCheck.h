@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "MiniFlashText.h"   // USP_SNPRINTF()
+#include "UpdateBuilds.h"    // kUpdateBuilds: names and sizes of all builds
 
 // The list this build reads. A panel takes at most 2048 bytes of it
 // (kBodyMax in MiniClient.cpp, the same in the released 0.5.x panels), so
@@ -143,46 +144,9 @@ inline int compareVersions(const char* a, const char* b) {
   return compareLabels(a + 1, b + 1);
 }
 
-// One build in latest.json: its name there (FW_VARIANT), the end of its
-// file name after "usp-mini-<version>", and the largest file its board
-// takes. The web page (webui.html, BUILD_FILES) has the same table, and
-// tools/build_release_set.py makes the files with these names.
-struct UpdateBuild {
-  const char* variant;
-  const char* suffix;
-  uint32_t maxSize;
-};
-constexpr uint32_t kEsp8266MaxSize = 1044464;   // 4 MB flash, 1 MB storage
-constexpr uint32_t kSdc2MaxSize = 1572864;      // one 1.5 MB program slot:
-                                                // SDC2, C2 and NM-TV-154
-constexpr uint32_t kProMaxSize = 2228224;       // one Pro program slot (8 MB)
-
 // The build called `variant`, or nullptr for a name not in the table.
 inline const UpdateBuild* updateBuild(const char* variant) {
-  static const UpdateBuild kBuilds[] = {
-      {"esp8266-noshelly", "", kEsp8266MaxSize},
-      {"esp8266", "-shelly", kEsp8266MaxSize},
-      {"esp8266-nopower", "-nopower", kEsp8266MaxSize},
-      {"esp8266-full", "-shelly", kEsp8266MaxSize},   // 0.4.2 build, now -shelly
-#ifndef ARDUINO_ARCH_ESP8266
-      // Left out of the ESP8266 builds: there this table takes scarce
-      // memory (a few hundred bytes for these rows), and a panel only ever
-      // looks up its own build name.
-      {"sdc2-noshelly", "-sdc2", kSdc2MaxSize},
-      {"sdc2", "-sdc2-shelly", kSdc2MaxSize},
-      {"sdc2-nopower", "-sdc2-nopower", kSdc2MaxSize},
-      {"c2-noshelly", "-c2", kSdc2MaxSize},
-      {"c2", "-c2-shelly", kSdc2MaxSize},
-      {"c2-nopower", "-c2-nopower", kSdc2MaxSize},
-      {"nmtv-noshelly", "-nmtv", kSdc2MaxSize},
-      {"nmtv", "-nmtv-shelly", kSdc2MaxSize},
-      {"nmtv-nopower", "-nmtv-nopower", kSdc2MaxSize},
-      {"pro-noshelly", "-pro", kProMaxSize},
-      {"pro", "-pro-shelly", kProMaxSize},
-      {"pro-nopower", "-pro-nopower", kProMaxSize},
-#endif
-  };
-  for (const auto& b : kBuilds)
+  for (const auto& b : kUpdateBuilds)
     if (variant && !strcmp(variant, b.variant)) return &b;
   return nullptr;
 }

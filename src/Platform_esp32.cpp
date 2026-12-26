@@ -13,6 +13,7 @@
 #include "config.h"
 #include "CrashRecord.h"
 #include "LiveHeapLows.h"
+#include "WifiLog.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/portmacro.h>
 
@@ -75,11 +76,6 @@ bool platformRestartedAfterFault() {
   return crash;
 }
 
-bool platformPoweredOn() {
-  const esp_reset_reason_t why = esp_reset_reason();
-  return why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT;
-}
-
 // The crash record's reason code for this reset, or 0 for a normal one.
 static uint8_t crashCode(esp_reset_reason_t why) {
   if (why == ESP_RST_PANIC) return CRASH_RST_PANIC;
@@ -129,6 +125,36 @@ uint8_t platformQuickBootCount() {
 void platformQuickBootClear() {
   s_quickBoot[0] = QUICK_BOOT_MAGIC;
   s_quickBoot[1] = 0;
+}
+
+// ---- Wi-Fi event journal ----------------------------------------------------
+// Not kept on the ESP32 (config.h refuses USP_WIFI_LOG=1 here): its Wi-Fi
+// events run in their own task, at the same time as the loop, and the
+// journal has no lock. Reading gives 0, so the journal counts as empty.
+uint32_t platformWifiLogRead(unsigned) { return 0; }
+void platformWifiLogWrite(unsigned, uint32_t) {}
+
+uint8_t platformResetCode() { return uint8_t(esp_reset_reason()); }
+
+// ---- the reason of a restart -------------------------------------------------------
+static __NOINIT_ATTR uint32_t s_restartNote;
+
+void platformNoteRestart(RestartWhy why) { s_restartNote = restartNote(why); }
+
+// What the chip says.
+static RestartWhy chipRestartWhy() {
+  const esp_reset_reason_t why = esp_reset_reason();
+  if (why == ESP_RST_POWERON || why == ESP_RST_EXT) return RestartWhy::Power;
+  if (why == ESP_RST_BROWNOUT) return RestartWhy::LowPower;
+  const uint8_t code = crashCode(why);
+  if (!code) return RestartWhy::Restart;
+  return code == CRASH_RST_PANIC ? RestartWhy::Crash : RestartWhy::Frozen;
+}
+
+RestartWhy platformRestartWhy(bool crashed) {
+  const uint32_t note = s_restartNote;
+  s_restartNote = 0;
+  return restartWhy(chipRestartWhy(), crashed, note);
 }
 
 // ---- crash record ------------------------------------------------------------------
@@ -203,7 +229,7 @@ static void startLowsTimer() {
   esp_timer_start_periodic(s_lowsTimer, 100000);   // microseconds
 }
 
-void platformCrashRecordBegin() {
+bool platformCrashRecordBegin() {
   const esp_reset_reason_t why = esp_reset_reason();
   const uint8_t code = crashCode(why);
   // After a power cut the surviving memory holds random data: start clean.
@@ -211,6 +237,7 @@ void platformCrashRecordBegin() {
   if (code) crashCapture(code);
   platformCrashLowsReset();
   startLowsTimer();
+  return code != 0;
 }
 
 bool platformCrashRecordGet(PlatformCrashRecord& out) {
