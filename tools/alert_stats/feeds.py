@@ -72,16 +72,23 @@ def merge(found, more):
         found[area] = min(old, since) if old and since else old or since
 
 
+def is_long_community(kind, start):
+    """True for a community whose alert is older than a day.
+
+    Some communities near the front have an alert for months. The other
+    services leave them out; with them the whole district would never end.
+    """
+    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    return kind.lower() == "community" and start < day_ago
+
+
 def read_official(text, places):
     """Read a list in the form of the official UkraineAlarm service."""
     data = json.loads(text)
     found = {}
-    # Some communities near the front have an alert for months. The other
-    # services leave them out; with them the whole district would never end.
-    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     for item in data["regions"] if isinstance(data, dict) else data:
         starts = [a["lastUpdate"] for a in item["activeAlerts"] if a["type"] == "AIR"]
-        if item["regionType"] == "Community" and starts and min(starts) < day_ago:
+        if starts and is_long_community(item["regionType"], min(starts)):
             continue
         if starts and item["regionId"] in places.by_id:
             merge(found, places.areas(*places.by_id[item["regionId"]], min(starts)))
@@ -122,6 +129,19 @@ def read_states(text, places):
     for name, state in json.loads(text)["states"].items():
         if state["alertnow"]:
             merge(found, places.areas(name, None, state.get("changes")))
+    return found
+
+
+def read_tryvoha(text, places):
+    """Read the alert list of tryvoha.online."""
+    data = json.loads(text)
+    if data["stale"]:   # its own source is silent: the list may be old
+        raise ValueError("the service says that its data is old")
+    found = {}
+    for item in data["alerts"]:
+        place = places.by_id.get(str(item["id"]))   # the official numbers
+        if place and not is_long_community(item["type"], item["started_at"]):
+            merge(found, places.areas(*place, item["started_at"]))
     return found
 
 
@@ -166,6 +186,8 @@ FEEDS = {
     "JAAM": Feed("https://jaam.net.ua/alerts_statuses_v2.json", 40, read_states, "область:"),
     "Ubilling Klymenko": Feed(UBILLING + "klimenko", 20, read_states, "область:"),
     "Ubilling alerts.in.ua": Feed(UBILLING + "aiu", 20, read_states, "область:", 10),
+    # Its answers are kept for 30 seconds, so reading more often gives nothing.
+    "tryvoha.online": Feed("https://tryvoha.online/api/v1/alerts", 30, read_tryvoha),
     "Kyiv Digital": Feed("https://kyiv.digital/open-api/air-alert/state", 30, read_kyiv,
                          "область: м. Київ"),
 }

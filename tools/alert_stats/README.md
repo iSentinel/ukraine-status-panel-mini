@@ -42,6 +42,13 @@ systemctl --user status alert-stats         # проверить
 такого шага. Сервисы считают запросы по интернет-адресу, а он общий с
 панелями дома: не делайте паузы короче.
 
+## Откуда данные
+
+NEPTUN (neptun.in.ua), siren.pp.ua, alerts.in.ua, alerts-api.dan.org.ua,
+JAAM (jaam.net.ua), Ubilling (ubilling.net.ua), [tryvoha.online](https://tryvoha.online/)
+и Киев Цифровой (kyiv.digital). Это не официальные системы оповещения:
+при тревоге следуйте официальным сигналам.
+
 ## Новый источник
 
 В `feeds.py` добавьте функцию чтения и одну строку в `FEEDS`, затем
