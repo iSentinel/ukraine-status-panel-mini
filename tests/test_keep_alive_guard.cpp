@@ -1,7 +1,10 @@
 // Host test for src/KeepAliveGuard.cpp (issue 333): the Wi-Fi library asks
 // for a buffer for a keep-alive message while none is free.
-// The functions of the closed library are played by small stand-ins here;
-// that the real one behaves the same was checked on the panel.
+// The functions of the closed library are played by small stand-ins here,
+// written after its machine code. This test says nothing about the real
+// library: that takes a panel. tools/run_host_tests.py builds it with -O2,
+// because the guard depends on where it is called from, and the compiler
+// may only move calls around when it optimises.
 #define ARDUINO_ARCH_ESP8266
 #define NONOSDK22x_190703
 #include "../src/KeepAliveGuard.cpp"
@@ -33,8 +36,9 @@ extern "C" int __real_ppTxPkt(Frame*) {
 }
 
 // The callers are far apart in memory, as in the library, so that the guard
-// can tell them from each other.
-#define LIBRARY_CODE extern "C" __attribute__((noinline, aligned(4096)))
+// can tell them from each other. noipa: the compiler makes no copies of them
+// at other addresses.
+#define LIBRARY_CODE extern "C" __attribute__((noipa, aligned(4096)))
 
 // The keep-alive message of the library: stops when it gets no buffer, and
 // writes the header, the lengths and the flags otherwise.

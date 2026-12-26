@@ -75,7 +75,10 @@ uint32_t keepalive::skipped() {
 // Gives a buffer for a message, or nullptr when none is free. `body` gets
 // the address right after the header.
 extern "C" Frame* __real_ieee80211_getmgtframe(uint8_t** body, int header, int payload);
-extern "C" Frame* __wrap_ieee80211_getmgtframe(uint8_t** body, int header, int payload) {
+// noinline: it must stay a real call, or its return address is not the
+// caller's any more.
+extern "C" __attribute__((noinline)) Frame* __wrap_ieee80211_getmgtframe(uint8_t** body, int header,
+                                                                         int payload) {
   Frame* const frame = __real_ieee80211_getmgtframe(body, header, payload);
   if (frame || header != kHeaderBytes || payload != 0) return frame;
   if (!fromKeepAlive(__builtin_return_address(0))) return nullptr;
