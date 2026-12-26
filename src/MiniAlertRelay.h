@@ -97,7 +97,6 @@ class RelaySession {
   static constexpr uint32_t kSilentMs = 20000;
   static constexpr uint32_t kFirstRetryMs = 5000;
   static constexpr uint32_t kLongestRetryMs = 60000;
-  static constexpr uint8_t kFramesPerStep = 4;
 
   /** Close the connection and forget the problem (switched off). */
   void stop(RelayPort& port) {
@@ -108,7 +107,9 @@ class RelaySession {
   }
 
   /**
-   * One step: connect when it is time to, or read what has come.
+   * One step: connect when it is time to, or read at most one frame. When
+   * several have come, the next steps read them in order, so a later frame
+   * never hides an alert that came before it.
    *
    * @param now        millis().
    * @param epoch      the time of day in seconds since 1970.
@@ -125,25 +126,23 @@ class RelaySession {
         connect(now, request, port);
       return false;
     }
-    bool received = false;
-    for (uint8_t i = 0; i < kFramesPerStep; ++i) {
-      used_ += uint8_t(port.read(frame_ + used_, kRelayFrameLen - used_));
-      if (used_ < kRelayFrameLen) break;
-      used_ = 0;
-      const RelayProblem wrong = take(epoch, port, level);
-      if (wrong != RelayProblem::None && wrong != RelayProblem::NoData) {
-        fail(now, wrong, port);
-        return false;
-      }
-      problem_ = wrong;
-      received = wrong == RelayProblem::None;
-      since_ = now;
-      retryMs_ = 0;
-      ++frames_;
+    used_ += uint8_t(port.read(frame_ + used_, kRelayFrameLen - used_));
+    if (used_ < kRelayFrameLen) {
+      if (!port.connected()) fail(now, RelayProblem::Closed, port);
+      else if (now - since_ >= kSilentMs) fail(now, RelayProblem::Silent, port);
+      return false;
     }
-    if (!received && !port.connected()) fail(now, RelayProblem::Closed, port);
-    else if (now - since_ >= kSilentMs) fail(now, RelayProblem::Silent, port);
-    return received;
+    used_ = 0;
+    const RelayProblem wrong = take(epoch, port, level);
+    if (wrong != RelayProblem::None && wrong != RelayProblem::NoData) {
+      fail(now, wrong, port);
+      return false;
+    }
+    problem_ = wrong;
+    since_ = now;
+    retryMs_ = 0;
+    ++frames_;
+    return wrong == RelayProblem::None;
   }
 
   /** Close the connection for `why` and try again after a pause. */

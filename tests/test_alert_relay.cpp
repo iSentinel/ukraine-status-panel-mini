@@ -5,8 +5,9 @@
 //      tests/test_alert_relay.py, which checks the server;
 //   2. a frame that was changed, sent again, is about another place or has
 //      a wrong time is refused and closes the connection;
-//   3. frames in pieces, silence, a closed line, growing pauses, another
-//      place, and no connecting while an alert check is near;
+//   3. frames in pieces, several frames at once (an alert is never hidden
+//      by what follows it), silence, a closed line, growing pauses,
+//      another place, and no connecting while an alert check is near;
 //   4. joining both sources: an alert of either is shown, an all-clear
 //      never comes from one while the other reports an alert, and without
 //      a relay nothing changes;
@@ -135,6 +136,47 @@ void goodFrames() {
   const bool early = p.step(30);
   const bool whole = p.step(31);
   expect("a frame in pieces is put together", !early && whole && p.level == RegionalEvidence::Warning);
+}
+
+// Several frames that came while the panel was busy: `first` and then `next`,
+// read by the steps that follow. The panel's own source says "no alert" all
+// the time. True when the alert is shown and then held for its two minutes.
+bool alertSurvives(uint8_t first, const std::string& next) {
+  Panel p;
+  p.step(0);
+  p.port.in = frame(p.place, first, kTimeMs) + next;
+  RegionalState relay(14);
+  AlertBlend blend;
+  bool shown = false;
+  for (uint32_t now = 1; now < 5; ++now) {
+    if (!p.step(now)) continue;
+    noteRelayLevel(relay, p.level, now);   // as MiniClient::noteRelay() does
+    shown = shown || alertOf(blend.join(D::Clear, relay.state(now), now)) == Alert::Active;
+  }
+  const uint32_t later = 60000;   // the relay is silent since then
+  return shown && p.port.in.empty() &&
+         alertOf(blend.join(D::Clear, relay.state(later), later)) == Alert::StaleActive &&
+         blend.join(D::Clear, relay.state(later * 3), later * 3) == D::Clear;
+}
+
+void severalFrames() {
+  const RelayRequest place(14, "бучанський");
+  std::string changed = frame(place, 0, kTimeMs + 1);
+  changed[5] ^= 1;
+  expect("red, then no data", alertSurvives(2, frame(place, 3, kTimeMs + 1)));
+  expect("yellow, then no data", alertSurvives(1, frame(place, 3, kTimeMs + 1)));
+  expect("red, then no alert", alertSurvives(2, frame(place, 0, kTimeMs + 1)));
+  expect("red, then a changed frame", alertSurvives(2, changed));
+  expect("red, then a repeated frame", alertSurvives(2, frame(place, 2, kTimeMs)));
+
+  // The relay closes the line after its frames: they still count.
+  Panel p;
+  p.step(0);
+  p.port.in = frame(p.place, 3, kTimeMs) + frame(p.place, 2, kTimeMs + 1);
+  p.port.line = false;
+  expect("frames before the end of the line count",
+         !p.step(1) && p.step(2) && p.level == RegionalEvidence::Active &&
+         !p.step(3) && p.session.problem() == RelayProblem::Closed);
 }
 
 // One frame on a new connection must be refused for `why`.
@@ -299,6 +341,7 @@ void settings() {
 int main() {
   bytes();
   goodFrames();
+  severalFrames();
   badFrames();
   connection();
   joining();

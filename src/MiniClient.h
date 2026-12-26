@@ -91,8 +91,15 @@ class MiniClient {
   RegionalDisplay regionalDisplay() const;
   Alert alert() const;
 #if USP_MINI_ALERT_RELAY
-  /** A level from the owner's alert relay for the place watched now. */
-  void noteRelay(RegionalEvidence level) { noteRelayLevel(relay_,level,millis()); }
+  /**
+   * A level from the owner's alert relay for the place watched now. The
+   * state is asked for at once, so that blend_ sees every alert, also one
+   * that the next frame takes back before the screen is drawn.
+   */
+  void noteRelay(RegionalEvidence level) {
+    noteRelayLevel(relay_,level,millis());
+    (void)regionalDisplay();
+  }
   /** The relay is switched off: what it said no longer counts. */
   void forgetRelay() { relay_.clear(); }
 #endif
