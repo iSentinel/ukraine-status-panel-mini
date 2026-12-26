@@ -32,8 +32,7 @@ KEPT = ("platform", "board", "framework", "board_build.partitions",
         "build_src_filter", "lib_deps", "lib_ignore", "extra_scripts",
         "custom_sdkconfig")
 # The builds without MQTT (docs/MQTT_HOME_ASSISTANT.md).
-NO_MQTT = {"usp_mini_c2_noshelly", "usp_mini_nmtv_noshelly",
-           "usp_mini_nmtv_nopower_touch"}
+NO_MQTT = {"usp_mini_nmtv_noshelly", "usp_mini_nmtv_nopower_touch"}
 
 
 # Every build of the project. A new build is added here on purpose.
@@ -42,8 +41,7 @@ SUPPORTED = (
      "usp_mini_loader", "usp_mini_pro_noshelly_touch", "usp_mini_nmtv_nopower_touch",
      "usp_mini_ultra_soak"}             # test runs on the Ultra, not a release
     | {f"usp_mini_{board}{kind}" for board in BOARDS for kind in ("", "_noshelly", "_nopower")}
-) - {"usp_mini_sdc2", "usp_mini_c2",    # no Shelly builds for these boards (PR 97)
-     "usp_mini_nmtv"}                       # nor for NM-TV-154 (PR 109)
+) - {"usp_mini_nmtv"}    # no Shelly build for NM-TV-154 (PR 109)
 
 
 def check_supported(ini):
@@ -69,8 +67,8 @@ def builds_of(ini, board):
     """Names of the builds of a board, the main one first."""
     prefix = f"usp_mini_{board}"
     names = [s[4:] for s in ini.sections() if s.startswith("env:")]
-    # The main build of SD PRO, SmallTV (ESP32-C2) and NM-TV-154 is the one
-    # without Shelly: they have no Shelly build (PR 97, PR 109).
+    # The first build of NM-TV-154 is the one without Shelly: it has no
+    # Shelly build (PR 109).
     main = prefix if prefix in names else prefix + "_noshelly"
     return [main] + sorted(n for n in names if n.startswith(prefix + "_") and n != main)
 

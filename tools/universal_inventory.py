@@ -9,16 +9,15 @@ from pathlib import Path
 
 from loguru import logger
 
+from build_names import SLOT_BYTES
 from check_release_dir import RETIRED_BUILDS, RETIRED_FROM
 from verify_esp32_app import verify
 from verify_usp_mini_image import verify as verify_esp8266
 
+# Board -> (start of its PlatformIO environments, bytes of its program slot).
 BOARDS = {
-    "esp8266": ("usp_mini_release", 1044464),
-    "sdc2": ("usp_mini_sdc2", 1572864),
-    "c2": ("usp_mini_c2", 1572864),
-    "nmtv": ("usp_mini_nmtv", 1572864),
-    "pro": ("usp_mini_pro", 2228224),
+    board: ("usp_mini_" + ("release" if board == "esp8266" else board), slot)
+    for board, slot in SLOT_BYTES.items()
 }
 MODES = (("noshelly", "_noshelly"), ("shelly", ""), ("nopower", "_nopower"))
 # A release candidate label, such as 0.6.1-rc1.
@@ -29,8 +28,8 @@ def matrix():
     """Enumerate the standard variants that are still built.
 
     Every board has three variants (see MODES), except the builds that are
-    no longer made (RETIRED_BUILDS in tools/check_release_dir.py): the SDC2
-    and C2 Shelly builds. Touch test builds are never listed.
+    no longer made (RETIRED_BUILDS in tools/check_release_dir.py): the
+    NM-TV-154 Shelly build. Touch test builds are never listed.
     """
     result = {}
     for board, (base, slot) in BOARDS.items():
@@ -54,7 +53,7 @@ def require_current_rc(version):
 
     The tools here know only the current set of builds (see matrix()).
     The candidates before RETIRED_FROM (0.6.0-rcN) had 15 apps, with the
-    SDC2 and C2 Shelly builds; checking them against the current set
+    NM-TV-154 Shelly build; checking them against the current set
     would mark an incomplete old set as complete. Their files are checked
     with tools/check_app.py instead, whose list known_apps.json keeps
     their SHA-256 (docs/HOST_VERIFICATION.md).
