@@ -1240,7 +1240,6 @@ bool checkEvents() {
   walk.mode().showPage(Page::Power);
   world.mains = Mains::Off;
   walk.expect("the owner's choice first", 1, Page::Power);
-  // The plan of the stand-in world: the next outage begins at 16:00.
   world.mains = Mains::On;
   walk.expect("mains back", 400, Page::Time);
   // The plan of the stand-in world: the next outage begins at 21:00.
