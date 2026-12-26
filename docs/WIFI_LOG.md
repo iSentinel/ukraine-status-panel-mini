@@ -30,17 +30,17 @@ panel's `uptime` from the same `/api/status` answer: the event happened
 | Event | Value | Meaning |
 |---|---|---|
 | `boot` | reset reason code of the chip | the panel started. ESP8266: 0 power on, 1 hardware watchdog, 2 crash, 3 software watchdog, 4 software restart (update, settings, setup-mode retry), 6 reset button or power dip |
-| `restart` | 1 web page, 2 setup-mode retry, 3 rescue mode or the quiet restart after a crash | the panel restarts itself on purpose, written right before the restart |
+| `restart` | 1 web page, 2 setup-mode retry, 3 rescue mode or the quiet restart after a crash, 4 the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes | the panel restarts itself on purpose, written right before the restart |
 | `seen` | channel, 0 = not seen | boot scan result for each saved network, in the saved order |
 | `rssi` | signal without the minus sign, dBm | follows `seen` for a network that was seen |
-| `join` | network number; 128 and more = setup-mode retry | a join attempt starts |
+| `join` | network number; 128 and more = setup-mode retry | a join attempt starts; without a `disc` before it: the router confirmed nothing for about 30 seconds, so the panel joins again |
 | `assoc` | channel | the panel joined the router, still without an IP address |
 | `disc` | reason code | the connection failed or dropped. Within one attempt only a change of the reason is written |
 | `fail` | number of disconnects in the attempt | the attempt ran out of time (30 s, 8 s for an unseen network) |
 | `ip` | channel | the panel got its IP address: the panel is on the network |
 | `ap` | channel | the setup hotspot started |
 | `chan` | channel | the radio channel right before a setup-mode retry |
-| `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot (retries wait while one is there) |
+| `apclient` | 1 joined, 0 left | a phone or computer on the setup hotspot. Retries wait while a person uses the settings page there, and at most 5 minutes after the last use; a device that only sits on the hotspot does not stop them |
 | `found` | number of networks, 255 = the scan failed | how many networks the boot scan heard in all. A normal number without our router points to the router being missing or hidden at that moment. 0 is only a hint that the radio heard nothing: it can also mean a quiet place or a scan cut short, so compare it with the other boots |
 
 Common reason codes: 2 authentication timed out, 4 association timed out
