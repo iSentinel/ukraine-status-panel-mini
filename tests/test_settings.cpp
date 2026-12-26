@@ -119,7 +119,7 @@ const char* const kFull = R"({
     "miniSaveNight": true, "miniSaveBattery": 25, "miniSaveLevel": 15,
     "miniCurfewOn": true, "miniCurfewStart": "00:30", "miniCurfewEnd": "04:30",
     "sunEnabled": true, "sunLow": 15, "sunRise": 30, "sunSet": 90, "sunOverlap": 2,
-    "miniBetaUpdates": true
+    "miniBetaUpdates": true, "miniHistory": true
   },
   "display": {"colorOrder": "bgr", "invert": true, "rGain": 90, "gGain": 110, "bGain": 120},
   "auth": {"user": "owner", "pass": "page-pass-1"}

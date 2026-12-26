@@ -28,6 +28,7 @@
 #include "LoopDiag.h"
 #include "BuildInfo.h"
 #include "MiniDiagScreen.h"
+#include "MiniHistory.h"         // USP_MINI_HISTORY, totals of the mains
 #include "Platform.h"
 #include "MiniFlashText.h"   // USP_SNPRINTF(), textEmpty(): texts in flash
 #include <Arduino_GFX_Library.h>
@@ -1930,6 +1931,81 @@ void powerList(Language lang,const uspmini::PowerSnapshot* s,
   powerDayStrip(s->today,minute);
 }
 
+#if USP_MINI_POWER_STATS
+// "Statistics" layout (MiniPowerStats.h), in the same area as the list:
+//       y 102..118  "Сьогодні не було" (power) and the length
+//       y 124..163  a bar for each of the last 7 days, today on the right:
+//                   green with power, orange without, gray not known
+//       y 166..181  the day of the month under each bar
+//       y 183..199  the totals of 7 and of 30 days
+constexpr int kStatsBarY=124,kStatsBarH=40,kStatsBarW=26,kStatsBarStep=33;
+constexpr int kStatsNumberY=165,kStatsTotalY=183;
+
+/** Points of a bar of kStatsBarH for `part` minutes of a day. */
+int statsPoints(uint32_t part){
+  const int points=int((part*kStatsBarH+720)/1440);
+  if(points>kStatsBarH)return kStatsBarH;   // a day of 25 hours
+  return part&&!points?1:points;            // a short outage is still seen
+}
+
+/** The bar of one day and its number; `ago` days before today. */
+void powerStatsBar(const uspmini::MainsTime& day,int ago,int number,uint16_t bg){
+  using namespace uspmini;
+  const int x=8+(kStatsDays-1-ago)*kStatsBarStep;
+  const int off=statsPoints(day.off);
+  int on=statsPoints(day.on);
+  if(on>kStatsBarH-off)on=kStatsBarH-off;
+  auto* d=gfxDev();
+  d->fillRect(x,kStatsBarY,kStatsBarW,kStatsBarH,powerColor(PowerSlot::Unknown));
+  d->fillRect(x,kStatsBarY,kStatsBarW,off,powerColor(PowerSlot::Off));
+  d->fillRect(x,kStatsBarY+kStatsBarH-on,kStatsBarW,on,powerColor(PowerSlot::NotPlanned));
+  char text[4];
+  USP_SNPRINTF(text,sizeof(text),"%d",number);
+  smoothText(kSmoothSmall,text,x+(kStatsBarW-smoothWidth(kSmoothSmall,text))/2,
+             kStatsNumberY,ago?muted():ink(),bg);
+}
+
+/** Statistics of the observed mains, or why there is none yet. */
+void powerStats(Language lang,bool historyOn,int64_t epoch,uint16_t bg){
+  using namespace uspmini;
+  gfxDev()->fillRect(kPowerClearX,kPowerAreaY,kPowerClearW,kPowerAreaH,bg);
+  const PowerStats& stats=miniHistory.stats();
+  char words[56],length[32],line[96];
+  if(!historyOn||!epoch||!stats.period.known()){
+    copyFlashLabel(words,historyOn?
+        pick(lang,MINI_LABEL_LITERAL("Даних про світло ще немає"),
+            MINI_LABEL_LITERAL("Данных о свете ещё нет"),MINI_LABEL_LITERAL("No data on the mains yet")):
+        pick(lang,MINI_LABEL_LITERAL("Увімкніть історію подій"),
+            MINI_LABEL_LITERAL("Включите историю событий"),MINI_LABEL_LITERAL("Switch on the event history")));
+    powerNoteRow(words,kPowerRowY,bg==tile()?base():tile());
+    return;
+  }
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("Сьогодні не було"),
+      MINI_LABEL_LITERAL("Сегодня не было"),MINI_LABEL_LITERAL("No power today")));
+  const int x=smoothText(kSmoothSmall,words,8,kPowerRowY,muted(),bg)+8;
+  // From 10 hours on in whole hours: the line has no room for minutes then.
+  unsigned minutes=stats.days[0].off;
+  if(minutes>=600)minutes=(minutes+30)/60*60;
+  powerDuration(lang,minutes,length);
+  smoothText(kSmoothSmall,length,x,kPowerRowY,ink(),bg);
+  for(int ago=0;ago<kStatsDays;++ago){
+    const time_t start=time_t(dayStart(time_t(epoch),ago));
+    struct tm day;
+    localtime_r(&start,&day);
+    powerStatsBar(stats.days[ago],ago,day.tm_mday,bg);
+  }
+  uint32_t week=0;
+  for(const auto& day:stats.days)week+=day.off;
+  copyFlashLabel(words,pick(lang,MINI_LABEL_LITERAL("год"),MINI_LABEL_LITERAL("ч"),MINI_LABEL_LITERAL("h")));
+  char days[8];
+  copyFlashLabel(days,pick(lang,MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("дн"),MINI_LABEL_LITERAL("d")));
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsDays,days,unsigned((week+30)/60),words);
+  smoothText(kSmoothSmall,line,8,kStatsTotalY,ink(),bg);
+  USP_SNPRINTF(line,sizeof(line),"%d %s: %u %s",kStatsPeriod,days,unsigned((stats.period.off+30)/60),words);
+  smoothText(kSmoothSmall,line,232-smoothWidth(kSmoothSmall,line),kStatsTotalY,ink(),bg);
+}
+#endif  // USP_MINI_POWER_STATS
+
 /** Left (x) and top (y) of the cell of `hour` in the grid. */
 struct PowerCellAt { int x,y; };
 PowerCellAt powerCellAt(const uspmini::PowerGeometry& g,int hour){
@@ -3526,7 +3602,9 @@ static void configureFeeds(const Settings& settings) {
 #endif
   const bool compare=(screens&uspmini::kPowerPageMask)&&
       settings.clock.miniPowerLayout==uint8_t(uspmini::PowerLayout::Compare);
-  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare,settings.clock.miniShellyHost,
+  // The history of events needs the meter also without its screen.
+  const bool history=USP_MINI_HISTORY&&settings.clock.miniHistory;
+  miniClient.setShelly((screens&uspmini::kVoltagePageMask)||svitloShelly||compare||history,settings.clock.miniShellyHost,
                        settings.clock.miniShellyType,settings.clock.miniShellyPhase);
 #if USP_MINI_POWER
   miniClient.setSvitlobot(settings.clock.miniSvitlobotMode,settings.clock.miniSvitlobotKey,
@@ -3662,13 +3740,45 @@ void MiniMode::showTestAlert(uint8_t seconds) {
   testAlert_=true;testAlertAt_=millis();testAlertMs_=uint32_t(seconds)*1000u;
 }
 
-// A message from /api/notify or MQTT (MiniNotice.h). It replaces the
-// update reminder, if that is on the screen. False when there was no
-// memory for the text: nothing is shown then.
+// A message to show at once (/api/notify). It replaces the message or the
+// update reminder that is on the screen. False when there was no memory
+// for the text: nothing is shown then.
 bool MiniMode::showNotice(const char* text,uint8_t seconds) {
   const bool shown=startNotice(text,seconds);
   noticeUpdate_=false;
+#if USP_MINI_MQTT_WIDGETS
+  noticeQueued_=false;
+#endif
   return shown;
+}
+
+#if USP_MINI_MQTT_WIDGETS
+// While an alert check cannot be sent for lack of memory, no message is
+// taken: the memory is left to the alerts.
+uspmini::NoticeError MiniMode::queueNotice(const uspmini::Notice& notice) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())return uspmini::NoticeError::NoMemory;
+  return notices_.add(notice,millis());
+}
+
+// Put the next waiting message on the screen when its turn has come. An
+// alert, the test alert and a message shown at once come first.
+void MiniMode::nextNotice(const View& v) {
+  if(miniClient.alertsEnabled()&&miniClient.alertStarved())notices_.clear();
+  const bool direct=notice_&&!noticeUpdate_&&!noticeQueued_;
+  const auto* next=notices_.step(millis(),v.alarm||v.test||direct);
+  if(!next)return;
+  if(showNotice(next->text,next->sec))noticeQueued_=true;
+  else notices_.step(millis(),true);   // no memory: it waits for another turn
+}
+#endif
+
+// True while messages wait for their turn: the update reminder then waits too.
+bool MiniMode::noticesWait() const {
+#if USP_MINI_MQTT_WIDGETS
+  return notices_.waiting()>0;
+#else
+  return false;
+#endif
 }
 
 // The text is kept only while it is shown, so a panel that never gets a
@@ -3981,6 +4091,16 @@ void MiniMode::drawPowerParts(const View& v,bool repaint) {
     return;
   }
 #endif
+#if USP_MINI_POWER_STATS
+  if(layout==uspmini::PowerLayout::Stats){
+    // Also without a plan for today, so not only when its marker moves.
+    const uint8_t revision=uspmini::miniHistory.statsRevision();
+    if(update.minute||update.timeline||revision!=lastStatsRevision_)
+      powerStats(v.lang,v.clock->miniHistory,v.powerEpoch,powerChartBg(v.bg));
+    lastStatsRevision_=revision;
+    return;
+  }
+#endif
   if(!update.timeline)return;
   const uint16_t chart=powerChartBg(v.bg);
   if(layout==uspmini::PowerLayout::List){
@@ -4087,7 +4207,7 @@ bool MiniMode::drawNotice(const View& v) {
 __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
   const uint32_t ip=netIPv4();
   const char* version=miniClient.updateVersion();
-  const bool quiet=reminderQuiet(v)&&!notice_&&ip;
+  const bool quiet=reminderQuiet(v)&&!notice_&&!noticesWait()&&ip;
   const uint32_t now=millis();
   if(!updateReminder_.due(now,version[0]!=0,miniClient.updateRevision(),quiet))return;
   char text[kNoticeSize];
@@ -4099,6 +4219,9 @@ __attribute__((noinline)) void MiniMode::remindUpdate(const View& v) {
 
 void MiniMode::render(const Settings& settings,Language lang) {
   const View v=read(settings,lang);
+#if USP_MINI_MQTT_WIDGETS
+  nextNotice(v);
+#endif
   remindUpdate(v);
   if(drawNotice(v)){remember(v);drawn_=false;return;}
   const bool repaint=needsRepaint(v);

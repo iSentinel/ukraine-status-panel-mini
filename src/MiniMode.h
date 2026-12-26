@@ -10,6 +10,10 @@
 #include "MiniCurfew.h"
 #include "MiniUpdateReminder.h"
 #include "MiniWidget.h"
+#include "MiniMqttPacket.h"   // USP_MINI_MQTT_WIDGETS
+#if USP_MINI_MQTT_WIDGETS
+#include "MiniNoticeQueue.h"
+#endif
 #include <memory>
 
 /**
@@ -36,6 +40,11 @@ class MiniMode {
   /** Show a short message on the whole screen for `seconds`. */
   bool showNotice(const char* text,uint8_t seconds);
   static constexpr size_t kNoticeSize=97;   // 32 letters of 3 bytes and the end
+#if USP_MINI_MQTT_WIDGETS
+  /** Let a message wait for its turn on the screen (MiniNoticeQueue.h). */
+  uspmini::NoticeError queueNotice(const uspmini::Notice&);
+  const uspmini::NoticeQueue& notices() const { return notices_; }
+#endif
 #if USP_MINI_WIDGETS
   /**
    * Values from a home server (/api/widgets, later MQTT). Every source
@@ -79,6 +88,10 @@ class MiniMode {
   void updateSaving(const ClockSettings&);
   uspmini::PowerSaving saving_;
 #endif
+  bool noticesWait() const;
+#if USP_MINI_MQTT_WIDGETS
+  void nextNotice(const View&);
+#endif
   uspmini::Rotation rotation_;
   uspmini::ScreenAction screenAction_=uspmini::ScreenAction::None;
   uspmini::AlertDuration duration_;
@@ -119,6 +132,7 @@ class MiniMode {
                                 // "large cells" and tomorrow's band
   uspmini::PowerViewState lastPowerState_=uspmini::PowerViewState::Unknown;
   uint16_t lastDots_=0;         // status dots last drawn (MiniStatusDots.h)
+  uint8_t lastStatsRevision_=0; // totals of the mains last drawn (MiniPowerStats.h)
   int8_t lastComparePhase_=-1;  // bottom line of "Plan vs actual" (CompareLine)
   uint32_t lastShellyRevision_=0, lastStatusRevision_=0;
   uspmini::ShellyView lastShelly_=uspmini::ShellyView::Off;
@@ -136,6 +150,10 @@ class MiniMode {
   uint32_t noticeAt_=0,noticeMs_=0;
   bool noticeDrawn_=false;
   bool noticeUpdate_=false;     // the message shown is the update reminder
+#if USP_MINI_MQTT_WIDGETS
+  bool noticeQueued_=false;     // the message shown came from notices_
+  uspmini::NoticeQueue notices_;   // messages that wait for their turn
+#endif
   uspmini::UpdateReminder updateReminder_;   // when to show "new version" again
   uint32_t lastMainsKey_=0;     // SvitloBot page: mains state and minutes drawn
   uint32_t lastDiagTick_=0;     // diagnostics page: 10-second step of the values drawn

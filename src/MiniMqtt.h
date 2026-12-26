@@ -33,9 +33,6 @@
 #include <stdint.h>
 #include "config.h"
 #include "MiniMqttSession.h"
-#if USP_MINI_MQTT_WIDGETS
-#include "MiniNotice.h"
-#endif
 
 struct Settings;
 struct MqttSettings;
@@ -79,19 +76,12 @@ class MiniMqtt {
   /** Longest a connection attempt took, in milliseconds (0: none yet). */
   uint16_t openMaxMs() const { return openMaxMs_; }
   void noteOpenMs(uint32_t ms) { if (ms > openMaxMs_) openMaxMs_ = ms > 65535 ? 65535 : uint16_t(ms); }
-#if USP_MINI_MQTT_WIDGETS
-  /** Duplicate and rate limit of the messages for the whole screen. */
-  NoticeGate& notices() { return notices_; }
-#endif
 
  private:
   void makeNames(const MqttSettings& m);
 
   MqttSession session_;
   uint16_t openMaxMs_ = 0;
-#if USP_MINI_MQTT_WIDGETS
-  NoticeGate notices_;
-#endif
   bool named_ = false;              // id_ and base_ are made
   uint16_t namesFor_ = 0;           // settings revision they were made for
   char base_[kMqttTopicSize] = "";  // base topic for the current settings

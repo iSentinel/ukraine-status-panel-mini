@@ -48,8 +48,9 @@ Returns JSON. Useful fields:
 | `miniMapAgeSec`, `miniMapAlerts` | how old the levels of the map are, in seconds, and in how many of the 26 areas there is an alert. Left out while the panel has no list |
 | `miniWeather2City`, `miniWeather2Fresh`, `miniWeather2Error`, `miniWeather2Status`, `miniWeather2ElapsedMs`, `miniWeather2Requests` | the second weather place, sent only when one is set: its name, `true` while its forecast is fresh (younger than 45 minutes), the reason of the last failure (empty after a good answer, `disabled` while its screen is off, `no memory` while the panel has no memory for it), the HTTP code and the time of the last request in milliseconds, and how many requests for it started since the panel started (it does not grow during an alert) |
 | `mqtt`, `mqttError`, `mqttConnects`, `mqttSent`, `mqttAgeSec`, `mqttOpenMaxMs` | the MQTT report (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `waiting`, `connecting` or `online`; the last problem (empty when none); accepted connections and messages sent since the panel started; seconds since the last message (`-1`: none yet); the longest a connection attempt took, in milliseconds. A build without MQTT sends none of them |
-| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one is not on the screen (empty when it is). Only in builds with that topic (Ultra and Pro) |
+| `mqttListen`, `mqttHeard`, `mqttHeardAgeSec`, `mqttHeardError` | the MQTT topic of the Home server screen (`docs/MQTT_HOME_ASSISTANT.md`): `off`, `asking`, `on` or `refused`; messages that came there since the panel started; seconds since the last one (`-1`: none yet); why the last one was not taken (empty when it was). Only in builds with that topic (Ultra and Pro) |
 | `mqttCommands`, `mqttCommandsHeard`, `mqttCommandsAgeSec`, `mqttCommandsError` | the same for the MQTT command topic `<topic>/set` (`docs/MQTT_HOME_ASSISTANT.md#commands-from-home-assistant`): `off` while commands are switched off, `same topic as the Home server screen` when that topic is `<topic>/set` (no commands are taken then); why the last command was not carried out. Only in Ultra and Pro builds |
+| `noticesWaiting`, `noticesLost` | short messages that wait for their turn on the screen, and messages dropped since the start without being shown (`docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen`). Only in builds with the MQTT topic of the Home server screen |
 | `heap`, `lowHeap` | free memory now and the lowest since start |
 | `wifiKeepAliveSkips` | how many keep-alive messages to the router the panel left out since it started, because the Wi-Fi library had no free buffer for them (`src/KeepAliveGuard.h`); normally 0. ESP8266 builds only |
 | `wifiLog` | the last 31 Wi-Fi events, oldest first, kept across restarts (not across a power cut): joins, disconnect reasons, setup mode and its channel, planned restarts; ESP8266 builds only. One short line each, for example `b3 +12s disc 4`. See [WIFI_LOG.md](WIFI_LOG.md) |
@@ -162,9 +163,30 @@ out). The text is 1 to 96 bytes (about 48 Cyrillic or 96 Latin letters)
 without line breaks; long text is wrapped to at most four lines. An alert,
 and the test alert, remove the message at once.
 
+Such a message is shown at once and replaces the one on the screen. A
+message can instead wait for its turn: add at least one of these fields.
+
+| Field | Meaning |
+|---|---|
+| `priority` | `low`, `normal` or `high`: the most important one is shown first |
+| `ttl` | how many seconds the message may wait, 10 to 3600; 300 when left out |
+| `id` | a name of up to 16 bytes: a new message replaces a waiting one with the same name |
+
+```
+curl -X POST http://PANEL/api/notify --data-urlencode "text=Протікання у ванній" \
+  -d priority=high -d ttl=3600 -d id=leak
+```
+
+Such a message also waits while an alert is on. The panel answers 409 when
+too many messages wait already or when it is a repeat: the same as the last
+waiting message that was shown, less than five minutes ago. It answers 503
+without free memory and 400 for a wrong field, each time with the reason in
+`error`. A build without messages over MQTT (`-D USP_MINI_MQTT_WIDGETS=0`)
+ignores the three fields and shows the message at once.
+
 The same message can also come over MQTT, on the topic for the Home server
-screen, with a limit on repeats and on how often
-([MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
+screen. All the rules of the waiting messages are in
+[MQTT_HOME_ASSISTANT.md](MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen).
 
 Home Assistant example (`configuration.yaml`):
 
@@ -496,6 +518,34 @@ same time before the memory readings before and after the checks, and
 `--repeat N` sends the cases near the limits N times and
 `--track-alerts` reads the alert delay after every case
 (`python3 tools/probe_body_limits.py --help`).
+
+## Event history
+
+```
+curl "http://PANEL/api/history?file=new&from=0" -o part.bin
+curl -X POST http://PANEL/api/history/clear -d ""
+```
+
+The first request reads the history of events ([EVENT_HISTORY.md](EVENT_HISTORY.md)):
+`file` is `old` or `new`, `from` the number of the first record, counted
+from 0. The answer has at most 2048 bytes (256 records of 8 bytes). A
+shorter answer is the last part of the file. The second request deletes
+the history, or answers with code 500 when the memory did not let it go.
+The status has `miniHistoryFails`, the number of failed writes since the
+start, only when there were any.
+
+| Byte of a record | Meaning |
+| --- | --- |
+| 0 to 3 | Unix time in seconds, low byte first |
+| 4 | 1: the panel started, 2: the state changed, 3: still the same, 4: the history stops here (restart or switched off) |
+| 5, bits 0 and 1 | mains power, 0: not known, 1: on, 2: off |
+| 5, bits 2 and 3 | alert, 0: not known, 1: clear, 2: active |
+| 5, bits 4 and 5 | what sees the mains, 0: nothing, 1: Shelly, 2: ping, 3: the panel itself |
+| 6 | for a start, 0: restart, 1: power came on, 2: restart after a fault |
+| 7 | CRC-8 of bytes 0 to 6 (polynomial 0x07, start value 0xFF) |
+
+A state holds until the next record, but at most 3900 seconds. Between a
+record and a start after it nothing is known.
 
 ## Try the web page without a panel
 
