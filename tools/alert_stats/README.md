@@ -42,11 +42,30 @@ systemctl --user status alert-stats         # проверить
 такого шага. Сервисы считают запросы по интернет-адресу, а он общий с
 панелями дома: не делайте паузы короче.
 
+## Цели: NEPTUN и mapa.ua
+
+Вторая программа раз в минуту сохраняет цели обоих сервисов и официальные
+тревоги (служба `target-stats.service`, ставится так же, как первая):
+
+```
+.venv/bin/python target_stats.py record
+.venv/bin/python target_stats.py report --days 7
+```
+
+- **targets**, **age**: обычное число целей и сколько минут назад о них
+  сообщали в последний раз.
+- **near, calm**: цель показана не дальше 30 км от областного центра, а
+  тревоги там нет. Чем больше, тем чаще сервис показывает лишнее.
+- **alert, empty**: тревога в городе есть, а целей ближе 100 км нет. Это не
+  всегда ошибка: тревогу объявляют и до появления целей.
+
+Данные лежат в `data-targets` и хранятся 90 дней.
+
 ## Откуда данные
 
 NEPTUN (neptun.in.ua), siren.pp.ua, alerts.in.ua, alerts-api.dan.org.ua,
 JAAM (jaam.net.ua), Ubilling (ubilling.net.ua), [tryvoha.online](https://tryvoha.online/)
-и Киев Цифровой (kyiv.digital). Это не официальные системы оповещения:
+и Киев Цифровой (kyiv.digital); цели: NEPTUN и [mapa.ua](https://mapa.ua/). Это не официальные системы оповещения:
 при тревоге следуйте официальным сигналам.
 
 ## Новый источник
@@ -61,5 +80,6 @@ JAAM (jaam.net.ua), Ubilling (ubilling.net.ua), [tryvoha.online](https://tryvoha
 | `alert_stats.py` | запись и команды |
 | `feeds.py` | список сервисов и чтение их ответов |
 | `report.py` | расчёт задержек |
+| `target_stats.py` | цели: запись и сравнение |
 | `data/changes-ГГГГ-ММ.jsonl` | записанные изменения, время UTC |
 | `data/alert-stats.log` | журнал, не больше 20 МБ |

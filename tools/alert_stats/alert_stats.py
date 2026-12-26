@@ -8,6 +8,7 @@ The data is kept in the folder given with --data (default: data): one file
 of changes per month. The program only reads public pages.
 """
 import argparse
+import gzip
 import json
 import threading
 import time
@@ -27,9 +28,11 @@ WRITE_LOCK = threading.Lock()
 
 def download(url):
     """Return the text of a page; raise OSError or ValueError on trouble."""
-    request = urllib.request.Request(url, headers={"User-Agent": "alert-delay-stats/1.0"})
+    headers = {"User-Agent": "alert-delay-stats/1.0", "Accept-Encoding": "gzip"}
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=8) as answer:
-        body = answer.read(MAX_BYTES + 1)
+        packed = answer.headers.get("Content-Encoding") == "gzip"
+        body = (gzip.GzipFile(fileobj=answer) if packed else answer).read(MAX_BYTES + 1)
     if len(body) > MAX_BYTES:
         raise ValueError("the answer is too long")
     return body.decode("utf-8")
