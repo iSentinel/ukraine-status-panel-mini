@@ -17,10 +17,17 @@
 
 namespace loader {
 
-// Name of the Wi-Fi saved in the chip by the factory firmware, or "".
-// Call it before the loader opens its own network.
+// Find the Wi-Fi that the panel used before: in the settings file of the
+// factory firmware (FactoryFile.h), else in the chip. Call it before the
+// loader opens its own network. The name is "" when there is none.
 void onlineReadSaved();
 const char* onlineSavedName();
+
+// Save that Wi-Fi, or the one that worked for the download, in the chip: USP
+// Mini takes it from there at its first start (src/ChipWifi.h). Only right
+// before the restart into the installed firmware: it closes the loader's own
+// network.
+void onlineHandOver();
 
 // Remember what the page asked for. An empty password for the saved name
 // means the saved password. False: the name or password cannot be right.

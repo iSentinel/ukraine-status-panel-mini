@@ -154,6 +154,11 @@
   the latest release from GitHub, checks it and installs it. Sending a file
   from the phone works as before
   ([src/loader/README.md](src/loader/README.md)).
+- **The Ultra keeps its home Wi-Fi when you change from the factory firmware**
+  (issue 430). The loader finds the network that the factory firmware saved,
+  downloads and installs the latest release at once, without a phone, and hands
+  the network to the panel firmware, which joins it at its first start. If
+  something fails, the loader's page or **USP-mini-Setup** opens as before.
 - **SDC2 and SmallTV ESP32-C2: about 66 KB more room for functions.** After a
   fault inside an Espressif library the serial port now shows an address
   instead of a file and a line. Not yet tried on a real board, so 0.6.2 comes

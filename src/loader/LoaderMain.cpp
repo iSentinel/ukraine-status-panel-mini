@@ -1,7 +1,9 @@
 // LoaderMain.cpp — start-up and main loop of the loader.
 //
 // The loader is a small firmware whose only job is to install another
-// firmware file (see README.md in this folder). On start it:
+// firmware file (see README.md in this folder). Started right after its own
+// installation on a panel with a known home Wi-Fi, it installs the latest
+// release at once. Otherwise, or if that fails, it:
 //   1. shows its network, a QR code and its address on the screen;
 //   2. opens its own open Wi-Fi network "USP-mini-Loader" (192.168.4.1);
 //   3. answers every name lookup in that network with its own address, so a
@@ -14,8 +16,9 @@
 // password, so it must be reachable only by someone standing next to the
 // panel, and the ESP8266 has one radio, so a second network would move the
 // loader's own network to another channel and drop the phone.
-// The loader never saves anything: the chip's Wi-Fi memory, the settings of
-// the main firmware and everything else stay as they are.
+// The loader saves only one thing, and only after an installation: the home
+// Wi-Fi, for the new firmware (onlineHandOver() in LoaderOnline.h). The
+// settings of the main firmware and everything else stay as they are.
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <DNSServer.h>
@@ -39,7 +42,6 @@ DNSServer dns;
 // the radio over all channels and would drop the phone. The Wi-Fi library
 // keeps the result until scanDelete().
 void findNetworks() {
-  WiFi.persistent(false);   // never change what the chip has saved
   WiFi.mode(WIFI_STA);
   WiFi.scanNetworks();
 }
@@ -47,7 +49,6 @@ void findNetworks() {
 // Open our own network. Without it nobody can reach the loader, so a
 // failure shows a message and restarts the panel to try again.
 void startWifi() {
-  WiFi.persistent(false);   // never change what the chip has saved
   const IPAddress ip(loader::kApIp[0], loader::kApIp[1], loader::kApIp[2], loader::kApIp[3]);
   WiFi.mode(WIFI_AP);
   const bool up = WiFi.softAPConfig(ip, ip, IPAddress(255, 255, 255, 0)) &&
@@ -110,6 +111,15 @@ void runOnline() {
   server.begin();
 }
 
+// Install the latest release without being asked? Only when the home Wi-Fi is
+// known and the loader has just been installed: the old firmware then
+// restarted the chip by a command. After the power was switched on, or after a
+// crash, the page opens instead, so there is always a way to choose a file.
+bool startsAlone() {
+  return loader::onlineSavedName()[0] &&
+         ESP.getResetInfoPtr()->reason == REASON_SOFT_RESTART;
+}
+
 // Any other address (phones test the Internet this way) goes to the page.
 void redirectToPage() {
   server.sendHeader("Location", "http://" + server.client().localIP().toString() + "/");
@@ -133,12 +143,18 @@ void setup() {
   Serial.begin(115200);
   Serial.println(F("\n[loader] USP-mini loader " FW_VERSION));
   loader::screenBegin();
+  WiFi.persistent(false);   // never change what the chip has saved
   loader::onlineReadSaved();
-  loader::screenStep("LOOKING FOR", "WI-FI NETWORKS");
+  if (startsAlone() && loader::onlineAsk(loader::onlineSavedName(), "")) {
+    loader::onlineRun();   // comes back only when it failed
+    WiFi.disconnect(true);
+  }
+  const bool failed = loader::installFault() != nullptr;
+  if (!failed) loader::screenStep("LOOKING FOR", "WI-FI NETWORKS");
   findNetworks();
   startWifi();
   startWeb();
-  loader::screenHome();
+  if (!failed) loader::screenHome();   // else the reason stays, with the address
 }
 
 void loop() {

@@ -6,8 +6,10 @@
 #include <time.h>
 #include <memory>
 #include <new>
+#include "FactoryFile.h"
 #include "LoaderBody.h"
 #include "LoaderConfig.h"
+#include "LoaderFactory.h"
 #include "LoaderInstall.h"
 #include "LoaderRelease.h"
 #include "LoaderScreen.h"
@@ -33,12 +35,12 @@ constexpr int kTlsReceive = 16384, kTlsSend = 512;
 // calculations, 6 KB for the certificates, 4 KB for writing the flash. The
 // largest free block must hold the receive buffer with its 325 extra bytes.
 constexpr uint32_t kNeedFree = 34000, kNeedBlock = 17000;
+// The mark of lookForFactoryFile(): a word of the memory that survives a
+// restart (words 0 to 31 belong to the installation) and its value.
+constexpr uint32_t kLookingWord = 32, kLooking = 0x4C4F4F4B;
 
-struct Network {
-  char name[33];
-  char password[65];
-};
-Network g_saved, g_home;
+Network g_saved;   // found on the panel, later the one that worked
+Network g_home;    // asked for on the page
 bool g_asked = false;
 
 bool joinHome() {
@@ -117,12 +119,42 @@ void downloadRelease(WiFiClient& tls, const Release& release) {
 
 }  // namespace
 
+// The Wi-Fi in the settings file of the factory firmware (LoaderFactory.h).
+static bool readFactoryFile() {
+  char text[kFactoryFileMost];
+  const int length = factoryFileRead("/config.json", text, sizeof(text));
+  return length > 0 && factoryNetwork(text, length, g_saved);
+}
+
+// Look for the file, but not again if that ever crashes the loader: the mark
+// is written before and removed after, and it survives a restart. Without it
+// a damaged storage could keep the loader from starting at all.
+static bool lookForFactoryFile() {
+  uint32_t mark = 0, none = 0, looking = kLooking;
+  ESP.rtcUserMemoryRead(kLookingWord, &mark, sizeof(mark));
+  if (mark == kLooking) return false;
+  ESP.rtcUserMemoryWrite(kLookingWord, &looking, sizeof(looking));
+  const bool found = readFactoryFile();
+  ESP.rtcUserMemoryWrite(kLookingWord, &none, sizeof(none));
+  return found;
+}
+
 void onlineReadSaved() {
+  if (lookForFactoryFile()) return;
   station_config saved{};
   if (!wifi_station_get_config_default(&saved)) return;
   // The chip keeps both without an end mark when they are of full length.
   memcpy(g_saved.name, saved.ssid, sizeof(saved.ssid));
   memcpy(g_saved.password, saved.password, sizeof(saved.password));
+}
+
+void onlineHandOver() {
+  if (!g_saved.name[0]) return;
+  WiFi.mode(WIFI_STA);   // the chip saves a network only in this mode
+  station_config next{};
+  memcpy(next.ssid, g_saved.name, sizeof(next.ssid));
+  memcpy(next.password, g_saved.password, sizeof(next.password));
+  wifi_station_set_config(&next);
 }
 
 const char* onlineSavedName() { return g_saved.name; }
@@ -161,12 +193,19 @@ void onlineRun() {
   g_asked = false;
   installClear();
   if (!joinHome()) return installFail("wifi");
+  g_saved = g_home;   // it works: this one goes to the panel firmware
   if (!waitForTime()) return installFail("time");
   installRelease();
   if (!installDone()) return;
   screenDone();
+  onlineHandOver();
   delay(500);
   ESP.restart();
 }
 
 }  // namespace loader
+
+// The flash as FactoryFile.c reads it.
+extern "C" int factoryFlashRead(uint32_t address, void* out, uint32_t size) {
+  return ESP.flashRead(address, static_cast<uint8_t*>(out), size);
+}

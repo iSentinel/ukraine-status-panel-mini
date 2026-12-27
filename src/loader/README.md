@@ -3,13 +3,22 @@
 A small separate firmware whose only job is to install another firmware
 file over Wi‑Fi. It exists for the first install over the factory firmware
 of the GeekMagic SmallTV Ultra: the factory update page has room for about
-528 KB, and the panel firmware is about 790 KB. The loader (about 470 KB)
+528 KB, and the panel firmware is about 790 KB. The loader (about 480 KB)
 fits, and once it runs, the whole flash is free for the panel firmware.
 
 Release file: `usp-mini-loader-<version>.bin`. It is never offered by the
 panel's "Check for updates" button.
 
 ## What it does
+
+**On a panel with a known home Wi‑Fi it needs no phone.** Started right after
+its own installation, the loader looks for the Wi‑Fi of the factory firmware
+(see "The home Wi‑Fi is carried over"), joins it, and downloads and installs
+the latest release (step 3). If there is no such Wi‑Fi or something fails, it
+opens its page as described here. **To get the page instead**, for example to
+install another file, switch the panel off and on while the loader is still
+downloading, not after "Done, restarting": after the power was switched on it
+always starts with the page.
 
 1. The screen shows the loader's open Wi‑Fi network **USP-mini-Loader**, a
    QR code for joining it with a phone camera, and the address
@@ -28,8 +37,9 @@ panel's "Check for updates" button.
 3. **From the Internet**: choose the home Wi‑Fi in the list (or type its
    name, for a hidden network), enter its password and press **Download and
    install**. The list holds the 20 strongest networks of 2.4 GHz found when
-   the loader started; it is made again after a failed try. When the factory firmware saved its
-   Wi‑Fi in the chip, the name is filled in and the password may stay empty.
+   the loader started; it is made again after a failed try. When the loader finds the Wi‑Fi of
+   the factory firmware, the name is filled in and the password may stay
+   empty.
    The loader closes its own network, joins the home Wi‑Fi, reads
    `firmware/latest.json` from GitHub and installs the full ESP8266 build of
    that release (with the Shelly screen), with the checks below. The
@@ -39,8 +49,7 @@ panel's "Check for updates" button.
    **The loader's network is open**, so a typed password can be read by
    someone nearby; the page says so. To avoid it, send a file (step 4), or
    use the saved Wi‑Fi with an empty password: then no password is sent.
-   The panel asks for the Wi‑Fi once more after
-   the installation: the loader saves nothing.
+   After the installation the panel joins the same Wi‑Fi by itself.
 4. **With a file from this device**: choose the file and press **Install**. Before anything is installed:
    - the page reads the file, checks its first bytes and computes its
      SHA‑256; if you pasted the SHA‑256 from the release's `SHA256SUMS`,
@@ -80,8 +89,24 @@ the panel powered until the new firmware shows its screen.
 The screen texts are in English, with the small built-in font, to keep the
 loader small.
 
-The loader writes nothing else: the Wi‑Fi saved in the chip, the settings
-of the panel firmware and its storage stay as they are. It accepts any
+## The home Wi‑Fi is carried over
+
+At its start the loader looks for the Wi‑Fi that the panel used before: first
+in the settings file of the factory firmware (`/config.json`, seen with
+V9.0.40 and V9.0.50), then in the chip's own memory. It only reads there. If
+reading ever crashes the loader, it starts again without looking for the file.
+
+After an installation, right before the restart, the loader saves the network
+in the chip's own memory: the one that worked for the download, or with a
+file from the phone the one it found. USP Mini takes it from there at its
+very first start and then removes it from the chip (`src/ChipWifi.h`). A
+panel that already has settings keeps its own networks. When the Wi‑Fi cannot
+be joined, the panel opens **USP-mini-Setup** as usual.
+
+The password is never shown or sent: the page gets only the name.
+
+The loader writes nothing else: the settings of the panel firmware and its
+storage stay as they are. It accepts any
 whole ESP8266 firmware file, the factory one included.
 
 ## Files
@@ -92,6 +117,8 @@ whole ESP8266 firmware file, the factory one included.
 | `LoaderInstall.cpp/.h` | checks a file piece by piece and installs it; used by both ways |
 | `LoaderUpload.cpp/.h` | receives the file from the phone |
 | `LoaderOnline.cpp/.h` | downloads the latest release |
+| `LoaderFactory.h` | takes the Wi‑Fi from the settings of the factory firmware, tried on a computer: `tests/test_loader_factory.cpp` |
+| `FactoryFile.c/.h` | reads one file of the factory firmware's storage |
 | `LoaderBody.h` | reads an answer within its limits, tried on a computer: `tests/test_loader_body.cpp` |
 | `LoaderNetworks.h` | picks the networks for the list, tried on a computer: `tests/test_loader_networks.cpp` |
 | `LoaderRelease.h` | picks the file from the list of the release, tried on a computer: `tests/test_loader_release.cpp` |
@@ -111,7 +138,7 @@ pio run -e usp_mini_loader
 ```
 
 `python tools/build_release_set.py` builds it together with the panel
-images and stops if it grows above 464 KB (the factory update page has
+images and stops if it grows above 496 KB (the factory update page has
 room for 540672 bytes). After a change of `loader.html` run `python tools/gzip_webui.py`.
 After a change of the network name, remake the QR code in
 `src/MiniSetup.h` with `python tools/make_wifi_qr.py <name> --check`.
