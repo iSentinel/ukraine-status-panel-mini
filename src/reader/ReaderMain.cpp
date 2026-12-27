@@ -10,8 +10,10 @@
 //      keep a full copy;
 //   3. installs another firmware (POST /update, as the loader does), so the
 //      factory firmware can be put back.
-// It writes only below 0x100000 and never formats or changes the storage: a
-// SHA-256 taken before and after the search shows that.
+//   4. writes the storage back, one sector of 4096 bytes at a time
+//      (POST /store), after a test that has changed it.
+// Without a /store request it writes only below 0x100000: a SHA-256 taken
+// before and after the search shows that the storage stays as it was.
 // The copy holds the Wi-Fi password, so /flash and /reader need a key.
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -122,6 +124,18 @@ bool join(const Network& net, const char* which) {
   return true;
 }
 
+// The home Wi-Fi may be built in as well (READER_NAME and READER_PASSWORD in
+// ReaderKey.h, a file that is never committed): after a test the storage may
+// no longer hold it.
+bool joinBuiltIn() {
+#ifdef READER_NAME
+  static const Network builtIn = {READER_NAME, READER_PASSWORD};
+  return join(builtIn, "BUILT IN");
+#else
+  return false;
+#endif
+}
+
 void openOwnNetwork() {
   const IPAddress ip(192, 168, 4, 1);
   WiFi.persistent(false);
@@ -214,6 +228,34 @@ void sendFlash() {
   }
 }
 
+// The value of a hex digit, or -1.
+int hexDigit(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+// Write one sector of the storage: at, and the 4096 bytes as hex text. The
+// sector is read back, so "ok" means that it holds these bytes.
+void writeStore() {
+  if (!allowed()) return;
+  constexpr uint32_t kSector = 4096;
+  const uint32_t at = strtoul(server.arg("at").c_str(), nullptr, 0);
+  const String& text = server.arg("plain");
+  static uint8_t data[kSector], back[256];
+  bool good = at >= kStoreStart && at < kStoreEnd && at % kSector == 0 &&
+              text.length() == 2 * kSector;
+  for (uint32_t i = 0; good && i < kSector; i++) {
+    const int high = hexDigit(text[2 * i]), low = hexDigit(text[2 * i + 1]);
+    good = high >= 0 && low >= 0;
+    data[i] = high << 4 | low;
+  }
+  if (!good) { server.send(400, "text/plain", "range"); return; }
+  good = ESP.flashEraseSector(at / kSector) && ESP.flashWrite(at, data, kSector);
+  for (uint32_t i = 0; good && i < kSector; i += sizeof(back))
+    good = ESP.flashRead(at + i, back, sizeof(back)) && !memcmp(back, data + i, sizeof(back));
+  server.send(good ? 200 : 500, "text/plain", good ? "ok" : "flash");
+}
+
 // The loader's page: name and password of the home Wi-Fi.
 void askOnline() {
   const String name = server.arg("name"), password = server.arg("password");
@@ -241,6 +283,7 @@ void startWeb() {
   server.on("/info", HTTP_GET, sendInfo);
   server.on("/reader", HTTP_GET, sendReport);
   server.on("/flash", HTTP_GET, sendFlash);
+  server.on("/store", HTTP_POST, writeStore);
   server.on("/online", HTTP_POST, askOnline);
   server.on("/update", HTTP_POST, [] { loader::uploadFinish(server); },
             [] { loader::uploadPiece(server); });
@@ -259,7 +302,7 @@ void setup() {
   loader::screenStep("READING", "THE STORAGE");
   readChip();
   searchStore();
-  if (!join(g_file, "FROM FILE") && !join(g_chip, "FROM CHIP")) openOwnNetwork();
+  if (!join(g_file, "FROM FILE") && !join(g_chip, "FROM CHIP") && !joinBuiltIn()) openOwnNetwork();
   startWeb();
 }
 

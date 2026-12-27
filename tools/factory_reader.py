@@ -4,11 +4,13 @@ Test tool for issue 430 (see src/reader/ReaderMain.cpp). Examples:
 
     python tools/factory_reader.py 192.168.131.93 report
     python tools/factory_reader.py 192.168.131.93 copy ~/ultra-green-factory/flash.bin
+    python tools/factory_reader.py 192.168.131.93 restore ~/ultra-green-factory/flash.bin
     python tools/factory_reader.py 192.168.131.93 install factory.bin
 
 "copy" reads every part twice and compares, then compares the storage with
 the SHA-256 that the panel computes itself. The copy holds the Wi-Fi
-password: the file gets the mode 600 and must never be published.
+password: the file gets the mode 600 and must never be published. "restore"
+writes the storage of such a copy back, only the sectors that differ.
 """
 
 import argparse
@@ -23,6 +25,7 @@ from loguru import logger
 
 FLASH_SIZE = 0x400000
 PART_SIZE = 0x10000
+SECTOR_SIZE = 0x1000
 STORE = slice(0x100000, 0x3FB000)
 TRIES = 5
 KEY_FILE = Path(__file__).parents[1] / "src/reader/ReaderKey.h"
@@ -72,6 +75,41 @@ def copy_flash(host, target):
     logger.info("Saved {} bytes, SHA-256 {}", len(data), hashlib.sha256(data).hexdigest())
 
 
+def write_sector(host, start, data):
+    """Write one sector of the storage; the panel reads it back itself."""
+    params = {"key": read_key(), "at": start}
+    headers = {"Content-Type": "text/plain"}
+    for attempt in range(1, TRIES + 1):
+        try:
+            answer = requests.post(
+                f"http://{host}/store", params=params, data=data.hex(), headers=headers, timeout=30
+            )
+            if answer.ok and answer.text == "ok":
+                return
+            logger.warning("Sector {:#x}, try {}: {}", start, attempt, answer.text)
+        except requests.RequestException as error:
+            logger.warning("Sector {:#x}, try {}: {}", start, attempt, type(error).__name__)
+    raise SystemExit(f"Sector {start:#x} cannot be written")
+
+
+def restore_store(host, source):
+    """Make the storage of the panel the same as in the copy."""
+    copy = Path(source).expanduser().read_bytes()
+    if len(copy) != FLASH_SIZE:
+        raise SystemExit("This is not a copy of the whole flash")
+    written = 0
+    for part in range(STORE.start, STORE.stop, PART_SIZE):
+        now = read_part(host, part)
+        for start in range(part, min(part + PART_SIZE, STORE.stop), SECTOR_SIZE):
+            wanted = copy[start:start + SECTOR_SIZE]
+            if now[start - part:start - part + SECTOR_SIZE] != wanted:
+                write_sector(host, start, wanted)
+                written += 1
+    if hashlib.sha256(copy[STORE]).hexdigest() != get_report(host)["shaNow"]:
+        raise SystemExit("The storage still differs from the copy")
+    logger.info("Wrote {} sectors, the storage is the same as in the copy", written)
+
+
 def install(host, source):
     """Send a firmware file; the panel checks it before it installs it."""
     data = Path(source).read_bytes()
@@ -88,8 +126,8 @@ def main():
     """Read the command line and run one action."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("host", help="address of the panel")
-    parser.add_argument("action", choices=("report", "copy", "install"))
-    parser.add_argument("file", nargs="?", help="file to save (copy) or to send (install)")
+    parser.add_argument("action", choices=("report", "copy", "restore", "install"))
+    parser.add_argument("file", nargs="?", help="file to save (copy) or to send")
     args = parser.parse_args()
     if args.action != "report" and not args.file:
         parser.error("this action needs a file")
@@ -97,6 +135,8 @@ def main():
         print(json.dumps(get_report(args.host), indent=2))
     elif args.action == "copy":
         copy_flash(args.host, Path(args.file).expanduser())
+    elif args.action == "restore":
+        restore_store(args.host, args.file)
     else:
         install(args.host, args.file)
 
