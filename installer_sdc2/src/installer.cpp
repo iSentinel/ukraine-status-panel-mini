@@ -5,9 +5,10 @@
 // LICENSE-CAW-CLOCK next to this project). Changed here: it downloads USP
 // Mini (from the same place as the panel's own update), the names, texts
 // and colours, the crow picture is left out, a wrong write of the partition
-// table is repaired (table_write.h), and two faults of the setup network are
-// fixed (gRejoin, kFormBytes). The
-// steps are the original ones.
+// table is repaired (table_write.h), two faults of the setup network are
+// fixed (gRejoin, kFormBytes), the flash is checked before anything is written
+// (flashFault), and crashes in a row bring the factory firmware back
+// (start_check.h). The steps are the original ones.
 //
 // The clock's factory update page installs this image (a file named
 // "SDC2...", at most 768 KB). It then:
@@ -36,6 +37,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_flash.h"
+#include "esp_flash_encrypt.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_image_format.h"
@@ -53,6 +55,7 @@
 
 #define RELAY_TABLE 0x8000u
 #include "relay_table.h"
+#include "start_check.h"
 #include "table_write.h"
 
 #ifndef USP_INSTALLER_VERSION
@@ -75,6 +78,7 @@ constexpr char kUrlOverride[] = "";
 
 constexpr uint32_t kNewSlot1 = 0x190000;   // the new layout's app1 = the factory storage area
 constexpr uint32_t kSlotBytes = 0x180000;  // 1.5 MB
+constexpr uint32_t kFlashBytes = 0x400000;  // 4 MB, both layouts end there
 constexpr uint32_t kJoinTimeoutMs = 30000;
 constexpr int kDownloadAttempts = 3;
 
@@ -315,14 +319,11 @@ struct Target {
   bool newLayout = false;
 };
 
-bool newLayout() {
-  const esp_partition_t *app0 = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_0, nullptr);
-  return app0 && app0->size >= kSlotBytes;
-}
+Layout gLayout = Layout::Unknown;  // set once at the start by flashFault()
 
 bool findTarget(Target &target) {
   target = Target{};
-  target.newLayout = newLayout();
+  target.newLayout = gLayout == Layout::Installed;
   if (target.newLayout) {
     target.partition = esp_ota_get_next_update_partition(nullptr);
     return target.partition && target.partition->size >= kSlotBytes;
@@ -494,6 +495,19 @@ bool writeTable(const uint8_t *table, size_t size) {
 bool readTable(uint8_t *table, size_t size) { return esp_flash_read(nullptr, table, RELAY_TABLE, size) == ESP_OK; }
 constexpr TableFlash kTableFlash = {eraseTable, writeTable, readTable};
 
+// Checks, without writing, everything that the later writes rely on, and sets
+// gLayout. Returns nullptr, or why this clock is not suitable.
+const char *flashFault() {
+  uint32_t size = 0;
+  if (esp_flash_get_physical_size(nullptr, &size) != ESP_OK || size < kFlashBytes) return "FLASH TOO SMALL";
+  // The table is written as it is: an encrypted flash would not start again.
+  if (esp_flash_encryption_enabled()) return "FLASH IS ENCRYPTED";
+  static uint8_t table[RELAY_TABLE_BYTES];
+  if (!readTable(table, sizeof(table))) return "TABLE READ FAILED";
+  gLayout = layoutOf(table, sizeof(table));
+  return gLayout == Layout::Unknown ? "UNKNOWN LAYOUT" : nullptr;
+}
+
 // Factory layout -> the new layout, with the downloaded firmware (already
 // at 0x190000, its app1) started next. The boot choice first: under either
 // table, OTA slot 1 then holds a firmware that starts (under the factory
@@ -518,7 +532,6 @@ const char *relayAndStart() {
 // Failed runs in a row (NVS). The installer tries again after a restart; the
 // third failure in a row starts the factory firmware again instead (still in
 // the other slot: nothing was changed), so the clock is never stuck here.
-constexpr uint8_t kRunsBeforeFactory = 3;
 
 uint8_t failedRuns(int change) {
   nvs_handle_t handle;
@@ -535,22 +548,59 @@ uint8_t failedRuns(int change) {
   return runs;
 }
 
+// Choose the other program slot, which holds the factory firmware as long as
+// the factory layout is in place.
+bool selectFactory() {
+  const esp_partition_t *factory = esp_ota_get_next_update_partition(nullptr);
+  return factory && factory->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN &&
+         selectSlot(factory->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN);
+}
+
+void openNvs() {
+  const esp_err_t err = nvs_flash_init();
+  if (err != ESP_ERR_NVS_NO_FREE_PAGES && err != ESP_ERR_NVS_NEW_VERSION_FOUND) return;
+  nvs_flash_erase();
+  nvs_flash_init();
+}
+
+constexpr StartSteps kStartSteps = {openNvs, [] { return failedRuns(1); }, [] { failedRuns(-1); }, selectFactory};
+
+// The last run ended in a crash, not in fail() or with the power switched off.
+bool crashedBefore() {
+  const esp_reset_reason_t reason = esp_reset_reason();
+  return reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT ||
+         reason == ESP_RST_WDT || reason == ESP_RST_BROWNOUT || reason == ESP_RST_CPU_LOCKUP;
+}
+
 void fail(const char *step, const char *why) {
-  const bool toFactory = !newLayout() && failedRuns(1) >= kRunsBeforeFactory;
+  const bool toFactory = failureLeadsToFactory(gLayout, kStartSteps);
   screen(step, why, toFactory ? "BACK TO FACTORY" : "TRYING AGAIN IN", toFactory ? "FIRMWARE IN 30 S" : "30 SECONDS", kRed);
   delay(30000);
-  if (toFactory) {
-    failedRuns(-1);
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    const esp_partition_t *factory = esp_ota_get_next_update_partition(nullptr);  // the other slot
-    if (running && factory && factory->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN)
-      selectSlot(factory->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN);
-  }
   esp_restart();
 }
 
+// An unsuitable clock: say why and go back to the firmware that installed this
+// one. Nothing here is guessed: ESP-IDF finds the boot choice through the
+// clock's own table, as the factory update did to start this installer, and
+// changes it only when the other slot holds a whole, valid program. If it
+// refuses, the message stays and nothing is written.
+void refuse(const char *why) {
+  screen("UNEXPECTED FLASH", why, "NOT INSTALLED", "", kRed);
+  delay(30000);
+  if (esp_ota_get_app_partition_count() == 2) {
+    const esp_partition_t *other = esp_ota_get_next_update_partition(nullptr);
+    if (other && esp_ota_set_boot_partition(other) == ESP_OK) esp_restart();
+  }
+  screen("UNEXPECTED FLASH", why, "NOT INSTALLED", "PLEASE WRITE TO US", kRed);
+  for (;;) delay(1000);
+}
+
 void run() {
+  const char *fault = flashFault();
+  const Start start = startCheck(fault, gLayout, crashedBefore(), kStartSteps);
+  if (start == Start::Factory) esp_restart();
   screenStart();
+  if (start == Start::Refuse) refuse(fault);
   wifiStart();
   char ssid[33] = "";
   if (!join(ssid, sizeof(ssid))) {
@@ -583,11 +633,4 @@ void run() {
 
 }  // namespace
 
-extern "C" void app_main(void) {
-  esp_err_t err = nvs_flash_init();
-  if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-    nvs_flash_erase();
-    nvs_flash_init();
-  }
-  run();
-}
+extern "C" void app_main(void) { run(); }
