@@ -765,13 +765,22 @@ __attribute__((noinline)) static void statusPower(StatusOut& out) {
   smalltv::writePowerAdmission(out, c.powerAdmission());
 }
 
+// Name of the server of the alert checks for the status.
+static const char* alertSourceName(uspmini::AlertServer server) {
+  switch (server) {
+    case uspmini::AlertServer::Siren: return "siren.pp.ua";
+    case uspmini::AlertServer::Neptun: return "NEPTUN";
+    default: return "Kyiv Digital";
+  }
+}
+
 // Alert source, state and the last alert request.
 __attribute__((noinline)) static void statusAlert(StatusOut& out) {
   const auto& c = uspmini::miniClient;
-  member(out, PSTR(",\"miniAlertRegion\":"), c.regionalMode() ? "NEPTUN regional" : "Kyiv city");
+  member(out, PSTR(",\"miniAlertRegion\":"), c.regionalMode() ? "regional" : "Kyiv city");
   member(out, PSTR(",\"miniAlertRegionId\":"), c.alertRegion());
   member(out, PSTR(",\"miniAlertDistrict\":"), c.alertDistrict());
-  member(out, PSTR(",\"miniAlertSource\":"), c.regionalMode() ? "NEPTUN experimental" : "Kyiv Digital");
+  member(out, PSTR(",\"miniAlertSource\":"), alertSourceName(c.alertServer()));
   member(out, PSTR(",\"miniRegionalEvidence\":"), unsigned(c.regionalDisplay()));
   member(out, PSTR(",\"miniAlert\":"), uspmini::alertName(c.alert()));
   member(out, PSTR(",\"miniAlertThreatMask\":"), c.threats());

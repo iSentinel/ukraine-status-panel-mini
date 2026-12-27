@@ -32,6 +32,8 @@ class AlertMapStore {
     known_=haveVersion_=true;
     return true;
   }
+  /** The server says that the list of these levels has not changed. */
+  void repeat(uint32_t now) { if(known_)at_=now; }
   /** Forget everything: the screen was switched on or off. */
   void clear() { drop(); haveVersion_=false; }
   /** Call often: the age of old levels never starts again from zero. */

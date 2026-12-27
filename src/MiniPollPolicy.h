@@ -233,10 +233,13 @@ inline uint16_t nextRx(uint16_t current, bool recordTooLarge) {
   if (!recordTooLarge) return current;
   return current<=4096 ? 8192 : 16384;
 }
+// True when `value`, an age in whole seconds ("12") or with a fraction
+// ("12.7", the fraction is left out), is at most `maxAge`.
 inline bool ageAcceptable(const char* value, uint32_t maxAge) {
   if (!value || !*value) return false;
   uint32_t age=0;
-  for (; *value; ++value) {
+  if (*value=='.') return false;
+  for (; *value && *value!='.'; ++value) {
     if (*value<'0' || *value>'9') return false;
     if (age>maxAge/10) return false;
     age=age*10+uint32_t(*value-'0');
