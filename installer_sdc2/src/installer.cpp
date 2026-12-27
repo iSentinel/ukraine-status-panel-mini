@@ -5,9 +5,10 @@
 // LICENSE-CAW-CLOCK next to this project). Changed here: it downloads USP
 // Mini (from the same place as the panel's own update), the names, texts
 // and colours, the crow picture is left out, a wrong write of the partition
-// table is repaired (table_write.h), and two faults of the setup network are
-// fixed (gRejoin, kFormBytes). The
-// steps are the original ones.
+// table is repaired (table_write.h), two faults of the setup network are
+// fixed (gRejoin, kFormBytes), the flash is checked before anything is written
+// (flashFault), and crashes in a row bring the factory firmware back
+// (countCrash). The steps are the original ones.
 //
 // The clock's factory update page installs this image (a file named
 // "SDC2...", at most 768 KB). It then:
@@ -36,6 +37,7 @@
 #include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_flash.h"
+#include "esp_flash_encrypt.h"
 #include "esp_http_client.h"
 #include "esp_http_server.h"
 #include "esp_image_format.h"
@@ -75,6 +77,7 @@ constexpr char kUrlOverride[] = "";
 
 constexpr uint32_t kNewSlot1 = 0x190000;   // the new layout's app1 = the factory storage area
 constexpr uint32_t kSlotBytes = 0x180000;  // 1.5 MB
+constexpr uint32_t kFlashBytes = 0x400000;  // 4 MB, both layouts end there
 constexpr uint32_t kJoinTimeoutMs = 30000;
 constexpr int kDownloadAttempts = 3;
 
@@ -494,6 +497,20 @@ bool writeTable(const uint8_t *table, size_t size) {
 bool readTable(uint8_t *table, size_t size) { return esp_flash_read(nullptr, table, RELAY_TABLE, size) == ESP_OK; }
 constexpr TableFlash kTableFlash = {eraseTable, writeTable, readTable};
 
+// Checks everything the change of the layout depends on, without writing: an
+// unsuitable clock must be refused while nothing on it has changed. Returns
+// nullptr, or the reason.
+const char *flashFault() {
+  uint32_t size = 0;
+  if (esp_flash_get_physical_size(nullptr, &size) != ESP_OK || size < kFlashBytes) return "FLASH TOO SMALL";
+  // The table is written as it is: an encrypted flash would not start again.
+  if (esp_flash_encryption_enabled()) return "FLASH IS ENCRYPTED";
+  if (newLayout()) return nullptr;   // its table stays
+  static uint8_t old[RELAY_TABLE_BYTES], table[RELAY_TABLE_BYTES];
+  if (!readTable(old, sizeof(old))) return "TABLE READ FAILED";
+  return relay_build_table_md5(old, table, installedMd5) ? "UNKNOWN LAYOUT" : nullptr;
+}
+
 // Factory layout -> the new layout, with the downloaded firmware (already
 // at 0x190000, its app1) started next. The boot choice first: under either
 // table, OTA slot 1 then holds a firmware that starts (under the factory
@@ -535,22 +552,39 @@ uint8_t failedRuns(int change) {
   return runs;
 }
 
+// Start the firmware in the other program slot: the factory one, while the
+// factory layout is in place.
+void startFactory() {
+  failedRuns(-1);
+  const esp_partition_t *running = esp_ota_get_running_partition();
+  const esp_partition_t *factory = esp_ota_get_next_update_partition(nullptr);
+  if (running && factory && factory->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN)
+    selectSlot(factory->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN);
+  esp_restart();
+}
+
+// A crash restarts the installer without passing through fail(). It counts as
+// a failed run too: otherwise a clock on which the installer always crashes
+// would restart for ever, with no way back without a serial adapter.
+void countCrash() {
+  const esp_reset_reason_t reason = esp_reset_reason();
+  const bool crashed = reason == ESP_RST_PANIC || reason == ESP_RST_INT_WDT || reason == ESP_RST_TASK_WDT ||
+                       reason == ESP_RST_WDT || reason == ESP_RST_BROWNOUT || reason == ESP_RST_CPU_LOCKUP;
+  if (crashed && !newLayout() && failedRuns(1) >= kRunsBeforeFactory) startFactory();
+}
+
 void fail(const char *step, const char *why) {
   const bool toFactory = !newLayout() && failedRuns(1) >= kRunsBeforeFactory;
   screen(step, why, toFactory ? "BACK TO FACTORY" : "TRYING AGAIN IN", toFactory ? "FIRMWARE IN 30 S" : "30 SECONDS", kRed);
   delay(30000);
-  if (toFactory) {
-    failedRuns(-1);
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    const esp_partition_t *factory = esp_ota_get_next_update_partition(nullptr);  // the other slot
-    if (running && factory && factory->subtype >= ESP_PARTITION_SUBTYPE_APP_OTA_MIN)
-      selectSlot(factory->subtype - ESP_PARTITION_SUBTYPE_APP_OTA_MIN);
-  }
+  if (toFactory) startFactory();
   esp_restart();
 }
 
 void run() {
+  countCrash();
   screenStart();
+  if (const char *why = flashFault()) fail("UNEXPECTED FLASH", why);
   wifiStart();
   char ssid[33] = "";
   if (!join(ssid, sizeof(ssid))) {
