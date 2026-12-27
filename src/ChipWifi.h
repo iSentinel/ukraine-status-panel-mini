@@ -2,8 +2,8 @@
 //
 // At the first start after an installation USP Mini has no settings yet. The
 // Wi-Fi the panel used before may wait in the chip's own memory: our loader
-// for the SmallTV Ultra puts it there (onlineHandOver() in
-// src/loader/LoaderOnline.h). Taken from there, it need not be typed again.
+// for the SmallTV Ultra puts it there (handOver() in
+// src/loader/LoaderOnline.cpp). Taken from there, it need not be typed again.
 // Only the ESP8266 for now: what the ESP32 boards keep is not known yet
 // (issue 430), so they start with the setup network as before.
 #pragma once

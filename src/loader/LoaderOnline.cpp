@@ -148,7 +148,10 @@ void onlineReadSaved() {
   memcpy(g_saved.password, saved.password, sizeof(saved.password));
 }
 
-void onlineHandOver() {
+// Save the Wi-Fi that worked for the download in the chip: USP Mini takes it
+// from there at its first start (src/ChipWifi.h). Only for a release that this
+// file has downloaded and checked, right before the restart into it.
+static void handOver() {
   if (!g_saved.name[0]) return;
   WiFi.mode(WIFI_STA);   // the chip saves a network only in this mode
   station_config next{};
@@ -160,15 +163,8 @@ void onlineHandOver() {
 const char* onlineSavedName() { return g_saved.name; }
 
 bool onlineAsk(const String& name, const String& password) {
-  if (!name.length() || name.length() >= sizeof(g_home.name) ||
-      password.length() >= sizeof(g_home.password))
-    return false;
-  if (!password.length() && name == g_saved.name) {
-    g_home = g_saved;
-  } else {
-    strcpy(g_home.name, name.c_str());
-    strcpy(g_home.password, password.c_str());
-  }
+  if (!setNetwork(g_home, name.c_str(), password.c_str())) return false;
+  if (!password.length() && name == g_saved.name) g_home = g_saved;
   return g_asked = true;
 }
 
@@ -198,7 +194,7 @@ void onlineRun() {
   installRelease();
   if (!installDone()) return;
   screenDone();
-  onlineHandOver();
+  handOver();
   delay(500);
   ESP.restart();
 }

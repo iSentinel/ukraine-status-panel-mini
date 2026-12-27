@@ -73,6 +73,7 @@ HOST_INCLUDE_TESTS = (
 # (tests/host_settings).
 HOST_SETTINGS_TESTS = (
     "test_own_screen",
+    "test_loader_upload",
     "test_settings",
     "test_settings_reduced",
     "test_settings_average_off",

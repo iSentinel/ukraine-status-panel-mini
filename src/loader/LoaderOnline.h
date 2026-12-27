@@ -23,11 +23,6 @@ namespace loader {
 void onlineReadSaved();
 const char* onlineSavedName();
 
-// Save that Wi-Fi, or the one that worked for the download, in the chip: USP
-// Mini takes it from there at its first start (src/ChipWifi.h). Only right
-// before the restart into the installed firmware: it closes the loader's own
-// network.
-void onlineHandOver();
 
 // Remember what the page asked for. An empty password for the saved name
 // means the saved password. False: the name or password cannot be right.
