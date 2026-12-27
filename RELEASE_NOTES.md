@@ -3,29 +3,29 @@
 **What is new**
 
 - **Rotation as you like it.** Each screen can have its own time, one screen
-  can be pinned so that it stays, and a screen can appear by itself 30 and 10
-  minutes before an outage or when the power goes or comes back. An alert
+  can be pinned so that it stays, and a screen can appear by itself 30 and
+  10 minutes before an outage or when the power goes or comes back. An alert
   always comes first ([docs/SCREEN_ORDER.md](docs/SCREEN_ORDER.md)). Checked
-  by tests on a computer, not yet on a real panel.
+  on the SmallTV Ultra.
 - **Build your own screens.** Two screens made of rows: the clock, the date,
   the temperature outside, a text, the days to a date or a value from a home
   server. The page shows a preview while you build
-  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Checked by tests on a
-  computer, not yet on a real panel.
-- **Colour themes.** The Screens tab has five themes for the panel: the
-  usual one, high contrast, blue and yellow, forest and warm. Alerts, warnings
-  and the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
-  Checked by tests on a computer, not yet on a real panel.
-- **A timer on the panel.** Start it in the Screens tab: 1 to 180
-  minutes, up to 8 rounds with breaks. An alert always comes first, and a
-  restart of the panel ends the timer ([docs/TIMER.md](docs/TIMER.md)).
-  Checked by tests on a computer, not yet on a real panel.
+  ([docs/OWN_SCREENS.md](docs/OWN_SCREENS.md)). Works on the SmallTV Ultra;
+  its look was checked on a computer only.
+- **Colour themes.** The Screens tab has five themes for the panel: the usual
+  one, high contrast, blue and yellow, forest and warm. Alerts, warnings and
+  the outage plan keep their colours ([docs/THEMES.md](docs/THEMES.md)).
+  Works on the SmallTV Ultra; its look was checked on a computer only.
+- **A timer on the panel.** Start it in the Screens tab: 1 to 180 minutes, up
+  to 8 rounds with breaks. An alert always comes first, and a restart of the
+  panel ends the timer ([docs/TIMER.md](docs/TIMER.md)). Works on the
+  SmallTV Ultra; its look was checked on a computer only.
 - **Event history.** The panel can keep a history of power cuts, alerts and
   its own restarts, 40 days or more. The Status tab shows the newest events
   and saves all of them as a CSV file. It is off until you switch it on
   there, because it writes to the panel's memory
-  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked by tests on a
-  computer, not yet on a real panel.
+  ([docs/EVENT_HISTORY.md](docs/EVENT_HISTORY.md)). Checked on the SmallTV
+  Ultra.
 - **Power statistics.** The Power tab shows for each day, week or month how
   long there was no power and how many outages there were, counted from the
   event history. Time in which the panel saw nothing is shown as unknown,
@@ -57,18 +57,18 @@
   crypto prices are updated half as often; a low battery also limits the
   brightness. The charge comes from the Home server screen. Alerts are
   checked and shown as always
-  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked by tests on a
-  computer, not yet on a real panel; how much power it saves is not measured.
-- **Messages of the smart home wait for their turn.** A message over MQTT
-  that came during an alert, or less than 10 seconds after another one, was
-  lost. Now up to four wait, for 5 minutes unless the sender says otherwise.
-  New fields: `priority` (`low`, `normal`, `high`), the most important one is
+  ([docs/ENERGY_SAVING.md](docs/ENERGY_SAVING.md)). Checked on the SmallTV
+  Ultra; how much power it saves is not measured.
+- **Messages of the smart home wait for their turn.** A message over MQTT that
+  came during an alert, or less than 10 seconds after another one, was lost.
+  Now up to four wait, for 5 minutes unless the sender says otherwise. New
+  fields: `priority` (`low`, `normal`, `high`), the most important one is
   shown first, and `ttl`, how many seconds the message may wait. An alert
   removes a message at once, and the others wait until it is over. The same
   works for `/api/notify` with `priority`, `ttl` or `id`; without them it
   shows the message at once, as before
   ([docs/MQTT_HOME_ASSISTANT.md](docs/MQTT_HOME_ASSISTANT.md#short-messages-on-the-whole-screen)).
-  Checked by tests on a computer, not yet on a real panel.
+  Checked on the SmallTV Ultra.
 - **NM-TV-154: the functions of the other panels, not tested on a real
   board** (issue 385). Both files (main and `-nopower`) now have
   the fuel prices with the generator cost, the "Home server" screen, the
@@ -96,20 +96,22 @@
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
   the settings page is under heavy use. An alert check now also starts with
-  0.5 KB less free memory than the other requests, so it is skipped less often.
+  0.5 KB less free memory than the other requests. In 10 minutes of the same
+  heavy use the Ultra lost 5 of 73 alert checks before this change and none
+  of 69 after it.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
-  memory. After the second time within half an hour it always stayed away for
-  10 minutes, then 20 and 40. These pauses now end after 2, 8 and 32 minutes
-  when all alert checks in that time were good and enough memory is free.
-  Checked by tests on a computer, not yet on a real panel.
-- **The panel asks a silent source less and less often, and says why
-  it restarted.** A server that does not answer could stop the screen for up
-  to 10 seconds, every few minutes. Now each pause is twice the one before, up
-  to 10 to 60 minutes; alert checks are not affected. The Status tab names the
-  sources that do not answer and says in words why the panel started the last
-  time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked by tests on a
-  computer, not yet on a real panel.
+  memory. After the second time within half an hour it always stayed away
+  for 10 minutes, then 20 and 40. These pauses now end after 2, 8 and 32
+  minutes when all alert checks in that time were good and enough memory is
+  free. Checked on the SmallTV Ultra.
+- **The panel asks a silent source less and less often, and says why it
+  restarted.** A server that does not answer could stop the screen for up to
+  10 seconds, every few minutes. Now each pause is twice the one before, up
+  to 10 to 60 minutes; alert checks are not affected. The Status tab names
+  the sources that do not answer and says in words why the panel started the
+  last time ([docs/SELF_RECOVERY.md](docs/SELF_RECOVERY.md)). Checked on the
+  SmallTV Ultra.
 - **A slow browser holds the panel for a limited time only.** While the panel
   sends an answer of its web page, no alert check can start, and a client
   that took a little every few seconds could hold it for minutes. Now one
@@ -134,12 +136,11 @@
 - **Place search: a place abroad keeps its own name.** The Ukrainian name as
   typed is used only for places in Ukraine. The limit of 100 places is for
   each spelling and language.
-- **ESP8266: memory of vanished connections comes back sooner**
-  (issue 389). When a phone left the Wi-Fi or a server disappeared, the
-  connection the panel had already closed could hold up to about 1 KB of
-  memory for more than half an hour. Now it is usually freed after
-  10 seconds without progress. Open connections are not touched. Checked
-  by tests on a computer, not yet on a real panel.
+- **ESP8266: memory of vanished connections comes back sooner** (issue 389).
+  When a phone left the Wi-Fi or a server disappeared, the connection the
+  panel had already closed could hold up to about 1 KB of memory for more
+  than half an hour. Now it is usually freed after 10 seconds without
+  progress. Open connections are not touched. Checked on the SmallTV Ultra.
 - **Wi-Fi journal for slow joins** (issue 42). The SmallTV Ultra now
   keeps its last 31 Wi-Fi events in memory that survives a restart, but not a
   power cut. They cover the boot scan, each join try, the disconnect reasons,
