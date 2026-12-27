@@ -49,7 +49,7 @@ always starts with the page.
    **The loader's network is open**, so a typed password can be read by
    someone nearby; the page says so. To avoid it, send a file (step 4), or
    use the saved Wi‑Fi with an empty password: then no password is sent.
-   After the installation the panel joins the same Wi‑Fi by itself.
+   After this installation the panel joins the same Wi‑Fi by itself.
 4. **With a file from this device**: choose the file and press **Install**. Before anything is installed:
    - the page reads the file, checks its first bytes and computes its
      SHA‑256; if you pasted the SHA‑256 from the release's `SHA256SUMS`,
@@ -96,9 +96,11 @@ in the settings file of the factory firmware (`/config.json`, seen with
 V9.0.40 and V9.0.50), then in the chip's own memory. It only reads there. If
 reading ever crashes the loader, it starts again without looking for the file.
 
-After an installation, right before the restart, the loader saves the network
-in the chip's own memory: the one that worked for the download, or with a
-file from the phone the one it found. USP Mini takes it from there at its
+After installing a release from the Internet, right before the restart, the
+loader saves the network that worked for the download in the chip's own
+memory. **Not after a file from the phone:** the loader cannot know that such
+a file is USP Mini, and anyone near the panel can send one. The panel then
+asks for the Wi‑Fi. USP Mini takes it from there at its
 very first start and then removes it from the chip (`src/ChipWifi.h`). A
 panel that already has settings keeps its own networks. When the Wi‑Fi cannot
 be joined, the panel opens **USP-mini-Setup** as usual.

@@ -147,10 +147,10 @@ browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
 
 ## 3️⃣ Step 3. First setup
 
-If a loader newer than 0.6.1 found the network of the factory firmware or
-downloaded the release over your Wi‑Fi, the panel (also newer than 0.6.1)
-joins that network by itself: skip points 1 to 3. If it cannot join, it opens
-**USP-mini-Setup**.
+If a loader newer than 0.6.1 downloaded the release over your Wi‑Fi, the
+panel (also newer than 0.6.1) joins that network by itself: skip points 1 to
+3. After an installation with a file from the phone you enter the network. If
+the panel cannot join, it opens **USP-mini-Setup**.
 
 1. On the first start the panel prepares the storage left by the previous
    firmware, opens the open network **USP-mini-Setup** and shows a QR code

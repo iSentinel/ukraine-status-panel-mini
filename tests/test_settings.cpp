@@ -761,6 +761,13 @@ void wifiFromChip() {
          factoryReset(s) && loadSettings(s) && s.wifiCount == 0);
 
   leaveInChip("Home", "home-pass-1");
+  hostChipWifiFails = true;
+  expect("the chip cannot be cleared: the panel starts all the same",
+         start(s, mounted, [] {}) && s.wifiCount == 1 && hostChipWifi.ssid[0] == 'H');
+  hostChipWifiFails = false;
+  expect("the next start clears it", settingsBegin() && loadSettings(s) && !hostChipWifi.ssid[0]);
+
+  leaveInChip("Home", "home-pass-1");
   expect("settings that cannot be saved leave the chip as it was",
          !start(s, mounted, [] { LittleFS.writeLimit = 100; }) && s.apBlocked &&
              hostChipWifi.ssid[0] == 'H');

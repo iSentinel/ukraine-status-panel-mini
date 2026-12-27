@@ -1,7 +1,6 @@
 // LoaderUpload.cpp — see LoaderUpload.h.
 #include "LoaderUpload.h"
 #include "LoaderInstall.h"
-#include "LoaderOnline.h"
 #include "LoaderScreen.h"
 
 namespace loader {
@@ -35,7 +34,8 @@ void uploadFinish(ESP8266WebServer& server) {
   server.send(200, "text/plain", "ok");
   delay(200);   // let the reply leave before the restart
   server.client().stop();
-  onlineHandOver();
+  // The home Wi-Fi is not handed over here (LoaderOnline.h): anyone near the
+  // panel can send a file, and it need not be USP Mini.
   ESP.restart();
 }
 

@@ -8,4 +8,11 @@ struct rst_info { unsigned reason, epc1, excvaddr; };
 struct station_config { uint8_t ssid[32]; uint8_t password[64]; };
 inline station_config hostChipWifi{};
 inline bool wifi_station_get_config_default(station_config* to) { *to = hostChipWifi; return true; }
-inline bool wifi_station_set_config(station_config* from) { hostChipWifi = *from; return true; }
+inline int hostChipWifiWrites = 0;         // how often a network was saved
+inline bool hostChipWifiFails = false;     // true: saving fails
+inline bool wifi_station_set_config(station_config* from) {
+  ++hostChipWifiWrites;
+  if (hostChipWifiFails) return false;
+  hostChipWifi = *from;
+  return true;
+}

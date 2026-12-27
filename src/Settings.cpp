@@ -1038,7 +1038,9 @@ bool saveSettings(const Settings& s){
 }
 static bool factoryResetImpl(Settings& s) {
   if(!settingsMounted())return false;
-  return uspmini::factoryResetAtomically(s,saveSettingsImpl);
+  if(!uspmini::factoryResetAtomically(s,saveSettingsImpl))return false;
+  chipwifi::checkAgain();
+  return true;
 }
 
 bool factoryReset(Settings& s){

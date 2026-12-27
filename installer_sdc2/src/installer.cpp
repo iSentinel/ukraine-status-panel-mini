@@ -257,6 +257,14 @@ esp_err_t postWifi(httpd_req_t *r) {
   formValue(body, "pass", pass, sizeof(pass));
   memcpy(config.sta.ssid, ssid, strlen(ssid));
   memcpy(config.sta.password, pass, strlen(pass));
+  // USP Mini must look for the network again, even if it ran here before
+  // (src/ChipWifi.h of the panel firmware).
+  nvs_handle_t store;
+  if (nvs_open("usp", NVS_READWRITE, &store) == ESP_OK) {
+    nvs_erase_key(store, "wifiGone");
+    nvs_commit(store);
+    nvs_close(store);
+  }
   esp_wifi_set_storage(WIFI_STORAGE_FLASH);  // kept for the next start of this installer
   esp_wifi_set_config(WIFI_IF_STA, &config);
   httpd_resp_set_type(r, "text/html");

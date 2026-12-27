@@ -2,8 +2,8 @@
 //
 // At the first start after an installation USP Mini has no settings yet. The
 // Wi-Fi the panel used before may wait in the chip's own memory. Our loader
-// for the SmallTV Ultra puts it there (onlineHandOver() in
-// src/loader/LoaderOnline.h). The installer for the SDC2 joins the network
+// for the SmallTV Ultra puts it there (handOver() in
+// src/loader/LoaderOnline.cpp). The installer for the SDC2 joins the network
 // that it finds there, or saves the one typed on its page (installer_sdc2).
 // Taken from there, it need not be typed again. The other boards have no such
 // installer yet (issue 430) and start with the setup network as before.
@@ -17,6 +17,8 @@ extern "C" {
 }
 #elif defined(USP_BOARD_SDC2)
 #include <esp_wifi.h>
+#include <nvs.h>
+#include "MiniClearOnce.h"
 #endif
 
 namespace chipwifi {
@@ -55,37 +57,79 @@ inline void forget() {
   WiFi.mode(WIFI_OFF);
 }
 
+// The chip is looked at again at every start, so a reset needs nothing more.
+inline void checkAgain() {}
+
 #elif defined(USP_BOARD_SDC2)
 
-// True while the Wi-Fi is on because read() found a network.
-inline bool g_found = false;
+// Switches the Wi-Fi on for access to the network saved in the chip, and off
+// again. This takes a moment, so it is not done at every start.
+class SavedStation {
+ public:
+  SavedStation() {
+    WiFi.persistent(true);   // changes must reach the saved copy
+    on_ = WiFi.mode(WIFI_STA);
+  }
+  ~SavedStation() {
+    WiFi.mode(WIFI_OFF);
+    WiFi.persistent(false);
+  }
+  bool get(wifi_config_t& saved) { return on_ && esp_wifi_get_config(WIFI_IF_STA, &saved) == ESP_OK; }
+  bool set(wifi_config_t& saved) { return on_ && esp_wifi_set_config(WIFI_IF_STA, &saved) == ESP_OK; }
 
-// Read the network into `net`. False when the chip has none. The Wi-Fi must be
-// on for this, which takes time and memory: call it only at the first start.
+ private:
+  bool on_;
+};
+
+// The steps of clearOnce(). The mark is kept in the chip's own storage (NVS),
+// next to the network itself. The installer removes the mark when it saves a
+// network (postWifi() in installer_sdc2/src/installer.cpp).
+struct SavedNetwork {
+  bool marked() {
+    nvs_handle_t store;
+    uint8_t mark = 0;
+    if (nvs_open("usp", NVS_READONLY, &store) != ESP_OK) return false;
+    nvs_get_u8(store, "wifiGone", &mark);
+    nvs_close(store);
+    return mark == 1;
+  }
+  void setMark(uint8_t mark = 1) {
+    nvs_handle_t store;
+    if (nvs_open("usp", NVS_READWRITE, &store) != ESP_OK) return;
+    if (nvs_set_u8(store, "wifiGone", mark) == ESP_OK) nvs_commit(store);
+    nvs_close(store);
+  }
+  bool clear() {
+    SavedStation station;
+    wifi_config_t saved{}, none{};
+    if (!station.get(saved)) return false;
+    return !saved.sta.ssid[0] || station.set(none);
+  }
+};
+
+// Read the network into `net`. False when the chip has none.
 inline bool read(WifiCred& net) {
-  WiFi.persistent(true);   // so that forget() reaches the saved copy
+  SavedStation station;
   wifi_config_t saved{};
-  g_found = WiFi.mode(WIFI_STA) &&
-            esp_wifi_get_config(WIFI_IF_STA, &saved) == ESP_OK && saved.sta.ssid[0] &&
-            copyField(net.ssid, saved.sta.ssid) && copyField(net.pass, saved.sta.password);
-  if (!g_found) WiFi.mode(WIFI_OFF);
-  WiFi.persistent(false);
-  return g_found;
+  if (!station.get(saved) || !saved.sta.ssid[0]) return false;
+  SavedNetwork().setMark(0);   // one from an earlier time would be wrong now
+  return copyField(net.ssid, saved.sta.ssid) && copyField(net.pass, saved.sta.password);
 }
 
-// Remove the network that read() found, for the same reason as above.
+// Remove the network from the chip, for the same reason as above.
 inline void forget() {
-  if (!g_found) return;
-  g_found = false;
-  wifi_config_t none{};
-  esp_wifi_set_config(WIFI_IF_STA, &none);
-  WiFi.mode(WIFI_OFF);
+  SavedNetwork network;
+  uspmini::clearOnce(network);
 }
+
+// After a reset to factory settings: the next start looks at the chip again.
+inline void checkAgain() { SavedNetwork().setMark(0); }
 
 #else
 
 inline bool read(WifiCred&) { return false; }
 inline void forget() {}
+inline void checkAgain() {}
 
 #endif
 

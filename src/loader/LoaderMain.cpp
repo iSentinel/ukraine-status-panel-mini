@@ -16,8 +16,8 @@
 // password, so it must be reachable only by someone standing next to the
 // panel, and the ESP8266 has one radio, so a second network would move the
 // loader's own network to another channel and drop the phone.
-// The loader saves only one thing, and only after an installation: the home
-// Wi-Fi, for the new firmware (onlineHandOver() in LoaderOnline.h). The
+// The loader saves only one thing, and only after it has installed a release
+// from the Internet: the home Wi-Fi, for that firmware (LoaderOnline.cpp). The
 // settings of the main firmware and everything else stay as they are.
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>

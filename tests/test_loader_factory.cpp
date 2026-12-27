@@ -54,6 +54,12 @@ int main() {
   check("a longer name", refused(fileWith(name + "n", "1")));
   check("a longer password", refused(fileWith("Home", password + "p")));
 
+  loader::Network net{};
+  loader::Network shortOne{"B", "2"};
+  check("nothing of a longer password stays behind a shorter one",
+        loader::setNetwork(net, name.c_str(), password.c_str()) && loader::setNetwork(net, "B", "2") &&
+            !memcmp(&net, &shortOne, sizeof(net)));
+
   check("no name", refused(fileWith("", "1")));
   check("an empty file", refused(""));
   check("a file cut off", refused("{\"a\":\"Home\",\"p\":\"pa"));
