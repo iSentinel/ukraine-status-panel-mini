@@ -96,6 +96,12 @@
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
   the settings page is under heavy use.
+- **MQTT is back sooner when the memory was short more than once** (issue
+  423). The panel closes the MQTT connection when an alert check lacks
+  memory. After the second time within half an hour it always stayed away for
+  10 minutes, then 20 and 40. These pauses now end after 2, 8 and 32 minutes
+  when all alert checks in that time were good and enough memory is free.
+  Checked by tests on a computer, not yet on a real panel.
 - **The panel asks a silent source less and less often, and says why
   it restarted.** A server that does not answer could stop the screen for up
   to 10 seconds, every few minutes. Now each pause is twice the one before, up
