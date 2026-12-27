@@ -13,6 +13,8 @@
 #include "WebPortal.h"      // webPortalUsedAt(): when a person last used the page
 #include <DNSServer.h>
 
+extern RestartWhy appRestartWhy();   // why the panel started (main.cpp)
+
 static NetMode     g_mode = NET_AP;
 static DNSServer   g_dns;
 static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
@@ -411,7 +413,7 @@ void netLoop() {
       case uspmini::SetupStep::Restart:
         Serial.println(F("[net] setup-mode retry joined, rebooting"));
         netLogRestart(wifilog::kByRetry);
-        restartOnPurpose(RestartWhy::Wifi);
+        restartOnPurpose(restartAfterSetup(appRestartWhy()));   // keeps a fault visible
         break;
       case uspmini::SetupStep::None:
         break;
