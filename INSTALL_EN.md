@@ -65,7 +65,7 @@ shows `CONFIG OFF`. Then only a UART recovery helps (end of this guide).
 ## ❓ Why two steps
 
 The factory firmware leaves about 528 KB for an update, and the panel
-firmware is about 800 KB. So a small loader (up to 470 KB) goes first, and
+firmware is about 800 KB. So a small loader (up to 496 KB) goes first, and
 the loader then takes the panel firmware.
 
 ## 1️⃣ Step 1. The loader through the factory firmware
@@ -87,6 +87,15 @@ factory firmware and try again.
 
 ## 2️⃣ Step 2. The panel firmware through the loader
 
+**By itself, if the cube was on your Wi‑Fi** (Ultra, a loader newer than
+0.6.1). Right after step 1 the loader finds the network of the factory
+firmware, downloads the latest release and installs it; no phone is needed. Do
+not unplug the power until the panel screen appears. If there is no network or
+something fails, **USP-mini-Loader** opens and you go on as described below.
+Do you want another file? While the download runs (not after "Done,
+restarting"), switch the cube off and on: the loader then opens its page and
+downloads nothing by itself.
+
 **Without a file on the phone** (loaders newer than 0.6.1). Do steps 2 and 3
 below, choose the home Wi-Fi (2.4 GHz) in the list on the page or type its
 name, enter the password and press **Download and install**. The panel takes the latest release from GitHub
@@ -97,6 +106,8 @@ reason and the **USP-mini-Loader** network opens again.
 > ⚠️ The loader's network is open: someone nearby could read the Wi-Fi
 > password you type. If that matters, install a file (below). If the panel
 > already knows your network, its name is filled in: leave the password empty.
+> A loader newer than 0.6.1 finds the network saved by the factory firmware of
+> the Ultra.
 
 **With a file:**
 
@@ -135,6 +146,11 @@ means writing failed: switch the cube off and on and try again. If the
 browser drops the upload (`ERR_CONNECTION_RESET`), try another browser.
 
 ## 3️⃣ Step 3. First setup
+
+If a loader newer than 0.6.1 downloaded the release over your Wi‑Fi, the
+panel (also newer than 0.6.1) joins that network by itself: skip points 1 to
+3. After an installation with a file from the phone you enter the network. If
+the panel cannot join, it opens **USP-mini-Setup**.
 
 1. On the first start the panel prepares the storage left by the previous
    firmware, opens the open network **USP-mini-Setup** and shows a QR code

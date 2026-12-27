@@ -124,7 +124,7 @@ REQUIRED_BOARDS = ("esp8266", "sdc2")
 # is always needed, so a release has at least one passed test (owner
 # decision of 16.12.2026).
 EXCEPTION_BOARDS = ("sdc2",)
-LOADER_LIMIT = 464 * 1024
+LOADER_LIMIT = 496 * 1024
 SPARE_LOADER = "smalltv-mod-loader-v3.17.0.bin"
 SPARE_LOADER_SHA256 = (
     "cf854fd542a2cfb5b6259b353d85355a14fe302608093bb16f82388b1845a923"
