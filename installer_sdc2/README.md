@@ -40,6 +40,13 @@ What to know:
   failed download or a wrong checksum shows the reason in red and the
   installer tries again in 30 seconds. After 3 failed runs in a row it
   starts the factory firmware again.
+* The installer checks the clock before it writes anything: 4 MB of flash,
+  not encrypted, and exactly one of the two layouts it knows (the factory one
+  or the one of USP Mini). Otherwise the screen says **UNEXPECTED FLASH**,
+  nothing is installed, and after 30 seconds the clock starts the firmware it
+  had before. If that firmware cannot be found, the message stays.
+* If the installer itself crashes 3 times in a row, it starts the factory
+  firmware again as well.
 * The new flash layout is read back after writing. If it is wrong, it is
   written again, up to 3 times; if that does not help, the factory layout
   is put back. Only if that fails too, the screen shows **DO NOT UNPLUG**
@@ -113,6 +120,7 @@ clock without a flash layout, and then only the serial adapter helps.
 |---|---|
 | `src/installer.cpp` | The installer itself. |
 | `src/relay_table.h` | Builds the new flash layout from the factory one. Checked on a computer by `tests/test_sdc2_installer_table.cpp`. |
+| `src/start_check.h` | Decides at the start whether the clock is suitable, before anything is written. Checked on a computer by `tests/test_sdc2_installer_start.cpp`. |
 | `src/table_write.h` | Writes the new layout, checks it and puts the old one back if needed. Checked on a computer by `tests/test_sdc2_installer_table_write.cpp`. |
 | `src/port/` | The few screen and timing calls the installer uses. |
 | `partitions-factory.csv` | The factory flash layout the installer is built for. |
@@ -126,6 +134,7 @@ v1.2.0 (`caw-c2/installer`), which is tested on SDC2 clocks, with these
 changes: it downloads USP Mini instead of CAW Clock, the names, texts and
 colours, and the crow picture is left out; a wrong write of the flash layout
 is repaired; it stops searching for the home Wi-Fi while the setup network is
-open, and that page takes the longest Wi-Fi names and passwords. The steps are the
-original ones. CAW Clock is under the MIT licence: see
+open, and that page takes the longest Wi-Fi names and passwords; the flash is
+checked before anything is written, and crashes in a row bring the factory
+firmware back. The steps are the original ones. CAW Clock is under the MIT licence: see
 [LICENSE-CAW-CLOCK](LICENSE-CAW-CLOCK).

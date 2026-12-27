@@ -57,6 +57,7 @@ struct FetchRequest {
   void* session;
   uint16_t handshakeMs = 0;
   uint16_t httpMs = 0;
+  bool alertPoll = false;
 };
 struct FetchReport {
   FetchDiag& diag;
@@ -81,12 +82,14 @@ const Answer kLost{-1, 0, "HTTP transport"};
 
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
+bool usedPoll = false;   // the last request may start with less memory
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
 // HTTP code to 0 and leaves the TLS error of the request before.
 template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchReport& out) {
   usedTrust = rq.trust;
+  usedPoll = rq.alertPoll;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
   out.diag.status = answer.status;
@@ -141,6 +144,18 @@ void testNothingTrusted() {
     assert(check(client, kUntrusted) == kShort);
     assert(check(client, kUntrusted) == kFull);
   }
+}
+
+// Only the alert check itself may start with less free memory. The target
+// list and the map use the same certificates, but they wait (issue #307).
+void testOnlyTheCheckGoesFirst() {
+  MiniClient client;
+  assert(check(client, kGood) == kShort && usedPoll);
+  client.setAlertRegion(kRegion);
+  assert(check(client, kGood) == kShort && usedPoll);
+  assert(targets(client, kGood) == kShort && !usedPoll);
+  client.serviceAlertMap();
+  assert(usedTrust == kShort && !usedPoll);
 }
 
 // Each server keeps its own choice through changes of the region.
@@ -230,6 +245,7 @@ int main() {
   testFullListStays(kRegion);
   testNothingTrusted();
   testServersAreIndependent();
+  testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();
   testFailedMapChangesNothing();
   testSavingKeepsAlertPauses(kKyiv);

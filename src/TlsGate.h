@@ -42,12 +42,15 @@ constexpr uint32_t kTlsTrustMargin = 2048;
 // 2 KB for a list (the three certificates of the full alert list take
 // 1,936 B on the Ultra).
 constexpr uint32_t kTlsTrustHeap = kTlsTrustMargin + 2048;
-// The same two for the short alert list (kAlertGoogleRoots), which takes
-// 632 B. Requests with this list leave 512 B less room than the others
-// (issue #307). This is room on top of the cost of the handshake and of the
-// Wi-Fi reserve, which stay the same.
-constexpr uint32_t kTlsAlertTrustMargin = kTlsTrustMargin - 512;
-constexpr uint32_t kTlsShortTrustHeap = kTlsAlertTrustMargin + 640;
+// The same for the short alert list (kAlertGoogleRoots), which takes 632 B.
+constexpr uint32_t kTlsShortTrustHeap = kTlsTrustMargin + 768;
+// The same two for the alert check itself with the short list
+// (FetchRequest::alertPoll). It leaves 512 B less room than all other
+// requests (issue #307): it goes first when memory is short. This is room on
+// top of the cost of the handshake and of the Wi-Fi reserve, which stay the
+// same.
+constexpr uint32_t kTlsPollTrustMargin = kTlsTrustMargin - 512;
+constexpr uint32_t kTlsPollTrustHeap = kTlsPollTrustMargin + 640;
 // What a download with an `rx`-byte receive buffer asks for before it
 // loads the trusted certificates (admitTls(), MiniClient.cpp): free memory
 // in all, and in one piece.

@@ -781,6 +781,8 @@ struct FetchRequest {
                                 // nullptr for all of it
   FileVersion* version=nullptr; // with a range: the version of the file that
                                 // the part must come from
+  bool alertPoll=false;         // the alert check itself: with the short list it
+                                // starts with less free memory (admitTls())
 };
 
 /** Where one HTTPS request reports its outcome (fetchBody()). */
@@ -813,12 +815,13 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   const uint32_t blockNeed=tlsBlockNeed(rx);
   uint32_t trustHeap=kTlsTrustHeap;
 #if defined(ARDUINO_ARCH_ESP8266)
-  // The alert check with its short list needs less room, before and after
-  // the certificates are loaded (TlsGate.h).
+  // The short alert list needs less room before it is loaded. The alert
+  // check itself needs less after that too; the target list and the alert
+  // map use the same list and wait for more memory (TlsGate.h).
   uint32_t margin=kTlsTrustMargin;
   if(rq.trust==kAlertGoogleRoots){
-    trustHeap=kTlsShortTrustHeap;
-    margin=kTlsAlertTrustMargin;
+    trustHeap=rq.alertPoll?kTlsPollTrustHeap:kTlsShortTrustHeap;
+    if(rq.alertPoll)margin=kTlsPollTrustMargin;
   }
 #endif
   const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
@@ -2497,8 +2500,9 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 #endif
   ParserSink<RegionalParser,RegionalFrame> sink(choice,frame,kRegionalMax,
       "regional body incomplete or invalid");
-  const bool ok=fetchBody(FetchRequest{kRegionalUrl,alertRoots(true),alertRx_,&alertSession},
-      sink,FetchReport{alertDiag_,alertError_,tooLarge});
+  FetchRequest rq{kRegionalUrl,alertRoots(true),alertRx_,&alertSession};
+  rq.alertPoll=true;
+  const bool ok=fetchBody(rq,sink,FetchReport{alertDiag_,alertError_,tooLarge});
   alertDiag_.elapsedMs=millis()-started;
   if(ok) {
     if(regional_.observe(alertRegion(),frame,millis())) {
@@ -2515,8 +2519,9 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
 USP_STEP void MiniClient::serviceKyivAlert() {
   JsonDocument doc;
   bool tooLarge=false;
-  const bool ok=fetch(FetchRequest{kAlertUrl,alertRoots(false),alertRx_,&alertSession},doc,
-                      FetchReport{alertDiag_,alertError_,tooLarge});
+  FetchRequest rq{kAlertUrl,alertRoots(false),alertRx_,&alertSession};
+  rq.alertPoll=true;
+  const bool ok=fetch(rq,doc,FetchReport{alertDiag_,alertError_,tooLarge});
   if (ok) {
     bool active=false;
     uint8_t threats=0;

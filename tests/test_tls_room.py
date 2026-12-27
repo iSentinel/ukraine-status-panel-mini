@@ -8,8 +8,9 @@ with a stand-in for the memory of the ESP8266
 1. an alert check with the short certificate list starts with the 28,720 B
    that were free when the Ultra skipped one under load;
 2. every other request asks for as much as before;
-3. after the certificates are loaded an alert check needs 512 B less than
-   the others, and the checks lost on 27 December would have started.
+3. after the certificates are loaded the alert check itself needs 512 B
+   less than all others, the target list and the alert map with the same
+   certificates included; the checks lost on 27 December would have started.
 
 Run: ARDUINOJSON=<folder> python3 tests/test_tls_room.py
 """

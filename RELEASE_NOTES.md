@@ -95,9 +95,9 @@
 - **SmallTV Ultra: about 1 KB more free memory** (issue 307). Tables of the
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
-  the settings page is under heavy use. On the ESP8266, requests using the
-  short alert certificate list now need 512 fewer free bytes after loading
-  certificates. In one Ultra run per build, counting 10 minutes of load and
+  the settings page is under heavy use. On the ESP8266, the alert check itself
+  now needs 512 fewer free bytes after loading its certificates than any other
+  request. In one Ultra run per build, counting 10 minutes of load and
   3 minutes of recovery, the panel missed 5 of 73 alert checks before the
   change and 0 of 69 after it.
 - **MQTT is back sooner when the memory was short more than once** (issue
