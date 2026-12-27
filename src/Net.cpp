@@ -19,10 +19,9 @@ static NetMode     g_mode = NET_AP;
 static DNSServer   g_dns;
 static char        g_hostname[uspmini::kHostnameCapacity]="usp-mini";
 static String      g_apSsid;
-static uint32_t    g_lastReconnect = 0;
 static const Settings* g_cfg = nullptr;  // for runtime failover between saved networks
 static int8_t      g_curNet = -1;        // settings index of the joined network
-static uint32_t    g_downSince = 0;      // 0 = connected; else millis() the drop began
+static uspmini::LinkRetry g_link;        // when to join again after a drop
 #if defined(ARDUINO_ARCH_ESP8266)
 static uspmini::DeadLinkRecovery g_deadLink;
 #endif
@@ -367,7 +366,6 @@ static void recoverDeadLink(bool connected) {
   switch (g_deadLink.step(millis(), connected, keepalive::connectionDead())) {
     case uspmini::DeadLinkStep::Rejoin: {
       keepalive::connectionLost();
-      g_lastReconnect = millis();
       const bool accepted = WiFi.reconnect();
       g_deadLink.rejoined(accepted);
       if (accepted) logEvent(wifilog::kJoin, uint8_t(g_curNet));
@@ -420,7 +418,7 @@ void netLoop() {
     }
     return;
   }
-  // STA: keep mDNS alive, nudge reconnect if we dropped. After a long outage
+  // STA: keep mDNS alive, join again if we dropped. After a long outage
   // rotate through the other saved networks. Never scan here — it would block
   // the display loop and the web server; WiFi.begin is fire-and-forget and its
   // status is picked up on later passes.
@@ -429,20 +427,17 @@ void netLoop() {
 #if defined(ARDUINO_ARCH_ESP8266)
   recoverDeadLink(connected);
 #endif
-  if (connected) {
-    g_downSince = 0;
-    return;
-  }
-  if (!g_downSince) g_downSince = millis();
-  if (millis() - g_lastReconnect > 10000) {
-    g_lastReconnect = millis();
-    if (g_cfg && g_cfg->wifiCount > 1 && millis() - g_downSince > 45000) {
+  switch (g_link.step(millis(), connected, g_assoc, g_cfg ? g_cfg->wifiCount : 0)) {
+    case uspmini::LinkStep::Again:
+      g_assoc = false;
+      WiFi.reconnect();
+      break;
+    case uspmini::LinkStep::Next:
       g_curNet = (int8_t)((g_curNet + 1) % g_cfg->wifiCount);
       beginJoin(g_cfg->wifi[g_curNet]);
-      g_downSince = millis();   // give this candidate its own window before rotating on
-    } else {
-      WiFi.reconnect();         // first ~45 s: keep nudging the current network
-    }
+      break;
+    case uspmini::LinkStep::None:
+      break;
   }
 }
 
