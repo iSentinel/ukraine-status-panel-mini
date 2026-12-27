@@ -10,6 +10,8 @@ of changes per month. The program only reads public pages.
 import argparse
 import gzip
 import json
+import signal
+import sys
 import threading
 import time
 import urllib.request
@@ -130,8 +132,14 @@ def record(folder):
     for thread in threads:
         thread.start()
     logger.info("Recording {} services to {}", len(threads), folder)
-    for thread in threads:
-        thread.join()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # "systemctl stop"
+    try:
+        for thread in threads:
+            thread.join()
+    finally:
+        save(folder, {"at": utc(time.time()), "feed": "all", "kind": "off"})
+        WRITE_LOCK.acquire()   # let a write end, and start no new one
+        logger.info("Recording stopped")
 
 
 def main():

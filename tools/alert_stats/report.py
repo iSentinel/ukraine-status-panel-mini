@@ -63,6 +63,27 @@ def silent(records, feed, moment):
                and parse(r["from"]) - SAME_EVENT <= moment <= r["at"] for r in records)
 
 
+def near_break(records, moment):
+    """True when the recording was stopped or started around `moment`.
+
+    Some services were not read then, so the comparison would not be fair.
+    """
+    return any(r["kind"] in ("on", "off") and abs(r["at"] - moment) <= SAME_EVENT
+               for r in records)
+
+
+def break_hours(records):
+    """Return the length of every planned break in hours."""
+    breaks, stopped = [], None
+    for item in records:
+        if item["kind"] == "off":
+            stopped = item["at"]
+        elif stopped and item["kind"] == "on":
+            breaks.append((item["at"] - stopped).total_seconds() / 3600)
+            stopped = None
+    return breaks
+
+
 def delays(events, feed, kind):
     """Return the delays of one service in seconds.
 
@@ -92,8 +113,10 @@ def describe(values):
 def print_report(folder, days, with_list):
     """Print the table, and every event when asked."""
     records = load(folder, days)
-    events = group(records)
+    events = [e for e in group(records) if not near_break(records, e["first"])]
+    breaks = break_hours(records)
     print(f"Events: {len(events)}, days: {days:g}")
+    print(f"Stops of the recording: {len(breaks)}, together {sum(breaks):.1f} h")
     print("Delay in seconds: middle / slowest tenth / number of events")
     print(f"{'service':24}{'start':>18}{'end':>18}{'missed':>8}{'gaps':>6}")
     for name, feed in FEEDS.items():

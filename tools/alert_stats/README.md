@@ -23,6 +23,18 @@ sudo loginctl enable-linger "$USER"         # работать и без вхо�
 systemctl --user status alert-stats         # проверить
 ```
 
+## Остановка на время обслуживания
+
+```
+systemctl --user disable --now alert-stats target-stats   # остановить
+systemctl --user enable --now alert-stats target-stats    # запустить снова
+```
+
+После первой команды программы не запустятся и при перезагрузке, пока вы не
+выполните вторую. Записанные данные остаются. Перерыв виден в сводке строкой
+«Stops of the recording» и не считается сбоем сервисов; тревоги за 10 минут до
+остановки и после запуска в сравнение не входят.
+
 ## Сводка
 
 ```

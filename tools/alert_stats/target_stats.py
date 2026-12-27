@@ -12,6 +12,7 @@ given with --data (default: data-targets), one file per day.
 import argparse
 import gzip
 import json
+import signal
 import time
 from datetime import datetime, timedelta, timezone
 from math import asin, cos, radians, sin, sqrt
@@ -106,6 +107,8 @@ def record(folder):
         try:
             sample = take_sample(places)
             line = json.dumps(sample, ensure_ascii=False, separators=(",", ":"))
+            # A stop of the service waits until the line is written.
+            signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
             with gzip.open(folder / f"targets-{sample['at'][:10]}.jsonl.gz", "at",
                            encoding="utf-8") as out:
                 out.write(line + "\n")
@@ -115,6 +118,8 @@ def record(folder):
             logger.warning("This minute is left out: {!r}", error)
             if getattr(error, "code", 0) in (403, 429):
                 pause = 10 * PAUSE_S
+        finally:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGTERM})
         time.sleep(max(1.0, pause - (time.monotonic() - began)))
 
 
