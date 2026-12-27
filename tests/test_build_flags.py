@@ -57,6 +57,8 @@ MONO_IRAM_BUILDS = {"usp_mini_release", "usp_mini_release_noshelly",
 # Without these two linker flags src/KeepAliveGuard.cpp does nothing, and the
 # Wi-Fi library can stop an Ultra panel again (issue 333).
 KEEP_ALIVE_WRAPS = ("-Wl,--wrap=ieee80211_getmgtframe", "-Wl,--wrap=ppTxPkt")
+# At most two connections to the web page wait in memory (issue 307).
+WAITING_LIMIT = "MAX_PENDING_CLIENTS_PER_PORT"
 # The board flag every build of a board must keep.
 BOARDS = {"sdc2": "SDC2", "c2": "C2", "nmtv": "NMTV", "pro": "PRO"}
 # The boards with the same features as the Ultra (owner's decision of
@@ -118,6 +120,14 @@ class BuildFlagTests(unittest.TestCase):
             for wrap in KEEP_ALIVE_WRAPS:
                 with self.subTest(env=env, wrap=wrap):
                     self.assertEqual(flags.count(wrap), 1)
+
+    def test_waiting_connections_are_limited(self):
+        for env in (*EXPECTED, "usp_mini_loader"):
+            expected = [WAITING_LIMIT + "=2"] if env in MONO_IRAM_BUILDS else []
+            with self.subTest(env=env):
+                found = [d for d in defines_of(self.ini, env)
+                         if d.startswith(WAITING_LIMIT)]
+                self.assertEqual(found, expected)
 
     def test_same_features_as_the_ultra(self):
         # Every feature flag, on or off, is the same as in the Ultra build

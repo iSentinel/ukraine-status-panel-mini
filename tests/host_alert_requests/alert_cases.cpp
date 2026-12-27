@@ -83,6 +83,8 @@ const Answer kLost{-1, 0, "HTTP transport"};
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
+uint32_t askedRoom = 0;  // free memory the last check asked the web page for
+void webPortalMakeRoom(uint32_t needFree) { askedRoom = needFree; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -184,6 +186,22 @@ void testTargetsRecoverAlone() {
   assert(targets(client, kGood) == kFull);
 }
 
+// The connections of the web page are closed only when memory has already
+// refused the check before, and until the request fits.
+void testRoomOnlyAfterRefusal(uint16_t place) {
+  MiniClient client;
+  client.setAlertRegion(place);
+  const auto roomFor = [&client](const Answer& next) {
+    answer = next;
+    client.serviceAlertCheck(0);
+    return askedRoom;
+  };
+  assert(roomFor(kGood) == 0 && roomFor(kLost) == 0 && roomFor(kNoMemory) == 0);
+  assert(roomFor(kNoMemory) == tlsFreeNeed(4096));   // refused again
+  assert(roomFor(kGood) == tlsFreeNeed(4096));
+  assert(roomFor(kGood) == 0);
+}
+
 // A map request that fails or breaks off leaves the last good map and
 // everything about the owner's alert as they were; the next good one counts.
 void testFailedMapChangesNothing() {
@@ -247,9 +265,11 @@ int main() {
   testServersAreIndependent();
   testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();
+  testRoomOnlyAfterRefusal(kKyiv);
+  testRoomOnlyAfterRefusal(kRegion);
   testFailedMapChangesNothing();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses");
+            "energy saving keeps the pauses, web requests give way only after a refusal");
 }

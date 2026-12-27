@@ -67,6 +67,7 @@
 #include "BodyReadWatch.h"
 #include "LineReadWatch.h"
 #include "RequestIntake.h"
+#include "WaitingClients.h"
 #endif
 #include "Net.h"
 #include "KeepAliveGuard.h"
@@ -132,8 +133,9 @@ class PortalServer : public WebServerClass {
   void serve();
   // The request that is arriving or being answered.
   intake::Intake& request() { return _request; }
-  // Refuses a large body that is still arriving (webPortalMakeRoom()).
-  void makeRoom();
+  // Refuses requests that hold memory an alert check needs
+  // (webPortalMakeRoom()).
+  void makeRoom(uint32_t needFree);
   // True while a large body is arriving (webPortalTakingLargeBody()).
   bool takingLargeBody() const;
 
@@ -2478,13 +2480,18 @@ bool PortalServer::takingLargeBody() const {
   return _currentStatus == HC_WAIT_READ && _request.arrivingBody() > kSmallBodyBytes;
 }
 
-void PortalServer::makeRoom() {
-  if (!takingLargeBody()) return;
+// With `needFree` the same goes for any request that is still arriving, and
+// then for the connections behind it, while less than that many bytes are
+// free (WaitingClients.h, issue #307).
+void PortalServer::makeRoom(uint32_t needFree) {
+  if (takingLargeBody() || (_request.started() && platformFreeHeap() < needFree)) {
 #if USP_MINI_PORTAL_DIAG
-  recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
+    recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
 #endif
-  refuseRequest(portalbody::Verdict::NoMemory);
-  dropClient();
+    refuseRequest(portalbody::Verdict::NoMemory);
+    dropClient();
+  }
+  waitingclients::closeWaiting(_server, needFree, platformFreeHeap);
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -2644,9 +2651,11 @@ void webPortalLoop() {
 #endif
 }
 
-void webPortalMakeRoom() {
+void webPortalMakeRoom(uint32_t needFree) {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
-  server.makeRoom();
+  server.makeRoom(needFree);
+#else
+  (void)needFree;
 #endif
 }
 

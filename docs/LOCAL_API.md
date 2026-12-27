@@ -485,6 +485,14 @@ frees its memory for the check. Send the request again. On a home
 network a body arrives within a few milliseconds, so this is rare; a
 client that sends a large body slowly gets it at every alert check.
 
+The Ultra and the other ESP8266 boards answer one connection at a time and
+let at most two more wait. The next one gets no answer until a place is
+free; a browser tries again by itself after about a second. Before, five
+could wait, and four unfinished requests took so much memory that no alert
+check could start (issue #307). When an alert check could not start for
+lack of memory, the panel closes the unfinished request and the waiting
+connections right before the next try, 3 s later, until there is room.
+
 The limit is the one of the address, and it is checked from the headers
 alone: a request that announces a longer body gets `413` at once, the
 panel takes no memory for that body and does not wait for it.
