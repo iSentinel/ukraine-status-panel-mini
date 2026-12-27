@@ -95,7 +95,8 @@
 - **SmallTV Ultra: about 1 KB more free memory** (issue 307). Tables of the
   C library that the panel does not need no longer take memory for good. The
   new functions use some of this room; the rest helps the alert checks while
-  the settings page is under heavy use.
+  the settings page is under heavy use. An alert check now also starts with
+  0.5 KB less free memory than the other requests, so it is skipped less often.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
   memory. After the second time within half an hour it always stayed away for

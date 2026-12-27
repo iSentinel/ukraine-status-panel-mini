@@ -79,21 +79,30 @@ void testSkippedCheckStartsNow() {
 
 // The exact limits before the certificates are loaded.
 void testLimitsBefore() {
-  assert(request(kAlertGoogleRoots, kShortTakes, 27732).started);
-  assert(!request(kAlertGoogleRoots, kShortTakes, 27731).started);
+  assert(request(kAlertGoogleRoots, kShortTakes, 27092).started);
+  assert(!request(kAlertGoogleRoots, kShortTakes, 27091).started);
   assert(request(kOtherRoots, kFullTakes, 29012).started);
   assert(!request(kOtherRoots, kFullTakes, 29011).started);
 }
 
-// After loading, every list needs the same 26,964 B: a short list that
-// takes more than expected is stopped here.
-void testLimitAfterIsUnchanged() {
-  for (const char* trust : {kAlertGoogleRoots, kOtherRoots}) {
-    assert(request(trust, 29012 - 26964, 29012).started);
-    const Outcome out = request(trust, 29012 - 26963, 29012);
+// After loading, an alert check needs 26,452 B and every other list
+// 26,964 B: a list that takes more than expected is stopped here.
+void testLimitsAfter() {
+  const struct { const char* trust; uint32_t need; } cases[] = {
+      {kAlertGoogleRoots, 26452}, {kOtherRoots, 26964}};
+  for (const auto& c : cases) {
+    assert(request(c.trust, 29012 - c.need, 29012).started);
+    const Outcome out = request(c.trust, 29012 - c.need + 1, 29012);
     assert(!out.started && out.seen.stage == TlsAdmissionStage::PostTrust);
-    assert(out.seen.postNeed == 26964);
+    assert(out.seen.postNeed == c.need);
   }
+}
+
+// The alert checks lost while the weather and the fuel prices did not answer
+// (Ultra, 27 December): free memory after the certificates were loaded.
+void testLostChecksStartNow() {
+  for (const uint32_t after : {26464u, 26704u, 26912u})
+    assert(request(kAlertGoogleRoots, kShortTakes, after + kShortTakes).started);
 }
 }  // namespace
 }  // namespace uspmini
@@ -102,7 +111,8 @@ int main() {
   using namespace uspmini;
   testSkippedCheckStartsNow();
   testLimitsBefore();
-  testLimitAfterIsUnchanged();
-  std::puts("PASS: memory before a secure connection: short list asks for less, "
-            "the handshake for the same");
+  testLimitsAfter();
+  testLostChecksStartNow();
+  std::puts("PASS: memory before a secure connection: an alert check asks "
+            "for less than the others");
 }
