@@ -83,8 +83,8 @@ const Answer kLost{-1, 0, "HTTP transport"};
 Answer answer;
 std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
-uint32_t askedRoom = 0;  // free memory the last check asked the web page for
-void webPortalMakeRoom(uint32_t needFree) { askedRoom = needFree; }
+waitingclients::Room askedRoom;   // what the last check asked the web page for
+void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -187,19 +187,24 @@ void testTargetsRecoverAlone() {
 }
 
 // The connections of the web page are closed only when memory has already
-// refused the check before, and until the request fits.
+// refused the check before, and only as far as the next one needs it. The
+// figures are the limits of admitTls() (tests/host_tls_room/room_cases.cpp).
 void testRoomOnlyAfterRefusal(uint16_t place) {
   MiniClient client;
   client.setAlertRegion(place);
-  const auto roomFor = [&client](const Answer& next) {
+  const auto asksFor = [&client](const Answer& next, uint32_t free, uint32_t block) {
     answer = next;
     client.serviceAlertCheck(0);
-    return askedRoom;
+    return askedRoom.free == free && askedRoom.block == block;
   };
-  assert(roomFor(kGood) == 0 && roomFor(kLost) == 0 && roomFor(kNoMemory) == 0);
-  assert(roomFor(kNoMemory) == tlsFreeNeed(4096));   // refused again
-  assert(roomFor(kGood) == tlsFreeNeed(4096));
-  assert(roomFor(kGood) == 0);
+  constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012, kBlockNeed = 6400;
+  assert(asksFor(kGood, 0, 0) && asksFor(kLost, 0, 0) && asksFor(kNoMemory, 0, 0));
+  assert(asksFor(kNoMemory, kShortNeed, kBlockNeed));   // refused again
+  assert(asksFor(kGood, kShortNeed, kBlockNeed));
+  assert(asksFor(kUntrusted, 0, 0));    // the full list from here on
+  assert(asksFor(kNoMemory, 0, 0));
+  assert(asksFor(kGood, kFullNeed, kBlockNeed));
+  assert(asksFor(kGood, 0, 0));
 }
 
 // A map request that fails or breaks off leaves the last good map and

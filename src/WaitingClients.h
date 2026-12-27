@@ -17,16 +17,29 @@
 
 namespace waitingclients {
 
-// Closes waiting connections, the oldest first, until `needFree` bytes are
-// free or none is left. A closed client may connect again.
-//   server     the listening server: hasClient() says whether a connection
-//              waits, accept() takes the oldest one.
-//   freeHeap   returns the free memory now, in bytes.
+// Free memory: how much there is, or how much is needed.
+struct Room {
+  uint32_t free = 0;    // in all, bytes
+  uint32_t block = 0;   // in one piece, bytes
+  constexpr Room() = default;
+  constexpr Room(uint32_t inAll, uint32_t inOnePiece) : free(inAll), block(inOnePiece) {}
+  constexpr bool covers(const Room& need) const {
+    return free >= need.free && block >= need.block;
+  }
+};
+
+// Closes waiting connections, the oldest first, until there is room for
+// `need`, none is left or `most` are closed. A new client can take the place
+// of a closed one at once, so only `most` ends this for sure: an alert check
+// waits for it. A closed client may connect again.
+//   server    the listening server: hasClient() says whether a connection
+//             waits, accept() takes the oldest one.
+//   roomNow   returns the free memory now (Room).
 // Returns the number of closed connections.
-template <class Server, class FreeFn>
-uint8_t closeWaiting(Server& server, uint32_t needFree, FreeFn freeHeap) {
+template <class Server, class RoomFn>
+uint8_t closeWaiting(Server& server, const Room& need, uint8_t most, RoomFn roomNow) {
   uint8_t closed = 0;
-  while (freeHeap() < needFree && server.hasClient()) {
+  while (closed < most && server.hasClient() && !roomNow().covers(need)) {
     auto client = server.accept();   // its memory is free when `client` ends
     client.abort();
     ++closed;

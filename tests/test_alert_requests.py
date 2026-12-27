@@ -17,7 +17,7 @@ Kyiv, the check of a region and the target list that:
    owner's alert as they were (#341);
 6. energy saving does not change the pause before the next request;
 7. only the check after one refused for lack of memory asks the web page
-   for memory (#307).
+   for memory, and for as much as it needs itself (#307).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
@@ -40,6 +40,7 @@ FUNCTIONS = (
     "void MiniClient::finishAlert(",
     "USP_STEP void MiniClient::serviceRegionalAlert(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
+    "waitingclients::Room MiniClient::alertRoom(",
     "void MiniClient::serviceAlertCheck(",
     "void MiniClient::setAlertMap(",
     "void MiniClient::noteAlertMap(",

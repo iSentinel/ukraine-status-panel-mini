@@ -813,17 +813,16 @@ bool admitTls(const FetchRequest& rq,TlsRoots& roots,const char*& error) {
   }
 #endif
   const uint32_t blockNeed=tlsBlockNeed(rx);
-  uint32_t trustHeap=kTlsTrustHeap;
 #if defined(ARDUINO_ARCH_ESP8266)
   // The short alert list needs less room before it is loaded. The alert
   // check itself needs less after that too; the target list and the alert
   // map use the same list and wait for more memory (TlsGate.h).
-  uint32_t margin=kTlsTrustMargin;
-  if(rq.trust==kAlertGoogleRoots){
-    trustHeap=rq.alertPoll?kTlsPollTrustHeap:kTlsShortTrustHeap;
-    if(rq.alertPoll)margin=kTlsPollTrustMargin;
-  }
+  const bool shortList=rq.trust==kAlertGoogleRoots;
+  const uint32_t margin=shortList&&rq.alertPoll?kTlsPollTrustMargin:kTlsTrustMargin;
+#else
+  const bool shortList=false;
 #endif
+  const uint32_t trustHeap=tlsTrustHeap(shortList,rq.alertPoll);
   const bool preReady=tlsHeapReady(rx+trustHeap,blockNeed);
   if(rq.admission){
     const auto& g=tlsGateStats();
@@ -2721,6 +2720,21 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   return turn!=0;
 }
 
+/**
+ * The free memory that the next alert check asks for before it starts
+ * (admitTls()), or none when the last one was not refused for memory: then
+ * the web page keeps its connections.
+ */
+waitingclients::Room MiniClient::alertRoom() const {
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(skippedForMemory(alertError_)) {
+    const bool shortList=alertRoots(regionalMode())==kAlertGoogleRoots;
+    return {tlsFreeNeed(alertRx_,tlsTrustHeap(shortList,true)),tlsBlockNeed(alertRx_)};
+  }
+#endif
+  return {};
+}
+
 /** One alert check (Kyiv or the region) that is due now. */
 void MiniClient::serviceAlertCheck(uint32_t now) {
   // Remember the longest delay of an alert check (for /api/status).
@@ -2732,7 +2746,7 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   alertTried_=true;
   // Alerts first: a large web request gives way. When the last check did not
   // start for lack of memory, all waiting web requests do (issue #307).
-  webPortalMakeRoom(skippedForMemory(alertError_)?tlsFreeNeed(alertRx_):0);
+  webPortalMakeRoom(alertRoom());
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
 }

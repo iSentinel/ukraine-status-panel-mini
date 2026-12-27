@@ -67,7 +67,6 @@
 #include "BodyReadWatch.h"
 #include "LineReadWatch.h"
 #include "RequestIntake.h"
-#include "WaitingClients.h"
 #endif
 #include "Net.h"
 #include "KeepAliveGuard.h"
@@ -133,9 +132,9 @@ class PortalServer : public WebServerClass {
   void serve();
   // The request that is arriving or being answered.
   intake::Intake& request() { return _request; }
-  // Refuses requests that hold memory an alert check needs
+  // Ends requests that hold memory an alert check needs
   // (webPortalMakeRoom()).
-  void makeRoom(uint32_t needFree);
+  void makeRoom(const waitingclients::Room& need);
   // True while a large body is arriving (webPortalTakingLargeBody()).
   bool takingLargeBody() const;
 
@@ -2480,18 +2479,23 @@ bool PortalServer::takingLargeBody() const {
   return _currentStatus == HC_WAIT_READ && _request.arrivingBody() > kSmallBodyBytes;
 }
 
-// With `needFree` the same goes for any request that is still arriving, and
-// then for the connections behind it, while less than that many bytes are
-// free (WaitingClients.h, issue #307).
-void PortalServer::makeRoom(uint32_t needFree) {
-  if (takingLargeBody() || (_request.started() && platformFreeHeap() < needFree)) {
+// While there is no room for `need`, any other request that is still
+// arriving is closed too, and then the connections behind it
+// (WaitingClients.h, issue #307). They get no answer: to send one and wait
+// for the client can take half a second, and the check is due now.
+void PortalServer::makeRoom(const waitingclients::Room& need) {
+  const auto roomNow = [] {
+    return waitingclients::Room(platformFreeHeap(), platformMaxFreeBlock());
+  };
+  const bool large = takingLargeBody();
+  if (large || (_request.started() && !roomNow().covers(need))) {
 #if USP_MINI_PORTAL_DIAG
     recordPortalMemory(PortalMemReason::AlertRoom, _request.declaredBodyBytes());
 #endif
-    refuseRequest(portalbody::Verdict::NoMemory);
+    if (large) refuseRequest(portalbody::Verdict::NoMemory);
     dropClient();
   }
-  waitingclients::closeWaiting(_server, needFree, platformFreeHeap);
+  waitingclients::closeWaiting(_server, need, MAX_PENDING_CLIENTS_PER_PORT, roomNow);
 }
 
 // Lets the core read the request, which is complete, and answer it, as
@@ -2651,11 +2655,11 @@ void webPortalLoop() {
 #endif
 }
 
-void webPortalMakeRoom(uint32_t needFree) {
+void webPortalMakeRoom(const waitingclients::Room& need) {
 #if defined(ARDUINO_ARCH_ESP8266) && USP_MINI_BODY_LIMIT
-  server.makeRoom(needFree);
+  server.makeRoom(need);
 #else
-  (void)needFree;
+  (void)need;
 #endif
 }
 

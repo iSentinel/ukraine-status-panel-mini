@@ -101,12 +101,12 @@
   earlier test build (#427; one Ultra run per build, 10 minutes of load and
   3 minutes of recovery) the panel missed 0 of 69 alert checks, before it
   5 of 73.
-- **SmallTV Ultra: web requests that hang no longer stop the alert checks**
-  (issue 307). At most two connections to the settings page wait for their
-  turn, before it was five: four unfinished requests took so much memory that
-  no alert check could start. When a check still does not start for lack of
-  memory, the panel closes the waiting connections before the next try, 3
-  seconds later. Not tried on a panel yet.
+- **SmallTV Ultra: fewer waiting connections to the settings page** (issue
+  307). At most two wait for their turn, before it was five: four unfinished
+  requests took so much memory that no alert check could start. A check can
+  still be put off for lack of memory. The panel then closes waiting
+  connections before the next try, as far as the check needs their memory.
+  Not tried on a panel yet.
 - **MQTT is back sooner when the memory was short more than once** (issue
   423). The panel closes the MQTT connection when an alert check lacks
   memory. After the second time within half an hour it always stayed away
