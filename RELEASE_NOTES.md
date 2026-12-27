@@ -42,8 +42,8 @@
 - **Cards with large values on the Home server screen.** Two to four values
   from Home Assistant or a script, each on its own card with large digits,
   and a bar under a percentage: add `"layout":"cards"` to the text
-  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Works
-  on the SmallTV Ultra; its look was checked on a computer only.
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md#cards-with-large-values)). Checked
+  on the SmallTV Ultra.
 - **PC sensors without AIDA64, and Proxmox and GitHub on the panel.** Two
   scripts for a computer at home, the firmware itself does not change.
   `tools/pc_sensors.py` shows the readings of LibreHardwareMonitor or HWiNFO
