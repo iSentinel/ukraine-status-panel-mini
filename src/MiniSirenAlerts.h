@@ -12,6 +12,7 @@
 // tests/test_siren_alerts.cpp builds this file on a computer.
 #include <stdint.h>
 #include <string.h>
+#include "MiniFlashText.h"   // USP_TEXT_IS
 #include "MiniRegionalEvidence.h"
 #include "MiniSirenPlaces.h"
 
@@ -149,7 +150,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     bool seen=false;
     do {
       if(!word()||!this->take(':'))return false;
-      if(strcmp(this->token_,"activeAlerts")) {
+      if(!USP_TEXT_IS(this->token_,"activeAlerts")) {
         if(!this->skipValue())return false;
       } else if(seen||!alerts(selected,frame)) return false;
       else seen=true;
@@ -174,9 +175,9 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     do {
       if(!word()||!this->take(':'))return false;
       const char* key=this->token_;
-      const unsigned bit=!strcmp(key,"regionId")?1:!strcmp(key,"regionType")?2:
-          !strcmp(key,"type")?4:!strcmp(key,"lastUpdate")?8:
-          !strcmp(key,"activeAlertLevels")?16:0;
+      const unsigned bit=USP_TEXT_IS(key,"regionId")?1:USP_TEXT_IS(key,"regionType")?2:
+          USP_TEXT_IS(key,"type")?4:USP_TEXT_IS(key,"lastUpdate")?8:
+          USP_TEXT_IS(key,"activeAlertLevels")?16:0;
       if(fields&bit)return false;
       fields|=bit;
       if(!field(bit,record))return false;
@@ -191,12 +192,12 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
       case 1: return numberText(record.id);
       case 2:
         if(!word())return false;
-        record.kind=!strcmp(value,"State")?Kind::Region:!strcmp(value,"District")?Kind::District:
-            !strcmp(value,"Community")?Kind::Community:Kind::Unknown;
+        record.kind=USP_TEXT_IS(value,"State")?Kind::Region:USP_TEXT_IS(value,"District")?Kind::District:
+            USP_TEXT_IS(value,"Community")?Kind::Community:Kind::Unknown;
         return true;
       case 4:
         if(!word())return false;
-        record.air=!strcmp(value,"AIR");
+        record.air=USP_TEXT_IS(value,"AIR");
         return value[0]!=0;
       case 8:
         if(!word()||strlen(value)<19)return false;
@@ -214,13 +215,13 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
       if(!this->take('{'))return false;
       do {
         if(!word()||!this->take(':'))return false;
-        if(strcmp(this->token_,"alertLevel")) {
+        if(!USP_TEXT_IS(this->token_,"alertLevel")) {
           if(!this->skipValue())return false;
           continue;
         }
         if(!word())return false;
-        const auto found=strcmp(this->token_,"Yellow")?RegionalEvidence::Active:
-            RegionalEvidence::Warning;
+        const auto found=USP_TEXT_IS(this->token_,"Yellow")?RegionalEvidence::Warning:
+            RegionalEvidence::Active;
         if(found>level)level=found;
       } while(this->take(','));
       if(!this->take('}'))return false;

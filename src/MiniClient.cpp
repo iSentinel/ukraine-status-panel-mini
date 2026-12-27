@@ -284,12 +284,9 @@ struct SessionCache {
   void clear() { initialized=false; }
 };
 #endif
-// NEPTUN has its own: during an alert the panel asks it for the targets in
-// between the checks of siren.pp.ua.
+// NEPTUN has one of its own for everything it is asked for: the targets and
+// the alert map are read in between the checks of another alert server.
 SessionCache alertSession, neptunSession, weatherSession, tickerSession;
-#if USP_MINI_ALERT_MAP
-SessionCache mapSession;   // NEPTUN, for a panel that checks Kyiv elsewhere
-#endif
 // HTTPClient clones WiFiClient. Preserve the derived type and share timing
 // state with the original client. The state outlives HTTPClient and its clone.
 #if USP_MINI_MONO_IRAM
@@ -2482,11 +2479,11 @@ USP_STEP void MiniClient::serviceAlertMap() {
   all.map=&seen;
   ParserSink<RegionalParser,RegionalFrame> sink(all,frame,kRegionalMax,
       PSTR("regional body incomplete or invalid"));
-  FetchRequest rq{kRegionalUrl,alertRoots(AlertServer::Neptun),mapRx_,&mapSession};
+  FetchRequest rq{kRegionalUrl,alertRoots(AlertServer::Neptun),mapRx_,&neptunSession};
   rq.handshakeMs=uint16_t{kTargetsConnectMs};
   rq.httpMs=uint16_t{kTargetsHttpMs};
   if(fetchBody(rq,sink,FetchReport{diag,mapError_,tooLarge}))noteAlertMap(seen,frame.version);
-  else mapSession.clear();
+  else neptunSession.clear();
   sourceFails_.note(Source::Map,textEmpty(mapError_));
 #if defined(ARDUINO_ARCH_ESP8266)
   alertTrust_[uint8_t(AlertServer::Neptun)].finish(diag.status,diag.tls);
@@ -2574,7 +2571,8 @@ void writeDayAgo(char (&out)[20]) {
   const time_t dayAgo=time(nullptr)-86400;
   struct tm parts;
   gmtime_r(&dayAgo,&parts);
-  strftime(out,sizeof(out),"%Y-%m-%dT%H:%M:%S",&parts);
+  USP_SNPRINTF(out,sizeof(out),"%04d-%02d-%02dT%02d:%02d:%02d",parts.tm_year+1900,
+               parts.tm_mon+1,parts.tm_mday,parts.tm_hour,parts.tm_min,parts.tm_sec);
 }
 }  // namespace
 
