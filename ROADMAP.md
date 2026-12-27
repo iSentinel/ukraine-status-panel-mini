@@ -178,6 +178,12 @@ Open faults with an unknown cause:
 - #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
+The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
+([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
+limit (#307), delayed DHCP (#42) and observation of intermittent packet
+loss (#431). Test changes to the radio or automatic recovery separately.
+The plan sets no release date.
+
 C2, NM-TV-154 and Pro keep 0.6.0 in their release lists and get 0.6.1 only
 through their test lists (docs/BUILD.md, "Boards not tested on hardware").
 
