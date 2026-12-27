@@ -465,6 +465,7 @@ class MiniClient {
   // The mark ("ETag") of the last list of siren.pp.ua that was accepted, ""
   // when the next check has to read the whole list.
   char sirenTag_[kListTagSize]={};
+  char sirenOldest_[20]={};        // RegionalFrame::oldest of that list
   uint32_t sirenLists_=0;          // lists of siren.pp.ua read so far: their version
   uint8_t weatherErrors_ = 0;      // main weather requests in a row that failed
   uint32_t alertLateMaxMs_ = 0;    // the latest an alert check started (alertLateMs)

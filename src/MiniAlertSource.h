@@ -25,62 +25,90 @@ struct AlertCheckEnd {
 class AlertSource {
  public:
   static constexpr uint32_t kSirenRetryMs=300000;   // on NEPTUN before siren.pp.ua is tried
-  static constexpr uint32_t kRefusedMs=120000;      // no request after an answer 403 or 429
+  static constexpr uint32_t kRestMs=120000;         // no check after an answer 403 or 429
+  static constexpr uint32_t kSoonMs=5000;           // the pause before the other server
   static constexpr uint8_t kMemorySkips=2;          // checks without memory before the change
 
-  /** Start again with a new place. `sirenKnowsPlace`: see sirenDistrict(). */
+  /** Start again with a new place. `sirenKnowsPlace`: see sirenDistrict().
+   *  A server that asked for a pause keeps it: it counts our requests, not
+   *  our places. */
   void reset(bool sirenKnowsPlace) {
-    *this=AlertSource{};
     sirenKnows_=sirenKnowsPlace;
-    if(!sirenKnows_)server_=AlertServer::Neptun;
+    server_=sirenKnows_?AlertServer::Siren:AlertServer::Neptun;
+    failing_=false;
+    skips_=0;
   }
   /** The server in use now. */
   AlertServer server() const { return server_; }
 
-  /** The server for a check that starts now. */
+  /** True when some server may be asked now. Call it on every pass of the
+   *  main loop: it also forgets pauses that are over. */
+  bool ready(uint32_t now) {
+    siren_.tick(now);
+    neptun_.tick(now);
+    return usable(AlertServer::Siren)||usable(AlertServer::Neptun);
+  }
+
+  /** The server for a check that starts now. Only after ready(). */
   AlertServer choose(uint32_t now) {
-    if(server_==AlertServer::Neptun&&sirenKnows_&&uint32_t(now-since_)>=kSirenRetryMs)
-      server_=AlertServer::Siren;
+    const bool sirenAgain=server_==AlertServer::Neptun&&uint32_t(now-since_)>=kSirenRetryMs;
+    if((sirenAgain||!usable(server_))&&usable(other()))server_=other();
     return server_;
   }
 
   /**
    * Note the end of a check.
    *
-   * @return true when the next check goes to the other server soon, without
-   *         the usual pause after an error: this was the first failure in a
-   *         row. When both servers fail, the usual pauses stay.
+   * @param usual the usual pause after such an end, in ms
+   * @return the pause before the next check, in ms. It is short when this
+   *         was the first failure in a row and the other server is next, and
+   *         never ends before the next server may be asked.
    */
-  bool finish(const AlertCheckEnd& end,uint32_t now) {
-    const bool first=!failing_;
-    if(end.ok) { skips_=0; failing_=false; return false; }
+  uint32_t finish(const AlertCheckEnd& end,uint32_t now,uint32_t usual) {
+    ready(now);
+    if(end.ok) { skips_=0; failing_=false; return usual; }
     if(end.noMemory) {
-      if(++skips_<kMemorySkips)return false;
-    } else if(!end.status||end.tooLarge) return false;
+      if(++skips_<kMemorySkips)return usual;
+    } else if(!end.status||end.tooLarge) return usual;
+    const bool first=!failing_;
     skips_=0;
     failing_=true;
-    if(end.status==403||end.status==429) {
-      refused_=server_;
-      refusedAt_=now;
+    if(end.status==403||end.status==429)restOf(server_).start(now);
+    if(usable(other())) {
+      server_=other();
+      since_=now;
+      return first?kSoonMs:usual;
     }
-    return change(now)&&first;
+    // The other one cannot help now. When both rest, wait for the first of them.
+    if(!usable(server_)&&sirenKnows_&&restOf(other()).left(now)<restOf(server_).left(now)) {
+      server_=other();
+      since_=now;
+    }
+    const uint32_t left=restOf(server_).left(now);
+    return left?left:usual;
   }
 
  private:
-  /** Go to the other server, unless it asked for a pause or cannot help. */
-  bool change(uint32_t now) {
-    const auto other=server_==AlertServer::Siren?AlertServer::Neptun:AlertServer::Siren;
-    if(other==AlertServer::Siren&&!sirenKnows_)return false;
-    if(refused_==other&&uint32_t(now-refusedAt_)<kRefusedMs)return false;
-    server_=other;
-    since_=now;
-    return true;
+  /** The pause that a server asked for. */
+  struct Rest {
+    bool on=false;
+    uint32_t at=0;
+    void start(uint32_t now) { on=true; at=now; }
+    void tick(uint32_t now) { if(on&&uint32_t(now-at)>=kRestMs)on=false; }
+    uint32_t left(uint32_t now) const { return on?kRestMs-uint32_t(now-at):0; }
+  };
+  AlertServer other() const {
+    return server_==AlertServer::Siren?AlertServer::Neptun:AlertServer::Siren;
+  }
+  Rest& restOf(AlertServer server) { return server==AlertServer::Siren?siren_:neptun_; }
+  bool usable(AlertServer server) {
+    return !restOf(server).on&&(server!=AlertServer::Siren||sirenKnows_);
   }
   AlertServer server_=AlertServer::Siren;
-  AlertServer refused_=AlertServer::Kyiv;   // the last one that refused; Kyiv: none
   bool sirenKnows_=true;
-  bool failing_=false;                      // the last check failed
-  uint8_t skips_=0;                         // checks in a row without memory
-  uint32_t since_=0,refusedAt_=0;
+  bool failing_=false;    // the last check failed
+  uint8_t skips_=0;       // checks in a row without memory
+  uint32_t since_=0;      // when the server was changed last
+  Rest siren_,neptun_;    // each server has a pause of its own
 };
 }  // namespace uspmini

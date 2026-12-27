@@ -144,6 +144,23 @@ void testPlaces() {
   assert(level(item("75", "District", "AIR", "2026-12-25T09:00:00Z", "Purple"), 14) == kRed);
 }
 
+// The list names the start of the oldest community that still counts: when
+// its day is over, the panel reads the list again even if nothing changed.
+void testOldestCommunity() {
+  const auto oldest = [](const std::string& items) {
+    RegionalChoice choice(14, "");
+    choice.dayAgo = kDayAgo;
+    RegionalFrame frame;
+    assert(read<SirenParser>("[" + item("9999", "State") + items + "]", choice, frame));
+    return std::string(frame.oldest);
+  };
+  assert(oldest("").empty());
+  assert(oldest("," + item("75", "District", "AIR", "2026-12-24T10:00:00Z")).empty());
+  assert(oldest("," + item("703", "Community", "AIR", "2026-12-24T09:00:00Z")).empty());   // old
+  assert(oldest("," + item("703", "Community", "AIR", "2026-12-25T01:00:00Z") + "," +
+                item("351", "Community", "AIR", "2026-12-24T10:00:00.5Z")) == "2026-12-24T10:00:00");
+}
+
 // Silence or a damaged list is never an all-clear: the list is refused.
 void testRefused() {
   const std::string one = item("75", "District");
@@ -186,6 +203,7 @@ int main() {
   testDistrictNumbers();
   testSameAsNeptun();
   testPlaces();
+  testOldestCommunity();
   testRefused();
   testRepeat();
   std::puts("PASS: siren.pp.ua: same alerts as NEPTUN, damaged lists refused");

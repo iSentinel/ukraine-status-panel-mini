@@ -2514,7 +2514,7 @@ void MiniClient::finishAlert(int status,bool tooLarge) {
   if(regionalMode())noteAlertServer(status,tooLarge);
 }
 
-/** After a failed check of a region: does the next one go to the other server? */
+/** After a check of a region: which server is next, and when. */
 void MiniClient::noteAlertServer(int status,bool tooLarge) {
   AlertCheckEnd end;
   end.ok=textEmpty(alertError_);
@@ -2522,9 +2522,8 @@ void MiniClient::noteAlertServer(int status,bool tooLarge) {
   end.noMemory=skippedForMemory(alertError_);
   end.tooLarge=tooLarge;
   const AlertServer before=source_.server();
-  const bool soon=source_.finish(end,alertAt_);
+  alertDelay_=source_.finish(end,alertAt_,alertDelay_);
   if(source_.server()!=before)alertRx_=4096;   // its records have their own size
-  if(soon)alertDelay_=kFirstAlertErrorMs;
 }
 
 /**
@@ -2544,7 +2543,10 @@ void MiniClient::acceptRegional(RegionalFrame& frame,const AlertMap* seen) {
     return;
   }
   // siren.pp.ua gives its lists no version: they are counted here.
-  if(alertServer()==AlertServer::Siren)frame.version=++sirenLists_;
+  if(alertServer()==AlertServer::Siren) {
+    frame.version=++sirenLists_;
+    memcpy(sirenOldest_,frame.oldest,sizeof(sirenOldest_));
+  }
   if(!regional_.observe(alertRegion(),frame,now))alertError_=PSTR("regional conflicting frame");
 #if USP_MINI_ALERT_MAP
   else if(seen)noteAlertMap(*seen,frame.version);
@@ -2592,6 +2594,9 @@ USP_STEP void MiniClient::serviceRegionalAlert() {
   char dayAgo[20];
   writeDayAgo(dayAgo);
   choice.dayAgo=dayAgo;
+  // A community stops counting after a day also when the list stays the
+  // same: read all of it again then.
+  if(sirenOldest_[0]&&strcmp(sirenOldest_,dayAgo)<0)sirenTag_[0]=0;
 #if USP_MINI_ALERT_MAP
   AlertMap levels;   // the same answer has the levels of all regions
   if(mapEnabled_)choice.map=&levels;
@@ -2855,7 +2860,11 @@ void MiniClient::service() {
   // SvitloBot): they need no clock, and the HTTPS sources (alerts, weather,
   // schedule) are not fetched, so nothing has to be kept free for them.
   const bool synced=clockSynced();
-  const bool alertDue=synced&&alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
+  // While both servers of a region asked for a pause no check starts. The
+  // alert then becomes "old" and "unknown" by itself, never clear.
+  const bool serverReady=!regionalMode()||source_.ready(now);
+  const bool alertDue=synced&&serverReady&&
+      alertCheckDue(alertsEnabled_,alertTried_,now,alertAt_,alertDelay_);
   // Every other download waits while the web page takes in a large body
   // (at most 3 s): the page needs the memory in one piece to read it.
   if (!alertDue && webPortalTakingLargeBody()) return;

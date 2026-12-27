@@ -35,8 +35,10 @@ name the service that is in use now.
   empty, a list with an unknown district, or a copy that the service itself
   calls older than a minute.
 - siren.pp.ua is tried again after 5 minutes, or sooner when NEPTUN fails as
-  well. A service that answered "too many requests" or "forbidden" is left
-  alone for at least 2 minutes.
+  well. After the answer "too many requests" or "forbidden" a service gets no
+  alert check for 2 minutes, also when the region is changed in the settings.
+  When both services asked for this pause, no check starts until the first
+  of the two pauses is over. The alert then shows as old, not as ended.
 - When memory is too short for a check, the panel first tries the same
   service again. After two such checks in a row it tries the other one.
 
@@ -58,7 +60,8 @@ kinds in the list are left out, as in the list of NEPTUN.
   They count as a part of their districts.
 - **A community** counts for its district during the first 24 hours of its
   alert. Some communities near the front have had an alert for months, and
-  with them the alert of the whole district would never end.
+  with them the alert of the whole district would never end. When such a day
+  ends while the list stays the same, the panel reads the whole list again.
 
 `tests/test_siren_alerts.cpp` compares lists of both services recorded on
 25 December 2026: every region and every district had the same level in both.

@@ -124,7 +124,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
     uint32_t id=0;
     Kind kind=Kind::Unknown;
     bool air=false;
-    bool old=false;       // it started more than a day ago
+    char since[20]={};    // its start, "2026-12-26T20:54:00"
     RegionalEvidence level=RegionalEvidence::Unknown;
   };
   uint16_t chosen_=0;            // number of the chosen district, 0: all of them
@@ -201,7 +201,7 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
         return value[0]!=0;
       case 8:
         if(!word()||strlen(value)<19)return false;
-        record.old=dayAgo_&&strncmp(value,dayAgo_,19)<0;
+        memcpy(record.since,value,19);
         return true;
       default: return levels(record.level);
     }
@@ -240,8 +240,11 @@ template<class Reader> class SirenParser : public RegionalParser<Reader> {
       // Some communities near the front have had an alert for months. With
       // them the alert of the whole district would never end; NEPTUN leaves
       // them out as well.
-      district=record.old?0:sirenCommunityDistrict(record.id);
+      const bool old=dayAgo_&&strcmp(record.since,dayAgo_)<0;
+      district=old?0:sirenCommunityDistrict(record.id);
       if(!district)return true;
+      if(!frame.oldest[0]||strcmp(record.since,frame.oldest)<0)
+        memcpy(frame.oldest,record.since,sizeof(frame.oldest));
     } else if(record.kind==Kind::Region) {
       if(!record.id)return true;   // the test region of the service
       district=sirenCityDistrict(record.id);

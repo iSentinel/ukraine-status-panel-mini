@@ -13,6 +13,9 @@ struct RegionalFrame {
   RegionalEvidence evidence=RegionalEvidence::Unknown;
   uint32_t version=0;
   char updatedAt[40]={};
+  // List of siren.pp.ua: the earliest start of an alert that counts only
+  // during its first day, "2026-12-26T20:54:00"; "" when there is none.
+  char oldest[20]={};
   uint16_t entries=0;
   uint16_t matched=0;
 };

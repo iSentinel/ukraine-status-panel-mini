@@ -280,7 +280,9 @@ void testSirenThenNeptun() {
   assert(client.alertServer() == AlertServer::Neptun && client.alertDelay_ == kFirstAlertErrorMs);
   check(client, kGood);
   assert(usedUrl == kRegionalUrl && sentTag.empty() && client.alertDelay_ == 10000);
-  client.source_.since_ -= AlertSource::kSirenRetryMs;
+  client.source_.since_ -= AlertSource::kSirenRetryMs;   // five minutes later
+  client.source_.siren_.at -= AlertSource::kSirenRetryMs;
+  assert(client.source_.ready(millis()));
   check(client, kGood);   // a list of NEPTUN came in between: read all of it again
   assert(usedUrl == kSirenUrl && sentTag.empty());
 }
@@ -305,6 +307,37 @@ void testNotChanged() {
   check(client, kSame);
   assert(!textEmpty(client.alertError_) && !client.sirenTag_[0]);
   assert(client.regionalDisplay() == RegionalDisplay::Unknown);
+}
+
+// Both servers ask for a pause: the next check waits for the first of them,
+// and what the panel knew is neither renewed nor taken as an all-clear.
+void testBothServersRefuse() {
+  const Answer kRefused{429, 0, "rate limited"};
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  ownAlert = true;
+  check(client, kGood);
+  ownAlert = false;
+  check(client, kRefused);
+  check(client, kRefused);
+  assert(!client.source_.ready(millis()) && client.alertDelay_ == AlertSource::kRestMs);
+  assert(client.regional_.state(millis() + 60000) == RegionalDisplay::StaleActive);
+}
+
+// A community counts for a day. When the day is over, the whole list is read
+// again although it has not changed.
+void testDayOverReadsAgain() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
+  check(client, kGood);
+  strcpy(client.sirenOldest_, "2999-01-01T00:00:00");
+  check(client, Answer{304, 0, ""});
+  assert(!sentTag.empty());
+  strcpy(client.sirenOldest_, "2020-01-01T00:00:00");
+  check(client, kGood);
+  assert(usedUrl == kSirenUrl && sentTag.empty() && !client.sirenOldest_[0]);
+  check(client, kGood);
+  assert(!sentTag.empty());
 }
 
 // A new place, a district that siren.pp.ua does not know, the map.
@@ -339,6 +372,8 @@ int main() {
   testFailedMapChangesNothing();
   testSirenThenNeptun();
   testNotChanged();
+  testBothServersRefuse();
+  testDayOverReadsAgain();
   testPlaceDecides();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
