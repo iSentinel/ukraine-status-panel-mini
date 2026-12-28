@@ -23,8 +23,9 @@ Returns JSON. Useful fields:
 | `uptime` | seconds since the panel started. It does not start again from 0 after 49.7 days (before 0.6.2 it did), so a smaller value than before always means a restart; `reset` says why the last one happened |
 | `miniFails` | how many requests to each source brought no valid answer since the start, a request refused for lack of memory included: `{"weather":3,"fuel":1}`. Only sources that failed are listed, `{}` when none did; a count stops at 65535. Names: `weather`, `weather2`, `air`, `power`, `targets`, `map`, `currency`, `crypto`, `fuel`, `sports`, `update`, `shelly`, `svitlobot`, `backup` (the backup source of the outage schedule). Failed alert checks are `miniAlertChecks` minus `miniAlertGoodChecks` |
 | `miniPauses` | the sources that do not answer now and the pause before their next request, in minutes: `{"fuel":40}`; `{}` when all of them answer. Only sources whose pause grows ([SELF_RECOVERY.md](SELF_RECOVERY.md)), with the names of `miniFails` |
-| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. `reset` has the words of the chip |
+| `miniRestart` | why the panel started, for its owner: `power`, `low-power`, `crash`, `frozen`, `button`, `settings`, `backup`, `update`, `factory`, `wifi`, `rescue-end`, `after-crash`, `wifi-stuck` (the router confirmed nothing for about 30 seconds and joining again did not work for 3 minutes; ESP8266 only), or `restart` when it is not known. When the setup mode ends by itself after `crash`, `frozen` or `after-crash`, that reason stays instead of `wifi`. `reset` has the words of the chip |
 | `miniAlertSkip` | the last alert check that was not sent for lack of memory, absent when there was none since the start: `at` is the panel's uptime at that moment in seconds, `stage` the memory check that refused it (`pre-trust` before the certificates are loaded, `post-trust` after), `free` and `block` the free memory and its largest piece it saw in bytes, `goodAfterMs` the time until the next good check (absent until there is one, and when the alert region changed or alerts were switched off and on before it) |
+| `miniLink` | bad times: Wi-Fi was connected, but alert checks got no answer. Absent when there was none since the start. A bad time ends when no check went unanswered for 5 minutes. `state` now (`healthy`; `suspect` in a bad time; `degraded` when at least two checks went unanswered in it and the Shelly in the home network, which had answered before, failed too), `times` how many since the start and `degraded` how many of them got that far, `joins` how often the SmallTV Ultra asked for a new join because of that and the Wi-Fi library accepted it (whether the panel got its address back is in `wifiLog`): after two unanswered checks in a row, not sooner than 5 minutes after the last join of any kind, and again only when a check was answered since. For a region both alert servers have to stay silent; in the city of Kyiv, which has one server, an outage of that server costs one such join too. `joinsRefused` how often the Wi-Fi library refused, `longestMs` the longest one, and the `last` one: `at` the panel's uptime at its start in seconds, `ms` how long it took until the first answer after the last unanswered check (absent while the last check has no answer), and the unanswered requests in it: `checks` for alerts, `internet` to other servers, `home` to the Shelly. A check that was not sent for lack of memory does not count here. |
 | `miniNearestKind`, `miniNearestKm`, `miniNearestSide`, `miniNearestApproaching` | the nearest target NEPTUN tracks at a known point, during an alert of a chosen region: its kind (1 drone, 2 cruise missile, 4 ballistic missile, 8 MiG-31K, 32 guided bomb, 16 other), the distance from the weather place in km (about right, not exact), the side of the horizon it is on (0 north, then clockwise: 1 north-east ... 7 north-west) and `true` when its course leads towards the place. All four are left out while no target is known within 300 km |
 | `miniPowerState` | power by the outage schedule, as a number code |
 | `miniPowerEmergency` | `true` while emergency outages are on and the schedule does not apply |
@@ -90,6 +91,29 @@ The same build also reports where the main loop spends its time (#307):
 Read the status at a fixed interval and take the differences of the sums:
 passes per second and the share of each part show what keeps the loop busy.
 More than one reader shares the `MaxMs` values.
+
+The same build lists the last connections that ended without a proper
+answer (issue #330, `src/ConnectionEnds.h`): `connEndCount` counts them since
+boot, `connEnds` has the last four, the newest first, each with these numbers:
+
+| Field | Meaning |
+|---|---|
+| `port` | the port of the client: tells which of its connections it was; 0 when the connection was already lost when the panel took it |
+| `why` | 1 nothing sent within 15 s; 2 it had sent nothing and was set aside, and another silent client or an alert check needed the room (`src/SilentClient.h`); 3 the client was gone before its request was complete; 4 the form of a firmware upload ended before its file started; 5 the connection ended in the middle of the firmware file; 6 refused with an answer (a client that is still sending may not get to see it); 7 the web server could not read the request |
+| `link` | the connection at that moment: 0 open (the panel closed it), 1 the client had closed its side, 2 lost (reset, or dropped by the network library) |
+| `code` | the status code of the refusal (`why` 6), else 0 |
+| `agoMs`, `openMs` | how long ago it ended, and how long after the panel first took it |
+| `awayMs`, `download` | the longest time the panel did not look at its web page, counted from just before it took this connection, and the last download in that time (character code as in `loopSlowDownload`) |
+| `bytes` | bytes of the firmware file that had arrived |
+| `heap`, `block` | free memory and its largest piece |
+
+`tools/probe_upload.py` sends the start of a firmware file many times, which
+the panel refuses with 422 and does not install, and matches every broken
+upload with its entry by the port:
+
+```
+python3 tools/probe_upload.py --host PANEL --image firmware.bin --tries 100
+```
 
 Read status before and after a single controlled probe, compare the sequence
 numbers, and correlate a changed record with the HTTP result. Ordinary short
@@ -493,6 +517,14 @@ Alerts come first: when an alert check is due while a body of more than
 frees its memory for the check. Send the request again. On a home
 network a body arrives within a few milliseconds, so this is rare; a
 client that sends a large body slowly gets it at every alert check.
+
+The Ultra and the other ESP8266 boards answer one connection at a time and
+let one more wait. The next one gets no answer until the place is free; a
+browser tries again by itself after about a second. Before, five could
+wait, and four unfinished requests took so much memory that no alert check
+could start (issue #307). When there is too little memory for an alert
+check that is due, the panel closes the unfinished request and the waiting
+connection. They get no answer; send the request again.
 
 The limit is the one of the address, and it is checked from the headers
 alone: a request that announces a longer body gets `413` at once, the

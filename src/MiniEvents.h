@@ -247,7 +247,9 @@ int nextEvents(const char* own, const char* home, time_t now, NextEvent (&out)[N
 struct Reminder {
   time_t start = 0;    // the start of what it is about
   bool wholeDay = false;
-  char text[80] = "";  // an event, or the longest race name with its session
+  char text[80];       // an event, or the longest race name with its session
+  // `char text[80] = ""` would keep 80 bytes of zeros in RAM to copy from.
+  Reminder() { text[0] = 0; }
 };
 
 // The most reminders that can be due at one and the same moment: every

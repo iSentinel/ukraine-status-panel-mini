@@ -16,8 +16,10 @@
 namespace loader {
 
 // Folder of the releases; the list is latest.json in it.
+#ifndef LOADER_FOLDER   // a test build may name another one (factory_test/README.md)
 #define LOADER_FOLDER \
   "https://raw.githubusercontent.com/iSentinel/ukraine-status-panel-mini/main/firmware/"
+#endif
 constexpr char kListUrl[] = LOADER_FOLDER "latest.json";
 // The list is about 1.5 KB. The panels take at most 2 KB of it.
 constexpr int kListMax = 2048;

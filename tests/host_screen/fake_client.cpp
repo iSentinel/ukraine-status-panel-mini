@@ -127,8 +127,7 @@ void MiniClient::setFuel(uint8_t list) {
 // The sports files of `world` that the chosen `views` need.
 void MiniClient::setSports(uint8_t views, uint8_t) {
   sportsFiles_ = sportsFiles(views);
-  sportsKnown_ = (sportsFiles_ & 1) && world.sportsKnown;
-  sports_ = world.sports;
+  sports_.reset(sportsFiles_ & 1 && world.sportsKnown ? new SportsSchedule(world.sports) : nullptr);
   f1Tables_.reset(sportsFiles_ & 2 && world.sportsKnown ? new F1Tables(world.f1) : nullptr);
   football_.reset(sportsFiles_ & 4 && world.sportsKnown ? new FootballBoard(world.football) : nullptr);
   sportsRevision_ = world.revision;

@@ -1,0 +1,10 @@
+# Python packages for the host tests (tools/run_host_tests.py). Both CI and
+# the release workflow install this file, so they cannot differ.
+loguru
+requests
+zopfli==0.4.3
+jinja2==3.1.6
+littlefs-python==0.19.2
+# tools/calendar_push.py, checked by tests/test_calendar_push.py
+icalendar==7.3.3
+recurring-ical-events==3.10.3

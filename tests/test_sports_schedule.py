@@ -38,6 +38,8 @@ MEMBERS = (
     "bool MiniClient::fitsBeforeAlert(",
     "const char* MiniClient::alertRoots(",
     "void MiniClient::finishAlert(",
+    "void MiniClient::noteAlertServer(",
+    "waitingclients::Room MiniClient::alertRoom(",
     "USP_STEP void MiniClient::serviceKyivAlert(",
     "void MiniClient::serviceAlertCheck(",
     "void MiniClient::fuelNewest(",

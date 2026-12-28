@@ -28,6 +28,9 @@
 // Plain C++ without the chip: tested on a computer
 // (tests/test_sports_tables.cpp).
 #include <ArduinoJson.h>
+#include <memory>
+#include <new>
+#include <utility>
 #include <stdint.h>
 #include <string.h>
 #include "MiniEvents.h"     // USP_MINI_EVENTS
@@ -281,4 +284,21 @@ inline bool parseFootball(JsonVariantConst root, int64_t now, FootballBoard& out
   }
   return true;
 }
+/**
+ * Take over a downloaded file: `parse` reads it into new memory, which then
+ * replaces the old data whole.
+ *
+ * @return false, and the old data is kept, for a file that is not good or
+ *         when there is no memory for the new data.
+ */
+template <class Data>
+bool takeSportsFile(JsonVariantConst root, int64_t now,
+                    bool (*parse)(JsonVariantConst, int64_t, Data&),
+                    std::unique_ptr<Data>& kept) {
+  std::unique_ptr<Data> next(new (std::nothrow) Data);
+  if (!next || !parse(root, now, *next)) return false;
+  kept = std::move(next);
+  return true;
+}
+
 }  // namespace uspmini

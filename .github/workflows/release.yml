@@ -91,14 +91,13 @@ jobs:
 
       - name: Run the host tests
         run: |
+          pip install --quiet -r tests/requirements.txt
           # ArduinoJson 7.4.3 for the update check test, checked by its SHA-256
           mkdir -p /tmp/arduinojson
           curl -sSfL -o /tmp/arduinojson/ArduinoJson.h \
             https://github.com/bblanchon/ArduinoJson/releases/download/v7.4.3/ArduinoJson-v7.4.3.h
           echo "ab5fbb8268b846b5f4bc5a5fee11bb2c96f7b8b846f5bef6540afb6a9cc76a5b  /tmp/arduinojson/ArduinoJson.h" \
             | sha256sum -c -
-          # For test_calendar_push.py
-          pip install --quiet requests icalendar==7.3.3 recurring-ical-events==3.10.3
           # Nothing is published when one test fails
           python3 tools/run_host_tests.py --arduinojson /tmp/arduinojson --images "firmware/${VERSION#v}"
 

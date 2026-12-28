@@ -178,8 +178,35 @@ Open faults with an unknown cause:
 - #42: the slow return to Wi-Fi after an update.
 - #330: a firmware upload that sometimes breaks off at the start.
 
+The [Ultra Wi-Fi investigation](docs/ULTRA_WIFI_RECOVERY.md)
+([#436](https://github.com/iSentinel/ukraine-status-panel-mini/issues/436)) starts with the web connection
+limit (#307), delayed DHCP (#42) and observation of intermittent packet
+loss (#431). Test changes to the radio or automatic recovery separately.
+The plan sets no release date.
+
 C2, NM-TV-154 and Pro keep 0.6.0 in their release lists and get 0.6.1 only
 through their test lists (docs/BUILD.md, "Boards not tested on hardware").
+
+## Wi-Fi and first installation follow-up
+
+The [28 December review](docs/WIFI_LOADER_REVIEW_20261228.md) compares the Ultra
+loader and the SDC2 installer with the earlier CAW Clock route. The work
+below is proposed. Hardware qualification is separate from code review.
+
+- [ ] Add five host regressions. Check a final byte after disconnect (#445),
+  an oversized UTF-8 network name, a failed Wi-Fi save, a corrupt OTA
+  record read back from flash and a transient read error on first boot.
+- [ ] Test the loader with the image it actually downloads (#430). Verify
+  network import on first start, reconnect on second start, manual setup
+  after an interrupted download and no handover to a manual upload.
+- [ ] On SDC2, preserve factory settings on storage errors and verify both
+  boot slots before changing the partition table. Check recovery and the
+  next normal update on a backed-up board (#370).
+- [ ] On Ultra, measure memory refusals under web load (#307) separately
+  from packet loss while connected (#431).
+- [x] Compare alert gaps with and without a guarded reconnect before
+  enabling it by default (#436). Done on 28 December, on by default since
+  PR #451.
 
 ## 0.6.2: fixes and the functions that are ready
 

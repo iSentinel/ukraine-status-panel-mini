@@ -780,6 +780,48 @@ void firstInstall() {
              !LittleFS.exists("/config.json"));
 }
 
+// Put a network into the chip's own memory, as our loader does.
+void leaveInChip(const std::string& name, const std::string& password) {
+  hostChipWifi = {};
+  memcpy(hostChipWifi.ssid, name.data(), name.size());
+  memcpy(hostChipWifi.password, password.data(), password.size());
+}
+
+// The home Wi-Fi that a loader left in the chip (ChipWifi.h).
+void wifiFromChip() {
+  Settings s;
+  bool mounted = false;
+  const auto taken = [&](const std::string& name, const std::string& password) {
+    leaveInChip(name, password);
+    return start(s, mounted, [] {}) && s.wifiCount == 1 && s.wifi[0].ssid == name.c_str() &&
+           s.wifi[0].pass == password.c_str() && !hostChipWifi.ssid[0] && !hostChipWifi.password[0];
+  };
+  expect("the first start takes the network and clears the chip", taken("Home", "home-pass-1"));
+  expect("it is saved: the next start has it",
+         settingsBegin() && loadSettings(s) && s.wifiCount == 1 && s.wifi[0].pass == "home-pass-1");
+  expect("an open network", taken("Cafe", ""));
+  expect("the longest name and password", taken(std::string(32, 'n'), std::string(64, 'p')));
+
+  leaveInChip("Other", "other-pass");
+  expect("a panel with settings keeps its own networks and clears the chip",
+         boot(s, kFull) && s.wifiCount == 2 && s.wifi[0].ssid == "Home" && !hostChipWifi.ssid[0]);
+  expect("after a reset no network comes back",
+         factoryReset(s) && loadSettings(s) && s.wifiCount == 0);
+
+  leaveInChip("Home", "home-pass-1");
+  hostChipWifiFails = true;
+  expect("the chip cannot be cleared: the panel starts all the same",
+         start(s, mounted, [] {}) && s.wifiCount == 1 && hostChipWifi.ssid[0] == 'H');
+  hostChipWifiFails = false;
+  expect("the next start clears it", settingsBegin() && loadSettings(s) && !hostChipWifi.ssid[0]);
+
+  leaveInChip("Home", "home-pass-1");
+  expect("settings that cannot be saved leave the chip as it was",
+         !start(s, mounted, [] { LittleFS.writeLimit = 100; }) && s.apBlocked &&
+             hostChipWifi.ssid[0] == 'H');
+  leaveInChip("", "");
+}
+
 }  // namespace
 
 // Screens that a build can leave out: the home server screen (bit 32768,
@@ -1011,6 +1053,7 @@ int main(int argc, char** argv) {
   saving();
   brokenFile();
   firstInstall();
+  wifiFromChip();
   if (failed) {
     std::printf("%d check(s) failed\n", failed);
     return 1;

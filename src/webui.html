@@ -289,7 +289,7 @@ THEME_MEDIA.onchange=applyTheme;
      <li data-page="14" id="scrMapBox" hidden><label><input id="scrMap" type="checkbox">Alert map / Мапа тривог / Карта тревог</label></li>
     </ol>
     <!--@if USP_MINI_ALERT_MAP-->
-    <small class="hint">Alert map: red and yellow are the levels of NEPTUN, stripes mean only some districts. For information only. / Мапа тривог: червоний і жовтий — рівні NEPTUN, смуги — лише частина районів. Лише для довідки. / Карта тревог: красный и жёлтый — уровни NEPTUN, полосы — только часть районов. Только для справки. <a href="https://data.humdata.org/dataset/cod-ab-ukr" target="_blank" rel="noopener">COD-AB Ukraine v05</a>, SSPE Kartographia / OCHA, <a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener">CC BY 3.0 IGO</a></small>
+    <small class="hint">Alert map: red and yellow are the alert levels, stripes mean only some districts. For information only. / Мапа тривог: червоний і жовтий — рівні тривоги, смуги — лише частина районів. Лише для довідки. / Карта тревог: красный и жёлтый — уровни тревоги, полосы — только часть районов. Только для справки. <a href="https://data.humdata.org/dataset/cod-ab-ukr" target="_blank" rel="noopener">COD-AB Ukraine v05</a>, SSPE Kartographia / OCHA, <a href="https://creativecommons.org/licenses/by/3.0/igo/" target="_blank" rel="noopener">CC BY 3.0 IGO</a></small>
     <!--@endif-->
     <button id="resetScreenOrder" class="btn sec" type="button" onclick="setScreenOrder()">Reset order / Типовий порядок / Порядок по умолчанию</button>
     <label for="miniRotateSec">Seconds per screen / Секунд на екран / Секунд на экран</label>
@@ -696,7 +696,7 @@ THEME_MEDIA.onchange=applyTheme;
     <small class="hint">Elapsed since locally detected, not official start. Resets on reboot, clear or region change.</small>
     <label for="miniAlertRegion">Alert region / Регіон тривог / Регион тревог</label>
     <select id="miniAlertRegion"><option value="31">м. Київ</option><option value="13">Івано-Франківська область</option><option value="9999">Автономна Республіка Крим</option><option value="8">Волинська область</option><option value="4">Вінницька область</option><option value="9">Дніпропетровська область</option><option value="28">Донецька область</option><option value="10">Житомирська область</option><option value="11">Закарпатська область</option><option value="12">Запорізька область</option><option value="14">Київська область</option><option value="15">Кіровоградська область</option><option value="16">Луганська область</option><option value="27">Львівська область</option><option value="17">Миколаївська область</option><option value="18">Одеська область</option><option value="19">Полтавська область</option><option value="5">Рівненська область</option><option value="20">Сумська область</option><option value="21">Тернопільська область</option><option value="22">Харківська область</option><option value="23">Херсонська область</option><option value="3">Хмельницька область</option><option value="24">Черкаська область</option><option value="26">Чернівецька область</option><option value="25">Чернігівська область</option></select>
-    <small class="hint">Kyiv city: Kyiv Digital. Other regions: experimental <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a> reports; no confirmed all-clear. Check official notifications.</small>
+    <small class="hint">Kyiv city: Kyiv Digital. Other regions: <a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a>; if it does not answer, siren.pp.ua (experimental); no confirmed all-clear. Check official notifications.</small>
     <label for="miniDistrict">District (NEPTUN) / Район (NEPTUN) / Район (NEPTUN)</label>
     <select id="miniDistrict"></select>
     <small class="hint">Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.</small>
@@ -1032,8 +1032,8 @@ var I18N=[
  // Alerts tab
  ['Off: no alert line, colour or alert screen, and no alert downloads (for a panel outside Ukraine).','Вимкнено: без рядка тривоги, кольору й екрана тривоги, і без завантаження тривог (для панелі поза Україною).','Выключено: без строки тревоги, цвета и экрана тревоги, и без загрузки тревог (для панели вне Украины).'],
  ['Elapsed since locally detected, not official start. Resets on reboot, clear or region change.','Час від виявлення тривоги пристроєм, а не від офіційного початку. Скидається після перезавантаження, відбою або зміни регіону.','Время с момента, когда устройство заметило тревогу, а не с официального начала. Сбрасывается при перезагрузке, отбое или смене региона.'],
- ['Kyiv city: Kyiv Digital. Other regions: experimental','Київ: Kyiv Digital. Інші регіони: експериментальні дані','Киев: Kyiv Digital. Другие регионы: экспериментальные данные'],
- ['reports; no confirmed all-clear. Check official notifications.','— без підтвердженого відбою. Перевіряйте офіційні сповіщення.','— без подтверждённого отбоя. Проверяйте официальные оповещения.'],
+ ['Kyiv city: Kyiv Digital. Other regions:','Київ: Kyiv Digital. Інші регіони:','Киев: Kyiv Digital. Другие регионы:'],
+ ['; if it does not answer, siren.pp.ua (experimental); no confirmed all-clear. Check official notifications.',', а якщо він не відповідає, siren.pp.ua (експериментальні дані), без підтвердженого відбою. Перевіряйте офіційні сповіщення.',', а если он не отвечает, siren.pp.ua (экспериментальные данные), без подтверждённого отбоя. Проверяйте официальные оповещения.'],
  ['Whole region: an alert in any of its districts is shown. One district: only an alert in that district or for the whole region is shown. The kinds of targets stay for the whole region. If NEPTUN ever renames a district, pick it again after a firmware update.','Уся область: показується тривога в будь-якому її районі. Один район: показується лише тривога в цьому районі або на всю область. Типи цілей лишаються для всієї області. Якщо NEPTUN колись перейменує район, виберіть його знову після оновлення прошивки.','Вся область: показывается тревога в любом её районе. Один район: показывается только тревога в этом районе или на всю область. Типы целей остаются для всей области. Если NEPTUN когда-нибудь переименует район, выберите его снова после обновления прошивки.'],
  // Power tab
  //@if USP_MINI_POWER
@@ -3036,6 +3036,11 @@ function recoveryStatus(s){
   clock:safe?'Clock: disabled in safe mode':'Clock: '+(s.synced?(s.time||'synced'):'waiting for NTP…'),
   header:(safe?'SAFE MODE · ':'')+(s.mode==='ap'?'setup mode':(s.ip||''))};
 }
+// Name of the server of the alert checks, with a link where it has a page.
+function alertSourceLink(name){
+ if(name!=='NEPTUN')return esc(name);
+ return '<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN</a>';
+}
 // The nearest target NEPTUN tracks at a known point, as the status sends
 // it: "drone ~23 km NE, approaching". Sides go clockwise from north.
 function nearestText(s){
@@ -3145,7 +3150,7 @@ function showStatus(s){
   (s.miniFails?kv('Failed requests since the start / Невдалих запитів від запуску / Неудачных запросов с запуска',failsText(s)):'')+
   (sourcesText(s.miniPauses)?kv('No answer now, asked less often / Зараз не відповідають, питаємо рідше / Сейчас не отвечают, спрашиваем реже',sourcesText(s.miniPauses,'min / хв / мин')):'')+
   (s.lastCrash?kvHtml('Last crash',esc(crashLine(s.lastCrash))+' <a href="#" onclick="clearCrash();return false">clear record</a>'):'')+
-  (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',s.miniAlertSource==='NEPTUN experimental'?'<a href="https://neptun.in.ua/" target="_blank" rel="noopener noreferrer">NEPTUN (experimental)</a>':esc(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
+  (s.miniAlert?kv('Alert region',String(s.miniAlertRegionId||s.miniAlertRegion||'-')+(s.miniAlertDistrict?' / '+s.miniAlertDistrict:''))+kvHtml('Alert source',alertSourceLink(s.miniAlertSource||'Kyiv Digital'))+kv('Alert state',s.miniAlert)+kv('Alert fetch',s.miniAlertError||'OK')+
     kv('Current screen',s.miniScreen||'-')+
     kv('Alert observed seconds',s.miniAlertObservedSec==null?'-':s.miniAlertObservedSec)+
     kv('Alerts today',s.miniAlertsToday==null?'-':s.miniAlertsToday+' / '+Math.floor(s.miniAlertsTodaySec/3600)+':'+('0'+Math.floor(s.miniAlertsTodaySec/60)%60).slice(-2))+

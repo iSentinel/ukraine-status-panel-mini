@@ -20,11 +20,14 @@
 
 #include "MiniData.h"
 #include "MiniFlashText.h"
+#include "MiniLinkWatch.h"
 #include "MiniPollPolicy.h"
 #include "MiniPowerBudget.h"
 #include "MiniPowerCalendar.h"
 #include "MiniWeatherTrust.h"
+#include "Net.h"
 #include "TlsGate.h"
+#include "WaitingClients.h"
 #define private public   // the test looks at the state of each file
 #include "MiniClient.h"
 #undef private
@@ -49,7 +52,7 @@ struct FakeEsp {
 } fakeEsp;
 }  // namespace
 
-// The tables are the only objects taken with new(std::nothrow) here.
+// The files' data are the only objects taken with new(std::nothrow) here.
 void* operator new(size_t size, const std::nothrow_t&) noexcept {
   return tableMemory ? std::malloc(size) : nullptr;
 }
@@ -83,7 +86,10 @@ struct Session {
 uint32_t platformMaxFreeBlock() { return 20000; }
 uint32_t currentStack() { return 3000; }
 bool restartedAfterFault() { return false; }
-void webPortalMakeRoom() {}
+void webPortalMakeRoom(const waitingclients::Room&) {}
+bool webPortalNeedsNetwork() { return false; }
+Rejoin netRejoin() { return Rejoin::NotNow; }
+LinkWatch g_linkWatch;   // the requests here never fail in its way
 bool webPortalTakingLargeBody() { return false; }
 bool startPowerDay(PowerSnapshot&, int64_t) { return false; }
 
@@ -96,6 +102,7 @@ struct FetchRequest {
   uint16_t handshakeMs = 0;
   uint16_t httpMs = 0;
   uint32_t maxAgeSec = 0;
+  bool alertPoll = false;
 };
 struct FetchReport {
   FetchDiag& diag;
@@ -148,7 +155,7 @@ bool fetch(const FetchRequest& rq, JsonDocument& doc, const FetchReport& out) {
   const bool alert = !strcmp(rq.url, kAlertUrl);
   const int file = sportsFile(rq.url);
   out.diag = FetchDiag{};
-  const bool refused = freeHeap < tlsFreeNeed(rq.rx, alert ? kTlsShortTrustHeap : kTlsTrustHeap);
+  const bool refused = freeHeap < tlsFreeNeed(rq.rx, tlsTrustHeap(alert, rq.alertPoll));
   if (file >= 0) note(counts[file], refused);
   if (refused) return finish(out, 0, "TLS heap before trust");
   hostMillis += alert ? kAlertTakesMs : downloadMs;
@@ -307,17 +314,20 @@ void testTableMemory() {
   MiniClient client;
   begin(client);
   run(client, 10 * kMinute);
+  const SportsSchedule* calendar = client.sports();
   const F1Tables* f1 = client.f1Tables_.get();
   const FootballBoard* football = client.football_.get();
-  assert(f1 && football);
+  assert(calendar && f1 && football);
   tableMemory = false;
   run(client, 7 * kHour);
   assert(counts[int(SportsFile::F1)].sent > 1 && counts[int(SportsFile::Football)].sent > 1);
+  assert(counts[kCalendarFile].sent > 1 && client.sports() == calendar);
   assert(client.f1Tables_.get() == f1 && client.football_.get() == football);
   // While a new table is read, the old one is there too. By then the
   // secure connection is closed (fetch() in MiniClient.cpp), so the panel
   // has the memory of a connection free for it.
-  static_assert(sizeof(F1Tables) + sizeof(FootballBoard) <= 1024, "tables kept in memory");
+  static_assert(sizeof(SportsSchedule) + sizeof(F1Tables) + sizeof(FootballBoard) <= 1024,
+                "tables kept in memory");
   static_assert(2 * (sizeof(F1Tables) + sizeof(FootballBoard)) < TLS_HANDSHAKE_COST / 4,
                 "a table is read in a part of the memory of a connection");
 }
@@ -331,6 +341,6 @@ int main() {
   testLowMemory();
   testRefusedDownloads();
   testTableMemory();
-  std::printf("PASS: turns of the sports files, alert checks on time; tables take %u + %u bytes\n",
-              unsigned(sizeof(F1Tables)), unsigned(sizeof(FootballBoard)));
+  std::printf("PASS: turns of the sports files, alert checks on time; the files take %u + %u + %u bytes\n",
+              unsigned(sizeof(SportsSchedule)), unsigned(sizeof(F1Tables)), unsigned(sizeof(FootballBoard)));
 }
