@@ -227,14 +227,16 @@ void writeAlertSkip(Out& out, const uspmini::AlertSkip& s, uint32_t uptime, uint
 }
 
 // Times in which the connection worked only partly (MiniLinkWatch.h, issue
-// #436). Nothing before the first one; "ms" is missing while no check was
-// answered since its start. `uptime` and `now` as for writeAlertSkip().
+// #436). Nothing before the first one; "ms" is missing while the last
+// check has no answer. `uptime` and `now` as for writeAlertSkip().
 template <class Out>
 void writeLinkWatch(Out& out, const uspmini::LinkWatch& link, uint32_t uptime, uint32_t now) {
   if (!link.times()) return;
   using statusout::member;
+  using statusout::memberReason;
   const auto& last = link.last();
-  member(out, PSTR(",\"miniLink\":{\"state\":"), uspmini::kLinkStateNames[uint8_t(link.state())]);
+  memberReason(out, PSTR(",\"miniLink\":{\"state\":"),
+               uspmini::kLinkStateNames[uint8_t(link.state(now))]);
   member(out, PSTR(",\"times\":"), link.times());
   member(out, PSTR(",\"degraded\":"), link.degraded());
   member(out, PSTR(",\"longestMs\":"), link.longestMs());

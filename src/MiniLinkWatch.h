@@ -54,7 +54,7 @@ class LinkWatch {
   // answered one after the last unanswered. The counts stop at 255.
   struct BadTime {
     uint32_t at = 0;        // millis() of the first unanswered check
-    uint32_t ms = 0;        // how long it took so far; 0 without an answer yet
+    uint32_t ms = 0;        // how long it took; 0 while the last check has no answer
     uint8_t checks = 0;     // unanswered alert checks
     uint8_t internet = 0;   // unanswered requests to other servers
     uint8_t home = 0;       // unanswered requests to a Shelly that worked before
@@ -63,6 +63,7 @@ class LinkWatch {
   /** A request on `way` ended. */
   void note(LinkWay way, LinkAnswer answer, uint32_t now) {
     if (answer == LinkAnswer::None) return;
+    state_ = state(now);   // an old bad time takes nothing more
     const bool answered = answer == LinkAnswer::Good;
     if (way == LinkWay::Alert) noteAlert(answered, now);
     else if (way == LinkWay::Home) noteHome(answered);
@@ -76,7 +77,10 @@ class LinkWatch {
   /** The alert place changed or alerts were switched: the bad time ends. */
   void forget() { state_ = LinkState::Healthy; }
 
-  LinkState state() const { return state_; }
+  // A bad time ends by itself, also when no request comes to say so.
+  LinkState state(uint32_t now) const {
+    return now - lastMiss_ >= kQuietMs ? LinkState::Healthy : state_;
+  }
   uint16_t times() const { return times_; }         // bad times since the start
   uint16_t degraded() const { return degraded_; }   // those that became Degraded
   const BadTime& last() const { return bad_; }      // the last one or the one now
@@ -93,16 +97,15 @@ class LinkWatch {
   }
 
   void noteAlert(bool answered, uint32_t now) {
-    if (!missed_ && now - lastMiss_ >= kQuietMs) state_ = LinkState::Healthy;
     if (!answered) {
       if (state_ == LinkState::Healthy) startBadTime(now);
       countUp(bad_.checks);
+      bad_.ms = 0;
       lastMiss_ = now;
-    } else if (missed_ && state_ != LinkState::Healthy) {
+    } else if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
     }
-    missed_ = !answered;
   }
 
   void startBadTime(uint32_t now) {
@@ -125,7 +128,6 @@ class LinkWatch {
   uint16_t times_ = 0;
   uint16_t degraded_ = 0;
   LinkState state_ = LinkState::Healthy;
-  bool missed_ = false;       // the last alert check was not answered
   bool homeWorked_ = false;   // the Shelly answered the last time
 };
 

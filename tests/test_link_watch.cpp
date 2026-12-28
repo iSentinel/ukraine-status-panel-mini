@@ -71,19 +71,18 @@ void testBurst() {
     link.note(kAlert, lost ? kFailed : kGood, at * 1000);
     link.note(kNet, kGood, at * 1000 + 1);
     link.note(kHome, home ? kGood : kFailed, at * 1000 + 2);
-    assert(at >= 50 || link.state() == LinkState::Healthy);
-    if (at == 250) assert(link.state() == LinkState::Suspect);
-    if (at == 260) assert(link.state() == LinkState::Degraded);
+    assert(at >= 50 || link.state(at * 1000) == LinkState::Healthy);
+    if (at == 250) assert(link.state(250000) == LinkState::Suspect);
+    if (at == 260) assert(link.state(260000) == LinkState::Degraded);
   }
   assert(link.times() == 1 && link.degraded() == 1 && link.longestMs() == 580000);
   assert(statusOf(link, 700, 700000) ==
          ",\"miniLink\":{\"state\":\"degraded\",\"times\":1,\"degraded\":1,"
          "\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
          "\"internet\":0,\"home\":4}}");
-  link.note(kAlert, kGood, 919000);
-  assert(link.state() == LinkState::Degraded);
-  link.note(kAlert, kGood, 920000);   // 5 minutes without an unanswered check
-  assert(link.state() == LinkState::Healthy && link.last().ms == 580000);
+  assert(link.state(919999) == LinkState::Degraded);
+  assert(link.state(920000) == LinkState::Healthy);   // 5 minutes after the last one
+  assert(link.last().ms == 580000);
 }
 
 // Nothing is answered for 10 minutes. The home network works (no Internet),
@@ -100,8 +99,8 @@ void testOtherReasons() {
     server.note(kAlert, kFailed, now + 1000);
     server.note(kNet, kGood, now + 2000);
   }
-  assert(wan.state() == LinkState::Suspect && wan.degraded() == 0);
-  assert(server.state() == LinkState::Suspect && server.degraded() == 0);
+  assert(wan.state(600000) == LinkState::Suspect && wan.degraded() == 0);
+  assert(server.state(600000) == LinkState::Suspect && server.degraded() == 0);
   assert(wan.times() == 1 && wan.last().checks == 60 && wan.last().internet == 60);
   // No answer yet: no length.
   assert(statusOf(wan, 600, 600000).find("\"at\":1,\"checks\":60") != std::string::npos);
@@ -118,15 +117,35 @@ void testSingleLosses() {
     link.note(kHome, kFailed, start + 4000);
     link.note(kHome, kGood, start + 4500);
     link.note(kAlert, kGood, start + 5000);
-    assert(link.state() == LinkState::Suspect && link.last().home == 1);
+    assert(link.state(start + 5000) == LinkState::Suspect && link.last().home == 1);
     link.note(kAlert, kGood, start + 400000);
-    assert(link.state() == LinkState::Healthy);
+    assert(link.state(start + 400000) == LinkState::Healthy);
   }
   assert(link.times() == 5 && link.degraded() == 0 && link.longestMs() == 5000);
   link.note(kAlert, kFailed, 6000000);
   link.forget();
   link.note(kAlert, kGood, 6500000);
   assert(link.times() == 6 && link.longestMs() == 5000 && link.last().ms == 0);
+}
+
+// No alert check runs for a while, for example without memory: what the
+// Shelly does more than 5 minutes after the last unanswered check does not
+// belong to that bad time. The length waits for the next answer.
+void testQuietTimeWithoutChecks() {
+  LinkWatch link;
+  link.note(kAlert, kFailed, 1000);
+  link.note(kAlert, kGood, 11000);
+  assert(link.last().ms == 10000);
+  link.note(kAlert, kFailed, 21000);
+  assert(link.last().ms == 0 && link.longestMs() == 10000);
+  link.note(kAlert, kGood, 31000);
+  assert(link.last().ms == 30000 && link.longestMs() == 30000);
+  link.note(kHome, kGood, 310000);
+  link.note(kHome, kFailed, 331000);
+  assert(link.state(331000) == LinkState::Healthy);
+  assert(link.degraded() == 0 && link.last().home == 0);
+  link.note(kAlert, kFailed, 340000);
+  assert(link.times() == 2 && link.last().checks == 1);
 }
 
 // millis() starts again from 0 in the middle of a bad time.
@@ -146,6 +165,7 @@ int main() {
   testBurst();
   testOtherReasons();
   testSingleLosses();
+  testQuietTimeWithoutChecks();
   testWrap();
   std::puts("link watch: ok");
 }
