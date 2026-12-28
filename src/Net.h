@@ -13,6 +13,10 @@ enum NetMode { NET_STA, NET_AP };
 void netBegin(const Settings& s, void (*onProgress)(const char*) = nullptr);
 void netLoop();           // pump DNS (AP) / mDNS (STA) / reconnect
 
+#if defined(ARDUINO_ARCH_ESP8266)
+void netRejoin();         // drop the connection and join the same network again
+#endif
+
 NetMode  netMode();
 bool     netConnected();  // STA associated with an IP
 String   netIP();         // current IP (STA or AP)

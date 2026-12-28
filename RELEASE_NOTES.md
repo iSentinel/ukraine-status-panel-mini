@@ -171,10 +171,12 @@
   30 seconds for the address, and the pauses between joins grow from 10 to
   30 seconds. The next saved network still gets its turn. A normal join on
   the SmallTV Ultra is as fast as before; a slow router was not at hand.
-- **The panel counts times without an answer although Wi-Fi is connected**
-  (issue 436). `miniLink` in `/api/status` tells how often the alert checks
-  got no answer, for how long, and whether the home network failed too. It
-  only counts and does not act on it ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
+- **Wi-Fi is connected, but answers stay away** (issues 431 and 436). For
+  some minutes longer messages to the panel can be lost, and alert checks
+  end without an answer. The SmallTV Ultra now joins the network again at
+  the second check without an answer, which takes a few seconds, and at
+  most every 5 minutes when the trouble comes back. All boards count these times: `miniLink` in `/api/status`
+  ([docs/LOCAL_API.md](docs/LOCAL_API.md)).
 - **The end of an answer is no longer lost** (issue 445). When a server
   closed the connection right after its last bytes, the panel could miss
   them. The answer then counted as incomplete, for example an alert check,

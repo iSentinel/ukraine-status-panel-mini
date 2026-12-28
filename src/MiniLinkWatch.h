@@ -3,9 +3,11 @@
 //
 // Wi-Fi can say "connected" while longer messages to the panel are lost.
 // Such a bad time takes 5 to 10 minutes, and most alert checks in it still
-// succeed. This record only counts bad times, so that /api/status can tell
-// how often they come and whether the home network was affected too. The
-// panel does nothing about them yet.
+// succeed. This record counts bad times, so that /api/status can tell how
+// often they come and whether the home network was affected too.
+//
+// The SmallTV Ultra joins the network again in a bad time (takeJoin()): in
+// the measured ones the loss ended with a new join, but could come back.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as
@@ -74,6 +76,21 @@ class LinkWatch {
     }
   }
 
+  /** True when the panel should join the network again now: the last alert
+   *  check had no answer and is at least the second one in this bad time.
+   *  Another join in it needs two more of them, kQuietMs since the last join
+   *  and an answered check in between: a server that is down costs one join. */
+  bool takeJoin(uint32_t now) {
+    if (state_ == LinkState::Healthy || bad_.ms || misses_ < kChecks) return false;
+    if (joined_ && (!answeredSince_ || now - joinAt_ < kQuietMs)) return false;
+    joined_ = true;
+    answeredSince_ = false;
+    joinAt_ = now;
+    misses_ = 0;
+    if (joins_ < UINT16_MAX) ++joins_;
+    return true;
+  }
+
   /** The alert place changed or alerts were switched: the bad time ends. */
   void forget() { state_ = LinkState::Healthy; }
 
@@ -85,9 +102,10 @@ class LinkWatch {
   uint16_t degraded() const { return degraded_; }   // those that became Degraded
   const BadTime& last() const { return bad_; }      // the last one or the one now
   uint32_t longestMs() const { return longest_; }
+  uint16_t joins() const { return joins_; }         // new joins since the start
 
  private:
-  static constexpr uint8_t kChecks = 2;   // unanswered checks before Degraded
+  static constexpr uint8_t kChecks = 2;   // unanswered checks before Degraded or a join
   // A bad time is over when no check went unanswered for so long. In the
   // measured ones up to 4 minutes passed between two of them.
   static constexpr uint32_t kQuietMs = 300000;
@@ -100,9 +118,13 @@ class LinkWatch {
     if (!answered) {
       if (state_ == LinkState::Healthy) startBadTime(now);
       countUp(bad_.checks);
+      countUp(misses_);
       bad_.ms = 0;
       lastMiss_ = now;
-    } else if (state_ != LinkState::Healthy && !bad_.ms) {
+      return;
+    }
+    answeredSince_ = true;
+    if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
     }
@@ -112,6 +134,8 @@ class LinkWatch {
     state_ = LinkState::Suspect;
     bad_ = BadTime{};
     bad_.at = now;
+    joined_ = false;
+    misses_ = 0;
     if (times_ < UINT16_MAX) ++times_;
   }
 
@@ -125,9 +149,14 @@ class LinkWatch {
   BadTime bad_;
   uint32_t longest_ = 0;
   uint32_t lastMiss_ = 0;     // millis() of the last unanswered check
+  uint32_t joinAt_ = 0;       // millis() of the last join
   uint16_t times_ = 0;
   uint16_t degraded_ = 0;
+  uint16_t joins_ = 0;
   LinkState state_ = LinkState::Healthy;
+  uint8_t misses_ = 0;        // unanswered checks since the last join or the start
+  bool joined_ = false;       // this bad time had a join
+  bool answeredSince_ = false;   // a check was answered after that join
   bool homeWorked_ = false;   // the Shelly answered the last time
 };
 

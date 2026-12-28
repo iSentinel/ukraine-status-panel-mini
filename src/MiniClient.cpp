@@ -2877,6 +2877,10 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   webPortalMakeRoom(alertRoom());
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
+#if defined(ARDUINO_ARCH_ESP8266)
+  // Not while a person sends a file to the web page.
+  if(!webPortalTakingLargeBody()&&g_linkWatch.takeJoin(millis()))netRejoin();
+#endif
 }
 
 /** One step of the network work: at most one request per call. */

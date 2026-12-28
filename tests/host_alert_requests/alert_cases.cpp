@@ -106,6 +106,10 @@ std::string usedTrust;   // the certificate list of the last request
 bool usedPoll = false;   // the last request may start with less memory
 waitingclients::Room askedRoom;   // what the last check asked the web page for
 void webPortalMakeRoom(const waitingclients::Room& need) { askedRoom = need; }
+bool largeBody = false;  // a person sends a file to the web page
+bool webPortalTakingLargeBody() { return largeBody; }
+unsigned rejoins = 0;    // how often the panel joined the network again
+void netRejoin() { ++rejoins; }
 uint16_t redRegion = 0;  // the list has this region in red (0: none)
 
 // As in the firmware, a request refused before it starts sets only the
@@ -232,6 +236,24 @@ void testAsksForItsRoom(uint16_t place) {
   assert(asksFor(kGood, kShortNeed) && asksFor(kNoMemory, kShortNeed));
   assert(asksFor(kUntrusted, kShortNeed));   // the full list from here on
   assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
+}
+
+// After the second unanswered check of a bad time the panel joins the network
+// again, not at every next one, and not while a person sends a file (#436).
+void testJoinsAgainOnce() {
+  MiniClient client;
+  g_linkWatch = LinkWatch();
+  const auto lost = [&client] {   // the stand-in for the download makes no note
+    g_linkWatch.note(LinkWay::Alert, LinkAnswer::Failed, millis());
+    check(client, kLost);
+    return rejoins;
+  };
+  assert(lost() == 0);
+  largeBody = true;
+  assert(lost() == 0);
+  largeBody = false;
+  assert(lost() == 1 && lost() == 1);
+  g_linkWatch = LinkWatch();
 }
 
 // The memory is that of the server which the check goes to, also when this
@@ -422,6 +444,7 @@ int main() {
   testAsksForItsRoom(kKyiv);
   testAsksForItsRoom(kRegion);
   testRoomFollowsTheServer();
+  testJoinsAgainOnce();
   testFailedMapChangesNothing();
   testSirenThenNeptun();
   testNotChanged();
@@ -433,5 +456,5 @@ int main() {
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
             "energy saving keeps the pauses, siren.pp.ua and then NEPTUN, asks the web page "
-            "for its memory");
+            "for its memory, a new join in a bad time");
 }

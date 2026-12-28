@@ -78,7 +78,7 @@ void testBurst() {
   assert(link.times() == 1 && link.degraded() == 1 && link.longestMs() == 580000);
   assert(statusOf(link, 700, 700000) ==
          ",\"miniLink\":{\"state\":\"degraded\",\"times\":1,\"degraded\":1,"
-         "\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
+         "\"joins\":0,\"longestMs\":580000,\"last\":{\"at\":50,\"ms\":580000,\"checks\":6,"
          "\"internet\":0,\"home\":4}}");
   assert(link.state(919999) == LinkState::Degraded);
   assert(link.state(920000) == LinkState::Healthy);   // 5 minutes after the last one
@@ -148,6 +148,48 @@ void testQuietTimeWithoutChecks() {
   assert(link.times() == 2 && link.last().checks == 1);
 }
 
+// The first join comes at the second unanswered check, not after an answer.
+// A server that is down for an hour costs one join.
+void testOneJoin() {
+  LinkWatch link;
+  assert(!link.takeJoin(0));
+  link.note(kAlert, kFailed, 1000);
+  assert(!link.takeJoin(1000));
+  link.note(kAlert, kGood, 11000);
+  link.note(kAlert, kFailed, 21000);
+  link.note(kAlert, kGood, 31000);
+  assert(!link.takeJoin(31000));   // the connection works right now
+  link.note(kAlert, kFailed, 41000);
+  assert(link.takeJoin(41000) && !link.takeJoin(41000) && link.joins() == 1);
+  for (uint32_t now = 51000; now < 3600000; now += 10000) {
+    link.note(kAlert, kFailed, now);
+    assert(!link.takeJoin(now));
+  }
+  link.note(kAlert, kGood, 3600000);
+  link.note(kAlert, kFailed, 4000000);
+  assert(!link.takeJoin(4000000));   // a new bad time counts from its start
+  link.note(kAlert, kFailed, 4010000);
+  assert(link.takeJoin(4010000) && link.joins() == 2 && link.times() == 2);
+}
+
+// The trouble comes back after a join that helped, as measured on 28
+// December: another join, but not within 5 minutes and not at the first
+// unanswered check. `start` is near the wrap of millis() in one run.
+void testJoinWhenItComesBack(uint32_t start) {
+  LinkWatch link;
+  const auto miss = [&](uint32_t seconds) {
+    link.note(kAlert, kFailed, start + seconds * 1000);
+    return link.takeJoin(start + seconds * 1000);
+  };
+  assert(!miss(0) && miss(30));
+  link.note(kAlert, kGood, start + 40000);
+  assert(!miss(200) && !miss(210) && !miss(329));   // too early
+  assert(miss(330));                                // 5 minutes after the first
+  link.note(kAlert, kGood, start + 340000);
+  assert(!miss(500) && miss(630));                  // needs two again
+  assert(link.joins() == 3 && link.times() == 1);
+}
+
 // millis() starts again from 0 in the middle of a bad time.
 void testWrap() {
   LinkWatch link;
@@ -166,6 +208,9 @@ int main() {
   testOtherReasons();
   testSingleLosses();
   testQuietTimeWithoutChecks();
+  testOneJoin();
+  testJoinWhenItComesBack(0);
+  testJoinWhenItComesBack(UINT32_MAX - 100000);
   testWrap();
   std::puts("link watch: ok");
 }
