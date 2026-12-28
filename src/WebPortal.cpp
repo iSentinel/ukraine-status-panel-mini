@@ -2816,6 +2816,10 @@ bool webPortalTakingLargeBody() {
 #endif
 }
 
+bool webPortalNeedsNetwork() {
+  return webPortalTakingLargeBody() || Update.isRunning() || g_reboot;
+}
+
 uint32_t webPortalUsedAt() { return g_usedAt; }
 
 RestartWhy webPortalRebootWhy() { return g_rebootWhy; }

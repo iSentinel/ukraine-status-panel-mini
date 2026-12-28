@@ -2877,6 +2877,11 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   webPortalMakeRoom(alertRoom());
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
+#if defined(ARDUINO_ARCH_ESP8266)
+  if(!g_linkWatch.wantsJoin(millis())||webPortalNeedsNetwork())return;
+  const Rejoin result=netRejoin();
+  if(result!=Rejoin::NotNow)g_linkWatch.joined(result==Rejoin::Accepted);
+#endif
 }
 
 /** One step of the network work: at most one request per call. */

@@ -7,7 +7,8 @@ Start with **WIFI-01**. A repeatable local load prevented the panel from
 sending alert requests. A smaller queue is easy to compare against the
 current build. In parallel, test delayed DHCP (**WIFI-02**) and collect
 traces of partial outages (**WIFI-03A**). Keep automatic recovery for
-partial outages off until the traces can distinguish the causes.
+partial outages off until the traces can distinguish the causes
+(WIFI-03B tells what came of it).
 
 ## What the measurements show
 
@@ -102,6 +103,29 @@ fresh healthy interval before rearming. Do not add a reboot path. Compare
 time to the next valid alert with passive recovery. Revert to observation
 if the trial lengthens an outage, interrupts a healthy service or loops.
 Cover overlaps and timer wrap in [recovery tests](../tests/test_dead_link_recovery.cpp).
+
+**Built after the trial of 28 December.** In four bad times on one Ultra
+the loss ended at once after a new join (twice) and went on for 290 s and
+428 s without one (twice). The Ultra now joins again at the second
+unanswered alert check, in every build:
+
+- Not within 5 minutes of any other join, also after a change of the alert
+  region, and not while the dead-link recovery runs. It never starts or
+  extends the three-minute restart deadline.
+- Not without an address, in setup mode, while the web page takes in a
+  large body or new firmware, or with a restart on its way. Settings are
+  saved and uploads are taken in one go, never in the middle of an alert
+  check.
+- After a join a check has to be answered before the next one.
+
+**The alert checks alone decide**, unlike planned above. Waiting for a
+second failing service would have been too late: in the bad times most of
+the unanswered requests were alert checks. The panel cannot tell a bad
+connection from an alert server that is down, so such a server costs one
+join, about 2 seconds without Wi-Fi, however long it is down. For a region
+the second check already asks the other server
+([ALERT_SOURCES.md](ALERT_SOURCES.md)), so there both have to fail.
+`miniLink` in [`/api/status`](LOCAL_API.md) counts the joins.
 
 ## P1 · Compare one change at a time
 

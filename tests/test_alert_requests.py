@@ -18,7 +18,9 @@ Kyiv, the check of a region and the target list that:
 6. energy saving does not change the pause before the next request;
 7. a region is asked from NEPTUN, and from siren.pp.ua after a failed
    check; the answer "not changed" keeps what the list before it said;
-8. each check asks the web page for as much memory as it needs (#307).
+8. each check asks the web page for as much memory as it needs (#307);
+9. the panel joins the network again when alert checks stay without
+   an answer (#436).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """
