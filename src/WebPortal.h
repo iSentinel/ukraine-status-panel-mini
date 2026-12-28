@@ -17,8 +17,7 @@ uint32_t webPortalUsedAt();
 // body that is still arriving is refused with 503 ("try again"), so that
 // its memory is free for the check: alerts come first. While there is
 // no room for `need`, every other unfinished request and the connections
-// that wait behind it are closed too (issue #307); an empty `need` closes
-// none of them. Does nothing on the other boards.
+// that wait behind it are closed too (issue #307). Does nothing on the other boards.
 void webPortalMakeRoom(const waitingclients::Room& need);
 // True while such a body is arriving (ESP8266; false on the other boards).
 // Downloads other than the alert check wait for it: a download that ran in

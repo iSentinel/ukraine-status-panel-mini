@@ -6,9 +6,9 @@
 // 2.5 KB). Four connections with unfinished requests left an Ultra 21 to
 // 23 KB of free memory, and no alert check could start.
 //
-// How: the number of waiting connections is limited in platformio.ini
-// (MAX_PENDING_CLIENTS_PER_PORT). When an alert check still did not start
-// for lack of memory, closeWaiting() makes room before the next try.
+// How: only one connection may wait (MAX_PENDING_CLIENTS_PER_PORT in
+// platformio.ini). When there is still too little memory for an alert check
+// that is due, closeWaiting() makes room for it.
 //
 // No Arduino types, so that tests/test_waiting_clients.cpp builds it on a
 // computer.

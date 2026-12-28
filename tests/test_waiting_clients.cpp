@@ -44,12 +44,12 @@ struct Server {
   }
 };
 
-constexpr uint8_t kMost = 2;           // as on the panel (platformio.ini)
+constexpr uint8_t kMost = 2;           // the panel lets only one wait
 constexpr Room kNeed{28000, 6400};
 uint32_t largestBlock = 20000;
 
-int close(Server& server, const Room& need = kNeed) {
-  return waitingclients::closeWaiting(server, need, kMost,
+int close(Server& server) {
+  return waitingclients::closeWaiting(server, kNeed, kMost,
                                       [] { return Room(freeBytes, largestBlock); });
 }
 
@@ -58,8 +58,6 @@ void testEnoughMemory() {
   Server server{{2500, 2500}};
   freeBytes = 28000;
   assert(close(server) == 0);
-  freeBytes = 0;
-  assert(close(server, Room()) == 0);   // no room is asked for
   assert(server.waiting.size() == 2 && server.aborted == 0);
 }
 

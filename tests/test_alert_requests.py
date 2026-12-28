@@ -16,8 +16,7 @@ Kyiv, the check of a region and the target list that:
 5. a request of the alert map that fails leaves the last good map and the
    owner's alert as they were (#341);
 6. energy saving does not change the pause before the next request;
-7. only the check after one refused for lack of memory asks the web page
-   for memory, and for as much as it needs itself (#307).
+7. each check asks the web page for as much memory as it needs (#307).
 
 Run: ARDUINOJSON=<folder> python3 tests/test_alert_requests.py
 """

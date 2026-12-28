@@ -186,25 +186,21 @@ void testTargetsRecoverAlone() {
   assert(targets(client, kGood) == kFull);
 }
 
-// The connections of the web page are closed only when memory has already
-// refused the check before, and only as far as the next one needs it. The
-// figures are the limits of admitTls() (tests/host_tls_room/room_cases.cpp).
-void testRoomOnlyAfterRefusal(uint16_t place) {
+// Before every check the web page is asked for exactly the memory that this
+// check needs. The figures are the limits of admitTls()
+// (tests/host_tls_room/room_cases.cpp).
+void testAsksForItsRoom(uint16_t place) {
   MiniClient client;
   client.setAlertRegion(place);
-  const auto asksFor = [&client](const Answer& next, uint32_t free, uint32_t block) {
+  const auto asksFor = [&client](const Answer& next, uint32_t free) {
     answer = next;
     client.serviceAlertCheck(0);
-    return askedRoom.free == free && askedRoom.block == block;
+    return askedRoom.free == free && askedRoom.block == 6400;
   };
-  constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012, kBlockNeed = 6400;
-  assert(asksFor(kGood, 0, 0) && asksFor(kLost, 0, 0) && asksFor(kNoMemory, 0, 0));
-  assert(asksFor(kNoMemory, kShortNeed, kBlockNeed));   // refused again
-  assert(asksFor(kGood, kShortNeed, kBlockNeed));
-  assert(asksFor(kUntrusted, 0, 0));    // the full list from here on
-  assert(asksFor(kNoMemory, 0, 0));
-  assert(asksFor(kGood, kFullNeed, kBlockNeed));
-  assert(asksFor(kGood, 0, 0));
+  constexpr uint32_t kShortNeed = 27092, kFullNeed = 29012;
+  assert(asksFor(kGood, kShortNeed) && asksFor(kNoMemory, kShortNeed));
+  assert(asksFor(kUntrusted, kShortNeed));   // the full list from here on
+  assert(asksFor(kGood, kFullNeed) && asksFor(kGood, kFullNeed));
 }
 
 // A map request that fails or breaks off leaves the last good map and
@@ -270,11 +266,11 @@ int main() {
   testServersAreIndependent();
   testOnlyTheCheckGoesFirst();
   testTargetsRecoverAlone();
-  testRoomOnlyAfterRefusal(kKyiv);
-  testRoomOnlyAfterRefusal(kRegion);
+  testAsksForItsRoom(kKyiv);
+  testAsksForItsRoom(kRegion);
   testFailedMapChangesNothing();
   testSavingKeepsAlertPauses(kKyiv);
   testSavingKeepsAlertPauses(kRegion);
   std::puts("PASS: alert requests: certificate lists, a failed map request changes nothing, "
-            "energy saving keeps the pauses, web requests give way only after a refusal");
+            "energy saving keeps the pauses, asks the web page for its memory");
 }

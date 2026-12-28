@@ -2720,19 +2720,15 @@ USP_STEP bool MiniClient::serviceLowPriority(uint32_t now) {
   return turn!=0;
 }
 
-/**
- * The free memory that the next alert check asks for before it starts
- * (admitTls()), or none when the last one was not refused for memory: then
- * the web page keeps its connections.
- */
+/** The free memory that the next alert check asks for before it starts
+ *  (admitTls()). */
 waitingclients::Room MiniClient::alertRoom() const {
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(skippedForMemory(alertError_)) {
-    const bool shortList=alertRoots(regionalMode())==kAlertGoogleRoots;
-    return {tlsFreeNeed(alertRx_,tlsTrustHeap(shortList,true)),tlsBlockNeed(alertRx_)};
-  }
+  const bool shortList=alertRoots(regionalMode())==kAlertGoogleRoots;
+#else
+  const bool shortList=false;
 #endif
-  return {};
+  return {tlsFreeNeed(alertRx_,tlsTrustHeap(shortList,true)),tlsBlockNeed(alertRx_)};
 }
 
 /** One alert check (Kyiv or the region) that is due now. */
@@ -2744,8 +2740,8 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   }
   ++alertChecks_;
   alertTried_=true;
-  // Alerts first: a large web request gives way. When the last check did not
-  // start for lack of memory, all waiting web requests do (issue #307).
+  // Alerts first: a large web request gives way, and every other one when
+  // the check would not start for lack of memory (issue #307).
   webPortalMakeRoom(alertRoom());
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
