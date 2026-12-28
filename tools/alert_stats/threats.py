@@ -1,6 +1,7 @@
 """Show what kind of threat the services named during the alerts in Kyiv."""
 from datetime import datetime, timedelta, timezone
 
+from feeds import ANSWER
 from report import KYIV, group, load, near_break
 
 KYIV_AREA = "область: м. Київ"
@@ -35,7 +36,7 @@ def kyiv_alerts(records):
 def notes_between(records, feed, first, last):
     """Return the saved words of one service between two moments."""
     return [r for r in records if r["kind"] == "note" and r["feed"] == feed
-            and first <= r["at"] <= last]
+            and first <= r["at"] <= last and not r["text"].startswith(ANSWER)]
 
 
 def print_threats(folder, days):

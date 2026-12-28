@@ -19,6 +19,7 @@ CITY_HOME = {
 }
 KYIV_NAMES = {"Київ", "місто Київ", "м. Київ"}
 COMMUNITY = " територіальна громада"
+ANSWER = "answer:"   # starts the saved numbers of Kyiv Digital
 
 
 class Places:
@@ -153,11 +154,18 @@ def read_kyiv(text, places):
     return places.areas("м. Київ", None) if state.group(1) == "1" else {}
 
 
-def kyiv_causes(text):
-    """Return the causes of the alert that Kyiv Digital names now."""
+def kyiv_notes(text):
+    """Return the causes that Kyiv Digital names now and its own numbers.
+
+    The line that starts with ANSWER is saved again whenever one of the
+    numbers changes: it shows how they follow the alert and its causes.
+    """
     causes = re.search(r"<causes>(.*?)</causes>", text, re.DOTALL)
     names = re.findall(r"<item>([^<]+)</item>", causes.group(1)) if causes else []
-    return {name: name for name in names}
+    numbers = [f"{key}={value}" for key in ("state", "created_at", "total_alerts")
+               for value in re.findall(rf"<{key}>([^<]*)</{key}>", text)]
+    line = " ".join([ANSWER, *numbers, "causes=" + ",".join(names)])
+    return {line: line} | {name: name for name in names}
 
 
 def ballistic_messages(text):
@@ -212,5 +220,5 @@ FEEDS = {
     # Its answers are kept for 30 seconds, so reading more often gives nothing.
     "tryvoha.online": Feed("https://tryvoha.online/api/v1/alerts", 30, read_tryvoha),
     "Kyiv Digital": Feed("https://kyiv.digital/open-api/air-alert/state", 30, read_kyiv,
-                         "область: м. Київ", notes=kyiv_causes),
+                         "область: м. Київ", notes=kyiv_notes),
 }
