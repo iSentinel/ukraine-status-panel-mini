@@ -9,10 +9,10 @@
 // The SmallTV Ultra joins the network again in a bad time (wantsJoin()): in
 // the measured ones the loss ended with a new join, but could come back.
 // Only the alert checks decide this, because they are what the panel is for.
-// Two checks in a row must stay without an answer. For a region the second
-// one asks the other server (MiniAlertSource.h), so one server that is down
-// costs no join there. In the city of Kyiv, with its only server, it costs
-// one join, about 2 seconds without Wi-Fi.
+// Two checks in a row must stay without an answer, and every server of the
+// alert place must be among those that did not answer (MiniAlertSource.h).
+// So one server that is down costs no join in a region with two. In the city
+// of Kyiv, with its only server, it costs one, about 2 seconds without Wi-Fi.
 //
 // Three ways are told apart: the alert server, every other server on the
 // Internet, and the Shelly in the home network. A request counts as
@@ -81,12 +81,17 @@ class LinkWatch {
     }
   }
 
-  /** True when the panel should join the network again: the last two alert
-   *  checks or more had no answer. After a join a check has to be answered
-   *  first: a server that is down costs one join. netRejoin() in Net.h keeps
-   *  the pause between two joins. */
-  bool wantsJoin(uint32_t now) const {
-    return state(now) != LinkState::Healthy && misses_ >= kChecks && answered_;
+  /** The next alert checks ask this server (one bit, see serverBit()). */
+  void asks(uint8_t server) { asked_ = server; }
+
+  /** True when the panel should join the network again: no answer to the last
+   *  two alert checks or more, and none from any of `servers` (their bits).
+   *  A check that was not sent counts neither way. After a join a check has
+   *  to be answered first: a server that is down costs one join. netRejoin()
+   *  in Net.h keeps the pause between two joins. */
+  bool wantsJoin(uint32_t now, uint8_t servers) const {
+    return state(now) != LinkState::Healthy && misses_ >= kChecks && answered_ &&
+           (silent_ & servers) == servers;
   }
 
   /** The panel tried to join again, and the Wi-Fi library said yes or no. */
@@ -94,7 +99,7 @@ class LinkWatch {
     uint16_t& count = accepted ? joins_ : refused_;
     if (count < UINT16_MAX) ++count;
     answered_ = false;
-    misses_ = 0;
+    startCount();
   }
 
   /** The alert place changed or alerts were switched: the bad time ends. */
@@ -121,17 +126,21 @@ class LinkWatch {
     if (count < UINT8_MAX) ++count;
   }
 
+  // Count the unanswered checks from here.
+  void startCount() { misses_ = silent_ = 0; }
+
   void noteAlert(bool answered, uint32_t now) {
     if (!answered) {
       if (state_ == LinkState::Healthy) startBadTime(now);
       countUp(bad_.checks);
       countUp(misses_);
+      silent_ |= asked_;
       bad_.ms = 0;
       lastMiss_ = now;
       return;
     }
     answered_ = true;
-    misses_ = 0;
+    startCount();
     if (state_ != LinkState::Healthy && !bad_.ms) {
       bad_.ms = now - bad_.at;
       if (bad_.ms > longest_) longest_ = bad_.ms;
@@ -142,7 +151,7 @@ class LinkWatch {
     state_ = LinkState::Suspect;
     bad_ = BadTime{};
     bad_.at = now;
-    misses_ = 0;
+    startCount();
     if (times_ < UINT16_MAX) ++times_;
   }
 
@@ -162,6 +171,8 @@ class LinkWatch {
   uint16_t refused_ = 0;
   LinkState state_ = LinkState::Healthy;
   uint8_t misses_ = 0;        // unanswered checks in a row since the last join
+  uint8_t asked_ = 0;         // the server that the checks ask now
+  uint8_t silent_ = 0;        // the servers of those unanswered checks
   bool answered_ = true;      // a check was answered since the last join
   bool homeWorked_ = false;   // the Shelly answered the last time
 };

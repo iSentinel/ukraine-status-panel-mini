@@ -159,9 +159,11 @@ struct Panel {
   bool accept = true;
 
   // One alert check at `now`. True when the panel joined again after it.
-  bool check(LinkAnswer answer, uint32_t now) {
+  // `servers`: all of the place, `asked`: the one of this check.
+  bool check(LinkAnswer answer, uint32_t now, uint8_t servers = 1, uint8_t asked = 1) {
+    link.asks(asked);
     link.note(kAlert, answer, now);
-    if (!link.wantsJoin(now) || !recovery.mayRejoin(now)) return false;
+    if (!link.wantsJoin(now, servers) || !recovery.mayRejoin(now)) return false;
     recovery.joining(now);
     link.joined(accept);
     return true;
@@ -237,16 +239,30 @@ void testRefusedJoin() {
 }
 
 // A region with its two servers, checked for an hour as the panel does it.
-// Each check takes 10 s without an answer and 100 ms with one.
-void checkRegion(Panel& panel, uint32_t now, bool neptunWorks, bool sirenWorks) {
+// Each check takes 10 s without an answer and 100 ms with one. After every
+// other failure of NEPTUN `unsent` checks of siren.pp.ua are not sent for
+// lack of memory.
+void checkRegion(Panel& panel, uint32_t now, bool neptunWorks, bool sirenWorks,
+                 unsigned unsent = 0) {
+  using uspmini::AlertServer;
   uspmini::AlertSource source;
   source.reset(true);
+  unsigned failures = 0, left = 0;
   for (const uint32_t start = now; now - start < 3600000;) {
     if (!source.ready(now)) { now += 1000; continue; }
-    const bool ok = source.choose(now) == uspmini::AlertServer::Neptun ? neptunWorks : sirenWorks;
+    const AlertServer server = source.choose(now);
+    const bool neptun = server == AlertServer::Neptun;
+    if (!neptun && left) {
+      --left;
+      panel.check(LinkAnswer::None, now, source.servers(), serverBit(server));
+      now += source.finish({false, 0, true}, now, 3000);
+      continue;
+    }
+    const bool ok = neptun ? neptunWorks : sirenWorks;
     now += ok ? 100 : 10000;
-    panel.check(ok ? kGood : kFailed, now);
+    panel.check(ok ? kGood : kFailed, now, source.servers(), serverBit(server));
     now += source.finish({ok, ok ? 200 : -1}, now, 10000);
+    if (neptun && !ok && ++failures % 2) left = unsent;
   }
 }
 
@@ -259,8 +275,10 @@ void testOneServerOfTwo(uint32_t start) {
   checkRegion(panel, start, false, true);
   assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
   checkRegion(panel, start + 3600000, true, false);
-  assert(panel.link.joins() == 0);
-  checkRegion(panel, start + 7200000, false, false);
+  // Also when no check of the other server was sent between two of NEPTUN.
+  checkRegion(panel, start + 7200000, false, true, 2);
+  assert(panel.link.last().checks > 10 && panel.link.joins() == 0);
+  checkRegion(panel, start + 10800000, false, false);
   assert(panel.link.joins() == 1);
 }
 

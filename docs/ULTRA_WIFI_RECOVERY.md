@@ -124,10 +124,10 @@ alert checks in a row, in every build:
 
 **The alert checks alone decide**, unlike planned above. Waiting for a
 second failing service would have been too late: in the bad times most of
-the unanswered requests were alert checks. For a region the second check
-asks the other server ([ALERT_SOURCES.md](ALERT_SOURCES.md)), and an answer
-from either one starts the count again. So both have to stay silent, and an
-outage of one costs no join. The city of Kyiv and the few districts without
+the unanswered requests were alert checks. For a region with two servers
+([ALERT_SOURCES.md](ALERT_SOURCES.md)) both have to stay silent, and an
+answer from either one starts the count again. So an outage of one costs no
+join, also when checks of the other one were not sent for lack of memory. The city of Kyiv and the few districts without
 a second server have only one: there the panel cannot tell a bad connection
 from a server that is down, and such an outage costs one join, about
 2 seconds without Wi-Fi, however long it is.

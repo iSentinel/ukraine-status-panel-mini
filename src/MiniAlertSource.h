@@ -14,6 +14,8 @@
 namespace uspmini {
 /** The servers of the alert checks. Kyiv has a server of its own. */
 enum class AlertServer : uint8_t { Kyiv, Siren, Neptun };
+/** One bit for each server, for a set of servers. */
+constexpr uint8_t serverBit(AlertServer server) { return uint8_t(1u<<uint8_t(server)); }
 
 /** How an alert check ended. */
 struct AlertCheckEnd {
@@ -41,6 +43,10 @@ class AlertSource {
   }
   /** The server in use now. */
   AlertServer server() const { return server_; }
+  /** All servers that know the place (serverBit()). */
+  uint8_t servers() const {
+    return uint8_t(serverBit(AlertServer::Neptun)|(sirenKnows_?serverBit(AlertServer::Siren):0));
+  }
 
   /** True when some server may be asked now. Call it on every pass of the
    *  main loop: it also forgets pauses that are over. */

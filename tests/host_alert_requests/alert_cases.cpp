@@ -124,6 +124,8 @@ template<class Sink> bool fetchBody(const FetchRequest& rq, Sink&, const FetchRe
   usedPoll = rq.alertPoll;
   // Also for an answer that breaks off: its first records were read.
   if (listLevels && redRegion && answer.status == 200) listLevels->note(redRegion, 2, false);
+  if (rq.alertPoll)
+    g_linkWatch.note(LinkWay::Alert, linkAnswer(answer.status, answer.tls, false), millis());
   out.diag.status = answer.status;
   if (answer.status) out.diag.tls = answer.tls;
   out.error = answer.error;
@@ -253,8 +255,8 @@ void testAsksForItsRoom(uint16_t place) {
 void testJoinsAgainOnce() {
   MiniClient client;
   g_linkWatch = LinkWatch();
-  const auto lost = [&client] {   // the stand-in for the download makes no note
-    g_linkWatch.note(LinkWay::Alert, LinkAnswer::Failed, millis());
+  rejoins = 0;
+  const auto lost = [&client] {
     check(client, kLost);
     return rejoins;
   };
@@ -268,9 +270,30 @@ void testJoinsAgainOnce() {
   assert(lost() == 2 && !g_linkWatch.joins() && g_linkWatch.refusedJoins() == 1);
   rejoin = Rejoin::Accepted;
   assert(lost() == 2);   // a check has to be answered first
-  g_linkWatch.note(LinkWay::Alert, LinkAnswer::Good, millis());
+  check(client, kGood);
   assert(lost() == 2 && lost() == 3 && g_linkWatch.joins() == 1);
+}
+
+// A region with two servers: both have to stay silent. NEPTUN alone is not
+// enough, also when the checks of the other one were not sent for lack of
+// memory or broke off for another reason.
+void testBothServersSilent() {
+  MiniClient client;
+  client.setAlertRegion(kRegion);
   g_linkWatch = LinkWatch();
+  rejoins = 0;
+  for (const Answer& between : {kNoMemory, kUntrusted}) {
+    check(client, kLost);
+    assert(usedUrl == kRegionalUrl);
+    while (client.source_.server() == AlertServer::Siren) check(client, between);
+    check(client, kLost);
+    assert(usedUrl == kRegionalUrl && rejoins == 0);
+    check(client, kGood);
+    client.source_.reset(true);
+  }
+  check(client, kLost);
+  check(client, kLost);
+  assert(usedUrl == kSirenUrl && rejoins == 1);
 }
 
 // The memory is that of the server which the check goes to, also when this
@@ -490,6 +513,7 @@ int main() {
   testAsksForItsRoom(kRegion);
   testRoomFollowsTheServer();
   testJoinsAgainOnce();
+  testBothServersSilent();
   testFailedMapChangesNothing();
   testNeptunThenSiren();
   testChangesKeepTheAlert();

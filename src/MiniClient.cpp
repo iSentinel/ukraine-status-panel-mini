@@ -2875,10 +2875,12 @@ void MiniClient::serviceAlertCheck(uint32_t now) {
   // Alerts first: a large web request gives way, and every other one when
   // the check would not start for lack of memory (issue #307).
   webPortalMakeRoom(alertRoom());
+  g_linkWatch.asks(serverBit(alertServer()));
   if(regionalMode())serviceRegionalAlert();
   else serviceKyivAlert();
 #if defined(ARDUINO_ARCH_ESP8266)
-  if(!g_linkWatch.wantsJoin(millis())||webPortalNeedsNetwork())return;
+  const uint8_t servers=regionalMode()?source_.servers():serverBit(AlertServer::Kyiv);
+  if(!g_linkWatch.wantsJoin(millis(),servers)||webPortalNeedsNetwork())return;
   const Rejoin result=netRejoin();
   if(result!=Rejoin::NotNow)g_linkWatch.joined(result==Rejoin::Accepted);
 #endif
