@@ -756,6 +756,7 @@ they have no data lines on the USB socket.
 | `tools/make_fonts.py` | Rebuilds `src/MiniSmoothFont.h` from a TrueType font |
 | `tools/ota_upload.py` | Uploads a firmware image over Wi-Fi |
 | `tools/build_sdc2_installer.py` | Builds the test installer for SDC2 clocks on their factory firmware (`installer_sdc2/`) |
+| `factory_test/` | Test on a real Ultra: factory firmware, loader, USP Mini on the same Wi-Fi, and back ([README](../factory_test/README.md)) |
 | `tools/patch_gfx_ycbcr.py` | Build step that patches the display library |
 | `tools/verify_usp_mini_image.py` | Checks a firmware image file |
 | `tools/build_release_set.py` | Builds and checks all release images, writes `SHA256SUMS` |
