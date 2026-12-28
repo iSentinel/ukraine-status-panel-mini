@@ -70,7 +70,7 @@ constexpr uint8_t kRunsBeforeFactory = 3;
 
 // The writing steps of the start.
 struct StartSteps {
-  void (*openNvs)();          // may erase the NVS when it cannot be used
+  bool (*openNvs)();          // false: it cannot be used
   uint8_t (*countFailure)();  // one more failed run; gives their number
   void (*clearFailures)();
   bool (*selectFactory)();    // the next start uses the factory firmware
@@ -79,7 +79,7 @@ struct StartSteps {
 enum class Start {
   Go,       // install
   Factory,  // restart: the factory firmware was chosen
-  Refuse,   // an unsuitable clock; nothing was written
+  Refuse,   // an unsuitable clock; no boot choice was made
 };
 
 // Count a failed run. True when the factory firmware was chosen for the next
@@ -96,6 +96,8 @@ inline bool failureLeadsToFactory(Layout layout, const StartSteps &steps) {
 // ended in a crash, which counts as a failed run.
 inline Start startCheck(const char *fault, Layout layout, bool crashed, const StartSteps &steps) {
   if (fault || layout == Layout::Unknown) return Start::Refuse;
-  steps.openNvs();
+  // Without the NVS there is no Wi-Fi and no count of failed runs. A repair
+  // would erase the Wi-Fi of the factory firmware.
+  if (!steps.openNvs()) return Start::Refuse;
   return crashed && failureLeadsToFactory(layout, steps) ? Start::Factory : Start::Go;
 }
