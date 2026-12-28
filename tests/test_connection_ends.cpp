@@ -97,8 +97,12 @@ void testAside() {
   log.take(3000, 9);
   log.putAside();
   log.drop();
+  log.take(4000, 10);
+  log.swapAside();
   log.noteAside(18001, because(Why::NothingSent));
-  assert(log.count() == 3 && log.newest(0).port == 9 && log.newest(0).openMs == 15001);
+  assert(log.count() == 3 && log.newest(0).port == 10 && log.newest(0).openMs == 14001);
+  log.note(18002, because(Why::Refused));
+  assert(log.newest(0).port == 9 && log.newest(0).openMs == 15002);
 }
 
 // Only the last ones are kept; the count goes on.

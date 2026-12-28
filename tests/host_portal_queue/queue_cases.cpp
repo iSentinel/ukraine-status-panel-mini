@@ -111,17 +111,26 @@ class PortalServer {
   void noteEnd(connends::Why, uint16_t = 0) {}
 #endif
   Listener _server;
+  bool keepOpen = false;   // see answerRequest()
 
  private:
   bool takeNextClient();
   bool readRound();
   bool closeRound();
-  // The page itself is not part of this test: every request is answered
-  // and its connection closed, as with "Connection: close".
-  bool answerRequest() { _currentClient.answer(); return false; }
+  // The page itself is not part of this test: every request is answered.
+  // Its connection is closed, or waits for the client to close it.
+  bool answerRequest() {
+    _currentClient.answer();
+    _currentClient.peekConsume(_currentClient.peekAvailable());
+    if (!keepOpen) return false;
+    _currentStatus = HC_WAIT_CLOSE;
+    _statusChange = millis();
+    return true;
+  }
   void refuseRequest(portalbody::Verdict) {}
   void dropClient();
   void closeAside(connends::Why why);
+  void swapAside();
   intake::Intake _request;
   silentclient::Aside<WiFiClient> _aside;
   WiFiClient _currentClient;
@@ -283,13 +292,71 @@ void testSecondSilentClient() {
   panel.run(20);               // nobody waits: it is in hand again
   assert(!first->closed);
   const PeerRef second = panel.connect();
-  panel.run(1100);             // the list is full of silent ones
+  panel.run(60);               // the list is full of silent ones
   panel.runBusy(500);
   assert(first->closed && !second->closed);
   assertNoted(first, connends::Why::MadeWay, 1);
   second->data = kGet;
   panel.run(30);
   assert(second->answered);
+}
+
+// Silent clients that come back at once when they are closed do not hold up
+// one with a request: it gets in within 100 ms every time.
+void testManySilentClients() {
+  Panel panel;
+  std::deque<PeerRef> silent;
+  for (int asks = 0; asks < 50; ++asks) {
+    for (int round = 0; round < 20; ++round) {
+      if (!panel.server._server.hasClient()) silent.push_back(panel.connect());
+      panel.run(10);
+    }
+    uint32_t waited = 0;
+    for (; panel.server._server.hasClient(); waited += 10) panel.run(10);
+    assert(waited <= 100);
+    const PeerRef asking = panel.connect(kGet);
+    panel.run(60);
+    assert(asking->answered);
+  }
+}
+
+// The silent client that is aside sends its request while another silent one
+// is in hand: it is served at once, with and without a third client. The
+// other one goes aside and keeps its own time and port.
+void testDataWhileAnotherIsSilent(bool withThird) {
+  Panel panel;
+  const PeerRef ready = panel.connect();
+  panel.run(10);
+  const PeerRef silent = panel.connect();
+  panel.run(60);               // the first is aside, the second in hand
+  ready->data = kGet;
+  const PeerRef third = withThird ? panel.connect(kGet) : nullptr;
+  panel.run(10);
+  assert(ready->answered && !silent->closed);
+  panel.run(50);
+  assert(!third || third->answered);
+  assertNothingNoted();
+  panel.run(14850);
+  assert(!silent->closed);
+  panel.run(200);
+  assert(silent->closed);
+  assertNoted(silent, connends::Why::NothingSent, 1);
+}
+
+// The same with a client in hand that has its answer and does not close.
+// Checked by its effect: the data are read in the next round.
+void testDataWhileAnAnswerIsClosing() {
+  Panel panel;
+  const PeerRef late = panel.connect();
+  panel.run(10);
+  const PeerRef other = panel.connect(kGet);
+  panel.server.keepOpen = true;
+  panel.run(50);
+  assert(other->answered && !other->closed && !late->closed);
+  late->data = kGet;
+  panel.run(20);
+  assert(late->answered);
+  assertNothingNoted();
 }
 
 // An alert check closes it only when the memory is short.
@@ -315,6 +382,10 @@ int main() {
   testDataDuringALongPause();
   testLeavesWhileAside();
   testSecondSilentClient();
+  testManySilentClients();
+  testDataWhileAnotherIsSilent(false);
+  testDataWhileAnotherIsSilent(true);
+  testDataWhileAnAnswerIsClosing();
   testAlertCheck();
   std::puts(USP_MINI_PORTAL_DIAG ? "PASS: portal queue, test build"
                                  : "PASS: portal queue, normal build");

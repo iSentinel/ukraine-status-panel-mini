@@ -156,6 +156,7 @@ class PortalServer : public WebServerClass {
   void refuseRequest(portalbody::Verdict verdict);
   void dropClient();
   void closeAside(connends::Why why);
+  void swapAside();
   intake::Intake _request;
   silentclient::Aside<WiFiClient> _aside;   // sent nothing yet, served later
 #endif
@@ -2559,6 +2560,20 @@ void PortalServer::closeAside(connends::Why why) {
   _aside.close();
 }
 
+// The connection in hand is still silent, but the one aside has sent
+// something: they change places. Each keeps the time it was first taken.
+void PortalServer::swapAside() {
+  WiFiClient ready;
+  uint32_t readyTakenAt = 0;
+  _aside.take(ready, readyTakenAt);
+  _aside.put(_currentClient, _statusChange);
+  _currentClient = ready;
+  _statusChange = readyTakenAt;
+#if USP_MINI_PORTAL_DIAG
+  g_connectionEnds.swapAside();
+#endif
+}
+
 // A body this small may stay in memory while an alert check runs.
 constexpr size_t kSmallBodyBytes = 1024;
 
@@ -2681,7 +2696,8 @@ bool PortalServer::readRound() {
 // The request was answered: waits for the client to close the connection
 // or to send its next request on it. Returns true to keep the connection.
 bool PortalServer::closeRound() {
-  const bool mayWait = !_server.hasClient() && millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT;
+  const bool mayWait = !_server.hasClient() && !_aside.hasData() &&
+                       millis() - _statusChange <= HTTP_MAX_CLOSE_WAIT;
   if (_currentClient.available() && (_keepAlive || mayWait)) {
     _currentStatus = HC_WAIT_READ;   // the next request on this connection
     _statusChange = millis();
@@ -2699,6 +2715,9 @@ void PortalServer::serve() {
                                            : connends::Why::ClientLeft);
   }
   if (_currentStatus == HC_NONE && !takeNextClient()) return;
+  const bool silent = _currentStatus == HC_WAIT_READ && !_request.started() &&
+                      !_currentClient.available();
+  if (silent && _aside.hasData()) swapAside();
   const bool keep = _currentStatus == HC_WAIT_READ ? readRound() : closeRound();
   if (!keep) dropClient();
   yield();

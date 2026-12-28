@@ -86,6 +86,13 @@ class Log {
     aside_ = Held();
   }
 
+  // The connection in hand and the one aside change places.
+  void swapAside() {
+    const Held hand = hand_;
+    hand_ = aside_;
+    aside_ = hand;
+  }
+
   // The panel is done with the connection in hand, whichever way it ended.
   void drop() { hand_ = Held(); }
 

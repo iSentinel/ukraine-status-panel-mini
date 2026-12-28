@@ -25,9 +25,8 @@ struct Client {
 void testTimes() {
   static_assert(kFirstByteMs > 12600, "the repeat at 12.6 s must fit");
   assert(patience(false, false) == kFirstByteMs);
-  assert(patience(true, false) == kDataWaitsMs && patience(true, true) == kDataWaitsMs);
-  assert(patience(false, true) == kListFullMs);
-  assert(kDataWaitsMs < kListFullMs && kListFullMs < kFirstByteMs);
+  assert(patience(true, false) == kOthersWaitMs && patience(true, true) == kOthersWaitMs);
+  assert(patience(false, true) == kOthersWaitMs);
 }
 
 void testKeptAndGivenBack() {

@@ -30,6 +30,7 @@ FUNCTIONS = (
     "bool PortalServer::takeNextClient(",
     "void PortalServer::dropClient(",
     "void PortalServer::closeAside(",
+    "void PortalServer::swapAside(",
     "bool PortalServer::takingLargeBody(",
     "void PortalServer::makeRoom(",
     "bool PortalServer::readRound(",

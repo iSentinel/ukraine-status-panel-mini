@@ -24,17 +24,18 @@ namespace silentclient {
 
 // The longest wait for the first byte. Room for the repeat at 12.6 s.
 constexpr uint32_t kFirstByteMs = 15000;
-// How long it stays in hand while a client with a request waits.
-constexpr uint32_t kDataWaitsMs = 30;
-// How long it stays in hand while the waiting list is full of connections
-// that are silent too: a client with a request could not get in.
-constexpr uint32_t kListFullMs = 1000;
+// How long it stays in hand while others need the web page: the time of the
+// core's web server. A trial with 1 s for a list full of silent connections
+// was worse: with three of them on a SmallTV Ultra 7 of 22 requests got no
+// answer within 10 s, with the core's web server none of 58.
+constexpr uint32_t kOthersWaitMs = 30;
 
 // How long a silent connection may stay in hand before it is put aside.
 //   dataWaits  a waiting connection has already sent something
-//   listFull   no more connections can wait
+//   listFull   no more connections can wait: a client with a request could
+//              not get in
 constexpr uint32_t patience(bool dataWaits, bool listFull) {
-  return dataWaits ? kDataWaitsMs : listFull ? kListFullMs : kFirstByteMs;
+  return dataWaits || listFull ? kOthersWaitMs : kFirstByteMs;
 }
 
 // `Client` is the connection (WiFiClient). Client() is an empty one, and a
